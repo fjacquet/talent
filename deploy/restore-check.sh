@@ -20,7 +20,8 @@ echo "Instantané $id du $time"
 
 image=$(docker inspect -f '{{.Image}}' "$PG_CONTAINER")
 # The dump names the superuser as an owner: the throwaway instance needs the same one.
-superuser=$(docker exec "$PG_CONTAINER" printenv POSTGRES_USER) || superuser=postgres
+# The default is applied inside the container, so that a docker error still stops the script.
+superuser=$(docker exec "$PG_CONTAINER" sh -c 'echo "${POSTGRES_USER:-postgres}"')
 
 name=talent-restore-check-$$-$RANDOM
 trap 'docker rm -f -v "$name" >/dev/null 2>&1 || true' EXIT
@@ -57,5 +58,7 @@ restic dump "$id" talent.dump |
   fail "l'instantané $id ne se restaure pas"
 
 echo "Lignes par table :"
-docker exec -i "$name" psql -qtA -F' ' -v ON_ERROR_STOP=1 -U "$superuser" -d talent <"$here/sql/counts.sql"
+counts=$(docker exec -i "$name" psql -qtA -F' ' -v ON_ERROR_STOP=1 -U "$superuser" -d talent <"$here/sql/counts.sql")
+printf '%s\n' "$counts"
+grep -q '^talent\.currency ' <<<"$counts" || fail "l'instantané $id ne contient pas les tables de Talent"
 echo "Vérification réussie : instantané $id du $time"

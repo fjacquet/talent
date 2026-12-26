@@ -222,8 +222,8 @@ Réglez `backup.env` (`nano backup.env`) : `RESTIC_REPOSITORY`, les identifiants
 `PG_CONTAINER`, et si possible `BACKUP_PING_URL` (voir Alerte).
 
 **Maintenant, copiez hors du serveur**, dans un gestionnaire de mots de passe : le contenu de
-`secrets/restic_password`, l'adresse du dépôt et les identifiants du stockage. **Sans eux, rien
-n'est récupérable** si le serveur est perdu.
+`secrets/restic_password`, l'adresse du dépôt, les identifiants du stockage et le fichier `.env`.
+**Sans le mot de passe et les identifiants, rien n'est récupérable** si le serveur est perdu.
 
 ### 3. Créer le dépôt
 
@@ -290,22 +290,29 @@ table. Vérifiez que la date est celle de la nuit dernière et que les nombres s
 
 ## Restaurer la base `talent`
 
-Ces commandes ne touchent que la base `talent` : ni les autres bases, ni le reste de l'instance.
-Lancez-les une par une, dans `/opt/talent`, et **arrêtez-vous à la première erreur**.
+Ces commandes ne touchent que la base `talent` et les copies qu'elles en font : ni les autres bases,
+ni le reste de l'instance. Lancez-les une par une, dans `/opt/talent`, et **arrêtez-vous à la
+première erreur**. La restauration s'exécute avec le superutilisateur PostgreSQL : ne restaurez
+qu'un instantané de votre propre dépôt.
 
-**Sur un nouveau serveur** : recopiez les fichiers et `.env` (même `POSTGRES_SUPERUSER`), installez
-restic, faites les étapes 4 et 5 de la première installation (pas l'étape 6), puis recréez
-`backup.env` et `secrets/restic_password` (mode 600) depuis votre copie. Passez ensuite au point 1
-ci-dessous. N'activez la minuterie qu'à la fin.
+**Sur un nouveau serveur** : recopiez les fichiers, remettez `.env` depuis votre copie, installez
+restic (Sauvegardes, point 1), faites les étapes 4 et 5 de la première installation (pas l'étape 6),
+puis recréez `backup.env` et `secrets/restic_password` (mode 600) depuis votre copie. Passez ensuite
+au point 1 ci-dessous.
 
 **Retour arrière après une mise à jour** : remettez d'abord l'ancienne valeur de `TALENT_IMAGE`.
 
-### 1. Arrêter l'application et la minuterie, choisir l'instantané
+### 1. Arrêter les sauvegardes et l'application, choisir l'instantané
+
+La minuterie et l'application restent arrêtées même après un redémarrage du serveur. Sur un nouveau
+serveur, les erreurs « not loaded » ou « does not exist » de `systemctl` sont sans conséquence.
 
 <!-- test: restore-stop -->
 ```sh
-systemctl stop talent-backup.timer   # nouveau serveur : l'erreur « not loaded » est sans conséquence
-docker compose stop app &&
+systemctl disable --now talent-backup.timer
+systemctl stop talent-backup.service   # une sauvegarde en cours
+rm -f restauration.dump                # reste d'un essai précédent
+docker compose rm --stop --force app &&
   ( set -a; . ./backup.env; set +a
     restic snapshots --tag talent )
 ```
@@ -318,12 +325,15 @@ SNAPSHOT=identifiant
 
 ### 2. Le télécharger
 
-La base n'est pas encore touchée. Le fichier contient les données en clair.
+La base n'est pas encore touchée. Il faut de la place pour ce fichier et pour une seconde base :
+lancez d'abord la commande d'espace de l'[étape 3 de la première
+installation](#3-sauvegarder-toute-linstance-postgresql). Le fichier contient les données en clair.
 
 <!-- test: restore-fetch -->
 ```sh
 ( set -a; . ./backup.env; set +a
   umask 077
+  rm -f restauration.dump
   restic dump "${SNAPSHOT:?choisissez un instantané (point 1)}" talent.dump > restauration.dump &&
     docker exec -i "$PG_CONTAINER" pg_restore -l < restauration.dump > /dev/null &&
     echo "Instantané $SNAPSHOT téléchargé." ||
@@ -332,23 +342,21 @@ La base n'est pas encore touchée. Le fichier contient les données en clair.
 
 ### 3. Mettre la base actuelle de côté
 
-Elle est renommée `talent_old`, pas supprimée.
+Elle est renommée avec la date et l'heure, pas supprimée. Notez le nom affiché. Si la base `talent`
+n'existe plus du tout, passez au point 4.
 
 <!-- test: restore-aside -->
 ```sh
 ( set -a; . ./.env; set +a
   [ -s restauration.dump ] || { echo "Pas de restauration.dump : reprenez le point 2." >&2; exit 1; }
-  docker exec -i "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 \
-    -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL'
+  nom="talent_avant_$(date +%Y%m%d_%H%M%S)"
+  docker exec -i "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 -v nom="$nom" \
+    -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL' && echo "Base mise de côté : $nom"
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'talent';
-ALTER DATABASE talent RENAME TO talent_old;
+ALTER DATABASE talent RENAME TO :"nom";
 SQL
 )
 ```
-
-Si `talent_old` existe déjà, rien n'est renommé : c'est la trace d'un essai précédent. Terminez-le
-d'abord (point 7) ou annulez-le (Renoncer), puis recommencez ce point. Si la base
-`talent` n'existe plus du tout, passez au point 4.
 
 ### 4. Recréer une base vide
 
@@ -357,57 +365,97 @@ Relancez la commande de l'[étape 5 de la première installation](#5-créer-la-b
 
 ### 5. Charger l'instantané
 
-Tout ou rien : en cas d'erreur, la base reste vide. Les nombres de lignes s'affichent ensuite.
+Tout ou rien : en cas d'erreur, la base reste vide. En cas de succès, la base est marquée
+« rechargée », le fichier en clair est effacé et les nombres de lignes s'affichent.
 
 <!-- test: restore-load -->
 ```sh
 ( set -a; . ./.env; set +a
+  superuser_psql() { docker exec -i "$POSTGRES_CONTAINER" psql -qtA -F' ' -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" -d talent "$@"; }
   docker exec -i "$POSTGRES_CONTAINER" pg_restore --exit-on-error --single-transaction \
     -U "$POSTGRES_SUPERUSER" -d talent < restauration.dump &&
-    docker exec -i "$POSTGRES_CONTAINER" psql -qtA -F' ' -v ON_ERROR_STOP=1 \
-      -U "$POSTGRES_SUPERUSER" -d talent < sql/counts.sql ||
-    { echo "ÉCHEC du chargement. talent_old est intacte : voir Renoncer, plus bas." >&2; false; } )
+    superuser_psql -c "COMMENT ON DATABASE talent IS 'rechargée'" &&
+    rm -f restauration.dump &&
+    superuser_psql < sql/counts.sql ||
+    { echo "ÉCHEC du chargement. L'ancienne base est intacte : voir Renoncer, plus bas." >&2; false; } )
 ```
 
 ### 6. Redémarrer et vérifier
 
-Lancez la commande du point 4 de [Mettre à jour](#mettre-à-jour) (migration puis démarrage), et
-vérifiez dans l'application. Puis :
+Lancez la commande du point 4 de [Mettre à jour](#mettre-à-jour) (migration puis démarrage) et
+vérifiez dans l'application. Puis réactivez la minuterie (sur un nouveau serveur, installez-la
+d'abord : Sauvegardes, point 5) :
 
+<!-- test: restore-timer -->
 ```sh
-systemctl start talent-backup.timer
+systemctl enable --now talent-backup.timer
 ```
 
-### 7. Une fois tout vérifié, supprimer les copies
+### 7. Plus tard : supprimer une base mise de côté
 
-<!-- test: restore-drop -->
+Seulement quand tout est vérifié. Listez les bases mises de côté :
+
+<!-- test: restore-list -->
 ```sh
 ( set -a; . ./.env; set +a
-  # Refuse si la base talent n'a pas été rechargée : talent_old serait alors la seule copie.
-  docker exec "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" \
-    -d talent -c 'SELECT FROM talent.currency' &&
-  docker exec "$POSTGRES_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" -d postgres \
-    -c 'DROP DATABASE talent_old' &&
-    rm -f restauration.dump )
-```
-
-### Renoncer : reprendre la base mise de côté
-
-Tant que le point 7 n'est pas fait. La base restaurée est supprimée, `talent_old` redevient
-`talent`. Sans `talent_old`, la commande ne fait rien.
-
-<!-- test: restore-undo -->
-```sh
-( set -a; . ./.env; set +a
-  docker exec -i "$POSTGRES_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL'
-SELECT 'DROP DATABASE talent WITH (FORCE)' WHERE EXISTS (SELECT FROM pg_database WHERE datname = 'talent_old')
-  AND EXISTS (SELECT FROM pg_database WHERE datname = 'talent') \gexec
-SELECT 'ALTER DATABASE talent_old RENAME TO talent' WHERE EXISTS (SELECT FROM pg_database WHERE datname = 'talent_old') \gexec
+  docker exec -i "$POSTGRES_CONTAINER" psql -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL'
+SELECT datname AS base, pg_size_pretty(pg_database_size(datname)) AS taille,
+  to_char(to_timestamp(right(datname, 15), 'YYYYMMDD_HH24MISS'), 'DD/MM/YYYY HH24:MI') AS "mise de côté le"
+FROM pg_database WHERE datname ~ '^talent_(avant|ecarte)_[0-9]{8}_[0-9]{6}$' ORDER BY right(datname, 15);
 SQL
 )
 ```
 
-Puis redémarrez comme au point 6, et effacez la copie en clair : `rm -f restauration.dump`.
+```sh
+SUPPRIMER=nom_de_la_base
+```
+
+La commande est le seul endroit qui supprime une base. Elle refuse tout autre nom, et refuse si
+`talent` n'est pas marquée « rechargée » (point 5 réussi, ou Renoncer) : la copie de côté serait
+alors peut-être la seule.
+
+<!-- test: restore-drop -->
+```sh
+( set -a; . ./.env; set +a
+  printf '%s\n' "${SUPPRIMER:-}" | grep -Eqx 'talent_(avant|ecarte)_[0-9]{8}_[0-9]{6}' ||
+    { echo "SUPPRIMER doit être un nom de la liste. Rien n'a été supprimé." >&2; exit 1; }
+  marque=$(docker exec "$POSTGRES_CONTAINER" psql -qtA -U "$POSTGRES_SUPERUSER" -d postgres -c \
+    "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = 'talent'")
+  [ "$marque" = rechargée ] ||
+    { echo "La base talent n'est pas marquée « rechargée ». Rien n'a été supprimé." >&2; exit 1; }
+  docker exec "$POSTGRES_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" -d postgres \
+    -c "DROP DATABASE $SUPPRIMER" && echo "$SUPPRIMER supprimée." )
+```
+
+### Renoncer : reprendre une base mise de côté
+
+Rien n'est supprimé : la base `talent` actuelle est à son tour mise de côté
+(`talent_ecarte_…`), avec tout ce qui y a été saisi. Arrêtez d'abord comme au point 1, choisissez
+dans la liste du point 7, puis :
+
+```sh
+REPRENDRE=nom_de_la_base
+```
+
+<!-- test: restore-undo -->
+```sh
+( set -a; . ./.env; set +a
+  printf '%s\n' "${REPRENDRE:-}" | grep -Eqx 'talent_(avant|ecarte)_[0-9]{8}_[0-9]{6}' ||
+    { echo "REPRENDRE doit être un nom de la liste. Rien n'a été modifié." >&2; exit 1; }
+  ecarte="talent_ecarte_$(date +%Y%m%d_%H%M%S)"
+  docker exec -i "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 -v nom="$REPRENDRE" \
+    -v ecarte="$ecarte" -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL' &&
+BEGIN;
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'talent';
+SELECT format('ALTER DATABASE talent RENAME TO %I', :'ecarte') FROM pg_database WHERE datname = 'talent' \gexec
+ALTER DATABASE :"nom" RENAME TO talent;
+COMMENT ON DATABASE talent IS 'rechargée';
+COMMIT;
+SQL
+    rm -f restauration.dump && echo "$REPRENDRE est redevenue talent. Mise de côté : $ecarte" )
+```
+
+Puis redémarrez comme au point 6.
 
 ## Où sont les secrets
 
@@ -423,7 +471,7 @@ Dans `/opt/talent/secrets/` (dossier lisible par `root` seul), jamais dans Git :
 
 Compose monte ces fichiers tels quels : avec un autre propriétaire ou mode, le conteneur ne peut
 pas les lire (`permission denied`). `.env` ne contient aucun secret. `backup.env` (root, 600) contient
-les identifiants du stockage et l'adresse de surveillance : **à copier aussi hors du serveur**.
+les identifiants du stockage et l'adresse de surveillance : **à copier hors du serveur**, avec `.env`.
 
 ## Mémoire
 

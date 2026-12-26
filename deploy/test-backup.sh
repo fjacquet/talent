@@ -39,6 +39,7 @@ STUB
 cat >"$work/stubs/docker" <<STUB
 #!/bin/sh
 echo "\$*" >>"$work/docker.log"
+case "\$*" in exec*POSTGRES_USER*) [ -z "\${FAIL_USER_PROBE:-}" ] || exit 1 ;; esac
 case "\$*" in *pg_dump*) [ -z "\${TRUNCATE_DUMP:-}" ] || { echo PGDMP-half; exit 1; } ;; esac
 exec "$(command -v docker)" "\$@"
 STUB
@@ -59,6 +60,8 @@ shape() {
   sql "SELECT 'rel', n.nspname, c.relname, pg_get_userbyid(c.relowner), c.relrowsecurity, c.relforcerowsecurity, c.relacl
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('talent', 'public') ORDER BY 2, 3"
   sql "SELECT 'policy', tablename, policyname, qual FROM pg_policies ORDER BY 2, 3"
+  sql "SELECT 'default', pg_get_userbyid(d.defaclrole), n.nspname, d.defaclobjtype, d.defaclacl
+       FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace ORDER BY 2, 3, 4"
   sql "SELECT 'schema', nspname, pg_get_userbyid(nspowner), nspacl FROM pg_namespace WHERE nspname IN ('talent', 'public') ORDER BY 2"
 }
 snapshots() { restic -r "$work/repo" -p "$work/secrets/restic_password" snapshots --tag talent --json | grep -o '"short_id"' | wc -l | tr -d ' '; }
@@ -180,12 +183,23 @@ left=$(restore_containers)
 run step restore-check
 [ "$status" = 0 ] || fail "restore check"
 # Read before the test's own queries are logged.
-! grep "^exec .*$pg" docker.log | grep -v 'printenv POSTGRES_USER' || fail "restore-check ran something on the live instance"
+! grep "^exec .*$pg" docker.log | grep -v 'sh -c echo "${POSTGRES_USER:-postgres}"$' || fail "restore-check ran something on the live instance"
 [ "$(grep -E '^(talent|public)\.' <<<"$out")" = "$live" ] || fail "restored counts differ from: $live"
 grep -q "Instantané $(latest) du 2" <<<"$out" || fail "the snapshot and its time are not printed"
 grep -q '^run .*--network none .*--memory 512m' docker.log || fail "the throwaway container is not isolated"
 [ "$(restore_containers)" = "$left" ] || fail "the throwaway container is still there"
 [ "$(sql 'SELECT rolname, rolpassword FROM pg_authid ORDER BY 1' postgres)" = "$hashes" ] || fail "the live roles changed"
+
+good=$(latest)
+
+# A docker error is not "POSTGRES_USER is unset", and a database without Talent's tables is not a success.
+FAIL_USER_PROBE=1 run ./restore-check.sh
+[ "$status" != 0 ] && ! grep -q Disque <<<"$out" || fail "a docker error was taken for an unset POSTGRES_USER"
+docker exec "$pg" pg_dump -U admin -Fc neighbour |
+  restic -r repo -p secrets/restic_password backup -q --tag talent --stdin --stdin-filename talent.dump
+run ./restore-check.sh
+[ "$status" != 0 ] && grep -q 'ne contient pas les tables' <<<"$out" || fail "a dump without talent.currency passes"
+[ "$(restore_containers)" = "$left" ] || fail "the throwaway container is left after a failure"
 
 # A snapshot that does not restore: failure, and nothing left behind.
 echo garbage | restic -r repo -p secrets/restic_password backup -q --tag talent --stdin --stdin-filename talent.dump
@@ -194,14 +208,32 @@ run ./restore-check.sh
 [ "$status" != 0 ] || fail "a broken dump passes the restore check"
 [ "$(restore_containers)" = "$left" ] || fail "the throwaway container is left after a failure"
 
+databases() { sql "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY 1" postgres; }
+set_aside() { databases | grep -E "^talent_$1_[0-9]{8}_[0-9]{6}$" || true; }
+intruder() { sql "SELECT to_regclass('talent.intruder')" "${1:-talent}"; }
+# A drop that must be refused, and leaves every database in place.
+refused() {
+  local before
+  before=$(databases)
+  SUPPRIMER=$1
+  ! step restore-drop || fail "$2"
+  [ "$(databases)" = "$before" ] || fail "$2: a database is gone"
+}
+
 # The real restore, after damage.
-good=$(restic -r repo -p secrets/restic_password snapshots --tag talent --json | tr '{' '\n' |
-  sed -n 's/.*"short_id":"\([0-9a-f]*\)".*/\1/p' | grep -v "$bad" | tail -n 1)
-# Each snapshot object nests a summary, so the ids come out in the order of the snapshots: oldest first.
 want=$(shape)
 sql "DELETE FROM talent.sealed; CREATE TABLE talent.intruder (x int); ALTER TABLE talent.note NO FORCE ROW LEVEL SECURITY"
 
+# A dump left by an earlier attempt never passes for the chosen snapshot.
+echo stale >restauration.dump
+: >docker.log
 step restore-stop || fail "stop"
+[ ! -e restauration.dump ] || fail "a stale dump survives the first step"
+grep -qx 'compose rm --stop --force app' docker.log || fail "the app container is not removed"
+echo stale >restauration.dump
+unset SNAPSHOT
+! step restore-fetch || fail "a missing SNAPSHOT was accepted"
+[ ! -e restauration.dump ] || fail "a stale dump passes for the chosen snapshot"
 SNAPSHOT=deadbeef
 ! step restore-fetch || fail "an unknown snapshot was accepted"
 SNAPSHOT=$bad
@@ -210,21 +242,40 @@ SNAPSHOT=$bad
 SNAPSHOT=$good
 step restore-fetch || fail "fetch"
 ! step restore-load || fail "loading over the database in place succeeded"
-[ "$(sql "SELECT to_regclass('talent.intruder')")" = talent.intruder ] || fail "a failed load changed the database"
+[ "$(intruder)" = talent.intruder ] || fail "a failed load changed the database"
 
-# Set aside, then change one's mind.
-step restore-aside || fail "set aside"
+# A load that fails, then the migration: talent has its tables again, but no data. The copy stays.
+head -c 100 restauration.dump >cut && mv cut restauration.dump
+run step restore-aside
+[ "$status" = 0 ] || fail "set aside"
+first=$(set_aside avant)
+grep -q "Base mise de côté : $first" <<<"$out" || fail "the name of the database set aside is not printed"
 step roles || fail "roles for the new database"
+! step restore-load || fail "a truncated dump loads"
+migrate || fail "migrate after a failed load"
+refused "$first" "the only copy was dropped after a failed load"
+
+# Give up: the empty database is set aside, the first one comes back. Nothing is dropped.
+REPRENDRE=talent_avant_20000101_000000
+before=$(databases)
+! step restore-undo || fail "an unknown database was taken back"
+[ "$(databases)" = "$before" ] || fail "a refused undo renamed something"
+REPRENDRE=neighbour
+! step restore-undo || fail "the neighbour database was renamed to talent"
+REPRENDRE=$first
 step restore-undo || fail "undo"
-[ "$(sql "SELECT to_regclass('talent.intruder')")" = talent.intruder ] || fail "undo did not give the database back"
-step restore-undo || fail "a second undo fails"
-[ "$(sql "SELECT to_regclass('talent.intruder')")" = talent.intruder ] || fail "a second undo dropped the database"
+[ "$(intruder)" = talent.intruder ] || fail "undo did not give the database back"
+[ -n "$(set_aside ecarte)" ] || fail "undo did not keep the database it replaced"
+[ ! -e restauration.dump ] || fail "undo leaves the clear-text dump"
 
-step restore-aside || fail "set aside"
-! step restore-aside || fail "talent_old was overwritten"
+# A full new restore with that leftover still there.
+leftover=$(set_aside ecarte)
+step restore-fetch || fail "fetch"
+step restore-aside || fail "a leftover blocks a new restore"
+second=$(set_aside avant)
 step roles || fail "roles for the new database"
-! step restore-drop || fail "talent_old was dropped before the load"
 step restore-load || fail "load"
+[ ! -e restauration.dump ] || fail "the clear-text dump is left behind"
 [ "$(counts)" = "$live" ] || fail "counts after restore: $(counts)"
 [ "$(shape)" = "$want" ] || fail "owners, grants or policies differ: $(diff <(echo "$want") <(shape))"
 [ "$(sql 'SELECT body FROM theirs' neighbour)" = NEIGHBOUR-MARKER ] || fail "the other database changed"
@@ -232,8 +283,32 @@ got=$(docker exec -e PGPASSWORD="$(sed 's|.*//[^:]*:\([^@]*\)@.*|\1|' secrets/ap
   psql -qtA -h 127.0.0.1 -U talent_app -d talent -c "SET app.user_id = 'u1'; SELECT body FROM note")
 [ "$got" = TALENT-MARKER ] || fail "the app role does not see its row, and only it: $got"
 migrate || fail "migrate after restore"
+step restore-timer || fail "timer"
+[ "$(set_aside ecarte)" = "$leftover" ] || fail "the leftover is gone"
+
+# Give up after the family has written in the restored database: the new rows stay, set aside.
+sql "INSERT INTO talent.sealed VALUES ('NEW-ROW')"
+sleep 1
+REPRENDRE=$second
+step restore-undo || fail "undo after new rows"
+[ "$(intruder)" = talent.intruder ] || fail "undo did not give the database back"
+kept=$(set_aside ecarte | grep -vx "$leftover")
+[ "$(sql "SELECT count(*) FROM talent.sealed WHERE body = 'NEW-ROW'" "$kept")" = 1 ] || fail "the new rows are lost"
+
+# Only a database set aside by this procedure can be dropped.
+sql 'CREATE DATABASE talent_old' postgres
+for name in "" talent neighbour talent_old; do
+  refused "$name" "SUPPRIMER='$name' was accepted"
+done
+run step restore-list
+[ "$status" = 0 ] && grep -q "$kept" <<<"$out" && grep -q "$leftover" <<<"$out" || fail "the list is incomplete"
+! grep -qE 'neighbour|talent_old' <<<"$out" || fail "the list offers other databases"
+SUPPRIMER=$leftover
 step restore-drop || fail "drop"
-[ "$(sql "SELECT count(*) FROM pg_database WHERE datname = 'talent_old'" postgres)" = 0 ] || fail "talent_old is still there"
-[ ! -e restauration.dump ] || fail "the clear-text dump is left behind"
-grep -qx 'stop talent-backup.timer' systemctl.log || fail "the timer was not stopped"
+! databases | grep -qx "$leftover" || fail "$leftover is still there"
+databases | grep -qx "$kept" || fail "another copy was dropped"
+
+grep -qx 'disable --now talent-backup.timer' systemctl.log || fail "the timer was not disabled"
+grep -qx 'stop talent-backup.service' systemctl.log || fail "a running backup is not stopped"
+grep -qx 'enable --now talent-backup.timer' systemctl.log || fail "the timer is not enabled again"
 echo OK
