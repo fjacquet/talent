@@ -27,13 +27,13 @@ The binary embeds `web/dist`: rebuild the web part before running Go if the inte
 
 ## Where decisions live
 
-Documents are in French. In case of conflict, the first one wins:
+The design documents are in French, in `private/docs/`. That folder is ignored by this public repository and has its own local Git repository: commit document changes there. Without it, rely on the code, `README.md` and `deploy/README.md`. In case of conflict, the first one wins:
 
-1. `docs/design/`: ledger, state transitions, bank allocations, access rules. Start with its `README.md`, which also holds the milestones.
-2. `docs/spec/decisions-conception.md` (D01 to D40), then `specification-fonctionnelle-v2.md` and `architecture-technique.md`. The numbered acceptance tests come from the functional spec (1 to 25) and `revue-conception.md` (26 to 35).
-3. `docs/superpowers/plans/`: execution plan per milestone, with interfaces and test names. Check it to know what is built and what is only designed.
+1. `private/docs/design/`: ledger, state transitions, bank allocations, access rules. Start with its `README.md`, which also holds the milestones.
+2. `private/docs/spec/decisions-conception.md` (D01 to D40), then `specification-fonctionnelle-v2.md` and `architecture-technique.md`. The numbered acceptance tests come from the functional spec (1 to 25) and `revue-conception.md` (26 to 35).
+3. `private/docs/superpowers/plans/`: execution plan per milestone, with interfaces and test names. Check it to know what is built and what is only designed.
 
-`docs/init/` is the superseded first specification: do not read, cite or commit it.
+`private/docs/init/` is the superseded first specification: do not read or cite it.
 
 ## Architecture
 
@@ -44,7 +44,7 @@ Documents are in French. In case of conflict, the first one wins:
 - `internal/store/guard_test.go` fails the build when a table in schema `talent` lacks forced row-level security, or when a `SECURITY DEFINER` function does not pin `search_path = talent, pg_temp`.
 - The PostgreSQL instance is shared with unrelated applications. Nothing may reach outside the `talent` database and the `talent_*` roles, so cluster-wide grants such as `pg_read_all_data` are ruled out.
 
-**Money model** (`docs/design/grand-livre.md`): an operation belongs to one account, and the sum of its split lines equals its amount, which is what makes it double-entry. A transfer is two operations, each balanced on its own and linked by a shared id, so nothing common can leak private data. Amounts are exact decimals, sent as strings with their currency. Balances are never stored, and a missing exchange rate stays missing, never 1.
+**Money model** (`private/docs/design/grand-livre.md`): an operation belongs to one account, and the sum of its split lines equals its amount, which is what makes it double-entry. A transfer is two operations, each balanced on its own and linked by a shared id, so nothing common can leak private data. Amounts are exact decimals, sent as strings with their currency. Balances are never stored, and a missing exchange rate stays missing, never 1.
 
 **Migrations** (`migrations/`, goose, embedded): business objects go in schema `talent`, goose's own table in `public`. `search_path` is set per role, because the test databases are template copies and those drop per-database settings.
 
@@ -58,6 +58,6 @@ Documents are in French. In case of conflict, the first one wins:
 
 - Code, comments and commit messages in English. Interface text always in both `fr.json` and `en.json`; a test compares their keys.
 - Versions are exact in `package.json`, and CI actions and base images are pinned by digest. TypeScript stays on 5.x because `openapi-typescript` requires it.
-- No personal name, account, label or domain in the code: the address comes from `TALENT_ORIGIN`.
+- This repository is public. No personal name, account, label, domain or server detail in code, documents, tests or commit messages: the address comes from `TALENT_ORIGIN`.
 - Logs never contain an amount, a label or a token. Real bank statements never enter Git; `/private/` is ignored for them.
 - Deployment (`deploy/README.md`) goes to a shared server behind an existing Traefik. Ask before any action there.
