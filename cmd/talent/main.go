@@ -18,6 +18,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/config"
 	"github.com/fjacquet/talent/internal/httpapi"
+	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/web"
 )
@@ -119,12 +120,13 @@ func serve(cfg config.Config) error {
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{
-			Ping:  func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
-			Log:   log,
-			Web:   dist,
-			Trial: cfg.Trial,
-			Auth:  signer,
-			App:   app,
+			Ping:   func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
+			Log:    log,
+			Web:    dist,
+			Trial:  cfg.Trial,
+			Auth:   signer,
+			App:    app,
+			Ledger: ledger.New(app, time.Now),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

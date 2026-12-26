@@ -1,0 +1,111 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"net/http"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+// optionalID reads a member that is a uuid or null. ok is false for anything else, absence included.
+func optionalID(raw jsontext.Value) (*uuid.UUID, bool) {
+	if raw.Kind() == 'n' {
+		return nil, true
+	}
+	if raw.Kind() != '"' {
+		return nil, false
+	}
+	text, err := jsontext.AppendUnquote(nil, raw)
+	if err != nil {
+		return nil, false
+	}
+	id, err := uuid.Parse(string(text))
+	return &id, err == nil
+}
+
+func (a *api) categories(w http.ResponseWriter, r *http.Request) {
+	list, err := a.ledger.Categories(r.Context(), membership(r).who)
+	a.reply(w, http.StatusOK, map[string]any{"categories": list}, err)
+}
+
+func (a *api) createCategory(w http.ResponseWriter, r *http.Request) {
+	var body ledger.CategoryInput
+	if !decode(w, r, &body) {
+		return
+	}
+	category, err := a.ledger.CreateCategory(r.Context(), membership(r).who, body)
+	a.reply(w, http.StatusCreated, category, err)
+}
+
+func (a *api) updateCategory(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var body struct {
+		Name   *string        `json:"name"`
+		Sense  *string        `json:"sense"`
+		Parent jsontext.Value `json:"parent_id"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	patch := ledger.CategoryPatch{Name: body.Name, Sense: body.Sense, Move: len(body.Parent) > 0}
+	if patch.Move {
+		if patch.Parent, ok = optionalID(body.Parent); !ok {
+			WriteProblem(w, http.StatusBadRequest, "invalid_request", "parent_id")
+			return
+		}
+	}
+	category, err := a.ledger.UpdateCategory(r.Context(), membership(r).who, id, patch)
+	a.reply(w, http.StatusOK, category, err)
+}
+
+func (a *api) deleteCategory(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var body struct {
+		Replacement jsontext.Value `json:"replacement"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	// Said explicitly, null included: nothing is moved by omission.
+	replacement, ok := optionalID(body.Replacement)
+	if !ok {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "replacement")
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.DeleteCategory(r.Context(), membership(r).who, id, replacement))
+}
+
+func (a *api) defaultCategories(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Language string `json:"language"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.SeedCategories(r.Context(), membership(r).who, body.Language))
+}
+
+// The languages a space may be created in; absent means English.
+func language(l string) (string, bool) {
+	if l == "" {
+		return "en", true
+	}
+	return l, l == "en" || l == "fr"
+}
+
+// seed gives a new space its categories. The person is registered by now: a failure is only logged,
+// and POST categories/defaults repairs it.
+func (a *api) seed(ctx context.Context, who store.Who, language string) {
+	if err := a.ledger.SeedCategories(ctx, who, language); err != nil {
+		a.log.Error("seeding categories failed", "error", err)
+	}
+}

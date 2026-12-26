@@ -1,0 +1,41 @@
+package ledger
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Two letters, two check digits, then 11 to 30 letters or digits. Anything of another shape is an
+// account number, kept as typed.
+var ibanShape = regexp.MustCompile(`^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$`)
+
+// cleanIBAN normalises an IBAN and checks its digits (ISO 7064, mod 97). Empty stays empty.
+func cleanIBAN(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if compact := strings.ToUpper(strings.ReplaceAll(s, " ", "")); ibanShape.MatchString(compact) {
+		rest := 0
+		for _, c := range compact[4:] + compact[:4] {
+			if c >= 'A' {
+				rest = (rest*100 + int(c-'A') + 10) % 97
+			} else {
+				rest = (rest*10 + int(c-'0')) % 97
+			}
+		}
+		if rest != 1 {
+			return "", invalid("iban")
+		}
+		return compact, nil
+	}
+	if utf8.RuneCountInString(s) > 34 || strings.ContainsFunc(s, unicode.IsControl) {
+		return "", invalid("iban")
+	}
+	return s, nil
+}
+
+// last4 is all that ever leaves the server, even for the holder.
+func last4(s string) string {
+	r := []rune(s)
+	return string(r[max(0, len(r)-4):])
+}

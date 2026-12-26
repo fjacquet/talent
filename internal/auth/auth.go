@@ -260,8 +260,8 @@ func addMember(ctx context.Context, tx pgx.Tx, space, user uuid.UUID, role strin
 }
 
 // Join lets someone who already has an account accept a space or member invitation,
-// with no new key (ESP-4: one person, several spaces).
-func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, timezone string) (space uuid.UUID, err error) {
+// with no new key (ESP-4: one person, several spaces). created says that the space is new.
+func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, timezone string) (space uuid.UUID, created bool, err error) {
 	user := sess.User
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		if err := holdSession(ctx, tx, sess); err != nil {
@@ -278,6 +278,7 @@ func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, time
 			if err != nil {
 				return err
 			}
+			created = true
 			space, err = addSpace(ctx, tx, name, zone, user)
 			return err
 		case "member":
@@ -290,7 +291,7 @@ func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, time
 		}
 		return ErrInvitationUnusable
 	})
-	return space, err
+	return space, created && err == nil, err
 }
 
 // Space is one of the spaces of a person.

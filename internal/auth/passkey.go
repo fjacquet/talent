@@ -8,6 +8,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/store"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
@@ -168,15 +169,16 @@ func (s *Service) BeginAccept(ctx context.Context, token, name, spaceName, timez
 }
 
 // FinishAccept consumes the invitation and creates, in one transaction, what it promised,
-// with a session and ten recovery codes.
-func (s *Service) FinishAccept(ctx context.Context, ceremonyToken string, response []byte, userAgent string) (session string, codes []string, err error) {
+// with a session and ten recovery codes. created names the new space and its administrator, and is
+// zero when the invitation made no space.
+func (s *Service) FinishAccept(ctx context.Context, ceremonyToken string, response []byte, userAgent string) (session string, codes []string, created store.Who, err error) {
 	c, err := s.takeCeremony(ctx, kindAccept, ceremonyToken, ErrCeremony)
 	if err != nil {
-		return "", nil, err
+		return "", nil, created, err
 	}
 	cred, err := s.verifyRegistration(c, response)
 	if err != nil {
-		return "", nil, err
+		return "", nil, created, err
 	}
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		i, err := s.consumeInvitation(ctx, tx, c.Invitation)
@@ -198,7 +200,8 @@ func (s *Service) FinishAccept(ctx context.Context, ceremonyToken string, respon
 				return err
 			}
 			if i.kind == "space" {
-				_, err = addSpace(ctx, tx, c.SpaceName, c.Timezone, c.User)
+				created.User = c.User
+				created.Space, err = addSpace(ctx, tx, c.SpaceName, c.Timezone, c.User)
 			} else {
 				_, err = addMember(ctx, tx, *i.space, c.User, roleMember)
 			}
@@ -215,7 +218,10 @@ func (s *Service) FinishAccept(ctx context.Context, ceremonyToken string, respon
 		session, err = s.createSession(ctx, tx, c.User, userAgent, false, cred.ID)
 		return err
 	})
-	return session, codes, err
+	if err != nil {
+		created = store.Who{}
+	}
+	return session, codes, created, err
 }
 
 // BeginLogin asks for any passkey of this site: nobody types a name.

@@ -8,6 +8,11 @@ info:
     unknown field (400 `invalid_request`). A cross-origin request gets 403 `cross_origin`, a failure of the
     server 500 `internal`. A session opened with a recovery code gets 403 `passkey_required` everywhere but
     on `/me`, on adding a key and on logout.
+
+
+    In a space, what one may not know of answers 404 `not_found`, whether it exists or not; 403 `forbidden`
+    means that the account is seen but the level is too low. A conflict with the present state is 409, a
+    value that a rule of the books refuses 422. Levels are `balance`, `read`, `edit` and `holder`.
 servers:
   - url: /api/v1
 security:
@@ -53,7 +58,17 @@ paths:
     post:
       summary: Consume the invitation, register the key and open a session
       security: []
-      requestBody: { $ref: "#/components/requestBodies/Authenticator" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credential]
+              properties:
+                credential: { type: object, description: RegistrationResponseJSON }
+                language: { type: string, enum: [fr, en], description: "Of the starting categories of a new space; en when absent" }
       responses:
         "201": { $ref: "#/components/responses/RecoveryCodes" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -75,6 +90,7 @@ paths:
                 token: { type: string }
                 space_name: { type: string, maxLength: 100 }
                 timezone: { type: string }
+                language: { type: string, enum: [fr, en], description: "Of the starting categories of a new space; en when absent" }
       responses:
         "200":
           description: Joined
@@ -138,7 +154,7 @@ paths:
       summary: Refresh the verification of the session, for ten minutes
       requestBody: { $ref: "#/components/requestBodies/Authenticator" }
       responses:
-        "204": { description: Verified }
+        "204": { description: "Verified" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/LoginFailed" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -146,7 +162,7 @@ paths:
     post:
       summary: Close the current session
       responses:
-        "204": { description: Closed }
+        "204": { description: "Closed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
   /me:
     get:
@@ -181,7 +197,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        "204": { description: Ended }
+        "204": { description: "Ended" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -208,7 +224,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        "204": { description: Removed }
+        "204": { description: "Removed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -225,7 +241,7 @@ paths:
       summary: Add the key
       requestBody: { $ref: "#/components/requestBodies/Authenticator" }
       responses:
-        "204": { description: Added }
+        "204": { description: "Added" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/CeremonyFailed" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -234,6 +250,17 @@ paths:
       summary: Replace the ten recovery codes, after a recent verification
       responses:
         "200": { $ref: "#/components/responses/RecoveryCodes" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /spaces:
+    get:
+      summary: One's own spaces
+      responses:
+        "200":
+          description: Spaces
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [spaces], properties: { spaces: { type: array, items: { $ref: "#/components/schemas/Space" } } } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /spaces/{space}:
@@ -268,11 +295,314 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/HostNotConfigured" }
+  /spaces/{space}/members:
+    get:
+      summary: The people of the space
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Members
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [members], properties: { members: { type: array, items: { $ref: "#/components/schemas/Member" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/accounts:
+    get:
+      summary: The accounts one sees, with one total per currency
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Accounts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Accounts" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Create an account and become its holder
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, type, currency, opening_balance, opening_date]
+              properties:
+                name: { type: string, maxLength: 100 }
+                type: { $ref: "#/components/schemas/AccountType" }
+                currency: { type: string }
+                iban: { type: string, description: "An IBAN, checked, or an account number of at most 34 characters" }
+                note: { type: string }
+                opening_balance: { $ref: "#/components/schemas/Money" }
+                opening_date: { type: string, format: date }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/accounts/{id}:
+    patch:
+      summary: Change an account, as holder
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: []
+              properties:
+                name: { type: string, maxLength: 100 }
+                type: { $ref: "#/components/schemas/AccountType" }
+                currency: { type: string, description: "Only while the account has no operation" }
+                iban: { type: string, description: "Empty removes it" }
+                note: { type: string, description: "Empty removes it" }
+                opening_balance: { $ref: "#/components/schemas/Money" }
+                opening_date: { type: string, format: date }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Delete an account without operations, as holder
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: "Deleted" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/accounts/{id}/close:
+    post:
+      summary: Close an account at zero without planned operations, as holder
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: "Closed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/accounts/{id}/reopen:
+    post:
+      summary: Reopen a closed account, as holder
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: "Reopened" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/accounts/{id}/access:
+    get:
+      summary: Who has which right, for holders
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: Rights
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [access], properties: { access: { type: array, items: { $ref: "#/components/schemas/Right" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/accounts/{id}/access/preview:
+    get:
+      summary: What sharing the account would make common, for holders
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: The private payees of the caller used on the account
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [payees], properties: { payees: { type: integer } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/accounts/{id}/access/{user}:
+    put:
+      summary: Set or remove the right of a member, as holder, after a recent verification
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }, { name: user, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [level]
+              properties:
+                level: { type: string, enum: [none, balance, read, edit, holder] }
+      responses:
+        "204": { description: "Set" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/accounts/view:
+    put:
+      summary: Replace one's own arrangement of the accounts
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accounts]
+              properties:
+                accounts:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [account_id]
+                    properties:
+                      account_id: { type: string, format: uuid }
+                      group: { type: string, maxLength: 100 }
+                      position: { type: integer, format: int32 }
+                      hidden: { type: boolean }
+                      in_total: { type: boolean, description: True when absent }
+      responses:
+        "204": { description: "Replaced" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/categories:
+    get:
+      summary: The categories, common to the space
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Categories
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [categories], properties: { categories: { type: array, items: { $ref: "#/components/schemas/Category" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Add a category
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, sense]
+              properties:
+                name: { type: string, maxLength: 100 }
+                sense: { $ref: "#/components/schemas/Sense" }
+                parent_id: { type: [string, "null"], format: uuid }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/categories/defaults:
+    post:
+      summary: Add the starting categories to a space that has none
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [language]
+              properties:
+                language: { type: string, enum: [fr, en] }
+      responses:
+        "204": { description: "Done, or there were categories already" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/categories/{id}:
+    patch:
+      summary: Rename or move a category
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: []
+              properties:
+                name: { type: string, maxLength: 100 }
+                sense: { $ref: "#/components/schemas/Sense" }
+                parent_id: { type: [string, "null"], format: uuid, description: "null: to the top level" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Delete a category and move its lines, on every account
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [replacement]
+              properties:
+                replacement: { type: [string, "null"], format: uuid, description: "A category of the same sense; null: no category" }
+      responses:
+        "204": { description: "Deleted" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: __Host-talent }
   parameters:
     Space: { name: space, in: path, required: true, schema: { type: string, format: uuid } }
+    ID: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   requestBodies:
     Token:
       required: true
@@ -342,7 +672,7 @@ components:
       description: "`ceremony_failed`, or `unauthenticated` where a session is required"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Forbidden:
-      description: "`passkey_required`, `reauth_required`, `admin_required` or `cross_origin`"
+      description: "`passkey_required`, `reauth_required`, `admin_required`, `forbidden` or `cross_origin`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     NotFound:
       description: "`not_found`: missing or not yours"
@@ -355,6 +685,12 @@ components:
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     InvitationUnusable:
       description: "`invitation_unusable`: used, expired or unknown"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Conflict:
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder` or `category_has_children`"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Refused:
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth` or `category_replacement`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address"
@@ -416,3 +752,69 @@ components:
         created_at: { type: string, format: date-time }
         last_used_at: { type: string, format: date-time }
         current: { type: boolean, description: This key opened the current session }
+    Money:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount: { type: string, pattern: "^-?[0-9]+(\\.[0-9]+)?$" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+    AccountType: { type: string, enum: [current, savings, cash, card, asset] }
+    Sense: { type: string, enum: [expense, income, both] }
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, name, type, currency, closed, level, balance, position, hidden, in_total]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: "#/components/schemas/AccountType" }
+        currency: { type: string }
+        closed: { type: boolean }
+        level: { type: string, enum: [balance, read, edit, holder] }
+        balance: { $ref: "#/components/schemas/Money" }
+        cleared_balance: { $ref: "#/components/schemas/Money", description: Absent at the balance level, like all that follows up to group }
+        iban_last4: { type: string, maxLength: 4, description: "All that is ever returned of the IBAN or account number" }
+        note: { type: string }
+        opening_balance: { $ref: "#/components/schemas/Money" }
+        opening_date: { type: string, format: date }
+        group: { type: string, description: "This and what follows: the caller's own arrangement" }
+        position: { type: integer }
+        hidden: { type: boolean }
+        in_total: { type: boolean }
+    Accounts:
+      type: object
+      additionalProperties: false
+      required: [accounts, totals]
+      properties:
+        accounts:
+          type: array
+          items: { $ref: "#/components/schemas/Account" }
+        totals:
+          description: One per currency, over the open accounts that are in_total
+          type: array
+          items: { $ref: "#/components/schemas/Money" }
+    Right:
+      type: object
+      additionalProperties: false
+      required: [user_id, level]
+      properties:
+        user_id: { type: string, format: uuid }
+        level: { type: string, enum: [balance, read, edit, holder] }
+    Member:
+      type: object
+      additionalProperties: false
+      required: [id, name, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, enum: [admin, member] }
+    Category:
+      type: object
+      additionalProperties: false
+      required: [id, name, sense]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sense: { $ref: "#/components/schemas/Sense" }
+        parent_id: { type: string, format: uuid, description: Absent at the top level }

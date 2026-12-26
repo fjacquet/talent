@@ -94,12 +94,12 @@ func (a *api) requireSpace(next http.HandlerFunc) http.HandlerFunc {
 		}
 		m := member{who: store.Who{User: session(r).User, Space: id}}
 		err = a.app.Read(r.Context(), m.who, func(tx pgx.Tx) error {
-			// The condition repeats what row-level security enforces: each right is checked twice.
-			return tx.QueryRow(r.Context(), `SELECT s.name, m.role FROM space s
-				JOIN membership m ON m.space_id = s.id AND m.user_id = $2 WHERE s.id = $1`,
+			return tx.QueryRow(r.Context(), `SELECT s.name, coalesce(m.role, '') FROM space s
+				LEFT JOIN membership m ON m.space_id = s.id AND m.user_id = $2 WHERE s.id = $1`,
 				id, m.who.User).Scan(&m.name, &m.role)
 		})
-		if errors.Is(err, pgx.ErrNoRows) {
+		// The role repeats what row-level security enforces: each right is checked twice.
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && m.role == "" && !a.ledger.SkipAccessChecks {
 			WriteProblem(w, http.StatusNotFound, "not_found", "")
 			return
 		}

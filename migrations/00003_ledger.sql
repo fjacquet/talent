@@ -46,6 +46,7 @@ CREATE TABLE talent.account_view (
   group_name text    CHECK (char_length(group_name) BETWEEN 1 AND 100),
   position   integer NOT NULL DEFAULT 0,
   hidden     boolean NOT NULL DEFAULT false,
+  in_total   boolean NOT NULL DEFAULT true,
   PRIMARY KEY (space_id, user_id, account_id),
   FOREIGN KEY (space_id, account_id) REFERENCES talent.account ON DELETE CASCADE,
   FOREIGN KEY (space_id, user_id) REFERENCES talent.membership ON DELETE CASCADE
@@ -369,6 +370,36 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+-- The only way to delete a category. It moves every line, those of hidden accounts included, and answers
+-- the same whether there were any.
+-- +goose StatementBegin
+CREATE FUNCTION talent.delete_category(p_id uuid, p_replacement uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+DECLARE
+  sid uuid := nullif(current_setting('app.space_id', true), '')::uuid;
+  old_sense text;
+BEGIN
+  IF NOT is_member() THEN
+    RAISE EXCEPTION 'not_found' USING ERRCODE = '42501';
+  END IF;
+  -- The lock of check_category: no child may appear meanwhile.
+  PERFORM pg_advisory_xact_lock(hashtextextended('category:' || sid, 0));
+  SELECT sense INTO old_sense FROM category WHERE space_id = sid AND id = p_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found' USING ERRCODE = '23503';
+  END IF;
+  IF EXISTS (SELECT FROM category WHERE space_id = sid AND parent_id = p_id) THEN
+    RAISE EXCEPTION 'category_has_children' USING ERRCODE = '23503';
+  END IF;
+  IF p_replacement IS NOT NULL AND (p_replacement = p_id OR NOT EXISTS
+     (SELECT FROM category WHERE space_id = sid AND id = p_replacement AND sense = old_sense)) THEN
+    RAISE EXCEPTION 'category_replacement' USING ERRCODE = '23514';
+  END IF;
+  UPDATE split SET category_id = p_replacement WHERE space_id = sid AND category_id = p_id;
+  DELETE FROM category WHERE space_id = sid AND id = p_id;
+END $$;
+-- +goose StatementEnd
+
 -- The end-of-transaction checks of a space take one lock, then look: of two transactions, the second
 -- sees what the first committed. One lock per space, so no two of them can wait for each other.
 
@@ -528,9 +559,10 @@ REVOKE ALL ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid),
   talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
   talent.check_amount(), talent.check_payee(), talent.keep_shared(), talent.check_category(),
   talent.check_locked(), talent.check_operation(), talent.check_transfer(), talent.check_last_holder(),
-  talent.share_payees() FROM PUBLIC;
+  talent.share_payees(), talent.delete_category(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid), talent.transfer_state(uuid),
-  talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date) TO talent_app;
+  talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
+  talent.delete_category(uuid, uuid) TO talent_app;
 ALTER FUNCTION talent.accounts_at(smallint) OWNER TO talent_policy;
 ALTER FUNCTION talent.balance_today(uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.transfer_state(uuid) OWNER TO talent_policy;
@@ -541,6 +573,7 @@ ALTER FUNCTION talent.check_operation() OWNER TO talent_policy;
 ALTER FUNCTION talent.check_transfer() OWNER TO talent_policy;
 ALTER FUNCTION talent.check_last_holder() OWNER TO talent_policy;
 ALTER FUNCTION talent.share_payees() OWNER TO talent_policy;
+ALTER FUNCTION talent.delete_category(uuid, uuid) OWNER TO talent_policy;
 
 -- currency and account: create_account fires check_amount as talent_policy.
 GRANT SELECT ON talent.currency, talent.space, talent.account, talent.account_private,
@@ -549,6 +582,8 @@ GRANT SELECT (space_id, account_id) ON talent.change_log TO talent_policy;
 GRANT INSERT ON talent.account, talent.account_private, talent.account_access TO talent_policy;
 GRANT UPDATE (last_seq) ON talent.space TO talent_policy;
 GRANT UPDATE (shared) ON talent.payee TO talent_policy;
+GRANT SELECT, DELETE ON talent.category TO talent_policy;
+GRANT UPDATE (category_id) ON talent.split TO talent_policy;
 
 -- An UPDATE grant lists the columns that may change: never an id, a space, an author or a currency
 -- of an operation. statement_id is not granted until statements exist.
@@ -559,8 +594,9 @@ GRANT UPDATE (iban, note, opening_balance, opening_date) ON talent.account_priva
 GRANT SELECT, INSERT, DELETE ON talent.account_access TO talent_app;
 GRANT UPDATE (level) ON talent.account_access TO talent_app;
 GRANT SELECT, INSERT, DELETE ON talent.account_view TO talent_app;
-GRANT UPDATE (group_name, position, hidden) ON talent.account_view TO talent_app;
-GRANT SELECT, INSERT, DELETE ON talent.category TO talent_app;
+GRANT UPDATE (group_name, position, hidden, in_total) ON talent.account_view TO talent_app;
+-- No DELETE: see delete_category.
+GRANT SELECT, INSERT ON talent.category TO talent_app;
 GRANT UPDATE (name, sense, parent_id) ON talent.category TO talent_app;
 -- No DELETE: a refusal would tell that someone uses the payee out of sight.
 GRANT SELECT, INSERT ON talent.payee TO talent_app;
@@ -649,7 +685,9 @@ CREATE POLICY edit ON talent.split TO talent_app
 CREATE POLICY read ON talent.change_log FOR SELECT TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid AND talent.is_member()
     AND CASE
+      -- Who has which right on an account is for its holders.
       WHEN account_id IS NOT NULL THEN account_id IN (SELECT talent.accounts_at(2::smallint))
+        AND (object <> 'access' OR account_id IN (SELECT talent.accounts_at(4::smallint)))
       ELSE owner_id IS NULL OR owner_id = nullif(current_setting('app.user_id', true), '')::uuid
     END);
 CREATE POLICY add ON talent.change_log FOR INSERT TO talent_app

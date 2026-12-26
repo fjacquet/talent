@@ -1,0 +1,328 @@
+package ledger
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+var accountTypes = []string{"current", "savings", "cash", "card", "asset"}
+
+// AccountInput creates an account.
+type AccountInput struct {
+	Name           string      `json:"name"`
+	Type           string      `json:"type"`
+	Currency       string      `json:"currency"`
+	IBAN           string      `json:"iban"`
+	Note           string      `json:"note"`
+	OpeningBalance money.Money `json:"opening_balance"`
+	OpeningDate    string      `json:"opening_date"`
+}
+
+// AccountPatch changes what it names; an empty IBAN or note removes it.
+type AccountPatch struct {
+	Name           *string      `json:"name"`
+	Type           *string      `json:"type"`
+	Currency       *string      `json:"currency"`
+	IBAN           *string      `json:"iban"`
+	Note           *string      `json:"note"`
+	OpeningBalance *money.Money `json:"opening_balance"`
+	OpeningDate    *string      `json:"opening_date"`
+}
+
+// Account is one account as one person sees it. The balance level has neither the cleared balance
+// nor anything private.
+type Account struct {
+	ID             uuid.UUID    `json:"id"`
+	Name           string       `json:"name"`
+	Type           string       `json:"type"`
+	Currency       string       `json:"currency"`
+	Closed         bool         `json:"closed"`
+	Level          string       `json:"level"`
+	Balance        money.Money  `json:"balance"`
+	ClearedBalance *money.Money `json:"cleared_balance,omitempty"`
+	IBANLast4      string       `json:"iban_last4,omitempty"`
+	Note           string       `json:"note,omitempty"`
+	OpeningBalance *money.Money `json:"opening_balance,omitempty"`
+	OpeningDate    string       `json:"opening_date,omitempty"`
+	// The arrangement of the caller alone.
+	Group    string `json:"group,omitempty"`
+	Position int32  `json:"position"`
+	Hidden   bool   `json:"hidden"`
+	InTotal  bool   `json:"in_total"`
+}
+
+// Accounts is the list of a person, with one total per currency of the open accounts in the total.
+type Accounts struct {
+	Accounts []Account     `json:"accounts"`
+	Totals   []money.Money `json:"totals"`
+}
+
+// accounts reads in one query the accounts the caller sees, or only the one of id only.
+// The left joins leave row-level security to decide what comes back.
+func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Account, error) {
+	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.type, a.currency, a.closed_at IS NOT NULL,
+		coalesce(x.level, 0), balance_today(a.id)::text,
+		(p.opening_balance + coalesce(c.total, 0))::text,
+		coalesce(p.iban, ''), coalesce(p.note, ''), p.opening_balance::text, coalesce(p.opening_date::text, ''),
+		coalesce(v.group_name, ''), coalesce(v.position, 0), coalesce(v.hidden, false), coalesce(v.in_total, true)
+		FROM account a
+		LEFT JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+`
+		LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
+		LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+curUser+`
+		LEFT JOIN (SELECT account_id, sum(amount) AS total FROM operation
+		           WHERE space_id = `+curSpace+` AND state = 'posted'
+		             AND (cleared_by IS NOT NULL OR statement_id IS NOT NULL)
+		           GROUP BY account_id) c ON c.account_id = a.id
+		WHERE a.space_id = `+curSpace+` AND ($1::uuid IS NULL OR a.id = $1)
+		ORDER BY coalesce(v.position, 0), a.name, a.id`, optional(only))
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (a Account, err error) {
+		var level int
+		var balance string
+		var cleared, opening *string
+		var iban string
+		err = row.Scan(&a.ID, &a.Name, &a.Type, &a.Currency, &a.Closed, &level, &balance, &cleared,
+			&iban, &a.Note, &opening, &a.OpeningDate, &a.Group, &a.Position, &a.Hidden, &a.InTotal)
+		if err != nil {
+			return a, err
+		}
+		a.Level, a.IBANLast4 = levelNames[level], last4(iban)
+		if a.Balance, err = money.Parse(balance, a.Currency); err != nil {
+			return a, err
+		}
+		for text, dst := range map[*string]**money.Money{cleared: &a.ClearedBalance, opening: &a.OpeningBalance} {
+			if text == nil {
+				continue
+			}
+			m, err := money.Parse(*text, a.Currency)
+			if err != nil {
+				return a, err
+			}
+			*dst = &m
+		}
+		// Said again in Go: the balance level gets the balance and nothing else.
+		if !s.SkipAccessChecks && level < LevelRead {
+			a.ClearedBalance, a.OpeningBalance, a.IBANLast4, a.Note, a.OpeningDate = nil, nil, "", "", ""
+		}
+		return a, nil
+	})
+	if err == nil && only != uuid.Nil() && len(list) == 0 {
+		err = ErrNotFound
+	}
+	return list, err
+}
+
+func (s *Service) account(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Account, error) {
+	list, err := s.accounts(ctx, tx, id)
+	if err != nil {
+		return Account{}, err
+	}
+	return list[0], nil
+}
+
+// ListAccounts returns the accounts of who and the totals.
+func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) (err error) {
+		out.Accounts, err = s.accounts(ctx, tx, uuid.Nil())
+		return err
+	})
+	if err != nil {
+		return Accounts{}, err
+	}
+	sums := map[string]money.Money{}
+	for _, a := range out.Accounts {
+		if a.Closed || !a.InTotal {
+			continue
+		}
+		sum, ok := sums[a.Currency]
+		if !ok {
+			sums[a.Currency] = a.Balance
+			continue
+		}
+		if sums[a.Currency], err = sum.Add(a.Balance); err != nil {
+			return Accounts{}, err
+		}
+	}
+	out.Totals = []money.Money{}
+	for _, m := range sums {
+		out.Totals = append(out.Totals, m)
+	}
+	slices.SortFunc(out.Totals, func(a, b money.Money) int { return strings.Compare(a.Currency, b.Currency) })
+	return out, nil
+}
+
+// snapshot is what the history keeps of an account: what a reader may see, and nothing personal.
+func snapshot(a Account) map[string]any {
+	return map[string]any{"name": a.Name, "type": a.Type, "currency": a.Currency, "closed": a.Closed,
+		"iban_last4": a.IBANLast4, "note": a.Note, "opening_balance": a.OpeningBalance, "opening_date": a.OpeningDate}
+}
+
+func checkType(t string) error {
+	if !slices.Contains(accountTypes, t) {
+		return invalid("type")
+	}
+	return nil
+}
+
+func checkDate(d string) error {
+	// The year bounds what PostgreSQL would refuse or what nobody means.
+	if t, err := time.Parse(time.DateOnly, d); err != nil || t.Year() < 1900 {
+		return invalid("opening_date")
+	}
+	return nil
+}
+
+func checkNote(n string) error {
+	if strings.ContainsRune(n, 0) {
+		return invalid("note")
+	}
+	return nil
+}
+
+// CreateAccount makes who the holder of a new account.
+func (s *Service) CreateAccount(ctx context.Context, who store.Who, in AccountInput) (out Account, err error) {
+	if in.Name, err = cleanName(in.Name, "name"); err != nil {
+		return out, err
+	}
+	if in.IBAN, err = cleanIBAN(in.IBAN); err != nil {
+		return out, err
+	}
+	for _, err := range []error{checkType(in.Type), checkDate(in.OpeningDate), checkNote(in.Note)} {
+		if err != nil {
+			return out, err
+		}
+	}
+	if _, err := money.Parse("0", in.Currency); err != nil {
+		return out, invalid("currency")
+	}
+	if in.OpeningBalance.Currency != in.Currency {
+		return out, invalid("opening_balance")
+	}
+	id := uuid.NewV7()
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		_, err := tx.Exec(ctx, "SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
+			id, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
+		if err != nil {
+			return err
+		}
+		if out, err = s.account(ctx, tx, id); err != nil {
+			return err
+		}
+		return record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "create", After: snapshot(out)})
+	})
+	return out, err
+}
+
+func (p *AccountPatch) check() (err error) {
+	if p.Name != nil {
+		if *p.Name, err = cleanName(*p.Name, "name"); err != nil {
+			return err
+		}
+	}
+	if p.IBAN != nil {
+		if *p.IBAN, err = cleanIBAN(*p.IBAN); err != nil {
+			return err
+		}
+	}
+	if p.Type != nil {
+		if err := checkType(*p.Type); err != nil {
+			return err
+		}
+	}
+	if p.OpeningDate != nil {
+		if err := checkDate(*p.OpeningDate); err != nil {
+			return err
+		}
+	}
+	if p.Note != nil {
+		if err := checkNote(*p.Note); err != nil {
+			return err
+		}
+	}
+	if p.Currency != nil {
+		if _, err := money.Parse("0", *p.Currency); err != nil {
+			return invalid("currency")
+		}
+	}
+	return nil
+}
+
+// UpdateAccount is for holders.
+func (s *Service) UpdateAccount(ctx context.Context, who store.Who, id uuid.UUID, p AccountPatch) (out Account, err error) {
+	if err := p.check(); err != nil {
+		return out, err
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		if err := s.require(ctx, tx, id, LevelHolder); err != nil {
+			return err
+		}
+		before, err := s.account(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		currency := before.Currency
+		if p.Currency != nil {
+			currency = *p.Currency
+		}
+		var opening *string
+		if m := p.OpeningBalance; m != nil {
+			if m.Currency != currency {
+				return invalid("opening_balance")
+			}
+			text := m.String()
+			opening = &text
+		}
+		// A closed account keeps its zero balance.
+		if before.Closed && (opening != nil || currency != before.Currency) {
+			return conflict("account_closed")
+		}
+		if currency != before.Currency {
+			// The amount trigger checks the opening balance against each currency in turn.
+			_, err = tx.Exec(ctx, `UPDATE account_private SET opening_balance = CASE WHEN $2 THEN 0 ELSE trim_scale(opening_balance) END
+				WHERE space_id = `+curSpace+` AND account_id = $1`, id, opening != nil)
+			if err != nil {
+				return err
+			}
+		}
+		tag, err := tx.Exec(ctx, `UPDATE account SET name = coalesce($2, name), type = coalesce($3, type), currency = $4
+			WHERE space_id = `+curSpace+` AND id = $1`, id, p.Name, p.Type, currency)
+		if hasOperations(err) {
+			return conflict("currency_frozen")
+		}
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		if p.IBAN != nil || p.Note != nil || opening != nil || p.OpeningDate != nil {
+			tag, err = tx.Exec(ctx, `UPDATE account_private SET
+				iban = CASE WHEN $2::text IS NULL THEN iban ELSE nullif($2, '') END,
+				note = CASE WHEN $3::text IS NULL THEN note ELSE nullif($3, '') END,
+				opening_balance = coalesce($4::text::numeric, opening_balance),
+				opening_date = coalesce($5::text::date, opening_date)
+				WHERE space_id = `+curSpace+` AND account_id = $1`, id, p.IBAN, p.Note, opening, p.OpeningDate)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrNotFound
+			}
+		}
+		if out, err = s.account(ctx, tx, id); err != nil {
+			return err
+		}
+		return record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "update",
+			Before: snapshot(before), After: snapshot(out)})
+	})
+	return out, err
+}

@@ -1,0 +1,131 @@
+package ledger
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// Categories are common to the space: every member reads and changes them, and reads their history.
+
+var senses = []string{"expense", "income", "both"}
+
+// Category is one category; Parent is absent at the top level.
+type Category struct {
+	ID     uuid.UUID  `json:"id"`
+	Name   string     `json:"name"`
+	Sense  string     `json:"sense"`
+	Parent *uuid.UUID `json:"parent_id,omitempty"`
+}
+
+// CategoryInput creates a category.
+type CategoryInput struct {
+	Name   string     `json:"name"`
+	Sense  string     `json:"sense"`
+	Parent *uuid.UUID `json:"parent_id"`
+}
+
+// CategoryPatch changes what it names. Parent counts only when Move is set: nil means the top level.
+type CategoryPatch struct {
+	Name, Sense *string
+	Move        bool
+	Parent      *uuid.UUID
+}
+
+const selectCategories = "SELECT id, name, sense, parent_id FROM category WHERE space_id = " + curSpace
+
+// Categories lists the categories of the space.
+func (s *Service) Categories(ctx context.Context, who store.Who) (list []Category, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+		return err
+	})
+	return list, err
+}
+
+func category(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) {
+	rows, err := tx.Query(ctx, selectCategories+" AND id = $1", id)
+	if err != nil {
+		return Category{}, err
+	}
+	c, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Category])
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return c, err
+}
+
+func addCategory(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
+	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id) VALUES ("+curSpace+", $1, $2, $3, $4)",
+		c.ID, c.Name, c.Sense, c.Parent)
+	if err != nil {
+		return err
+	}
+	return record(ctx, tx, seq, Change{Object: "category", ID: c.ID, Action: "create", After: c})
+}
+
+// CreateCategory adds a category.
+func (s *Service) CreateCategory(ctx context.Context, who store.Who, in CategoryInput) (out Category, err error) {
+	out = Category{ID: uuid.NewV7(), Sense: in.Sense, Parent: in.Parent}
+	if out.Name, err = cleanName(in.Name, "name"); err != nil {
+		return out, err
+	}
+	if !slices.Contains(senses, in.Sense) {
+		return out, invalid("sense")
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error { return addCategory(ctx, tx, seq, out) })
+	return out, err
+}
+
+// UpdateCategory renames or moves a category.
+func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUID, p CategoryPatch) (out Category, err error) {
+	if p.Name != nil {
+		if *p.Name, err = cleanName(*p.Name, "name"); err != nil {
+			return out, err
+		}
+	}
+	if p.Sense != nil && !slices.Contains(senses, *p.Sense) {
+		return out, invalid("sense")
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		before, err := category(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE category SET name = coalesce($2, name), sense = coalesce($3, sense),
+			parent_id = CASE WHEN $4 THEN $5::uuid ELSE parent_id END WHERE space_id = `+curSpace+` AND id = $1`,
+			id, p.Name, p.Sense, p.Move, p.Parent)
+		if err != nil {
+			return err
+		}
+		if out, err = category(ctx, tx, id); err != nil {
+			return err
+		}
+		return record(ctx, tx, seq, Change{Object: "category", ID: id, Action: "update", Before: before, After: out})
+	})
+	return out, err
+}
+
+// DeleteCategory moves every line to replacement, or to no category when it is nil, hidden accounts
+// included, and answers the same whether there were any.
+func (s *Service) DeleteCategory(ctx context.Context, who store.Who, id uuid.UUID, replacement *uuid.UUID) error {
+	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		before, err := category(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "SELECT delete_category($1, $2)", id, replacement); err != nil {
+			return err
+		}
+		return record(ctx, tx, seq, Change{Object: "category", ID: id, Action: "delete", Before: before,
+			After: map[string]any{"replacement": replacement}})
+	})
+}

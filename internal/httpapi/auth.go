@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -20,6 +21,7 @@ const (
 type api struct {
 	auth    *auth.Service
 	app     *store.Store
+	ledger  *ledger.Service
 	log     *slog.Logger
 	limiter *limiter
 }
@@ -50,19 +52,54 @@ func (a *api) routes() []route {
 		{"POST /api/v1/me/credentials/begin", a.requireSession(a.requireRecent(a.credentialBegin))},
 		{"POST /api/v1/me/credentials/finish", a.requireSession(a.requireRecent(a.credentialFinish))},
 		{"POST /api/v1/me/recovery-codes", a.requireUser(a.requireRecent(a.recoveryCodes))},
+		{"GET /api/v1/spaces", a.requireUser(a.spaces)},
 		{"GET /api/v1/spaces/{space}", a.requireSpace(a.space)},
 		{"POST /api/v1/spaces/{space}/invitations", a.requireSpace(a.requireAdmin(a.requireRecent(a.inviteMember)))},
+		{"GET /api/v1/spaces/{space}/members", a.requireSpace(a.members)},
+		{"GET /api/v1/spaces/{space}/accounts", a.requireSpace(a.accounts)},
+		{"POST /api/v1/spaces/{space}/accounts", a.requireSpace(a.createAccount)},
+		{"PATCH /api/v1/spaces/{space}/accounts/{id}", a.requireSpace(a.updateAccount)},
+		{"DELETE /api/v1/spaces/{space}/accounts/{id}", a.requireSpace(a.deleteAccount)},
+		{"POST /api/v1/spaces/{space}/accounts/{id}/close", a.requireSpace(a.closeAccount)},
+		{"POST /api/v1/spaces/{space}/accounts/{id}/reopen", a.requireSpace(a.reopenAccount)},
+		{"GET /api/v1/spaces/{space}/accounts/{id}/access", a.requireSpace(a.access)},
+		{"GET /api/v1/spaces/{space}/accounts/{id}/access/preview", a.requireSpace(a.sharePreview)},
+		{"PUT /api/v1/spaces/{space}/accounts/{id}/access/{user}", a.requireSpace(a.requireRecent(a.setAccess))},
+		{"PUT /api/v1/spaces/{space}/accounts/view", a.requireSpace(a.setView)},
+		{"GET /api/v1/spaces/{space}/categories", a.requireSpace(a.categories)},
+		{"POST /api/v1/spaces/{space}/categories", a.requireSpace(a.createCategory)},
+		{"POST /api/v1/spaces/{space}/categories/defaults", a.requireSpace(a.defaultCategories)},
+		{"PATCH /api/v1/spaces/{space}/categories/{id}", a.requireSpace(a.updateCategory)},
+		{"DELETE /api/v1/spaces/{space}/categories/{id}", a.requireSpace(a.deleteCategory)},
 	}
 }
 
 func (a *api) fail(w http.ResponseWriter, err error) {
 	var refusal *auth.Error
-	if errors.As(err, &refusal) {
+	var rule *ledger.ErrRule
+	var conflict *ledger.ErrConflict
+	switch {
+	case errors.As(err, &refusal):
 		WriteProblem(w, refusal.Status, refusal.Code, refusal.Field)
-		return
+	case errors.Is(err, ledger.ErrNotFound):
+		WriteProblem(w, http.StatusNotFound, "not_found", "")
+	case errors.Is(err, ledger.ErrForbidden):
+		WriteProblem(w, http.StatusForbidden, "forbidden", "")
+	case errors.Is(err, ledger.ErrGone):
+		WriteProblem(w, http.StatusGone, "gone", "")
+	case errors.As(err, &conflict):
+		WriteProblem(w, http.StatusConflict, conflict.Code, "")
+	case errors.As(err, &rule):
+		// A badly formed input is a bad request; a value the books refuse cannot be processed.
+		status := http.StatusUnprocessableEntity
+		if rule.Code == "invalid_request" {
+			status = http.StatusBadRequest
+		}
+		WriteProblem(w, status, rule.Code, rule.Field)
+	default:
+		a.log.Error("request failed", "error", err)
+		WriteProblem(w, http.StatusInternalServerError, "internal", "")
 	}
-	a.log.Error("request failed", "error", err)
-	WriteProblem(w, http.StatusInternalServerError, "internal", "")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -140,14 +177,27 @@ func (a *api) acceptBegin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) acceptFinish(w http.ResponseWriter, r *http.Request) {
-	ceremony, response, ok := answer(w, r)
-	if !ok {
+	var body struct {
+		Credential jsontext.Value `json:"credential"`
+		Language   string         `json:"language"`
+	}
+	if !decode(w, r, &body) {
 		return
 	}
-	token, codes, err := a.auth.FinishAccept(r.Context(), ceremony, response, r.UserAgent())
+	// Checked before the ceremony is used up.
+	lang, known := language(body.Language)
+	if !known {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "language")
+		return
+	}
+	setCookie(w, ceremonyCookie, "", -1)
+	token, codes, created, err := a.auth.FinishAccept(r.Context(), cookie(r, ceremonyCookie), body.Credential, r.UserAgent())
 	if err != nil {
 		a.fail(w, err)
 		return
+	}
+	if created != (store.Who{}) {
+		a.seed(r.Context(), created, lang)
 	}
 	setSession(w, token)
 	writeJSON(w, http.StatusCreated, map[string]any{"recovery_codes": codes})
@@ -158,14 +208,23 @@ func (a *api) join(w http.ResponseWriter, r *http.Request) {
 		Token     string `json:"token"`
 		SpaceName string `json:"space_name"`
 		Timezone  string `json:"timezone"`
+		Language  string `json:"language"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	space, err := a.auth.Join(r.Context(), session(r), body.Token, body.SpaceName, body.Timezone)
+	lang, known := language(body.Language)
+	if !known {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "language")
+		return
+	}
+	space, created, err := a.auth.Join(r.Context(), session(r), body.Token, body.SpaceName, body.Timezone)
 	if err != nil {
 		a.fail(w, err)
 		return
+	}
+	if created {
+		a.seed(r.Context(), store.Who{User: session(r).User, Space: space}, lang)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"space_id": space})
 }

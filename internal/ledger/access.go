@@ -1,0 +1,171 @@
+package ledger
+
+import (
+	"context"
+	"errors"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// Right is the level of one person on an account.
+type Right struct {
+	User  uuid.UUID `json:"user_id"`
+	Level string    `json:"level"`
+}
+
+// Access lists who has which right on an account, for its holders.
+func (s *Service) Access(ctx context.Context, who store.Who, account uuid.UUID) (list []Right, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.require(ctx, tx, account, LevelHolder); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, "SELECT user_id, level FROM account_access WHERE space_id = "+curSpace+
+			" AND account_id = $1 ORDER BY level DESC, user_id", account)
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (r Right, err error) {
+			var level int
+			err = row.Scan(&r.User, &level)
+			r.Level = levelNames[level]
+			return r, err
+		})
+		// An account has a holder: nothing to show means there is nothing to see.
+		if err == nil && len(list) == 0 {
+			return ErrNotFound
+		}
+		return err
+	})
+	return list, err
+}
+
+// SharePreview counts the caller's private payees that sharing the account would make common.
+func (s *Service) SharePreview(ctx context.Context, who store.Who, account uuid.UUID) (payees int, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.require(ctx, tx, account, LevelHolder); err != nil {
+			return err
+		}
+		err := tx.QueryRow(ctx, `SELECT count(DISTINCT p.id) FROM account a
+			LEFT JOIN operation o ON o.space_id = a.space_id AND o.account_id = a.id
+			LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id AND NOT p.shared AND p.owner_id = `+curUser+`
+			WHERE a.space_id = `+curSpace+` AND a.id = $1 GROUP BY a.id`, account).Scan(&payees)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	})
+	return payees, err
+}
+
+// SetAccess gives a member of the space the level on an account, or removes it with LevelNone.
+// The API asks for a recent verification first.
+func (s *Service) SetAccess(ctx context.Context, who store.Who, account, user uuid.UUID, level int) error {
+	if level < LevelNone || level > LevelHolder {
+		return invalid("level")
+	}
+	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		if err := s.require(ctx, tx, account, LevelHolder); err != nil {
+			return err
+		}
+		var member bool
+		var old int
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM membership WHERE space_id = `+curSpace+` AND user_id = $2),
+			coalesce((SELECT level FROM account_access WHERE space_id = `+curSpace+` AND account_id = $1 AND user_id = $2), 0)`,
+			account, user).Scan(&member, &old)
+		if err != nil {
+			return err
+		}
+		if !member {
+			return ErrNotFound
+		}
+		if old == level {
+			return nil
+		}
+		// Recorded first: a holder who steps down may not write about the account afterwards.
+		action := map[bool]string{true: "delete", false: "update"}[level == LevelNone]
+		err = record(ctx, tx, seq, Change{Object: "access", ID: user, Account: account, Action: action,
+			Before: Right{user, levelNames[old]}, After: Right{user, levelNames[level]}})
+		if err != nil {
+			return err
+		}
+		if level == LevelNone {
+			tag, err := tx.Exec(ctx, "DELETE FROM account_access WHERE space_id = "+curSpace+
+				" AND account_id = $1 AND user_id = $2", account, user)
+			if err == nil && tag.RowsAffected() != 1 {
+				return ErrNotFound
+			}
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO account_access (space_id, account_id, user_id, level)
+			VALUES (`+curSpace+`, $1, $2, $3)
+			ON CONFLICT (space_id, account_id, user_id) DO UPDATE SET level = excluded.level`, account, user, level)
+		return err
+	})
+}
+
+// View is how one person arranges one account.
+type View struct {
+	Account  uuid.UUID `json:"account_id"`
+	Group    string    `json:"group"`
+	Position int32     `json:"position"`
+	Hidden   bool      `json:"hidden"`
+	InTotal  *bool     `json:"in_total"` // true when absent
+}
+
+// SetView replaces the whole arrangement of who. It is personal and leaves no history.
+func (s *Service) SetView(ctx context.Context, who store.Who, views []View) error {
+	seen := map[uuid.UUID]bool{}
+	for i, v := range views {
+		if seen[v.Account] {
+			return invalid("account_id")
+		}
+		seen[v.Account] = true
+		if v.Group != "" {
+			var err error
+			if views[i].Group, err = cleanName(v.Group, "group"); err != nil {
+				return err
+			}
+		}
+	}
+	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		_, err := tx.Exec(ctx, "DELETE FROM account_view WHERE space_id = "+curSpace+" AND user_id = "+curUser)
+		if err != nil {
+			return err
+		}
+		for _, v := range views {
+			if err := s.require(ctx, tx, v.Account, LevelBalance); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
+				VALUES (`+curSpace+`, `+curUser+`, $1, nullif($2, ''), $3, $4, coalesce($5, true))`,
+				v.Account, v.Group, v.Position, v.Hidden, v.InTotal)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Member is one of the people of a space.
+type Member struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Role string    `json:"role"`
+}
+
+// Members lists the people of the space of who.
+func (s *Service) Members(ctx context.Context, who store.Who) (list []Member, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT u.id, u.name, m.role FROM membership m JOIN app_user u ON u.id = m.user_id
+			WHERE m.space_id = `+curSpace+` ORDER BY u.name, u.id`)
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Member])
+		return err
+	})
+	return list, err
+}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/descope/virtualwebauthn"
 	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/testdb"
 )
 
@@ -26,6 +27,7 @@ type world struct {
 	t       *testing.T
 	db      *testdb.DB
 	svc     *auth.Service
+	ledger  *ledger.Service
 	h       http.Handler
 	log     *strings.Builder
 	mu      sync.Mutex
@@ -47,7 +49,8 @@ func newWorld(t *testing.T) *world {
 	svc.Operator, svc.Country = "Alex", "Switzerland"
 	svc.Log = slog.New(slog.NewTextHandler(w.log, nil))
 	w.svc = svc
-	w.h = New(Deps{Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
+	w.ledger = ledger.New(w.db.App, svc.Now)
+	w.h = New(Deps{Ledger: w.ledger, Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
 	return w
 }
 
@@ -97,6 +100,7 @@ func (c *client) request(method, path, body string) *http.Request {
 func (c *client) send(r *http.Request) *httptest.ResponseRecorder {
 	res := httptest.NewRecorder()
 	c.w.h.ServeHTTP(res, r)
+	checkContract(c.w.t, r, res)
 	for _, k := range res.Result().Cookies() {
 		if k.MaxAge < 0 {
 			delete(c.cookies, k.Name)

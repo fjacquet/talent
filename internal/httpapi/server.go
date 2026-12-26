@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -19,9 +20,10 @@ type Deps struct {
 	Log   *slog.Logger
 	Web   fs.FS
 	Trial bool
-	// Auth and App serve the API; without Auth there is none.
-	Auth *auth.Service
-	App  *store.Store
+	// Auth, App and Ledger serve the API; without Auth there is none.
+	Auth   *auth.Service
+	App    *store.Store
+	Ledger *ledger.Service
 }
 
 func New(d Deps) http.Handler {
@@ -41,7 +43,7 @@ func New(d Deps) http.Handler {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 	})
 	if d.Auth != nil {
-		a := &api{auth: d.Auth, app: d.App, log: d.Log, limiter: &limiter{now: d.Auth.Now, clients: map[string]*window{}}}
+		a := &api{auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, limiter: &limiter{now: d.Auth.Now, clients: map[string]*window{}}}
 		for _, r := range a.routes() {
 			// Answers hold names, codes and links: no cache keeps them.
 			mux.HandleFunc(r.pattern, func(w http.ResponseWriter, req *http.Request) {
