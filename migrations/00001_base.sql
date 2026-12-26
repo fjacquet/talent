@@ -4,6 +4,12 @@ GRANT USAGE ON SCHEMA talent TO talent_app, talent_auth;
 -- talent_policy owns the access-check functions: it needs CREATE to receive them.
 GRANT USAGE, CREATE ON SCHEMA talent TO talent_policy;
 
+-- pg_dump reads as talent_backup. Grants stay in this database: pg_read_all_data would cover the whole instance.
+GRANT USAGE ON SCHEMA talent TO talent_backup;
+GRANT SELECT ON public.goose_db_version, public.goose_db_version_id_seq TO talent_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE talent_owner IN SCHEMA talent GRANT SELECT ON TABLES TO talent_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE talent_owner IN SCHEMA talent GRANT SELECT ON SEQUENCES TO talent_backup;
+
 -- Active ISO 4217 codes with a minor unit, funds and precious metals excluded.
 -- Source: SIX list-one.xml, published 2026-09-17.
 CREATE TABLE talent.currency (

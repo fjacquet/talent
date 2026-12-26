@@ -26,6 +26,9 @@ type DB struct {
 	App, Auth *store.Store
 	Super     *pgx.Conn
 	AppURL    string
+
+	server *server
+	name   string
 }
 
 // Quotes, spaces and a backslash check that roles.sql quotes what it receives.
@@ -48,7 +51,7 @@ func New(t *testing.T) *DB {
 	name := srv.create(t, "talent")
 	ctx := context.Background()
 
-	db := &DB{AppURL: srv.url("talent_app", name)}
+	db := &DB{AppURL: srv.url("talent_app", name), server: srv, name: name}
 	var err error
 	if db.App, err = store.Open(ctx, db.AppURL); err != nil {
 		t.Fatal(err)
@@ -63,6 +66,16 @@ func New(t *testing.T) *DB {
 	}
 	t.Cleanup(func() { db.Super.Close(ctx) })
 	return db
+}
+
+// Dump runs the container's pg_dump on the database as talent_backup and returns its output.
+func (db *DB) Dump(t *testing.T) string {
+	t.Helper()
+	out, err := db.server.exec(context.Background(), "pg_dump", "-U", "talent_backup", "-d", db.name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // Empty creates a database without any migration and returns its URL for talent_owner.
@@ -128,15 +141,24 @@ func (s *server) roles(ctx context.Context) error {
 	for _, v := range []string{"owner_password", "app_password", "auth_password", "backup_password"} {
 		cmd = append(cmd, "-v", v+"="+password)
 	}
-	code, out, err := s.container.Exec(ctx, append(cmd, "-f", "/roles.sql"), tcexec.Multiplexed())
+	_, err := s.exec(ctx, append(cmd, "-f", "/roles.sql")...)
+	return err
+}
+
+// exec runs a command in the container and returns its combined output.
+func (s *server) exec(ctx context.Context, cmd ...string) (string, error) {
+	code, out, err := s.container.Exec(ctx, cmd, tcexec.Multiplexed())
 	if err != nil {
-		return fmt.Errorf("roles.sql: %w", err)
+		return "", fmt.Errorf("%s: %w", cmd[0], err)
+	}
+	b, err := io.ReadAll(out)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", cmd[0], err)
 	}
 	if code != 0 {
-		b, _ := io.ReadAll(out)
-		return fmt.Errorf("roles.sql: psql exit %d: %s", code, b)
+		return "", fmt.Errorf("%s exit %d: %s", cmd[0], code, b)
 	}
-	return nil
+	return string(b), nil
 }
 
 func (s *server) create(t *testing.T, template string) string {

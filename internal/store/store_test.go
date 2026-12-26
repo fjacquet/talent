@@ -104,12 +104,49 @@ func TestPolicyAndBackupRoles(t *testing.T) {
 	must(t, db.Super.QueryRow(context.Background(), `SELECT
 		(SELECT NOT rolcanlogin AND rolbypassrls FROM pg_roles WHERE rolname = 'talent_policy')
 		AND (SELECT rolcanlogin AND rolbypassrls FROM pg_roles WHERE rolname = 'talent_backup')
-		AND pg_has_role('talent_backup', 'pg_read_all_data', 'USAGE')
+		AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = 'talent_backup'::regrole)
 		AND pg_has_role('talent_owner', 'talent_policy', 'SET')
 		AND has_schema_privilege('talent_policy', 'talent', 'USAGE')
 		AND has_schema_privilege('talent_policy', 'talent', 'CREATE')`).Scan(&ok))
 	if !ok {
 		t.Fatal("talent_policy or talent_backup is not set up")
+	}
+}
+
+func TestBackupRoleCanDump(t *testing.T) {
+	db := testdb.New(t)
+	// Created by talent_owner after the migrations, so only default privileges can open it to the backup.
+	exec(t, db.Super, `SET ROLE talent_owner;
+		CREATE TABLE talent.later (id int GENERATED ALWAYS AS IDENTITY, note text);
+		ALTER TABLE talent.later ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+		RESET ROLE;
+		INSERT INTO talent.later (note) VALUES ('row-to-back-up')`)
+	if out := db.Dump(t); !strings.Contains(out, "row-to-back-up") {
+		t.Fatalf("row missing from the dump:\n%s", out)
+	}
+}
+
+// The instance is shared: the backup password must open nothing but talent.
+func TestBackupRoleCannotReadOtherDatabases(t *testing.T) {
+	ctx := context.Background()
+	cfg, err := pgx.ParseConfig(testdb.Empty(t))
+	must(t, err)
+	connect := func(user string) *pgx.Conn {
+		c := cfg.Copy()
+		c.User = user
+		conn, err := pgx.ConnectConfig(ctx, c)
+		must(t, err)
+		t.Cleanup(func() { conn.Close(ctx) })
+		return conn
+	}
+	exec(t, connect("postgres"), `DO $$ BEGIN CREATE ROLE other_app; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+		CREATE TABLE public.foreign_data (n int);
+		ALTER TABLE public.foreign_data OWNER TO other_app`)
+
+	_, err = connect("talent_backup").Exec(ctx, "SELECT * FROM public.foreign_data")
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Fatalf("err = %v, want permission denied", err)
 	}
 }
 

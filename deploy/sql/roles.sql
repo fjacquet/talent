@@ -25,7 +25,6 @@ ALTER ROLE talent_backup SET search_path = talent;
 
 -- Lets the owner hand its access-check functions over to talent_policy.
 GRANT talent_policy TO talent_owner;
-GRANT pg_read_all_data TO talent_backup;
 
 SELECT 'CREATE DATABASE talent' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'talent') \gexec
 ALTER DATABASE talent OWNER TO talent_owner;
