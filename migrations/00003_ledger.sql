@@ -5,6 +5,9 @@
 -- 1 balance, 2 read, 3 edit, 4 holder.
 -- The checks take a lock and then look again, so they refuse any isolation but read committed.
 
+-- Text search ignores accents. A trusted extension: the owner of the database may create it.
+CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public;
+
 CREATE TABLE talent.account (
   space_id  uuid        NOT NULL REFERENCES talent.space,
   id        uuid        NOT NULL,
@@ -150,7 +153,10 @@ CREATE TABLE talent.change_log (
   before     jsonb,
   after      jsonb,
   version    integer,
-  PRIMARY KEY (space_id, seq, object_id),
+  -- On the rows of an undo, the number of the action it undid.
+  undoes     bigint,
+  -- A move writes one row per account, each with its own side.
+  UNIQUE NULLS NOT DISTINCT (space_id, seq, object_id, account_id),
   CHECK (account_id IS NULL OR owner_id IS NULL)
 );
 
@@ -225,6 +231,31 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
   UPDATE space SET last_seq = last_seq + 1
   WHERE id = nullif(current_setting('app.space_id', true), '')::uuid AND is_member()
   RETURNING last_seq
+$$;
+-- +goose StatementEnd
+
+-- An id stays taken after its deletion, out of sight included: says no more than that.
+-- +goose StatementBegin
+CREATE FUNCTION talent.operation_id_used(p_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+  SELECT is_member() AND EXISTS (SELECT FROM change_log
+    WHERE space_id = nullif(current_setting('app.space_id', true), '')::uuid
+      AND object = 'operation' AND object_id = p_id)
+$$;
+-- +goose StatementEnd
+
+-- The number of the caller's next action to undo, and how many rows it has, those they may no longer
+-- read included: fewer visible rows mean a lost right.
+-- +goose StatementBegin
+CREATE FUNCTION talent.last_undoable() RETURNS TABLE (seq bigint, size bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+  SELECT c.seq, count(*) FROM change_log c
+  WHERE c.space_id = nullif(current_setting('app.space_id', true), '')::uuid AND is_member()
+    AND c.author = nullif(current_setting('app.user_id', true), '')::uuid
+    AND c.object = 'operation' AND c.undoes IS NULL
+    AND NOT EXISTS (SELECT FROM change_log u
+      WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)
+  GROUP BY c.seq ORDER BY c.seq DESC LIMIT 1
 $$;
 -- +goose StatementEnd
 
@@ -592,12 +623,13 @@ REVOKE ALL ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid),
   talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
   talent.check_amount(), talent.check_payee(), talent.keep_shared(), talent.check_category(),
   talent.check_locked(), talent.check_operation(), talent.check_transfer(), talent.check_last_holder(),
-  talent.share_payees(), talent.delete_category(uuid, uuid), talent.require_read_committed() FROM PUBLIC;
+  talent.share_payees(), talent.delete_category(uuid, uuid), talent.require_read_committed(),
+  talent.operation_id_used(uuid), talent.last_undoable() FROM PUBLIC;
 -- The checks call it as their own role: talent_policy, or the caller for check_category.
 GRANT EXECUTE ON FUNCTION talent.require_read_committed() TO talent_app, talent_policy;
 GRANT EXECUTE ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid), talent.transfer_state(uuid),
   talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
-  talent.delete_category(uuid, uuid) TO talent_app;
+  talent.delete_category(uuid, uuid), talent.operation_id_used(uuid), talent.last_undoable() TO talent_app;
 ALTER FUNCTION talent.accounts_at(smallint) OWNER TO talent_policy;
 ALTER FUNCTION talent.balance_today(uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.transfer_state(uuid) OWNER TO talent_policy;
@@ -609,11 +641,13 @@ ALTER FUNCTION talent.check_transfer() OWNER TO talent_policy;
 ALTER FUNCTION talent.check_last_holder() OWNER TO talent_policy;
 ALTER FUNCTION talent.share_payees() OWNER TO talent_policy;
 ALTER FUNCTION talent.delete_category(uuid, uuid) OWNER TO talent_policy;
+ALTER FUNCTION talent.operation_id_used(uuid) OWNER TO talent_policy;
+ALTER FUNCTION talent.last_undoable() OWNER TO talent_policy;
 
 -- currency and account: create_account fires check_amount as talent_policy.
 GRANT SELECT ON talent.currency, talent.space, talent.account, talent.account_private,
   talent.account_access, talent.operation, talent.split, talent.payee TO talent_policy;
-GRANT SELECT (space_id, account_id) ON talent.change_log TO talent_policy;
+GRANT SELECT (space_id, account_id, seq, object, object_id, author, undoes) ON talent.change_log TO talent_policy;
 GRANT INSERT ON talent.account, talent.account_private, talent.account_access TO talent_policy;
 GRANT UPDATE (last_seq) ON talent.space TO talent_policy;
 GRANT UPDATE (shared) ON talent.payee TO talent_policy;
@@ -646,7 +680,7 @@ GRANT SELECT, INSERT, DELETE ON talent.split TO talent_app;
 GRANT UPDATE (amount, kind, category_id, transfer_id, refund, position, note) ON talent.split TO talent_app;
 GRANT SELECT ON talent.change_log TO talent_app;
 -- Not at: the database dates the history.
-GRANT INSERT (space_id, seq, object, object_id, account_id, owner_id, action, author, before, after, version)
+GRANT INSERT (space_id, seq, object, object_id, account_id, owner_id, action, author, before, after, version, undoes)
   ON talent.change_log TO talent_app;
 GRANT SELECT ON talent.posting TO talent_app;
 
@@ -710,8 +744,13 @@ CREATE POLICY read ON talent.operation FOR SELECT TO talent_app
 CREATE POLICY edit ON talent.operation TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
     AND account_id IN (SELECT talent.accounts_at(3::smallint)));
+-- One's own name, or the author of an operation one deleted and is bringing back.
 CREATE POLICY author ON talent.operation AS RESTRICTIVE FOR INSERT TO talent_app
-  WITH CHECK (created_by = nullif(current_setting('app.user_id', true), '')::uuid);
+  WITH CHECK (created_by = nullif(current_setting('app.user_id', true), '')::uuid
+    OR EXISTS (SELECT FROM talent.change_log c WHERE c.space_id = operation.space_id AND c.object = 'operation'
+      AND c.object_id = operation.id AND c.action IN ('delete', 'undo') AND c.after IS NULL
+      AND c.author = nullif(current_setting('app.user_id', true), '')::uuid
+      AND c.before ->> 'created_by' = operation.created_by::text));
 
 CREATE POLICY read ON talent.split FOR SELECT TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid

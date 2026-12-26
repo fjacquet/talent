@@ -598,6 +598,241 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/operations:
+    get:
+      summary: Find operations, newest first, with the count and totals of the whole selection
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: account, in: query, schema: { type: string, format: uuid } }
+        - { name: category, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: "By effective date, the day of the operation or else of the booking" }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: state, in: query, schema: { $ref: "#/components/schemas/State" } }
+        - { name: text, in: query, schema: { type: string, maxLength: 100 }, description: "In the payee name or the note, without case nor accents" }
+        - { name: cursor, in: query, schema: { type: string }, description: The next_cursor of the previous page }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Page" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Enter an operation; sent again with the same content, it answers the operation as it is now
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, account_id, amount]
+              properties:
+                id: { type: string, format: uuid, description: Chosen by the client }
+                account_id: { type: string, format: uuid }
+                amount: { $ref: "#/components/schemas/Money" }
+                operated_on: { type: [string, "null"], format: date, description: This date or booked_on is required }
+                booked_on: { type: [string, "null"], format: date }
+                value_on: { type: [string, "null"], format: date }
+                payee: { type: string, maxLength: 100, description: A name; empty means none }
+                note: { type: string, maxLength: 2000 }
+                original: { $ref: "#/components/schemas/Money" }
+                splits: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/SplitInput" }, description: "Absent: one line without category" }
+      responses:
+        "200":
+          description: Already entered with this content
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "201":
+          description: Entered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/operations/{id}:
+    get:
+      summary: One operation
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: The operation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/Gone" }
+    patch:
+      summary: Change what is named, on the version one saw
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, minimum: 1 }
+                account_id: { type: string, format: uuid, description: An account of the same currency }
+                amount: { $ref: "#/components/schemas/Money", description: An only line follows }
+                operated_on: { type: [string, "null"], format: date }
+                booked_on: { type: [string, "null"], format: date }
+                value_on: { type: [string, "null"], format: date }
+                payee: { type: string, maxLength: 100, description: Empty removes it }
+                note: { type: string, maxLength: 2000, description: Empty removes it }
+                original: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+                splits: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/SplitInput" }, description: Replaces all the lines }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Delete an operation; its history stays
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody: { $ref: "#/components/requestBodies/Version" }
+      responses:
+        "204": { description: "Deleted" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+  /spaces/{space}/operations/{id}/{action}:
+    post:
+      summary: Confirm a planned operation, mark it cleared or not, cancel or restore it
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { $ref: "#/components/parameters/ID" }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [confirm, clear, unclear, cancel, restore] } }
+      requestBody: { $ref: "#/components/requestBodies/Version" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/operations/{id}/history:
+    get:
+      summary: What happened to an operation, newest first, as far as one may see
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: History
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [history], properties: { history: { type: array, items: { $ref: "#/components/schemas/Entry" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/Gone" }
+  /spaces/{space}/payees:
+    get:
+      summary: Up to ten payees of the operations one reads, the most used first
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: prefix, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Suggestions
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [payees], properties: { payees: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/PayeeSuggestion" } } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/summary:
+    get:
+      summary: Spent and received per currency, over the category lines of the posted operations one reads
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/undo:
+    get:
+      summary: The next of one's own actions on operations that can be taken back
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UndoPreview" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Take back the action that was previewed; sent again, it changes nothing
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [seq]
+              properties:
+                seq: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Undone
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [seq, operations]
+                properties:
+                  seq: { type: integer }
+                  operations: { type: array, items: { $ref: "#/components/schemas/Operation" }, description: What the undo left; a removed operation is absent }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: __Host-talent }
@@ -626,7 +861,20 @@ components:
             required: [credential]
             properties:
               credential: { type: object, description: RegistrationResponseJSON or AuthenticationResponseJSON }
+    Version:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version]
+            properties:
+              version: { type: integer, minimum: 1, description: The version one saw }
   responses:
+    Gone:
+      description: "`gone`: deleted, and one saw it"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     CreationOptions:
       description: WebAuthn creation options; sets the ceremony cookie, good for five minutes and one use
       content:
@@ -691,10 +939,10 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked` or `id_unavailable`"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated` or `version_conflict`, the last with the operation as it is now in `current`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced` or `transfer_invalid`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `currency_mismatch` or `date_in_future`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address"
@@ -713,6 +961,120 @@ components:
         status: { type: integer }
         code: { type: string }
         field: { type: string }
+        current: { $ref: "#/components/schemas/Operation" }
+    State: { type: string, enum: [planned, posted, cancelled] }
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [id, account_id, amount, state, status, created_by, version, splits]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        operated_on: { type: string, format: date }
+        booked_on: { type: string, format: date }
+        value_on: { type: string, format: date }
+        payee: { type: string }
+        payee_id: { type: string, format: uuid }
+        note: { type: string }
+        original: { $ref: "#/components/schemas/Money" }
+        printed_rate: { type: string }
+        state: { $ref: "#/components/schemas/State" }
+        status: { type: string, enum: [planned, entered, cleared, locked, cancelled], description: "The label of the state, computed" }
+        cleared_by: { type: string, format: uuid }
+        cleared_at: { type: string, format: date-time }
+        statement_id: { type: string, format: uuid, description: Present on a locked operation }
+        created_by: { type: string, format: uuid }
+        version: { type: integer }
+        splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
+    Split:
+      type: object
+      additionalProperties: false
+      required: [id, kind, amount, refund]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [category, transfer, adjustment] }
+        category_id: { type: string, format: uuid }
+        transfer_id: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        refund: { type: boolean }
+        note: { type: string }
+    SplitInput:
+      type: object
+      additionalProperties: false
+      required: [amount]
+      properties:
+        kind: { type: string, enum: [category, adjustment], description: category when absent }
+        category_id: { type: [string, "null"], format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        refund: { type: boolean }
+        note: { type: string, maxLength: 2000 }
+    Page:
+      type: object
+      additionalProperties: false
+      required: [operations, count, totals]
+      properties:
+        operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
+        count: { type: integer, description: Of the whole selection }
+        totals:
+          description: One per currency, over the posted operations of the whole selection
+          type: array
+          items: { $ref: "#/components/schemas/Money" }
+        totals_out_of_range: { type: array, items: { type: string } }
+        next_cursor: { type: string, description: Absent on the last page }
+    Entry:
+      type: object
+      additionalProperties: false
+      required: [at, author, action]
+      properties:
+        at: { type: string, format: date-time }
+        author: { type: string }
+        action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, undo] }
+        before: { $ref: "#/components/schemas/Operation", description: "Absent when there was none, or on an account one does not read" }
+        after: { $ref: "#/components/schemas/Operation" }
+    PayeeSuggestion:
+      type: object
+      additionalProperties: false
+      required: [name, refund]
+      properties:
+        name: { type: string }
+        category_id: { type: string, format: uuid, description: "This and what follows: of the last operation, when it had a single line" }
+        account_id: { type: string, format: uuid }
+        refund: { type: boolean }
+    Summary:
+      type: object
+      additionalProperties: false
+      required: [currencies]
+      properties:
+        currencies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [spent, received]
+            properties:
+              spent: { $ref: "#/components/schemas/Money" }
+              received: { $ref: "#/components/schemas/Money" }
+        out_of_range: { type: array, items: { type: string } }
+    UndoPreview:
+      type: object
+      additionalProperties: false
+      required: [possible]
+      properties:
+        seq: { type: integer, description: Absent when there is nothing to undo }
+        action: { type: string }
+        possible: { type: boolean }
+        reason: { type: string, enum: [nothing, changed, access_lost, locked, account_closed, account_changed, category_missing] }
+        operation:
+          type: object
+          additionalProperties: false
+          required: [id, account_id, amount, date]
+          properties:
+            id: { type: string, format: uuid }
+            account_id: { type: string, format: uuid }
+            amount: { $ref: "#/components/schemas/Money" }
+            payee: { type: string }
+            date: { type: string, format: date }
     Announcement:
       type: object
       additionalProperties: false

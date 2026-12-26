@@ -1,0 +1,125 @@
+package ledger
+
+import (
+	"context"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// The states of transitions.md, and the changes between them.
+
+// Date is a civil day, "2026-03-31", without any time zone.
+type Date string
+
+// text is the day, or "" when there is none.
+func (d *Date) text() string {
+	if d == nil {
+		return ""
+	}
+	return string(*d)
+}
+
+// effective is the day an operation counts on: of the operation, else of the booking.
+func (o *Operation) effective() Date {
+	if o.OperatedOn != nil {
+		return *o.OperatedOn
+	}
+	if o.BookedOn != nil {
+		return *o.BookedOn
+	}
+	return ""
+}
+
+// label is computed, never stored: the first case that holds.
+func (o *Operation) label() string {
+	switch {
+	case o.State == "cancelled":
+		return "cancelled"
+	case o.State == "planned":
+		return "planned"
+	case o.StatementID != nil:
+		return "locked"
+	case o.ClearedBy != nil:
+		return "cleared"
+	}
+	return "entered"
+}
+
+// latest is the last day a posted operation may have: tomorrow in the time zone of the space, one
+// day of margin for a phone that is wrong or abroad.
+func (s *Service) latest(ctx context.Context, tx pgx.Tx) (Date, error) {
+	var zone string
+	if err := tx.QueryRow(ctx, "SELECT timezone FROM space WHERE id = "+curSpace).Scan(&zone); err != nil {
+		return "", err
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return "", err
+	}
+	return Date(s.now().In(loc).AddDate(0, 0, 1).Format(time.DateOnly)), nil
+}
+
+var actions = map[string]bool{"confirm": true, "clear": true, "unclear": true, "cancel": true, "restore": true}
+
+// Transition applies confirm, clear, unclear, cancel or restore.
+func (s *Service) Transition(ctx context.Context, who store.Who, id uuid.UUID, version int, action string) (out Operation, err error) {
+	if !actions[action] {
+		return out, ErrNotFound
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		cur, err := s.editable(ctx, tx, id, version)
+		if err != nil {
+			return err
+		}
+		if cur.StatementID != nil {
+			return conflict("operation_locked")
+		}
+		latest, err := s.latest(ctx, tx)
+		if err != nil {
+			return err
+		}
+		next := *cur
+		next.Version++
+		switch {
+		case action == "confirm" && cur.State == "planned":
+			if cur.effective() > latest {
+				return &ErrRule{Code: "date_in_future"}
+			}
+			next.State = "posted"
+		case action == "clear" && cur.State == "posted" && cur.ClearedBy == nil:
+			at := s.now().UTC().Truncate(time.Microsecond)
+			next.ClearedBy, next.ClearedAt = &who.User, &at
+		case action == "unclear" && cur.ClearedBy != nil:
+			next.ClearedBy, next.ClearedAt = nil, nil
+		case action == "cancel" && cur.State != "cancelled" && cur.ClearedBy == nil:
+			next.State = "cancelled"
+		case action == "restore" && cur.State == "cancelled":
+			if next.State, err = stateBeforeCancel(ctx, tx, id); err != nil {
+				return err
+			}
+			if cur.effective() > latest {
+				next.State = "planned"
+			}
+		default:
+			return conflict("invalid_state")
+		}
+		if err := s.apply(ctx, tx, seq, action, cur, &next, 0); err != nil {
+			return err
+		}
+		out = next
+		return nil
+	})
+	return out, err
+}
+
+// stateBeforeCancel reads from the history what the cancellation replaced. Posted when the history
+// is out of sight, which the date then corrects.
+func stateBeforeCancel(ctx context.Context, tx pgx.Tx, id uuid.UUID) (state string, err error) {
+	err = tx.QueryRow(ctx, `SELECT coalesce((SELECT before->>'state' FROM change_log
+		WHERE space_id = `+curSpace+` AND object = 'operation' AND object_id = $1 AND after->>'state' = 'cancelled'
+		AND before->>'state' <> 'cancelled' ORDER BY seq DESC LIMIT 1), 'posted')`, id).Scan(&state)
+	return state, err
+}

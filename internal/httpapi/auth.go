@@ -71,6 +71,17 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/categories/defaults", a.requireSpace(a.defaultCategories)},
 		{"PATCH /api/v1/spaces/{space}/categories/{id}", a.requireSpace(a.updateCategory)},
 		{"DELETE /api/v1/spaces/{space}/categories/{id}", a.requireSpace(a.deleteCategory)},
+		{"GET /api/v1/spaces/{space}/operations", a.requireSpace(a.operations)},
+		{"POST /api/v1/spaces/{space}/operations", a.requireSpace(a.createOperation)},
+		{"GET /api/v1/spaces/{space}/operations/{id}", a.requireSpace(a.operation)},
+		{"PATCH /api/v1/spaces/{space}/operations/{id}", a.requireSpace(a.updateOperation)},
+		{"DELETE /api/v1/spaces/{space}/operations/{id}", a.requireSpace(a.deleteOperation)},
+		{"POST /api/v1/spaces/{space}/operations/{id}/{action}", a.requireSpace(a.transition)},
+		{"GET /api/v1/spaces/{space}/operations/{id}/history", a.requireSpace(a.history)},
+		{"GET /api/v1/spaces/{space}/payees", a.requireSpace(a.payees)},
+		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
+		{"GET /api/v1/spaces/{space}/undo", a.requireSpace(a.nextUndo)},
+		{"POST /api/v1/spaces/{space}/undo", a.requireSpace(a.undo)},
 	}
 }
 
@@ -88,7 +99,7 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, ledger.ErrGone):
 		WriteProblem(w, http.StatusGone, "gone", "")
 	case errors.As(err, &conflict):
-		WriteProblem(w, http.StatusConflict, conflict.Code, "")
+		writeProblem(w, http.StatusConflict, conflict.Code, "", conflict.Current)
 	case errors.As(err, &rule):
 		// A badly formed input is a bad request; a value the books refuse cannot be processed.
 		status := http.StatusUnprocessableEntity

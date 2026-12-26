@@ -1,0 +1,151 @@
+package httpapi
+
+import (
+	"net/http"
+	"strconv"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+)
+
+// queryID reads an optional id of the query; false answers the request.
+func queryID(w http.ResponseWriter, r *http.Request, name string) (*uuid.UUID, bool) {
+	text := r.URL.Query().Get(name)
+	if text == "" {
+		return nil, true
+	}
+	id, err := uuid.Parse(text)
+	if err != nil {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", name)
+		return nil, false
+	}
+	return &id, true
+}
+
+func (a *api) operations(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := ledger.ListFilter{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), State: q.Get("state"),
+		Text: q.Get("text"), Cursor: q.Get("cursor")}
+	account, ok := queryID(w, r, "account")
+	if !ok {
+		return
+	}
+	category, ok := queryID(w, r, "category")
+	if !ok {
+		return
+	}
+	f.Account, f.Category = account, category
+	if text := q.Get("limit"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 {
+			WriteProblem(w, http.StatusBadRequest, "invalid_request", "limit")
+			return
+		}
+		f.Limit = n
+	}
+	page, err := a.ledger.ListOperations(r.Context(), membership(r).who, f)
+	a.reply(w, http.StatusOK, page, err)
+}
+
+func (a *api) createOperation(w http.ResponseWriter, r *http.Request) {
+	var body ledger.OperationInput
+	if !decode(w, r, &body) {
+		return
+	}
+	op, err := a.ledger.CreateOperation(r.Context(), membership(r).who, body)
+	status := http.StatusCreated
+	if op.Replayed() {
+		status = http.StatusOK
+	}
+	a.reply(w, status, op, err)
+}
+
+func (a *api) operation(w http.ResponseWriter, r *http.Request) {
+	if id, ok := pathID(w, r, "id"); ok {
+		op, err := a.ledger.GetOperation(r.Context(), membership(r).who, id)
+		a.reply(w, http.StatusOK, op, err)
+	}
+}
+
+// version is the body of the routes that act on the operation the caller saw.
+type version struct {
+	Version int `json:"version"`
+}
+
+func (a *api) updateOperation(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		version
+		ledger.OperationPatch
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	if body.Version < 1 {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+		return
+	}
+	op, err := a.ledger.UpdateOperation(r.Context(), membership(r).who, id, body.Version, body.OperationPatch)
+	a.reply(w, http.StatusOK, op, err)
+}
+
+// versioned reads the id and the version of a route that takes nothing else.
+func versioned(w http.ResponseWriter, r *http.Request) (uuid.UUID, int, bool) {
+	id, ok := pathID(w, r, "id")
+	var body version
+	if !ok || !decode(w, r, &body) {
+		return id, 0, false
+	}
+	if body.Version < 1 {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+		return id, 0, false
+	}
+	return id, body.Version, true
+}
+
+func (a *api) deleteOperation(w http.ResponseWriter, r *http.Request) {
+	if id, v, ok := versioned(w, r); ok {
+		a.reply(w, 0, nil, a.ledger.DeleteOperation(r.Context(), membership(r).who, id, v))
+	}
+}
+
+func (a *api) transition(w http.ResponseWriter, r *http.Request) {
+	if id, v, ok := versioned(w, r); ok {
+		op, err := a.ledger.Transition(r.Context(), membership(r).who, id, v, r.PathValue("action"))
+		a.reply(w, http.StatusOK, op, err)
+	}
+}
+
+func (a *api) history(w http.ResponseWriter, r *http.Request) {
+	if id, ok := pathID(w, r, "id"); ok {
+		list, err := a.ledger.History(r.Context(), membership(r).who, id)
+		a.reply(w, http.StatusOK, map[string]any{"history": list}, err)
+	}
+}
+
+func (a *api) payees(w http.ResponseWriter, r *http.Request) {
+	list, err := a.ledger.SuggestPayees(r.Context(), membership(r).who, r.URL.Query().Get("prefix"))
+	a.reply(w, http.StatusOK, map[string]any{"payees": list}, err)
+}
+
+func (a *api) summary(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	sum, err := a.ledger.Summary(r.Context(), membership(r).who, ledger.Date(q.Get("from")), ledger.Date(q.Get("to")))
+	a.reply(w, http.StatusOK, sum, err)
+}
+
+func (a *api) nextUndo(w http.ResponseWriter, r *http.Request) {
+	preview, err := a.ledger.NextUndo(r.Context(), membership(r).who)
+	a.reply(w, http.StatusOK, preview, err)
+}
+
+func (a *api) undo(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Seq int64 `json:"seq"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	result, err := a.ledger.Undo(r.Context(), membership(r).who, body.Seq)
+	a.reply(w, http.StatusOK, result, err)
+}

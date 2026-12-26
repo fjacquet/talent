@@ -86,6 +86,29 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/categories/defaults", "/spaces/{space}/categories/defaults", `{"language":"en"}`, [people]int{204, 204, 204, 204, 204, 204, 204, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/categories/{id}", "/spaces/{space}/categories/{food}", `{"name":"Meals"}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/categories/{id}", "/spaces/{space}/categories/{food}", `{"replacement":"{fees}"}`, [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
+
+	// {jointOp} is on the shared account, {privateOp} on Alice's private one. Outsiders without the Go checks
+	// get an empty selection, sum, list or preview.
+	{"GET /api/v1/spaces/{space}/operations", "/spaces/{space}/operations", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	// A filter on an account out of sight selects nothing, like one on an account that does not exist.
+	{"GET /api/v1/spaces/{space}/operations", "/spaces/{space}/operations?account={private}&text=payee", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"POST /api/v1/spaces/{space}/operations", "/spaces/{space}/operations", `{"id":"{newOp}","account_id":"{joint}","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-02-01","payee":"Bakery"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations", "/spaces/{space}/operations", `{"id":"{newOp}","account_id":"{private}","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-02-01"}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{jointOp}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{privateOp}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{jointOp}", `{"version":1,"note":"n"}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{privateOp}", `{"version":1,"account_id":"{joint}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{jointOp}", `{"version":1}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{privateOp}", `{"version":1}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/{id}/{action}", "/spaces/{space}/operations/{jointOp}/clear", `{"version":1}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/{id}/{action}", "/spaces/{space}/operations/{privateOp}/cancel", `{"version":1}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}/history", "/spaces/{space}/operations/{jointOp}/history", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}/history", "/spaces/{space}/operations/{privateOp}/history", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/payees", "/spaces/{space}/payees?prefix=hidden", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/summary", "/spaces/{space}/summary?from=2026-01-01", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	// {seq} is Alice's last action: to anyone else it is not theirs to undo.
+	{"POST /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", `{"seq":{seq}}`, [people]int{200, 409, 409, 409, 409, 409, 409, 404, 404, 401}},
 }
 
 func TestEveryRouteIsInMatrix(t *testing.T) {

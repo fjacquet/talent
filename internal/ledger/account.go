@@ -199,10 +199,10 @@ func checkType(t string) error {
 	return nil
 }
 
-func checkDate(d string) error {
+func checkDate(d, field string) error {
 	// The years are those of the date_range constraints.
 	if t, err := time.Parse(time.DateOnly, d); err != nil || t.Year() < 1900 || t.Year() > 2200 {
-		return invalid("opening_date")
+		return invalid(field)
 	}
 	return nil
 }
@@ -222,7 +222,7 @@ func (s *Service) CreateAccount(ctx context.Context, who store.Who, in AccountIn
 	if in.IBAN, err = cleanIBAN(in.IBAN); err != nil {
 		return out, err
 	}
-	for _, err := range []error{checkType(in.Type), checkDate(in.OpeningDate), checkNote(in.Note)} {
+	for _, err := range []error{checkType(in.Type), checkDate(in.OpeningDate, "opening_date"), checkNote(in.Note)} {
 		if err != nil {
 			return out, err
 		}
@@ -265,7 +265,7 @@ func (p *AccountPatch) check() (err error) {
 		}
 	}
 	if p.OpeningDate != nil {
-		if err := checkDate(*p.OpeningDate); err != nil {
+		if err := checkDate(*p.OpeningDate, "opening_date"); err != nil {
 			return err
 		}
 	}

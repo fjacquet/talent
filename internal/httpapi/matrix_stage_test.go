@@ -14,6 +14,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/testdb"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
@@ -102,14 +104,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			exec("UPDATE account SET name = $2 WHERE id = $1", a.id, x.name)
 			exec("UPDATE account_private SET iban = $2, note = $3, opening_balance = $4::text::numeric WHERE account_id = $1", a.id, x.iban, x.note, x.opening)
 			if x.amount != "" {
-				// No answer holds a payee yet, so these strings cannot fail: they wait for Task 5.
-				payee, op := uuid.NewV7(), uuid.NewV7()
 				x.payee = "Hidden-payee-" + n
-				exec("INSERT INTO payee (space_id, id, name, owner_id) VALUES ($1, $2, $3, $4)", space, payee, x.payee, f.Alice.User)
-				exec(`INSERT INTO operation (space_id, id, account_id, currency, amount, operated_on, state, payee_id, created_by)
-					VALUES ($1, $2, $3, 'CHF', $4::text::numeric, '2026-02-01', 'posted', $5, $6)`, space, op, a.id, x.amount, payee, f.Alice.User)
-				exec(`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id)
-					VALUES ($1, $2, $3, $4, 'CHF', $5::text::numeric, 'category', $6)`, space, uuid.NewV7(), op, a.id, x.amount, f.Food)
 			}
 			s.secrets = append(s.secrets, x)
 		}
@@ -123,6 +118,26 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		return nil
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Through the service, so that they have a history. Private last: the next that Alice can undo.
+	ops := map[string]string{}
+	for _, i := range []int{1, 2, 0} {
+		x := s.secrets[i]
+		m, err := money.Parse(x.amount, "CHF")
+		if err != nil {
+			t.Fatal(err)
+		}
+		day, id := ledger.Date("2026-02-01"), uuid.NewV7()
+		ops[x.id] = id.String()
+		_, err = w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: id, Account: uuid.MustParse(x.id), Amount: m,
+			OperatedOn: &day, Payee: x.payee, Splits: []ledger.SplitInput{{Category: &f.Food, Amount: m}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seq string
+	if err := w.db.Super.QueryRow(ctx, "SELECT max(seq)::text FROM talent.change_log WHERE object = 'operation'").Scan(&seq); err != nil {
 		t.Fatal(err)
 	}
 	super("DELETE FROM talent.membership WHERE user_id = $1", gina)
@@ -140,7 +155,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		t.Fatal(err)
 	}
 	s.values = map[string]string{"invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
-		"closed": closed.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String()}
+		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
+		"newOp": uuid.NewV7().String(), "seq": seq, "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String()}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
 	for i := range people {
@@ -215,7 +231,7 @@ func (s *stage) leaks(t *testing.T, person int, body string) {
 			hidden = append(hidden, x.iban, x.iban[4:14])
 		}
 		if level := x.levels[person]; level < 2 && x.iban != "" {
-			hidden = append(hidden, x.note, x.payee, x.opening, x.amount, `"`+x.iban[len(x.iban)-4:]+`"`)
+			hidden = append(hidden, x.note, x.payee, x.opening, x.amount, strings.TrimPrefix(x.amount, "-"), `"`+x.iban[len(x.iban)-4:]+`"`)
 			if level == 0 {
 				hidden = append(hidden, x.id, x.name, x.balance)
 			}

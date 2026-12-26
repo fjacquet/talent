@@ -1,0 +1,269 @@
+package ledger
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// What people find: operations, and what they add up to.
+
+const (
+	defaultLimit = 100
+	maxLimit     = 500
+	maxText      = 100
+)
+
+// fold is text without case nor accents. unaccent rather than an ICU collation: it also takes "œ" for
+// "oe", and a search by position needs no escaping of wildcards. Fast enough at 100 000 operations.
+func fold(sql string) string {
+	return "lower(public.unaccent('public.unaccent'::regdictionary, " + sql + "))"
+}
+
+// searchable refuses what a query string can hold and the database cannot, and an endless search.
+func searchable(text string) bool {
+	return utf8.ValidString(text) && !strings.ContainsRune(text, 0) && utf8.RuneCountInString(text) <= maxText
+}
+
+// readable says again in SQL what row-level security does: the operations of alias on the accounts
+// the caller reads.
+func (s *Service) readable(alias string) string {
+	if s.SkipAccessChecks {
+		return ""
+	}
+	return " AND " + alias + ".account_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
+		" AND user_id = " + curUser + " AND level >= 2)"
+}
+
+// ListFilter selects operations; an empty field selects all.
+type ListFilter struct {
+	Account, Category *uuid.UUID
+	From, To          Date
+	State             string
+	// Text is looked for in the payee name and in the note.
+	Text   string
+	Cursor string
+	// Limit is 100 when 0, and at most 500.
+	Limit int
+}
+
+// Page is a part of a selection, newest first. Count and Totals are of the whole selection; the totals
+// hold the posted operations only.
+type Page struct {
+	Operations       []Operation   `json:"operations"`
+	Count            int           `json:"count"`
+	Totals           []money.Money `json:"totals"`
+	TotalsOutOfRange []string      `json:"totals_out_of_range,omitempty"`
+	NextCursor       string        `json:"next_cursor,omitempty"`
+}
+
+// where builds the condition of a selection. Only placeholders come from the caller.
+type where struct {
+	sql  strings.Builder
+	args []any
+}
+
+// add appends a condition in which ? stands for v.
+func (w *where) add(condition string, v any) {
+	w.args = append(w.args, v)
+	w.sql.WriteString(" AND " + strings.ReplaceAll(condition, "?", "$"+strconv.Itoa(len(w.args))))
+}
+
+func (s *Service) selection(from, to Date) (*where, error) {
+	w := &where{}
+	w.sql.WriteString("o.space_id = " + curSpace + s.readable("o"))
+	for _, d := range []struct {
+		day              Date
+		field, condition string
+	}{{from, "from", "o.op_date >= ?::text::date"}, {to, "to", "o.op_date <= ?::text::date"}} {
+		if d.day != "" {
+			if err := checkDate(string(d.day), d.field); err != nil {
+				return nil, err
+			}
+			w.add(d.condition, string(d.day))
+		}
+	}
+	return w, nil
+}
+
+// ListOperations gives one page of the selection, ordered by effective date then id.
+func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilter) (out Page, err error) {
+	if f.Limit == 0 {
+		f.Limit = defaultLimit
+	}
+	if f.Limit < 0 || f.Limit > maxLimit {
+		return out, invalid("limit")
+	}
+	if !searchable(f.Text) {
+		return out, invalid("text")
+	}
+	w, err := s.selection(f.From, f.To)
+	if err != nil {
+		return out, err
+	}
+	if f.Account != nil {
+		w.add("o.account_id = ?", *f.Account)
+	}
+	if f.Category != nil {
+		w.add(`EXISTS (SELECT FROM split s WHERE s.space_id = o.space_id AND s.operation_id = o.id AND s.category_id = ?)`, *f.Category)
+	}
+	switch f.State {
+	case "":
+	case "planned", "posted", "cancelled":
+		w.add("o.state = ?", f.State)
+	default:
+		return out, invalid("state")
+	}
+	if f.Text != "" {
+		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+curSpace+" AND strpos("+fold("name")+", "+fold("?")+
+			") > 0) OR strpos("+fold("o.note")+", "+fold("?")+") > 0)", f.Text)
+	}
+	var day string
+	var last uuid.UUID
+	if f.Cursor != "" {
+		if day, last, err = parseCursor(f.Cursor); err != nil {
+			return out, err
+		}
+	}
+
+	out.Operations = []Operation{}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT o.currency, count(*), coalesce(sum(o.amount) FILTER (WHERE o.state = 'posted'), 0)::text
+			FROM operation o WHERE `+w.sql.String()+` GROUP BY o.currency`, w.args...)
+		if err != nil {
+			return err
+		}
+		sums := map[string]string{}
+		var currency, sum string
+		var n int
+		if _, err := pgx.ForEachRow(rows, []any{&currency, &n, &sum}, func() error {
+			out.Count, sums[currency] = out.Count+n, sum
+			return nil
+		}); err != nil {
+			return err
+		}
+		if out.Totals, out.TotalsOutOfRange, err = amounts(sums); err != nil {
+			return err
+		}
+
+		page := where{args: slices.Clone(w.args)}
+		page.sql.WriteString(w.sql.String())
+		if day != "" {
+			page.args = append(page.args, day, last)
+			page.sql.WriteString(" AND (o.op_date, o.id) < ($" + strconv.Itoa(len(page.args)-1) + "::text::date, $" +
+				strconv.Itoa(len(page.args)) + ")")
+		}
+		// One more than asked tells whether there is a next page.
+		rows, err = tx.Query(ctx, "SELECT o.id FROM operation o WHERE "+page.sql.String()+
+			" ORDER BY o.op_date DESC, o.id DESC LIMIT "+strconv.Itoa(f.Limit+1), page.args...)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		more := len(ids) > f.Limit
+		ids = ids[:min(len(ids), f.Limit)]
+		if out.Operations, err = s.operations(ctx, tx, ids); err != nil {
+			return err
+		}
+		if more {
+			o := out.Operations[len(out.Operations)-1]
+			out.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(string(o.effective()) + " " + o.ID.String()))
+		}
+		return nil
+	})
+	return out, err
+}
+
+func parseCursor(cursor string) (string, uuid.UUID, error) {
+	b, err := base64.RawURLEncoding.DecodeString(cursor)
+	day, text, _ := strings.Cut(string(b), " ")
+	id, bad := uuid.Parse(text)
+	if err != nil || bad != nil || checkDate(day, "cursor") != nil {
+		return "", uuid.Nil(), invalid("cursor")
+	}
+	return day, id, nil
+}
+
+// amounts reads one sum per currency; a sum that no amount can hold is named apart.
+func amounts(sums map[string]string) (list []money.Money, outOfRange []string, err error) {
+	list = []money.Money{}
+	for _, currency := range slices.Sorted(maps.Keys(sums)) {
+		m, err := money.Parse(sums[currency], currency)
+		switch {
+		case errors.Is(err, money.ErrAmount):
+			outOfRange = append(outOfRange, currency)
+		case err != nil:
+			return nil, nil, err
+		default:
+			list = append(list, m)
+		}
+	}
+	return list, outOfRange, nil
+}
+
+// Flow is what was spent and received in one currency.
+type Flow struct {
+	Spent    money.Money `json:"spent"`
+	Received money.Money `json:"received"`
+}
+
+// Summary adds up the category lines of a period, per currency.
+type Summary struct {
+	Currencies []Flow   `json:"currencies"`
+	OutOfRange []string `json:"out_of_range,omitempty"`
+}
+
+// Summary counts the posted operations of the accounts the caller reads. A category of one sense keeps
+// its lines on its side, where the other sign reduces them. For "both" and no category the sign
+// decides, and refund reverses it (grand-livre.md). Transfers and adjustments are out.
+func (s *Service) Summary(ctx context.Context, who store.Who, from, to Date) (out Summary, err error) {
+	w, err := s.selection(from, to)
+	if err != nil {
+		return out, err
+	}
+	out.Currencies = []Flow{}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT o.currency,
+			coalesce(-sum(s.amount) FILTER (WHERE x.spent), 0)::text, coalesce(sum(s.amount) FILTER (WHERE NOT x.spent), 0)::text
+			FROM operation o
+			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category'
+			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
+			CROSS JOIN LATERAL (SELECT CASE c.sense WHEN 'expense' THEN true WHEN 'income' THEN false
+			  ELSE (s.amount < 0) <> s.refund END AS spent) x
+			WHERE o.state = 'posted' AND `+w.sql.String()+` GROUP BY o.currency ORDER BY o.currency`, w.args...)
+		if err != nil {
+			return err
+		}
+		var currency, spent, received string
+		_, err = pgx.ForEachRow(rows, []any{&currency, &spent, &received}, func() error {
+			var f Flow
+			var err1, err2 error
+			f.Spent, err1 = money.Parse(spent, currency)
+			f.Received, err2 = money.Parse(received, currency)
+			switch err := errors.Join(err1, err2); {
+			case errors.Is(err, money.ErrAmount):
+				out.OutOfRange = append(out.OutOfRange, currency)
+			case err != nil:
+				return err
+			default:
+				out.Currencies = append(out.Currencies, f)
+			}
+			return nil
+		})
+		return err
+	})
+	return out, err
+}

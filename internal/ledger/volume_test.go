@@ -1,0 +1,161 @@
+//go:build volume
+
+// go test -tags volume -count=1 -v -run TestVolume ./internal/ledger/
+package ledger_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"strconv"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/jackc/pgx/v5"
+)
+
+const (
+	volume = 100_000
+	budget = 500 * time.Millisecond
+)
+
+// 100 000 operations over 20 accounts and six years, each with its creation in the history, measured
+// as a member who reads 15 of the accounts, through row-level security.
+func TestVolume(t *testing.T) {
+	b := newBook(t)
+	r := rand.New(rand.NewPCG(1, 2))
+	super := func(sql string, args ...any) {
+		t.Helper()
+		_, err := b.db.Super.Exec(ctx, sql, args...)
+		b.must(err)
+	}
+	space := b.Alice.Space
+	accounts := []uuid.UUID{b.Joint, b.Private, b.Savings}
+	for len(accounts) < 20 {
+		id := uuid.NewV7()
+		super("INSERT INTO talent.account (space_id, id, name, type, currency) VALUES ($1, $2, 'Account', 'current', 'CHF')", space, id)
+		super("INSERT INTO talent.account_private (space_id, account_id, opening_balance, opening_date) VALUES ($1, $2, 0, '2020-01-01')", space, id)
+		super("INSERT INTO talent.account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, 4)", space, id, b.Alice.User)
+		accounts = append(accounts, id)
+	}
+	// Bruno edits 10 accounts, reads 5, and does not see 5.
+	super("DELETE FROM talent.account_access WHERE user_id = $1", b.Bruno.User)
+	for i, a := range accounts[:15] {
+		level := 3
+		if i >= 10 {
+			level = 2
+		}
+		super("INSERT INTO talent.account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, $4)", space, a, b.Bruno.User, level)
+	}
+
+	words := []string{"Épicerie", "Boulangerie", "Café", "Pharmacie", "Garage", "Librairie", "Crèche", "Fromagerie", "Théâtre", "Bœuf"}
+	var payees []uuid.UUID
+	var names []string
+	var rows [][]any
+	for i := range 2000 {
+		id, name := uuid.NewV7(), words[i%len(words)]+" "+strconv.Itoa(i)
+		payees, names = append(payees, id), append(names, name)
+		rows = append(rows, []any{space, id, name, b.Alice.User, true})
+	}
+	// Loaded without triggers, which check one by one what is built right here.
+	super("SET session_replication_role = replica")
+	load := func(table string, columns []string, rows [][]any) {
+		t.Helper()
+		_, err := b.db.Super.CopyFrom(ctx, pgx.Identifier{"talent", table}, columns, pgx.CopyFromRows(rows))
+		b.must(err)
+	}
+	load("payee", []string{"space_id", "id", "name", "owner_id", "shared"}, rows)
+
+	var operations, splits, history [][]any
+	start := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
+	var target uuid.UUID
+	for i := range volume {
+		id, account, p := uuid.NewV7(), accounts[r.IntN(len(accounts))], r.IntN(len(payees))
+		// A few payees come back far more often than the others.
+		if r.IntN(2) == 0 {
+			p = r.IntN(50)
+		}
+		day := start.AddDate(0, 0, r.IntN(6*365))
+		cents := r.IntN(40000) - 30000
+		value := amount("CHF", fmt.Sprintf("%.2f", float64(cents)/100))
+		var note any
+		if i%3 == 0 {
+			note = "Réglé à la caisse, reçu n° " + strconv.Itoa(i)
+		}
+		author := b.Alice.User
+		if i%2 == 0 && account == accounts[0] {
+			author, target = b.Bruno.User, id
+		}
+		operations = append(operations, []any{space, id, account, "CHF", value.String(), day, "posted", payees[p], note, author})
+		splits = append(splits, []any{space, uuid.NewV7(), id, account, "CHF", value.String(), "category", b.Food})
+		d := ledger.Date(day.Format(time.DateOnly))
+		snapshot, err := json.Marshal(ledger.Operation{ID: id, Account: account, Amount: value, OperatedOn: &d, Payee: names[p],
+			PayeeID: &payees[p], State: "posted", Status: "entered", CreatedBy: author, Version: 1, Splits: []ledger.Split{}})
+		b.must(err)
+		history = append(history, []any{space, int64(i + 1), "operation", id, account, "create", author, string(snapshot), 1})
+	}
+	load("operation", []string{"space_id", "id", "account_id", "currency", "amount", "operated_on", "state", "payee_id", "note", "created_by"}, operations)
+	load("split", []string{"space_id", "id", "operation_id", "account_id", "currency", "amount", "kind", "category_id"}, splits)
+	load("change_log", []string{"space_id", "seq", "object", "object_id", "account_id", "action", "author", "after", "version"}, history)
+	super("UPDATE talent.space SET last_seq = $1 WHERE id = $2", volume, space)
+	super("SET session_replication_role = origin")
+	super("VACUUM ANALYZE")
+
+	measure := func(name string, f func() error) {
+		t.Helper()
+		var worst time.Duration
+		// More than the five runs after which PostgreSQL may switch to a generic plan.
+		for range 8 {
+			begin := time.Now()
+			b.must(f())
+			worst = max(worst, time.Since(begin))
+		}
+		t.Logf("%-36s %4d ms", name, worst.Milliseconds())
+		if worst > budget {
+			t.Errorf("%s takes %v, more than %v", name, worst, budget)
+		}
+	}
+	list := func(f ledger.ListFilter) func() error {
+		return func() error { _, err := b.ListOperations(ctx, b.Bruno, f); return err }
+	}
+	first, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{})
+	b.must(err)
+	t.Logf("Bruno reads %d operations", first.Count)
+	measure("list, first page", list(ledger.ListFilter{}))
+	measure("list, next page", list(ledger.ListFilter{Cursor: first.NextCursor}))
+	measure("list of one account", list(ledger.ListFilter{Account: &accounts[1]}))
+	measure("list of one month", list(ledger.ListFilter{From: "2024-03-01", To: "2024-03-31"}))
+	measure("list of one category", list(ledger.ListFilter{Category: &b.Food}))
+	measure("text search, many matches", list(ledger.ListFilter{Text: "epicerie"}))
+	measure("text search, in the notes", list(ledger.ListFilter{Text: "recu n° 999"}))
+	measure("text search, no match", list(ledger.ListFilter{Text: "introuvable"}))
+	measure("summary, all years", func() error { _, err := b.Summary(ctx, b.Bruno, "", ""); return err })
+	measure("summary, one month", func() error { _, err := b.Summary(ctx, b.Bruno, "2024-03-01", "2024-03-31"); return err })
+	measure("payee suggestions, no prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, ""); return err })
+	measure("payee suggestions, prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, "epi"); return err })
+	measure("accounts with balances", func() error { _, err := b.ListAccounts(ctx, b.Bruno); return err })
+	measure("one operation", func() error { _, err := b.GetOperation(ctx, b.Bruno, target); return err })
+	measure("history of an operation", func() error { _, err := b.History(ctx, b.Bruno, target); return err })
+	measure("undo preview", func() error { _, err := b.NextUndo(ctx, b.Bruno); return err })
+	measure("create with a payee", func() error {
+		in := b.spend(accounts[0], "-1.00")
+		in.Payee = names[1]
+		_, err := b.CreateOperation(ctx, b.Bruno, in)
+		return err
+	})
+	measure("create with a new payee", func() error {
+		in := b.spend(accounts[0], "-1.00")
+		in.Payee = uuid.NewV7().String()
+		_, err := b.CreateOperation(ctx, b.Bruno, in)
+		return err
+	})
+	measure("undo", func() error {
+		p, err := b.NextUndo(ctx, b.Bruno)
+		if err == nil {
+			_, err = b.Undo(ctx, b.Bruno, p.Seq)
+		}
+		return err
+	})
+}

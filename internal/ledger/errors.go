@@ -53,6 +53,11 @@ func translate(err error) error {
 		return ErrNotFound
 	case "category_space_id_parent_id_fkey":
 		return invalid("parent_id")
+	case "split_space_id_category_id_fkey":
+		return invalid("category_id")
+	// An id that exists, seen or not.
+	case "operation_pkey":
+		return conflict("id_reused")
 	}
 	// A row that row-level security does not let the caller write.
 	if pg.Code == "42501" && strings.HasPrefix(pg.Message, "new row violates row-level security") {

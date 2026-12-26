@@ -1,0 +1,411 @@
+package ledger
+
+import (
+	"context"
+	jsonv2 "encoding/json/v2"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// Operation is what the API answers and what the history keeps: everything needed to bring it back.
+type Operation struct {
+	ID         uuid.UUID    `json:"id"`
+	Account    uuid.UUID    `json:"account_id"`
+	Amount     money.Money  `json:"amount"`
+	OperatedOn *Date        `json:"operated_on,omitempty"`
+	BookedOn   *Date        `json:"booked_on,omitempty"`
+	ValueOn    *Date        `json:"value_on,omitempty"`
+	Payee      string       `json:"payee,omitempty"`
+	PayeeID    *uuid.UUID   `json:"payee_id,omitempty"`
+	Note       string       `json:"note,omitempty"`
+	Original   *money.Money `json:"original,omitempty"`
+	// PrintedRate is set by no service yet.
+	PrintedRate string     `json:"printed_rate,omitempty"`
+	State       string     `json:"state"`
+	Status      string     `json:"status"`
+	ClearedBy   *uuid.UUID `json:"cleared_by,omitempty"`
+	ClearedAt   *time.Time `json:"cleared_at,omitempty"`
+	StatementID *uuid.UUID `json:"statement_id,omitempty"`
+	CreatedBy   uuid.UUID  `json:"created_by"`
+	Version     int        `json:"version"`
+	Splits      []Split    `json:"splits"`
+
+	replayed bool
+}
+
+// Replayed reports that a creation was already done and nothing was written.
+func (o Operation) Replayed() bool { return o.replayed }
+
+// Split is one line, in the currency of the operation.
+type Split struct {
+	ID       uuid.UUID   `json:"id"`
+	Kind     string      `json:"kind"`
+	Category *uuid.UUID  `json:"category_id,omitempty"`
+	Transfer *uuid.UUID  `json:"transfer_id,omitempty"`
+	Amount   money.Money `json:"amount"`
+	Refund   bool        `json:"refund"`
+	Note     string      `json:"note,omitempty"`
+}
+
+// SplitInput is one line as a person gives it; Kind defaults to category.
+type SplitInput struct {
+	Kind     string      `json:"kind"`
+	Category *uuid.UUID  `json:"category_id"`
+	Amount   money.Money `json:"amount"`
+	Refund   bool        `json:"refund"`
+	Note     string      `json:"note"`
+}
+
+// OperationInput creates an operation. Without splits it has one line without category.
+type OperationInput struct {
+	ID         uuid.UUID    `json:"id"`
+	Account    uuid.UUID    `json:"account_id"`
+	Amount     money.Money  `json:"amount"`
+	OperatedOn *Date        `json:"operated_on"`
+	BookedOn   *Date        `json:"booked_on"`
+	ValueOn    *Date        `json:"value_on"`
+	Payee      string       `json:"payee"`
+	Note       string       `json:"note"`
+	Original   *money.Money `json:"original"`
+	Splits     []SplitInput `json:"splits"`
+}
+
+// maxSplits keeps the position of a line in its column and one request from writing thousands.
+const maxSplits = 100
+
+func checkDates(dates ...*Date) error {
+	for i, d := range dates {
+		if d != nil {
+			if err := checkDate(string(*d), [...]string{"operated_on", "booked_on", "value_on"}[i]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// lines checks what a person gives and makes the lines of an operation.
+func lines(in []SplitInput) ([]Split, error) {
+	if len(in) == 0 || len(in) > maxSplits {
+		return nil, invalid("splits")
+	}
+	out := make([]Split, len(in))
+	for i, l := range in {
+		if l.Kind == "" {
+			l.Kind = "category"
+		}
+		// A transfer is made of two operations, by its own route.
+		if l.Kind != "category" && l.Kind != "adjustment" || l.Kind != "category" && l.Category != nil {
+			return nil, invalid("splits")
+		}
+		if l.Amount.Currency == "" {
+			return nil, invalid("splits")
+		}
+		if err := checkNote(l.Note); err != nil {
+			return nil, err
+		}
+		out[i] = Split{ID: uuid.NewV7(), Kind: l.Kind, Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note}
+	}
+	return out, nil
+}
+
+// sameLines compares what lines say, not which rows they are.
+func sameLines(a, b []Split) bool {
+	return slices.EqualFunc(a, b, func(x, y Split) bool {
+		return x.Kind == y.Kind && same(x.Category, y.Category) && same(x.Transfer, y.Transfer) &&
+			sameMoney(&x.Amount, &y.Amount) && x.Refund == y.Refund && x.Note == y.Note
+	})
+}
+
+func same[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }
+
+func sameMoney(a, b *money.Money) bool {
+	return a == b || a != nil && b != nil && a.Currency == b.Currency && a.String() == b.String()
+}
+
+// draft is the operation that in asks for, before the books are consulted.
+func (in OperationInput) draft() (o Operation, err error) {
+	switch {
+	case in.ID == uuid.Nil():
+		return o, invalid("id")
+	case in.Amount.Currency == "":
+		return o, invalid("amount")
+	case in.OperatedOn == nil && in.BookedOn == nil:
+		return o, invalid("operated_on")
+	}
+	if err := checkDates(in.OperatedOn, in.BookedOn, in.ValueOn); err != nil {
+		return o, err
+	}
+	if err := checkNote(in.Note); err != nil {
+		return o, err
+	}
+	o = Operation{ID: in.ID, Account: in.Account, Amount: in.Amount, OperatedOn: in.OperatedOn, BookedOn: in.BookedOn,
+		ValueOn: in.ValueOn, Note: in.Note, Original: in.Original, Version: 1}
+	if o.Payee, err = cleanPayee(in.Payee); err != nil {
+		return o, err
+	}
+	if in.Splits == nil {
+		in.Splits = []SplitInput{{Amount: in.Amount}}
+	}
+	o.Splits, err = lines(in.Splits)
+	return o, err
+}
+
+func checkCurrency(o *Operation, currency string) error {
+	if o.Amount.Currency != currency || slices.ContainsFunc(o.Splits, func(l Split) bool { return l.Amount.Currency != currency }) {
+		return &ErrRule{Code: "currency_mismatch"}
+	}
+	return nil
+}
+
+func accountCurrency(ctx context.Context, tx pgx.Tx, account uuid.UUID) (currency string, err error) {
+	err = tx.QueryRow(ctx, "SELECT currency FROM account WHERE space_id = "+curSpace+" AND id = $1", account).Scan(&currency)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return currency, err
+}
+
+// CreateOperation enters one operation. Sent again with the same content it answers the operation as
+// it is now: the id comes from the caller, who may not know that the first send arrived.
+func (s *Service) CreateOperation(ctx context.Context, who store.Who, in OperationInput) (out Operation, err error) {
+	want, err := in.draft()
+	if err != nil {
+		return out, err
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		if err := s.require(ctx, tx, want.Account, LevelEdit); err != nil {
+			return err
+		}
+		if done, err := s.replay(ctx, tx, want); done != nil || err != nil {
+			if done != nil {
+				out = *done
+			}
+			return err
+		}
+		currency, err := accountCurrency(ctx, tx, want.Account)
+		if err != nil {
+			return err
+		}
+		o := want
+		if err := checkCurrency(&o, currency); err != nil {
+			return err
+		}
+		latest, err := s.latest(ctx, tx)
+		if err != nil {
+			return err
+		}
+		o.State, o.CreatedBy = "posted", who.User
+		if o.effective() > latest {
+			o.State = "planned"
+		}
+		if o.PayeeID, o.Payee, err = resolvePayee(ctx, tx, o.Payee); err != nil {
+			return err
+		}
+		if err := s.apply(ctx, tx, seq, "create", nil, &o, 0); err != nil {
+			return err
+		}
+		out = o
+		return nil
+	})
+	return out, err
+}
+
+// replay answers for an id that is already used; nil and no error when it is free.
+func (s *Service) replay(ctx context.Context, tx pgx.Tx, want Operation) (*Operation, error) {
+	var used bool
+	if err := tx.QueryRow(ctx, "SELECT operation_id_used($1)", want.ID).Scan(&used); err != nil {
+		return nil, err
+	}
+	cur, err := s.operation(ctx, tx, want.ID)
+	if err != nil || !used && cur == nil {
+		return nil, err
+	}
+	if cur == nil {
+		if err := missing(ctx, tx, want.ID); errors.Is(err, ErrGone) {
+			return nil, err
+		}
+		return nil, conflict("id_reused")
+	}
+	var first *Operation
+	err = tx.QueryRow(ctx, `SELECT after FROM change_log WHERE space_id = `+curSpace+`
+		AND object = 'operation' AND object_id = $1 AND action = 'create'`, want.ID).Scan(&first)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, conflict("id_reused")
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The payee kept the spelling of the one that was reused.
+	if first.Account != want.Account || !sameMoney(&first.Amount, &want.Amount) || !same(first.OperatedOn, want.OperatedOn) ||
+		!same(first.BookedOn, want.BookedOn) || !same(first.ValueOn, want.ValueOn) || !strings.EqualFold(first.Payee, want.Payee) ||
+		first.Note != want.Note || !sameMoney(first.Original, want.Original) || !sameLines(first.Splits, want.Splits) {
+		return nil, conflict("id_reused")
+	}
+	cur.replayed = true
+	return cur, nil
+}
+
+// GetOperation answers one operation to who reads its account.
+func (s *Service) GetOperation(ctx context.Context, who store.Who, id uuid.UUID) (out Operation, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		o, err := s.visible(ctx, tx, id, LevelRead)
+		if err == nil {
+			out = *o
+		}
+		return err
+	})
+	return out, err
+}
+
+// Nullable is a member of a patch that may be absent, or null to remove the value.
+type Nullable[T any] struct {
+	Present bool
+	Value   *T
+}
+
+// Set is the Nullable that gives the value v, or removes it when v is nil.
+func Set[T any](v *T) Nullable[T] { return Nullable[T]{true, v} }
+
+// OperationPatch changes what it names. Splits replaces all the lines.
+type OperationPatch struct {
+	Account    *uuid.UUID            `json:"account_id"`
+	Amount     *money.Money          `json:"amount"`
+	OperatedOn Nullable[Date]        `json:"operated_on"`
+	BookedOn   Nullable[Date]        `json:"booked_on"`
+	ValueOn    Nullable[Date]        `json:"value_on"`
+	Payee      *string               `json:"payee"`
+	Note       *string               `json:"note"`
+	Original   Nullable[money.Money] `json:"original"`
+	Splits     []SplitInput          `json:"splits"`
+}
+
+// UnmarshalJSON is also called for null, which tells it from an absent member.
+func (n *Nullable[T]) UnmarshalJSON(b []byte) error {
+	n.Present = true
+	return jsonv2.Unmarshal(b, &n.Value, jsonv2.RejectUnknownMembers(true))
+}
+
+func (n Nullable[T]) or(old *T) *T {
+	if n.Present {
+		return n.Value
+	}
+	return old
+}
+
+// UpdateOperation changes an operation of version version. Who may change what follows its state:
+// the database refuses on a locked one anything but the payee, the note and the categories.
+func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UUID, version int, p OperationPatch) (out Operation, err error) {
+	if err := checkDates(p.OperatedOn.Value, p.BookedOn.Value, p.ValueOn.Value); err != nil {
+		return out, err
+	}
+	var split []Split
+	if p.Splits != nil {
+		if split, err = lines(p.Splits); err != nil {
+			return out, err
+		}
+	}
+	if p.Note != nil {
+		if err := checkNote(*p.Note); err != nil {
+			return out, err
+		}
+	}
+	var payee string
+	if p.Payee != nil {
+		if payee, err = cleanPayee(*p.Payee); err != nil {
+			return out, err
+		}
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		cur, err := s.editable(ctx, tx, id, version)
+		if err != nil {
+			return err
+		}
+		next := *cur
+		next.Version++
+		next.OperatedOn, next.BookedOn, next.ValueOn = p.OperatedOn.or(cur.OperatedOn), p.BookedOn.or(cur.BookedOn), p.ValueOn.or(cur.ValueOn)
+		next.Original = p.Original.or(cur.Original)
+		if next.effective() == "" {
+			return invalid("operated_on")
+		}
+		if p.Account != nil {
+			next.Account = *p.Account
+		}
+		if p.Amount != nil {
+			next.Amount = *p.Amount
+		}
+		switch {
+		case split != nil:
+			if !sameLines(split, cur.Splits) {
+				next.Splits = split
+			}
+		case p.Amount != nil && len(cur.Splits) == 1:
+			next.Splits = slices.Clone(cur.Splits)
+			next.Splits[0].Amount = next.Amount
+		}
+		// An amount never changes currency: another one is deleted and entered again.
+		currency := cur.Amount.Currency
+		if next.Account != cur.Account {
+			if err := s.require(ctx, tx, next.Account, LevelEdit); err != nil {
+				return err
+			}
+			to, err := accountCurrency(ctx, tx, next.Account)
+			if err != nil {
+				return err
+			}
+			if to != currency {
+				return &ErrRule{Code: "currency_mismatch"}
+			}
+		}
+		if err := checkCurrency(&next, currency); err != nil {
+			return err
+		}
+		if next.State == "posted" && next.effective() != cur.effective() {
+			latest, err := s.latest(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if next.effective() > latest {
+				return &ErrRule{Code: "date_in_future"}
+			}
+		}
+		if p.Note != nil {
+			next.Note = *p.Note
+		}
+		if p.Payee != nil && !strings.EqualFold(payee, cur.Payee) {
+			if next.PayeeID, next.Payee, err = resolvePayee(ctx, tx, payee); err != nil {
+				return err
+			}
+		}
+		if err := s.apply(ctx, tx, seq, "update", cur, &next, 0); err != nil {
+			return err
+		}
+		out = next
+		return nil
+	})
+	return out, err
+}
+
+// DeleteOperation removes an operation; its history stays.
+func (s *Service) DeleteOperation(ctx context.Context, who store.Who, id uuid.UUID, version int) error {
+	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		cur, err := s.editable(ctx, tx, id, version)
+		if err != nil {
+			return err
+		}
+		switch {
+		case cur.StatementID != nil:
+			return conflict("operation_locked")
+		case cur.ClearedBy != nil:
+			return conflict("invalid_state")
+		}
+		return s.apply(ctx, tx, seq, "delete", cur, nil, 0)
+	})
+}

@@ -1,0 +1,208 @@
+package ledger
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/jackc/pgx/v5"
+)
+
+// How operations are read and written, by every action on them.
+
+// missing is the answer for an operation that is not there to see: gone when the caller saw it go.
+func missing(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	var deleted bool
+	// A move that leaves the caller's sight is not a deletion.
+	err := tx.QueryRow(ctx, `SELECT after IS NULL AND action <> 'moved' FROM change_log WHERE space_id = `+curSpace+`
+		AND object = 'operation' AND object_id = $1 ORDER BY seq DESC, after IS NULL LIMIT 1`, id).Scan(&deleted)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows) || err == nil && !deleted:
+		return ErrNotFound
+	case err != nil:
+		return err
+	}
+	return ErrGone
+}
+
+// operations reads those of ids that the caller sees, in the order of ids.
+func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]Operation, error) {
+	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.currency, o.amount::text, o.operated_on::text, o.booked_on::text,
+		o.value_on::text, o.payee_id, coalesce(p.name, ''), coalesce(o.note, ''), o.original_amount::text, o.original_currency,
+		coalesce(o.printed_rate::text, ''), o.state, o.cleared_by, o.cleared_at, o.statement_id, o.created_by, o.version
+		FROM operation o LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
+		WHERE o.space_id = `+curSpace+` AND o.id = ANY($1) ORDER BY array_position($1, o.id)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (o Operation, err error) {
+		var currency, amount string
+		var original, originalCurrency *string
+		err = row.Scan(&o.ID, &o.Account, &currency, &amount, &o.OperatedOn, &o.BookedOn, &o.ValueOn, &o.PayeeID, &o.Payee,
+			&o.Note, &original, &originalCurrency, &o.PrintedRate, &o.State, &o.ClearedBy, &o.ClearedAt, &o.StatementID,
+			&o.CreatedBy, &o.Version)
+		if err != nil {
+			return o, err
+		}
+		if o.ClearedAt != nil {
+			*o.ClearedAt = o.ClearedAt.UTC()
+		}
+		if o.Amount, err = money.Parse(amount, currency); err != nil {
+			return o, err
+		}
+		if original != nil {
+			m, err := money.Parse(*original, *originalCurrency)
+			if err != nil {
+				return o, err
+			}
+			o.Original = &m
+		}
+		o.Status, o.Splits = o.label(), []Split{}
+		return o, nil
+	})
+	if err != nil || len(list) == 0 {
+		return list, err
+	}
+	at := map[uuid.UUID]*Operation{}
+	for i := range list {
+		at[list[i].ID] = &list[i]
+	}
+	rows, err = tx.Query(ctx, `SELECT operation_id, id, kind, category_id, transfer_id, amount::text, currency, refund,
+		coalesce(note, '') FROM split WHERE space_id = `+curSpace+` AND operation_id = ANY($1) ORDER BY position, id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	var id uuid.UUID
+	var l Split
+	var amount, currency string
+	_, err = pgx.ForEachRow(rows, []any{&id, &l.ID, &l.Kind, &l.Category, &l.Transfer, &amount, &currency, &l.Refund, &l.Note},
+		func() (err error) {
+			if l.Amount, err = money.Parse(amount, currency); err != nil {
+				return err
+			}
+			if o := at[id]; o != nil {
+				o.Splits = append(o.Splits, l)
+			}
+			l = Split{}
+			return nil
+		})
+	return list, err
+}
+
+// operation is one of them, nil when the caller does not see it.
+func (s *Service) operation(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Operation, error) {
+	list, err := s.operations(ctx, tx, []uuid.UUID{id})
+	if err != nil || len(list) == 0 {
+		return nil, err
+	}
+	return &list[0], nil
+}
+
+// visible is operation with the refusals of a route, at the level min.
+func (s *Service) visible(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (*Operation, error) {
+	o, err := s.operation(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if o == nil {
+		return nil, missing(ctx, tx, id)
+	}
+	return o, s.require(ctx, tx, o.Account, min)
+}
+
+// editable is the operation that a change of version version may act on.
+func (s *Service) editable(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int) (*Operation, error) {
+	cur, err := s.visible(ctx, tx, id, LevelEdit)
+	if err != nil {
+		return nil, err
+	}
+	if cur.Version != version {
+		return nil, &ErrConflict{Code: "version_conflict", Current: *cur}
+	}
+	return cur, nil
+}
+
+// apply is the one way an operation and its history are written: nil old enters it, nil next removes
+// it. next holds its new version. A row that row-level security leaves untouched is a refusal.
+func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
+	if next != nil {
+		next.Status = next.label()
+	}
+	one := func(sql string, args ...any) error {
+		tag, err := tx.Exec(ctx, sql, args...)
+		if err == nil && tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		return err
+	}
+	var values []any
+	if next != nil {
+		var original, originalCurrency *string
+		if m := next.Original; m != nil {
+			a := m.String()
+			original, originalCurrency = &a, &m.Currency
+		}
+		values = []any{next.ID, next.Account, next.Amount.String(), next.OperatedOn.text(), next.BookedOn.text(),
+			next.ValueOn.text(), original, originalCurrency, next.PrintedRate, next.State, next.ClearedBy, next.ClearedAt,
+			next.PayeeID, next.Note, next.Version}
+	}
+	var err error
+	switch {
+	case next == nil:
+		err = one("DELETE FROM operation WHERE space_id = "+curSpace+" AND id = $1", old.ID)
+	case old == nil:
+		err = one(`INSERT INTO operation (space_id, id, account_id, amount, operated_on, booked_on, value_on,
+			original_amount, original_currency, printed_rate, state, cleared_by, cleared_at, payee_id, note, version,
+			currency, created_by) VALUES (`+curSpace+`, $1, $2, $3::text::numeric, nullif($4, '')::date, nullif($5, '')::date,
+			nullif($6, '')::date, $7::text::numeric, $8, nullif($9, '')::numeric, $10, $11, $12, $13, nullif($14, ''), $15,
+			$16, $17)`, append(values, next.Amount.Currency, next.CreatedBy)...)
+	default:
+		err = one(`UPDATE operation SET account_id = $2, amount = $3::text::numeric, operated_on = nullif($4, '')::date,
+			booked_on = nullif($5, '')::date, value_on = nullif($6, '')::date, original_amount = $7::text::numeric,
+			original_currency = $8, printed_rate = nullif($9, '')::numeric, state = $10, cleared_by = $11, cleared_at = $12,
+			payee_id = $13, note = nullif($14, ''), version = $15 WHERE space_id = `+curSpace+` AND id = $1`, values...)
+	}
+	if err != nil {
+		return err
+	}
+	// Unchanged lines stay: a locked or closed operation accepts no rewrite of its frozen ones.
+	if next != nil && (old == nil || !slices.EqualFunc(old.Splits, next.Splits, func(a, b Split) bool {
+		return a.ID == b.ID && sameLines([]Split{a}, []Split{b})
+	})) {
+		if old != nil {
+			if _, err := tx.Exec(ctx, "DELETE FROM split WHERE space_id = "+curSpace+" AND operation_id = $1", next.ID); err != nil {
+				return err
+			}
+		}
+		for i, l := range next.Splits {
+			_, err := tx.Exec(ctx, `INSERT INTO split
+				(space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id, refund, position, note)
+				VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''))`,
+				l.ID, next.ID, next.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	c := Change{Object: "operation", Action: action, Undoes: undoes}
+	switch {
+	case next == nil:
+		c.ID, c.Account, c.Before, c.Version = old.ID, old.Account, old, old.Version+1
+	case old == nil:
+		c.ID, c.Account, c.After, c.Version = next.ID, next.Account, next, next.Version
+	case old.Account != next.Account:
+		// Each side on its own account: who reads one learns nothing of the other.
+		out := Change{Object: "operation", ID: old.ID, Account: old.Account, Action: "moved", Before: old,
+			Version: next.Version, Undoes: undoes}
+		if err := record(ctx, tx, seq, out); err != nil {
+			return err
+		}
+		c.ID, c.Account, c.Action, c.After, c.Version = next.ID, next.Account, "moved", next, next.Version
+	default:
+		c.ID, c.Account, c.Before, c.After, c.Version = next.ID, next.Account, old, next, next.Version
+	}
+	return record(ctx, tx, seq, c)
+}
