@@ -1,0 +1,11 @@
+{
+  "appName": "Talent",
+  "title": "Family budget",
+  "intro": "The family budget, in several currencies.",
+  "language": "Language",
+  "languageFr": "Français",
+  "languageEn": "English",
+  "updateAvailable": "A new version is available.",
+  "updateNow": "Update",
+  "updateLater": "Later"
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/fjacquet/talent/internal/config"
 	"github.com/fjacquet/talent/internal/httpapi"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/web"
 )
 
 func main() {
@@ -63,12 +65,18 @@ func serve(cfg config.Config) error {
 	}
 	defer auth.Close()
 
+	dist, err := fs.Sub(web.Dist, "dist")
+	if err != nil {
+		return err
+	}
+
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{
 			Ping:  func(ctx context.Context) error { return errors.Join(app.Ping(ctx), auth.Ping(ctx)) },
 			Log:   log,
+			Web:   dist,
 			Trial: cfg.Trial,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

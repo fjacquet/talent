@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test'
+
+test.use({ locale: 'fr-CH' })
+
+const heading = (name: string) => ({ name, level: 1 })
+
+test('opens in French, switches to English', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+  await expect(page.getByRole('heading', heading('Budget familial'))).toBeVisible()
+
+  await page.getByLabel('Langue').selectOption('en')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.getByRole('heading', heading('Family budget'))).toBeVisible()
+
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.getByRole('heading', heading('Family budget'))).toBeVisible()
+})
+
+test('works offline after first load', async ({ page, context }) => {
+  await page.goto('/')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('heading', heading('Budget familial'))).toBeVisible()
+})
+
+test('no third-party request', async ({ page, context, baseURL }) => {
+  const urls: string[] = []
+  context.on('request', (request) => urls.push(request.url()))
+  await page.goto('/')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await page.waitForLoadState('networkidle')
+  expect(urls.length).toBeGreaterThan(0)
+  expect(urls.filter((url) => new URL(url).origin !== baseURL)).toEqual([])
+})
+
+test('no CSP violation', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  await page.goto('/operations')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await expect(page.getByRole('heading', heading('Budget familial'))).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect(errors).toEqual([])
+})

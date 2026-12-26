@@ -1,4 +1,4 @@
-// Package httpapi serves the JSON API.
+// Package httpapi serves the JSON API and the web interface.
 package httpapi
 
 import (
@@ -34,6 +34,9 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 	})
+	if d.Web != nil {
+		mux.Handle("/", webHandler(d.Web))
+	}
 
 	csrf := http.NewCrossOriginProtection()
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
