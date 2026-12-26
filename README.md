@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/fjacquet/talent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fjacquet/talent/actions/workflows/ci.yml)
 [![Go](https://img.shields.io/github/go-mod/go-version/fjacquet/talent)](go.mod)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Budget familial en plusieurs devises, à installer sur son propre serveur et à utiliser depuis un
 navigateur, sur téléphone comme sur ordinateur.
@@ -73,3 +74,7 @@ PostgreSQL.
 
 Un binaire Go sert l'API et l'interface. Les autres choix d'architecture et les commandes utiles
 sont dans [CLAUDE.md](CLAUDE.md).
+
+## Licence
+
+[MIT](LICENSE).
