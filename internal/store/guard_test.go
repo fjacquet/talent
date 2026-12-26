@@ -12,10 +12,14 @@ import (
 // Tables shared by every space, readable without row-level security.
 var unprotected = []string{"currency"}
 
+// A view cannot force row-level security: it must read its tables with the rights of the reader.
 const unforcedRelations = `SELECT relname::text FROM pg_class
 	WHERE relnamespace = 'talent'::regnamespace
 	  AND relkind IN ('r', 'p', 'v', 'm', 'f')
-	  AND NOT (relrowsecurity AND relforcerowsecurity)
+	  AND NOT CASE relkind
+	    WHEN 'v' THEN coalesce('security_invoker=true' = ANY (reloptions), false)
+	    ELSE relrowsecurity AND relforcerowsecurity
+	  END
 	  AND relname <> ALL ($1)
 	ORDER BY 1`
 
@@ -23,6 +27,12 @@ const unpinnedDefiners = `SELECT proname::text FROM pg_proc
 	WHERE pronamespace = 'talent'::regnamespace
 	  AND prosecdef
 	  AND NOT coalesce('search_path=talent, pg_temp' = ANY (proconfig), false)
+	ORDER BY 1`
+
+const publicFunctions = `SELECT proname::text FROM pg_proc p
+	WHERE pronamespace = 'talent'::regnamespace
+	  AND EXISTS (SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+	    WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')
 	ORDER BY 1`
 
 func names(t *testing.T, conn *pgx.Conn, sql string, args ...any) []string {
@@ -55,9 +65,26 @@ func TestEveryTableForcesRLS(t *testing.T) {
 	exec(t, db.Super, `CREATE TABLE talent.enabled_only (n int);
 		ALTER TABLE talent.enabled_only ENABLE ROW LEVEL SECURITY;
 		CREATE TABLE talent.forced (n int);
-		ALTER TABLE talent.forced ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY`)
-	if got := names(t, db.Super, unforcedRelations, unprotected); !slices.Equal(got, []string{"enabled_only"}) {
-		t.Fatalf("offenders = %v, want [enabled_only]", got)
+		ALTER TABLE talent.forced ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+		CREATE VIEW talent.invoker WITH (security_invoker = true) AS SELECT n FROM talent.forced;
+		CREATE VIEW talent.owner_view AS SELECT n FROM talent.forced;
+		CREATE MATERIALIZED VIEW talent.stored AS SELECT 1 AS n`)
+	want := []string{"enabled_only", "owner_view", "stored"}
+	if got := names(t, db.Super, unforcedRelations, unprotected); !slices.Equal(got, want) {
+		t.Fatalf("offenders = %v, want %v", got, want)
+	}
+}
+
+func TestNoFunctionIsPublic(t *testing.T) {
+	db := testdb.New(t)
+	if got := names(t, db.Super, publicFunctions); len(got) != 0 {
+		t.Fatalf("executable by PUBLIC: %v", got)
+	}
+	exec(t, db.Super, `CREATE FUNCTION talent.open() RETURNS int LANGUAGE sql AS 'SELECT 1';
+		CREATE FUNCTION talent.closed() RETURNS int LANGUAGE sql AS 'SELECT 1';
+		REVOKE ALL ON FUNCTION talent.closed() FROM PUBLIC`)
+	if got := names(t, db.Super, publicFunctions); !slices.Equal(got, []string{"open"}) {
+		t.Fatalf("offenders = %v, want [open]", got)
 	}
 }
 

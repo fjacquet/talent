@@ -1,0 +1,192 @@
+package store_test
+
+import (
+	"testing"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// relines replaces the lines of e, as an editor of the ventilation does.
+func relines(t *testing.T, e entry, lines ...line) func(pgx.Tx) error {
+	return func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), "DELETE FROM split WHERE operation_id = $1 AND kind <> 'transfer'", e.ID); err != nil {
+			return err
+		}
+		for i, li := range lines {
+			if err := addLine(tx, e, i+1, li); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// frozen is an operation of 30.00 sent out, 25.00 by transfer and 5.00 of fees.
+func frozen(l ledger) entry {
+	return entry{ID: uuid.NewV7(), Account: l.Joint, Amount: "-30.00", Booked: "2026-02-01",
+		Lines: []line{{Amount: "-25.00", Transfer: uuid.NewV7()}, {Amount: "-5.00", Category: l.Fees}}}
+}
+
+// checkFrozen runs every change that a locked operation and a closed account both refuse.
+func checkFrozen(t *testing.T, l ledger, e entry, message string) {
+	t.Helper()
+	for _, set := range []string{
+		"amount = -31", "account_id = '" + l.Savings.String() + "'", "operated_on = '2026-02-02'",
+		"booked_on = '2026-02-02'", "value_on = '2026-02-02'", "state = 'cancelled'",
+	} {
+		refused(t, l.run(l.Alice, "UPDATE operation SET "+set+" WHERE id = $1", e.ID), message)
+	}
+	// Never granted: a currency does not change.
+	code(t, l.run(l.Alice, "UPDATE operation SET currency = 'EUR' WHERE id = $1", e.ID), "42501")
+	refused(t, l.run(l.Alice, "DELETE FROM operation WHERE id = $1", e.ID), message)
+	refused(t, l.run(l.Alice, "DELETE FROM split WHERE operation_id = $1", e.ID), message)
+	refused(t, l.run(l.Alice, "DELETE FROM split WHERE operation_id = $1 AND kind = 'category'", e.ID), message)
+	refused(t, l.run(l.Alice, "UPDATE split SET amount = -6 WHERE operation_id = $1 AND kind = 'category'", e.ID), message)
+	refused(t, l.run(l.Alice, "DELETE FROM split WHERE operation_id = $1 AND kind = 'transfer'", e.ID), message)
+	refused(t, l.run(l.Alice, "UPDATE split SET transfer_id = uuidv7() WHERE operation_id = $1 AND kind = 'transfer'", e.ID), message)
+	// The transfer line cannot shrink, even if the total holds.
+	refused(t, l.run(l.Alice, `UPDATE split SET amount = CASE kind WHEN 'transfer' THEN -24 ELSE -6 END
+		WHERE operation_id = $1`, e.ID), message)
+
+	// Notes and categories stay free, and the lines may be rearranged.
+	must(t, l.run(l.Alice, "UPDATE operation SET note = 'x', version = version + 1 WHERE id = $1", e.ID))
+	must(t, l.run(l.Alice, "UPDATE split SET category_id = $2, note = 'y' WHERE operation_id = $1 AND kind = 'category'", e.ID, l.Food))
+	must(t, l.write(l.Alice, relines(t, e, line{Amount: "-3.00", Category: l.Food}, line{Amount: "-2.00"})))
+	payee := uuid.NewV7()
+	must(t, l.run(l.Alice, "INSERT INTO payee (space_id, id, name, owner_id) VALUES ("+curSpace+", $1, 'P', "+curUser+")", payee))
+	must(t, l.run(l.Alice, "UPDATE operation SET payee_id = $2 WHERE id = $1", e.ID, payee))
+}
+
+func TestLockedOperation(t *testing.T) {
+	l := newLedger(t)
+	e := frozen(l)
+	must(t, l.add(l.Alice, e))
+	exec(t, l.db.Super, "UPDATE talent.operation SET statement_id = uuidv7() WHERE id = '"+e.ID.String()+"'")
+	checkFrozen(t, l, e, "operation_locked")
+	// Nothing but a superuser sets it yet.
+	code(t, l.run(l.Alice, "UPDATE operation SET statement_id = NULL WHERE id = $1", e.ID), "42501")
+}
+
+func TestClosedAccount(t *testing.T) {
+	l := newLedger(t)
+	e := frozen(l)
+	other := simple(l.Savings, "-1.00")
+	must(t, l.add(l.Alice, e, other))
+	must(t, l.run(l.Alice, "UPDATE account SET closed_at = now() WHERE id = $1", l.Joint))
+	checkFrozen(t, l, e, "account_closed")
+	refused(t, l.add(l.Alice, simple(l.Joint, "-1.00")), "account_closed")
+	// Nothing moves in.
+	refused(t, l.run(l.Alice, "UPDATE operation SET account_id = $2 WHERE id = $1", other.ID, l.Joint), "account_closed")
+	refused(t, l.run(l.Alice, "UPDATE operation SET cleared_by = "+curUser+", cleared_at = now() WHERE id = $1", e.ID), "account_closed")
+}
+
+func TestAccountWithOperations(t *testing.T) {
+	l := newLedger(t)
+	must(t, l.add(l.Alice, simple(l.Joint, "-1.00")))
+	code(t, l.run(l.Alice, "DELETE FROM account WHERE id = $1", l.Joint), "23503")
+	code(t, l.run(l.Alice, "UPDATE account SET currency = 'EUR' WHERE id = $1", l.Joint), "23503")
+	// Without any, both work, and the rights go with the account.
+	must(t, l.run(l.Alice, "UPDATE account SET currency = 'EUR' WHERE id = $1", l.Savings))
+	must(t, l.run(l.Alice, "DELETE FROM account WHERE id = $1", l.Savings))
+	if got := get[int](l, l.Bruno, "SELECT count(*) FROM account_access WHERE account_id = $1", l.Savings); got != 0 {
+		t.Fatalf("%d rights left", got)
+	}
+}
+
+func TestCategoryDepth(t *testing.T) {
+	l := newLedger(t)
+	child, other := uuid.NewV7(), uuid.NewV7()
+	add := "INSERT INTO category (space_id, id, name, sense, parent_id) VALUES (" + curSpace + ", $1, 'c', 'expense', $2)"
+	must(t, l.run(l.Bruno, add, child, l.Food))
+	refused(t, l.run(l.Bruno, add, other, child), "category_depth")
+	refused(t, l.run(l.Bruno, add, other, other), "category_depth")
+	parent := "UPDATE category SET parent_id = $2 WHERE id = $1"
+	refused(t, l.run(l.Alice, parent, l.Food, l.Fees), "category_depth") // Food has a child.
+	refused(t, l.run(l.Alice, parent, l.Food, child), "category_depth")  // A cycle.
+	// A parent of another space is no parent.
+	foreign := uuid.NewV7()
+	must(t, l.run(l.David, add, foreign, nil))
+	code(t, l.run(l.Alice, parent, l.Fees, foreign), "23503")
+	// Each sees the other top level; together they would nest three deep.
+	a, b, c := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	for _, id := range []uuid.UUID{a, b, c} {
+		must(t, l.run(l.Alice, add, id, nil))
+	}
+	set := func(id, to uuid.UUID) func(pgx.Tx) error {
+		return func(tx pgx.Tx) error {
+			_, err := tx.Exec(t.Context(), parent, id, to)
+			return err
+		}
+	}
+	errs := make(chan error, 2)
+	for _, fn := range []func(pgx.Tx) error{set(a, b), set(b, c)} {
+		go func() { errs <- l.write(l.Alice, fn) }()
+	}
+	first, second := <-errs, <-errs
+	if (first == nil) == (second == nil) {
+		t.Fatalf("errors = %v, %v, want exactly one", first, second)
+	}
+}
+
+func TestLastHolder(t *testing.T) {
+	l := newLedger(t)
+	remove := "DELETE FROM account_access WHERE account_id = $1 AND user_id = $2"
+	level := "UPDATE account_access SET level = $3 WHERE account_id = $1 AND user_id = $2"
+	refused(t, l.run(l.Alice, remove, l.Joint, l.Alice.User), "last_holder")
+	refused(t, l.run(l.Alice, level, l.Joint, l.Alice.User, 3), "last_holder")
+	// Leaving the space takes the right with it.
+	_, err := l.db.Super.Exec(t.Context(), "DELETE FROM talent.membership WHERE user_id = $1", l.Alice.User)
+	refused(t, err, "last_holder")
+
+	// With a second holder, the first may go.
+	must(t, l.run(l.Alice, level, l.Joint, l.Bruno.User, 4))
+	// Both holders leaving at once would leave nobody.
+	leave := func(user uuid.UUID) func(pgx.Tx) error {
+		return func(tx pgx.Tx) error {
+			_, err := tx.Exec(t.Context(), remove, l.Joint, user)
+			return err
+		}
+	}
+	errs := l.together(l.Alice, leave(l.Alice.User), leave(l.Bruno.User))
+	if (errs[0] == nil) == (errs[1] == nil) {
+		t.Fatalf("errors = %v, want exactly one", errs)
+	}
+}
+
+func TestCreateAccount(t *testing.T) {
+	l := newLedger(t)
+	create := "SELECT create_account($1, 'New', 'card', 'CHF', 'IBAN-Private', 'n', 0, '2026-01-01')"
+	// The IBAN of an account one does not see is no obstacle, and no hint.
+	id := uuid.NewV7()
+	must(t, l.run(l.Bruno, create, id))
+	if got := get[int](l, l.Bruno, "SELECT level FROM account_access WHERE account_id = $1", id); got != 4 {
+		t.Fatalf("level = %d", got)
+	}
+	if got := get[int](l, l.Alice, "SELECT count(*) FROM account WHERE id = $1", id); got != 0 {
+		t.Fatal("Alice sees Bruno's new account")
+	}
+	// Not from outside the space.
+	outsider := l.David
+	outsider.Space = l.Alice.Space
+	refused(t, l.run(outsider, create, uuid.NewV7()), "not_found")
+	// A taken id is refused with no detail.
+	err := l.run(l.Bruno, create, l.Private)
+	refused(t, err, "id_unavailable")
+	if d := pgError(t, err).Detail; d != "" {
+		t.Fatalf("detail = %q", d)
+	}
+	// The id of a deleted account stays taken: its history would follow.
+	must(t, l.write(l.Alice, func(tx pgx.Tx) error {
+		if err := logRow(tx, 1, l.Alice.User, l.Savings, nil); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), "DELETE FROM account WHERE id = $1", l.Savings)
+		return err
+	}))
+	refused(t, l.run(l.Bruno, create, l.Savings), "id_unavailable")
+	// There is no other way in.
+	code(t, l.run(l.Alice, "INSERT INTO account (space_id, id, name, type, currency) VALUES ("+curSpace+", uuidv7(), 'x', 'cash', 'CHF')"), "42501")
+	code(t, l.run(l.Alice, `INSERT INTO account_private (space_id, account_id, opening_balance, opening_date)
+		VALUES (`+curSpace+`, $1, 0, '2026-01-01')`, l.Joint), "42501")
+}
