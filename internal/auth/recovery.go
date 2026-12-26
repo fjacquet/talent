@@ -93,7 +93,8 @@ func revokeAll(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 	return nil
 }
 
-// voidRecoveryLinks drops the unused recovery links of user, who has just shown they need none.
+// voidRecoveryLinks drops the unused recovery links of user. Only a finished recovery does: after a
+// mere new key, which a thief can add, the person would lose their last way back.
 func voidRecoveryLinks(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 	_, err := tx.Exec(ctx, "DELETE FROM invitation WHERE user_id = $1 AND used_at IS NULL", user)
 	return err

@@ -96,8 +96,8 @@ func TestKeyRoutesNeedRecentVerification(t *testing.T) {
 	c.problem(c.do("DELETE", "/me/credentials/"+id, nil), 403, "reauth_required")
 }
 
-// Someone back in control of their account voids the recovery link left unused.
-func TestNewKeyVoidsRecoveryLink(t *testing.T) {
+// A thief who adds a key must not cancel the way back of the person.
+func TestNewKeyKeepsRecoveryLink(t *testing.T) {
 	w := newWorld(t)
 	c, _ := w.founder("Ann")
 	var id string
@@ -110,7 +110,7 @@ func TestNewKeyVoidsRecoveryLink(t *testing.T) {
 	}
 	c.addKey()
 	holder := w.client()
-	holder.problem(holder.do("POST", "/invitations/accept/begin", map[string]string{"token": tokenOf(url)}), 410, "invitation_unusable")
+	holder.want(holder.do("POST", "/invitations/accept/begin", map[string]string{"token": tokenOf(url)}), 200)
 }
 
 func TestCredentialIDAlreadyRegistered(t *testing.T) {

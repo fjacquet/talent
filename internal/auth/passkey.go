@@ -357,9 +357,6 @@ func (s *Service) FinishCredential(ctx context.Context, sess Session, ceremonyTo
 		if tag.RowsAffected() != 1 {
 			return ErrNoSession
 		}
-		if err := voidRecoveryLinks(ctx, tx, sess.User); err != nil {
-			return err
-		}
 		return s.addCredential(ctx, tx, sess.User, cred, userAgent)
 	})
 }
