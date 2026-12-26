@@ -55,7 +55,7 @@ docker inspect NOM_DU_CONTENEUR --format '{{json .Config.Labels}}' | tr ',' '\n'
 ```
 
 `TALENT_IMAGE` se termine par le SHA complet (40 caractères) du commit de `main` à installer :
-`git fetch && git rev-parse origin/main`, une fois la CI verte.
+`git fetch && git rev-parse origin/main` (sur votre poste, dans la copie du dépôt), une fois la CI verte.
 
 ### 3. Sauvegarder toute l'instance PostgreSQL
 
