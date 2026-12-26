@@ -85,6 +85,26 @@ func TestNewSpaceHasCategories(t *testing.T) {
 	}
 }
 
+// With no language, a space starts in French: at creation, on joining, and by the repair route.
+func TestCategoriesDefaultToFrench(t *testing.T) {
+	w := newWorld(t)
+	ann, first := w.founder("Ann")
+	join := map[string]string{"token": w.spaceInvitation(), "space_name": "Second", "timezone": "Europe/Zurich"}
+	second := ann.want(ann.do("POST", "/invitations/join", join), 200)["space_id"].(string)
+	for _, space := range []string{first, second} {
+		if !w.categoryNames(ann, space)["Alimentation"] {
+			t.Fatal("no French categories")
+		}
+	}
+	if _, err := w.db.Super.Exec(context.Background(), "DELETE FROM talent.category WHERE parent_id IS NOT NULL; DELETE FROM talent.category"); err != nil {
+		t.Fatal(err)
+	}
+	ann.want(ann.do("POST", "/spaces/"+first+"/categories/defaults", map[string]string{}), 204)
+	if !w.categoryNames(ann, first)["Alimentation"] {
+		t.Fatal("not repaired in French")
+	}
+}
+
 func TestSeedingFailureDoesNotFailSignUp(t *testing.T) {
 	w := newWorld(t)
 	super := func(sql string) {

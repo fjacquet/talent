@@ -68,7 +68,7 @@ paths:
               required: [credential]
               properties:
                 credential: { type: object, description: RegistrationResponseJSON }
-                language: { type: string, enum: [fr, en], description: "Of the starting categories of a new space; en when absent" }
+                language: { type: string, enum: [fr, en], description: "Of the starting categories of a new space; fr when absent" }
       responses:
         "201": { $ref: "#/components/responses/RecoveryCodes" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -90,7 +90,7 @@ paths:
                 token: { type: string }
                 space_name: { type: string, maxLength: 100 }
                 timezone: { type: string }
-                language: { type: string, enum: [fr, en], description: "Of the starting categories of a new space; en when absent" }
+                language: { type: string, enum: [fr, en], description: "Of the starting categories of a new space; fr when absent" }
       responses:
         "200":
           description: Joined
@@ -540,9 +540,8 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [language]
               properties:
-                language: { type: string, enum: [fr, en] }
+                language: { type: string, enum: [fr, en], description: "fr when absent" }
       responses:
         "204": { description: "Done, or there were categories already" }
         "400": { $ref: "#/components/responses/InvalidRequest" }

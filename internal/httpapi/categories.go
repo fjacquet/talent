@@ -91,13 +91,18 @@ func (a *api) defaultCategories(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.SeedCategories(r.Context(), membership(r).who, body.Language))
+	lang, known := language(body.Language)
+	if !known {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "language")
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.SeedCategories(r.Context(), membership(r).who, lang))
 }
 
-// The languages a space may be created in; absent means English.
+// The languages a space may be created in; absent means French.
 func language(l string) (string, bool) {
 	if l == "" {
-		return "en", true
+		return "fr", true
 	}
 	return l, l == "en" || l == "fr"
 }
