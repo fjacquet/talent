@@ -24,27 +24,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-fail() { echo "FAIL: $*" >&2; exit 1; }
-
-# Types the sh block that follows "<!-- test: NAME -->" in the README into the reader's shell:
-# this one, without -e, keeping what earlier blocks left behind.
-step() {
-  local script status
-  script=$(awk -v mark="<!-- test: $1 -->" '$0 == mark {m=1; next} m && $0 == "```sh" {f=1; next} f && $0 == "```" {exit} f' "$deploy/README.md")
-  [ -n "$script" ] || fail "no '$1' block in README.md"
-  echo "== README: $1"
-  set +euo pipefail
-  eval "$script"
-  status=$?
-  set -euo pipefail
-  return "$status"
-}
-
-# What the reader does with an editor.
-set_env() {
-  sed "s|^$1=.*|$1=$2|" "$work/.env" >"$work/.env.new"
-  mv "$work/.env.new" "$work/.env"
-}
+. "$deploy/test-lib.sh"
 
 sql() { docker exec "$pg" psql -qtA -U admin -d postgres -c "$1"; }
 
@@ -86,14 +66,11 @@ cd "$work"
 step space || fail "space check"
 step dump || fail "backup"
 tail -n 5 avant-talent-*.sql | grep -q 'PostgreSQL database cluster dump complete' || fail "incomplete backup"
-# NEG
 set_env POSTGRES_CONTAINER "$id-absent"
 ! step dump || fail "a failed backup goes unnoticed"
 set_env POSTGRES_CONTAINER "$pg"
-# END
 
 step secrets || fail "secrets"
-# NEG
 before=$(cat secrets/*)
 ! step secrets || fail "secrets were created twice"
 [ "$(cat secrets/*)" = "$before" ] || fail "existing secrets were changed"
@@ -102,7 +79,6 @@ cp secrets/app_url app_url.keep
 ! step roles || fail "an empty password was accepted"
 [ "$(sql "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'talent%'")" = 0 ] || fail "roles changed despite an empty password"
 cp app_url.keep secrets/app_url
-# END
 step roles || fail "roles"
 [ "$(sql "SELECT count(*) FROM pg_stat_statements WHERE query ILIKE '%ALTER ROLE talent%PASSWORD%'")" = 0 ] ||
   fail "a password statement is in pg_stat_statements"

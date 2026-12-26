@@ -68,10 +68,29 @@ jobs:
           persist-credentials: false
       - run: deploy/test-image.sh
 
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install restic 0.20.0
+        run: |
+          mkdir "$RUNNER_TEMP/restic" && cd "$RUNNER_TEMP/restic"
+          curl -fsSLO https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2
+          echo '0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7  restic_0.20.0_linux_amd64.bz2' | sha256sum -c -
+          bunzip2 restic_0.20.0_linux_amd64.bz2
+          install -m 755 restic_0.20.0_linux_amd64 restic
+          echo "$PWD" >> "$GITHUB_PATH"
+      - run: deploy/test-backup.sh
+
   # Separate from "image", so that only this job, on main, can write packages.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [go, vuln, web, e2e, image]
+    needs: [go, vuln, web, e2e, image, backup]
     runs-on: ubuntu-latest
     permissions:
       contents: read

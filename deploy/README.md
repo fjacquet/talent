@@ -12,7 +12,8 @@ dans le PostgreSQL existant. Tout se fait à la main, en `root`, sur le serveur.
 - Un nom DNS qui pointe vers le serveur.
 - Un accès en lecture à `ghcr.io` si l'image est privée : `docker login ghcr.io -u VOTRE_COMPTE`,
   avec un jeton `read:packages` comme mot de passe (saisi à l'invite, pas sur la ligne de commande).
-- `openssl`.
+- `openssl`, `curl`, `bzip2`.
+- Un espace de stockage **hors du serveur**, chez un autre fournisseur, pour les sauvegardes.
 
 ## Première installation
 
@@ -22,7 +23,8 @@ Depuis une copie du dépôt, sur votre poste (remplacez `srv.example.org`) :
 
 ```sh
 ssh root@srv.example.org mkdir -p /opt/talent
-cd deploy && scp -r README.md compose.yaml env.example sql root@srv.example.org:/opt/talent/
+cd deploy && scp -r README.md compose.yaml env.example sql backup.sh restore-check.sh \
+  backup.env.example systemd root@srv.example.org:/opt/talent/
 ```
 
 Toutes les commandes suivantes se lancent sur le serveur, dans `/opt/talent`.
@@ -134,6 +136,9 @@ docker compose run --rm migrate &&
   docker compose up -d --wait
 ```
 
+Installez ensuite les [sauvegardes](#sauvegardes) : tant qu'elles ne tournent pas, rien n'est
+sauvegardé.
+
 ## Vérifier l'état
 
 ```sh
@@ -148,11 +153,14 @@ Talent. Regardez alors `docker compose ps` et l'état de PostgreSQL.
 
 ## Mettre à jour
 
-1. Si `compose.yaml`, `sql/` ou `env.example` ont changé, recopiez les fichiers (première
+1. Si les fichiers de `deploy/` ont changé, recopiez les fichiers (première
    installation, étape 1) : `.env` et `secrets/` ne sont pas écrasés. Ajoutez à `.env` les nouveaux
-   réglages de `env.example`.
-2. Sauvegardez (première installation, étape 3). Si `sql/roles.sql` a changé, relancez ensuite la
-   commande de l'étape 5 (sans le `chown`).
+   réglages de `env.example`. Si `systemd/` a changé, recopiez les unités (Sauvegardes, point 5).
+2. Sauvegardez (première installation, étape 3), puis lancez `./backup.sh` : c'est cet instantané
+   qui sert en cas de retour arrière. Notez son identifiant (ligne `snapshot … saved`). Si
+   `sql/roles.sql` a changé, relancez ensuite la commande de l'étape 5 (sans le `chown`). Ne
+   relancez pas `./backup.sh` le jour même avant d'avoir validé la nouvelle version : la
+   conservation ne garde que le dernier instantané de chaque jour.
 3. Notez la valeur actuelle de `TALENT_IMAGE` (`grep TALENT_IMAGE .env`), puis mettez la nouvelle.
 4. Appliquez (la nouvelle image est téléchargée au passage ; si la migration échoue, l'application
    en place n'est pas touchée) :
@@ -173,9 +181,236 @@ docker compose up -d --wait
 ```
 
 Seule l'image revient en arrière : les migrations déjà appliquées restent dans la base. Si
-l'ancienne version ne fonctionne pas avec, il faut restaurer la seule base `talent` à partir de la
-sauvegarde : c'est une opération manuelle, non décrite ici. Ne rejouez jamais tout le fichier sur
-l'instance partagée.
+l'ancienne version ne fonctionne pas avec, [restaurez la base `talent`](#restaurer-la-base-talent)
+à partir de l'instantané pris avant la mise à jour. Ne rejouez jamais tout le fichier
+`pg_dumpall` sur l'instance partagée.
+
+## Sauvegardes
+
+Chaque nuit, `backup.sh` envoie la seule base `talent`, chiffrée par restic, hors du serveur, puis
+garde 14 jours, 8 semaines et 12 mois. Les autres bases de l'instance n'y sont pas.
+
+### 1. Installer restic
+
+La version des dépôts Debian ou Ubuntu peut être trop ancienne (il faut 0.17 ou plus). Prenez le
+binaire officiel (serveur `x86_64`), vérifié par son empreinte :
+
+```sh
+( cd "$(mktemp -d)" &&
+  curl -fsSLO https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2 &&
+  echo '0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7  restic_0.20.0_linux_amd64.bz2' | sha256sum -c - &&
+  bunzip2 restic_0.20.0_linux_amd64.bz2 &&
+  install -m 755 restic_0.20.0_linux_amd64 /usr/local/bin/restic &&
+  restic version )
+```
+
+### 2. Créer le mot de passe et les réglages
+
+<!-- test: restic-password -->
+```sh
+( umask 077
+  [ ! -e secrets/restic_password ] || { echo "secrets/restic_password existe déjà : rien n'a été modifié" >&2; exit 1; }
+  openssl rand -hex 32 > secrets/restic_password )
+```
+
+<!-- test: backup-env -->
+```sh
+cp -n backup.env.example backup.env   # -n : ne remplace pas un réglage existant
+chmod 600 backup.env
+```
+
+Réglez `backup.env` (`nano backup.env`) : `RESTIC_REPOSITORY`, les identifiants du stockage,
+`PG_CONTAINER`, et si possible `BACKUP_PING_URL` (voir Alerte).
+
+**Maintenant, copiez hors du serveur**, dans un gestionnaire de mots de passe : le contenu de
+`secrets/restic_password`, l'adresse du dépôt et les identifiants du stockage. **Sans eux, rien
+n'est récupérable** si le serveur est perdu.
+
+### 3. Créer le dépôt
+
+Une seule fois :
+
+<!-- test: repo-init -->
+```sh
+( set -a; . ./backup.env; set +a
+  restic init )
+```
+
+### 4. Première sauvegarde
+
+<!-- test: first-backup -->
+```sh
+./backup.sh
+```
+
+« Sauvegarde et conservation réussies. » est attendu. Sinon le message dit ce qui a échoué : la
+**sauvegarde** (rien n'a été ajouté) ou la **conservation** (la sauvegarde est faite, mais les
+anciens instantanés n'ont pas été supprimés). `pg_dump` se connecte dans le conteneur PostgreSQL
+sans mot de passe, ce que permet l'image officielle.
+
+### 5. Activer la minuterie
+
+```sh
+cp systemd/talent-backup.service systemd/talent-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now talent-backup.timer
+systemctl start talent-backup.service          # un essai dans les conditions de la nuit
+journalctl -u talent-backup -n 30 --no-pager
+systemctl list-timers talent-backup.timer      # prochaine exécution, entre 2 h 30 et 3 h 30
+```
+
+### Alerte
+
+Une sauvegarde de plus de 26 heures doit alerter. Créez chez un service de surveillance externe
+un contrôle qui attend un signal au moins toutes les 26 heures, et mettez son adresse dans
+`BACKUP_PING_URL` : `backup.sh` ne l'appelle qu'après un succès complet. Âge du dernier
+instantané, à la main :
+
+<!-- test: age -->
+```sh
+( set -a; . ./backup.env; set +a
+  restic snapshots --tag talent latest )
+```
+
+Un message sur un dépôt verrouillé (`repository is already locked`) après une coupure : vérifiez
+qu'aucune sauvegarde ne tourne, puis lancez `restic unlock` avec les mêmes réglages.
+
+### Vérification mensuelle
+
+Une fois par mois, restaurez le dernier instantané dans un PostgreSQL jetable (sans réseau, 512 Mo
+au plus, supprimé ensuite). L'instance réelle n'est pas modifiée.
+
+<!-- test: restore-check -->
+```sh
+./restore-check.sh
+```
+
+Le script vérifie l'espace disque, affiche la date de l'instantané et le nombre de lignes de chaque
+table. Vérifiez que la date est celle de la nuit dernière et que les nombres sont plausibles.
+
+## Restaurer la base `talent`
+
+Ces commandes ne touchent que la base `talent` : ni les autres bases, ni le reste de l'instance.
+Lancez-les une par une, dans `/opt/talent`, et **arrêtez-vous à la première erreur**.
+
+**Ne lancez pas `backup.sh` avant d'avoir restauré** : la conservation ne garde que le dernier
+instantané de chaque jour, et le nouveau remplacerait celui d'avant l'incident.
+
+**Sur un nouveau serveur** : recopiez les fichiers et `.env` (même `POSTGRES_SUPERUSER`), installez
+restic, faites les étapes 4 et 5 de la première installation (pas l'étape 6), puis recréez
+`backup.env` et `secrets/restic_password` (mode 600) depuis votre copie. Passez ensuite au point 1
+ci-dessous. N'activez la minuterie qu'à la fin.
+
+**Retour arrière après une mise à jour** : remettez d'abord l'ancienne valeur de `TALENT_IMAGE`.
+
+### 1. Arrêter l'application et la minuterie, choisir l'instantané
+
+<!-- test: restore-stop -->
+```sh
+systemctl stop talent-backup.timer   # nouveau serveur : l'erreur « not loaded » est sans conséquence
+docker compose stop app &&
+  ( set -a; . ./backup.env; set +a
+    restic snapshots --tag talent )
+```
+
+Choisissez un instantané **d'avant l'incident** et notez son identifiant (colonne `ID`) :
+
+```sh
+SNAPSHOT=identifiant
+```
+
+### 2. Le télécharger
+
+La base n'est pas encore touchée. Le fichier contient les données en clair.
+
+<!-- test: restore-fetch -->
+```sh
+( set -a; . ./backup.env; set +a
+  umask 077
+  restic dump "${SNAPSHOT:?choisissez un instantané (point 1)}" talent.dump > restauration.dump &&
+    docker exec -i "$PG_CONTAINER" pg_restore -l < restauration.dump > /dev/null &&
+    echo "Instantané $SNAPSHOT téléchargé." ||
+    { rm -f restauration.dump; echo "ÉCHEC du téléchargement : la base n'a pas été touchée." >&2; false; } )
+```
+
+### 3. Mettre la base actuelle de côté
+
+Elle est renommée `talent_old`, pas supprimée.
+
+<!-- test: restore-aside -->
+```sh
+( set -a; . ./.env; set +a
+  [ -s restauration.dump ] || { echo "Pas de restauration.dump : reprenez le point 2." >&2; exit 1; }
+  docker exec -i "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 \
+    -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL'
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'talent';
+ALTER DATABASE talent RENAME TO talent_old;
+SQL
+)
+```
+
+Si `talent_old` existe déjà, rien n'est renommé : c'est la trace d'un essai précédent. Terminez-le
+d'abord (point 7) ou annulez-le (Renoncer), puis recommencez ce point. Si la base
+`talent` n'existe plus du tout, passez au point 4.
+
+### 4. Recréer une base vide
+
+Relancez la commande de l'[étape 5 de la première installation](#5-créer-la-base-et-les-rôles)
+(sans le `chown`).
+
+### 5. Charger l'instantané
+
+Tout ou rien : en cas d'erreur, la base reste vide. Les nombres de lignes s'affichent ensuite.
+
+<!-- test: restore-load -->
+```sh
+( set -a; . ./.env; set +a
+  docker exec -i "$POSTGRES_CONTAINER" pg_restore --exit-on-error --single-transaction \
+    -U "$POSTGRES_SUPERUSER" -d talent < restauration.dump &&
+    docker exec -i "$POSTGRES_CONTAINER" psql -qtA -F' ' -v ON_ERROR_STOP=1 \
+      -U "$POSTGRES_SUPERUSER" -d talent < sql/counts.sql ||
+    { echo "ÉCHEC du chargement. talent_old est intacte : voir Renoncer, plus bas." >&2; false; } )
+```
+
+### 6. Redémarrer et vérifier
+
+Lancez la commande du point 4 de [Mettre à jour](#mettre-à-jour) (migration puis démarrage), et
+vérifiez dans l'application. Puis :
+
+```sh
+systemctl start talent-backup.timer
+```
+
+### 7. Une fois tout vérifié, supprimer les copies
+
+<!-- test: restore-drop -->
+```sh
+( set -a; . ./.env; set +a
+  # Refuse si la base talent n'a pas été rechargée : talent_old serait alors la seule copie.
+  docker exec "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" \
+    -d talent -c 'SELECT FROM talent.currency' &&
+  docker exec "$POSTGRES_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" -d postgres \
+    -c 'DROP DATABASE talent_old' &&
+    rm -f restauration.dump )
+```
+
+### Renoncer : reprendre la base mise de côté
+
+Tant que le point 7 n'est pas fait. La base restaurée est supprimée, `talent_old` redevient
+`talent`. Sans `talent_old`, la commande ne fait rien.
+
+<!-- test: restore-undo -->
+```sh
+( set -a; . ./.env; set +a
+  docker exec -i "$POSTGRES_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL'
+SELECT 'DROP DATABASE talent WITH (FORCE)' WHERE EXISTS (SELECT FROM pg_database WHERE datname = 'talent_old')
+  AND EXISTS (SELECT FROM pg_database WHERE datname = 'talent') \gexec
+SELECT 'ALTER DATABASE talent_old RENAME TO talent' WHERE EXISTS (SELECT FROM pg_database WHERE datname = 'talent_old') \gexec
+SQL
+)
+```
+
+Puis redémarrez comme au point 6, et effacez la copie en clair : `rm -f restauration.dump`.
 
 ## Où sont les secrets
 
@@ -187,9 +422,11 @@ Dans `/opt/talent/secrets/` (dossier lisible par `root` seul), jamais dans Git :
 | `auth_url` | adresse du rôle `talent_auth` | 65532, 400 | `app` |
 | `owner_url` | adresse du rôle `talent_owner` | 65532, 400 | `migrate` |
 | `backup_password` | mot de passe de `talent_backup` | root, 600 | aucun |
+| `restic_password` | chiffrement des sauvegardes, **à copier hors du serveur** | root, 600 | aucun |
 
 Compose monte ces fichiers tels quels : avec un autre propriétaire ou mode, le conteneur ne peut
-pas les lire (`permission denied`). `.env` ne contient aucun secret.
+pas les lire (`permission denied`). `.env` ne contient aucun secret. `backup.env` (root, 600) contient
+les identifiants du stockage et l'adresse de surveillance : **à copier aussi hors du serveur**.
 
 ## Mémoire
 

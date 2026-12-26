@@ -1,0 +1,25 @@
+[Unit]
+Description=Sauvegarde de la base Talent
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/talent
+ExecStart=/opt/talent/backup.sh
+# A system service has no HOME: restic needs to be told where its cache goes.
+CacheDirectory=talent-backup
+Environment=RESTIC_CACHE_DIR=/var/cache/talent-backup
+TimeoutStartSec=2h
+Nice=10
+# Read-only /usr, /boot, /etc and home directories: the Docker socket and SSH keys stay reachable.
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
