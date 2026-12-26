@@ -126,7 +126,8 @@ func TestBackupRoleCanDump(t *testing.T) {
 	}
 }
 
-// The instance is shared: the backup password must open nothing but talent.
+// The instance is shared. The backup password can still connect elsewhere through PUBLIC,
+// but it must read nothing there that is not granted to PUBLIC.
 func TestBackupRoleCannotReadOtherDatabases(t *testing.T) {
 	ctx := context.Background()
 	cfg, err := pgx.ParseConfig(testdb.Empty(t))

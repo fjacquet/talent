@@ -1,0 +1,15 @@
+# Only what the Dockerfile copies: nothing else from this machine can reach the image.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!migrations
+!web
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+**/.env
+**/*.env
+**/.DS_Store

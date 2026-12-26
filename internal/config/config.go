@@ -25,7 +25,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	u, err := url.Parse(c.Origin)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || c.Origin != u.Scheme+"://"+u.Host {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || c.Origin != u.Scheme+"://"+u.Host {
 		return Config{}, errors.New("TALENT_ORIGIN must be set to scheme://host[:port], with no path")
 	}
 

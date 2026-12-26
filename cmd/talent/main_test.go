@@ -44,7 +44,11 @@ func TestCommandsRequireDatabaseURLs(t *testing.T) {
 		{"serve", "", "TALENT_DATABASE_URL"},
 		{"serve", "TALENT_DATABASE_URL", "TALENT_AUTH_DATABASE_URL"},
 	} {
-		t.Setenv("TALENT_DATABASE_URL", "")
+		// Nothing inherited from the shell may reach a real database.
+		for _, name := range []string{"TALENT_DATABASE_URL", "TALENT_AUTH_DATABASE_URL", "TALENT_MIGRATE_URL"} {
+			t.Setenv(name, "")
+			t.Setenv(name+"_FILE", "")
+		}
 		if c.set != "" {
 			t.Setenv(c.set, "postgres://u@127.0.0.1:1/db")
 		}

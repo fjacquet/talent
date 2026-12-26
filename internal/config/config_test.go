@@ -77,7 +77,7 @@ func TestLoadRejectsEmptySecretFile(t *testing.T) {
 }
 
 func TestLoadRejectsOriginHostAndDefaultPort(t *testing.T) {
-	for _, origin := range []string{"https://:8443", "https://a.example:443", "http://a.example:80", "https://[::1]:443"} {
+	for _, origin := range []string{"https://:8443", "https://a.example:443", "http://a.example:80", "https://[::1]:443", "https://a.example:", "https://[::1]:"} {
 		if _, err := Load(env(map[string]string{"TALENT_ORIGIN": origin})); err == nil {
 			t.Errorf("%s accepted", origin)
 		}

@@ -1,0 +1,63 @@
+# Settings come from .env, next to this file (see env.example). README.md explains the rest.
+name: talent
+
+x-hardened: &hardened
+  image: ${TALENT_IMAGE:?}
+  read_only: true
+  user: "65532:65532"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  networks: [shared]
+
+services:
+  app:
+    <<: *hardened
+    restart: always
+    environment:
+      GOMEMLIMIT: 200MiB
+      TALENT_ORIGIN: https://${TALENT_HOST:?}
+      TALENT_TRIAL: ${TALENT_TRIAL:-}
+      TALENT_DATABASE_URL_FILE: /run/secrets/app_url
+      TALENT_AUTH_DATABASE_URL_FILE: /run/secrets/auth_url
+    secrets: [app_url, auth_url]
+    healthcheck:
+      test: ["CMD", "/talent", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      # Traefik only routes to a healthy container: do not wait 30s for the first check.
+      start_interval: 2s
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.talent.rule=Host(`${TALENT_HOST}`)
+      - traefik.http.routers.talent.entrypoints=websecure
+      - traefik.http.routers.talent.tls.certresolver=letsencrypt
+      - traefik.http.routers.talent.middlewares=talent-compress
+      - traefik.http.middlewares.talent-compress.compress=true
+      - traefik.http.services.talent.loadbalancer.server.port=8080
+
+  # Run by hand: docker compose run --rm migrate
+  migrate:
+    <<: *hardened
+    profiles: [tools]
+    command: [migrate]
+    environment:
+      TALENT_ORIGIN: https://${TALENT_HOST:?}
+      TALENT_MIGRATE_URL_FILE: /run/secrets/owner_url
+    secrets: [owner_url]
+
+# Bind mounts: the files keep their owner and mode, so uid 65532 must be able to read them.
+secrets:
+  app_url:
+    file: ./secrets/app_url
+  auth_url:
+    file: ./secrets/auth_url
+  owner_url:
+    file: ./secrets/owner_url
+
+networks:
+  shared:
+    external: true
+    name: ${SHARED_NETWORK:?}
