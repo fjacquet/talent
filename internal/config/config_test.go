@@ -1,0 +1,63 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func env(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestLoadRequiresOrigin(t *testing.T) {
+	_, err := Load(env(nil))
+	if err == nil || !strings.Contains(err.Error(), "TALENT_ORIGIN") {
+		t.Fatalf("err = %v, want mention of TALENT_ORIGIN", err)
+	}
+}
+
+func TestLoadRejectsOriginWithPath(t *testing.T) {
+	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example/x"})); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestLoadReadsSecretFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db")
+	if err := os.WriteFile(path, []byte("postgres://u:p@h/db\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(env(map[string]string{
+		"TALENT_ORIGIN":            "https://a.example",
+		"TALENT_DATABASE_URL_FILE": path,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DatabaseURL != "postgres://u:p@h/db" {
+		t.Fatalf("DatabaseURL = %q", c.DatabaseURL)
+	}
+}
+
+func TestLoadRejectsUnreadableSecretFile(t *testing.T) {
+	_, err := Load(env(map[string]string{
+		"TALENT_ORIGIN":           "https://a.example",
+		"TALENT_MIGRATE_URL_FILE": filepath.Join(t.TempDir(), "absent"),
+	}))
+	if err == nil || !strings.Contains(err.Error(), "TALENT_MIGRATE_URL_FILE") {
+		t.Fatalf("err = %v, want mention of TALENT_MIGRATE_URL_FILE", err)
+	}
+}
+
+func TestLoadDefaults(t *testing.T) {
+	c, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Config{Addr: ":8080", Origin: "https://a.example"}
+	if c != want {
+		t.Fatalf("got %+v, want %+v", c, want)
+	}
+}
