@@ -1,0 +1,62 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Talent is a multi-currency budget app for families, installed from the browser. One Go binary serves the JSON API and the embedded web build, backed by PostgreSQL 18.
+
+## Commands
+
+Requires Go 1.27.5, Node 26 and a running Docker (the Go tests start PostgreSQL in a container).
+
+```bash
+make check                 # everything CI runs on the code: go, vuln, web, e2e. Do not use -j: web and e2e both rebuild web/dist
+make go                    # go vet + go test -race
+make web                   # npm ci, typecheck, unit tests, build
+deploy/test-image.sh       # builds the image and runs it against a throwaway PostgreSQL
+
+go test -race -run TestMigrateTwice ./internal/store/      # one Go test
+cd web && npx vitest run src/i18n/i18n.test.ts             # one unit test file
+cd web && npm run build && npx playwright test -g 'offline' # one e2e test
+cd web && npx playwright install chromium                  # once, before the first e2e run
+```
+
+Run the server: `TALENT_ORIGIN=http://localhost:8080 TALENT_DATABASE_URL=... TALENT_AUTH_DATABASE_URL=... go run ./cmd/talent serve`. The other subcommands are `migrate` (needs `TALENT_MIGRATE_URL`) and `healthcheck`. Every URL also has a `_FILE` variant for secrets.
+
+The binary embeds `web/dist`: rebuild the web part before running Go if the interface changed. Playwright drives the real binary with an unreachable database, on purpose.
+
+## Where decisions live
+
+Documents are in French. In case of conflict, the first one wins:
+
+1. `docs/design/`: ledger, state transitions, bank allocations, access rules. Start with its `README.md`, which also holds the milestones.
+2. `docs/spec/decisions-conception.md` (D01 to D40), then `specification-fonctionnelle-v2.md` and `architecture-technique.md`. The numbered acceptance tests come from the functional spec (1 to 25) and `revue-conception.md` (26 to 35).
+3. `docs/superpowers/plans/`: execution plan per milestone, with interfaces and test names. Check it to know what is built and what is only designed.
+
+`docs/init/` is the superseded first specification: do not read, cite or commit it.
+
+## Architecture
+
+**Privacy is enforced twice**, in Go and in PostgreSQL row-level security. A member must never learn that another member's private account exists, so forbidden and missing objects give the same 404.
+
+- `store.Read` and `store.Write` are the only way to query. They open a transaction and set `app.user_id` and `app.space_id` for that transaction only. The policies read these settings; a zero `store.Who` sees no private row.
+- Five database roles, created by `deploy/sql/roles.sql` (run once by a superuser), split the powers. `talent_owner` migrates. `talent_app` serves requests. `talent_auth` alone reads sessions, keys and invitations. `talent_policy` owns the `SECURITY DEFINER` functions. `talent_backup` dumps. The server therefore holds two pools, app and auth.
+- `internal/store/guard_test.go` fails the build when a table in schema `talent` lacks forced row-level security, or when a `SECURITY DEFINER` function does not pin `search_path = talent, pg_temp`.
+- The PostgreSQL instance is shared with unrelated applications. Nothing may reach outside the `talent` database and the `talent_*` roles, so cluster-wide grants such as `pg_read_all_data` are ruled out.
+
+**Money model** (`docs/design/grand-livre.md`): an operation belongs to one account, and the sum of its split lines equals its amount, which is what makes it double-entry. A transfer is two operations, each balanced on its own and linked by a shared id, so nothing common can leak private data. Amounts are exact decimals, sent as strings with their currency. Balances are never stored, and a missing exchange rate stays missing, never 1.
+
+**Migrations** (`migrations/`, goose, embedded): business objects go in schema `talent`, goose's own table in `public`. `search_path` is set per role, because the test databases are template copies and those drop per-database settings.
+
+**Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`.
+
+**HTTP** (`internal/httpapi`): standard `net/http` routing. Errors go through `WriteProblem` (RFC 9457) with a stable `code` that the interface translates. The CSP is `default-src 'self'`, so no inline script and no third-party asset. The server starts and keeps running with the database down; only `/healthz` reports it.
+
+**Web** (`web/`): the service worker offers updates and never forces them. Server-only paths must be added to `navigateFallbackDenylist` in `vite.config.ts`, otherwise the offline shell answers for them.
+
+## Conventions
+
+- Code, comments and commit messages in English. Interface text always in both `fr.json` and `en.json`; a test compares their keys.
+- Versions are exact in `package.json`, and CI actions and base images are pinned by digest. TypeScript stays on 5.x because `openapi-typescript` requires it.
+- No personal name, account, label or domain in the code: the address comes from `TALENT_ORIGIN`.
+- Logs never contain an amount, a label or a token. Real bank statements never enter Git; `/private/` is ignored for them.
+- Deployment (`deploy/README.md`) goes to a shared server behind an existing Traefik. Ask before any action there.
