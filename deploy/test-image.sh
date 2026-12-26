@@ -14,7 +14,7 @@ export COMPOSE_PROJECT_NAME=$id
 cleanup() {
   status=$?
   if [ -f "$work/.env" ]; then
-    [ "$status" = 0 ] || (cd "$work" && docker compose logs --no-color app) >&2 || true
+    [ "$status" = 0 ] || (cd "$work" && docker compose logs --no-color talent) >&2 || true
     (cd "$work" && docker compose down --remove-orphans >/dev/null 2>&1) || true
   fi
   docker rm -f -v "$pg" >/dev/null 2>&1 || true
@@ -28,7 +28,7 @@ trap cleanup EXIT
 
 sql() { docker exec "$pg" psql -qtA -U admin -d postgres -c "$1"; }
 
-app_id() { docker compose ps -q app; }
+app_id() { docker compose ps -q talent; }
 
 runs() {
   local got
@@ -45,6 +45,9 @@ sed -e "s|^TALENT_IMAGE=.*|TALENT_IMAGE=$image|" \
     -e "s|^POSTGRES_CONTAINER=.*|POSTGRES_CONTAINER=$pg|" \
     -e "s|^POSTGRES_SUPERUSER=.*|POSTGRES_SUPERUSER=admin|" \
     "$deploy/env.example" >"$work/.env"
+
+(cd "$work" && ! TRAEFIK_CERTRESOLVER= docker compose config -q 2>/dev/null) ||
+  fail "compose starts without TRAEFIK_CERTRESOLVER"
 
 docker network create "$id" >/dev/null
 # Every statement is logged, so that a password reaching the server log is seen below.
@@ -98,12 +101,14 @@ done
 
 app=$(app_id)
 [ "$(docker inspect -f '{{.State.Health.Status}}' "$app")" = healthy ] || fail "app is not healthy"
+got=$(docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' "$app")
+[ "$got" = "json-file 10m 3" ] || fail "logs are not limited: $got"
 got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}}' "$app")
 [ "$got" = "true 268435456 65532:65532" ] || fail "app runs with: $got"
 docker top "$app" -eo uid,pid | awk 'NR > 1 && $1 != "65532" {bad=1} END {exit bad || NR < 2}' || fail "the process is not uid 65532"
 
 # No port is published: ask for the interface from a neighbour on the shared network.
-page=$(docker exec "$pg" bash -c 'exec 3<>/dev/tcp/app/8080; printf "GET / HTTP/1.0\r\nHost: app\r\n\r\n" >&3; cat <&3')
+page=$(docker exec "$pg" bash -c 'exec 3<>/dev/tcp/talent/8080; printf "GET / HTTP/1.0\r\nHost: talent\r\n\r\n" >&3; cat <&3')
 case $page in
 *"200 OK"*'<div id='*) ;;
 *) fail "the interface is not in the image: $page" ;;

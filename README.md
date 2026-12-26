@@ -10,9 +10,9 @@ navigateur, sur téléphone comme sur ordinateur.
 *Talent is a self-hosted, multi-currency family budget app. The documentation is in French; the
 interface is in French and English.*
 
-> **En construction.** Aujourd'hui, le dépôt contient les fondations : serveur, base de données,
-> interface vide mais installable, image Docker, sauvegarde et restauration. On ne peut pas encore
-> y tenir de comptes.
+> **En construction.** Aujourd'hui, le dépôt contient les fondations (serveur, base de données,
+> interface vide mais installable, image Docker, sauvegarde et restauration) et la connexion par clé
+> d'accès côté serveur, sans écran pour l'instant. On ne peut pas encore y tenir de comptes.
 
 ## Ce que Talent veut faire
 
@@ -32,14 +32,15 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 | Étape | Contenu | État |
 | --- | --- | --- |
 | Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Presque terminé |
-| Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | À venir |
+| Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | En cours : connexion côté serveur, sans écran |
 | Imports | Relevés bancaires, rapprochement, catégories | À venir |
 | Historique | Reprise des anciennes données, rapports, export | À venir |
 | Partage | Invitations, usage hors ligne, synchronisation | À venir |
 
 ## Confidentialité
 
-- Les droits sont contrôlés deux fois : dans l'application, puis dans PostgreSQL, ligne par ligne.
+- Prévu : les droits sur les comptes seront contrôlés deux fois, dans l'application puis dans
+  PostgreSQL, ligne par ligne.
 - L'interface ne charge rien d'un autre site : ni police, ni script, ni mesure d'audience.
 - Les journaux ne contiennent ni montant, ni libellé.
 - **La personne qui héberge le serveur peut techniquement lire la base.** N'utilisez que le serveur

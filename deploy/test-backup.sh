@@ -229,7 +229,7 @@ echo stale >restauration.dump
 : >docker.log
 step restore-stop || fail "stop"
 [ ! -e restauration.dump ] || fail "a stale dump survives the first step"
-grep -qx 'compose rm --stop --force app' docker.log || fail "the app container is not removed"
+grep -qx 'compose rm --stop --force talent' docker.log || fail "the app container is not removed"
 echo stale >restauration.dump
 unset SNAPSHOT
 ! step restore-fetch || fail "a missing SNAPSHOT was accepted"

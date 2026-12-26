@@ -5,9 +5,9 @@ dans le PostgreSQL existant. Tout se fait à la main, en `root`, sur le serveur.
 
 ## Prérequis
 
-- Docker 25 ou plus récent, avec Compose v2.
-- Traefik (fournisseur Docker), avec les points d'entrée `web` et `websecure` et le résolveur de
-  certificats `letsencrypt`.
+- Docker Engine 25 ou plus récent et Docker Compose 2.24.1 ou plus récent (`docker compose version`).
+- Traefik (fournisseur Docker), avec les points d'entrée `web` et `websecure` et un résolveur de
+  certificats.
 - Un conteneur PostgreSQL 15 ou plus récent, sur le même réseau Docker que Traefik.
 - Un nom DNS qui pointe vers le serveur.
 - Un accès en lecture à `ghcr.io` si l'image est privée : `docker login ghcr.io -u VOTRE_COMPTE`,
@@ -43,7 +43,15 @@ Pour trouver les valeurs (remplacez `postgres` si le conteneur porte un autre no
 
 ```sh
 docker inspect postgres --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'
-docker exec postgres printenv POSTGRES_USER   # rien = postgres
+docker exec postgres printenv POSTGRES_USER   # rien = postgres, sauf si POSTGRES_USER_FILE est défini
+docker exec postgres sh -c 'cat "$POSTGRES_USER_FILE"'   # dans ce cas, le nom est dans ce fichier
+```
+
+`TRAEFIK_CERTRESOLVER` est le nom déjà utilisé par les autres sites. Il se lit sur les labels d'un
+conteneur que Traefik sert en HTTPS :
+
+```sh
+docker inspect NOM_DU_CONTENEUR --format '{{json .Config.Labels}}' | tr ',' '\n' | grep certresolver
 ```
 
 `TALENT_IMAGE` se termine par le SHA complet (40 caractères) du commit de `main` à installer :
@@ -132,7 +140,7 @@ chmod 400 secrets/*_url
 
 <!-- test: start -->
 ```sh
-docker compose run --rm migrate &&
+docker compose run --rm talent-migrate &&
   docker compose up -d --wait
 ```
 
@@ -149,11 +157,12 @@ Pour inviter une famille, qui aura son propre espace :
 
 <!-- test: invite -->
 ```sh
-docker compose exec -T app /talent invite-space
+docker compose exec -T talent /talent invite-space
 ```
 
 La commande affiche un lien valable 48 heures, à usage unique : transmettez-le vous-même à la
-personne. L'administrateur d'un espace invite ensuite ses membres depuis l'application.
+personne. L'administrateur d'un espace invitera ensuite ses membres depuis l'application. Pour
+l'instant, la connexion n'existe que côté serveur : aucun écran n'ouvre encore ce lien.
 
 Pour quelqu'un qui n'a plus ni clé d'accès ni code de secours, **après avoir vérifié son identité
 par un autre canal** : trouvez son identifiant, puis créez le lien. Qui détient ce lien devient cette
@@ -163,14 +172,27 @@ personne. L'ouvrir révoque ses anciennes clés, ses sessions et ses codes.
 ( set -a; . ./.env; set +a
   docker exec "$POSTGRES_CONTAINER" psql -U "$POSTGRES_SUPERUSER" -d talent \
     -c 'SELECT id, name FROM talent.app_user ORDER BY name' )
-docker compose exec -T app /talent invite-recovery IDENTIFIANT
+docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 ```
+
+## Page d'essai iPhone
+
+Une page jetable vérifie qu'une application installée sur iPhone conserve ses données. Pour
+l'activer, mettez `TALENT_TRIAL=1` dans `.env`, puis :
+
+```sh
+docker compose up -d --wait
+```
+
+Ouvrez `https://talent.example.org/essai` (votre `TALENT_HOST`). Pour la désactiver, remettez
+`TALENT_TRIAL=` (vide) et relancez la même commande : la page ne peut alors plus rien envoyer au
+serveur.
 
 ## Vérifier l'état
 
 ```sh
 docker compose ps                        # « healthy » attendu
-docker compose logs --tail 50 app
+docker compose logs --tail 50 talent
 curl -fsS https://talent.example.org/healthz   # votre TALENT_HOST ; réponse {"status":"ok"}
 ```
 
@@ -192,7 +214,7 @@ Talent. Regardez alors `docker compose ps` et l'état de PostgreSQL.
 
 <!-- test: update -->
 ```sh
-docker compose run --rm migrate &&
+docker compose run --rm talent-migrate &&
   docker compose up -d --wait
 ```
 
@@ -274,6 +296,9 @@ Une seule fois :
 anciens instantanés n'ont pas été supprimés). `pg_dump` se connecte dans le conteneur PostgreSQL
 sans mot de passe, ce que permet l'image officielle.
 
+Vérifiez tout de suite que cet instantané se restaure, sans attendre la
+[vérification mensuelle](#vérification-mensuelle) : `./restore-check.sh`.
+
 ### 5. Activer la minuterie
 
 ```sh
@@ -339,7 +364,7 @@ serveur, les erreurs « not loaded » ou « does not exist » de `systemctl` son
 systemctl disable --now talent-backup.timer
 systemctl stop talent-backup.service   # une sauvegarde en cours
 rm -f restauration.dump                # reste d'un essai précédent
-docker compose rm --stop --force app &&
+docker compose rm --stop --force talent &&
   ( set -a; . ./backup.env; set +a
     restic snapshots --tag talent )
 ```
@@ -372,7 +397,8 @@ installation](#3-sauvegarder-toute-linstance-postgresql). Le fichier contient le
 Elle est renommée avec la date et l'heure, pas supprimée, et une base `talent` neuve, marquée « en
 chargement », prend sa place. Notez le nom affiché : `talent_avant_…` pour une base avec des données,
 `talent_vide_…` pour une base sans données (essai qui a échoué, serveur neuf). Si la base `talent` n'existe plus du tout,
-passez au point 4.
+passez au point 4. En cas d'erreur après l'affichage du nom, regardez la liste du point 7 : si ce nom y
+figure, la base a bien été mise de côté.
 
 <!-- test: restore-aside -->
 ```sh
@@ -382,6 +408,7 @@ passez au point 4.
     "SELECT CASE WHEN to_regnamespace('talent') IS NULL OR shobj_description(oid, 'pg_database') = 'en chargement'
      THEN 'vide' ELSE 'avant' END FROM pg_database WHERE datname = current_database()") || exit 1
   nom="talent_${etat}_$(date +%Y%m%d_%H%M%S)"
+  echo "Nom de mise de côté : $nom"
   docker exec -i "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 -v nom="$nom" \
     -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL' && echo "Base mise de côté : $nom"
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'talent';
@@ -472,7 +499,8 @@ alors peut-être la seule.
 
 ### Renoncer : reprendre une base mise de côté
 
-**Si aucune base n'a été mise de côté** (abandon ou échec aux points 1 à 3) : `rm -f
+**Si aucune base n'a été mise de côté** (abandon ou échec aux points 1 à 3, et rien de nouveau dans
+la liste du point 7) : `rm -f
 restauration.dump`, puis point 6.
 
 Sinon, rien n'est supprimé : la base `talent` actuelle est à son tour mise de côté
@@ -509,9 +537,9 @@ Dans `/opt/talent/secrets/` (dossier lisible par `root` seul), jamais dans Git :
 
 | Fichier | Contenu | Propriétaire, mode | Monté dans |
 | --- | --- | --- | --- |
-| `app_url` | adresse du rôle `talent_app` | 65532, 400 | `app` |
-| `auth_url` | adresse du rôle `talent_auth` | 65532, 400 | `app` |
-| `owner_url` | adresse du rôle `talent_owner` | 65532, 400 | `migrate` |
+| `app_url` | adresse du rôle `talent_app` | 65532, 400 | `talent` |
+| `auth_url` | adresse du rôle `talent_auth` | 65532, 400 | `talent` |
+| `owner_url` | adresse du rôle `talent_owner` | 65532, 400 | `talent-migrate` |
 | `backup_password` | mot de passe de `talent_backup` | root, 600 | aucun |
 | `restic_password` | chiffrement des sauvegardes, **à copier hors du serveur** | root, 600 | aucun |
 
@@ -521,8 +549,8 @@ les identifiants du stockage et l'adresse de surveillance : **à copier hors du 
 
 ## Mémoire
 
-`app` est limitée à 256 Mo (`mem_limit`), et Go vise à rester sous 200 Mo (`GOMEMLIMIT`). Au repos,
-elle en utilise environ 10 Mo. Surveillez :
+Le service `talent` est limité à 256 Mo (`mem_limit`), et Go vise à rester sous 200 Mo (`GOMEMLIMIT`). Au repos,
+il en utilise environ 10 Mo. Surveillez la mémoire du serveur, surtout s'il n'a pas de swap :
 
 ```sh
 docker stats --no-stream

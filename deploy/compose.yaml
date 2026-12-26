@@ -9,9 +9,13 @@ x-hardened: &hardened
   security_opt: ["no-new-privileges:true"]
   mem_limit: 256m
   networks: [shared]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
 
 services:
-  app:
+  # On the shared network a service name is a DNS alias: it must not be one a neighbour could use.
+  talent:
     <<: *hardened
     restart: always
     environment:
@@ -35,13 +39,13 @@ services:
       - traefik.enable=true
       - traefik.http.routers.talent.rule=Host(`${TALENT_HOST}`)
       - traefik.http.routers.talent.entrypoints=websecure
-      - traefik.http.routers.talent.tls.certresolver=letsencrypt
+      - traefik.http.routers.talent.tls.certresolver=${TRAEFIK_CERTRESOLVER:?}
       - traefik.http.routers.talent.middlewares=talent-compress
       - traefik.http.middlewares.talent-compress.compress=true
       - traefik.http.services.talent.loadbalancer.server.port=8080
 
-  # Run by hand: docker compose run --rm migrate
-  migrate:
+  # Run by hand: docker compose run --rm talent-migrate
+  talent-migrate:
     <<: *hardened
     profiles: [tools]
     command: [migrate]

@@ -127,7 +127,8 @@ func serve(cfg config.Config) error {
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		// Longer than the 90 s Traefik keeps a connection: closing first would give rare 502 answers.
+		IdleTimeout: 120 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
