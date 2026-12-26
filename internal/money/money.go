@@ -282,7 +282,7 @@ func Round(d apd.Decimal, currency string) (Money, error) {
 // ExchangeCost compares an exchange with the reference rate ref, in units of the received
 // currency for one unit of the sent one. The signs of the three amounts are ignored.
 // atRef and gap are in the received currency, cost (fee included) in the sent one.
-// Each is rounded from the exact value.
+// gap is received minus the rounded atRef, so that the two add up; atRef and cost are rounded from the exact value.
 func ExchangeCost(sent, fee, received Money, ref apd.Decimal) (atRef, gap, cost Money, err error) {
 	fail := func(e error) (Money, Money, Money, error) { return Money{}, Money{}, Money{}, e }
 	if sent.Currency != fee.Currency {
@@ -315,10 +315,7 @@ func ExchangeCost(sent, fee, received Money, ref apd.Decimal) (atRef, gap, cost 
 	if _, err := calc.Mul(&exact, &conv.Amount, &ref); err != nil {
 		return fail(ErrAmount)
 	}
-	if _, err := calc.Sub(&diff, &r, &exact); err != nil {
-		return fail(ErrAmount)
-	}
-	// fee − gap ÷ ref, which is sent − received ÷ ref: a single division.
+	// sent − received ÷ ref: a single division.
 	if _, err := calc.Quo(&quo, &r, &ref); err != nil {
 		return fail(ErrAmount)
 	}
@@ -327,6 +324,9 @@ func ExchangeCost(sent, fee, received Money, ref apd.Decimal) (atRef, gap, cost 
 	}
 	if atRef, err = Round(exact, received.Currency); err != nil {
 		return fail(err)
+	}
+	if _, err := calc.Sub(&diff, &r, &atRef.Amount); err != nil {
+		return fail(ErrAmount)
 	}
 	if gap, err = Round(diff, received.Currency); err != nil {
 		return fail(err)

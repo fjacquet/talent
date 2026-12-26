@@ -97,7 +97,8 @@ export function split(total: Money, weights: Decimal[]): Money[] {
 /** |received| ÷ |sent| to 12 significant digits. */
 export function rate(out: Money, inn: Money): Decimal {
   if (units(out.amount, out.currency) === 0n || units(inn.amount, inn.currency) === 0n) throw new MoneyError('zero')
-  return new D12(inn.amount).abs().div(new D12(out.amount).abs())
+  // Back to D: a D12 value would round every later operation on it to 12 digits.
+  return new D(new D12(inn.amount).abs().div(new D12(out.amount).abs()))
 }
 
 /** The amount with the decimals of its currency, then the currency code. */

@@ -4,8 +4,8 @@ import { D, MoneyError } from './money'
 
 const maxLength = 200 // also bounds the recursion
 
-// Thousands separators are ' and the plain, no-break and narrow no-break spaces; the same one all along.
-const number = /[0-9]+(?:([' \u00a0\u202f])[0-9]+(?:\1[0-9]+)*)?(?:[.,][0-9]+)?/y
+// Thousands separators are ' or ’ and the plain, no-break and narrow no-break spaces; the same one all along.
+const number = /[0-9]+(?:(['\u2019 \u00a0\u202f])[0-9]+(?:\1[0-9]+)*)?(?:[.,][0-9]+)?/y
 
 /** The exact value; rounding to a currency is the caller's step. */
 export function evaluate(input: string): Decimal {

@@ -84,6 +84,11 @@ test('random amounts agree with the server', () => {
   expect(createHash('sha256').update(lines.join('\n')).digest('hex')).toBe(shared.random.sha256)
 })
 
+test('rate does not limit the precision of later steps', () => {
+  const r = rate(money(['1.00', 'CHF']), money(['1.00', 'CHF']))
+  expect(r.plus('1000000000000.5').toFixed()).toBe('1000000000001.5')
+})
+
 describe('formatMoney', () => {
   // Above 2^53 cents: a float would lose the last digit.
   test.each([
