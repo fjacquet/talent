@@ -1,0 +1,313 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"encoding/json/jsontext"
+	"errors"
+	"log/slog"
+	"net/http"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+const (
+	sessionCookie  = "__Host-talent"
+	ceremonyCookie = "__Host-talent-ceremony"
+)
+
+type api struct {
+	auth    *auth.Service
+	app     *store.Store
+	log     *slog.Logger
+	limiter *limiter
+}
+
+type route struct {
+	pattern string
+	handler http.HandlerFunc
+}
+
+// routes is the whole API; api/openapi.yaml describes exactly these.
+func (a *api) routes() []route {
+	return []route{
+		{"POST /api/v1/invitations/inspect", a.limit(a.inspect)},
+		{"POST /api/v1/invitations/accept/begin", a.limit(a.acceptBegin)},
+		{"POST /api/v1/invitations/accept/finish", a.limit(a.acceptFinish)},
+		{"POST /api/v1/invitations/join", a.requireUser(a.join)},
+		{"POST /api/v1/auth/login/begin", a.limit(a.loginBegin)},
+		{"POST /api/v1/auth/login/finish", a.limit(a.loginFinish)},
+		{"POST /api/v1/auth/recovery", a.limit(a.recover)},
+		{"POST /api/v1/auth/reauth/begin", a.requireUser(a.reauthBegin)},
+		{"POST /api/v1/auth/reauth/finish", a.requireUser(a.reauthFinish)},
+		{"POST /api/v1/auth/logout", a.requireSession(a.logout)},
+		{"GET /api/v1/me", a.requireSession(a.me)},
+		{"GET /api/v1/me/sessions", a.requireUser(a.sessions)},
+		{"DELETE /api/v1/me/sessions/{id}", a.requireUser(a.revoke)},
+		{"POST /api/v1/me/credentials/begin", a.requireSession(a.requireRecent(a.credentialBegin))},
+		{"POST /api/v1/me/credentials/finish", a.requireSession(a.requireRecent(a.credentialFinish))},
+		{"POST /api/v1/me/recovery-codes", a.requireUser(a.requireRecent(a.recoveryCodes))},
+		{"GET /api/v1/spaces/{space}", a.requireSpace(a.space)},
+		{"POST /api/v1/spaces/{space}/invitations", a.requireSpace(a.requireAdmin(a.requireRecent(a.inviteMember)))},
+	}
+}
+
+func (a *api) fail(w http.ResponseWriter, err error) {
+	var refusal *auth.Error
+	if errors.As(err, &refusal) {
+		WriteProblem(w, refusal.Status, refusal.Code, refusal.Field)
+		return
+	}
+	a.log.Error("request failed", "error", err)
+	WriteProblem(w, http.StatusInternalServerError, "internal", "")
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func setCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+}
+
+func setSession(w http.ResponseWriter, token string) {
+	setCookie(w, sessionCookie, token, int(auth.SessionTTL.Seconds()))
+}
+
+func cookie(r *http.Request, name string) string {
+	c, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+// begun sends the options of a ceremony and binds it to this browser.
+func (a *api) begun(w http.ResponseWriter, options any, token string, err error) {
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	setCookie(w, ceremonyCookie, token, int(auth.CeremonyTTL.Seconds()))
+	writeJSON(w, http.StatusOK, options)
+}
+
+// answer reads the body of a finish step: the response of the authenticator, and the ceremony it answers.
+func answer(w http.ResponseWriter, r *http.Request) (token string, response []byte, ok bool) {
+	var body struct {
+		Credential jsontext.Value `json:"credential"`
+	}
+	if !decode(w, r, &body) {
+		return "", nil, false
+	}
+	setCookie(w, ceremonyCookie, "", -1)
+	return cookie(r, ceremonyCookie), body.Credential, true
+}
+
+func (a *api) inspect(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Token string `json:"token"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	announcement, err := a.auth.Inspect(r.Context(), body.Token)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, announcement)
+}
+
+func (a *api) acceptBegin(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Token     string `json:"token"`
+		Name      string `json:"name"`
+		SpaceName string `json:"space_name"`
+		Timezone  string `json:"timezone"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	options, token, err := a.auth.BeginAccept(r.Context(), body.Token, body.Name, body.SpaceName, body.Timezone)
+	a.begun(w, options, token, err)
+}
+
+func (a *api) acceptFinish(w http.ResponseWriter, r *http.Request) {
+	ceremony, response, ok := answer(w, r)
+	if !ok {
+		return
+	}
+	token, codes, err := a.auth.FinishAccept(r.Context(), ceremony, response, r.UserAgent())
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	setSession(w, token)
+	writeJSON(w, http.StatusCreated, map[string]any{"recovery_codes": codes})
+}
+
+func (a *api) join(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Token     string `json:"token"`
+		SpaceName string `json:"space_name"`
+		Timezone  string `json:"timezone"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	space, err := a.auth.Join(r.Context(), session(r).User, body.Token, body.SpaceName, body.Timezone)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"space_id": space})
+}
+
+func (a *api) loginBegin(w http.ResponseWriter, r *http.Request) {
+	options, token, err := a.auth.BeginLogin(r.Context())
+	a.begun(w, options, token, err)
+}
+
+// opened answers a successful sign-in.
+func (a *api) opened(w http.ResponseWriter, token string, err error) {
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	setSession(w, token)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) loginFinish(w http.ResponseWriter, r *http.Request) {
+	ceremony, response, ok := answer(w, r)
+	if !ok {
+		return
+	}
+	token, err := a.auth.FinishLogin(r.Context(), ceremony, response, r.UserAgent())
+	a.opened(w, token, err)
+}
+
+func (a *api) recover(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Code string `json:"code"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	token, err := a.auth.Recover(r.Context(), body.Code, r.UserAgent())
+	a.opened(w, token, err)
+}
+
+func (a *api) reauthBegin(w http.ResponseWriter, r *http.Request) {
+	options, token, err := a.auth.BeginReauth(r.Context(), session(r))
+	a.begun(w, options, token, err)
+}
+
+func (a *api) reauthFinish(w http.ResponseWriter, r *http.Request) {
+	ceremony, response, ok := answer(w, r)
+	if !ok {
+		return
+	}
+	a.done(w, a.auth.FinishReauth(r.Context(), session(r), ceremony, response))
+}
+
+func (a *api) credentialBegin(w http.ResponseWriter, r *http.Request) {
+	options, token, err := a.auth.BeginCredential(r.Context(), session(r))
+	a.begun(w, options, token, err)
+}
+
+func (a *api) credentialFinish(w http.ResponseWriter, r *http.Request) {
+	ceremony, response, ok := answer(w, r)
+	if !ok {
+		return
+	}
+	a.done(w, a.auth.FinishCredential(r.Context(), session(r), ceremony, response))
+}
+
+func (a *api) done(w http.ResponseWriter, err error) {
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) logout(w http.ResponseWriter, r *http.Request) {
+	sess := session(r)
+	if _, err := a.auth.Revoke(r.Context(), sess.User, sess.ID); err != nil {
+		a.fail(w, err)
+		return
+	}
+	setCookie(w, sessionCookie, "", -1)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) me(w http.ResponseWriter, r *http.Request) {
+	profile, err := a.auth.Me(r.Context(), session(r).User)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		auth.Profile
+		PasskeyRequired bool `json:"passkey_required"`
+	}{profile, session(r).Limited})
+}
+
+func (a *api) sessions(w http.ResponseWriter, r *http.Request) {
+	list, err := a.auth.Sessions(r.Context(), session(r))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": list})
+}
+
+func (a *api) revoke(w http.ResponseWriter, r *http.Request) {
+	sess := session(r)
+	found := false
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err == nil {
+		if found, err = a.auth.Revoke(r.Context(), sess.User, id); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
+	if !found {
+		WriteProblem(w, http.StatusNotFound, "not_found", "")
+		return
+	}
+	if id == sess.ID {
+		setCookie(w, sessionCookie, "", -1)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) recoveryCodes(w http.ResponseWriter, r *http.Request) {
+	codes, err := a.auth.RegenerateCodes(r.Context(), session(r))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codes})
+}
+
+func (a *api) space(w http.ResponseWriter, r *http.Request) {
+	m := membership(r)
+	writeJSON(w, http.StatusOK, auth.Space{ID: m.who.Space, Name: m.name, Role: m.role})
+}
+
+func (a *api) inviteMember(w http.ResponseWriter, r *http.Request) {
+	m := membership(r)
+	link, expires, err := a.auth.InviteMember(r.Context(), m.who.Space, session(r))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"url": link, "expires_at": expires})
+}

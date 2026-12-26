@@ -1,0 +1,318 @@
+// Package auth decides who someone is: invitations, passkeys, sessions and recovery codes.
+// It works before any identity exists, with the talent_auth role.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/jackc/pgx/v5"
+)
+
+// Error is a refusal that the API shows: an HTTP status and a code that the interface translates.
+type Error struct {
+	Status      int
+	Code, Field string
+}
+
+func (e *Error) Error() string { return e.Code }
+
+var (
+	// Used, expired and unknown invitations answer the same.
+	ErrInvitationUnusable = &Error{410, "invitation_unusable", ""}
+	// Nothing tells whether a person or a key exists.
+	ErrLogin         = &Error{401, "login_failed", ""}
+	ErrCeremony      = &Error{401, "ceremony_failed", ""}
+	ErrNoSession     = &Error{401, "unauthenticated", ""}
+	ErrNotAdmin      = &Error{403, "admin_required", ""}
+	ErrAlreadyMember = &Error{409, "already_member", ""}
+	ErrHostNotSet    = &Error{503, "host_not_configured", ""}
+
+	ErrNoUser = errors.New("no such user")
+)
+
+const (
+	invitationTTL = 48 * time.Hour
+	roleAdmin     = "admin"
+	roleMember    = "member"
+)
+
+// Service is the sign-in logic. Operator and Country fill the announcement shown before anyone
+// registers (SEC-8): without them no space or member invitation is created.
+type Service struct {
+	Operator, Country string
+
+	db     *store.Store
+	origin string
+	now    func() time.Time
+	wa     *webauthn.WebAuthn
+}
+
+// New prepares the service on the talent_auth pool. The relying party is the host of origin.
+func New(s *store.Store, origin string, now func() time.Time) (*Service, error) {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return nil, err
+	}
+	wa, err := webauthn.New(&webauthn.Config{
+		RPID:          u.Hostname(),
+		RPDisplayName: "Talent",
+		RPOrigins:     []string{origin},
+		AuthenticatorSelection: protocol.AuthenticatorSelection{
+			RequireResidentKey: protocol.ResidentKeyRequired(),
+			ResidentKey:        protocol.ResidentKeyRequirementRequired,
+			UserVerification:   protocol.VerificationRequired,
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &Service{db: s, origin: origin, now: now, wa: wa}, nil
+}
+
+// Now is the clock of the service.
+func (s *Service) Now() time.Time { return s.now() }
+
+func (s *Service) write(ctx context.Context, fn func(pgx.Tx) error) error {
+	return s.db.Write(ctx, store.Who{}, fn)
+}
+
+func (s *Service) read(ctx context.Context, fn func(pgx.Tx) error) error {
+	return s.db.Read(ctx, store.Who{}, fn)
+}
+
+// newToken is 32 random bytes; the database only ever holds their hash.
+func newToken() (token string, hash []byte) {
+	b := make([]byte, 32)
+	rand.Read(b)
+	token = base64.RawURLEncoding.EncodeToString(b)
+	return token, hashOf(token)
+}
+
+func hashOf(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+func cleanName(s, field string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" || utf8.RuneCountInString(s) > 100 || strings.ContainsFunc(s, unicode.IsControl) {
+		return "", &Error{400, "invalid_request", field}
+	}
+	return s, nil
+}
+
+func cleanSpace(name, timezone string) (string, string, error) {
+	name, err := cleanName(name, "space_name")
+	if err != nil {
+		return "", "", err
+	}
+	// "Local" is the server's own zone, which says nothing about the family.
+	if _, err := time.LoadLocation(timezone); err != nil || timezone == "" || timezone == "Local" {
+		return "", "", &Error{400, "invalid_request", "timezone"}
+	}
+	return name, timezone, nil
+}
+
+type invitation struct {
+	kind        string
+	space, user *uuid.UUID
+}
+
+// A member invitation is only good while its author administers the space.
+const usable = ` token_hash = $1 AND used_at IS NULL AND expires_at > $2
+	AND (kind <> 'member' OR EXISTS (SELECT FROM membership m
+		WHERE m.space_id = i.space_id AND m.user_id = i.created_by AND m.role = 'admin'))`
+
+func (s *Service) findInvitation(ctx context.Context, tx pgx.Tx, sql string, hash []byte) (invitation, error) {
+	var i invitation
+	err := tx.QueryRow(ctx, sql, hash, s.now()).Scan(&i.kind, &i.space, &i.user)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return i, ErrInvitationUnusable
+	}
+	return i, err
+}
+
+func (s *Service) peekInvitation(ctx context.Context, tx pgx.Tx, hash []byte) (invitation, error) {
+	return s.findInvitation(ctx, tx, "SELECT kind, space_id, user_id FROM invitation i WHERE"+usable, hash)
+}
+
+// consumeInvitation is atomic: of two concurrent calls, the second waits and then finds it used.
+func (s *Service) consumeInvitation(ctx context.Context, tx pgx.Tx, hash []byte) (invitation, error) {
+	return s.findInvitation(ctx, tx, "UPDATE invitation i SET used_at = $2 WHERE"+usable+" RETURNING kind, space_id, user_id", hash)
+}
+
+// invite stores a new invitation and returns its link. The token goes in the fragment,
+// so that it never reaches a server log.
+func (s *Service) invite(ctx context.Context, tx pgx.Tx, kind string, space, by, user *uuid.UUID) (string, time.Time, error) {
+	now := s.now()
+	if _, err := tx.Exec(ctx, "DELETE FROM invitation WHERE expires_at <= $1", now); err != nil {
+		return "", time.Time{}, err
+	}
+	token, hash := newToken()
+	expires := now.Add(invitationTTL)
+	_, err := tx.Exec(ctx, `INSERT INTO invitation (token_hash, kind, space_id, created_by, user_id, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6)`, hash, kind, space, by, user, expires)
+	return s.origin + "/invitation#" + token, expires, err
+}
+
+func (s *Service) hostSet() error {
+	if s.Operator == "" || s.Country == "" {
+		return fmt.Errorf("TALENT_OPERATOR and TALENT_COUNTRY must be set: %w", ErrHostNotSet)
+	}
+	return nil
+}
+
+// InviteSpace returns a link that creates a new space. Only the operator calls it.
+func (s *Service) InviteSpace(ctx context.Context) (link string, err error) {
+	if err := s.hostSet(); err != nil {
+		return "", err
+	}
+	err = s.write(ctx, func(tx pgx.Tx) error {
+		link, _, err = s.invite(ctx, tx, "space", nil, nil, nil)
+		return err
+	})
+	return link, err
+}
+
+// InviteMember returns a link into space, if the person of sess administers it.
+func (s *Service) InviteMember(ctx context.Context, space uuid.UUID, sess Session) (link string, expires time.Time, err error) {
+	if err := s.hostSet(); err != nil {
+		return "", expires, err
+	}
+	err = s.write(ctx, func(tx pgx.Tx) error {
+		if err := holdSession(ctx, tx, sess); err != nil {
+			return err
+		}
+		var admin bool
+		err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM membership WHERE space_id = $1 AND user_id = $2 AND role = $3)",
+			space, sess.User, roleAdmin).Scan(&admin)
+		if err != nil {
+			return err
+		}
+		if !admin {
+			return ErrNotAdmin
+		}
+		link, expires, err = s.invite(ctx, tx, "member", &space, &sess.User, nil)
+		return err
+	})
+	return link, expires, err
+}
+
+// Announcement is what a person reads before registering.
+type Announcement struct {
+	Kind      string `json:"kind"`
+	Operator  string `json:"operator"`
+	Country   string `json:"country"`
+	SpaceName string `json:"space_name,omitempty"`
+}
+
+// Inspect describes an invitation without consuming it.
+func (s *Service) Inspect(ctx context.Context, token string) (a Announcement, err error) {
+	err = s.read(ctx, func(tx pgx.Tx) error {
+		i, err := s.peekInvitation(ctx, tx, hashOf(token))
+		if err != nil {
+			return err
+		}
+		a = Announcement{Kind: i.kind, Operator: s.Operator, Country: s.Country}
+		if i.space != nil {
+			return tx.QueryRow(ctx, "SELECT name FROM space WHERE id = $1", i.space).Scan(&a.SpaceName)
+		}
+		return nil
+	})
+	return a, err
+}
+
+func addSpace(ctx context.Context, tx pgx.Tx, name, timezone string, admin uuid.UUID) (uuid.UUID, error) {
+	id := uuid.NewV7()
+	if _, err := tx.Exec(ctx, "INSERT INTO space (id, name, timezone) VALUES ($1, $2, $3)", id, name, timezone); err != nil {
+		return id, err
+	}
+	_, err := addMember(ctx, tx, id, admin, roleAdmin)
+	return id, err
+}
+
+// addMember reports false when the person is already a member, whose role stays.
+func addMember(ctx context.Context, tx pgx.Tx, space, user uuid.UUID, role string) (bool, error) {
+	tag, err := tx.Exec(ctx, "INSERT INTO membership (space_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+		space, user, role)
+	return tag.RowsAffected() == 1, err
+}
+
+// Join lets someone who already has an account accept a space or member invitation,
+// with no new key (ESP-4: one person, several spaces).
+func (s *Service) Join(ctx context.Context, user uuid.UUID, token, spaceName, timezone string) (space uuid.UUID, err error) {
+	err = s.write(ctx, func(tx pgx.Tx) error {
+		// Any error below rolls the consumption back.
+		i, err := s.consumeInvitation(ctx, tx, hashOf(token))
+		if err != nil {
+			return err
+		}
+		switch i.kind {
+		case "space":
+			name, zone, err := cleanSpace(spaceName, timezone)
+			if err != nil {
+				return err
+			}
+			space, err = addSpace(ctx, tx, name, zone, user)
+			return err
+		case "member":
+			space = *i.space
+			added, err := addMember(ctx, tx, space, user, roleMember)
+			if err == nil && !added {
+				return ErrAlreadyMember
+			}
+			return err
+		}
+		return ErrInvitationUnusable
+	})
+	return space, err
+}
+
+// Space is one of the spaces of a person.
+type Space struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Role string    `json:"role"`
+}
+
+// Profile is what a person sees of their own account.
+type Profile struct {
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	Spaces        []Space   `json:"spaces"`
+	RecoveryCodes int       `json:"recovery_codes_left"`
+}
+
+// Me returns the profile of user. The user must come from a session.
+func (s *Service) Me(ctx context.Context, user uuid.UUID) (p Profile, err error) {
+	err = s.read(ctx, func(tx pgx.Tx) error {
+		p.ID = user
+		err := tx.QueryRow(ctx, `SELECT name, (SELECT count(*) FROM recovery_code WHERE user_id = $1)
+			FROM app_user WHERE id = $1`, user).Scan(&p.Name, &p.RecoveryCodes)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT s.id, s.name, m.role FROM membership m JOIN space s ON s.id = m.space_id
+			WHERE m.user_id = $1 ORDER BY s.name, s.id`, user)
+		if err != nil {
+			return err
+		}
+		p.Spaces, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Space])
+		return err
+	})
+	return p, err
+}

@@ -1,0 +1,123 @@
+package httpapi
+
+// Who may call a route.
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+type contextKey int
+
+const (
+	sessionKey contextKey = iota
+	memberKey
+)
+
+// member is the caller inside one space.
+type member struct {
+	who        store.Who
+	name, role string
+}
+
+func session(r *http.Request) auth.Session {
+	s, _ := r.Context().Value(sessionKey).(auth.Session)
+	return s
+}
+func membership(r *http.Request) member { m, _ := r.Context().Value(memberKey).(member); return m }
+
+func (a *api) limit(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !a.limiter.allow(clientKey(r)) {
+			WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+			return
+		}
+		next(w, r)
+	}
+}
+
+// requireSession accepts any live session, limited or not.
+func (a *api) requireSession(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := cookie(r, sessionCookie)
+		if token == "" {
+			a.fail(w, auth.ErrNoSession)
+			return
+		}
+		sess, err := a.auth.Authenticate(r.Context(), token)
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		if sess.Renewed {
+			setSession(w, token)
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), sessionKey, sess)))
+	}
+}
+
+// requireUser also refuses a session opened with a recovery code that has no new key yet.
+func (a *api) requireUser(next http.HandlerFunc) http.HandlerFunc {
+	return a.requireSession(func(w http.ResponseWriter, r *http.Request) {
+		if session(r).Limited {
+			WriteProblem(w, http.StatusForbidden, "passkey_required", "")
+			return
+		}
+		next(w, r)
+	})
+}
+
+// requireRecent goes inside requireSession or requireUser.
+func (a *api) requireRecent(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !a.auth.Recent(session(r)) {
+			WriteProblem(w, http.StatusForbidden, "reauth_required", "")
+			return
+		}
+		next(w, r)
+	}
+}
+
+// requireSpace lets members of {space} through. To anyone else the space does not exist.
+func (a *api) requireSpace(next http.HandlerFunc) http.HandlerFunc {
+	return a.requireUser(func(w http.ResponseWriter, r *http.Request) {
+		id, err := uuid.Parse(r.PathValue("space"))
+		if err != nil || id == uuid.Nil() {
+			WriteProblem(w, http.StatusNotFound, "not_found", "")
+			return
+		}
+		m := member{who: store.Who{User: session(r).User, Space: id}}
+		err = a.app.Read(r.Context(), m.who, func(tx pgx.Tx) error {
+			// The condition repeats what row-level security enforces: each right is checked twice.
+			return tx.QueryRow(r.Context(), `SELECT s.name, m.role FROM space s
+				JOIN membership m ON m.space_id = s.id AND m.user_id = $2 WHERE s.id = $1`,
+				id, m.who.User).Scan(&m.name, &m.role)
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteProblem(w, http.StatusNotFound, "not_found", "")
+			return
+		}
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), memberKey, m)))
+	})
+}
+
+// requireAdmin goes inside requireSpace.
+func (a *api) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if membership(r).role != "admin" {
+			a.fail(w, auth.ErrNotAdmin)
+			return
+		}
+		next(w, r)
+	}
+}

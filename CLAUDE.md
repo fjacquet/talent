@@ -21,7 +21,7 @@ cd web && npm run build && npx playwright test -g 'offline' # one e2e test
 cd web && npx playwright install chromium                  # once, before the first e2e run
 ```
 
-Run the server: `TALENT_ORIGIN=http://localhost:8080 TALENT_DATABASE_URL=... TALENT_AUTH_DATABASE_URL=... go run ./cmd/talent serve`. The other subcommands are `migrate` (needs `TALENT_MIGRATE_URL`) and `healthcheck`. Every URL also has a `_FILE` variant for secrets.
+Run the server: `TALENT_ORIGIN=http://localhost:8080 TALENT_DATABASE_URL=... TALENT_AUTH_DATABASE_URL=... go run ./cmd/talent serve`. The other subcommands are `migrate` (needs `TALENT_MIGRATE_URL`), `healthcheck`, `invite-space` (needs `TALENT_OPERATOR` and `TALENT_COUNTRY`) and `invite-recovery <user id>`. Every URL also has a `_FILE` variant for secrets.
 
 The binary embeds `web/dist`: rebuild the web part before running Go if the interface changed. Playwright drives the real binary with an unreachable database, on purpose.
 

@@ -1,0 +1,378 @@
+openapi: 3.1.0
+info:
+  title: Talent
+  version: 1.0.0
+  description: >
+    Errors are RFC 9457 problems whose `code` the interface translates. A POST that takes a body wants
+    `application/json` (415 `unsupported_media_type`), at most 1 MiB (413 `too_large`), one value with no
+    unknown field (400 `invalid_request`). A cross-origin request gets 403 `cross_origin`, a failure of the
+    server 500 `internal`. A session opened with a recovery code gets 403 `passkey_required` everywhere but
+    on `/me`, on adding a key and on logout.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /invitations/inspect:
+    post:
+      summary: Describe an invitation without consuming it
+      security: []
+      requestBody: { $ref: "#/components/requestBodies/Token" }
+      responses:
+        "200":
+          description: What is offered, and by whom
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Announcement" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "410": { $ref: "#/components/responses/InvitationUnusable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /invitations/accept/begin:
+    post:
+      summary: Start the registration that an invitation allows
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string }
+                name: { type: string, maxLength: 100, description: Ignored for a recovery link }
+                space_name: { type: string, maxLength: 100, description: For a new space only }
+                timezone: { type: string, description: "IANA name, for a new space only" }
+      responses:
+        "200": { $ref: "#/components/responses/CreationOptions" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "410": { $ref: "#/components/responses/InvitationUnusable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /invitations/accept/finish:
+    post:
+      summary: Consume the invitation, register the key and open a session
+      security: []
+      requestBody: { $ref: "#/components/requestBodies/Authenticator" }
+      responses:
+        "201": { $ref: "#/components/responses/RecoveryCodes" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/CeremonyFailed" }
+        "410": { $ref: "#/components/responses/InvitationUnusable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /invitations/join:
+    post:
+      summary: Accept a space or member invitation with an existing account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string }
+                space_name: { type: string, maxLength: 100 }
+                timezone: { type: string }
+      responses:
+        "200":
+          description: Joined
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [space_id]
+                properties:
+                  space_id: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/AlreadyMember" }
+        "410": { $ref: "#/components/responses/InvitationUnusable" }
+  /auth/login/begin:
+    post:
+      summary: Start a sign-in with any passkey of this site
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/RequestOptions" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/login/finish:
+    post:
+      summary: Open a session
+      security: []
+      requestBody: { $ref: "#/components/requestBodies/Authenticator" }
+      responses:
+        "204": { $ref: "#/components/responses/SessionOpened" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/LoginFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/recovery:
+    post:
+      summary: Use up a recovery code; the session can only add a key
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "204": { $ref: "#/components/responses/SessionOpened" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/LoginFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/reauth/begin:
+    post:
+      summary: Start a new verification of one's own key
+      responses:
+        "200": { $ref: "#/components/responses/RequestOptions" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /auth/reauth/finish:
+    post:
+      summary: Refresh the verification of the session, for ten minutes
+      requestBody: { $ref: "#/components/requestBodies/Authenticator" }
+      responses:
+        "204": { description: Verified }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/LoginFailed" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /auth/logout:
+    post:
+      summary: Close the current session
+      responses:
+        "204": { description: Closed }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /me:
+    get:
+      summary: One's own profile and spaces
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /me/sessions:
+    get:
+      summary: One's own signed-in devices
+      responses:
+        "200":
+          description: Sessions, the last used first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    items: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /me/sessions/{id}:
+    delete:
+      summary: End one of one's own sessions
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Ended }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/credentials/begin:
+    post:
+      summary: Start the registration of one more key
+      responses:
+        "200": { $ref: "#/components/responses/CreationOptions" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /me/credentials/finish:
+    post:
+      summary: Add the key
+      requestBody: { $ref: "#/components/requestBodies/Authenticator" }
+      responses:
+        "204": { description: Added }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/CeremonyFailed" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /me/recovery-codes:
+    post:
+      summary: Replace the ten recovery codes, after a recent verification
+      responses:
+        "200": { $ref: "#/components/responses/RecoveryCodes" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /spaces/{space}:
+    get:
+      summary: A space and one's role in it
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Space
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Space" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/invitations:
+    post:
+      summary: Invite a member, as administrator, after a recent verification
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "201":
+          description: A link, valid 48 hours, shown once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/HostNotConfigured" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: __Host-talent }
+  parameters:
+    Space: { name: space, in: path, required: true, schema: { type: string, format: uuid } }
+  requestBodies:
+    Token:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [token]
+            properties:
+              token: { type: string }
+    Authenticator:
+      description: The answer of the authenticator, with the ceremony cookie set by the begin step
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [credential]
+            properties:
+              credential: { type: object, description: RegistrationResponseJSON or AuthenticationResponseJSON }
+  responses:
+    CreationOptions:
+      description: WebAuthn creation options; sets the ceremony cookie, good for five minutes and one use
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [publicKey]
+            properties:
+              publicKey: { type: object }
+    RequestOptions:
+      description: WebAuthn request options; sets the ceremony cookie, good for five minutes and one use
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [publicKey]
+            properties:
+              publicKey: { type: object }
+    SessionOpened:
+      description: Signed in; sets the session cookie, good for 30 days and extended on use
+    RecoveryCodes:
+      description: Ten single-use codes, shown once
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [recovery_codes]
+            properties:
+              recovery_codes:
+                type: array
+                minItems: 10
+                maxItems: 10
+                items: { type: string }
+    InvalidRequest:
+      description: "`invalid_request`, with `field` when one is at fault; also 413 and 415"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Unauthenticated:
+      description: "`unauthenticated`"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    LoginFailed:
+      description: "`login_failed`, or `unauthenticated` where a session is required"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    CeremonyFailed:
+      description: "`ceremony_failed`, or `unauthenticated` where a session is required"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Forbidden:
+      description: "`passkey_required`, `reauth_required`, `admin_required` or `cross_origin`"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    NotFound:
+      description: "`not_found`: missing or not yours"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    AlreadyMember:
+      description: "`already_member`; the invitation is not consumed"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    InvitationUnusable:
+      description: "`invitation_unusable`: used, expired or unknown"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    RateLimited:
+      description: "`rate_limited`: 20 attempts per minute and client address"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    HostNotConfigured:
+      description: "`host_not_configured`: the operator has not filled the announcement"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        field: { type: string }
+    Announcement:
+      type: object
+      required: [kind, operator, country]
+      properties:
+        kind: { type: string, enum: [space, member, recovery] }
+        operator: { type: string }
+        country: { type: string }
+        space_name: { type: string, description: For a member invitation }
+    Space:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, enum: [admin, member] }
+    Profile:
+      type: object
+      required: [id, name, spaces, recovery_codes_left, passkey_required]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        spaces:
+          type: array
+          items: { $ref: "#/components/schemas/Space" }
+        recovery_codes_left: { type: integer }
+        passkey_required: { type: boolean }
+    Session:
+      type: object
+      required: [id, device, created_at, last_used_at, current]
+      properties:
+        id: { type: string, format: uuid }
+        device: { type: string, description: "Browser and system, empty when unknown" }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time, description: To the hour }
+        current: { type: boolean }

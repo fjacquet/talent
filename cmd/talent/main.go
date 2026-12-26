@@ -13,7 +13,9 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	"uuid"
 
+	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/config"
 	"github.com/fjacquet/talent/internal/httpapi"
 	"github.com/fjacquet/talent/internal/store"
@@ -28,8 +30,10 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 1 || (args[0] != "serve" && args[0] != "migrate" && args[0] != "healthcheck") {
-		return errors.New("usage: talent serve|migrate|healthcheck")
+	usage := errors.New("usage: talent serve|migrate|healthcheck|invite-space|invite-recovery <user id>")
+	want := map[string]int{"serve": 1, "migrate": 1, "healthcheck": 1, "invite-space": 1, "invite-recovery": 2}
+	if len(args) == 0 || len(args) != want[args[0]] {
+		return usage
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -43,28 +47,68 @@ func run(args []string) error {
 			return errors.New("TALENT_MIGRATE_URL must be set")
 		}
 		return store.Migrate(context.Background(), cfg.MigrateURL)
+	case "invite-space", "invite-recovery":
+		return invite(cfg, args)
 	}
 	return serve(cfg)
+}
+
+func signIn(cfg config.Config) (*auth.Service, *store.Store, error) {
+	if cfg.AuthDatabaseURL == "" {
+		return nil, nil, errors.New("TALENT_AUTH_DATABASE_URL must be set")
+	}
+	db, err := store.OpenSized(context.Background(), cfg.AuthDatabaseURL, 4)
+	if err != nil {
+		return nil, nil, fmt.Errorf("TALENT_AUTH_DATABASE_URL: %w", err)
+	}
+	s, err := auth.New(db, cfg.Origin, time.Now)
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	s.Operator, s.Country = cfg.Operator, cfg.Country
+	return s, db, nil
+}
+
+// invite prints a link for the operator to hand over. Nothing else may print it.
+func invite(cfg config.Config, args []string) error {
+	s, db, err := signIn(cfg)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	ctx := context.Background()
+	var link string
+	if args[0] == "invite-space" {
+		link, err = s.InviteSpace(ctx)
+	} else {
+		var user uuid.UUID
+		if user, err = uuid.Parse(args[1]); err != nil {
+			return fmt.Errorf("user id: %w", err)
+		}
+		link, err = s.InviteRecovery(ctx, user)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Println(link)
+	return nil
 }
 
 func serve(cfg config.Config) error {
 	if cfg.DatabaseURL == "" {
 		return errors.New("TALENT_DATABASE_URL must be set")
 	}
-	if cfg.AuthDatabaseURL == "" {
-		return errors.New("TALENT_AUTH_DATABASE_URL must be set")
+	signer, authDB, err := signIn(cfg)
+	if err != nil {
+		return err
 	}
+	defer authDB.Close()
 	app, err := store.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("TALENT_DATABASE_URL: %w", err)
 	}
 	defer app.Close()
-	auth, err := store.OpenSized(context.Background(), cfg.AuthDatabaseURL, 4)
-	if err != nil {
-		return fmt.Errorf("TALENT_AUTH_DATABASE_URL: %w", err)
-	}
-	defer auth.Close()
-
 	dist, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
 		return err
@@ -74,12 +118,15 @@ func serve(cfg config.Config) error {
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{
-			Ping:  func(ctx context.Context) error { return errors.Join(app.Ping(ctx), auth.Ping(ctx)) },
+			Ping:  func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
 			Log:   log,
 			Web:   dist,
 			Trial: cfg.Trial,
+			Auth:  signer,
+			App:   app,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

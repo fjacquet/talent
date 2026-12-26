@@ -139,6 +139,33 @@ docker compose run --rm migrate &&
 Installez ensuite les [sauvegardes](#sauvegardes) : tant qu'elles ne tournent pas, rien n'est
 sauvegardé.
 
+## Inviter
+
+`TALENT_OPERATOR` (le nom affiché de l'hébergeur) et `TALENT_COUNTRY` (le pays des données) doivent
+être remplis dans `.env` : ils sont annoncés à chaque personne avant son inscription. Sans eux,
+aucune invitation n'est créée. Après une modification : `docker compose up -d --wait`.
+
+Pour inviter une famille, qui aura son propre espace :
+
+<!-- test: invite -->
+```sh
+docker compose exec -T app /talent invite-space
+```
+
+La commande affiche un lien valable 48 heures, à usage unique : transmettez-le vous-même à la
+personne. L'administrateur d'un espace invite ensuite ses membres depuis l'application.
+
+Pour quelqu'un qui n'a plus ni clé d'accès ni code de secours, **après avoir vérifié son identité
+par un autre canal** : trouvez son identifiant, puis créez le lien. Qui détient ce lien devient cette
+personne. L'ouvrir révoque ses anciennes clés, ses sessions et ses codes.
+
+```sh
+( set -a; . ./.env; set +a
+  docker exec "$POSTGRES_CONTAINER" psql -U "$POSTGRES_SUPERUSER" -d talent \
+    -c 'SELECT id, name FROM talent.app_user ORDER BY name' )
+docker compose exec -T app /talent invite-recovery IDENTIFIANT
+```
+
 ## Vérifier l'état
 
 ```sh

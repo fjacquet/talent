@@ -1,0 +1,111 @@
+package httpapi
+
+import (
+	jsonv2 "encoding/json/v2"
+	"errors"
+	"mime"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+)
+
+const maxBody = 1 << 20
+
+// decode reads the one JSON value of a request into dst, and answers the request itself when it cannot.
+// Every route that takes a body uses it.
+func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
+		WriteProblem(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "")
+		return false
+	}
+	// v2 refuses duplicate names, another case and anything after the value.
+	err := jsonv2.UnmarshalRead(http.MaxBytesReader(w, r.Body, maxBody), dst, jsonv2.RejectUnknownMembers(true))
+	var large *http.MaxBytesError
+	switch {
+	case errors.As(err, &large):
+		WriteProblem(w, http.StatusRequestEntityTooLarge, "too_large", "")
+	case err != nil:
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "")
+	}
+	return err == nil
+}
+
+const (
+	attempts      = 20
+	attemptWindow = time.Minute
+	maxClients    = 10_000
+)
+
+// limiter counts attempts per client, in memory: there is one process.
+type limiter struct {
+	now     func() time.Time
+	mu      sync.Mutex
+	clients map[string]*window
+}
+
+type window struct {
+	start time.Time
+	count int
+}
+
+func (l *limiter) allow(key string) bool {
+	now := l.now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	c := l.clients[key]
+	if c == nil || now.Sub(c.start) >= attemptWindow {
+		if c == nil && len(l.clients) >= maxClients {
+			l.evict(now)
+		}
+		c = &window{start: now}
+		l.clients[key] = c
+	}
+	c.count++
+	return c.count <= attempts
+}
+
+// evict drops the finished windows, or any one if all are live: forgetting a count is
+// harmless against 80-bit codes, locking everyone out would not be.
+func (l *limiter) evict(now time.Time) {
+	for k, c := range l.clients {
+		if now.Sub(c.start) >= attemptWindow {
+			delete(l.clients, k)
+		}
+	}
+	for k := range l.clients {
+		if len(l.clients) < maxClients {
+			return
+		}
+		delete(l.clients, k)
+	}
+}
+
+// clientKey names the caller. Only the last element of X-Forwarded-For is trusted: our reverse
+// proxy appends it, everything before it is whatever the client chose to send. The application
+// publishes no port, so nothing reaches it around the proxy.
+func clientKey(r *http.Request) string {
+	var last string
+	if h := r.Header.Values("X-Forwarded-For"); len(h) > 0 {
+		parts := strings.Split(h[len(h)-1], ",")
+		last = strings.TrimSpace(parts[len(parts)-1])
+	}
+	addr, err := netip.ParseAddr(last)
+	if err != nil {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			return r.RemoteAddr
+		}
+		if addr, err = netip.ParseAddr(host); err != nil {
+			return host
+		}
+	}
+	addr = addr.Unmap().WithZone("")
+	// One IPv6 subscriber holds a whole /64.
+	if addr.Is6() {
+		return netip.PrefixFrom(addr, 64).Masked().String()
+	}
+	return addr.String()
+}

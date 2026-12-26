@@ -112,6 +112,16 @@ esac
 docker stats --no-stream --format 'app memory: {{.MemUsage}}' "$app"
 docker image inspect -f '{{.Size}}' "$image" | awk '{printf "image size: %.1f MB\n", $1 / 1e6}'
 
+! step invite || fail "an invitation was created without an announcement"
+set_env TALENT_OPERATOR Alex
+set_env TALENT_COUNTRY Switzerland
+docker compose up -d --wait
+link=$(step invite | tail -n 1) || fail "invite-space"
+case $link in
+'https://talent.example.org/invitation#'?*) ;;
+*) fail "unexpected invitation link" ;;
+esac
+
 runs "$image"
 set_env TALENT_IMAGE "$image2"
 step update || fail "update"
