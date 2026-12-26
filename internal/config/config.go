@@ -25,8 +25,13 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	u, err := url.Parse(c.Origin)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || c.Origin != u.Scheme+"://"+u.Host {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || c.Origin != u.Scheme+"://"+u.Host {
 		return Config{}, errors.New("TALENT_ORIGIN must be set to scheme://host[:port], with no path")
+	}
+
+	// Browsers leave the default port out of the Origin header, so writing it would never match.
+	if u.Scheme == "https" && u.Port() == "443" || u.Scheme == "http" && u.Port() == "80" {
+		return Config{}, errors.New("TALENT_ORIGIN must not write out the default port of its scheme")
 	}
 
 	for name, dst := range map[string]*string{
@@ -41,6 +46,9 @@ func Load(getenv func(string) string) (Config, error) {
 				return Config{}, fmt.Errorf("%s_FILE: %w", name, err)
 			}
 			*dst = strings.TrimRight(string(b), "\r\n")
+			if *dst == "" {
+				return Config{}, fmt.Errorf("%s_FILE: the file is empty", name)
+			}
 		}
 	}
 	return c, nil

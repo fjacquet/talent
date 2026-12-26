@@ -61,3 +61,30 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", c, want)
 	}
 }
+
+func TestLoadRejectsEmptySecretFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db")
+	if err := os.WriteFile(path, []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(env(map[string]string{
+		"TALENT_ORIGIN":                 "https://a.example",
+		"TALENT_AUTH_DATABASE_URL_FILE": path,
+	}))
+	if err == nil || !strings.Contains(err.Error(), "TALENT_AUTH_DATABASE_URL_FILE") {
+		t.Fatalf("err = %v, want mention of TALENT_AUTH_DATABASE_URL_FILE", err)
+	}
+}
+
+func TestLoadRejectsOriginHostAndDefaultPort(t *testing.T) {
+	for _, origin := range []string{"https://:8443", "https://a.example:443", "http://a.example:80", "https://[::1]:443"} {
+		if _, err := Load(env(map[string]string{"TALENT_ORIGIN": origin})); err == nil {
+			t.Errorf("%s accepted", origin)
+		}
+	}
+	for _, origin := range []string{"https://a.example:80", "http://a.example:443", "https://a.example:8443", "https://[::1]"} {
+		if _, err := Load(env(map[string]string{"TALENT_ORIGIN": origin})); err != nil {
+			t.Errorf("%s: %v", origin, err)
+		}
+	}
+}

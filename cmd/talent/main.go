@@ -15,6 +15,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/config"
 	"github.com/fjacquet/talent/internal/httpapi"
+	"github.com/fjacquet/talent/internal/store"
 )
 
 func main() {
@@ -25,25 +26,48 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 1 || (args[0] != "serve" && args[0] != "healthcheck") {
-		return errors.New("usage: talent serve|healthcheck")
+	if len(args) != 1 || (args[0] != "serve" && args[0] != "migrate" && args[0] != "healthcheck") {
+		return errors.New("usage: talent serve|migrate|healthcheck")
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
 	}
-	if args[0] == "healthcheck" {
+	switch args[0] {
+	case "healthcheck":
 		return healthcheck(cfg.Addr)
+	case "migrate":
+		if cfg.MigrateURL == "" {
+			return errors.New("TALENT_MIGRATE_URL must be set")
+		}
+		return store.Migrate(context.Background(), cfg.MigrateURL)
 	}
 	return serve(cfg)
 }
 
 func serve(cfg config.Config) error {
+	if cfg.DatabaseURL == "" {
+		return errors.New("TALENT_DATABASE_URL must be set")
+	}
+	if cfg.AuthDatabaseURL == "" {
+		return errors.New("TALENT_AUTH_DATABASE_URL must be set")
+	}
+	app, err := store.Open(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("TALENT_DATABASE_URL: %w", err)
+	}
+	defer app.Close()
+	auth, err := store.OpenSized(context.Background(), cfg.AuthDatabaseURL, 4)
+	if err != nil {
+		return fmt.Errorf("TALENT_AUTH_DATABASE_URL: %w", err)
+	}
+	defer auth.Close()
+
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{
-			Ping:  func(context.Context) error { return errors.New("database not configured") },
+			Ping:  func(ctx context.Context) error { return errors.Join(app.Ping(ctx), auth.Ping(ctx)) },
 			Log:   log,
 			Trial: cfg.Trial,
 		}),
