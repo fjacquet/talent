@@ -15,14 +15,17 @@ restic backup --tag talent --stdin-filename talent.dump --stdin-from-command -- 
   exit 1
 }
 
-restic forget --tag talent --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune || {
-  echo "Sauvegarde RÉUSSIE, mais ÉCHEC de la conservation (restic forget --prune) : les anciens instantanés restent." >&2
-  exit 1
-}
-echo "Sauvegarde et conservation réussies."
-
+# Signalled before retention: the alert means "no recent backup", and a storage that refuses deletions
+# must not silence it for ever.
 if [ -n "${BACKUP_PING_URL:-}" ]; then
   # On standard input: the URL holds a token, and ps shows a command line to every user of the host.
   printf 'url = "%s"\n' "$BACKUP_PING_URL" | curl -fsS --max-time 30 --retry 3 -o /dev/null -K - ||
     echo "AVERTISSEMENT : sauvegarde réussie, mais l'appel à BACKUP_PING_URL a échoué." >&2
 fi
+
+# --keep-within: a manual backup after an incident must not replace the good snapshot of the same day.
+restic forget --tag talent --keep-within 7d --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune || {
+  echo "Sauvegarde RÉUSSIE, mais ÉCHEC de la conservation (restic forget --prune) : les anciens instantanés restent." >&2
+  exit 1
+}
+echo "Sauvegarde et conservation réussies."

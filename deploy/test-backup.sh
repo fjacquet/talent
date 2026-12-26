@@ -112,12 +112,19 @@ set_env RESTIC_PASSWORD_FILE "$work/secrets/restic_password" backup.env
 set_env PG_CONTAINER "$pg" backup.env
 set_env BACKUP_PING_URL "https://ping.invalid/PING-TOKEN" backup.env
 step repo-init || fail "restic init"
+# An older day in the repository: without one, restic also keeps a day's first snapshot as the oldest
+# of all, and retention could drop nothing here.
+echo old | restic -r repo -p secrets/restic_password backup -q --tag talent --stdin --stdin-filename talent.dump \
+  --time '2020-01-01 03:00:00'
 step first-backup || fail "first backup"
-[ "$(snapshots)" = 1 ] || fail "expected 1 snapshot, got $(snapshots)"
+[ "$(snapshots)" = 2 ] || fail "expected 2 snapshots, got $(snapshots)"
 grep -qF 'url = "https://ping.invalid/PING-TOKEN"' ping.log || fail "no ping after a success"
 step age || fail "snapshot age"
 
-# No secret in the output; a failing ping is logged and does not fail the backup.
+# A second backup on the same day keeps the first one. No secret in the output; a failing ping is
+# logged and does not fail the backup.
+first=$(latest)
+sql 'DELETE FROM talent.sealed'
 : >ping.log
 FAIL_PING=22 run ./backup.sh
 [ "$status" = 0 ] || fail "a failing ping made the backup fail"
@@ -125,6 +132,13 @@ grep -q 'BACKUP_PING_URL' <<<"$out" || fail "a failing ping is not logged"
 for secret in PING-TOKEN "$before" $(sed 's|.*//[^:]*:\([^@]*\)@.*|\1|' secrets/*_url) "$(cat secrets/backup_password)"; do
   ! grep -qF "$secret" <<<"$out" || fail "backup.sh printed a secret"
 done
+[ "$(snapshots)" = 3 ] || fail "two backups on one day did not leave two snapshots"
+sql 'CREATE DATABASE earlier' postgres
+restic -r repo -p secrets/restic_password dump "$first" talent.dump | docker exec -i "$pg" pg_restore --exit-on-error -U admin -d earlier ||
+  fail "the earlier snapshot of the day does not restore"
+[ "$(sql 'SELECT count(*) FROM talent.sealed' earlier)" = 3 ] || fail "the earlier snapshot does not hold the deleted rows"
+sql 'DROP DATABASE earlier' postgres
+sql "INSERT INTO talent.sealed VALUES ('a'), ('b'), ('c')"
 
 # A failed dump adds no snapshot, applies no retention and sends no ping.
 backup_must_fail() {
@@ -144,13 +158,14 @@ backup_must_fail "missing database"
 sql 'ALTER DATABASE talent_gone RENAME TO talent' postgres
 TRUNCATE_DUMP=1 backup_must_fail "dump cut half way"
 
-# A storage that refuses deletions: the backup is kept, the failure is named.
+# A storage that refuses deletions: the backup is kept and signalled, the failure is named.
 n=$(snapshots)
 : >ping.log
 FAIL_FORGET=1 run ./backup.sh
 [ "$status" != 0 ] || fail "a failing retention goes unnoticed"
 grep -q 'Sauvegarde RÉUSSIE, mais ÉCHEC de la conservation' <<<"$out" || fail "the two outcomes are not told apart"
-[ "$(snapshots)" = "$((n + 1))" ] && [ ! -s ping.log ] || fail "failing retention: snapshot lost or ping sent"
+[ "$(snapshots)" = "$((n + 1))" ] || fail "failing retention: snapshot lost"
+[ -s ping.log ] || fail "failing retention: no ping although the backup succeeded"
 
 # The backup holds talent, and nothing of the other database.
 dumped=$(restic -r repo -p secrets/restic_password dump latest talent.dump | docker exec -i "$pg" pg_restore -f -)

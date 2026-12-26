@@ -158,9 +158,7 @@ Talent. Regardez alors `docker compose ps` et l'état de PostgreSQL.
    réglages de `env.example`. Si `systemd/` a changé, recopiez les unités (Sauvegardes, point 5).
 2. Sauvegardez (première installation, étape 3), puis lancez `./backup.sh` : c'est cet instantané
    qui sert en cas de retour arrière. Notez son identifiant (ligne `snapshot … saved`). Si
-   `sql/roles.sql` a changé, relancez ensuite la commande de l'étape 5 (sans le `chown`). Ne
-   relancez pas `./backup.sh` le jour même avant d'avoir validé la nouvelle version : la
-   conservation ne garde que le dernier instantané de chaque jour.
+   `sql/roles.sql` a changé, relancez ensuite la commande de l'étape 5 (sans le `chown`).
 3. Notez la valeur actuelle de `TALENT_IMAGE` (`grep TALENT_IMAGE .env`), puis mettez la nouvelle.
 4. Appliquez (la nouvelle image est téléchargée au passage ; si la migration échoue, l'application
    en place n'est pas touchée) :
@@ -187,8 +185,9 @@ l'ancienne version ne fonctionne pas avec, [restaurez la base `talent`](#restaur
 
 ## Sauvegardes
 
-Chaque nuit, `backup.sh` envoie la seule base `talent`, chiffrée par restic, hors du serveur, puis
-garde 14 jours, 8 semaines et 12 mois. Les autres bases de l'instance n'y sont pas.
+Chaque nuit, `backup.sh` envoie la seule base `talent`, chiffrée par restic, hors du serveur. Il
+garde tous les instantanés des 7 derniers jours, puis un par jour sur 14 jours, un par semaine sur
+8 semaines et un par mois sur 12 mois. Les autres bases de l'instance n'y sont pas.
 
 ### 1. Installer restic
 
@@ -263,8 +262,9 @@ systemctl list-timers talent-backup.timer      # prochaine exécution, entre 2 h
 
 Une sauvegarde de plus de 26 heures doit alerter. Créez chez un service de surveillance externe
 un contrôle qui attend un signal au moins toutes les 26 heures, et mettez son adresse dans
-`BACKUP_PING_URL` : `backup.sh` ne l'appelle qu'après un succès complet. Âge du dernier
-instantané, à la main :
+`BACKUP_PING_URL` : `backup.sh` l'appelle dès que la sauvegarde a réussi, même si la
+conservation échoue ensuite. Cet échec-là se voit dans le journal et dans
+`systemctl status talent-backup.service`. Âge du dernier instantané, à la main :
 
 <!-- test: age -->
 ```sh
@@ -292,9 +292,6 @@ table. Vérifiez que la date est celle de la nuit dernière et que les nombres s
 
 Ces commandes ne touchent que la base `talent` : ni les autres bases, ni le reste de l'instance.
 Lancez-les une par une, dans `/opt/talent`, et **arrêtez-vous à la première erreur**.
-
-**Ne lancez pas `backup.sh` avant d'avoir restauré** : la conservation ne garde que le dernier
-instantané de chaque jour, et le nouveau remplacerait celui d'avant l'incident.
 
 **Sur un nouveau serveur** : recopiez les fichiers et `.env` (même `POSTGRES_SUPERUSER`), installez
 restic, faites les étapes 4 et 5 de la première installation (pas l'étape 6), puis recréez

@@ -13,6 +13,7 @@ make check                 # everything CI runs on the code: go, vuln, web, e2e.
 make go                    # go vet + go test -race
 make web                   # npm ci, typecheck, unit tests, build
 deploy/test-image.sh       # builds the image and runs it against a throwaway PostgreSQL
+deploy/test-backup.sh      # backup and restore against a throwaway PostgreSQL; needs restic on PATH
 
 go test -race -run TestMigrateTwice ./internal/store/      # one Go test
 cd web && npx vitest run src/i18n/i18n.test.ts             # one unit test file
