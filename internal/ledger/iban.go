@@ -11,10 +11,13 @@ import (
 // account number, kept as typed.
 var ibanShape = regexp.MustCompile(`^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$`)
 
+// What banks and web pages put between the groups.
+var separators = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", "-", "")
+
 // cleanIBAN normalises an IBAN and checks its digits (ISO 7064, mod 97). Empty stays empty.
 func cleanIBAN(s string) (string, error) {
 	s = strings.TrimSpace(s)
-	if compact := strings.ToUpper(strings.ReplaceAll(s, " ", "")); ibanShape.MatchString(compact) {
+	if compact := strings.ToUpper(separators.Replace(s)); ibanShape.MatchString(compact) {
 		rest := 0
 		for _, c := range compact[4:] + compact[:4] {
 			if c >= 'A' {

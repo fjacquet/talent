@@ -1,0 +1,291 @@
+package httpapi
+
+// What the access matrix runs on: the people, their accounts, and what each answer is checked against.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"maps"
+	"math/big"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/testdb"
+	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/jackc/pgx/v5"
+)
+
+// secret is what one account of the first space holds, each with a text found nowhere else.
+type secret struct {
+	id, name, currency, iban, note, payee, opening, amount, balance string
+	closed                                                          bool
+	levels                                                          [people]int
+}
+
+type stage struct {
+	*world
+	clients [people]*client
+	values  map[string]string
+	spaces  [people]string
+	secrets []secret
+	// otherAccount is David's, in his own space.
+	otherAccount string
+	// names of the first space and of its people, which no outsider may read.
+	names  []string
+	member [people]string
+}
+
+func newStage(t *testing.T, skipChecks bool) *stage {
+	t.Helper()
+	w := newWorld(t)
+	w.ledger.SkipAccessChecks = skipChecks
+	f := testdb.Seed(t, w.db)
+	ctx := context.Background()
+	space := f.Alice.Space
+	super := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := w.db.Super.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dana, erin, frank, gina := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	for _, m := range []struct {
+		id         uuid.UUID
+		name, role string
+	}{{dana, "Dana", "member"}, {erin, "Erin", "member"}, {frank, "Frank", "admin"}, {gina, "Gina", "member"}} {
+		super("INSERT INTO talent.app_user (id, name) VALUES ($1, $2)", m.id, m.name)
+		super("INSERT INTO talent.membership (space_id, user_id, role) VALUES ($1, $2, $3)", space, m.id, m.role)
+	}
+
+	s := &stage{world: w, otherAccount: f.Other.String()}
+	empty, closed := uuid.NewV7(), uuid.NewV7()
+	err := w.db.App.Write(ctx, f.Alice, func(tx pgx.Tx) error {
+		exec := func(sql string, args ...any) {
+			t.Helper()
+			if _, err := tx.Exec(ctx, sql, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, id := range []uuid.UUID{empty, closed} {
+			exec("SELECT create_account($1, 'Spare', 'current', 'CHF', NULL, NULL, 0, '2026-01-01')", id)
+			for user, level := range map[uuid.UUID]int{f.Bruno.User: 3, f.Chloe.User: 2} {
+				exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, $4)", space, id, user, level)
+			}
+		}
+		for _, id := range []uuid.UUID{f.Joint, empty, closed} {
+			exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, 1)", space, id, dana)
+		}
+		// Gina read the joint account before she was removed.
+		exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, 2)", space, f.Joint, gina)
+		exec("UPDATE account SET closed_at = now() WHERE id = $1", closed)
+
+		// What a person must not see has its own text, balances included: no two sums are alike.
+		onlyAlice := [people]int{holder: 4}
+		for i, a := range []struct {
+			id                                      uuid.UUID
+			currency, iban, opening, amount, result string
+			levels                                  [people]int
+		}{
+			{f.Private, "CHF", "CH9300762011623852957", "71000.13", "-41.57", "70958.56", onlyAlice},
+			{f.Joint, "CHF", "DE89370400440532013000", "82000.13", "-42.57", "81957.56", [people]int{4, 3, 2, 1}},
+			{f.Savings, "CHF", "GB82WEST12345698765432", "93000.13", "-43.57", "92956.56", [people]int{4, 1}},
+			{f.Euros, "EUR", "FR1420041010050500013M02606", "64000.13", "", "64000.13", onlyAlice},
+			{f.Dollars, "USD", "IT60X0542811101000000123456", "55000.13", "", "55000.13", onlyAlice},
+		} {
+			n := string(rune('1' + i))
+			x := secret{id: a.id.String(), name: "Hidden-name-" + n, currency: a.currency, iban: a.iban, note: "hidden-note-" + n,
+				opening: a.opening, amount: a.amount, balance: a.result, levels: a.levels}
+			exec("UPDATE account SET name = $2 WHERE id = $1", a.id, x.name)
+			exec("UPDATE account_private SET iban = $2, note = $3, opening_balance = $4::text::numeric WHERE account_id = $1", a.id, x.iban, x.note, x.opening)
+			if x.amount != "" {
+				// No answer holds a payee yet, so these strings cannot fail: they wait for Task 5.
+				payee, op := uuid.NewV7(), uuid.NewV7()
+				x.payee = "Hidden-payee-" + n
+				exec("INSERT INTO payee (space_id, id, name, owner_id) VALUES ($1, $2, $3, $4)", space, payee, x.payee, f.Alice.User)
+				exec(`INSERT INTO operation (space_id, id, account_id, currency, amount, operated_on, state, payee_id, created_by)
+					VALUES ($1, $2, $3, 'CHF', $4::text::numeric, '2026-02-01', 'posted', $5, $6)`, space, op, a.id, x.amount, payee, f.Alice.User)
+				exec(`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id)
+					VALUES ($1, $2, $3, $4, 'CHF', $5::text::numeric, 'category', $6)`, space, uuid.NewV7(), op, a.id, x.amount, f.Food)
+			}
+			s.secrets = append(s.secrets, x)
+		}
+		for _, spare := range []struct {
+			id     uuid.UUID
+			closed bool
+		}{{empty, false}, {closed, true}} {
+			s.secrets = append(s.secrets, secret{id: spare.id.String(), currency: "CHF", balance: "0.00", closed: spare.closed,
+				levels: [people]int{4, 3, 2, 1}})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	super("DELETE FROM talent.membership WHERE user_id = $1", gina)
+	super("UPDATE talent.space SET name = 'Hidden-space' WHERE id = $1", space)
+	super("UPDATE talent.category SET name = 'Hidden-category-' || name WHERE space_id = $1", space)
+	super("UPDATE talent.app_user SET name = 'Hidden-person-' || name WHERE id <> $1", f.David.User)
+	s.names = []string{"Hidden-space", "Hidden-category-", "Hidden-person-"}
+	for i, name := range map[int]string{holder: "Alice", editor: "Bruno", reader: "Chloe", balance: "Dana", none: "Erin",
+		admin: "Frank", former: "Gina"} {
+		s.member[i] = "Hidden-person-" + name
+	}
+
+	link, err := w.svc.InviteSpace(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.values = map[string]string{"invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
+		"closed": closed.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String()}
+
+	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
+	for i := range people {
+		c := w.client()
+		s.clients[i] = c
+		s.spaces[i] = space.String()
+		if i == ownSpace {
+			s.spaces[i] = f.David.Space.String()
+		}
+		if i == anonymous {
+			continue
+		}
+		token, session := "token-"+personNames[i], uuid.NewV7()
+		hash := sha256.Sum256([]byte(token))
+		super(`INSERT INTO talent.session (id, token_hash, user_id, device, limited, created_at, used_at, verified_at, expires_at)
+			VALUES ($1, $2, $3, '', false, $4, $4, $4, $4::timestamptz + interval '1 day')`, session, hash[:], users[i], w.now)
+		c.cookies[sessionCookie] = &http.Cookie{Name: sessionCookie, Value: token}
+		keys := []string{"key-" + personNames[i]}
+		if i == holder {
+			// A second key, so that removing one is allowed.
+			keys = append(keys, "second")
+			s.values["aliceSession"] = session.String()
+			s.values["aliceKey"] = "c2Vjb25k" // "second" in base64url
+		}
+		// David has two columns and one set of keys.
+		if i == otherSpace {
+			keys = nil
+		}
+		for _, key := range keys {
+			data, err := json.Marshal(webauthn.Credential{ID: []byte(key)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			super(`INSERT INTO talent.credential (id, user_id, data, device, created_at, last_used_at)
+				VALUES ($1, $2, $3, '', $4, $4)`, []byte(key), users[i], data, w.now)
+		}
+	}
+	return s
+}
+
+func (s *stage) fill(text string, person int) string {
+	text = strings.ReplaceAll(text, "{space}", s.spaces[person])
+	for k, v := range s.values {
+		text = strings.ReplaceAll(text, "{"+k+"}", v)
+	}
+	return text
+}
+
+// ledgerState is everything a refused request must leave as it was.
+func (s *stage) ledgerState(t *testing.T) (state string) {
+	t.Helper()
+	for _, table := range []string{"account", "account_private", "account_access", "account_view", "category",
+		"payee", "operation", "split", "change_log"} {
+		var rows string
+		err := s.db.Super.QueryRow(context.Background(),
+			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state += table + ":" + rows + "\n"
+	}
+	return state
+}
+
+// leaks checks an answer against what person may not know.
+func (s *stage) leaks(t *testing.T, person int, body string) {
+	t.Helper()
+	var hidden []string
+	for _, x := range s.secrets {
+		// Never a whole number, even to the holder.
+		if x.iban != "" {
+			hidden = append(hidden, x.iban, x.iban[4:14])
+		}
+		if level := x.levels[person]; level < 2 && x.iban != "" {
+			hidden = append(hidden, x.note, x.payee, x.opening, x.amount, `"`+x.iban[len(x.iban)-4:]+`"`)
+			if level == 0 {
+				hidden = append(hidden, x.id, x.name, x.balance)
+			}
+		}
+	}
+	// An outsider reads nothing of the first space. Their own name is theirs.
+	if person == ownSpace || person == otherSpace || person == former || person == anonymous {
+		for _, name := range s.names {
+			if own := s.member[person]; own != "" {
+				body = strings.ReplaceAll(body, own, "")
+			}
+			hidden = append(hidden, name)
+		}
+	}
+	for _, h := range hidden {
+		if h != "" && strings.Contains(body, h) {
+			t.Errorf("the answer holds %q: %s", h, body)
+		}
+	}
+}
+
+// exactAccounts checks the list and the totals that person gets: these accounts, these sums, no other.
+func (s *stage) exactAccounts(t *testing.T, person int, body []byte) {
+	t.Helper()
+	type amount struct{ Amount, Currency string }
+	var got struct {
+		Accounts []struct {
+			ID      string
+			Balance amount
+		}
+		Totals []amount
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	want, sums := map[string]string{}, map[string]*big.Rat{}
+	for _, x := range s.secrets {
+		if x.levels[person] == 0 {
+			continue
+		}
+		want[x.id] = x.balance + " " + x.currency
+		if x.closed {
+			continue
+		}
+		if sums[x.currency] == nil {
+			sums[x.currency] = new(big.Rat)
+		}
+		n, _ := new(big.Rat).SetString(x.balance)
+		sums[x.currency].Add(sums[x.currency], n)
+	}
+	if person == ownSpace {
+		want[s.otherAccount], sums["CHF"] = "0.00 CHF", new(big.Rat)
+	}
+	var totals, wantTotals []string
+	for _, m := range got.Totals {
+		totals = append(totals, m.Amount+" "+m.Currency)
+	}
+	for currency, sum := range sums {
+		wantTotals = append(wantTotals, sum.FloatString(2)+" "+currency)
+	}
+	// The server sorts them by currency.
+	slices.SortFunc(wantTotals, func(a, b string) int { return strings.Compare(a[len(a)-3:], b[len(b)-3:]) })
+	accounts := map[string]string{}
+	for _, a := range got.Accounts {
+		accounts[a.ID] = a.Balance.Amount + " " + a.Balance.Currency
+	}
+	if len(got.Accounts) != len(accounts) || !maps.Equal(accounts, want) {
+		t.Errorf("accounts = %v, want %v", accounts, want)
+	}
+	if !slices.Equal(totals, wantTotals) {
+		t.Errorf("totals = %v, want %v", totals, wantTotals)
+	}
+}

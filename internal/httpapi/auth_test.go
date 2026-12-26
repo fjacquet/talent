@@ -75,6 +75,8 @@ type client struct {
 	cookies map[string]*http.Cookie
 	key     virtualwebauthn.Authenticator
 	codes   []string
+	// breaks is for the one test that provokes a failure of the server.
+	breaks bool
 }
 
 func (w *world) client() *client {
@@ -100,7 +102,9 @@ func (c *client) request(method, path, body string) *http.Request {
 func (c *client) send(r *http.Request) *httptest.ResponseRecorder {
 	res := httptest.NewRecorder()
 	c.w.h.ServeHTTP(res, r)
-	checkContract(c.w.t, r, res)
+	if !c.breaks {
+		checkContract(c.w.t, r, res)
+	}
 	for _, k := range res.Result().Cookies() {
 		if k.MaxAge < 0 {
 			delete(c.cookies, k.Name)
@@ -803,6 +807,7 @@ func TestInternalErrorsStayInTheLog(t *testing.T) {
 	w := newWorld(t)
 	w.db.Auth.Close()
 	c := w.client()
+	c.breaks = true
 	res := c.do("POST", "/auth/login/begin", nil)
 	c.problem(res, 500, "internal")
 	if !strings.Contains(w.log.String(), "closed pool") || strings.Contains(res.Body.String(), "closed pool") {

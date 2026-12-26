@@ -98,13 +98,14 @@ func (a *api) requireSpace(next http.HandlerFunc) http.HandlerFunc {
 				LEFT JOIN membership m ON m.space_id = s.id AND m.user_id = $2 WHERE s.id = $1`,
 				id, m.who.User).Scan(&m.name, &m.role)
 		})
-		// The role repeats what row-level security enforces: each right is checked twice.
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && m.role == "" && !a.ledger.SkipAccessChecks {
-			WriteProblem(w, http.StatusNotFound, "not_found", "")
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			a.fail(w, err)
 			return
 		}
-		if err != nil {
-			a.fail(w, err)
+		// The role repeats what row-level security enforces: each right is checked twice. The tests
+		// without the Go checks let an outsider through, to face the statements of the route.
+		if m.role == "" && !a.ledger.SkipAccessChecks {
+			WriteProblem(w, http.StatusNotFound, "not_found", "")
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), memberKey, m)))

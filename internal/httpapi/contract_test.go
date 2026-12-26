@@ -2,10 +2,15 @@ package httpapi
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -52,8 +57,13 @@ func checkContract(t *testing.T, r *http.Request, res *httptest.ResponseRecorder
 		return
 	}
 	body := res.Body.String()
+	// No test provokes a failure of the server: a 500 is a bug, not an answer to validate.
+	if res.Code >= 500 && res.Code != 503 {
+		t.Errorf("%s answered %d %s", pattern, res.Code, body)
+		return
+	}
 	// What any route may answer, described once at the top of the contract.
-	if res.Code == 413 || res.Code == 415 || res.Code == 500 || strings.Contains(body, `"code":"cross_origin"`) {
+	if res.Code == 413 || res.Code == 415 || strings.Contains(body, `"code":"cross_origin"`) {
 		return
 	}
 	input := &openapi3filter.ResponseValidationInput{
@@ -64,6 +74,43 @@ func checkContract(t *testing.T, r *http.Request, res *httptest.ResponseRecorder
 	}
 	if err := openapi3filter.ValidateResponse(context.Background(), input); err != nil {
 		t.Errorf("%s answered %d %s against the contract: %v", pattern, res.Code, body, err)
+	}
+}
+
+// The matrix and the contract know the routes of routes(). This reads the source so that no other
+// registration slips past them: a new pattern outside routes() has to be added here, in sight.
+func TestNoRouteOutsideRoutes(t *testing.T) {
+	outside := []string{`"GET /healthz"`, `"/api/"`, `r.pattern`, `"/"`,
+		`"/essai/api/"`, `"GET /essai/api/etat"`, `"POST /essai/api/ajouts"`}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	set := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(set, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if f, ok := call.Fun.(*ast.SelectorExpr); ok && (f.Sel.Name == "Handle" || f.Sel.Name == "HandleFunc") {
+				found = append(found, types.ExprString(call.Args[0]))
+			}
+			return true
+		})
+	}
+	slices.Sort(found)
+	slices.Sort(outside)
+	if !slices.Equal(found, outside) {
+		t.Fatalf("registered %q\nwant %q: serve API routes through routes()", found, outside)
 	}
 }
 

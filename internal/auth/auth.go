@@ -11,14 +11,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
-	"strings"
 	"time"
 	// The zones a family may name do not depend on the files of the image.
 	_ "time/tzdata"
-	"unicode"
-	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/label"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -115,8 +113,8 @@ func hashOf(token string) []byte {
 }
 
 func cleanName(s, field string) (string, error) {
-	s = strings.TrimSpace(s)
-	if s == "" || utf8.RuneCountInString(s) > 100 || strings.ContainsFunc(s, unicode.IsControl) {
+	s, ok := label.Clean(s)
+	if !ok {
 		return "", &Error{400, "invalid_request", field}
 	}
 	return s, nil

@@ -373,6 +373,10 @@ func (a *api) recoveryCodes(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) space(w http.ResponseWriter, r *http.Request) {
 	m := membership(r)
+	if m.name == "" { // the database showed no space
+		WriteProblem(w, http.StatusNotFound, "not_found", "")
+		return
+	}
 	writeJSON(w, http.StatusOK, auth.Space{ID: m.who.Space, Name: m.name, Role: m.role})
 }
 

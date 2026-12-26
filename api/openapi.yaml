@@ -12,7 +12,7 @@ info:
 
     In a space, what one may not know of answers 404 `not_found`, whether it exists or not; 403 `forbidden`
     means that the account is seen but the level is too low. A conflict with the present state is 409, a
-    value that a rule of the books refuses 422. Levels are `balance`, `read`, `edit` and `holder`.
+    value that a rule of the books refuses 422, an id that was deleted 410 `gone`. Levels are `balance`, `read`, `edit` and `holder`.
 servers:
   - url: /api/v1
 security:
@@ -98,6 +98,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [space_id]
                 properties:
                   space_id: { type: string, format: uuid }
@@ -287,6 +288,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [url, expires_at]
                 properties:
                   url: { type: string, format: uri }
@@ -337,7 +339,7 @@ paths:
                 type: { $ref: "#/components/schemas/AccountType" }
                 currency: { type: string }
                 iban: { type: string, description: "An IBAN, checked, or an account number of at most 34 characters" }
-                note: { type: string }
+                note: { type: string, maxLength: 2000 }
                 opening_balance: { $ref: "#/components/schemas/Money" }
                 opening_date: { type: string, format: date }
       responses:
@@ -368,7 +370,7 @@ paths:
                 type: { $ref: "#/components/schemas/AccountType" }
                 currency: { type: string, description: "Only while the account has no operation" }
                 iban: { type: string, description: "Empty removes it" }
-                note: { type: string, description: "Empty removes it" }
+                note: { type: string, maxLength: 2000, description: "Empty removes it" }
                 opening_balance: { $ref: "#/components/schemas/Money" }
                 opening_date: { type: string, format: date }
       responses:
@@ -631,6 +633,7 @@ components:
         application/json:
           schema:
             type: object
+            additionalProperties: false
             required: [publicKey]
             properties:
               publicKey: { type: object }
@@ -640,6 +643,7 @@ components:
         application/json:
           schema:
             type: object
+            additionalProperties: false
             required: [publicKey]
             properties:
               publicKey: { type: object }
@@ -651,6 +655,7 @@ components:
         application/json:
           schema:
             type: object
+            additionalProperties: false
             required: [recovery_codes]
             properties:
               recovery_codes:
@@ -686,10 +691,10 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder` or `category_has_children`"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked` or `id_unavailable`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth` or `category_replacement`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced` or `transfer_invalid`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address"
@@ -700,6 +705,7 @@ components:
   schemas:
     Problem:
       type: object
+      additionalProperties: false
       required: [type, title, status, code]
       properties:
         type: { type: string }
@@ -709,6 +715,7 @@ components:
         field: { type: string }
     Announcement:
       type: object
+      additionalProperties: false
       required: [kind, operator, country]
       properties:
         kind: { type: string, enum: [space, member, recovery] }
@@ -717,6 +724,7 @@ components:
         space_name: { type: string, description: For a member invitation }
     Space:
       type: object
+      additionalProperties: false
       required: [id, name, role]
       properties:
         id: { type: string, format: uuid }
@@ -724,6 +732,7 @@ components:
         role: { type: string, enum: [admin, member] }
     Profile:
       type: object
+      additionalProperties: false
       required: [id, name, spaces, recovery_codes_left, passkey_required]
       properties:
         id: { type: string, format: uuid }
@@ -763,7 +772,7 @@ components:
     Account:
       type: object
       additionalProperties: false
-      required: [id, name, type, currency, closed, level, balance, position, hidden, in_total]
+      required: [id, name, type, currency, closed, level, position, hidden, in_total]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -771,10 +780,11 @@ components:
         currency: { type: string }
         closed: { type: boolean }
         level: { type: string, enum: [balance, read, edit, holder] }
-        balance: { $ref: "#/components/schemas/Money" }
+        balance: { $ref: "#/components/schemas/Money", description: Absent when out of range }
+        balance_out_of_range: { type: boolean, description: "The balance or the cleared balance is too large for an amount, and left out" }
         cleared_balance: { $ref: "#/components/schemas/Money", description: Absent at the balance level, like all that follows up to group }
         iban_last4: { type: string, maxLength: 4, description: "All that is ever returned of the IBAN or account number" }
-        note: { type: string }
+        note: { type: string, maxLength: 2000 }
         opening_balance: { $ref: "#/components/schemas/Money" }
         opening_date: { type: string, format: date }
         group: { type: string, description: "This and what follows: the caller's own arrangement" }
@@ -793,6 +803,10 @@ components:
           description: One per currency, over the open accounts that are in_total
           type: array
           items: { $ref: "#/components/schemas/Money" }
+        totals_out_of_range:
+          description: The currencies whose total is too large for an amount, and left out of totals
+          type: array
+          items: { type: string }
     Right:
       type: object
       additionalProperties: false

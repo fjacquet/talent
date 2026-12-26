@@ -152,6 +152,36 @@ func TestTotalsPerCurrency(t *testing.T) {
 	}
 }
 
+// Sharing an account with a huge balance must not take away the other's list.
+func TestFigureOutOfRange(t *testing.T) {
+	b := newBook(t)
+	huge, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "999999999999999.00"))
+	b.must(err)
+	b.operation(huge.ID, "CHF", "1.00", "posted", true, nil, nil)
+	b.must(b.SetAccess(ctx, b.Alice, huge.ID, b.Bruno.User, 2))
+	list := b.accounts(b.Bruno)
+	a := find(t, list, huge.ID)
+	if a.Balance != nil || a.ClearedBalance != nil || !a.BalanceOutOfRange || a.OpeningBalance == nil {
+		t.Fatalf("account = %+v", a)
+	}
+	// An incomplete total would be a wrong one.
+	if len(totals(list)) != 0 || !slices.Equal(list.TotalsOutOfRange, []string{"CHF"}) {
+		t.Fatalf("totals = %v, out of range %v", totals(list), list.TotalsOutOfRange)
+	}
+	// Each figure in range, their sum not; the other currencies keep their total.
+	b.must(b.SetAccess(ctx, b.Alice, huge.ID, b.Bruno.User, 0))
+	b.must(b.SetAccess(ctx, b.Alice, b.Euros, b.Bruno.User, 2))
+	big, err := b.CreateAccount(ctx, b.Bruno, cash("CHF", "999999999999999.00"))
+	b.must(err)
+	list = b.accounts(b.Bruno)
+	if a := find(t, list, big.ID); a.Balance == nil || a.BalanceOutOfRange {
+		t.Fatalf("account = %+v", a)
+	}
+	if !slices.Equal(totals(list), []string{"3000.00 EUR"}) || !slices.Equal(list.TotalsOutOfRange, []string{"CHF"}) {
+		t.Fatalf("totals = %v, out of range %v", totals(list), list.TotalsOutOfRange)
+	}
+}
+
 func TestCurrencyFrozen(t *testing.T) {
 	b := newBook(t)
 	usd, jpy := "USD", "JPY"
@@ -271,6 +301,9 @@ func TestSameIBANElsewhere(t *testing.T) {
 		strings.Repeat("1", 35):               false,
 		"CH93\x0000762011623852957":           false,
 		"not an iban, a card ending in 1234!": false,
+		// Copied from a statement or a web page.
+		"CH93\u00a00076\u202f2011-6238-5295-7": true,
+		"CH94\u00a00076\u202f2011-6238-5295-7": false,
 	} {
 		in.IBAN = number
 		_, err := b.CreateAccount(ctx, b.Alice, in)
@@ -279,68 +312,6 @@ func TestSameIBANElsewhere(t *testing.T) {
 			t.Errorf("%q: %v", number, err)
 		}
 	}
-}
-
-func TestDeleteUsedCategory(t *testing.T) {
-	b := newBook(t)
-	b.operation(b.Private, "CHF", "-5.00", "posted", false, nil, b.Food)
-	// A locked line, on the same hidden account, is reclassified like the others.
-	_, err := b.db.Super.Exec(ctx, "UPDATE talent.operation SET statement_id = uuidv7()")
-	b.must(err)
-	child, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Snacks", Sense: "expense", Parent: &b.Food})
-	b.must(err)
-	code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees), "category_has_children")
-	b.must(b.DeleteCategory(ctx, b.Bruno, child.ID, nil))
-
-	income, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Pay", Sense: "income"})
-	b.must(err)
-	unknown := uuid.NewV7()
-	for _, r := range []uuid.UUID{b.Food, income.ID, unknown} {
-		code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &r), "category_replacement")
-	}
-	// Bruno reclassifies what he does not see, and learns nothing: not even whether there was any.
-	b.must(b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees))
-	var category uuid.UUID
-	b.must(b.db.Super.QueryRow(ctx, "SELECT category_id FROM talent.split").Scan(&category))
-	if category != b.Fees {
-		t.Fatalf("category = %s", category)
-	}
-	var seen string
-	b.must(b.db.App.Read(ctx, b.Bruno, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "SELECT coalesce(string_agg(c::text, ' '), '') FROM change_log c").Scan(&seen)
-	}))
-	if strings.Contains(seen, b.Private.String()) || !strings.Contains(seen, b.Food.String()) {
-		t.Fatalf("Bruno reads %s", seen)
-	}
-}
-
-func TestSeedCategories(t *testing.T) {
-	b := newBook(t)
-	// Something exists already: no effect.
-	b.must(b.SeedCategories(ctx, b.Alice, "fr"))
-	list, err := b.Categories(ctx, b.Alice)
-	b.must(err)
-	if len(list) != 2 {
-		t.Fatalf("%d categories", len(list))
-	}
-	for language, word := range map[string]string{"fr": "Alimentation", "en": "Food"} {
-		_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
-		b.must(err)
-		b.must(b.SeedCategories(ctx, b.David, language))
-		list, err := b.Categories(ctx, b.David)
-		b.must(err)
-		names, children := []string{}, 0
-		for _, c := range list {
-			names = append(names, c.Name)
-			if c.Parent != nil {
-				children++
-			}
-		}
-		if len(list) != 16 || children == 0 || !slices.Contains(names, word) {
-			t.Fatalf("%s: %d children in %q", language, children, names)
-		}
-	}
-	code(t, b.SeedCategories(ctx, b.David, "de"), "invalid_request")
 }
 
 // The database bounds the dates; the service says which field is at fault.

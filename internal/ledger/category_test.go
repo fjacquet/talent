@@ -1,0 +1,92 @@
+package ledger_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/jackc/pgx/v5"
+)
+
+func TestNamesAndNotes(t *testing.T) {
+	b := newBook(t)
+	in := cash("CHF", "0")
+	in.Note = strings.Repeat("é", 2000)
+	_, err := b.CreateAccount(ctx, b.Alice, in)
+	b.must(err)
+	in.Note += "é"
+	_, err = b.CreateAccount(ctx, b.Alice, in)
+	code(t, err, "invalid_request")
+	long := in.Note
+	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, ledger.AccountPatch{Note: &long})
+	code(t, err, "invalid_request")
+	// A name that reads otherwise than it is written, or that looks like another one.
+	for _, name := range []string{"a\u202eb", "a\u2066b", "a\u200bb", "Food\ufeff", "a\u200fb"} {
+		_, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: "expense"})
+		code(t, err, "invalid_request")
+	}
+}
+
+func TestDeleteUsedCategory(t *testing.T) {
+	b := newBook(t)
+	b.operation(b.Private, "CHF", "-5.00", "posted", false, nil, b.Food)
+	// A locked line, on the same hidden account, is reclassified like the others.
+	_, err := b.db.Super.Exec(ctx, "UPDATE talent.operation SET statement_id = uuidv7()")
+	b.must(err)
+	child, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Snacks", Sense: "expense", Parent: &b.Food})
+	b.must(err)
+	code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees), "category_has_children")
+	b.must(b.DeleteCategory(ctx, b.Bruno, child.ID, nil))
+
+	income, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Pay", Sense: "income"})
+	b.must(err)
+	unknown := uuid.NewV7()
+	for _, r := range []uuid.UUID{b.Food, income.ID, unknown} {
+		code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &r), "category_replacement")
+	}
+	// Bruno reclassifies what he does not see, and learns nothing: not even whether there was any.
+	b.must(b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees))
+	var category uuid.UUID
+	b.must(b.db.Super.QueryRow(ctx, "SELECT category_id FROM talent.split").Scan(&category))
+	if category != b.Fees {
+		t.Fatalf("category = %s", category)
+	}
+	var seen string
+	b.must(b.db.App.Read(ctx, b.Bruno, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT coalesce(string_agg(c::text, ' '), '') FROM change_log c").Scan(&seen)
+	}))
+	if strings.Contains(seen, b.Private.String()) || !strings.Contains(seen, b.Food.String()) {
+		t.Fatalf("Bruno reads %s", seen)
+	}
+}
+
+func TestSeedCategories(t *testing.T) {
+	b := newBook(t)
+	// Something exists already: no effect.
+	b.must(b.SeedCategories(ctx, b.Alice, "fr"))
+	list, err := b.Categories(ctx, b.Alice)
+	b.must(err)
+	if len(list) != 2 {
+		t.Fatalf("%d categories", len(list))
+	}
+	for language, word := range map[string]string{"fr": "Alimentation", "en": "Food"} {
+		_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
+		b.must(err)
+		b.must(b.SeedCategories(ctx, b.David, language))
+		list, err := b.Categories(ctx, b.David)
+		b.must(err)
+		names, children := []string{}, 0
+		for _, c := range list {
+			names = append(names, c.Name)
+			if c.Parent != nil {
+				children++
+			}
+		}
+		if len(list) != 16 || children == 0 || !slices.Contains(names, word) {
+			t.Fatalf("%s: %d children in %q", language, children, names)
+		}
+	}
+	code(t, b.SeedCategories(ctx, b.David, "de"), "invalid_request")
+}

@@ -4,12 +4,10 @@ package ledger
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/label"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -93,10 +91,9 @@ func (s *Service) require(ctx context.Context, tx pgx.Tx, account uuid.UUID, min
 	return nil
 }
 
-// cleanName trims a name of 1 to 100 characters.
 func cleanName(s, field string) (string, error) {
-	s = strings.TrimSpace(s)
-	if s == "" || utf8.RuneCountInString(s) > 100 || strings.ContainsFunc(s, unicode.IsControl) {
+	s, ok := label.Clean(s)
+	if !ok {
 		return "", invalid(field)
 	}
 	return s, nil

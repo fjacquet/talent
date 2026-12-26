@@ -38,6 +38,34 @@ func TestAccessChangeNeedsRecentAuth(t *testing.T) {
 	}
 }
 
+func TestHugeBalanceAnswers(t *testing.T) {
+	w := newWorld(t)
+	ann, space := w.founder("Ann")
+	ben := w.client()
+	ben.accept(acceptBody(ann.invite(space), "Ben"))
+	benID := ben.want(ben.do("GET", "/me", nil), 200)["id"].(string)
+	base := "/spaces/" + space + "/accounts"
+	body := account("Huge")
+	body["opening_balance"] = map[string]string{"amount": "999999999999999.00", "currency": "CHF"}
+	id := ann.want(ann.do("POST", base, body), 201)["id"].(string)
+	ann.want(ann.do("POST", base, body), 201)
+	ann.want(ann.do("PUT", base+"/"+id+"/access/"+benID, map[string]string{"level": "balance"}), 204)
+	if _, err := w.db.Super.Exec(context.Background(), `WITH o AS (INSERT INTO talent.operation
+		  (space_id, id, account_id, currency, amount, operated_on, state, created_by)
+		  SELECT space_id, uuidv7(), account_id, 'CHF', 1, '2026-02-01', 'posted', user_id
+		  FROM talent.account_access WHERE account_id = '`+id+`' AND level = 4 RETURNING *)
+		INSERT INTO talent.split (space_id, id, operation_id, account_id, currency, amount, kind)
+		SELECT space_id, uuidv7(), id, account_id, currency, amount, 'category' FROM o`); err != nil {
+		t.Fatal(err)
+	}
+	got := ben.want(ben.do("GET", base, nil), 200)
+	first := got["accounts"].([]any)[0].(map[string]any)
+	if first["balance"] != nil || first["balance_out_of_range"] != true || got["totals_out_of_range"].([]any)[0] != "CHF" {
+		t.Fatalf("answer = %v", got)
+	}
+	ann.want(ann.do("GET", base, nil), 200)
+}
+
 func TestAccountInputIsChecked(t *testing.T) {
 	w := newWorld(t)
 	ann, space := w.founder("Ann")

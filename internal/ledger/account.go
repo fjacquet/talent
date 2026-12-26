@@ -2,11 +2,15 @@ package ledger
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 	"uuid"
 
+	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -37,7 +41,7 @@ type AccountPatch struct {
 }
 
 // Account is one account as one person sees it. The balance level has neither the cleared balance
-// nor anything private.
+// nor anything private. A balance that no amount can hold is left out and said to be out of range.
 type Account struct {
 	ID             uuid.UUID    `json:"id"`
 	Name           string       `json:"name"`
@@ -45,7 +49,7 @@ type Account struct {
 	Currency       string       `json:"currency"`
 	Closed         bool         `json:"closed"`
 	Level          string       `json:"level"`
-	Balance        money.Money  `json:"balance"`
+	Balance        *money.Money `json:"balance,omitempty"`
 	ClearedBalance *money.Money `json:"cleared_balance,omitempty"`
 	IBANLast4      string       `json:"iban_last4,omitempty"`
 	Note           string       `json:"note,omitempty"`
@@ -56,12 +60,16 @@ type Account struct {
 	Position int32  `json:"position"`
 	Hidden   bool   `json:"hidden"`
 	InTotal  bool   `json:"in_total"`
+	// Of the balance or of the cleared balance.
+	BalanceOutOfRange bool `json:"balance_out_of_range,omitempty"`
 }
 
 // Accounts is the list of a person, with one total per currency of the open accounts in the total.
+// A currency whose total no amount can hold has none and is named in TotalsOutOfRange.
 type Accounts struct {
-	Accounts []Account     `json:"accounts"`
-	Totals   []money.Money `json:"totals"`
+	Accounts         []Account     `json:"accounts"`
+	Totals           []money.Money `json:"totals"`
+	TotalsOutOfRange []string      `json:"totals_out_of_range,omitempty"`
 }
 
 // accounts reads in one query the accounts the caller sees, or only the one of id only.
@@ -96,18 +104,20 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 			return a, err
 		}
 		a.Level, a.IBANLast4 = levelNames[level], last4(iban)
-		if a.Balance, err = money.Parse(balance, a.Currency); err != nil {
-			return a, err
-		}
-		for text, dst := range map[*string]**money.Money{cleared: &a.ClearedBalance, opening: &a.OpeningBalance} {
+		// The books may add up to more than an amount holds: that figure is left out, not the list.
+		for text, dst := range map[*string]**money.Money{&balance: &a.Balance, cleared: &a.ClearedBalance, opening: &a.OpeningBalance} {
 			if text == nil {
 				continue
 			}
 			m, err := money.Parse(*text, a.Currency)
-			if err != nil {
+			switch {
+			case errors.Is(err, money.ErrAmount):
+				a.BalanceOutOfRange = true
+			case err != nil:
 				return a, err
+			default:
+				*dst = &m
 			}
-			*dst = &m
 		}
 		// Said again in Go: the balance level gets the balance and nothing else.
 		if !s.SkipAccessChecks && level < LevelRead {
@@ -138,26 +148,42 @@ func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts
 	if err != nil {
 		return Accounts{}, err
 	}
-	sums := map[string]money.Money{}
-	for _, a := range out.Accounts {
+	out.Totals, out.TotalsOutOfRange, err = totals(out.Accounts)
+	if err != nil {
+		return Accounts{}, err
+	}
+	return out, nil
+}
+
+// totals adds up per currency. The sum is exact, so that only the result has to fit.
+func totals(accounts []Account) (sums []money.Money, outOfRange []string, err error) {
+	exact, unknown := map[string]*apd.Decimal{}, map[string]bool{}
+	for _, a := range accounts {
 		if a.Closed || !a.InTotal {
 			continue
 		}
-		sum, ok := sums[a.Currency]
-		if !ok {
-			sums[a.Currency] = a.Balance
-			continue
+		if exact[a.Currency] == nil {
+			exact[a.Currency] = new(apd.Decimal)
 		}
-		if sums[a.Currency], err = sum.Add(a.Balance); err != nil {
-			return Accounts{}, err
+		if a.Balance == nil {
+			unknown[a.Currency] = true
+		} else if _, err := apd.BaseContext.WithPrecision(38).Add(exact[a.Currency], exact[a.Currency], &a.Balance.Amount); err != nil {
+			return nil, nil, err
 		}
 	}
-	out.Totals = []money.Money{}
-	for _, m := range sums {
-		out.Totals = append(out.Totals, m)
+	sums = []money.Money{}
+	for _, currency := range slices.Sorted(maps.Keys(exact)) {
+		m, err := money.Parse(exact[currency].Text('f'), currency)
+		switch {
+		case unknown[currency] || errors.Is(err, money.ErrAmount):
+			outOfRange = append(outOfRange, currency)
+		case err != nil:
+			return nil, nil, err
+		default:
+			sums = append(sums, m)
+		}
 	}
-	slices.SortFunc(out.Totals, func(a, b money.Money) int { return strings.Compare(a.Currency, b.Currency) })
-	return out, nil
+	return sums, outOfRange, nil
 }
 
 // snapshot is what the history keeps of an account: what a reader may see, and nothing personal.
@@ -182,7 +208,7 @@ func checkDate(d string) error {
 }
 
 func checkNote(n string) error {
-	if strings.ContainsRune(n, 0) {
+	if strings.ContainsRune(n, 0) || utf8.RuneCountInString(n) > 2000 {
 		return invalid("note")
 	}
 	return nil
