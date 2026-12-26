@@ -45,6 +45,8 @@ func (a *api) routes() []route {
 		{"GET /api/v1/me", a.requireSession(a.me)},
 		{"GET /api/v1/me/sessions", a.requireUser(a.sessions)},
 		{"DELETE /api/v1/me/sessions/{id}", a.requireUser(a.revoke)},
+		{"GET /api/v1/me/credentials", a.requireUser(a.keys)},
+		{"DELETE /api/v1/me/credentials/{id}", a.requireUser(a.requireRecent(a.deleteKey))},
 		{"POST /api/v1/me/credentials/begin", a.requireSession(a.requireRecent(a.credentialBegin))},
 		{"POST /api/v1/me/credentials/finish", a.requireSession(a.requireRecent(a.credentialFinish))},
 		{"POST /api/v1/me/recovery-codes", a.requireUser(a.requireRecent(a.recoveryCodes))},
@@ -160,7 +162,7 @@ func (a *api) join(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	space, err := a.auth.Join(r.Context(), session(r).User, body.Token, body.SpaceName, body.Timezone)
+	space, err := a.auth.Join(r.Context(), session(r), body.Token, body.SpaceName, body.Timezone)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -226,7 +228,7 @@ func (a *api) credentialFinish(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a.done(w, a.auth.FinishCredential(r.Context(), session(r), ceremony, response))
+	a.done(w, a.auth.FinishCredential(r.Context(), session(r), ceremony, response, r.UserAgent()))
 }
 
 func (a *api) done(w http.ResponseWriter, err error) {
@@ -286,6 +288,19 @@ func (a *api) revoke(w http.ResponseWriter, r *http.Request) {
 		setCookie(w, sessionCookie, "", -1)
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) keys(w http.ResponseWriter, r *http.Request) {
+	list, err := a.auth.Keys(r.Context(), session(r))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"credentials": list})
+}
+
+func (a *api) deleteKey(w http.ResponseWriter, r *http.Request) {
+	a.done(w, a.auth.DeleteKey(r.Context(), session(r), r.PathValue("id")))
 }
 
 func (a *api) recoveryCodes(w http.ResponseWriter, r *http.Request) {

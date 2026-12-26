@@ -115,6 +115,7 @@ func serve(cfg config.Config) error {
 	}
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	signer.Log = log
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{

@@ -112,8 +112,9 @@ func (s *Service) verifyRegistration(c ceremony, response []byte) (*webauthn.Cre
 	return cred, nil
 }
 
-func addCredential(ctx context.Context, tx pgx.Tx, user uuid.UUID, cred *webauthn.Credential) error {
-	_, err := tx.Exec(ctx, "INSERT INTO credential (id, user_id, data) VALUES ($1, $2, $3)", cred.ID, user, cred)
+func (s *Service) addCredential(ctx context.Context, tx pgx.Tx, user uuid.UUID, cred *webauthn.Credential, userAgent string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO credential (id, user_id, data, device, created_at, last_used_at)
+		VALUES ($1, $2, $3, $4, $5, $5)`, cred.ID, user, cred, device(userAgent), s.now())
 	// An authenticator that names a key like an existing one is refused, not believed.
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
@@ -123,8 +124,14 @@ func addCredential(ctx context.Context, tx pgx.Tx, user uuid.UUID, cred *webauth
 }
 
 // updateCredential records the counter and flags of a use. It fails if the key was revoked meanwhile.
-func updateCredential(ctx context.Context, tx pgx.Tx, user uuid.UUID, cred *webauthn.Credential) error {
-	tag, err := tx.Exec(ctx, "UPDATE credential SET data = $3 WHERE id = $1 AND user_id = $2", cred.ID, user, cred)
+func (s *Service) updateCredential(ctx context.Context, tx pgx.Tx, user uuid.UUID, cred *webauthn.Credential) error {
+	// A counter that goes back is a sign, not a proof, of a copied key: passkeys synced between
+	// devices do not count at all.
+	if cred.Authenticator.CloneWarning {
+		s.Log.Warn("passkey clone warning: signature counter did not increase", "user", user)
+	}
+	tag, err := tx.Exec(ctx, "UPDATE credential SET data = $3, last_used_at = $4 WHERE id = $1 AND user_id = $2",
+		cred.ID, user, cred, s.now())
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrLogin
 	}
@@ -183,6 +190,9 @@ func (s *Service) FinishAccept(ctx context.Context, ceremonyToken string, respon
 			if err := revokeAll(ctx, tx, c.User); err != nil {
 				return err
 			}
+			if err := voidRecoveryLinks(ctx, tx, c.User); err != nil {
+				return err
+			}
 		} else {
 			if _, err := tx.Exec(ctx, "INSERT INTO app_user (id, name) VALUES ($1, $2)", c.User, c.Name); err != nil {
 				return err
@@ -196,13 +206,13 @@ func (s *Service) FinishAccept(ctx context.Context, ceremonyToken string, respon
 				return err
 			}
 		}
-		if err := addCredential(ctx, tx, c.User, cred); err != nil {
+		if err := s.addCredential(ctx, tx, c.User, cred, userAgent); err != nil {
 			return err
 		}
 		if codes, err = replaceCodes(ctx, tx, c.User); err != nil {
 			return err
 		}
-		session, err = s.createSession(ctx, tx, c.User, userAgent, false)
+		session, err = s.createSession(ctx, tx, c.User, userAgent, false, cred.ID)
 		return err
 	})
 	return session, codes, err
@@ -251,10 +261,10 @@ func (s *Service) FinishLogin(ctx context.Context, ceremonyToken string, respons
 		if err != nil {
 			return ErrLogin
 		}
-		if err := updateCredential(ctx, tx, found.id, cred); err != nil {
+		if err := s.updateCredential(ctx, tx, found.id, cred); err != nil {
 			return err
 		}
-		session, err = s.createSession(ctx, tx, found.id, userAgent, false)
+		session, err = s.createSession(ctx, tx, found.id, userAgent, false, cred.ID)
 		return err
 	})
 	return session, err
@@ -297,7 +307,7 @@ func (s *Service) FinishReauth(ctx context.Context, sess Session, ceremonyToken 
 		if err != nil {
 			return ErrLogin
 		}
-		if err := updateCredential(ctx, tx, u.id, cred); err != nil {
+		if err := s.updateCredential(ctx, tx, u.id, cred); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, "UPDATE session SET verified_at = $2 WHERE id = $1", sess.ID, s.now())
@@ -322,7 +332,7 @@ func (s *Service) BeginCredential(ctx context.Context, sess Session) (*protocol.
 }
 
 // FinishCredential adds the key, and lifts the limit of a session opened with a recovery code.
-func (s *Service) FinishCredential(ctx context.Context, sess Session, ceremonyToken string, response []byte) error {
+func (s *Service) FinishCredential(ctx context.Context, sess Session, ceremonyToken string, response []byte, userAgent string) error {
 	c, err := s.takeCeremony(ctx, kindCredential, ceremonyToken, ErrCeremony)
 	if err != nil {
 		return err
@@ -338,9 +348,18 @@ func (s *Service) FinishCredential(ctx context.Context, sess Session, ceremonyTo
 		if err := holdSession(ctx, tx, sess); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE session SET limited = false WHERE id = $1", sess.ID); err != nil {
+		// A limited session becomes a full one through this key, and ends with it.
+		tag, err := tx.Exec(ctx, `UPDATE session SET limited = false,
+			credential_id = CASE WHEN limited THEN $2 ELSE credential_id END WHERE id = $1`, sess.ID, cred.ID)
+		if err != nil {
 			return err
 		}
-		return addCredential(ctx, tx, sess.User, cred)
+		if tag.RowsAffected() != 1 {
+			return ErrNoSession
+		}
+		if err := voidRecoveryLinks(ctx, tx, sess.User); err != nil {
+			return err
+		}
+		return s.addCredential(ctx, tx, sess.User, cred, userAgent)
 	})
 }

@@ -9,9 +9,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
+	// The zones a family may name do not depend on the files of the image.
+	_ "time/tzdata"
 	"unicode"
 	"unicode/utf8"
 	"uuid"
@@ -40,6 +43,9 @@ var (
 	ErrNotAdmin      = &Error{403, "admin_required", ""}
 	ErrAlreadyMember = &Error{409, "already_member", ""}
 	ErrHostNotSet    = &Error{503, "host_not_configured", ""}
+	ErrNotFound      = &Error{404, "not_found", ""}
+	// Without it the person could only come back through the operator.
+	ErrLastCredential = &Error{409, "last_credential", ""}
 
 	ErrNoUser = errors.New("no such user")
 )
@@ -54,6 +60,7 @@ const (
 // registers (SEC-8): without them no space or member invitation is created.
 type Service struct {
 	Operator, Country string
+	Log               *slog.Logger
 
 	db     *store.Store
 	origin string
@@ -80,7 +87,7 @@ func New(s *store.Store, origin string, now func() time.Time) (*Service, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &Service{db: s, origin: origin, now: now, wa: wa}, nil
+	return &Service{Log: slog.Default(), db: s, origin: origin, now: now, wa: wa}, nil
 }
 
 // Now is the clock of the service.
@@ -254,8 +261,12 @@ func addMember(ctx context.Context, tx pgx.Tx, space, user uuid.UUID, role strin
 
 // Join lets someone who already has an account accept a space or member invitation,
 // with no new key (ESP-4: one person, several spaces).
-func (s *Service) Join(ctx context.Context, user uuid.UUID, token, spaceName, timezone string) (space uuid.UUID, err error) {
+func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, timezone string) (space uuid.UUID, err error) {
+	user := sess.User
 	err = s.write(ctx, func(tx pgx.Tx) error {
+		if err := holdSession(ctx, tx, sess); err != nil {
+			return err
+		}
 		// Any error below rolls the consumption back.
 		i, err := s.consumeInvitation(ctx, tx, hashOf(token))
 		if err != nil {

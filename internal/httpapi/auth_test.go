@@ -45,6 +45,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	svc.Operator, svc.Country = "Alex", "Switzerland"
+	svc.Log = slog.New(slog.NewTextHandler(w.log, nil))
 	w.svc = svc
 	w.h = New(Deps{Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
 	return w
@@ -798,7 +799,11 @@ func TestInternalErrorsStayInTheLog(t *testing.T) {
 	w := newWorld(t)
 	w.db.Auth.Close()
 	c := w.client()
-	c.problem(c.do("POST", "/auth/login/begin", nil), 500, "internal")
+	res := c.do("POST", "/auth/login/begin", nil)
+	c.problem(res, 500, "internal")
+	if !strings.Contains(w.log.String(), "closed pool") || strings.Contains(res.Body.String(), "closed pool") {
+		t.Fatalf("answer %s, log %s", res.Body, w.log)
+	}
 }
 
 func uuidOf(t *testing.T, s string) uuid.UUID {

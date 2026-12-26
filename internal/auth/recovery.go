@@ -67,7 +67,7 @@ func (s *Service) Recover(ctx context.Context, code, userAgent string) (session 
 		if err != nil {
 			return err
 		}
-		session, err = s.createSession(ctx, tx, user, userAgent, true)
+		session, err = s.createSession(ctx, tx, user, userAgent, true, nil)
 		return err
 	})
 	return session, err
@@ -93,8 +93,15 @@ func revokeAll(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 	return nil
 }
 
+// voidRecoveryLinks drops the unused recovery links of user, who has just shown they need none.
+func voidRecoveryLinks(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
+	_, err := tx.Exec(ctx, "DELETE FROM invitation WHERE user_id = $1 AND used_at IS NULL", user)
+	return err
+}
+
 // InviteRecovery returns a link that gives new keys to user. Only the operator calls it:
-// whoever holds it becomes that person.
+// whoever holds it becomes that person. Unlike the other invitations it does not need
+// TALENT_OPERATOR and TALENT_COUNTRY: that person read the announcement when they registered.
 func (s *Service) InviteRecovery(ctx context.Context, user uuid.UUID) (link string, err error) {
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		var known bool

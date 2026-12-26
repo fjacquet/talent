@@ -185,6 +185,34 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/credentials:
+    get:
+      summary: One's own passkeys
+      responses:
+        "200":
+          description: Keys, the oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [credentials]
+                properties:
+                  credentials:
+                    type: array
+                    items: { $ref: "#/components/schemas/Credential" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /me/credentials/{id}:
+    delete:
+      summary: Remove one of one's own passkeys, and end the other sessions that it opened
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/LastCredential" }
   /me/credentials/begin:
     post:
       summary: Start the registration of one more key
@@ -322,6 +350,9 @@ components:
     AlreadyMember:
       description: "`already_member`; the invitation is not consumed"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    LastCredential:
+      description: "`last_credential`: the only key left stays"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     InvitationUnusable:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
@@ -376,3 +407,12 @@ components:
         created_at: { type: string, format: date-time }
         last_used_at: { type: string, format: date-time, description: To the hour }
         current: { type: boolean }
+    Credential:
+      type: object
+      required: [id, device, created_at, last_used_at, current]
+      properties:
+        id: { type: string, description: base64url }
+        device: { type: string, description: "Browser and system that created it, empty when unknown" }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+        current: { type: boolean, description: This key opened the current session }

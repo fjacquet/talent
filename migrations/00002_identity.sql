@@ -26,10 +26,12 @@ CREATE TABLE talent.membership (
 CREATE INDEX ON talent.membership (user_id);
 
 CREATE TABLE talent.credential (
-  id         bytea       PRIMARY KEY,
-  user_id    uuid        NOT NULL REFERENCES talent.app_user,
-  data       jsonb       NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  id           bytea       PRIMARY KEY,
+  user_id      uuid        NOT NULL REFERENCES talent.app_user,
+  data         jsonb       NOT NULL,
+  device       text        NOT NULL,
+  created_at   timestamptz NOT NULL,
+  last_used_at timestamptz NOT NULL
 );
 CREATE INDEX ON talent.credential (user_id);
 
@@ -44,6 +46,8 @@ CREATE TABLE talent.session (
   token_hash  bytea       NOT NULL UNIQUE,
   user_id     uuid        NOT NULL REFERENCES talent.app_user,
   device      text        NOT NULL,
+  -- The key that opened it; none for a recovery code until it adds one.
+  credential_id bytea,
   -- Opened with a recovery code: only good for adding a key.
   limited     boolean     NOT NULL,
   created_at  timestamptz NOT NULL,

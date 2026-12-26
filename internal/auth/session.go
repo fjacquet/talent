@@ -43,9 +43,10 @@ func holdSession(ctx context.Context, tx pgx.Tx, sess Session) error {
 	if err := lockUser(ctx, tx, sess.User); err != nil {
 		return err
 	}
-	var live bool
-	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM session WHERE id = $1 AND user_id = $2)", sess.ID, sess.User).Scan(&live)
-	if err == nil && !live {
+	// The row lock makes a logout or a revocation, which take no other lock, wait as well.
+	var id uuid.UUID
+	err := tx.QueryRow(ctx, "SELECT id FROM session WHERE id = $1 AND user_id = $2 FOR UPDATE", sess.ID, sess.User).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNoSession
 	}
 	return err
@@ -72,15 +73,15 @@ func (s *Service) Authenticate(ctx context.Context, token string) (sess Session,
 	return sess, err
 }
 
-func (s *Service) createSession(ctx context.Context, tx pgx.Tx, user uuid.UUID, userAgent string, limited bool) (string, error) {
+func (s *Service) createSession(ctx context.Context, tx pgx.Tx, user uuid.UUID, userAgent string, limited bool, credential []byte) (string, error) {
 	now := s.now()
 	if _, err := tx.Exec(ctx, "DELETE FROM session WHERE expires_at <= $1", now); err != nil {
 		return "", err
 	}
 	token, hash := newToken()
-	_, err := tx.Exec(ctx, `INSERT INTO session (id, token_hash, user_id, device, limited, created_at, used_at, verified_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $6, $6, $7)`,
-		uuid.NewV7(), hash, user, device(userAgent), limited, now, now.Add(SessionTTL))
+	_, err := tx.Exec(ctx, `INSERT INTO session (id, token_hash, user_id, device, limited, created_at, used_at, verified_at, expires_at, credential_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $6, $6, $7, $8)`,
+		uuid.NewV7(), hash, user, device(userAgent), limited, now, now.Add(SessionTTL), credential)
 	return token, err
 }
 

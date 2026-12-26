@@ -44,6 +44,7 @@ type limiter struct {
 	now     func() time.Time
 	mu      sync.Mutex
 	clients map[string]*window
+	swept   time.Time
 }
 
 type window struct {
@@ -67,12 +68,16 @@ func (l *limiter) allow(key string) bool {
 	return c.count <= attempts
 }
 
-// evict drops the finished windows, or any one if all are live: forgetting a count is
-// harmless against 80-bit codes, locking everyone out would not be.
+// evict makes room. It drops the finished windows at most once per window, so that a flood of
+// new addresses does not scan the table each time, and otherwise any one entry: forgetting a
+// count is harmless against 80-bit codes, locking everyone out would not be.
 func (l *limiter) evict(now time.Time) {
-	for k, c := range l.clients {
-		if now.Sub(c.start) >= attemptWindow {
-			delete(l.clients, k)
+	if now.Sub(l.swept) >= attemptWindow {
+		l.swept = now
+		for k, c := range l.clients {
+			if now.Sub(c.start) >= attemptWindow {
+				delete(l.clients, k)
+			}
 		}
 	}
 	for k := range l.clients {
@@ -84,8 +89,12 @@ func (l *limiter) evict(now time.Time) {
 }
 
 // clientKey names the caller. Only the last element of X-Forwarded-For is trusted: our reverse
-// proxy appends it, everything before it is whatever the client chose to send. The application
-// publishes no port, so nothing reaches it around the proxy.
+// proxy appends it, everything before it is whatever the client chose to send.
+//
+// This limits callers who come from the internet through that proxy. It does not limit a
+// neighbouring container on the shared Docker network: that one reaches the application
+// directly and may forge the header, so it has as many attempts as it likes. Against it stand
+// only the size of the secrets (80-bit codes, 256-bit tokens).
 func clientKey(r *http.Request) string {
 	var last string
 	if h := r.Header.Values("X-Forwarded-For"); len(h) > 0 {
