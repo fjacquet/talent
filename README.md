@@ -1,0 +1,75 @@
+# Talent
+
+[![CI](https://github.com/fjacquet/talent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fjacquet/talent/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/fjacquet/talent)](go.mod)
+
+Budget familial en plusieurs devises, à installer sur son propre serveur et à utiliser depuis un
+navigateur, sur téléphone comme sur ordinateur.
+
+*Talent is a self-hosted, multi-currency family budget app. The documentation is in French; the
+interface is in French and English.*
+
+> **En construction.** Aujourd'hui, le dépôt contient les fondations : serveur, base de données,
+> interface vide mais installable, image Docker, sauvegarde et restauration. On ne peut pas encore
+> y tenir de comptes.
+
+## Ce que Talent veut faire
+
+- **Plusieurs devises, sans faux chiffres.** 48 EUR restent 48 EUR. Un total par devise, jamais de
+  conversion cachée, jamais de taux inventé.
+- **Des comptes privés par défaut.** Chacun décide de ce qu'il partage, et avec qui. Un membre ne
+  peut pas deviner qu'un compte privé existe.
+- **Le relevé de la banque fait foi.** Import des relevés, sans doublon, avec un aperçu avant toute
+  écriture.
+- **Une saisie rapide**, même sans réseau.
+- **Des données récupérables.** Export complet et format documenté.
+
+Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identifiants bancaires.
+
+## Avancement
+
+| Étape | Contenu | État |
+| --- | --- | --- |
+| Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Presque terminé |
+| Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | À venir |
+| Imports | Relevés bancaires, rapprochement, catégories | À venir |
+| Historique | Reprise des anciennes données, rapports, export | À venir |
+| Partage | Invitations, usage hors ligne, synchronisation | À venir |
+
+## Confidentialité
+
+- Les droits sont contrôlés deux fois : dans l'application, puis dans PostgreSQL, ligne par ligne.
+- L'interface ne charge rien d'un autre site : ni police, ni script, ni mesure d'audience.
+- Les journaux ne contiennent ni montant, ni libellé.
+- **La personne qui héberge le serveur peut techniquement lire la base.** N'utilisez que le serveur
+  de quelqu'un en qui vous avez confiance.
+
+## Installer
+
+Il faut un serveur avec Docker, Traefik et PostgreSQL. Le guide détaille l'installation, les mises à
+jour, les sauvegardes et la restauration : [deploy/README.md](deploy/README.md).
+
+## Développer
+
+Il faut Go 1.27.5, Node 26 et Docker, qui sert aux tests de base de données.
+
+```sh
+cd web && npm ci && npx playwright install chromium && cd ..   # une seule fois
+make check                                                      # toutes les vérifications
+```
+
+Pour voir l'interface sur <http://localhost:8080> :
+
+```sh
+make web
+TALENT_ORIGIN=http://localhost:8080 \
+TALENT_DATABASE_URL=postgres://localhost/talent \
+TALENT_AUTH_DATABASE_URL=postgres://localhost/talent \
+  go run ./cmd/talent serve
+```
+
+Le serveur démarre même sans base : l'interface s'affiche, et seul `/healthz` signale l'absence de
+PostgreSQL.
+
+Un binaire Go sert l'API et l'interface. Les autres choix d'architecture et les commandes utiles
+sont dans [CLAUDE.md](CLAUDE.md).
