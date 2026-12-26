@@ -49,3 +49,18 @@ test('no CSP violation', async ({ page }) => {
   await page.waitForLoadState('networkidle')
   expect(errors).toEqual([])
 })
+
+test('works with storage blocked', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new DOMException('blocked', 'SecurityError')
+      },
+    })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', heading('Budget familial'))).toBeVisible()
+  await page.getByLabel('Langue').selectOption('en')
+  await expect(page.getByRole('heading', heading('Family budget'))).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+})
