@@ -13,8 +13,17 @@ import (
 var ledgerTables = []string{"account", "account_private", "account_access", "account_view", "category",
 	"payee", "operation", "split", "change_log", "posting", "space", "membership", "app_user"}
 
-// logRow records a change tied to account, or to owner, or to neither.
-func logRow(tx pgx.Tx, seq int, author uuid.UUID, account, owner any) error {
+// logRow records a change tied to account, or to owner, or to neither, as the application does:
+// under the number that next_seq has just given. An outsider gets none.
+func logRow(tx pgx.Tx, author uuid.UUID, account, owner any) error {
+	var seq int64
+	if err := tx.QueryRow(context.Background(), "SELECT coalesce(next_seq(), 0)").Scan(&seq); err != nil {
+		return err
+	}
+	return logAt(tx, seq, author, account, owner)
+}
+
+func logAt(tx pgx.Tx, seq int64, author uuid.UUID, account, owner any) error {
 	_, err := tx.Exec(context.Background(), `INSERT INTO change_log
 		(space_id, seq, object, object_id, account_id, owner_id, action, author)
 		VALUES (`+curSpace+`, $1, 'x', uuidv7(), $2, $3, 'create', $4)`, seq, account, owner, author)
@@ -30,7 +39,7 @@ func fill(t *testing.T, l ledger) (op entry, payee uuid.UUID) {
 	op.Payee = payee
 	must(t, l.add(l.Alice, op))
 	must(t, l.run(l.Alice, "INSERT INTO account_view (space_id, user_id, account_id) VALUES ("+curSpace+", "+curUser+", $1)", l.Private))
-	must(t, l.write(l.Alice, func(tx pgx.Tx) error { return logRow(tx, 1, l.Alice.User, l.Private, nil) }))
+	must(t, l.write(l.Alice, func(tx pgx.Tx) error { return logRow(tx, l.Alice.User, l.Private, nil) }))
 	return op, payee
 }
 
@@ -163,7 +172,7 @@ func TestReaderCannotWrite(t *testing.T) {
 	must(t, l.add(l.Alice, op))
 	code(t, l.add(l.Chloe, simple(l.Joint, "-1.00")), "42501")
 	code(t, l.write(l.Chloe, func(tx pgx.Tx) error { return addLine(tx, op, 1, line{Amount: "0.00"}) }), "42501")
-	code(t, l.write(l.Chloe, func(tx pgx.Tx) error { return logRow(tx, 1, l.Chloe.User, l.Joint, nil) }), "42501")
+	code(t, l.write(l.Chloe, func(tx pgx.Tx) error { return logRow(tx, l.Chloe.User, l.Joint, nil) }), "42501")
 	code(t, l.run(l.Chloe, "INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ("+curSpace+", $1, $2, 2)", l.Joint, l.David.User), "42501")
 	for _, sql := range []string{
 		"UPDATE account SET name = 'x' WHERE id = $1",
@@ -224,14 +233,14 @@ func TestRowsStayOnTheirSide(t *testing.T) {
 func TestOtherSpace(t *testing.T) {
 	l := newLedger(t)
 	_, payee := fill(t, l)
-	must(t, l.write(l.Alice, func(tx pgx.Tx) error { return logRow(tx, 2, l.Alice.User, nil, nil) }))
+	must(t, l.write(l.Alice, func(tx pgx.Tx) error { return logRow(tx, l.Alice.User, nil, nil) }))
 	david := l.David
 	david.Space = l.Alice.Space
 	nothing(t, l, david)
 	code(t, l.add(david, simple(l.Joint, "-1.00")), "42501")
 	code(t, l.run(david, "INSERT INTO category (space_id, id, name, sense) VALUES ("+curSpace+", uuidv7(), 'x', 'both')"), "42501")
 	code(t, l.run(david, "INSERT INTO payee (space_id, id, name, owner_id) VALUES ("+curSpace+", uuidv7(), 'x', "+curUser+")"), "42501")
-	code(t, l.write(david, func(tx pgx.Tx) error { return logRow(tx, 3, l.David.User, nil, nil) }), "42501")
+	code(t, l.write(david, func(tx pgx.Tx) error { return logRow(tx, l.David.User, nil, nil) }), "42501")
 	var seq *int64
 	must(t, l.write(david, func(tx pgx.Tx) error { return tx.QueryRow(t.Context(), "SELECT next_seq()").Scan(&seq) }))
 	if seq != nil {
@@ -259,7 +268,7 @@ func TestRemovedMember(t *testing.T) {
 	l := newLedger(t)
 	fill(t, l)
 	must(t, l.add(l.Bruno, simple(l.Joint, "-1.00")))
-	must(t, l.write(l.Bruno, func(tx pgx.Tx) error { return logRow(tx, 2, l.Bruno.User, nil, l.Bruno.User) }))
+	must(t, l.write(l.Bruno, func(tx pgx.Tx) error { return logRow(tx, l.Bruno.User, nil, l.Bruno.User) }))
 	_, err := l.db.Super.Exec(t.Context(), "DELETE FROM talent.membership WHERE user_id = $1", l.Bruno.User)
 	must(t, err)
 	nothing(t, l, l.Bruno)
@@ -287,13 +296,7 @@ func TestAccessRows(t *testing.T) {
 func TestHistoryFollowsAccount(t *testing.T) {
 	l := newLedger(t)
 	log := func(who store.Who, author uuid.UUID, account, owner any) error {
-		return l.write(who, func(tx pgx.Tx) error {
-			var seq int
-			if err := tx.QueryRow(t.Context(), "SELECT next_seq()").Scan(&seq); err != nil {
-				return err
-			}
-			return logRow(tx, seq, author, account, owner)
-		})
+		return l.write(who, func(tx pgx.Tx) error { return logRow(tx, author, account, owner) })
 	}
 	must(t, log(l.Alice, l.Alice.User, l.Private, nil))
 	must(t, log(l.Alice, l.Alice.User, l.Joint, nil))
@@ -313,6 +316,28 @@ func TestHistoryFollowsAccount(t *testing.T) {
 	code(t, log(l.Bruno, l.Alice.User, l.Joint, nil), "42501")
 	code(t, log(l.Bruno, l.Bruno.User, l.Joint, l.Bruno.User), "23514")
 	must(t, log(l.Bruno, l.Bruno.User, l.Joint, nil))
+	// A row takes the number its own transaction was given: nothing is added to a past action.
+	last := get[int64](l, l.Alice, "SELECT last_seq FROM space")
+	for _, seq := range []int64{last, last + 1, 1} {
+		code(t, l.write(l.Alice, func(tx pgx.Tx) error { return logAt(tx, seq, l.Alice.User, l.Joint, nil) }), "42501")
+	}
+	code(t, l.write(l.Alice, func(tx pgx.Tx) error {
+		var seq int64
+		if err := tx.QueryRow(t.Context(), "SELECT next_seq()").Scan(&seq); err != nil {
+			return err
+		}
+		return logAt(tx, seq-1, l.Alice.User, l.Joint, nil)
+	}), "42501")
+	// Nor dated at will.
+	code(t, l.write(l.Alice, func(tx pgx.Tx) error {
+		var seq int64
+		if err := tx.QueryRow(t.Context(), "SELECT next_seq()").Scan(&seq); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO change_log (space_id, seq, object, object_id, action, author, at)
+			VALUES (`+curSpace+`, $1, 'x', uuidv7(), 'create', `+curUser+`, '2000-01-01')`, seq)
+		return err
+	}), "42501")
 	// The past is not rewritten.
 	code(t, l.run(l.Alice, "UPDATE change_log SET account_id = $1", l.Joint), "42501")
 	code(t, l.run(l.Alice, "DELETE FROM change_log"), "42501")

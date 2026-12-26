@@ -45,6 +45,9 @@ func checkFrozen(t *testing.T, l ledger, e entry, message string) {
 	refused(t, l.run(l.Alice, "UPDATE split SET amount = -6 WHERE operation_id = $1 AND kind = 'category'", e.ID), message)
 	refused(t, l.run(l.Alice, "DELETE FROM split WHERE operation_id = $1 AND kind = 'transfer'", e.ID), message)
 	refused(t, l.run(l.Alice, "UPDATE split SET transfer_id = uuidv7() WHERE operation_id = $1 AND kind = 'transfer'", e.ID), message)
+	// The kind of a line is frozen, or an expense would leave the reports.
+	refused(t, l.run(l.Alice, "UPDATE split SET kind = 'adjustment', category_id = NULL WHERE operation_id = $1 AND kind = 'category'", e.ID), message)
+	refused(t, l.write(l.Alice, relines(t, e, line{Amount: "-5.00", Adjustment: true})), message)
 	// The transfer line cannot shrink, even if the total holds.
 	refused(t, l.run(l.Alice, `UPDATE split SET amount = CASE kind WHEN 'transfer' THEN -24 ELSE -6 END
 		WHERE operation_id = $1`, e.ID), message)
@@ -66,6 +69,42 @@ func TestLockedOperation(t *testing.T) {
 	checkFrozen(t, l, e, "operation_locked")
 	// Nothing but a superuser sets it yet.
 	code(t, l.run(l.Alice, "UPDATE operation SET statement_id = NULL WHERE id = $1", e.ID), "42501")
+
+	// The trigger refuses by itself, whatever the grants: a superuser has them all.
+	super := func(sql string) error {
+		_, err := l.db.Super.Exec(t.Context(), sql)
+		return err
+	}
+	where := " WHERE id = '" + e.ID.String() + "'"
+	for _, set := range []string{"amount = -31", "booked_on = '2026-02-03'", "state = 'planned'",
+		"account_id = '" + l.Euros.String() + "', currency = 'EUR'"} {
+		refused(t, super("UPDATE talent.operation SET "+set+where), "operation_locked")
+	}
+	refused(t, super("DELETE FROM talent.operation"+where), "operation_locked")
+	planned := simple(l.Joint, "-1.00")
+	planned.State = "planned"
+	must(t, l.add(l.Alice, planned))
+	refused(t, super("UPDATE talent.operation SET statement_id = uuidv7() WHERE id = '"+planned.ID.String()+"'"), "operation_locked")
+}
+
+func TestLockedAdjustment(t *testing.T) {
+	l := newLedger(t)
+	e := entry{ID: uuid.NewV7(), Account: l.Joint, Amount: "-8.00",
+		Lines: []line{{Amount: "-3.00", Adjustment: true}, {Amount: "-5.00", Category: l.Fees}}}
+	must(t, l.add(l.Alice, e))
+	exec(t, l.db.Super, "UPDATE talent.operation SET statement_id = uuidv7() WHERE id = '"+e.ID.String()+"'")
+	refused(t, l.run(l.Alice, "UPDATE split SET kind = 'category' WHERE operation_id = $1 AND kind = 'adjustment'", e.ID), "operation_locked")
+	refused(t, l.run(l.Alice, "DELETE FROM split WHERE operation_id = $1 AND kind = 'adjustment'", e.ID), "operation_locked")
+	// The categories stay free, and one line may become two.
+	must(t, l.write(l.Alice, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), "DELETE FROM split WHERE operation_id = $1 AND kind = 'category'", e.ID); err != nil {
+			return err
+		}
+		if err := addLine(tx, e, 1, line{Amount: "-2.00", Category: l.Food}); err != nil {
+			return err
+		}
+		return addLine(tx, e, 2, line{Amount: "-3.00", Category: l.Fees})
+	}))
 }
 
 func TestClosedAccount(t *testing.T) {
@@ -79,6 +118,51 @@ func TestClosedAccount(t *testing.T) {
 	// Nothing moves in.
 	refused(t, l.run(l.Alice, "UPDATE operation SET account_id = $2 WHERE id = $1", other.ID, l.Joint), "account_closed")
 	refused(t, l.run(l.Alice, "UPDATE operation SET cleared_by = "+curUser+", cleared_at = now() WHERE id = $1", e.ID), "account_closed")
+}
+
+func TestClosedAccountKeepsItsOpening(t *testing.T) {
+	l := newLedger(t)
+	must(t, l.run(l.Alice, "UPDATE account SET closed_at = now() WHERE id = $1", l.Joint))
+	for _, set := range []string{"opening_balance = 99", "opening_date = '2025-01-01'"} {
+		refused(t, l.run(l.Alice, "UPDATE account_private SET "+set+" WHERE account_id = $1", l.Joint), "account_closed")
+	}
+	// What leaves the opening as it was passes.
+	must(t, l.run(l.Alice, "UPDATE account_private SET note = 'n', opening_balance = 500, opening_date = '2026-01-01' WHERE account_id = $1", l.Joint))
+	must(t, l.run(l.Alice, "UPDATE account SET closed_at = NULL WHERE id = $1", l.Joint))
+	must(t, l.run(l.Alice, "UPDATE account_private SET opening_balance = 99 WHERE account_id = $1", l.Joint))
+}
+
+func TestDateRange(t *testing.T) {
+	l := newLedger(t)
+	for _, day := range []string{"infinity", "-infinity", "1899-12-31", "2201-01-01"} {
+		t.Run(day, func(t *testing.T) {
+			for _, column := range []string{"operated_on", "booked_on", "value_on"} {
+				e := simple(l.Joint, "-1.00")
+				must(t, l.add(l.Alice, e))
+				code(t, l.run(l.Alice, "UPDATE operation SET "+column+" = $2::text::date WHERE id = $1", e.ID, day), "23514")
+			}
+			code(t, l.run(l.Alice, "UPDATE account_private SET opening_date = $2::text::date WHERE account_id = $1", l.Savings, day), "23514")
+		})
+	}
+	edge := simple(l.Joint, "-1.00")
+	edge.Operated, edge.Booked = "1900-01-01", "2200-12-31"
+	must(t, l.add(l.Alice, edge))
+}
+
+// More than two sides cannot be written; if they ever are, no answer is better than a wrong one.
+func TestTransferStateOfThreeSides(t *testing.T) {
+	l := newLedger(t)
+	id := uuid.NewV7()
+	must(t, l.add(l.Alice, side(l.Private, "-10.00", id), side(l.Joint, "10.00", id)))
+	spare := side(l.Savings, "10.00", uuid.NewV7())
+	must(t, l.add(l.Alice, spare))
+	exec(t, l.db.Super, "SET session_replication_role = replica; UPDATE talent.split SET transfer_id = '"+
+		id.String()+"' WHERE operation_id = '"+spare.ID.String()+"'; RESET session_replication_role")
+	err := l.db.App.Read(t.Context(), l.Alice, func(tx pgx.Tx) error {
+		var state string
+		return tx.QueryRow(t.Context(), "SELECT transfer_state($1)", id).Scan(&state)
+	})
+	refused(t, err, "transfer_invalid")
 }
 
 func TestAccountWithOperations(t *testing.T) {
@@ -178,7 +262,7 @@ func TestCreateAccount(t *testing.T) {
 	}
 	// The id of a deleted account stays taken: its history would follow.
 	must(t, l.write(l.Alice, func(tx pgx.Tx) error {
-		if err := logRow(tx, 1, l.Alice.User, l.Savings, nil); err != nil {
+		if err := logRow(tx, l.Alice.User, l.Savings, nil); err != nil {
 			return err
 		}
 		_, err := tx.Exec(t.Context(), "DELETE FROM account WHERE id = $1", l.Savings)

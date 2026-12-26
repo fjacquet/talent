@@ -48,12 +48,12 @@ func (s *Store) Close() { s.pool.Close() }
 
 // Read runs fn in a read-only transaction on behalf of who.
 func (s *Store) Read(ctx context.Context, who Who, fn func(pgx.Tx) error) error {
-	return s.tx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, who, fn)
+	return s.tx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, who, fn)
 }
 
 // Write runs fn in a transaction on behalf of who, committed if fn returns nil.
 func (s *Store) Write(ctx context.Context, who Who, fn func(pgx.Tx) error) error {
-	return s.tx(ctx, pgx.TxOptions{}, who, fn)
+	return s.tx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, who, fn)
 }
 
 func (s *Store) tx(ctx context.Context, opts pgx.TxOptions, who Who, fn func(pgx.Tx) error) error {

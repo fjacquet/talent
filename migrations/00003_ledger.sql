@@ -3,7 +3,7 @@
 -- The database keeps the books balanced and hides what a member may not see, whatever the Go code does.
 -- A policy asks one question: the caller's level on the account that carries the row.
 -- 1 balance, 2 read, 3 edit, 4 holder.
--- The checks take a lock and then look again: they rely on READ COMMITTED, the default.
+-- The checks take a lock and then look again, so they refuse any isolation but read committed.
 
 CREATE TABLE talent.account (
   space_id  uuid        NOT NULL REFERENCES talent.space,
@@ -22,7 +22,7 @@ CREATE TABLE talent.account_private (
   iban            text,
   note            text,
   opening_balance numeric NOT NULL,
-  opening_date    date    NOT NULL,
+  opening_date    date    NOT NULL CONSTRAINT date_range CHECK (opening_date BETWEEN '1900-01-01' AND '2200-12-31'),
   PRIMARY KEY (space_id, account_id),
   FOREIGN KEY (space_id, account_id) REFERENCES talent.account ON DELETE CASCADE
 );
@@ -80,9 +80,9 @@ CREATE TABLE talent.operation (
   account_id        uuid    NOT NULL,
   currency          text    NOT NULL,
   amount            numeric NOT NULL,
-  operated_on       date,
-  booked_on         date,
-  value_on          date,
+  operated_on       date    CHECK (operated_on BETWEEN '1900-01-01' AND '2200-12-31'),
+  booked_on         date    CHECK (booked_on BETWEEN '1900-01-01' AND '2200-12-31'),
+  value_on          date    CHECK (value_on BETWEEN '1900-01-01' AND '2200-12-31'),
   op_date           date    GENERATED ALWAYS AS (coalesce(operated_on, booked_on)) STORED,
   book_date         date    GENERATED ALWAYS AS (coalesce(booked_on, operated_on)) STORED,
   original_amount   numeric,
@@ -163,6 +163,18 @@ CREATE VIEW talent.posting WITH (security_invoker = true) AS
          s.kind, coalesce(s.category_id, s.transfer_id), -s.amount
   FROM talent.split s JOIN talent.operation o ON (o.space_id, o.id) = (s.space_id, s.operation_id);
 
+-- A check locks, then reads what the others committed. A transaction holding an older snapshot
+-- would read nothing new: it is refused, serializable included, which nobody has tested.
+-- +goose StatementBegin
+CREATE FUNCTION talent.require_read_committed() RETURNS void
+LANGUAGE plpgsql SET search_path = talent, pg_temp AS $$
+BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'isolation_level' USING ERRCODE = '25001';
+  END IF;
+END $$;
+-- +goose StatementEnd
+
 -- +goose StatementBegin
 CREATE FUNCTION talent.accounts_at(min smallint) RETURNS SETOF uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
@@ -188,13 +200,22 @@ $$;
 -- Answers only to someone who reads one side; says nothing more about the other.
 -- +goose StatementBegin
 CREATE FUNCTION talent.transfer_state(tid uuid) RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
-  SELECT CASE WHEN count(*) = 2 THEN 'complete' ELSE 'awaiting' END
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+DECLARE
+  r record;
+BEGIN
+  SELECT count(*) n, bool_or(s.account_id IN (SELECT accounts_at(2::smallint))) seen INTO r
   FROM split s JOIN operation o ON (o.space_id, o.id) = (s.space_id, s.operation_id)
   WHERE s.space_id = nullif(current_setting('app.space_id', true), '')::uuid
-    AND s.transfer_id = tid AND o.state <> 'cancelled'
-  HAVING bool_or(s.account_id IN (SELECT accounts_at(2::smallint)))
-$$;
+    AND s.transfer_id = tid AND o.state <> 'cancelled';
+  IF r.seen IS NOT TRUE THEN
+    RETURN NULL;
+  END IF;
+  IF r.n > 2 THEN
+    RAISE EXCEPTION 'transfer_invalid' USING ERRCODE = '23514';
+  END IF;
+  RETURN CASE WHEN r.n = 2 THEN 'complete' ELSE 'awaiting' END;
+END $$;
 -- +goose StatementEnd
 
 -- The space row is the lock that keeps the numbers of a space in the order of the commits.
@@ -295,6 +316,7 @@ END $$;
 CREATE FUNCTION talent.check_category() RETURNS trigger
 LANGUAGE plpgsql SET search_path = talent, pg_temp AS $$
 BEGIN
+  PERFORM require_read_committed();
   PERFORM pg_advisory_xact_lock(hashtextextended('category:' || NEW.space_id, 0));
   IF NEW.parent_id = NEW.id
      OR EXISTS (SELECT FROM category WHERE space_id = NEW.space_id AND id = NEW.parent_id AND parent_id IS NOT NULL)
@@ -315,12 +337,17 @@ DECLARE
   free constant text[] := '{note,payee_id,version,op_date,book_date}';
   r record;
 BEGIN
+  PERFORM require_read_committed();
   IF TG_TABLE_NAME = 'account' THEN
     -- Closing waits for the operations being written, and they wait for it.
     PERFORM pg_advisory_xact_lock(hashtextextended('account:' || NEW.id, 0));
 
   ELSIF TG_TABLE_NAME = 'account_private' THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('account:' || NEW.account_id, 0));
+    IF (NEW.opening_balance, NEW.opening_date) IS DISTINCT FROM (OLD.opening_balance, OLD.opening_date)
+       AND EXISTS (SELECT FROM account WHERE space_id = NEW.space_id AND id = NEW.account_id AND closed_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'account_closed' USING ERRCODE = '23514';
+    END IF;
     IF EXISTS (SELECT FROM operation
                WHERE space_id = NEW.space_id AND account_id = NEW.account_id AND booked_on < NEW.opening_date) THEN
       RAISE EXCEPTION 'before_opening' USING ERRCODE = '23514';
@@ -349,8 +376,9 @@ BEGIN
       RAISE EXCEPTION 'before_opening' USING ERRCODE = '23514';
     END IF;
 
-  ELSE -- split: the transfer line is frozen too. Category lines may be rearranged; check_operation keeps their total.
-    IF (TG_OP <> 'INSERT' AND OLD.kind = 'transfer' OR TG_OP <> 'DELETE' AND NEW.kind = 'transfer')
+  ELSE -- split: transfer and adjustment lines are frozen, so no line leaves or enters the categories.
+    -- Category lines may be rearranged; check_operation keeps their total.
+    IF (TG_OP <> 'INSERT' AND OLD.kind <> 'category' OR TG_OP <> 'DELETE' AND NEW.kind <> 'category')
        AND (TG_OP <> 'UPDATE' OR (NEW.kind, NEW.amount, NEW.transfer_id, NEW.operation_id)
             IS DISTINCT FROM (OLD.kind, OLD.amount, OLD.transfer_id, OLD.operation_id)) THEN
       SELECT o.statement_id IS NOT NULL AS locked, a.closed_at IS NOT NULL AS closed INTO r
@@ -379,6 +407,7 @@ DECLARE
   sid uuid := nullif(current_setting('app.space_id', true), '')::uuid;
   old_sense text;
 BEGIN
+  PERFORM require_read_committed();
   IF NOT is_member() THEN
     RAISE EXCEPTION 'not_found' USING ERRCODE = '42501';
   END IF;
@@ -412,6 +441,7 @@ DECLARE
   oid uuid;
   r record;
 BEGIN
+  PERFORM require_read_committed();
   IF TG_TABLE_NAME = 'operation' THEN
     ids := ARRAY[NEW.id];
   ELSE
@@ -444,6 +474,7 @@ DECLARE
   tid uuid;
   r record;
 BEGIN
+  PERFORM require_read_committed();
   PERFORM pg_advisory_xact_lock(hashtextextended(sid::text, 0));
   IF TG_TABLE_NAME = 'operation' THEN
     SELECT array_agg(transfer_id) INTO ids FROM split
@@ -470,6 +501,7 @@ END $$;
 CREATE FUNCTION talent.check_last_holder() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
 BEGIN
+  PERFORM require_read_committed();
   PERFORM pg_advisory_xact_lock(hashtextextended(OLD.space_id::text, 0));
   IF EXISTS (SELECT FROM account WHERE space_id = OLD.space_id AND id = OLD.account_id)
      AND NOT EXISTS (SELECT FROM account_access
@@ -488,6 +520,7 @@ DECLARE
   op uuid;
   acc uuid;
 BEGIN
+  PERFORM require_read_committed();
   IF TG_TABLE_NAME = 'operation' THEN
     op := NEW.id;
   ELSE
@@ -528,7 +561,7 @@ CREATE TRIGGER locked AFTER INSERT OR UPDATE OR DELETE ON talent.split
   FOR EACH ROW EXECUTE FUNCTION talent.check_locked();
 CREATE TRIGGER locked AFTER UPDATE OF closed_at ON talent.account
   FOR EACH ROW EXECUTE FUNCTION talent.check_locked();
-CREATE TRIGGER locked AFTER UPDATE OF opening_date ON talent.account_private
+CREATE TRIGGER locked AFTER UPDATE OF opening_balance, opening_date ON talent.account_private
   FOR EACH ROW EXECUTE FUNCTION talent.check_locked();
 
 CREATE CONSTRAINT TRIGGER balanced AFTER INSERT OR UPDATE ON talent.operation
@@ -559,7 +592,9 @@ REVOKE ALL ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid),
   talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
   talent.check_amount(), talent.check_payee(), talent.keep_shared(), talent.check_category(),
   talent.check_locked(), talent.check_operation(), talent.check_transfer(), talent.check_last_holder(),
-  talent.share_payees(), talent.delete_category(uuid, uuid) FROM PUBLIC;
+  talent.share_payees(), talent.delete_category(uuid, uuid), talent.require_read_committed() FROM PUBLIC;
+-- The checks call it as their own role: talent_policy, or the caller for check_category.
+GRANT EXECUTE ON FUNCTION talent.require_read_committed() TO talent_app, talent_policy;
 GRANT EXECUTE ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid), talent.transfer_state(uuid),
   talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
   talent.delete_category(uuid, uuid) TO talent_app;
@@ -609,7 +644,10 @@ GRANT UPDATE (account_id, amount, operated_on, booked_on, value_on, original_amo
   printed_rate, state, cleared_by, cleared_at, payee_id, note, version) ON talent.operation TO talent_app;
 GRANT SELECT, INSERT, DELETE ON talent.split TO talent_app;
 GRANT UPDATE (amount, kind, category_id, transfer_id, refund, position, note) ON talent.split TO talent_app;
-GRANT SELECT, INSERT ON talent.change_log TO talent_app;
+GRANT SELECT ON talent.change_log TO talent_app;
+-- Not at: the database dates the history.
+GRANT INSERT (space_id, seq, object, object_id, account_id, owner_id, action, author, before, after, version)
+  ON talent.change_log TO talent_app;
 GRANT SELECT ON talent.posting TO talent_app;
 
 ALTER TABLE talent.account         ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
@@ -690,9 +728,15 @@ CREATE POLICY read ON talent.change_log FOR SELECT TO talent_app
         AND (object <> 'access' OR account_id IN (SELECT talent.accounts_at(4::smallint)))
       ELSE owner_id IS NULL OR owner_id = nullif(current_setting('app.user_id', true), '')::uuid
     END);
+-- A row takes the number that next_seq() gave to its own transaction: xmin says who took it, so nothing
+-- joins a past action. (next_seq() inside a savepoint would not count.) What is left to a member with a
+-- hand on the SQL: rows under their own name, dated now, in an action of their own, about things they
+-- may edit. object, action, before and after are not checked against the books.
 CREATE POLICY add ON talent.change_log FOR INSERT TO talent_app
   WITH CHECK (space_id = nullif(current_setting('app.space_id', true), '')::uuid AND talent.is_member()
     AND author = nullif(current_setting('app.user_id', true), '')::uuid
+    AND EXISTS (SELECT FROM talent.space s WHERE s.id = change_log.space_id AND s.last_seq = change_log.seq
+      AND s.xmin = pg_current_xact_id_if_assigned()::xid)
     AND CASE
       WHEN account_id IS NOT NULL THEN account_id IN (SELECT talent.accounts_at(3::smallint))
       ELSE owner_id IS NULL OR owner_id = nullif(current_setting('app.user_id', true), '')::uuid

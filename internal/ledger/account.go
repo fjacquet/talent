@@ -174,8 +174,8 @@ func checkType(t string) error {
 }
 
 func checkDate(d string) error {
-	// The year bounds what PostgreSQL would refuse or what nobody means.
-	if t, err := time.Parse(time.DateOnly, d); err != nil || t.Year() < 1900 {
+	// The years are those of the date_range constraints.
+	if t, err := time.Parse(time.DateOnly, d); err != nil || t.Year() < 1900 || t.Year() > 2200 {
 		return invalid("opening_date")
 	}
 	return nil

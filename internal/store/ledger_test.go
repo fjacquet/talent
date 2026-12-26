@@ -75,7 +75,8 @@ func cents(n int) string {
 // random is an operation of one to four lines, of every kind.
 func random(r *rand.Rand, l ledger, account uuid.UUID, currency string) entry {
 	e := entry{ID: uuid.NewV7(), Account: account, Currency: currency,
-		State: []string{"posted", "posted", "posted", "planned", "cancelled"}[r.IntN(5)]}
+		State:    []string{"posted", "posted", "posted", "planned", "cancelled"}[r.IntN(5)],
+		Operated: fmt.Sprintf("2026-%02d-%02d", 2+r.IntN(4), 1+r.IntN(28))}
 	total := 0
 	for i := range 1 + r.IntN(4) {
 		n := r.IntN(2_000_000) - 1_000_000
@@ -145,21 +146,30 @@ func TestEveryPostingSumsToZero(t *testing.T) {
 	}
 }
 
+// Between two dates, what the balances gained equals the lines booked in between, in each currency.
 func TestNetWorthIdentity(t *testing.T) {
 	l := newLedger(t)
-	randomHistory(t, l, 300)
-	// Per currency: what the balances gained equals the lines of every nature.
-	got := get[string](l, l.Alice, `WITH worth AS (
-			SELECT a.currency, sum(balance_today(a.id) - p.opening_balance) AS gain
-			FROM account a JOIN account_private p ON (p.space_id, p.account_id) = (a.space_id, a.id) GROUP BY 1),
+	randomHistory(t, l, 600)
+	const from, to = "2026-03-01", "2026-04-01"
+	for _, state := range []string{"posted", "planned", "cancelled"} {
+		if get[int](l, l.Alice, "SELECT count(*) FROM operation WHERE state = $1 AND op_date > '"+from+"' AND op_date <= '"+to+"'", state) == 0 {
+			t.Fatalf("no %s operation between the dates", state)
+		}
+	}
+	// A balance at a date comes from the operations; the variation comes from the lines.
+	got := get[string](l, l.Alice, `WITH at AS (
+			SELECT a.currency, d.day, sum(p.opening_balance + coalesce((SELECT sum(o.amount) FROM operation o
+				WHERE o.account_id = a.id AND o.state = 'posted' AND o.op_date <= d.day), 0)) AS worth
+			FROM account a JOIN account_private p ON (p.space_id, p.account_id) = (a.space_id, a.id)
+			CROSS JOIN (VALUES (date '`+from+`'), (date '`+to+`')) d(day) GROUP BY 1, 2),
+		gain AS (SELECT currency, sum(CASE day WHEN date '`+to+`' THEN worth ELSE -worth END) AS gain FROM at GROUP BY 1),
 		lines AS (
-			SELECT s.currency, coalesce(sum(s.amount) FILTER (WHERE s.kind = 'category'), 0)
-				+ coalesce(sum(s.amount) FILTER (WHERE s.kind = 'adjustment'), 0)
-				+ coalesce(sum(s.amount) FILTER (WHERE s.kind = 'transfer'), 0) AS total
+			SELECT s.currency, sum(s.amount) AS total
 			FROM split s JOIN operation o ON (o.space_id, o.id) = (s.space_id, s.operation_id)
-			WHERE o.state = 'posted' GROUP BY 1)
-		SELECT count(*) FILTER (WHERE gain <> total OR total IS NULL) || ' of ' || count(*)
-		FROM worth LEFT JOIN lines USING (currency)`)
+			WHERE o.state = 'posted' AND o.op_date > '`+from+`' AND o.op_date <= '`+to+`'
+				AND s.kind IN ('category', 'adjustment', 'transfer') GROUP BY 1)
+		SELECT count(*) FILTER (WHERE gain IS DISTINCT FROM total OR gain = 0) || ' of ' || count(*)
+		FROM gain LEFT JOIN lines USING (currency)`)
 	if got != "0 of 3" {
 		t.Fatalf("currencies out of balance: %s", got)
 	}

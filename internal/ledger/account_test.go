@@ -343,6 +343,17 @@ func TestSeedCategories(t *testing.T) {
 	code(t, b.SeedCategories(ctx, b.David, "de"), "invalid_request")
 }
 
+// The database bounds the dates; the service says which field is at fault.
+func TestOpeningDateRange(t *testing.T) {
+	b := newBook(t)
+	for _, day := range []string{"1899-12-31", "2201-01-01"} {
+		in := cash("CHF", "0")
+		in.OpeningDate = day
+		_, err := b.CreateAccount(ctx, b.Alice, in)
+		code(t, err, "invalid_request")
+	}
+}
+
 func TestShareAccountSharesPayees(t *testing.T) {
 	b := newBook(t)
 	payee := uuid.NewV7()
