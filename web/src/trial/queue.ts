@@ -41,11 +41,12 @@ async function call(path: string, body?: unknown): Promise<Contact> {
       // A request that hangs would hold the lock, and with it every later send.
       signal: AbortSignal.timeout(10_000),
     })
-    if (response.status === 404) return { kind: 'inactive' }
-    answer = await response.json()
   } catch {
     return { kind: 'offline' }
   }
+  if (response.status === 404) return { kind: 'inactive' }
+  // An error page from a proxy is not JSON: the server answered, badly.
+  answer = await response.json().catch(() => ({}))
   if (!response.ok || typeof answer.received !== 'number') return { kind: 'error', code: answer.code ?? '' }
   await db.memory.update('trial', { received: answer.received, lastContact: new Date().toISOString() })
   return { kind: 'ok', cookieSince: answer.cookieSince ?? null }

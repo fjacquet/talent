@@ -10,11 +10,11 @@
   "updateLater": "Later",
   "trialTitle": "iPhone trial",
   "trialIntro": "Temporary trial page: does this phone keep the app’s data? Do not type anything real.",
-  "trialInactive": "The trial is not active on this server.",
+  "trialInactive": "The trial is not active on this server, or the server is down. What is shown here stays on this phone.",
   "trialOffline": "Offline: the server does not answer. Entries stay waiting.",
-  "trialServerError": "The server answered with an error. Entries stay waiting.",
+  "trialServerError": "The server answers badly. Entries stay waiting.",
   "trialFull": "The trial server is full. Entries stay waiting.",
-  "trialStorageError": "This browser’s storage does not work.",
+  "trialStorageError": "This browser’s storage does not answer: the “unknown” values could not be read, which does not prove they are lost.",
   "trialFirstLaunch": "First launch",
   "trialCookie": "Cookie date",
   "trialNoCookie": "no cookie received, a new one was just set",
@@ -51,5 +51,8 @@
   "trialSummary": "Summary",
   "trialCopy": "Copy the summary",
   "trialCopied": "Summary copied.",
-  "trialCopyFailed": "Copy failed: select the text below."
+  "trialCopyFailed": "Copy failed: select the text below.",
+  "trialReadAt": "{{value}}, read on {{at}}",
+  "trialKeyExists": "The passkey already exists. Replacing it would spoil the trial.",
+  "trialReplaceKey": "Replace the passkey"
 }

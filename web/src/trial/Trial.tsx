@@ -16,15 +16,15 @@ const randomChallenge = () => crypto.getRandomValues(new Uint8Array(32))
 export function Trial() {
   const { t, i18n } = useTranslation()
   const [memory, setMemory] = useState<Memory>()
-  const [waiting, setWaiting] = useState(0)
+  const [waiting, setWaiting] = useState<number>()
   const [contact, setContact] = useState<Contact>()
-  // The first answer of this page load: later ones would show a cookie set meanwhile.
-  const [cookie, setCookie] = useState<string | null>()
+  const [cookie, setCookie] = useState<{ since: string | null; at: string }>()
   const [persisted, setPersisted] = useState<boolean | 'unsupported'>()
   const [text, setText] = useState('')
   const [passkey, setPasskey] = useState<{ key: string; name?: string }>()
   const [summary, setSummary] = useState<{ text: string; copied: boolean }>()
   const [broken, setBroken] = useState(false)
+  const [replacing, setReplacing] = useState(false)
 
   const refresh = useCallback(async () => {
     setMemory(await loadMemory())
@@ -36,8 +36,14 @@ export function Trial() {
       await refresh()
       const result = await sync()
       setContact(result)
-      if (result.kind === 'ok') setCookie((first) => (first === undefined ? result.cookieSince : first))
+      if (result.kind === 'ok') {
+        const reading = { since: result.cookieSince, at: new Date().toISOString() }
+        // A loss must show even in a page kept in memory for days, and the cookie that the server sets
+        // right after it must not hide it. So: no cookie always wins, another date never does.
+        setCookie((kept) => (!kept || !reading.since || reading.since === kept.since ? reading : kept))
+      }
       await refresh()
+      setBroken(false)
     } catch {
       setBroken(true)
     }
@@ -91,8 +97,10 @@ export function Trial() {
     }
   }
 
-  const createKey = () =>
-    withPasskey(async () => {
+  // Two taps, not confirm(): Safari wants the passkey call to come straight from a tap.
+  const createKey = () => {
+    setReplacing(false)
+    return withPasskey(async () => {
       const credential = await navigator.credentials.create({
         publicKey: {
           challenge: randomChallenge(),
@@ -109,6 +117,7 @@ export function Trial() {
       await db.memory.update('trial', { passkeyId: credential!.id, passkeyCreated: new Date().toISOString() })
       return 'trialPasskeyWasCreated'
     })
+  }
 
   const useKey = () =>
     withPasskey(async () => {
@@ -123,10 +132,20 @@ export function Trial() {
 
   const date = (iso: string | undefined, none: string) =>
     iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }) : t(none)
+  // Until IndexedDB has answered, "never" or 0 would read as data lost.
+  const stored = (iso: string | undefined) => date(iso, memory ? 'trialNever' : 'trialUnknown')
 
   const rows: [string, string][] = [
     ['trialFirstLaunch', date(memory?.firstLaunch, 'trialUnknown')],
-    ['trialCookie', cookie === null ? t('trialNoCookie') : date(cookie, 'trialUnknown')],
+    [
+      'trialCookie',
+      cookie
+        ? t('trialReadAt', {
+            value: date(cookie.since ?? undefined, 'trialNoCookie'),
+            at: date(cookie.at, 'trialUnknown'),
+          })
+        : t('trialUnknown'),
+    ],
     [
       'trialPersist',
       t(
@@ -140,12 +159,12 @@ export function Trial() {
       ),
     ],
     ['trialMode', t(isInstalled() ? 'trialInstalled' : 'trialBrowser')],
-    ['trialWaiting', String(waiting)],
-    ['trialSent', String(memory?.sent ?? 0)],
+    ['trialWaiting', String(waiting ?? t('trialUnknown'))],
+    ['trialSent', String(memory?.sent ?? t('trialUnknown'))],
     ['trialReceived', String(memory?.received ?? t('trialUnknown'))],
-    ['trialLastContact', date(memory?.lastContact, 'trialNever')],
-    ['trialKeyCreated', date(memory?.passkeyCreated, 'trialNever')],
-    ['trialKeyUsed', date(memory?.passkeyUsed, 'trialNever')],
+    ['trialLastContact', stored(memory?.lastContact)],
+    ['trialKeyCreated', stored(memory?.passkeyCreated)],
+    ['trialKeyUsed', stored(memory?.passkeyUsed)],
   ]
   const passkeyText = passkey && t(passkey.key, { name: passkey.name })
 
@@ -160,15 +179,6 @@ export function Trial() {
     }
   }
 
-  if (contact?.kind === 'inactive') {
-    return (
-      <main className="trial">
-        <h1>{t('trialTitle')}</h1>
-        <p role="status">{t('trialInactive')}</p>
-      </main>
-    )
-  }
-
   return (
     <main className="trial">
       <h1>{t('trialTitle')}</h1>
@@ -178,6 +188,8 @@ export function Trial() {
           ? t('trialStorageError')
           : contact?.kind === 'offline'
             ? t('trialOffline')
+            : contact?.kind === 'inactive'
+              ? t('trialInactive')
             : contact?.kind === 'error'
               ? t(contact.code === 'trial_full' ? 'trialFull' : 'trialServerError')
               : ''}
@@ -200,15 +212,20 @@ export function Trial() {
       </form>
 
       <h2>{t('trialPasskey')}</h2>
-      <button type="button" onClick={() => void createKey()}>
+      <button type="button" onClick={() => (memory?.passkeyId ? setReplacing(true) : void createKey())}>
         {t('trialCreateKey')}
       </button>
-      <button type="button" onClick={() => void useKey()}>
+      <button type="button" onClick={() => (setReplacing(false), void useKey())}>
         {t('trialUseKey')}
       </button>
       <p role="status" className="notice">
-        {passkeyText}
+        {replacing ? t('trialKeyExists') : passkeyText}
       </p>
+      {replacing && (
+        <button type="button" onClick={() => void createKey()}>
+          {t('trialReplaceKey')}
+        </button>
+      )}
 
       <h2>{t('trialSummary')}</h2>
       <button type="button" onClick={() => void copy()}>
