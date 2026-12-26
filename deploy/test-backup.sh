@@ -255,6 +255,18 @@ step roles || fail "roles for the new database"
 migrate || fail "migrate after a failed load"
 refused "$first" "the only copy was dropped after a failed load"
 
+# Start again from the first step: the database that never got its data must not pass for a copy.
+sleep 1
+step restore-stop || fail "stop again"
+step restore-fetch || fail "fetch again"
+step restore-aside || fail "set the empty database aside"
+[ "$(set_aside avant)" = "$first" ] || fail "an empty database is named like a copy: $(set_aside avant | tr '\n' ' ')"
+empty=$(set_aside vide)
+[ -n "$empty" ] || fail "the empty database is not set aside as empty"
+step roles || fail "roles for the new database"
+REPRENDRE=$empty
+! step restore-undo || fail "an empty database was taken back"
+
 # Give up: the empty database is set aside, the first one comes back. Nothing is dropped.
 REPRENDRE=talent_avant_20000101_000000
 before=$(databases)
@@ -276,6 +288,8 @@ second=$(set_aside avant)
 step roles || fail "roles for the new database"
 step restore-load || fail "load"
 [ ! -e restauration.dump ] || fail "the clear-text dump is left behind"
+run step restore-load
+[ "$status" = 0 ] && grep -q 'déjà fait' <<<"$out" || fail "a second load does not say that it is done"
 [ "$(counts)" = "$live" ] || fail "counts after restore: $(counts)"
 [ "$(shape)" = "$want" ] || fail "owners, grants or policies differ: $(diff <(echo "$want") <(shape))"
 [ "$(sql 'SELECT body FROM theirs' neighbour)" = NEIGHBOUR-MARKER ] || fail "the other database changed"
@@ -295,6 +309,13 @@ step restore-undo || fail "undo after new rows"
 kept=$(set_aside ecarte | grep -vx "$leftover")
 [ "$(sql "SELECT count(*) FROM talent.sealed WHERE body = 'NEW-ROW'" "$kept")" = 1 ] || fail "the new rows are lost"
 
+# Point 3 skipped on a restored database: the load refuses, and does not mark it as loading.
+echo stale >restauration.dump
+! step restore-load || fail "loading over a restored database succeeded"
+[ "$(sql "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = 'talent'" postgres)" = rechargée ] ||
+  fail "the mark of the restored database changed"
+rm restauration.dump
+
 # Only a database set aside by this procedure can be dropped.
 sql 'CREATE DATABASE talent_old' postgres
 for name in "" talent neighbour talent_old; do
@@ -307,6 +328,11 @@ SUPPRIMER=$leftover
 step restore-drop || fail "drop"
 ! databases | grep -qx "$leftover" || fail "$leftover is still there"
 databases | grep -qx "$kept" || fail "another copy was dropped"
+# The databases that a Renoncer or a failed attempt left can be cleaned up too.
+for SUPPRIMER in "$empty" "$kept"; do
+  step restore-drop || fail "drop $SUPPRIMER"
+  ! databases | grep -qx "$SUPPRIMER" || fail "$SUPPRIMER is still there"
+done
 
 grep -qx 'disable --now talent-backup.timer' systemctl.log || fail "the timer was not disabled"
 grep -qx 'stop talent-backup.service' systemctl.log || fail "a running backup is not stopped"

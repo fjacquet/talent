@@ -342,23 +342,30 @@ installation](#3-sauvegarder-toute-linstance-postgresql). Le fichier contient le
 
 ### 3. Mettre la base actuelle de côté
 
-Elle est renommée avec la date et l'heure, pas supprimée. Notez le nom affiché. Si la base `talent`
-n'existe plus du tout, passez au point 4.
+Elle est renommée avec la date et l'heure, pas supprimée, et une base `talent` neuve, marquée « en
+chargement », prend sa place. Notez le nom affiché : `talent_avant_…` pour une base avec des données,
+`talent_vide_…` pour une base sans données (essai qui a échoué, serveur neuf). Si la base `talent` n'existe plus du tout,
+passez au point 4.
 
 <!-- test: restore-aside -->
 ```sh
 ( set -a; . ./.env; set +a
   [ -s restauration.dump ] || { echo "Pas de restauration.dump : reprenez le point 2." >&2; exit 1; }
-  nom="talent_avant_$(date +%Y%m%d_%H%M%S)"
+  etat=$(docker exec "$POSTGRES_CONTAINER" psql -qtA -U "$POSTGRES_SUPERUSER" -d talent -c \
+    "SELECT CASE WHEN to_regnamespace('talent') IS NULL OR shobj_description(oid, 'pg_database') = 'en chargement'
+     THEN 'vide' ELSE 'avant' END FROM pg_database WHERE datname = current_database()") || exit 1
+  nom="talent_${etat}_$(date +%Y%m%d_%H%M%S)"
   docker exec -i "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 -v nom="$nom" \
     -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL' && echo "Base mise de côté : $nom"
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'talent';
 ALTER DATABASE talent RENAME TO :"nom";
+CREATE DATABASE talent;
+COMMENT ON DATABASE talent IS 'en chargement';
 SQL
 )
 ```
 
-### 4. Recréer une base vide
+### 4. Donner ses droits à la base neuve
 
 Relancez la commande de l'[étape 5 de la première installation](#5-créer-la-base-et-les-rôles)
 (sans le `chown`).
@@ -372,8 +379,17 @@ Tout ou rien : en cas d'erreur, la base reste vide. En cas de succès, la base e
 ```sh
 ( set -a; . ./.env; set +a
   superuser_psql() { docker exec -i "$POSTGRES_CONTAINER" psql -qtA -F' ' -v ON_ERROR_STOP=1 -U "$POSTGRES_SUPERUSER" -d talent "$@"; }
-  docker exec -i "$POSTGRES_CONTAINER" pg_restore --exit-on-error --single-transaction \
-    -U "$POSTGRES_SUPERUSER" -d talent < restauration.dump &&
+  etat=$(superuser_psql -c "SELECT CASE WHEN to_regnamespace('talent') IS NULL THEN 'vide'
+    WHEN shobj_description(oid, 'pg_database') = 'rechargée' THEN 'faite' ELSE 'occupée' END
+    FROM pg_database WHERE datname = current_database()") || exit 1
+  [ "$etat" != faite ] || [ -e restauration.dump ] ||
+    { echo "Le chargement est déjà fait : passez au point 6."; exit 0; }
+  [ -s restauration.dump ] || { echo "Pas de restauration.dump : reprenez le point 2." >&2; exit 1; }
+  [ "$etat" = vide ] ||
+    { echo "La base talent contient déjà des tables : reprenez au point 3. Rien n'a été modifié." >&2; exit 1; }
+  superuser_psql -c "COMMENT ON DATABASE talent IS 'en chargement'" &&
+    docker exec -i "$POSTGRES_CONTAINER" pg_restore --exit-on-error --single-transaction \
+      -U "$POSTGRES_SUPERUSER" -d talent < restauration.dump &&
     superuser_psql -c "COMMENT ON DATABASE talent IS 'rechargée'" &&
     rm -f restauration.dump &&
     superuser_psql < sql/counts.sql ||
@@ -401,7 +417,7 @@ Seulement quand tout est vérifié. Listez les bases mises de côté :
   docker exec -i "$POSTGRES_CONTAINER" psql -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL'
 SELECT datname AS base, pg_size_pretty(pg_database_size(datname)) AS taille,
   to_char(to_timestamp(right(datname, 15), 'YYYYMMDD_HH24MISS'), 'DD/MM/YYYY HH24:MI') AS "mise de côté le"
-FROM pg_database WHERE datname ~ '^talent_(avant|ecarte)_[0-9]{8}_[0-9]{6}$' ORDER BY right(datname, 15);
+FROM pg_database WHERE datname ~ '^talent_(avant|vide|ecarte)_[0-9]{8}_[0-9]{6}$' ORDER BY right(datname, 15);
 SQL
 )
 ```
@@ -417,7 +433,7 @@ alors peut-être la seule.
 <!-- test: restore-drop -->
 ```sh
 ( set -a; . ./.env; set +a
-  printf '%s\n' "${SUPPRIMER:-}" | grep -Eqx 'talent_(avant|ecarte)_[0-9]{8}_[0-9]{6}' ||
+  printf '%s\n' "${SUPPRIMER:-}" | grep -Eqx 'talent_(avant|vide|ecarte)_[0-9]{8}_[0-9]{6}' ||
     { echo "SUPPRIMER doit être un nom de la liste. Rien n'a été supprimé." >&2; exit 1; }
   marque=$(docker exec "$POSTGRES_CONTAINER" psql -qtA -U "$POSTGRES_SUPERUSER" -d postgres -c \
     "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = 'talent'")
@@ -429,9 +445,12 @@ alors peut-être la seule.
 
 ### Renoncer : reprendre une base mise de côté
 
-Rien n'est supprimé : la base `talent` actuelle est à son tour mise de côté
+**Si aucune base n'a été mise de côté** (abandon ou échec aux points 1 à 3) : `rm -f
+restauration.dump`, puis point 6.
+
+Sinon, rien n'est supprimé : la base `talent` actuelle est à son tour mise de côté
 (`talent_ecarte_…`), avec tout ce qui y a été saisi. Arrêtez d'abord comme au point 1, choisissez
-dans la liste du point 7, puis :
+une base `talent_avant_…` dans la liste du point 7, puis :
 
 ```sh
 REPRENDRE=nom_de_la_base
@@ -440,8 +459,8 @@ REPRENDRE=nom_de_la_base
 <!-- test: restore-undo -->
 ```sh
 ( set -a; . ./.env; set +a
-  printf '%s\n' "${REPRENDRE:-}" | grep -Eqx 'talent_(avant|ecarte)_[0-9]{8}_[0-9]{6}' ||
-    { echo "REPRENDRE doit être un nom de la liste. Rien n'a été modifié." >&2; exit 1; }
+  printf '%s\n' "${REPRENDRE:-}" | grep -Eqx 'talent_avant_[0-9]{8}_[0-9]{6}' ||
+    { echo "REPRENDRE doit être un nom talent_avant_… de la liste. Rien n'a été modifié." >&2; exit 1; }
   ecarte="talent_ecarte_$(date +%Y%m%d_%H%M%S)"
   docker exec -i "$POSTGRES_CONTAINER" psql -q -o /dev/null -v ON_ERROR_STOP=1 -v nom="$REPRENDRE" \
     -v ecarte="$ecarte" -U "$POSTGRES_SUPERUSER" -d postgres <<'SQL' &&
