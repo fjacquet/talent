@@ -1,0 +1,97 @@
+import { expect, test, type Page } from '@playwright/test'
+
+test.use({ locale: 'fr-CH' })
+
+// The values are read by their label, as the person doing the trial reads them.
+const value = (page: Page, label: string) => page.locator(`dt:text-is("${label}") + dd`)
+
+async function add(page: Page, text: string) {
+  await page.getByLabel('Texte du nouvel ajout').fill(text)
+  await page.getByRole('button', { name: 'Ajouter' }).click()
+}
+
+async function open(page: Page) {
+  await page.goto('/essai')
+  await expect(value(page, 'Dernier contact avec le serveur')).not.toHaveText('jamais')
+}
+
+test('queues offline then sends once', async ({ page, context }) => {
+  await open(page)
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await context.setOffline(true)
+  await add(page, 'un')
+  await add(page, 'deux')
+  await expect(value(page, 'En attente')).toHaveText('2')
+
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Essai iPhone' })).toBeVisible()
+  await expect(value(page, 'En attente')).toHaveText('2')
+  await expect(page.getByRole('status').filter({ hasText: 'Hors ligne' })).toBeVisible()
+
+  await context.setOffline(false)
+  await expect(value(page, 'En attente')).toHaveText('0')
+  await expect(value(page, 'Envoyés par ce téléphone')).toHaveText('2')
+  await expect(value(page, 'Reçus par le serveur')).toHaveText('2')
+  await expect(value(page, 'Date du cookie')).not.toHaveText('inconnue')
+})
+
+test.describe('lost response', () => {
+  // A request the worker lets through cannot be intercepted reliably.
+  test.use({ serviceWorkers: 'block' })
+
+  test('keeps the item when the response is lost', async ({ page }) => {
+    await open(page)
+    let lost = 0
+    await page.route('**/essai/api/ajouts', async (route) => {
+      expect((await route.fetch()).status()).toBe(200)
+      lost++
+      await route.abort()
+    })
+    await add(page, 'perdu')
+    await expect.poll(() => lost).toBe(1)
+    await expect(value(page, 'En attente')).toHaveText('1')
+
+    await page.unroute('**/essai/api/ajouts')
+    await page.reload()
+    await expect(value(page, 'En attente')).toHaveText('0')
+    await expect(value(page, 'Envoyés par ce téléphone')).toHaveText('1')
+    await expect(value(page, 'Reçus par le serveur')).toHaveText('1')
+  })
+})
+
+test('creates a passkey, then uses it after a reload', async ({ page, context }) => {
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  })
+  await open(page)
+  await page.getByRole('button', { name: 'Créer la clé' }).click()
+  await expect(value(page, 'Clé d’accès créée le')).not.toHaveText('jamais')
+  await page.reload()
+  await page.getByRole('button', { name: 'Utiliser la clé' }).click()
+  await expect(value(page, 'Dernier usage réussi de la clé')).not.toHaveText('jamais')
+  await expect(page.getByRole('status').filter({ hasText: 'La clé fonctionne' })).toBeVisible()
+})
+
+test('copies a summary in both languages, installs on its own page', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await open(page)
+  await page.getByRole('button', { name: 'Copier le résumé' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Résumé copié' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('En attente : 0')
+
+  // The installed icon must open the trial, not the home page.
+  const href = await page.locator('link[rel="manifest"]').getAttribute('href')
+  expect(await (await page.request.get(href!)).json()).toMatchObject({ start_url: '/essai', display: 'standalone' })
+
+  await page.getByLabel('Langue').selectOption('en')
+  await expect(page.getByRole('heading', { level: 1, name: 'iPhone trial' })).toBeVisible()
+})

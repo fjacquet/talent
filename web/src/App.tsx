@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { chooseLanguage, type Language } from './i18n'
+import { Trial } from './trial/Trial'
 import { UpdatePrompt } from './UpdatePrompt'
 
 export function App() {
@@ -20,10 +21,14 @@ export function App() {
           </select>
         </label>
       </header>
-      <main>
-        <h1>{t('title')}</h1>
-        <p>{t('intro')}</p>
-      </main>
+      {/^\/essai\/?$/.test(location.pathname) ? (
+        <Trial />
+      ) : (
+        <main>
+          <h1>{t('title')}</h1>
+          <p>{t('intro')}</p>
+        </main>
+      )}
       <UpdatePrompt />
     </>
   )

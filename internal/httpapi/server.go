@@ -34,6 +34,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 	})
+	registerTrial(mux, d.Trial)
 	if d.Web != nil {
 		mux.Handle("/", webHandler(d.Web))
 	}
