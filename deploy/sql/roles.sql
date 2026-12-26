@@ -11,6 +11,8 @@ SET log_min_error_statement = 'panic';
 SET log_min_duration_statement = -1;
 SET log_min_duration_sample = -1;
 SET log_transaction_sample_rate = 0;
+-- Same for pg_stat_statements, which keeps the text of utility statements. Harmless if not loaded.
+SET pg_stat_statements.track_utility = off;
 
 SELECT format('CREATE ROLE %I', r)
 FROM unnest(ARRAY['talent_owner', 'talent_app', 'talent_auth', 'talent_policy', 'talent_backup']) AS r

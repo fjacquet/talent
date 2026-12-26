@@ -33,7 +33,7 @@ C'est **le seul fichier à adapter**.
 
 ```sh
 cd /opt/talent
-cp env.example .env
+cp -n env.example .env   # -n : ne remplace pas un .env déjà réglé
 nano .env
 ```
 
@@ -45,22 +45,36 @@ docker exec postgres printenv POSTGRES_USER   # rien = postgres
 ```
 
 `TALENT_IMAGE` se termine par le SHA complet (40 caractères) du commit de `main` à installer :
-`git rev-parse origin/main`, une fois la CI verte.
+`git fetch && git rev-parse origin/main`, une fois la CI verte.
 
 ### 3. Sauvegarder toute l'instance PostgreSQL
 
-Avant de toucher à une instance partagée. Le fichier contient les données de toutes les
-applications : gardez-le protégé, et copiez-le hors du serveur.
+Avant de toucher à une instance partagée. Vérifiez d'abord que l'espace libre dépasse largement la
+taille des bases :
+
+<!-- test: space -->
+```sh
+( set -a; . ./.env; set +a
+  docker exec "$POSTGRES_CONTAINER" psql -U "$POSTGRES_SUPERUSER" -d postgres -c \
+    'SELECT pg_size_pretty(sum(pg_database_size(datname))) AS bases FROM pg_database'
+  df -h . )
+```
+
+Puis sauvegardez. Le fichier contient les données de toutes les applications : gardez-le protégé,
+et copiez-le hors du serveur.
 
 <!-- test: dump -->
 ```sh
-set -a; . ./.env; set +a
-( umask 077
-  docker exec "$POSTGRES_CONTAINER" pg_dumpall -U "$POSTGRES_SUPERUSER" > "avant-talent-$(date +%F-%H%M).sql" )
-tail -n 5 avant-talent-*.sql
+( set -a; . ./.env; set +a
+  umask 077
+  dump="avant-talent-$(date +%F-%H%M%S).sql"
+  docker exec "$POSTGRES_CONTAINER" pg_dumpall -U "$POSTGRES_SUPERUSER" > "$dump" &&
+    tail -n 5 "$dump" | grep -q 'PostgreSQL database cluster dump complete' &&
+    echo "Sauvegarde complète : $dump" ||
+    { echo "ÉCHEC de la sauvegarde : $dump" >&2; false; } )
 ```
 
-La fin doit indiquer `PostgreSQL database cluster dump complete`. Sinon, arrêtez-vous ici.
+Si la commande annonce un échec, arrêtez-vous ici.
 
 ### 4. Créer les mots de passe
 
@@ -68,14 +82,21 @@ Une seule fois : la commande refuse de continuer si `secrets/` existe déjà.
 
 <!-- test: secrets -->
 ```sh
-set -a; . ./.env; set +a
-( umask 077
-  mkdir secrets || exit 1
+( set -a; . ./.env; set +a
+  : "${POSTGRES_CONTAINER:?}"
+  umask 077
+  [ ! -e secrets ] || { echo "secrets/ existe déjà : rien n'a été modifié" >&2; exit 1; }
+  rm -rf secrets.tmp
+  mkdir secrets.tmp || exit 1
   for role in owner app auth; do
-    printf 'postgres://talent_%s:%s@%s:5432/talent\n' "$role" "$(openssl rand -hex 32)" "$POSTGRES_CONTAINER" > "secrets/${role}_url"
+    password=$(openssl rand -hex 32) &&
+      printf 'postgres://talent_%s:%s@%s:5432/talent\n' "$role" "$password" "$POSTGRES_CONTAINER" \
+        > "secrets.tmp/${role}_url" || exit 1
   done
-  openssl rand -hex 32 > secrets/backup_password )
+  openssl rand -hex 32 > secrets.tmp/backup_password && mv secrets.tmp secrets )
 ```
+
+Si elle échoue en cours de route, relancez-la : `secrets/` n'est créé qu'une fois complet.
 
 ### 5. Créer la base et les rôles
 
@@ -84,10 +105,13 @@ par l'environnement et l'entrée standard, jamais par la ligne de commande (visi
 
 <!-- test: roles -->
 ```sh
-set -a; . ./.env; set +a
-( password() { sed 's|.*//[^:]*:\([^@]*\)@.*|\1|' "secrets/$1_url"; }
+( set -a; . ./.env; set +a
+  password() { sed -n 's|.*//[^:]*:\([^@]*\)@.*|\1|p' "secrets/$1_url"; }
   export OWNER_PASSWORD="$(password owner)" APP_PASSWORD="$(password app)"
   export AUTH_PASSWORD="$(password auth)" BACKUP_PASSWORD="$(cat secrets/backup_password)"
+  # Un mot de passe vide effacerait celui du rôle.
+  [ -n "$OWNER_PASSWORD" ] && [ -n "$APP_PASSWORD" ] && [ -n "$AUTH_PASSWORD" ] && [ -n "$BACKUP_PASSWORD" ] ||
+    { echo "Mot de passe vide : vérifiez secrets/. Rien n'a été modifié." >&2; exit 1; }
   { printf '\\getenv %s\n' 'owner_password OWNER_PASSWORD' 'app_password APP_PASSWORD' \
       'auth_password AUTH_PASSWORD' 'backup_password BACKUP_PASSWORD'
     cat sql/roles.sql
@@ -106,8 +130,8 @@ chmod 400 secrets/*_url
 
 <!-- test: start -->
 ```sh
-docker compose run --rm migrate
-docker compose up -d --wait
+docker compose run --rm migrate &&
+  docker compose up -d --wait
 ```
 
 ## Vérifier l'état
@@ -130,20 +154,21 @@ Talent. Regardez alors `docker compose ps` et l'état de PostgreSQL.
 2. Sauvegardez (première installation, étape 3). Si `sql/roles.sql` a changé, relancez ensuite la
    commande de l'étape 5 (sans le `chown`).
 3. Notez la valeur actuelle de `TALENT_IMAGE` (`grep TALENT_IMAGE .env`), puis mettez la nouvelle.
-4. Appliquez :
+4. Appliquez (la nouvelle image est téléchargée au passage ; si la migration échoue, l'application
+   en place n'est pas touchée) :
 
+<!-- test: update -->
 ```sh
-docker compose pull
-docker compose run --rm migrate
-docker compose up -d --wait
+docker compose run --rm migrate &&
+  docker compose up -d --wait
 ```
 
 ## Revenir à l'image précédente
 
 Remettez l'ancienne valeur de `TALENT_IMAGE` dans `.env`, puis :
 
+<!-- test: rollback -->
 ```sh
-docker compose pull
 docker compose up -d --wait
 ```
 
