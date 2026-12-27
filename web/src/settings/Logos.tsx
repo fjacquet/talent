@@ -130,11 +130,9 @@ export function Logos() {
                     <div>
                       <Button variant="link" aria-label={t('logosChangeOf', { name: p.name })} onPress={() => setEditing(p)}>
                         <Pencil aria-hidden="true" />
-                        {t('logosChange')}
                       </Button>
                       <Button variant="link" aria-label={t('logosRefuseOf', { name: p.name })} isDisabled={busy} onPress={() => choose([], [p.id])}>
                         <Ban aria-hidden="true" />
-                        {t('logosRefuse')}
                       </Button>
                     </div>
                   </li>
