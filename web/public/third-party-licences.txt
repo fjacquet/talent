@@ -2365,7 +2365,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-@tanstack/query-core 5.108.10
+@tanstack/query-core 5.108.11
 ==============================================================================
 
 MIT License
@@ -2391,7 +2391,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-@tanstack/react-query 5.108.10
+@tanstack/react-query 5.108.11
 ==============================================================================
 
 MIT License
