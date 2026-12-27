@@ -74,6 +74,8 @@ type client struct {
 	w       *world
 	ip      string
 	cookies map[string]*http.Cookie
+	// headers go with every request.
+	headers map[string]string
 	key     virtualwebauthn.Authenticator
 	codes   []string
 	// breaks is for the one test that provokes a failure of the server.
@@ -96,6 +98,9 @@ func (c *client) request(method, path, body string) *http.Request {
 	r.Header.Set("User-Agent", "Mozilla/5.0 (iPhone) Version/19.0 Safari/605.1")
 	for _, k := range c.cookies {
 		r.AddCookie(k)
+	}
+	for name, value := range c.headers {
+		r.Header.Set(name, value)
 	}
 	return r
 }

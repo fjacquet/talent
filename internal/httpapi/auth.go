@@ -104,6 +104,7 @@ func (a *api) routes() []route {
 		{"PUT /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.putLogo(ledger.PayeeLogo))},
 		{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.deleteLogo(ledger.PayeeLogo))},
 		{"GET /api/v1/spaces/{space}/logos/{logo}", a.requireSpace(a.logo)},
+		{"GET /api/v1/spaces/{space}/copy", a.requireSpace(a.copy)},
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
 		{"GET /api/v1/spaces/{space}/reports/spending", a.requireSpace(a.spending)},
 		{"GET /api/v1/spaces/{space}/reports/net-worth", a.requireSpace(a.netWorth)},

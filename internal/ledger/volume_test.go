@@ -4,6 +4,8 @@
 package ledger_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
@@ -170,6 +172,20 @@ func TestVolume(t *testing.T) {
 		_, err := b.CreateTransfer(ctx, b.Bruno, chf(accounts[0], accounts[1], "1.00"))
 		return err
 	})
+	// The copy of a device: its own limit, as it is asked at most once a minute.
+	begin := time.Now()
+	books, err := b.Copy(ctx, b.Bruno)
+	b.must(err)
+	took := time.Since(begin)
+	body, err := json.Marshal(books)
+	b.must(err)
+	var packed bytes.Buffer
+	z := gzip.NewWriter(&packed)
+	_, err = z.Write(body)
+	b.must(err)
+	b.must(z.Close())
+	t.Logf("copy: %d operations from %s, %d ms, %d KB, %d KB compressed",
+		len(books.Operations), books.From, took.Milliseconds(), len(body)/1000, packed.Len()/1000)
 	measure("undo", func() error {
 		p, err := b.NextUndo(ctx, b.Bruno)
 		if err == nil {

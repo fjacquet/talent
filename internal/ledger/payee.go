@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"uuid"
 
@@ -62,8 +63,15 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 	}
 	prefix = norm.NFC.String(prefix)
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		// Two payees may share a name: they are one suggestion.
-		rows, err := tx.Query(ctx, `WITH used AS (
+		list, err = s.suggest(ctx, tx, prefix, 10)
+		return err
+	})
+	return list, err
+}
+
+func (s *Service) suggest(ctx context.Context, tx pgx.Tx, prefix string, limit int) ([]PayeeSuggestion, error) {
+	// Two payees may share a name: they are one suggestion.
+	rows, err := tx.Query(ctx, `WITH used AS (
 			  SELECT lower(p.name) AS key, count(*) AS n, max(o.op_date) AS day,
 			    (array_agg(o.id ORDER BY o.op_date DESC, o.id DESC))[1] AS last,
 			    (array_agg(p.name ORDER BY o.op_date DESC, o.id DESC))[1] AS name,
@@ -71,7 +79,7 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 			  FROM payee p JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id
 			  WHERE p.space_id = `+curSpace+` AND strpos(`+fold("p.name")+`, `+fold("$1")+`) = 1
 			    AND o.state <> 'cancelled' `+s.readable("o")+`
-			  GROUP BY lower(p.name) ORDER BY n DESC, day DESC, key LIMIT 10)
+			  GROUP BY lower(p.name) ORDER BY n DESC, day DESC, key LIMIT `+strconv.Itoa(limit)+`)
 			SELECT used.name,
 			  CASE WHEN l.n = 1 THEN l.category_id END,
 			  CASE WHEN l.n = 1 THEN o.account_id END,
@@ -82,11 +90,8 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 			CROSS JOIN LATERAL (SELECT count(*) AS n, (array_agg(category_id))[1] AS category_id, bool_or(refund) AS refund
 			  FROM split WHERE space_id = o.space_id AND operation_id = o.id) l
 			ORDER BY used.n DESC, used.day DESC, used.key`, prefix)
-		if err != nil {
-			return err
-		}
-		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[PayeeSuggestion])
-		return err
-	})
-	return list, err
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[PayeeSuggestion])
 }
