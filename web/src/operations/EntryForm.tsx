@@ -164,8 +164,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const [note, setNote] = useState(source?.note ?? '')
   const [valueOn, setValueOn] = useState(initial?.value_on ?? entry?.input.value_on ?? '')
   // Undefined: each line keeps its own.
-  const [excluded, setExcluded] = useState<boolean>()
-  const [shift, setShift] = useState<Flags['budget_shift']>()
+  const [flagged, setFlagged] = useState<Required<Flags>>()
   const own = (source ?? (entry && { splits: entry.input.splits ?? [] }))?.splits ?? []
   const [mode, setMode] = useState<Mode>('amounts')
   const [lines, setLines] = useState<Line[] | undefined>(() => {
@@ -267,13 +266,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
       ]
     }
     // Set for the whole operation: its category lines take it.
-    if (excluded !== undefined || shift !== undefined) {
-      splits = splits?.map((s) =>
-        s.kind === 'transfer' || s.kind === 'adjustment'
-          ? s
-          : { ...s, excluded: excluded ?? s.excluded ?? false, budget_shift: shift ?? s.budget_shift ?? 0 },
-      )
-    }
+    if (flagged) splits = splits?.map((s) => (s.kind === 'transfer' || s.kind === 'adjustment' ? s : { ...s, ...flagged }))
     return { account_id: account.id, amount, operated_on: date, value_on: valueOn || null, payee: payee.trim(), note, ...(splits && { splits }) }
   }
   const [before] = useState(() => (initial ? body() : undefined))
@@ -562,10 +555,9 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                 </label>
                 {!adjustment && (
                   <BudgetFlags
-                    excluded={excluded ?? own.some((s) => s.excluded)}
-                    shift={shift ?? own.find((s) => s.budget_shift)?.budget_shift ?? 0}
-                    onExcluded={setExcluded}
-                    onShift={(n) => setShift(n as Flags['budget_shift'])}
+                    excluded={flagged?.excluded ?? own.some((s) => s.excluded)}
+                    shift={flagged?.budget_shift ?? own.find((s) => s.budget_shift)?.budget_shift ?? 0}
+                    onChange={setFlagged}
                   />
                 )}
               </Details>

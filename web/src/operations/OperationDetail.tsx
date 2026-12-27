@@ -267,12 +267,7 @@ function LineOptions({ operation: o, books }: { operation: Operation; books: Boo
           <legend>
             {books.categories.get(line.category_id ?? '')?.name ?? t('noCategory')} <Money value={line.amount.amount} currency={line.amount.currency} signed />
           </legend>
-          <BudgetFlags
-            excluded={!!line.excluded}
-            shift={line.budget_shift ?? 0}
-            onExcluded={(excluded) => void set(line.id, { excluded })}
-            onShift={(n) => void set(line.id, { budget_shift: n as Flags['budget_shift'] })}
-          />
+          <BudgetFlags excluded={!!line.excluded} shift={line.budget_shift ?? 0} onChange={(chosen) => void set(line.id, chosen)} />
         </fieldset>
       ))}
       <ErrorMessage error={error} />

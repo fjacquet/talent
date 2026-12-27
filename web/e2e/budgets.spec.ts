@@ -65,7 +65,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   // Out of reports and budgets, from the detail of the operation.
   await page.getByRole('link', { name: /Marché/ }).first().click()
   await page.getByText('Plus de détails').click()
-  await page.getByRole('checkbox', { name: 'Hors des rapports et des budgets' }).click()
+  await page.getByLabel('Budget et rapports').selectOption({ label: 'Hors des rapports et des budgets' })
   await expect(page.getByRole('list', { name: 'Catégorie' })).toContainText('Hors rapports et budgets')
   await accessible(page, 'operation options')
   await page.goto('/budgets')
