@@ -122,6 +122,25 @@ func (a *api) setAccess(w http.ResponseWriter, r *http.Request) {
 	a.reply(w, 0, nil, a.ledger.SetAccess(r.Context(), membership(r).who, id, user, level))
 }
 
+func (a *api) setRole(w http.ResponseWriter, r *http.Request) {
+	user, ok := pathID(w, r, "user")
+	var body struct {
+		Role string `json:"role"`
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.SetRole(r.Context(), membership(r).who, user, body.Role))
+}
+
+func (a *api) removeMember(w http.ResponseWriter, r *http.Request) {
+	user, ok := pathID(w, r, "user")
+	if !ok {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.RemoveMember(r.Context(), membership(r).who, user))
+}
+
 func (a *api) setView(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Accounts []ledger.View `json:"accounts"`

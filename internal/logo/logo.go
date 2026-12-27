@@ -178,9 +178,15 @@ func get(ctx context.Context, c *http.Client, u *url.URL) ([]byte, *url.URL, err
 // Find gives the logo of a site as PNG: the icons that its page names, the largest first, then the
 // usual places.
 func (f *Finder) Find(ctx context.Context, site string) ([]byte, error) {
-	site, err := Site(site)
+	image, _, err := f.Visit(ctx, site)
+	return image, err
+}
+
+// Visit is Find that also gives what the home page calls itself: its title and its site name.
+func (f *Finder) Visit(ctx context.Context, site string) (image []byte, titles []string, err error) {
+	site, err = Site(site)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(f.timeout, budget))
 	defer cancel()
@@ -188,7 +194,8 @@ func (f *Finder) Find(ctx context.Context, site string) ([]byte, error) {
 	home := &url.URL{Scheme: "https", Host: site, Path: "/"}
 	var candidates []*url.URL
 	if page, at, err := get(ctx, c, home); err == nil {
-		candidates = links(page[:min(len(page), maxBytes)], at)
+		page = page[:min(len(page), maxBytes)]
+		candidates, titles = links(page, at), names(page)
 	}
 	for _, path := range []string{"/apple-touch-icon.png", "/favicon.ico"} {
 		candidates = append(candidates, home.JoinPath(path))
@@ -202,10 +209,35 @@ func (f *Finder) Find(ctx context.Context, site string) ([]byte, error) {
 			data = inner
 		}
 		if out, err := Render(ctx, data); err == nil {
-			return out, nil
+			return out, titles, nil
 		}
 	}
-	return nil, ErrNotFound
+	return nil, nil, ErrNotFound
+}
+
+// names are the title of a page and the names it gives its site.
+func names(page []byte) (out []string) {
+	z := html.NewTokenizer(bytes.NewReader(page))
+	for t := z.Next(); t != html.ErrorToken; t = z.Next() {
+		if t != html.StartTagToken && t != html.SelfClosingTagToken {
+			continue
+		}
+		switch token := z.Token(); token.Data {
+		case "title":
+			if z.Next() == html.TextToken {
+				out = append(out, z.Token().Data)
+			}
+		case "meta":
+			attr := map[string]string{}
+			for _, a := range token.Attr {
+				attr[a.Key] = a.Val
+			}
+			if attr["property"] == "og:site_name" || attr["name"] == "application-name" {
+				out = append(out, attr["content"])
+			}
+		}
+	}
+	return out
 }
 
 // links are the icons that a page names, the largest first. SVG is left out: it is not redrawn.

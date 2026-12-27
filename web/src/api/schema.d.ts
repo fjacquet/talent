@@ -284,6 +284,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people anybody may enter as; empty unless this server is a demonstration */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The people of the demonstration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            people: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                role: "admin" | "member";
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Enter the demonstration as one of its people, without a key */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        person: string;
+                    };
+                };
+            };
+            responses: {
+                204: components["responses"]["SessionOpened"];
+                400: components["responses"]["InvalidRequest"];
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/reauth/begin": {
         parameters: {
             query?: never;
@@ -767,7 +833,38 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The member invitations still usable, for administrators; never their links */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pending invitations */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            invitations: {
+                                id: string;
+                                /** Format: date-time */
+                                expires_at: string;
+                            }[];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
         put?: never;
         /** Invite a member, as administrator, after a recent verification */
         post: {
@@ -848,6 +945,139 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw a pending invitation, as administrator */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Its link no longer works */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/members/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member, as administrator, or leave; after a recent verification */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    user: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Gone, with all their rights */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description `member_holds_accounts`, which says neither which nor how many, or `last_admin` */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Name an administrator, or stop being one, as administrator, after a recent verification */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    user: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description `member` for oneself only
+                         * @enum {string}
+                         */
+                        role: "admin" | "member";
+                    };
+                };
+            };
+            responses: {
+                /** @description Set */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description `last_admin` */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/spaces/{space}/accounts": {
@@ -1457,6 +1687,8 @@ export interface paths {
                         creditors?: string;
                         /** @description debtors.yaml: whom the family pays */
                         debtors?: string;
+                        /** @description sites.yaml: the site of each name, "name: site" */
+                        sites?: string;
                     };
                 };
             };
@@ -1605,7 +1837,7 @@ export interface paths {
                 header?: never;
                 path: {
                     space: components["parameters"]["Space"];
-                    file: "categories.yaml" | "creditors.yaml" | "debtors.yaml";
+                    file: "categories.yaml" | "creditors.yaml" | "debtors.yaml" | "sites.yaml";
                 };
                 cookie?: never;
             };
@@ -1755,6 +1987,8 @@ export interface paths {
                     state?: components["schemas"]["State"];
                     /** @description In the payee name or the note, without case nor accents */
                     text?: string;
+                    /** @description Those with a line without a category, or a transfer whose other side is awaited */
+                    only?: "uncategorised" | "awaiting";
                     /** @description The next_cursor of the previous page */
                     cursor?: string;
                     limit?: number;
@@ -2593,6 +2827,234 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/logos/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far one's own search is, and what it proposes */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["LogoSearch"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Look for the sites and logos of the names without one, in the background
+         * @description The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned into an address. No name is sent anywhere: only the sites found are visited, 300 at most a run, four at once. One run an hour and space (429). It is kept in memory, for its starter alone.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                202: components["responses"]["LogoSearch"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        /** Stop one's own search; what it found stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Stopped, or none ran */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/logos/search/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Look up another address for a proposal of one's own search
+         * @description It counts with the logo searches of the person, 20 an hour.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        site: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The proposal as it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LogoProposal"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["LogoRefused"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/logos/search/{item}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture of a proposal of one's own search */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description PNG */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/png": unknown;
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/logos/search/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply proposals of one's own search, or refuse them for good
+         * @description What is applied or refused for a known name, or for a payee that all see, holds for the space; for a payee that the caller alone sees, for that payee only. An id that is not there is skipped.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        apply: string[];
+                        refuse: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description How many names were done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            applied: number;
+                            refused: number;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/summary": {
         parameters: {
             query?: never;
@@ -2901,6 +3363,8 @@ export interface paths {
             parameters: {
                 query?: {
                     decision?: components["schemas"]["Decision"];
+                    /** @description The latest day first, rows without a date last; else the order of the file */
+                    order?: "date";
                     cursor?: string;
                 };
                 header?: never;
@@ -3105,6 +3569,343 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/accounts/{id}/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The statements of an account, latest first, and what a new one could start from */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Statements */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Statements"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Open the draft of an account, one at a time */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        to_on: string;
+                        closing: components["schemas"]["Money"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The draft */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One statement with its candidates, or with what it was validated with */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The statement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Forget a draft; operations stay */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Forgotten */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}/ticks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Say which operations are on the statement of the bank, or which are not */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        operation_ids: string[];
+                        ticked: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate a draft with no gap; what is ticked is locked */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The validated statement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a draft again of the latest validated statement, as holder */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter the gap that was seen as an adjustment on the last day, ticked */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        amount: components["schemas"]["Money"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/undo": {
         parameters: {
             query?: never;
@@ -3248,6 +4049,13 @@ export interface components {
             matching_amount?: components["schemas"]["Money"];
             /** @description On a side of a transfer, as the caller sees it now */
             transfer?: components["schemas"]["TransferRef"];
+            /** @description On the answer of one operation that a bank line is linked to; the file and its day are for who imported it */
+            bank?: {
+                text: string;
+                file_name?: string;
+                /** Format: date */
+                date?: string;
+            };
         };
         /** @enum {string} */
         TransferState: "complete" | "awaiting";
@@ -3308,17 +4116,30 @@ export interface components {
             /** Format: date-time */
             at: string;
             author: string;
+            /** @description The author is no longer a member */
+            former?: boolean;
             /** @enum {string} */
             action: "create" | "update" | "delete" | "confirm" | "clear" | "unclear" | "cancel" | "restore" | "moved" | "link" | "unlink" | "undo";
             /** @description Absent when there was none, or on an account one does not read */
             before?: components["schemas"]["Operation"];
             after?: components["schemas"]["Operation"];
         };
+        LogoProposal: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            site: string;
+            /** @description False: the site was made from the name, to be checked */
+            sure: boolean;
+            /** @description Those of the payees of this name that have no logo */
+            operations: number;
+        };
         KnownResult: {
             /** @description The categories made */
             categories: number;
             names: number;
             words: number;
+            sites: number;
             /** @description The names left out, since the space has no such category */
             unknown: {
                 label: string;
@@ -3476,7 +4297,7 @@ export interface components {
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];
-            /** @description Rows per decision */
+            /** @description Rows per decision; left_out counts those the person chose not to import */
             counts?: {
                 [key: string]: number;
             };
@@ -3518,6 +4339,11 @@ export interface components {
             booked_on?: string;
             amount?: components["schemas"]["Money"];
             payee?: string;
+            /**
+             * Format: uuid
+             * @description That of the payee there already is
+             */
+            logo?: string;
             /** @description The text of the bank; for a rejected row, the row as read */
             text?: string;
             decision: components["schemas"]["Decision"];
@@ -3656,6 +4482,62 @@ export interface components {
             /** @description This key opened the current session */
             current: boolean;
         };
+        Statement: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** @enum {string} */
+            state: "draft" | "done";
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            opening: components["schemas"]["Money"];
+            closing: components["schemas"]["Money"];
+        };
+        StatementView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** @enum {string} */
+            state: "draft" | "done";
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            opening: components["schemas"]["Money"];
+            closing: components["schemas"]["Money"];
+            ticked: components["schemas"]["Money"];
+            /** @description Closing less opening less what is ticked */
+            gap: components["schemas"]["Money"];
+            items: {
+                operation: components["schemas"]["Operation"];
+                ticked: boolean;
+                /** @description Its bank links do not add up to it, or span two statements */
+                partial?: boolean;
+            }[];
+            /** @description Bank lines of the period that no operation fully accounts for */
+            unlinked: {
+                /** Format: date */
+                date: string;
+                amount: components["schemas"]["Money"];
+                text: string;
+            }[];
+            can_unlock: boolean;
+        };
+        Statements: {
+            statements: components["schemas"]["Statement"][];
+            /** @description What the caller's latest imported file says of the days after the last statement */
+            proposal?: {
+                /** Format: date */
+                to: string;
+                closing: components["schemas"]["Money"];
+                /** @description A statement is missing between the last one and the file */
+                missing: boolean;
+            };
+        };
         Money: {
             amount: string;
             currency: string;
@@ -3763,6 +4645,24 @@ export interface components {
                     logo: string;
                     /** @description Absent for an image that was sent */
                     site?: string;
+                };
+            };
+        };
+        /** @description The search of the caller in this space */
+        LogoSearch: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    state: "none" | "running" | "done" | "stopped";
+                    /** @description The names to look up */
+                    total: number;
+                    done: number;
+                    /** @description Names left for another run by the limit of sites */
+                    skipped: number;
+                    items: components["schemas"]["LogoProposal"][];
                 };
             };
         };
@@ -3878,7 +4778,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `already_member`; the invitation is not consumed */
+        /** @description `already_member`; a member link is consumed all the same */
         AlreadyMember: {
             headers: {
                 [name: string]: unknown;
@@ -3905,7 +4805,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -3914,7 +4814,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum` or `operation_linked` */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked` or `statement_period` */
         Refused: {
             headers: {
                 [name: string]: unknown;

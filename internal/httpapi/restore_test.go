@@ -228,6 +228,73 @@ func TestReadExportBounds(t *testing.T) {
 	}
 }
 
+// A validated statement comes back validated, its operations locked; merchant sites and those who
+// left come back too.
+func TestRestoreStatementsAndSites(t *testing.T) {
+	s := restorable(t)
+	c := s.clients[holder]
+	open := func(account, to, closing string) string {
+		return c.want(c.do("POST", s.fill("/spaces/{space}/accounts/"+account+"/statements", holder),
+			`{"to_on":"`+to+`","closing":{"amount":"`+closing+`","currency":"CHF"}}`), http.StatusCreated)["id"].(string)
+	}
+	// The private account: 71000.13 - 41.57. The stage has drafts and validated statements already.
+	done := open(s.values["private"], "2026-02-28", "70958.56")
+	c.want(c.do("PUT", s.fill("/spaces/{space}/statements/"+done+"/ticks", holder),
+		s.fill(`{"operation_ids":["{privateOp}"],"ticked":true}`, holder)), http.StatusOK)
+	c.want(c.do("POST", s.fill("/spaces/{space}/statements/"+done+"/close", holder), ""), http.StatusOK)
+	c.want(c.do("PUT", s.fill("/spaces/{space}/statements/{jointDraft}/ticks", holder),
+		s.fill(`{"operation_ids":["{jointOp}"],"ticked":false}`, holder)), http.StatusOK)
+	s.superExec(t, `INSERT INTO talent.known_site (space_id, label, site, image)
+		SELECT id, 'some shop', 'example.org', decode($1, 'base64') FROM talent.space WHERE name = 'Hidden-space'`, picture())
+	s.superExec(t, `INSERT INTO talent.known_site (space_id, label) SELECT id, 'refused' FROM talent.space WHERE name = 'Hidden-space'`)
+	s.superExec(t, "UPDATE talent.category SET shops = true WHERE id = $1", s.values["food"])
+	s.superExec(t, "UPDATE talent.payee SET site_refused = true WHERE id = $1", s.values["sharedPayee"])
+
+	export := s.export(t, holder, "fr")
+	other := newWorld(t)
+	link, err := other.restore(export)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := other.register(link)
+	space := "/spaces/" + again.spaces()[0]
+	res := again.do("POST", space+"/export", "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("export: %d %s", res.Code, res.Body)
+	}
+	a, b := unzip(t, export), unzip(t, res.Body.Bytes())
+	one, two := comparable(t, a["talent.json"]), comparable(t, b["talent.json"])
+	for key := range one {
+		if !reflect.DeepEqual(one[key], two[key]) {
+			x, _ := json.Marshal(one[key])
+			y, _ := json.Marshal(two[key])
+			t.Errorf("%s differs:\n%s\n%s", key, x, y)
+		}
+	}
+	for _, want := range []string{`"state":"done"`, `"ticks"`, `"statement_id"`, `"site":"example.org"`, `"site_refused"`,
+		`"shops":true`, `"name":"Hidden-person-Gina"`, `"object":"membership"`} {
+		if !strings.Contains(a["talent.json"], want) {
+			t.Errorf("the export holds no %s", want)
+		}
+	}
+	delete(a, "talent.json")
+	delete(b, "talent.json")
+	if !reflect.DeepEqual(a, b) || len(a) < 4 {
+		t.Errorf("the other files differ")
+	}
+	shown := again.want(again.do("GET", space+"/statements/"+done, ""), http.StatusOK)
+	if shown["state"] != "done" {
+		t.Errorf("statement = %v", shown["state"])
+	}
+	id := s.values["privateOp"]
+	version := again.want(again.do("GET", space+"/operations/"+id, ""), http.StatusOK)["version"]
+	body, err := json.Marshal(map[string]any{"version": version, "amount": map[string]string{"amount": "-1.00", "currency": "CHF"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.problem(again.do("PATCH", space+"/operations/"+id, string(body)), http.StatusConflict, "operation_locked")
+}
+
 // Whoever exported, what they saw comes back with the same balances.
 func TestRestoreOfEveryPerson(t *testing.T) {
 	s := restorable(t)

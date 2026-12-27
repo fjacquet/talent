@@ -19,20 +19,25 @@ var ErrExists = errors.New("this family, or one of its people, is already on thi
 var errOtherPeople = errors.New("a first try made this family with other people or other roles: run it again with " +
 	"that file, or drop what it left with `talent drop-restoring <that file>`")
 
-// Person is one of the people of a restored family. One who is not a member only signs old history.
+// Person is one of the people of a restored family; a former member has no role and only signs old history.
 type Person struct {
 	ID         uuid.UUID
 	Name, Role string
 }
 
 // BeginRestore creates the space, marked as being restored, and its people, who have no key.
-func (s *Service) BeginRestore(ctx context.Context, space uuid.UUID, name, timezone string, members []Person, former []uuid.UUID) error {
+func (s *Service) BeginRestore(ctx context.Context, space uuid.UUID, name, timezone string, members, former []Person) error {
 	name, timezone, err := cleanSpace(name, timezone)
 	if err != nil {
 		return err
 	}
 	for i := range members {
 		if members[i].Name, err = cleanName(members[i].Name, "name"); err != nil {
+			return err
+		}
+	}
+	for i := range former {
+		if former[i].Name, err = cleanName(former[i].Name, "name"); err != nil {
 			return err
 		}
 	}
@@ -59,8 +64,8 @@ func (s *Service) BeginRestore(ctx context.Context, space uuid.UUID, name, timez
 				return err
 			}
 		}
-		for _, id := range former {
-			if _, err := tx.Exec(ctx, "INSERT INTO app_user (id, name) VALUES ($1, '—')", id); err != nil {
+		for _, p := range former {
+			if _, err := tx.Exec(ctx, "INSERT INTO app_user (id, name) VALUES ($1, $2)", p.ID, p.Name); err != nil {
 				return err
 			}
 		}
@@ -75,7 +80,7 @@ func (s *Service) BeginRestore(ctx context.Context, space uuid.UUID, name, timez
 
 // samePeople checks that the family a first try made holds these members, with these names and roles,
 // and these former people.
-func samePeople(ctx context.Context, tx pgx.Tx, space uuid.UUID, members []Person, former []uuid.UUID) error {
+func samePeople(ctx context.Context, tx pgx.Tx, space uuid.UUID, members, former []Person) error {
 	rows, err := tx.Query(ctx, `SELECT u.id, u.name, m.role FROM membership m JOIN app_user u ON u.id = m.user_id
 		WHERE m.space_id = $1`, space)
 	if err != nil {
@@ -85,9 +90,13 @@ func samePeople(ctx context.Context, tx pgx.Tx, space uuid.UUID, members []Perso
 	if err != nil {
 		return err
 	}
+	ids := make([]uuid.UUID, len(former))
+	for i, p := range former {
+		ids[i] = p.ID
+	}
 	var gone int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM app_user u WHERE u.id = ANY($1)
-		AND NOT EXISTS (SELECT FROM membership m WHERE m.user_id = u.id)`, former).Scan(&gone); err != nil {
+		AND NOT EXISTS (SELECT FROM membership m WHERE m.user_id = u.id)`, ids).Scan(&gone); err != nil {
 		return err
 	}
 	if len(there) != len(members) || gone != len(former) ||

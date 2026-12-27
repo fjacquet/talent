@@ -1,6 +1,6 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
+import { FileUp, Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
@@ -26,19 +26,23 @@ export function OperationsScreen() {
   const { t } = useTranslation()
   return (
     <Page title={t('allOperationsTitle')}>
+      <Link to="/import" className="button plain import-link">
+        <FileUp aria-hidden="true" />
+        {t('import')}
+      </Link>
       <Operations />
     </Page>
   )
 }
 
 /** Rows rendered together: with the margin below, fewer than 200 are ever in the page. */
-const chunkSize = 40
+export const chunkSize = 40
 
 /** Where a list was left for one of its operations, so that coming back finds the same place. */
 type Place = { y: number; row: string; chunk: number; heights: Map<number, number> }
 const places = new Map<string, Place>()
 
-const names = ['q', 'account', 'category', 'payee', 'side', 'currency', 'state', 'from', 'to'] as const
+const names = ['q', 'account', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to'] as const
 // And 'subcategories', which only widens the category.
 type Filtering = Record<(typeof names)[number] | 'subcategories', string>
 type Books = NonNullable<ReturnType<typeof useBooks>['books']>
@@ -72,7 +76,7 @@ export function Operations({ account }: { account?: Account }) {
     queryKey: ['operations', space.id, 'list', filters],
     initialPageParam: '',
     queryFn: async ({ pageParam }) => {
-      const { q, account, category, subcategories, payee, side, currency, state, from, to } = filters
+      const { q, account, category, subcategories, payee, side, currency, state, only, from, to } = filters
       const query = {
         ...(q && { text: q }),
         ...(account && { account }),
@@ -82,6 +86,7 @@ export function Operations({ account }: { account?: Account }) {
         ...(side && { side: side as 'spent' | 'received' }),
         ...(currency && { currency }),
         ...(state && { state: state as Operation['state'] }),
+        ...(only && { only: only as 'uncategorised' | 'awaiting' }),
         ...(from && { from }),
         ...(to && { to }),
         ...(pageParam && { cursor: pageParam }),
@@ -290,7 +295,7 @@ export function Operations({ account }: { account?: Account }) {
 }
 
 /** Its rows are in the page only near the screen; elsewhere an empty space of the same height. */
-function Chunk({ n, heights, estimate, near, children }: { n: number; heights: Map<number, number>; estimate: number; near: boolean; children: ReactNode }) {
+export function Chunk({ n, heights, estimate, near, children }: { n: number; heights: Map<number, number>; estimate: number; near: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [shown, setShown] = useState(near)
   useEffect(() => {
@@ -315,7 +320,7 @@ function Chunk({ n, heights, estimate, near, children }: { n: number; heights: M
 }
 
 /** Asks for the next page as its place comes near. */
-function More({ pages, busy, error, load }: { pages: number; busy: boolean; error: unknown; load: () => void }) {
+export function More({ pages, busy, error, load }: { pages: number; busy: boolean; error: unknown; load: () => void }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
   const latest = useRef({ busy, error, load })
@@ -401,6 +406,7 @@ function Filters({ filters, set, books, fixedAccount, payee }: {
     side: () => t(filters.side === 'received' ? 'receivedSide' : 'spent'),
     currency: () => filters.currency,
     state: () => states[filters.state as keyof typeof states] ?? filters.state,
+    only: () => t(filters.only === 'awaiting' ? 'onlyAwaiting' : 'onlyUncategorised'),
     from: () => t('fromDay', { date: writtenDate(filters.from) }),
     to: () => t('toDay', { date: writtenDate(filters.to) }),
   }

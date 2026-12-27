@@ -265,9 +265,8 @@ func TestStatusLabels(t *testing.T) {
 	is(b.move(b.Alice, p, "confirm"), "entered", "475.00")
 	b.remove(b.Alice, p.ID, p.Version+1)
 
-	// Locked: a validated statement, which no service writes yet.
-	_, err := b.db.Super.Exec(ctx, "UPDATE talent.operation SET statement_id = $1 WHERE id = $2", uuid.NewV7(), op.ID)
-	b.must(err)
+	// Locked: part of a validated statement.
+	b.db.Lock(t, op.ID)
 	op = b.get(b.Alice, op.ID)
 	is(op, "locked", "480.00")
 	for _, action := range []string{"clear", "unclear", "cancel", "restore", "confirm"} {
@@ -275,7 +274,7 @@ func TestStatusLabels(t *testing.T) {
 	}
 	code(t, b.drop(b.Alice, op.ID, op.Version), "operation_locked")
 	more := amount("CHF", "-1.00")
-	_, err = b.UpdateOperation(ctx, b.Alice, op.ID, op.Version, ledger.OperationPatch{Amount: &more})
+	_, err := b.UpdateOperation(ctx, b.Alice, op.ID, op.Version, ledger.OperationPatch{Amount: &more})
 	code(t, err, "operation_locked")
 	// Payee, note and the sharing between categories stay open.
 	payee := "Baker"

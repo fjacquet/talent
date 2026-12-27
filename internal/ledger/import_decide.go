@@ -21,10 +21,12 @@ import (
 // an operation to link, the other half of a transfer, new.
 
 type editableAccount struct {
-	currency, iban string
-	opening        money.Money
-	openingDate    string
-	closed, holder bool
+	// The days that validated statements cover, "" for none.
+	lockedFrom, lockedTo string
+	currency, iban       string
+	opening              money.Money
+	openingDate          string
+	closed, holder       bool
 }
 
 // editableAccounts are those the caller may edit, the only ones an import knows of.
@@ -34,7 +36,9 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 		level = ""
 	}
 	rows, err := tx.Query(ctx, `SELECT a.id, a.currency, coalesce(p.iban, ''), p.opening_balance::text, p.opening_date::text,
-		a.closed_at IS NOT NULL, x.level >= 4
+		a.closed_at IS NOT NULL, x.level >= 4,
+		coalesce((SELECT min(s.from_on)::text FROM statement s WHERE s.space_id = a.space_id AND s.account_id = a.id AND s.state = 'done'), ''),
+		coalesce((SELECT max(s.to_on)::text FROM statement s WHERE s.space_id = a.space_id AND s.account_id = a.id AND s.state = 'done'), '')
 		FROM account a
 		JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+level+`
 		JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
@@ -46,7 +50,7 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 	var id uuid.UUID
 	var a editableAccount
 	var opening string
-	_, err = pgx.ForEachRow(rows, []any{&id, &a.currency, &a.iban, &opening, &a.openingDate, &a.closed, &a.holder}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &a.currency, &a.iban, &opening, &a.openingDate, &a.closed, &a.holder, &a.lockedFrom, &a.lockedTo}, func() error {
 		m, err := money.Parse(opening, a.currency)
 		a.opening = m
 		out[id] = a
@@ -562,18 +566,34 @@ func (d *importDraft) openings() {
 			continue
 		}
 		for _, r := range before {
-			r.refuseBefore()
+			r.refuse("before_opening")
 		}
 	}
 }
 
-// refuseBefore rejects a row that the opening of its account leaves out. The other half it had in the
-// file awaits it again.
-func (r *importRow) refuseBefore() {
+// validated rejects the rows that the bank books inside a period already checked with it.
+func (d *importDraft) validated() {
+	for _, r := range d.rows {
+		if !r.open() || r.account == uuid.Nil() {
+			continue
+		}
+		booked := r.data.Row.BookedOn
+		if booked == "" && r.data.Row.OperatedOn == "" {
+			booked = r.data.Row.ValueOn
+		}
+		if a := d.editable[r.account]; booked != "" && booked >= a.lockedFrom && booked <= a.lockedTo {
+			r.refuse("period_locked")
+		}
+	}
+}
+
+// refuse rejects a row that its account does not take. The other half it had in the file awaits it
+// again.
+func (r *importRow) refuse(reason string) {
 	if p := r.pair; p != nil {
 		p.pair, p.targets, p.reason = nil, nil, ""
 	}
-	r.decision, r.reason, r.targets, r.pair, r.category = "rejected", "before_opening", nil, nil, nil
+	r.decision, r.reason, r.targets, r.pair, r.category = "rejected", reason, nil, nil, nil
 	r.choice, r.refused = nil, false
 	if r.given != nil && r.given.Ignore {
 		r.choice = r.given
@@ -983,6 +1003,7 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 			d.propose(r, used)
 		}
 	}
+	d.validated()
 	// Last: whether an opening moves depends on the answers.
 	d.openings()
 	return d, nil

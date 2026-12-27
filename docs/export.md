@@ -9,7 +9,7 @@ lieu sûr. Un téléchargement interrompu donne un fichier qui ne s'ouvre pas : 
 | `LISEZMOI.txt` | Une notice dans votre langue. |
 | `talent.json` | Toutes les données, décrites ci-dessous. |
 | `comptes/<nom>.csv` | Les opérations de chaque compte que vous lisez. UTF-8 avec BOM, séparateur `;`, colonnes : date, bénéficiaire, catégorie, note, montant, devise, état, virement vers. Un texte qui commence par `=`, `+`, `-`, `@`, une tabulation ou un retour à la ligne est précédé d'une apostrophe, pour qu'un tableur n'y voie pas une formule. Plusieurs catégories sont séparées par ` + `. |
-| `logos/<id>.png` | Les images des comptes et des tiers. |
+| `logos/<id>.png`, `sites/<empreinte>.png` | Les images des comptes, des tiers et des commerçants. |
 
 ## `talent.json`, version 1
 
@@ -23,12 +23,14 @@ est absent.
 | `exported_at`, `exported_by` | Quand, et par quel membre. |
 | `family` | `id`, `name`, `timezone`. |
 | `members[]` | `id`, `name`, `role` (`admin` ou `member`). |
-| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`. |
+| `former_members[]` | Ceux qui ont quitté la famille et que l'historique nomme : `id`, `name`. |
+| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`, `shops` et `people` (guident la recherche des logos). |
 | `known_labels[]` | Noms connus : `kind` (`name` ou `word`), `sense`, `label`, `category_id`, `position` (entre deux mots trouvés, le plus petit l'emporte). |
-| `payees[]` | Tiers : `id`, `name`, `shared`, `logo`. |
+| `known_sites[]` | Sites des commerçants : `label`, `site` (absent : refusé), `file` (le logo dans le ZIP). |
+| `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`. |
 | `accounts[]` | Voir ci-dessous. |
 | `imports[]` | Vos imports : `id`, `file_name`, `format`, `file_hash` (SHA-256), `done_at`, `rows` (nombre de lignes par sort : `new`, `link`, `known`, `ignored`, `rejected`, `check`), `action_ref` (son action dans l'historique). |
-| `statements[]` | Vide : le contrôle des relevés n'existe pas encore. |
+| `statements[]` | Contrôles avec la banque des comptes que vous lisez : `id`, `account_id`, `state` (`draft`, `done`), `from`, `to`, `opening`, `closing`, `author`, `done_at`, `author_done`, `ticks[]` (`operation_id`, `ticked`). Les opérations d'un relevé validé portent son `statement_id`. |
 | `operations[]` | Voir ci-dessous. |
 | `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois), `source` (le genre de fichier). |
 | `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
@@ -78,7 +80,9 @@ laissé, tant que rien n'est écrit dans ses comptes.
 
 La commande affiche un lien d'inscription à remettre à la personne qui a fait l'export : elle crée
 sa clé d'accès et devient administratrice. Ce qui revient : comptes, soldes, opérations, virements,
-catégories, tiers, images, liens avec les lignes de banque, imports et historique, avec leurs dates.
+catégories, tiers, images, sites des commerçants, liens avec les lignes de banque, contrôles avec la
+banque (un relevé validé revient validé, ses opérations verrouillées), imports et historique, avec leurs
+dates.
 Ce qui change :
 
 - les autres membres ne sont que des noms, avec leurs droits mais sans clé d'accès ;

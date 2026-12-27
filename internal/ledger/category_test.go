@@ -31,10 +31,9 @@ func TestNamesAndNotes(t *testing.T) {
 
 func TestDeleteUsedCategory(t *testing.T) {
 	b := newBook(t)
-	b.operation(b.Private, "CHF", "-5.00", "posted", false, nil, b.Food)
+	op := b.operation(b.Private, "CHF", "-5.00", "posted", false, nil, b.Food)
 	// A locked line, on the same hidden account, is reclassified like the others.
-	_, err := b.db.Super.Exec(ctx, "UPDATE talent.operation SET statement_id = uuidv7()")
-	b.must(err)
+	b.db.Lock(t, op)
 	child, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Snacks", Sense: "expense", Parent: &b.Food})
 	b.must(err)
 	code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees), "category_has_children")

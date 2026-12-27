@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Download, KeyRound, LogOut, MonitorSmartphone, Plus, Shapes, ShieldCheck } from 'lucide-react'
+import { ChevronRight, Download, KeyRound, LogOut, MonitorSmartphone, Plus, Shapes, ShieldCheck, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -10,7 +10,7 @@ import { useRefresh } from '../api/queries'
 import { addPasskey } from '../auth/passkey'
 import { useReauth } from '../auth/reauth'
 import { unanswered } from '../auth/Invitation'
-import { useSession } from '../auth/session'
+import { chooseSpace, useSession } from '../auth/session'
 import { signOut } from '../auth/signOut'
 import { dateText, shiftDate, today } from '../lib/dateInput'
 import { LanguageSelect } from '../shell/LanguageSelect'
@@ -40,12 +40,36 @@ function useDay() {
 
 export function Settings() {
   const { t } = useTranslation()
-  const { me } = useSession()
+  const { me, space } = useSession()
   const [chosen, setChosen] = useState(theme)
   const { busy, error, run } = useAction()
 
   return (
     <Page title={t('navSettings')} eyebrow={me.name}>
+      <h2>{t('family')}</h2>
+      <Card className="links">
+        <Link to="/settings/family" className="link-row">
+          <span className="disc disc-blue" aria-hidden="true">
+            <UsersRound />
+          </span>
+          <span>{space.name}</span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
+      </Card>
+      {me.spaces.length > 1 && (
+        <Card>
+          <label className="language">
+            <span>{t('familyShown')}</span>
+            <select value={space.id} onChange={(event) => chooseSpace(event.target.value)}>
+              {me.spaces.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </Card>
+      )}
       <h2>{t('devices')}</h2>
       <Sessions />
       <h2>{t('security')}</h2>

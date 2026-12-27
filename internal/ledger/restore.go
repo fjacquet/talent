@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"image/png"
 	"io"
+	"slices"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
@@ -33,7 +34,8 @@ const (
 // Archive is an export that was opened and read.
 type Archive struct {
 	Document Document
-	Images   map[uuid.UUID][]byte
+	// Images are by their file in the ZIP.
+	Images map[string][]byte
 	// hash tells this export from any other.
 	hash string
 }
@@ -71,7 +73,7 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 	if _, err := io.Copy(sum, io.NewSectionReader(r, 0, size)); err != nil {
 		return nil, err
 	}
-	a := &Archive{Images: map[uuid.UUID][]byte{}, hash: hex.EncodeToString(sum.Sum(nil))}
+	a := &Archive{Images: map[string][]byte{}, hash: hex.EncodeToString(sum.Sum(nil))}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&a.Document); err != nil {
@@ -97,33 +99,40 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 	for _, x := range d.Payees {
 		logos = append(logos, x.Logo)
 	}
-	// By file, so that many that name one picture share it.
-	pictures := map[string][]byte{}
+	var files []string
 	for _, l := range logos {
-		if l == nil {
+		if l != nil {
+			files = append(files, l.File)
+		}
+	}
+	for _, k := range d.Sites {
+		if k.File != "" {
+			files = append(files, k.File)
+		}
+	}
+	// Once each, however many name it.
+	for _, file := range files {
+		if a.Images[file] != nil {
 			continue
 		}
-		picture := pictures[l.File]
-		if picture == nil {
-			if picture, err = read(l.File, 1<<18); err != nil {
-				return nil, err
-			}
-			config, err := png.DecodeConfig(bytes.NewReader(picture))
-			if err != nil {
-				return nil, unreadable("%s: %w", l.File, err)
-			}
-			if max(config.Width, config.Height) > logo.MaxSide {
-				return nil, unreadable("%s is too large a picture", l.File)
-			}
-			pictures[l.File] = picture
+		picture, err := read(file, 1<<18)
+		if err != nil {
+			return nil, err
 		}
-		a.Images[l.ID] = picture
+		config, err := png.DecodeConfig(bytes.NewReader(picture))
+		if err != nil {
+			return nil, unreadable("%s: %w", file, err)
+		}
+		if max(config.Width, config.Height) > logo.MaxSide {
+			return nil, unreadable("%s is too large a picture", file)
+		}
+		a.Images[file] = picture
 	}
 	return a, nil
 }
 
-// Former are the people that the history or the operations name and who are no longer members.
-func (d *Document) Former() (list []uuid.UUID) {
+// gone are the people that the export names and who are no longer members.
+func (d *Document) gone() (list []uuid.UUID) {
 	known := map[uuid.UUID]bool{uuid.Nil(): true}
 	for _, m := range d.Members {
 		known[m.ID] = true
@@ -145,6 +154,20 @@ func (d *Document) Former() (list []uuid.UUID) {
 	}
 	for _, l := range d.Links {
 		add(l.Author)
+	}
+	for _, x := range d.Statements {
+		add(x.Author)
+		if x.AuthorDone != nil {
+			add(*x.AuthorDone)
+		}
+	}
+	for _, c := range d.History {
+		if c.Object == "membership" {
+			add(c.ID)
+		}
+	}
+	for _, p := range d.Former {
+		add(p.ID)
 	}
 	return list
 }
@@ -200,7 +223,7 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			return &a, &m.Currency
 		}
 
-		parents := map[bool][]Category{}
+		parents := map[bool][]ExportCategory{}
 		for _, c := range d.Categories {
 			parents[c.Parent != nil] = append(parents[c.Parent != nil], c)
 		}
@@ -209,8 +232,8 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			if err != nil {
 				return err
 			}
-			exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color) VALUES ("+curSpace+
-				", $1, $2, $3, $4, $5, $6)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color)
+			exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, shops, people) VALUES ("+curSpace+
+				", $1, $2, $3, $4, $5, $6, $7, $8)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color, c.Shops, c.People)
 		}
 		for _, k := range d.Known {
 			exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+curSpace+
@@ -224,6 +247,11 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				last++
 				numbers[c.Ref] = last
 			}
+		}
+
+		for _, k := range d.Sites {
+			exec("INSERT INTO known_site (space_id, label, site, image) VALUES ("+curSpace+", $1, nullif($2, ''), $3)",
+				k.Label, k.Site, a.Images[k.File])
 		}
 
 		for _, x := range d.Accounts {
@@ -262,7 +290,7 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 			if l := x.Logo; l != nil {
 				exec("INSERT INTO logo (space_id, id, account_id, site, image) VALUES ("+curSpace+", $1, $2, nullif($3, ''), $4)",
-					l.ID, x.ID, l.Site, a.Images[l.ID])
+					l.ID, x.ID, l.Site, a.Images[l.File])
 			}
 		}
 
@@ -273,9 +301,12 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 			exec("INSERT INTO payee (space_id, id, name, owner_id, shared) VALUES ("+curSpace+", $1, $2, "+curUser+", $3)",
 				p.ID, name, p.Shared)
+			if p.SiteRefused {
+				exec("UPDATE payee SET site_refused = true WHERE space_id = "+curSpace+" AND id = $1", p.ID)
+			}
 			if l := p.Logo; l != nil {
 				exec("INSERT INTO logo (space_id, id, payee_id, site, image) VALUES ("+curSpace+", $1, $2, nullif($3, ''), $4)",
-					l.ID, p.ID, l.Site, a.Images[l.ID])
+					l.ID, p.ID, l.Site, a.Images[l.File])
 			}
 		}
 		if err := send(); err != nil {
@@ -357,6 +388,38 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7)`,
 				l.Line, l.Operation, l.Account, l.Amount.Currency, l.Amount.String(), l.Method, l.Author)
 		}
+		// A statement takes its operations while it is a draft, which each account has one of at a time:
+		// they are written and validated one by one, the draft last. Their bank links come before.
+		locked := map[uuid.UUID][]uuid.UUID{}
+		for _, o := range d.Operations {
+			if o.StatementID != nil {
+				locked[*o.StatementID] = append(locked[*o.StatementID], o.ID)
+			}
+		}
+		done := func(x ExportStatement) int {
+			if x.State == "done" {
+				return 0
+			}
+			return 1
+		}
+		for _, x := range slices.SortedStableFunc(slices.Values(d.Statements), func(a, b ExportStatement) int { return done(a) - done(b) }) {
+			exec(`INSERT INTO statement (space_id, id, account_id, currency, state, from_on, to_on, opening, closing, author)
+				VALUES (`+curSpace+`, $1, $2, $3, 'draft', $4::text::date, $5::text::date, $6::text::numeric, $7::text::numeric, $8)`,
+				x.ID, x.Account, x.Opening.Currency, x.From, x.To, x.Opening.String(), x.Closing.String(), x.Author)
+			for _, tick := range x.Ticks {
+				exec("INSERT INTO statement_tick (space_id, statement_id, account_id, operation_id, ticked) VALUES ("+curSpace+
+					", $1, $2, $3, $4)", x.ID, x.Account, tick.Operation, tick.Ticked)
+			}
+			if x.State != "done" {
+				continue
+			}
+			if ids := locked[x.ID]; len(ids) > 0 {
+				exec("UPDATE operation SET statement_id = $1 WHERE space_id = "+curSpace+" AND account_id = $2 AND id = ANY($3)",
+					x.ID, x.Account, ids)
+			}
+			exec("UPDATE statement SET state = 'done', done_at = $2, author_done = $3 WHERE space_id = "+curSpace+" AND id = $1",
+				x.ID, x.DoneAt, x.AuthorDone)
+		}
 		// Closed once all is written.
 		for _, x := range d.Accounts {
 			if x.Closed {
@@ -409,7 +472,7 @@ func DropRestore(ctx context.Context, signer *auth.Service, r io.ReaderAt, size 
 	if err != nil {
 		return err
 	}
-	people := a.Document.Former()
+	people := a.Document.gone()
 	for _, m := range a.Document.Members {
 		people = append(people, m.ID)
 	}
@@ -435,7 +498,15 @@ func ImportExport(ctx context.Context, signer *auth.Service, book *Service, r io
 	if !found {
 		return "", unreadable("the person of the export is not a member")
 	}
-	if err := signer.BeginRestore(ctx, who.Space, d.Family.Name, d.Family.Timezone, members, d.Former()); err != nil {
+	names := map[uuid.UUID]string{}
+	for _, p := range d.Former {
+		names[p.ID] = p.Name
+	}
+	var former []auth.Person
+	for _, id := range d.gone() {
+		former = append(former, auth.Person{ID: id, Name: cmp.Or(names[id], "—")})
+	}
+	if err := signer.BeginRestore(ctx, who.Space, d.Family.Name, d.Family.Timezone, members, former); err != nil {
 		return "", err
 	}
 	last, err := book.Restore(ctx, who, a)

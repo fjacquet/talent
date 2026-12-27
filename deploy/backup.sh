@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nightly backup of the talent database only, then retention. Settings: backup.env, next to this script.
+# Hourly backup of the talent database only, then retention. Settings: backup.env, next to this script.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -8,9 +8,10 @@ set -a
 set +a
 : "${RESTIC_REPOSITORY:?}" "${RESTIC_PASSWORD_FILE:?}" "${PG_CONTAINER:?}"
 
-# --stdin-from-command: if pg_dump fails, restic keeps no snapshot.
+# --stdin-from-command: if pg_dump fails, restic keeps no snapshot. Not compressed by pg_dump: restic
+# compresses, and then stores only what changed since the hour before.
 restic backup --tag talent --stdin-filename talent.dump --stdin-from-command -- \
-  docker exec "$PG_CONTAINER" pg_dump -U talent_backup -Fc talent || {
+  docker exec "$PG_CONTAINER" pg_dump -U talent_backup -Fc -Z0 talent || {
   echo "ÉCHEC de la SAUVEGARDE : aucun instantané ajouté, aucun ancien supprimé." >&2
   exit 1
 }

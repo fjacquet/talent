@@ -34,7 +34,8 @@ func queryIDOrNone(w http.ResponseWriter, r *http.Request, name string) (*uuid.U
 func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := ledger.ListFilter{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), State: q.Get("state"),
-		Text: q.Get("text"), Cursor: q.Get("cursor"), Side: q.Get("side"), Currency: q.Get("currency"), Subcategories: q.Get("subcategories") == "true"}
+		Text: q.Get("text"), Only: q.Get("only"), Cursor: q.Get("cursor"), Side: q.Get("side"), Currency: q.Get("currency"),
+		Subcategories: q.Get("subcategories") == "true"}
 	var ok bool
 	if f.Account, ok = queryID(w, r, "account"); !ok {
 		return

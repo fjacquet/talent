@@ -66,10 +66,10 @@ func TestLockedOperation(t *testing.T) {
 	l := newLedger(t)
 	e := frozen(l)
 	must(t, l.add(l.Alice, e))
-	exec(t, l.db.Super, "UPDATE talent.operation SET statement_id = uuidv7() WHERE id = '"+e.ID.String()+"'")
+	l.db.Lock(t, e.ID)
 	checkFrozen(t, l, e, "operation_locked")
-	// Nothing but a superuser sets it yet.
-	code(t, l.run(l.Alice, "UPDATE operation SET statement_id = NULL WHERE id = $1", e.ID), "42501")
+	// Unlocking goes through the statement, never through the operation.
+	refused(t, l.run(l.Alice, "UPDATE operation SET statement_id = NULL WHERE id = $1", e.ID), "operation_locked")
 
 	// The trigger refuses by itself, whatever the grants: a superuser has them all.
 	super := func(sql string) error {
@@ -85,7 +85,8 @@ func TestLockedOperation(t *testing.T) {
 	planned := simple(l.Joint, "-1.00")
 	planned.State = "planned"
 	must(t, l.add(l.Alice, planned))
-	refused(t, super("UPDATE talent.operation SET statement_id = uuidv7() WHERE id = '"+planned.ID.String()+"'"), "operation_locked")
+	refused(t, super("UPDATE talent.operation SET statement_id = (SELECT id FROM talent.statement) WHERE id = '"+
+		planned.ID.String()+"'"), "operation_locked")
 }
 
 func TestLockedAdjustment(t *testing.T) {
@@ -93,7 +94,7 @@ func TestLockedAdjustment(t *testing.T) {
 	e := entry{ID: uuid.NewV7(), Account: l.Joint, Amount: "-8.00",
 		Lines: []line{{Amount: "-3.00", Adjustment: true}, {Amount: "-5.00", Category: l.Fees}}}
 	must(t, l.add(l.Alice, e))
-	exec(t, l.db.Super, "UPDATE talent.operation SET statement_id = uuidv7() WHERE id = '"+e.ID.String()+"'")
+	l.db.Lock(t, e.ID)
 	refused(t, l.run(l.Alice, "UPDATE split SET kind = 'category' WHERE operation_id = $1 AND kind = 'adjustment'", e.ID), "operation_locked")
 	refused(t, l.run(l.Alice, "DELETE FROM split WHERE operation_id = $1 AND kind = 'adjustment'", e.ID), "operation_locked")
 	// The categories stay free, and one line may become two.

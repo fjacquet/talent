@@ -27,23 +27,65 @@ const (
 
 // Document is talent.json. The long lists are written one item at a time, after the others.
 type Document struct {
-	Format     string           `json:"format"`
-	Version    int              `json:"version"`
-	ExportedAt time.Time        `json:"exported_at"`
-	ExportedBy uuid.UUID        `json:"exported_by"`
-	Family     ExportFamily     `json:"family"`
-	Members    []Member         `json:"members"`
-	Categories []Category       `json:"categories"`
-	Known      []ExportKnownRow `json:"known_labels"`
-	Payees     []ExportPayee    `json:"payees"`
-	Accounts   []ExportAccount  `json:"accounts"`
-	Imports    []ExportImport   `json:"imports"`
-	// Statements of account control have no table yet.
-	Statements []struct{}         `json:"statements"`
+	Format     string       `json:"format"`
+	Version    int          `json:"version"`
+	ExportedAt time.Time    `json:"exported_at"`
+	ExportedBy uuid.UUID    `json:"exported_by"`
+	Family     ExportFamily `json:"family"`
+	Members    []Member     `json:"members"`
+	// Former are those who left and whose names the history still shows.
+	Former     []ExportPerson     `json:"former_members"`
+	Categories []ExportCategory   `json:"categories"`
+	Known      []ExportKnownRow   `json:"known_labels"`
+	Sites      []ExportSite       `json:"known_sites"`
+	Payees     []ExportPayee      `json:"payees"`
+	Accounts   []ExportAccount    `json:"accounts"`
+	Imports    []ExportImport     `json:"imports"`
+	Statements []ExportStatement  `json:"statements"`
 	Operations []Operation        `json:"operations,omitempty"`
 	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
 	Links      []ExportAllocation `json:"allocations,omitempty"`
 	History    []ExportChange     `json:"history,omitempty"`
+}
+
+type ExportPerson struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// ExportCategory adds what the search for the sites of merchants asks of a category.
+type ExportCategory struct {
+	Category
+	Shops  bool `json:"shops"`
+	People bool `json:"people"`
+}
+
+// ExportSite is the site that the family keeps for a name; without one, it refused one.
+type ExportSite struct {
+	Label string `json:"label"`
+	Site  string `json:"site,omitempty"`
+	File  string `json:"file,omitempty"`
+}
+
+// ExportStatement is one check of an account against its bank, draft or validated.
+type ExportStatement struct {
+	ID         uuid.UUID    `json:"id"`
+	Account    uuid.UUID    `json:"account_id"`
+	State      string       `json:"state"`
+	From       string       `json:"from"`
+	To         string       `json:"to"`
+	Opening    money.Money  `json:"opening"`
+	Closing    money.Money  `json:"closing"`
+	Author     uuid.UUID    `json:"author"`
+	DoneAt     *time.Time   `json:"done_at,omitempty"`
+	AuthorDone *uuid.UUID   `json:"author_done,omitempty"`
+	Ticks      []ExportTick `json:"ticks,omitempty"`
+}
+
+// ExportTick is what a person said of one operation in a statement.
+type ExportTick struct {
+	Operation uuid.UUID `json:"operation_id"`
+	Ticked    bool      `json:"ticked"`
 }
 
 type ExportFamily struct {
@@ -72,6 +114,8 @@ type ExportPayee struct {
 	Name   string      `json:"name"`
 	Shared bool        `json:"shared"`
 	Logo   *ExportLogo `json:"logo,omitempty"`
+	// SiteRefused: no site is to be looked for.
+	SiteRefused bool `json:"site_refused,omitempty"`
 }
 
 // ExportAccount holds, at the balance level, the balance and the arrangement only.
@@ -235,14 +279,31 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 				return err
 			}
 		}
+		written := map[string]bool{}
+		for _, k := range doc.Sites {
+			if k.File == "" || written[k.File] {
+				continue
+			}
+			written[k.File] = true
+			var image []byte
+			if err := tx.QueryRow(ctx, "SELECT image FROM known_site WHERE space_id = "+curSpace+" AND md5(image) = $1 LIMIT 1",
+				strings.TrimSuffix(strings.TrimPrefix(k.File, "sites/"), ".png")).Scan(&image); err != nil {
+				return err
+			}
+			if f, err = create(k.File, zip.Store); err != nil {
+				return err
+			}
+			if _, err := f.Write(image); err != nil {
+				return err
+			}
+		}
 		return z.Close()
 	})
 }
 
 // exportHead reads the short lists, and names the pictures to add.
 func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc *Document, logos []*ExportLogo, err error) {
-	doc = &Document{Format: exportFormat, Version: exportVersion, ExportedAt: s.now().UTC().Truncate(time.Second), ExportedBy: who.User,
-		Statements: []struct{}{}}
+	doc = &Document{Format: exportFormat, Version: exportVersion, ExportedAt: s.now().UTC().Truncate(time.Second), ExportedBy: who.User}
 	err = tx.QueryRow(ctx, "SELECT id, name, timezone FROM space WHERE id = "+curSpace).
 		Scan(&doc.Family.ID, &doc.Family.Name, &doc.Family.Timezone)
 	if err != nil {
@@ -266,9 +327,20 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	}, `SELECT u.id, u.name, m.role FROM membership m JOIN app_user u ON u.id = m.user_id
 		WHERE m.space_id = `+curSpace+` ORDER BY u.name, u.id`)
 	query(func(rows pgx.Rows) (err error) {
-		doc.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+		doc.Former, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportPerson])
 		return err
-	}, selectCategories+" ORDER BY name, id")
+	}, `SELECT u.id, u.name FROM app_user u
+		WHERE u.id IN (SELECT c.object_id FROM change_log c WHERE c.space_id = `+curSpace+` AND c.object = 'membership'`+s.visibleHistory()+`)
+		AND NOT EXISTS (SELECT FROM membership m WHERE m.space_id = `+curSpace+` AND m.user_id = u.id) ORDER BY u.name, u.id`)
+	query(func(rows pgx.Rows) (err error) {
+		doc.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportCategory])
+		return err
+	}, "SELECT id, name, sense, parent_id, icon, color, shops, people FROM category WHERE space_id = "+curSpace+" ORDER BY name, id")
+	query(func(rows pgx.Rows) (err error) {
+		doc.Sites, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportSite])
+		return err
+	}, `SELECT label, coalesce(site, ''), coalesce('sites/' || md5(image) || '.png', '') FROM known_site
+		WHERE space_id = `+curSpace+` ORDER BY label`)
 	query(func(rows pgx.Rows) (err error) {
 		doc.Known, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportKnownRow])
 		return err
@@ -292,7 +364,7 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		var id *uuid.UUID
 		var site string
 		doc.Payees = []ExportPayee{}
-		_, err := pgx.ForEachRow(rows, []any{&p.ID, &p.Name, &p.Shared, &id, &site}, func() error {
+		_, err := pgx.ForEachRow(rows, []any{&p.ID, &p.Name, &p.Shared, &p.SiteRefused, &id, &site}, func() error {
 			p.Logo = logo(id, site)
 			doc.Payees = append(doc.Payees, p)
 			return nil
@@ -303,7 +375,7 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		  UNION
 		  SELECT (side.data ->> 'payee_id')::uuid FROM change_log c CROSS JOIN LATERAL (VALUES (c.before), (c.after)) side (data)
 		  WHERE c.space_id = `+curSpace+` AND c.object = 'operation'`+s.visibleHistory()+`)
-		SELECT p.id, p.name, p.shared, l.id, coalesce(l.site, '') FROM payee p
+		SELECT p.id, p.name, p.shared, p.site_refused, l.id, coalesce(l.site, '') FROM payee p
 		LEFT JOIN logo l ON l.space_id = p.space_id AND l.payee_id = p.id
 		WHERE p.space_id = `+curSpace+seen+`
 		  AND (p.id IN (SELECT id FROM used) OR NOT p.shared AND p.owner_id = `+curUser+`)
@@ -358,6 +430,47 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		}
 		doc.Accounts = append(doc.Accounts, out)
 	}
+
+	statementAt := map[uuid.UUID]int{}
+	query(func(rows pgx.Rows) error {
+		var x ExportStatement
+		var opening, closing, currency string
+		doc.Statements = []ExportStatement{}
+		_, err := pgx.ForEachRow(rows, []any{&x.ID, &x.Account, &x.State, &x.From, &x.To, &opening, &closing, &currency,
+			&x.Author, &x.DoneAt, &x.AuthorDone}, func() (err error) {
+			if x.Opening, err = money.Parse(opening, currency); err != nil {
+				return err
+			}
+			if x.Closing, err = money.Parse(closing, currency); err != nil {
+				return err
+			}
+			if x.DoneAt != nil {
+				utc := x.DoneAt.UTC()
+				x.DoneAt = &utc
+			}
+			statementAt[x.ID] = len(doc.Statements)
+			doc.Statements = append(doc.Statements, x)
+			x.DoneAt, x.AuthorDone = nil, nil
+			return nil
+		})
+		return err
+	}, `SELECT s.id, s.account_id, s.state, s.from_on::text, s.to_on::text, s.opening::text, s.closing::text, s.currency,
+		s.author, s.done_at, s.author_done FROM statement s WHERE s.space_id = `+curSpace+s.readable("s")+`
+		ORDER BY s.account_id, s.to_on, s.id`)
+	query(func(rows pgx.Rows) error {
+		var statement uuid.UUID
+		var tick ExportTick
+		_, err := pgx.ForEachRow(rows, []any{&statement, &tick.Operation, &tick.Ticked}, func() error {
+			if i, ok := statementAt[statement]; ok {
+				doc.Statements[i].Ticks = append(doc.Statements[i].Ticks, tick)
+			}
+			return nil
+		})
+		return err
+		// Only of operations still on the account: one that moved since may be out of sight.
+	}, `SELECT t.statement_id, t.operation_id, t.ticked FROM statement_tick t
+		JOIN operation o ON o.space_id = t.space_id AND o.id = t.operation_id AND o.account_id = t.account_id
+		WHERE t.space_id = `+curSpace+s.readable("t")+` ORDER BY t.statement_id, t.operation_id`)
 
 	query(func(rows pgx.Rows) error {
 		var x ExportImport
@@ -651,7 +764,7 @@ What is here
   categories, known names, payees, operations, bank lines, your imports and the history.
 - comptes/: one CSV file per account, for a spreadsheet. UTF-8, separator ";".
   A text that starts like a formula is preceded by an apostrophe.
-- logos/: the pictures of accounts and payees.
+- logos/ and sites/: the pictures of accounts, payees and merchants.
 
 Amounts are written as text, with a dot and their currency. Dates are year-month-day.
 What you cannot see in Talent (other people's private accounts) is not here.
@@ -670,7 +783,7 @@ Ce qu'il y a ici
   vos imports et l'historique.
 - comptes/ : un fichier CSV par compte, pour un tableur. UTF-8, séparateur « ; ».
   Un texte qui commence comme une formule est précédé d'une apostrophe.
-- logos/ : les images des comptes et des tiers.
+- logos/ et sites/ : les images des comptes, des tiers et des commerçants.
 
 Les montants sont écrits en texte, avec un point et leur devise. Les dates sont année-mois-jour.
 Ce que vous ne voyez pas dans Talent (les comptes privés des autres) n'est pas ici.

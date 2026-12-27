@@ -1,0 +1,113 @@
+// The parts of the import screens that need no screen.
+import { readIban } from '../accounts/iban'
+import type { components } from '../api/schema'
+import { parseDateInput } from '../lib/dateInput'
+import { parseMoney, type Money } from '../money/money'
+
+export type Preview = components['schemas']['Preview']
+export type PreviewAccount = components['schemas']['PreviewAccount']
+export type Row = components['schemas']['PreviewRow']
+export type Choice = components['schemas']['Choice']
+export type Target = components['schemas']['ImportTarget']
+export type Mapping = components['schemas']['Mapping']
+
+/** As the server reads them: 10 MB. */
+export const maxBytes = 10 << 20
+
+/** Files are read one after the other in the order of their names, numbers as numbers. */
+export const inOrder = <T extends { name: string }>(files: T[]) =>
+  [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+
+export const answered = (c?: Choice) => !!c && !!(c.new || c.ignore || c.link || c.transfer)
+
+/** The IBAN of the file that the masked key of an account stands for; the server gives only its end. */
+export function ibanIn(text: string, key: string): string | undefined {
+  const end = key.replace(/\s*\(\d+\)$/, '').slice(-4)
+  if (!/^[A-Z0-9]{4}$/.test(end)) return
+  return [...text.matchAll(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g)].map((m) => m[0]).find((iban) => iban.endsWith(end) && readIban(iban))
+}
+
+/** A new answer to a row keeps the category and the payee already chosen. */
+export const answer = (before: Choice | undefined, given: Pick<Choice, 'new' | 'ignore' | 'link' | 'transfer'>): Choice => {
+  const { new: _, ignore: __, link: ___, transfer: ____, ...kept } = before ?? {}
+  return { ...kept, ...given }
+}
+
+/** What a radio of a doubt stands for. */
+export const choiceValue = (c?: Choice) =>
+  c?.new ? 'new' : c?.ignore ? 'ignore' : c?.link ? `link:${c.link}` : c?.transfer ? `transfer:${c.transfer}` : ''
+
+export function fromValue(value: string): Pick<Choice, 'new' | 'ignore' | 'link' | 'transfer'> {
+  if (value === 'new') return { new: true }
+  if (value === 'ignore') return { ignore: true }
+  const [kind, id] = value.split(':')
+  return kind === 'link' ? { link: id } : { transfer: id }
+}
+
+/** How many operations the import makes or confirms, once every doubt is answered. */
+export const toImport = (counts: Preview['counts'] = {}) =>
+  (counts.new ?? 0) + (counts.link ?? 0) + (counts.check ?? 0) - (counts.left_out ?? 0)
+
+export const dateFormats = ['2006-01-02', '02.01.2006', '02/01/2006', '01/02/2006', '2006/01/02', '02.01.06', '02/01/06'] as const
+
+const patterns: Record<string, [RegExp, string]> = {
+  '2006-01-02': [/^(\d{4})-(\d\d)-(\d\d)$/, 'ymd'],
+  '02.01.2006': [/^(\d\d)\.(\d\d)\.(\d{4})$/, 'dmy'],
+  '02/01/2006': [/^(\d\d)\/(\d\d)\/(\d{4})$/, 'dmy'],
+  '01/02/2006': [/^(\d\d)\/(\d\d)\/(\d{4})$/, 'mdy'],
+  '2006/01/02': [/^(\d{4})\/(\d\d)\/(\d\d)$/, 'ymd'],
+  '02.01.06': [/^(\d\d)\.(\d\d)\.(\d\d)$/, 'dmy'],
+  '02/01/06': [/^(\d\d)\/(\d\d)\/(\d\d)$/, 'dmy'],
+}
+
+/** The day that a text is under a format of the server, or null. */
+export function readDate(text: string, format: string): string | null {
+  const [pattern, order] = patterns[format] ?? []
+  const m = pattern?.exec(text.trim())
+  if (!m) return null
+  const part = (letter: string) => m[order.indexOf(letter) + 1]
+  const year = part('y')
+  return parseDateInput(`${part('d')}.${part('m')}.${year}`, '2000-01-01')
+}
+
+/** An amount of a file under a decimal sign, as the server reads it: the other sign groups thousands. */
+export function readAmount(text: string, decimal: string): string | null {
+  let s = text.replace(/[\s'’\u00a0\u202f]/g, '').replace(decimal === ',' ? /\./g : /,/g, '')
+  s = s.replace(decimal, '.').replace(/^\+/, '')
+  return /^-?\d+(\.\d+)?$/.test(s) ? s : null
+}
+
+export type Read = { date: string | null; amount: Money | null; label: string; raw: { date: string; amount: string } }
+
+/** One row of the sample as the mapping reads it. The server decides; this only shows. */
+export function readRow(m: Mapping, cells: string[]): Read {
+  const cell = (column?: number) => (column ? (cells[column - 1] ?? '').trim() : '')
+  let raw = cell(m.amount)
+  let text = readAmount(raw, m.decimal ?? '.')
+  if (!m.amount) {
+    const debit = cell(m.debit)
+    const credit = cell(m.credit)
+    raw = debit || credit
+    const value = readAmount(raw, m.decimal ?? '.')
+    // A debit always leaves.
+    text = value && debit ? `-${value.replace('-', '')}` : value
+  }
+  let amount: Money | null = null
+  const currency = m.currency ? cell(m.currency).toUpperCase() : (m.money ?? '')
+  if (text && currency) {
+    try {
+      amount = parseMoney(text, currency)
+    } catch {
+      amount = null
+    }
+  }
+  return {
+    date: readDate(cell(m.date), m.date_format ?? ''),
+    amount,
+    label: cell(m.payee) || cell(m.text),
+    raw: { date: cell(m.date), amount: raw },
+  }
+}
+
+export const mappingReady = (m: Mapping) =>
+  !!(m.date && (m.amount || m.debit || m.credit) && m.date_format && m.decimal && (m.currency || m.money))

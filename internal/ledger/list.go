@@ -58,6 +58,8 @@ type ListFilter struct {
 	Side     string
 	From, To Date
 	State    string
+	// Only is "uncategorised" or "awaiting": what an import leaves to do.
+	Only string
 	// Text is looked for in the payee name and in the note.
 	Text   string
 	Cursor string
@@ -156,6 +158,17 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 		w.add("o.state = ?", f.State)
 	default:
 		return out, invalid("state")
+	}
+	switch f.Only {
+	case "":
+	case "uncategorised":
+		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
+			" AND x.kind = 'category' AND x.category_id IS NULL)")
+	case "awaiting":
+		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
+			" AND x.kind = 'transfer' AND transfer_state(x.transfer_id) = 'awaiting')")
+	default:
+		return out, invalid("only")
 	}
 	if f.Text != "" {
 		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+curSpace+" AND strpos("+fold("name")+", "+fold("?")+

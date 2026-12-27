@@ -789,6 +789,68 @@ h4 {
   padding-block: 0.4rem;
 }
 
+.logo-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.logo-search progress {
+  width: 100%;
+}
+
+.logo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.logo-grid label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.logo-grid label > span:last-child {
+  min-width: 0;
+}
+
+.logo-grid label .hint {
+  display: block;
+}
+
+.logo-grid li {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+}
+
+.logo-grid label {
+  flex: 1;
+  min-width: 0;
+}
+
+.logo-grid li > div {
+  display: flex;
+}
+
+.logo-grid .button {
+  width: 44px;
+  padding: 0;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .category-tree {
   display: flex;
   flex-direction: column;
@@ -1714,6 +1776,447 @@ kbd {
   opacity: 0.5;
 }
 
+/* Family and sharing */
+.member {
+  flex-wrap: wrap;
+}
+
+.member > div:nth-child(2) {
+  flex: 1 1 8rem;
+}
+
+.member-actions {
+  flex: 0 0 auto;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.invite-link {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.invite-link input {
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+.levels {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.levels label > span {
+  display: grid;
+}
+
+.dialog form {
+  display: grid;
+  gap: 0.75rem;
+}
+/* Bank import */
+.button.import-link {
+  align-self: flex-end;
+}
+
+.drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 2rem 1.25rem;
+  border: 2px dashed var(--link);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: center;
+  cursor: pointer;
+}
+
+.drop svg {
+  width: 32px;
+  height: 32px;
+  color: var(--link);
+}
+
+.drop span {
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+/* Over the whole zone, unseen but still there for the keyboard. */
+.drop input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.drop.over {
+  background: var(--line);
+}
+
+.drop:focus-within {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+.imports .item {
+  flex-wrap: nowrap;
+}
+
+.imports .item > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.imports svg {
+  color: var(--muted);
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--green);
+}
+
+.example {
+  font-size: 0.9rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+details > summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+
+.card > details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.op > button,
+.op > .plain {
+  display: grid;
+  grid-template-columns: 42px 1fr auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  scroll-margin-block: 1rem 9rem;
+}
+
+.op > button {
+  cursor: pointer;
+}
+
+.op .sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+
+.op .sub .tag {
+  border: 0;
+  padding: 0.05rem 0.55rem;
+  background: var(--line);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.op.dim .who,
+.op.dim .amount {
+  color: var(--muted);
+}
+
+.op .raw {
+  grid-column: 2 / -1;
+  font-size: 0.8rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* The sample of a file has no disc. */
+.op .plain:not(:has(.disc)) {
+  grid-template-columns: 1fr auto;
+}
+
+.op .plain:not(:has(.disc)) .sub {
+  grid-column: 1 / -1;
+}
+
+.op .sub.warn {
+  flex-wrap: nowrap;
+  color: var(--danger);
+}
+
+.facts-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.bank-text {
+  overflow-wrap: anywhere;
+}
+
+.review,
+.review-side,
+.review-rows,
+.doubts,
+.doubts > div,
+.doubts > div:not([style]) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.review-side > section h2 {
+  padding-top: 0;
+}
+
+.card.row.import-account > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-body .import-account h2 {
+  padding: 0;
+  font-size: 1.05rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+/* The figure above its word, the word first for a screen reader. */
+.tiles .card {
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0;
+  padding: 0.7rem 0.3rem;
+  text-align: center;
+}
+
+.tiles dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.tiles dd {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--link);
+}
+
+.tiles .quiet dd {
+  color: var(--muted);
+}
+
+fieldset.card.doubt {
+  padding: 0.9rem 0.8rem;
+  border: 2px solid var(--gold);
+  gap: 0.5rem;
+}
+
+fieldset.card.doubt.answered {
+  border-color: var(--line);
+}
+
+/* A legend sits on the border: floated, it is a title inside the card. */
+.doubt legend {
+  float: left;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.doubt-row {
+  clear: both;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.doubt-row .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.doubt-row small {
+  font-weight: 400;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 0.95rem;
+  cursor: pointer;
+  scroll-margin-block: 1rem 9rem;
+}
+
+.option:has(:checked) {
+  border: 2px solid var(--link);
+}
+
+.option:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+
+.option input {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: none;
+  accent-color: var(--green);
+}
+
+/* On a phone the button ends the screen and stays above the bottom bar, wherever one is in a long
+   preview. The side column steps aside, so that the button can go after the rows. */
+@media (max-width: 899px) {
+  .review-side {
+    display: contents;
+  }
+}
+
+.commit {
+  position: sticky;
+  z-index: 5;
+  order: 1;
+  bottom: calc(3.8rem + var(--safe-bottom));
+  display: grid;
+  padding-block: 0.5rem 1.3rem;
+  background: var(--bg);
+}
+
+.button.primary[aria-disabled='true'] {
+  color: var(--muted);
+  background: var(--line);
+}
+
+.review .section-head select {
+  width: auto;
+  min-height: 44px;
+}
+
+.section-head h2 {
+  margin: 0;
+}
+
+.notice-changed {
+  border: 2px solid var(--gold);
+  font-weight: 600;
+}
+
+.done-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.done-head > svg {
+  width: 64px;
+  height: 64px;
+  color: var(--in);
+}
+
+.balances dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.balances dd {
+  text-align: right;
+}
+
+.page-body .balances h2 {
+  padding: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.identical {
+  color: var(--in);
+  font-weight: 700;
+}
+
+.todo a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 52px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.todo a > :first-child {
+  flex: 1;
+}
+
+.todo .act {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* On a computer the doubts stay on the left and the rows run on the right. */
+@media (min-width: 900px) {
+  .page-body:has(.review) {
+    max-width: 70rem;
+  }
+
+  .shell .hero:has(+ .page-body .review) {
+    max-width: 68rem;
+  }
+
+  .review {
+    display: grid;
+    grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 2rem;
+  }
+
+  .commit {
+    position: static;
+  }
+}
+
 .bank-found {
   display: flex;
   align-items: center;
@@ -1732,6 +2235,72 @@ kbd {
 .banks small {
   margin-inline-start: auto;
   color: var(--muted);
+}
+
+/* Statements */
+.statement-gap {
+  display: flex;
+  flex-direction: column;
+}
+
+.statement-row,
+.statement-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.6rem 0;
+}
+
+.statement-row > span,
+.statement-line > span:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.statement-item {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  /* Reached with the keyboard, a row stays clear of the bottom bar. */
+  scroll-margin-block: 1rem 6rem;
+}
+
+.statement-item > :first-child {
+  grid-row: 1 / span 2;
+}
+
+.statement-item .who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.statement-item .sub {
+  grid-column: 2 / -1;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.statement-item input {
+  scroll-margin-block: 1rem 6rem;
+}
+
+.op .locked-mark {
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.3em;
+  vertical-align: -0.1em;
 }
 
 /* Reports */

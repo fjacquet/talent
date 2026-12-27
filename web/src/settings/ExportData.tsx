@@ -3,6 +3,7 @@ import { ChevronLeft, Download } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
+import { api } from '../api/client'
 import { verifyAgain } from '../auth/passkey'
 import { useSession } from '../auth/session'
 import { Page } from '../shell/Page'
@@ -13,7 +14,7 @@ import { useAction } from '../ui/useAction'
 
 export function ExportData() {
   const { t, i18n } = useTranslation()
-  const { space } = useSession()
+  const { space, me } = useSession()
   const [params, setParams] = useSearchParams()
   const refused = params.get('error')
   const [started, setStarted] = useState(false)
@@ -55,7 +56,9 @@ export function ExportData() {
           run(async () => {
             setStarted(false)
             setParams({}, { replace: true })
-            await verifyAgain()
+            // The people of a demonstration have no key to verify.
+            const { data } = await api.GET('/auth/demo')
+            if (!data!.people.some((person) => person.id === me.id)) await verifyAgain()
             form.current!.submit()
             setStarted(true)
           })

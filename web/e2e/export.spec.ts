@@ -1,7 +1,7 @@
 // The export, by the real form: the browser takes the file to its downloads.
 import { readFileSync } from 'node:fs'
 import { accessible, account, operation, spaceId, start } from './app'
-import { button, expect, test, title } from './fixtures'
+import { button, demo, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -53,4 +53,17 @@ test('export my data', async ({ page, server, authenticator: _ }) => {
     await page.goto('/settings')
     await page.screenshot({ path: `${out}/settings-phone.png`, fullPage: true })
   }
+})
+
+demo.use({ locale: 'fr-CH' })
+
+// Who entered without a key is asked for none.
+demo('export on a demonstration server', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Entrer comme Alix').click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await page.getByRole('link', { name: 'Exporter mes données' }).click()
+  const download = page.waitForEvent('download')
+  await button(page, 'Exporter').click()
+  expect((await download).suggestedFilename()).toMatch(/\.zip$/)
 })

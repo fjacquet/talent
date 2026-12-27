@@ -69,3 +69,24 @@ END $$;
 REVOKE ALL ON FUNCTION talent.drop_restoring(uuid, uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION talent.drop_restoring(uuid, uuid[]) TO talent_auth;
 ALTER FUNCTION talent.drop_restoring(uuid, uuid[]) OWNER TO talent_policy;
+
+-- A restore writes back the history of the members as it was: joining again must not add to it.
+-- +goose StatementBegin
+CREATE FUNCTION talent.is_restoring(sid uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+  SELECT EXISTS (SELECT FROM space WHERE id = sid AND restoring)
+$$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION talent.is_restoring(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.is_restoring(uuid) TO talent_app, talent_auth;
+ALTER FUNCTION talent.is_restoring(uuid) OWNER TO talent_policy;
+
+DROP TRIGGER history ON talent.membership;
+CREATE TRIGGER history AFTER INSERT OR UPDATE ON talent.membership
+  FOR EACH ROW WHEN (NOT talent.is_restoring(NEW.space_id)) EXECUTE FUNCTION talent.membership_changed();
+CREATE TRIGGER history_gone AFTER DELETE ON talent.membership
+  FOR EACH ROW WHEN (NOT talent.is_restoring(OLD.space_id)) EXECUTE FUNCTION talent.membership_changed();
+
+-- A statement is restored under the name of who opened it.
+ALTER POLICY own_name ON talent.statement
+  WITH CHECK (author = nullif(current_setting('app.user_id', true), '')::uuid OR talent.is_restoring(space_id));

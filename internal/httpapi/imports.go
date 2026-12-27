@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"slices"
@@ -25,7 +26,17 @@ const (
 	rowsByPage = 100
 )
 
-// Every answer is a preview without its rows, which come by pages.
+// Every answer is a preview without its rows, which come by pages. The rows that the person leaves out
+// are counted here, as a screen holds only some of the rows.
+func bare(p ledger.Preview) ledger.Preview {
+	for _, row := range p.Rows {
+		if row.Choice != nil && row.Choice.Ignore {
+			p.Counts["left_out"]++
+		}
+	}
+	p.Rows = nil
+	return p
+}
 
 func (a *api) previewImport(w http.ResponseWriter, r *http.Request) {
 	// Before the body is read: what waits here holds memory.
@@ -52,14 +63,12 @@ func (a *api) previewImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preview, err := a.ledger.PreviewImport(r.Context(), who, ledger.ImportFile{Name: body.Name, Data: body.Data, Mapping: body.Mapping})
-	preview.Rows = nil
-	a.reply(w, http.StatusOK, preview, err)
+	a.reply(w, http.StatusOK, bare(preview), err)
 }
 
 func (a *api) importPreview(w http.ResponseWriter, r *http.Request) {
 	preview, err := a.ledger.CurrentPreview(r.Context(), membership(r).who)
-	preview.Rows = nil
-	a.reply(w, http.StatusOK, preview, err)
+	a.reply(w, http.StatusOK, bare(preview), err)
 }
 
 // The decisions of a row.
@@ -72,7 +81,6 @@ func (a *api) importRows(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "decision")
 		return
 	}
-	// The cursor is the position of the last row sent.
 	if text := q.Get("cursor"); text != "" {
 		n, err := strconv.Atoi(text)
 		if err != nil || n < 1 {
@@ -81,14 +89,30 @@ func (a *api) importRows(w http.ResponseWriter, r *http.Request) {
 		}
 		after = n
 	}
+	order := q.Get("order")
+	if order != "" && order != "date" {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "order")
+		return
+	}
 	preview, err := a.ledger.CurrentPreview(r.Context(), membership(r).who)
+	if order == "date" {
+		// The latest first; a row without a date comes last.
+		slices.SortStableFunc(preview.Rows, func(x, y ledger.PreviewRow) int {
+			return strings.Compare(cmp.Or(y.OperatedOn, y.BookedOn), cmp.Or(x.OperatedOn, x.BookedOn))
+		})
+	}
+	// The cursor names the last row sent: the page starts after it, in whatever order.
+	start := 0
+	if after > 0 {
+		start = slices.IndexFunc(preview.Rows, func(row ledger.PreviewRow) bool { return row.Position == after }) + 1
+	}
 	var page struct {
 		Rows []ledger.PreviewRow `json:"rows"`
 		Next string              `json:"next_cursor,omitempty"`
 	}
 	page.Rows = []ledger.PreviewRow{}
-	for _, row := range preview.Rows {
-		if row.Position <= after || decision != "" && row.Decision != decision {
+	for _, row := range preview.Rows[start:] {
+		if decision != "" && row.Decision != decision {
 			continue
 		}
 		if len(page.Rows) == rowsByPage {
@@ -106,8 +130,7 @@ func (a *api) chooseImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preview, err := a.ledger.ChooseImport(r.Context(), membership(r).who, body)
-	preview.Rows = nil
-	a.reply(w, http.StatusOK, preview, err)
+	a.reply(w, http.StatusOK, bare(preview), err)
 }
 
 func (a *api) commitImport(w http.ResponseWriter, r *http.Request) {
@@ -121,8 +144,7 @@ func (a *api) commitImport(w http.ResponseWriter, r *http.Request) {
 	var conflict *ledger.ErrConflict
 	if errors.As(err, &conflict) {
 		if preview, ok := conflict.Current.(ledger.Preview); ok {
-			preview.Rows = nil
-			conflict.Current = preview
+			conflict.Current = bare(preview)
 		}
 	}
 	a.reply(w, http.StatusOK, result, err)

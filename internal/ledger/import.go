@@ -80,6 +80,7 @@ type PreviewRow struct {
 	BookedOn   string         `json:"booked_on,omitempty"`
 	Amount     *money.Money   `json:"amount,omitempty"`
 	Payee      string         `json:"payee,omitempty"`
+	Logo       *uuid.UUID     `json:"logo,omitempty"` // that of the payee there already is
 	Text       string         `json:"text,omitempty"`
 	Decision   string         `json:"decision"`
 	Reason     string         `json:"reason,omitempty"`
@@ -451,6 +452,9 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 			return err
 		}
 		out = d.preview()
+		if err := s.previewLogos(ctx, tx, &out); err != nil {
+			return err
+		}
 		return d.save(ctx, tx)
 	})
 	return out, err
@@ -464,7 +468,7 @@ func (s *Service) CurrentPreview(ctx context.Context, who store.Who) (out Previe
 			return err
 		}
 		out = d.preview()
-		return nil
+		return s.previewLogos(ctx, tx, &out)
 	})
 	return out, err
 }
@@ -556,6 +560,9 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 			}
 		}
 		out = d.preview()
+		if err := s.previewLogos(ctx, tx, &out); err != nil {
+			return err
+		}
 		return d.save(ctx, tx)
 	})
 	return out, err

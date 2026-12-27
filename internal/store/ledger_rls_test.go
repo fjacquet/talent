@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"uuid"
@@ -298,11 +299,13 @@ func TestHistoryFollowsAccount(t *testing.T) {
 	log := func(who store.Who, author uuid.UUID, account, owner any) error {
 		return l.write(who, func(tx pgx.Tx) error { return logRow(tx, author, account, owner) })
 	}
+	// The memberships of the seed took the first numbers.
+	base := get[int64](l, l.Alice, "SELECT last_seq FROM space")
 	must(t, log(l.Alice, l.Alice.User, l.Private, nil))
 	must(t, log(l.Alice, l.Alice.User, l.Joint, nil))
 	must(t, log(l.Alice, l.Alice.User, nil, l.Alice.User))
 	must(t, log(l.Alice, l.Alice.User, nil, nil))
-	count := "SELECT string_agg(seq::text, ' ' ORDER BY seq) FROM change_log"
+	count := fmt.Sprintf("SELECT string_agg((seq - %d)::text, ' ' ORDER BY seq) FROM change_log WHERE object <> 'membership'", base)
 	for who, want := range map[store.Who]string{l.Alice: "1 2 3 4", l.Bruno: "2 4", l.Chloe: "2 4"} {
 		if got := get[string](l, who, count); got != want {
 			t.Errorf("numbers %q, want %q", got, want)

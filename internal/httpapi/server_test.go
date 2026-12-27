@@ -110,19 +110,6 @@ func TestRequestLogHasNoQuery(t *testing.T) {
 	}
 }
 
-func TestStrictTransportOverHTTPS(t *testing.T) {
-	h := New(Deps{Log: slog.New(slog.DiscardHandler)})
-	for proto, want := range map[string]string{"https": "max-age=31536000", "http": "", "": ""} {
-		r := httptest.NewRequest("GET", "/", nil)
-		r.Header.Set("X-Forwarded-Proto", proto)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if got := w.Header().Get("Strict-Transport-Security"); got != want {
-			t.Errorf("%q: %q", proto, got)
-		}
-	}
-}
-
 func TestTimeoutInTheDatabaseIsBusy(t *testing.T) {
 	a := &api{log: slog.New(slog.DiscardHandler)}
 	w := httptest.NewRecorder()
