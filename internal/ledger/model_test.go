@@ -39,6 +39,8 @@ type entry struct {
 	day      ledger.Date
 	payee    string
 	transfer uuid.UUID
+	// moved is the transfer line, signed: negative where the money leaves.
+	moved int64
 }
 
 type model struct {
@@ -97,19 +99,66 @@ func (m *model) enter(id, account uuid.UUID, amount int64, day ledger.Date, paye
 		payee: strings.ToLower(strings.TrimSpace(payee)), transfer: transfer})
 }
 
-func (m *model) patch(id uuid.UUID, p ledger.OperationPatch) {
+// enterTransfer adds both sides, as asked.
+func (m *model) enterTransfer(in ledger.TransferInput) {
+	var fee int64
+	if in.Fee != nil {
+		fee = cents(*in.Fee)
+	}
+	for _, x := range []struct {
+		id, account  uuid.UUID
+		cents, moved int64
+	}{{in.OutID, in.From, -cents(in.Sent), fee - cents(in.Sent)}, {in.InID, in.To, cents(in.Received), cents(in.Received)}} {
+		m.enter(x.id, x.account, x.cents, in.Date, "", in.ID)
+		e := m.ops[x.id]
+		e.moved = x.moved
+		m.set(x.id, e)
+	}
+}
+
+// hasOther reports that person p reads another side of the transfer of id.
+func (m *model) hasOther(p int, id uuid.UUID) bool {
+	for other, x := range m.ops {
+		if other != id && x.transfer == m.ops[id].transfer && m.reads(p, x.account) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *model) patch(at, p int, id uuid.UUID, patch ledger.OperationPatch) {
+	m.t.Helper()
 	e := m.ops[id]
-	if p.Account != nil {
-		e.account = *p.Account
+	if patch.Account != nil && *patch.Account != e.account {
+		// Another account is another end of the transfer: only who reads both may say so.
+		if e.transfer != uuid.Nil() && !m.hasOther(p, id) {
+			m.t.Fatalf("step %d: person %d moved a side of a transfer without the other", at, p)
+		}
+		e.account = *patch.Account
 	}
-	if p.Amount != nil {
-		e.cents = cents(*p.Amount)
+	if patch.Amount != nil {
+		e.cents = cents(*patch.Amount)
+		if e.transfer != uuid.Nil() && patch.Splits == nil {
+			e.moved = e.cents
+		}
 	}
-	if p.OperatedOn.Present {
-		e.day = *p.OperatedOn.Value
+	if patch.Splits != nil {
+		e.moved = 0
+		for _, l := range patch.Splits {
+			if l.Kind == "transfer" {
+				e.moved = cents(l.Amount)
+			}
+		}
+		if e.moved == 0 {
+			e.transfer = uuid.Nil()
+		}
 	}
-	if p.Payee != nil {
-		e.payee = strings.ToLower(strings.TrimSpace(*p.Payee))
+	p2 := patch
+	if p2.OperatedOn.Present {
+		e.day = *p2.OperatedOn.Value
+	}
+	if p2.Payee != nil {
+		e.payee = strings.ToLower(strings.TrimSpace(*p2.Payee))
 	}
 	m.set(id, e)
 }
@@ -158,30 +207,58 @@ func (m *model) transition(p int, id uuid.UUID, action string) {
 func (m *model) link(transfer uuid.UUID, ids ...uuid.UUID) {
 	for _, id := range ids {
 		e := m.ops[id]
-		e.transfer = transfer
+		e.transfer, e.moved = transfer, e.cents
 		m.set(id, e)
 	}
 }
 
 // unlink gives the side a transfer of its own, whose id the test does not know.
-func (m *model) unlink(id uuid.UUID) { m.link(uuid.NewV7(), id) }
+func (m *model) unlink(id uuid.UUID) {
+	e := m.ops[id]
+	e.transfer = uuid.NewV7()
+	m.set(id, e)
+}
 
-func (m *model) both(transfer uuid.UUID, p ledger.TransferPatch) {
+// both changes the two sides: sent includes the fee and stays when the fee alone changes, and what
+// arrives then follows in one currency. currency tells the currencies of the accounts apart.
+func (m *model) both(transfer uuid.UUID, p ledger.TransferPatch, currency map[uuid.UUID]string) {
+	var out, in uuid.UUID
 	for id, e := range m.ops {
-		if e.transfer != transfer || e.state == "cancelled" {
-			continue
-		}
 		switch {
-		case p.Sent != nil && e.cents < 0:
-			e.cents = -cents(*p.Sent)
-		case p.Received != nil && e.cents > 0:
-			e.cents = cents(*p.Received)
+		case e.transfer != transfer || e.state == "cancelled":
+		case e.moved < 0:
+			out = id
+		default:
+			in = id
 		}
-		if p.Date != nil {
-			e.day = *p.Date
-		}
-		m.set(id, e)
 	}
+	o, i := m.ops[out], m.ops[in]
+	sent, fees := -o.cents, o.cents-o.moved
+	if p.Fee.Present {
+		fees = 0
+		if p.Fee.Value != nil {
+			fees = -cents(*p.Fee.Value)
+		}
+	}
+	if p.Sent != nil {
+		sent = cents(*p.Sent)
+	}
+	if p.Sent != nil || p.Fee.Present {
+		o.cents, o.moved = -sent, -sent-fees
+	}
+	rest := i.cents - i.moved
+	switch {
+	case p.Received != nil:
+		i.moved = cents(*p.Received)
+	case p.Sent == nil && p.Fee.Present && currency[o.account] == currency[i.account]:
+		i.moved = -o.moved
+	}
+	i.cents = i.moved + rest
+	if p.Date != nil {
+		o.day, i.day = *p.Date, *p.Date
+	}
+	m.set(out, o)
+	m.set(in, i)
 }
 
 // check reads the books once and holds them against the model. seq is that of the action that person p
@@ -234,7 +311,7 @@ func (m *model) check(at, p int, seq int64) {
 		var transfer uuid.UUID
 		for _, l := range op.Splits {
 			if l.Transfer != nil {
-				transfer = *l.Transfer
+				transfer, got.moved = *l.Transfer, cents(l.Amount)
 			}
 		}
 		if (transfer == uuid.Nil()) != (e.transfer == uuid.Nil()) || got != e {

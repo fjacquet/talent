@@ -27,6 +27,25 @@ func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]O
 	return s.operations(ctx, tx, ids)
 }
 
+// editsBoth reports that the caller may edit another side of the transfer of o, cancelled or not. It
+// answers no alike when that side is out of sight and when there is none.
+func (s *Service) editsBoth(ctx context.Context, tx pgx.Tx, o *Operation) (bool, error) {
+	list, err := s.sides(ctx, tx, *o.transferLine().Transfer)
+	if err != nil {
+		return false, err
+	}
+	for _, x := range list {
+		if x.ID == o.ID {
+			continue
+		}
+		err := s.require(ctx, tx, x.Account, LevelEdit)
+		if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrForbidden) {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
 // partner is the other live side of the transfer of o that the caller may change too: nil when there
 // is none, or when it is out of sight, out of reach, cleared, locked or on a closed account.
 func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operation, error) {
@@ -128,6 +147,8 @@ type TransferPatch struct {
 	FeeCategory Nullable[uuid.UUID]   `json:"fee_category_id"`
 	Date        *Date                 `json:"date"`
 	Note        *string               `json:"note"`
+	// ReceivedNote is the note of the arrival; Note is that of the departure.
+	ReceivedNote *string `json:"received_note"`
 }
 
 func (p TransferPatch) check() error {
@@ -146,8 +167,12 @@ func (p TransferPatch) check() error {
 			return err
 		}
 	}
-	if p.Note != nil {
-		return checkNote(*p.Note)
+	for _, note := range []*string{p.Note, p.ReceivedNote} {
+		if note != nil {
+			if err := checkNote(*note); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -161,6 +186,12 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 		if c.m != nil && c.m.Currency != c.currency {
 			return &ErrRule{Code: "currency_mismatch"}
 		}
+	}
+	// sent includes the fees: a change of the fee alone keeps it, and in one currency what arrives follows.
+	sent, followed := p.Sent, p.Sent == nil && p.Fee.Present
+	if followed {
+		kept := out.Amount.Neg()
+		sent = &kept
 	}
 	out.Splits, in.Splits = slices.Clone(out.Splits), slices.Clone(in.Splits)
 	if p.Fee.Present {
@@ -186,9 +217,9 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 	if err != nil {
 		return err
 	}
-	if p.Sent != nil {
+	if sent != nil {
 		// sent = moved + fees, and the fee lines are negative.
-		moved, err := p.Sent.Add(fees)
+		moved, err := sent.Add(fees)
 		if err != nil {
 			return &ErrRule{Code: "amount_range"}
 		}
@@ -197,8 +228,11 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 		}
 		leaving.Amount = moved.Neg()
 	}
-	if p.Received != nil {
+	switch {
+	case p.Received != nil:
 		arriving.Amount = *p.Received
+	case followed && leaving.Amount.Currency == arriving.Amount.Currency:
+		arriving.Amount = leaving.Amount.Neg()
 	}
 	if back := leaving.Amount.Neg(); back.Currency == arriving.Amount.Currency && !sameMoney(&back, &arriving.Amount) {
 		return &ErrRule{Code: "transfer_amounts"}
@@ -250,7 +284,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		if len(live) != 2 {
 			return conflict("transfer_other_side")
 		}
-		if live[0].Amount.Amount.Sign() > 0 {
+		if !departs(live[0]) {
 			live[0], live[1] = live[1], live[0]
 		}
 		for _, o := range live {
@@ -279,8 +313,8 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 					return &ErrRule{Code: "date_in_future"}
 				}
 			}
-			if p.Note != nil {
-				next.Note = *p.Note
+			if note := []*string{p.Note, p.ReceivedNote}[i]; note != nil {
+				next.Note = *note
 			}
 			// A side that nothing changes keeps its version.
 			if unchanged(live[i], next) {

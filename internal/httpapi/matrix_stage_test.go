@@ -141,7 +141,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		t.Fatal(err1, err2)
 	}
 	if _, err := w.ledger.CreateTransfer(ctx, f.Alice, ledger.TransferInput{ID: transfer, OutID: out, InID: in,
-		From: f.Euros, To: f.Joint, Sent: sent, Received: chf("58.19"), Fee: &fee, Date: day}); err != nil {
+		From: f.Euros, To: f.Joint, Sent: sent, Received: chf("58.19"), Fee: &fee, Date: day, Note: "hidden-note-created"}); err != nil {
 		t.Fatal(err)
 	}
 	note, payee := "hidden-note-transfer", "Hidden-payee-4"
@@ -150,7 +150,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	s.secrets[3].payee = payee
 	// The rate is 58.19 / 60.44.
-	s.secrets[3].more = []string{out.String(), note, "60.44", "1.33", "0.96277"}
+	s.secrets[3].more = []string{out.String(), note, "hidden-note-created", "60.44", "1.33", "0.96277"}
 	linkIn := uuid.NewV7()
 	if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: linkIn, Account: f.Savings,
 		Amount: chf("42.57"), OperatedOn: &day}); err != nil {

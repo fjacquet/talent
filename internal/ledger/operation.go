@@ -391,6 +391,14 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 				return conflict("transfer_other_side")
 			}
 		}
+		// Another account is another end for the transfer, now or once a cancelled side comes back.
+		if line != nil && next.Account != cur.Account {
+			if both, err := s.editsBoth(ctx, tx, cur); err != nil {
+				return err
+			} else if !both {
+				return conflict("transfer_other_side")
+			}
+		}
 		// An amount never changes currency: another one is deleted and entered again.
 		currency := cur.Amount.Currency
 		if next.Account != cur.Account {

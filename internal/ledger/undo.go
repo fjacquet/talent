@@ -195,6 +195,21 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []r
 				return block("locked")
 			}
 			accounts = append(accounts, c.Account)
+			// The rules of a change: another account of a side of a transfer, or another amount of one
+			// whose transfer is complete now, needs edit on both.
+			if was, line := before[id], c.transferLine(); was != nil && line != nil {
+				old := was.transferLine()
+				if was.Account != c.Account ||
+					c.Transfer.State == "complete" && (old == nil || !sameMoney(&old.Amount, &line.Amount)) {
+					both, err := s.editsBoth(ctx, tx, c)
+					if err != nil {
+						return p, nil, err
+					}
+					if !both {
+						return block("changed")
+					}
+				}
+			}
 		}
 		steps = append(steps, step)
 	}

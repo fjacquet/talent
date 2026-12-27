@@ -57,6 +57,15 @@ func (o *Operation) transferLine() *Split {
 	return nil
 }
 
+// departs reports the side that the money leaves. By its transfer line: the fees of an arrival may
+// outweigh it, and its amount is then negative too.
+func departs(o *Operation) bool {
+	if l := o.transferLine(); l != nil {
+		return l.Amount.Amount.Sign() < 0
+	}
+	return o.Amount.Amount.Sign() < 0
+}
+
 // decorate sets the Transfer of each operation as the caller may see it now.
 func (s *Service) decorate(ctx context.Context, tx pgx.Tx, ops ...*Operation) error {
 	var ids []uuid.UUID
@@ -148,6 +157,8 @@ type TransferInput struct {
 	FeeCategory *uuid.UUID   `json:"fee_category_id"`
 	Date        Date         `json:"date"`
 	Note        string       `json:"note"`
+	// ReceivedNote is read by whoever reads the arrival; Note stays on the departure.
+	ReceivedNote string `json:"received_note"`
 }
 
 // positive refuses an amount that is absent, zero or negative.
@@ -211,15 +222,18 @@ func (in TransferInput) drafts() (out, arrival Operation, err error) {
 	if err = checkNote(in.Note); err != nil {
 		return
 	}
-	side := func(id, account uuid.UUID, amount, transferred money.Money) Operation {
-		return Operation{ID: id, Account: account, Amount: amount, OperatedOn: &in.Date, Note: in.Note, Version: 1,
+	if err = checkNote(in.ReceivedNote); err != nil {
+		return
+	}
+	side := func(id, account uuid.UUID, amount, transferred money.Money, note string) Operation {
+		return Operation{ID: id, Account: account, Amount: amount, OperatedOn: &in.Date, Note: note, Version: 1,
 			Splits: []Split{{ID: uuid.NewV7(), Kind: "transfer", Transfer: &in.ID, Amount: transferred}}}
 	}
-	out = side(in.OutID, in.From, in.Sent.Neg(), moved.Neg())
+	out = side(in.OutID, in.From, in.Sent.Neg(), moved.Neg(), in.Note)
 	if in.Fee != nil {
 		out.Splits = append(out.Splits, Split{ID: uuid.NewV7(), Kind: "category", Category: in.FeeCategory, Amount: in.Fee.Neg()})
 	}
-	return out, side(in.InID, in.To, in.Received, in.Received), nil
+	return out, side(in.InID, in.To, in.Received, in.Received, in.ReceivedNote), nil
 }
 
 // CreateTransfer enters both sides in one action. Sent again with the same content it answers the
@@ -305,7 +319,7 @@ func (s *Service) LinkTransfer(ctx context.Context, who store.Who, a, b uuid.UUI
 		if err != nil {
 			return err
 		}
-		if first.Amount.Amount.Sign() > 0 {
+		if !departs(first) {
 			first, second = second, first
 		}
 		x, y := first.transferLine(), second.transferLine()
@@ -317,6 +331,8 @@ func (s *Service) LinkTransfer(ctx context.Context, who store.Who, a, b uuid.UUI
 			return &ErrRule{Code: "transfer_linked"}
 		case first.State == "cancelled" || second.State == "cancelled":
 			return conflict("invalid_state")
+		case first.State != second.State:
+			return &ErrRule{Code: "transfer_states"}
 		case len(first.Splits) != 1 || len(second.Splits) != 1 ||
 			first.Splits[0].Kind != "category" || second.Splits[0].Kind != "category":
 			return &ErrRule{Code: "transfer_lines"}

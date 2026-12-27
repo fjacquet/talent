@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -48,7 +50,8 @@ func TestRandomActions(t *testing.T) {
 	shared := map[uuid.UUID]bool{}
 	m := newModel(t, b, accounts)
 	// forced makes a person undo right away, so that enough transfers and changes of state are undone.
-	forced, transfers := -1, 0
+	forced, transfers, below := -1, 0, 0
+	var target uuid.UUID // of the side that the next step changes with its partner
 
 	for step := range 250 {
 		p := r.IntN(2)
@@ -62,12 +65,37 @@ func TestRandomActions(t *testing.T) {
 			}
 			return ledger.Operation{}, false
 		}
+		// Most of what goes wrong with transfers goes wrong on their sides: pick those on purpose.
+		pickSide := func() (ledger.Operation, bool) {
+			if target != uuid.Nil() {
+				op, err := b.GetOperation(ctx, who, target)
+				target = uuid.Nil()
+				return op, err == nil && op.Transfer != nil
+			}
+			for _, i := range r.Perm(len(ids)) {
+				if op, err := b.GetOperation(ctx, who, ids[i]); err == nil && op.Transfer != nil {
+					return op, true
+				}
+			}
+			return ledger.Operation{}, false
+		}
+		// answers are what Bruno is told in this step.
+		var answers []any
+		told := func(v any) {
+			if p == 1 {
+				answers = append(answers, v)
+			}
+		}
 		var err error
 		before := hidden()
 		// Created and changed more often than removed or undone.
-		kind := []int{0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 8}[r.IntN(17)]
+		kind := []int{0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 8, 8, 9, 9, 10, 10, 11, 11, 5, 5}[r.IntN(26)]
 		if forced >= 0 {
 			p, who, kind, forced = forced, people[forced], 4, -1
+		}
+		aimed := target != uuid.Nil()
+		if aimed {
+			p, who, kind = 0, people[0], 8
 		}
 		var seq int64 // of the action undone
 		switch kind {
@@ -86,6 +114,10 @@ func TestRandomActions(t *testing.T) {
 				continue
 			}
 			patch := ledger.OperationPatch{Payee: &payees[r.IntN(len(payees))]}
+			version := op.Version
+			if r.IntN(8) == 0 {
+				version++ // a conflict, whose body shows the operation
+			}
 			if r.IntN(2) == 0 {
 				account := accounts[p][r.IntN(len(accounts[p]))]
 				patch.Account = &account
@@ -97,8 +129,10 @@ func TestRandomActions(t *testing.T) {
 			if r.IntN(3) == 0 {
 				patch.OperatedOn = ledger.Set(&days[r.IntN(len(days))])
 			}
-			if _, err = b.UpdateOperation(ctx, who, op.ID, op.Version, patch); err == nil {
-				m.patch(op.ID, patch)
+			var changed ledger.Operation
+			if changed, err = b.UpdateOperation(ctx, who, op.ID, version, patch); err == nil {
+				told(changed)
+				m.patch(step, p, op.ID, patch)
 			}
 		case 2:
 			op, ok := pick()
@@ -121,7 +155,9 @@ func TestRandomActions(t *testing.T) {
 				"cleared": {"unclear"}, "cancelled": {"restore"}}[op.Status]; len(fit) > 0 && r.IntN(4) > 0 {
 				action = fit[r.IntN(len(fit))]
 			}
-			if _, err = b.Transition(ctx, who, op.ID, op.Version, action); err == nil {
+			var changed ledger.Operation
+			if changed, err = b.Transition(ctx, who, op.ID, op.Version, action); err == nil {
+				told(changed)
 				m.transition(p, op.ID, action)
 				if action != "clear" && action != "unclear" {
 					forced = p
@@ -137,7 +173,11 @@ func TestRandomActions(t *testing.T) {
 				continue
 			}
 			seq = preview.Seq
-			_, err = b.Undo(ctx, who, preview.Seq)
+			told(preview)
+			var undone ledger.UndoResult
+			if undone, err = b.Undo(ctx, who, preview.Seq); err == nil {
+				told(undone)
+			}
 			// What the preview allowed must work, except where the other side of a transfer, which the
 			// preview does not look at, no longer fits.
 			var transfers bool
@@ -161,10 +201,15 @@ func TestRandomActions(t *testing.T) {
 					in.Received = amount(currency[to], strconv.Itoa(n-1)+".00")
 				}
 			}
+			// Either side may have the smaller id.
+			if r.IntN(2) == 0 {
+				in.OutID, in.InID = in.InID, in.OutID
+			}
 			ids = append(ids, in.OutID, in.InID)
-			if _, err = b.CreateTransfer(ctx, who, in); err == nil {
-				m.enter(in.OutID, from, -cents(in.Sent), in.Date, "", in.ID)
-				m.enter(in.InID, to, cents(in.Received), in.Date, "", in.ID)
+			var made ledger.Transfer
+			if made, err = b.CreateTransfer(ctx, who, in); err == nil {
+				told(made)
+				m.enterTransfer(in)
 				if transfers++; transfers%2 == 0 {
 					forced = p
 				}
@@ -186,36 +231,112 @@ func TestRandomActions(t *testing.T) {
 			m.check(step, p, 0)
 			var linked ledger.Transfer
 			if linked, err = b.LinkTransfer(ctx, who, op.ID, opposite.ID); err == nil {
+				told(linked)
 				m.link(linked.ID, op.ID, opposite.ID)
 			}
 		case 7:
-			op, ok := pick()
+			op, ok := pickSide()
 			if !ok {
 				continue
 			}
-			if _, err = b.UnlinkTransfer(ctx, who, op.ID, op.Version); err == nil {
+			var alone ledger.Operation
+			if alone, err = b.UnlinkTransfer(ctx, who, op.ID, op.Version); err == nil {
+				told(alone)
 				m.unlink(op.ID)
 			}
+		case 9: // a fee on a side, larger than its transfer line: an arrival goes below zero
+			op, ok := pickSide()
+			// Mostly on the arrival of a complete transfer, which can then be changed as a whole.
+			for _, i := range r.Perm(len(ids)) {
+				if x, err := b.GetOperation(ctx, who, ids[i]); err == nil && r.IntN(4) > 0 && x.Transfer != nil &&
+					x.Transfer.State == "complete" && m.ops[x.ID].moved > 0 {
+					op, ok = x, true
+					break
+				}
+			}
+			if !ok {
+				continue
+			}
+			var line int64
+			var given money.Money
+			for _, l := range op.Splits {
+				if l.Kind == "transfer" {
+					line, given = cents(l.Amount), l.Amount
+				}
+			}
+			fee := max(line, -line) + int64(r.IntN(50)+1)*100
+			total := amount(op.Amount.Currency, decimal(line-fee))
+			patch := ledger.OperationPatch{Amount: &total, Splits: []ledger.SplitInput{{Kind: "transfer", Amount: given},
+				{Amount: amount(op.Amount.Currency, decimal(-fee))}}}
+			var changed ledger.Operation
+			if changed, err = b.UpdateOperation(ctx, who, op.ID, op.Version, patch); err == nil {
+				told(changed)
+				m.patch(step, p, op.ID, patch)
+				if line > 0 {
+					// Change both at once while the arrival is negative: the two must not be swapped.
+					below++
+					target = op.ID
+				}
+			}
+		case 10: // cancel a side, or bring it back
+			op, ok := pickSide()
+			if !ok {
+				continue
+			}
+			action := "cancel"
+			if op.State == "cancelled" {
+				action = "restore"
+			}
+			var changed ledger.Operation
+			if changed, err = b.Transition(ctx, who, op.ID, op.Version, action); err == nil {
+				told(changed)
+				m.transition(p, op.ID, action)
+			}
+		case 11: // take a side to another account
+			op, ok := pickSide()
+			if !ok {
+				continue
+			}
+			account := accounts[p][r.IntN(len(accounts[p]))]
+			patch := ledger.OperationPatch{Account: &account}
+			var changed ledger.Operation
+			if changed, err = b.UpdateOperation(ctx, who, op.ID, op.Version, patch); err == nil {
+				told(changed)
+				m.patch(step, p, op.ID, patch)
+			}
 		default:
-			op, ok := pick()
-			if !ok || op.Transfer == nil {
+			op, ok := pickSide()
+			if !ok {
 				continue
 			}
 			versions := [2]int{op.Version, op.Version}
 			if other, e := b.GetOperation(ctx, who, partnerOf(t, b, op)); e == nil {
-				if op.Amount.Amount.Sign() < 0 {
+				if m.ops[op.ID].moved < 0 {
 					versions[1] = other.Version
 				} else {
 					versions[0] = other.Version
 				}
 			}
 			value := strconv.Itoa(r.IntN(50)+2) + ".00"
-			patch := ledger.TransferPatch{Sent: money2(op.Amount.Currency, value), Received: money2(op.Amount.Currency, value)}
-			if r.IntN(2) == 0 {
-				patch = ledger.TransferPatch{Date: &days[r.IntN(2)]}
+			patch := []ledger.TransferPatch{
+				{Sent: money2(op.Amount.Currency, value), Received: money2(op.Amount.Currency, value)},
+				{Date: &days[r.IntN(2)]},
+				{Fee: ledger.Set(money2(op.Amount.Currency, "1.00"))},
+				{Fee: ledger.Set[money.Money](nil)},
+			}[r.IntN(4)]
+			if aimed { // amounts, which show a swap
+				patch = ledger.TransferPatch{Sent: money2(op.Amount.Currency, value), Received: money2(op.Amount.Currency, value)}
 			}
-			if _, err = b.UpdateTransfer(ctx, who, op.Transfer.ID, versions, patch); err == nil {
-				m.both(op.Transfer.ID, patch)
+			var made ledger.Transfer
+			made, err = b.UpdateTransfer(ctx, who, op.Transfer.ID, versions, patch)
+			// The versions are those of the departure then of the arrival, as the test knows them.
+			var stale *ledger.ErrConflict
+			if errors.As(err, &stale) && stale.Code == "version_conflict" {
+				t.Fatalf("step %d: version conflict, departure and arrival taken for one another?", step)
+			}
+			if err == nil {
+				told(made)
+				m.both(op.Transfer.ID, patch, currency)
 			}
 		}
 		var rule *ledger.ErrRule
@@ -231,6 +352,9 @@ func TestRandomActions(t *testing.T) {
 		if err != nil {
 			seq = 0
 		}
+		if conflict != nil && conflict.Current != nil {
+			told(conflict.Current)
+		}
 		m.check(step, p, seq)
 		if p == 1 && hidden() != before {
 			t.Fatalf("step %d: Bruno changed what he does not see (kind %d, err %v)", step, kind, err)
@@ -242,7 +366,8 @@ func TestRandomActions(t *testing.T) {
 		if crowded != 0 {
 			t.Fatalf("step %d: %d transfers with more than two sides", step, crowded)
 		}
-		brunoSees(t, b, step, step%20 == 19, ids, shared)
+		answers = append(answers, b.next(b.Bruno))
+		brunoSees(t, b, step, step%5 == 4, ids, shared, answers)
 
 		var bad int
 		b.must(b.db.Super.QueryRow(ctx, `SELECT count(*) FROM talent.account a JOIN talent.account_private p
@@ -293,7 +418,8 @@ func TestRandomActions(t *testing.T) {
 			t.Fatalf("step %d: %d operations, history gives %d", step, present, len(state))
 		}
 	}
-	t.Logf("done by kind (create, update, delete, transition, undo, transfer, link, unlink, change both): %v", done)
+	t.Logf("done by kind (create, update, delete, transition, undo, transfer, link, unlink, change both, "+
+		"fee, cancel or restore, move): %v; %d arrivals below zero", done, below)
 	t.Logf("undone %d, of which transfers %d and states %d; transfers %d", m.undone, m.undoneTransfers, m.undoneStates, transfers)
 	// Fewer would leave the undo, or the transfers, hardly tried.
 	if m.undone < minUndone || m.undoneTransfers < minUndoneTransfers || m.undoneStates < minUndoneStates || transfers < minTransfers {
@@ -311,9 +437,43 @@ func partnerOf(t *testing.T, b book, op ledger.Operation) (id uuid.UUID) {
 	return id
 }
 
-// brunoSees checks what Bruno is answered against what he may not hold: the list after every step,
-// the histories too when full.
-func brunoSees(t *testing.T, b book, step int, full bool, ids []uuid.UUID, shared map[uuid.UUID]bool) {
+// decimal writes cents as an amount.
+func decimal(c int64) string {
+	sign := ""
+	if c < 0 {
+		sign, c = "-", -c
+	}
+	return fmt.Sprintf("%s%d.%02d", sign, c/100, c%100)
+}
+
+// noHiddenSide walks an answer: what it says of a transfer with a live side out of sight gives
+// nothing of that side.
+func noHiddenSide(t *testing.T, step int, v any, out map[string]bool) {
+	t.Helper()
+	switch v := v.(type) {
+	case []any:
+		for _, x := range v {
+			noHiddenSide(t, step, x, out)
+		}
+	case map[string]any:
+		if id, _ := v["id"].(string); out[id] && v["rate"] != nil {
+			t.Fatalf("step %d: Bruno holds a rate: %v", step, v)
+		}
+		if ref, ok := v["transfer"].(map[string]any); ok && out[ref["id"].(string)] {
+			other := ref["counterpart"]
+			if ref["counterpart_amount"] != nil || ref["rate"] != nil || other != "not_shared" && other != "awaited" {
+				t.Fatalf("step %d: Bruno holds %v of a hidden side", step, ref)
+			}
+		}
+		for _, x := range v {
+			noHiddenSide(t, step, x, out)
+		}
+	}
+}
+
+// brunoSees checks what Bruno is answered against what he may not hold: the list, the answers of
+// this step, and the histories when full.
+func brunoSees(t *testing.T, b book, step int, full bool, ids []uuid.UUID, shared map[uuid.UUID]bool, answers []any) {
 	t.Helper()
 	var now []uuid.UUID
 	var out map[string]bool // the transfers with a live side out of his sight
@@ -328,13 +488,8 @@ func brunoSees(t *testing.T, b book, step int, full bool, ids []uuid.UUID, share
 	}
 	page, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Limit: 500})
 	b.must(err)
-	answers := []any{page}
+	answers = append(answers, page)
 	for _, op := range page.Operations {
-		ref := op.Transfer
-		if ref != nil && out[ref.ID.String()] &&
-			(ref.CounterpartAmount != nil || ref.Rate != "" || ref.Counterpart != "not_shared" && ref.Counterpart != "awaited") {
-			t.Fatalf("step %d: Bruno holds %+v of a hidden side", step, ref)
-		}
 		if full {
 			history, err := b.History(ctx, b.Bruno, op.ID)
 			b.must(err)
@@ -343,6 +498,9 @@ func brunoSees(t *testing.T, b book, step int, full bool, ids []uuid.UUID, share
 	}
 	raw, err := json.Marshal(answers)
 	b.must(err)
+	var walked any
+	b.must(json.Unmarshal(raw, &walked))
+	noHiddenSide(t, step, walked, out)
 	text := string(raw)
 	hidden := []string{b.Private.String(), b.Euros.String(), "EUR"}
 	for _, id := range ids {

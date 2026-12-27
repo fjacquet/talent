@@ -510,7 +510,9 @@ END $$;
 
 -- At most two sides not cancelled; two sides need edit rights on both, two accounts, opposite signs,
 -- and equal amounts in one currency. A side that comes back needs no right on the other one: the
--- history shows that it was in this transfer, on this account and with this amount, before this action.
+-- history shows that it was a live side of this transfer, on this account and with this amount, before
+-- this action. That history is what the application wrote: who can run any SQL as talent_app can write
+-- a row that says so, and this check does not stop them.
 -- +goose StatementBegin
 CREATE FUNCTION talent.check_transfer() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
@@ -541,7 +543,7 @@ BEGIN
       r.mine := EXISTS (SELECT FROM split s
         JOIN space sp ON sp.id = s.space_id
         JOIN change_log c ON c.space_id = s.space_id AND c.object = 'operation' AND c.object_id = s.operation_id
-          AND c.account_id = s.account_id AND c.seq < sp.last_seq
+          AND c.account_id = s.account_id AND c.seq < sp.last_seq AND c.before->>'state' <> 'cancelled'
         WHERE s.space_id = sid AND s.operation_id = side AND s.transfer_id = tid
           AND s.account_id IN (SELECT accounts_at(3::smallint))
           AND c.before @> jsonb_build_object('splits', jsonb_build_array(jsonb_build_object(

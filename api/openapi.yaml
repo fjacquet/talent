@@ -818,7 +818,8 @@ paths:
                 fee: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
                 fee_category_id: { type: [string, "null"], format: uuid }
                 date: { type: string, format: date }
-                note: { type: string, maxLength: 2000, description: On both sides }
+                note: { type: string, maxLength: 2000, description: "Of the departure, read by whoever reads that account" }
+                received_note: { type: string, maxLength: 2000, description: "Of the arrival, read by whoever reads that account" }
       responses:
         "200":
           description: Already entered with this content
@@ -879,12 +880,13 @@ paths:
               properties:
                 out_version: { type: integer, minimum: 1 }
                 in_version: { type: integer, minimum: 1 }
-                sent: { $ref: "#/components/schemas/Money" }
+                sent: { $ref: "#/components/schemas/Money", description: Fee included }
                 received: { $ref: "#/components/schemas/Money" }
-                fee: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Replaces the category lines of the departure; null removes them" }
+                fee: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Replaces the category lines of the departure; null removes them. Without sent, what is sent stays, and in one currency what arrives follows" }
                 fee_category_id: { type: [string, "null"], format: uuid, description: With fee }
                 date: { type: string, format: date }
-                note: { type: string, maxLength: 2000 }
+                note: { type: string, maxLength: 2000, description: Of the departure }
+                received_note: { type: string, maxLength: 2000, description: "Of the arrival, read by whoever reads that account" }
       responses:
         "200":
           description: The transfer, departure first
@@ -1083,7 +1085,7 @@ components:
       description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated` or `version_conflict`, the last with the operation as it is now in `current`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `currency_mismatch` or `date_in_future`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch` or `date_in_future`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address"
