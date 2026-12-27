@@ -24,7 +24,9 @@ import { Doubts, Rows, type Books } from './Rows'
 type Choices = components['schemas']['ImportChoices']
 type RowsPage = { rows: Row[]; next_cursor?: string }
 
-export function Review({ which, file }: { which?: string; file?: File }) {
+type Remap = (file: File) => void
+
+export function Review({ which, file, remap }: { which?: string; file?: File; remap: Remap }) {
   const { t } = useTranslation()
   const { space } = useSession()
   const preview = useQuery(previewQuery(space.id))
@@ -40,10 +42,10 @@ export function Review({ which, file }: { which?: string; file?: File }) {
       </Page>
     )
   }
-  return <Content key={p.id} preview={p} books={books} which={which} file={file?.name === p.file_name ? file : undefined} hold={setWriting} />
+  return <Content key={p.id} preview={p} books={books} which={which} file={file?.name === p.file_name ? file : undefined} hold={setWriting} remap={remap} />
 }
 
-function Content({ preview, books, which, file, hold }: { preview: Preview; books: Books; which?: string; file?: File; hold: (p?: Preview) => void }) {
+function Content({ preview, books, which, file, hold, remap }: { preview: Preview; books: Books; which?: string; file?: File; hold: (p?: Preview) => void; remap: Remap }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
@@ -63,6 +65,7 @@ function Content({ preview, books, which, file, hold }: { preview: Preview; book
   // One after the other, so that the digest shown is that of the last answer.
   const choose = useMutation({
     scope: { id: 'import-choices' },
+    mutationKey: ['import-choices'],
     mutationFn: async (body: Choices) => {
       try {
         return (await api.PATCH('/spaces/{space}/imports/preview', { params, body })).data!
@@ -73,7 +76,12 @@ function Content({ preview, books, which, file, hold }: { preview: Preview; book
         throw failure
       }
     },
-    onSuccess: (p) => queries.setQueryData(previewQuery(space.id).queryKey, p),
+    // An answer may change other rows: they are asked for again, in place. With another answer waiting,
+    // its turn does it, so that nothing shown as chosen flickers back.
+    onSuccess: (p) => {
+      queries.setQueryData(previewQuery(space.id).queryKey, p)
+      if (queries.isMutating({ mutationKey: ['import-choices'] }) === 1) return queries.invalidateQueries({ queryKey: rowsKey })
+    },
   })
 
   const onChoice = (row: Row, choice: Choice) => {
@@ -145,6 +153,16 @@ function Content({ preview, books, which, file, hold }: { preview: Preview; book
       <Link to="/import" className="back">
         {t('import')}
       </Link>
+      {preview.format === 'csv' &&
+        (file ? (
+          <Button variant="link" onPress={() => remap(file)}>
+            {t('importRemap')}
+          </Button>
+        ) : (
+          <p className="hint">
+            <Link to="/import">{t('importRemapGone')}</Link>
+          </p>
+        ))}
       {changed && (
         <p role="alert" className="card notice-changed">
           {t('importChanged')}
@@ -313,7 +331,7 @@ function Check({
   )
 }
 
-const shown = ['all', 'new', 'link', 'known', 'ignored', 'rejected'] as const
+const shown = ['all', 'new', 'link', 'known', 'ignored', 'rejected', 'doubt'] as const
 
 function Rest({ preview, books, onChoice }: { preview: Preview; books: Books; onChoice: (row: Row, choice: Choice) => void }) {
   const { t } = useTranslation()
@@ -331,13 +349,29 @@ function Rest({ preview, books, onChoice }: { preview: Preview; books: Books; on
       <div className="section-head">
         <h2 id="rest-title">{t('importRest')}</h2>
         <select aria-label={t('importShow')} value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
-          {shown.map((k) => (
+          {shown.filter((k) => k !== 'doubt' || kind === 'doubt' || preview.edge_day || preview.unlinked).map((k) => (
             <option key={k} value={k}>
               {t(`importShow_${k}`)}
             </option>
           ))}
         </select>
       </div>
+      {(
+        [
+          ['importEdgeDay', preview.edge_day],
+          ['importUnlinked', preview.unlinked],
+        ] as const
+      ).map(
+        ([key, count]) =>
+          !!count && (
+            <p key={key} className="card notice-changed">
+              {t(key, { count })}{' '}
+              <Button variant="link" onPress={() => setKind('doubt')}>
+                {t('importSee')}
+              </Button>
+            </p>
+          ),
+      )}
       {!list.data ? (
         <Pending queries={[{ data: list.data, error: list.error, refetch: list.refetch }]} />
       ) : rows.length === 0 && !list.hasNextPage ? (

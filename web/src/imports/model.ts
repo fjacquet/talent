@@ -111,3 +111,41 @@ export function readRow(m: Mapping, cells: string[]): Read {
 
 export const mappingReady = (m: Mapping) =>
   !!(m.date && (m.amount || m.debit || m.credit) && m.date_format && m.decimal && (m.currency || m.money))
+
+/** What the commit writes for a row, as far as the preview alone says. */
+export function booked(r: Row): 'none' | 'link' | 'transfer' | 'parts' | 'category' {
+  const c = r.choice
+  if (c?.ignore || !['new', 'link', 'check'].includes(r.decision)) return 'none'
+  if (c?.link || (r.decision === 'link' && !c?.new)) return 'link'
+  if (c?.transfer || (!c?.new && (r.kind || (r.decision === 'new' && r.targets?.length)))) return 'transfer'
+  return r.parts && c?.category_id === undefined ? 'parts' : 'category'
+}
+
+/** Every reason the server gives, and the sentence that says it. */
+export const reasonKeys: Record<components['schemas']['ImportReason'], string> = {
+  match: 'importTagLinked',
+  several: 'importAskSame',
+  shared_target: 'importAskSame',
+  other_source: 'importAskOther',
+  same_amount: 'importAskTransfer',
+  several_halves: 'importAskTransfer',
+  other_half: 'importTagTransfer',
+  edge_day: 'importDoubt_edge_day',
+  unlinked: 'importDoubt_unlinked',
+  amount: 'importRejected_amount',
+  date: 'importRejected_date',
+  currency: 'importRejected_currency',
+  row: 'importRejected_row',
+  before_opening: 'importRejected_before_opening',
+  account_closed: 'importRejected_account_closed',
+  period_locked: 'importRejected_period_locked',
+  pending: 'importIgnored_pending',
+  reverted: 'importIgnored_reverted',
+  declined: 'importIgnored_declined',
+  zero: 'importIgnored_zero',
+  user: 'importIgnored_user',
+  other: 'importIgnored_other',
+}
+
+/** A row held already that may be another movement. */
+export const doubtful = (r: Row) => r.reason === 'edge_day' || r.reason === 'unlinked'

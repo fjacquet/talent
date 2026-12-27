@@ -44,3 +44,15 @@ export function csv(name: string, lines: [daysAgo: number, amount: string, text:
     buffer: Buffer.from(['Jour;Somme;Motif', ...lines.map(([ago, amount, text]) => `${date(ago)};${amount};${text}`)].join('\n') + '\n'),
   }
 }
+
+/** A Revolut export of one move to a pocket. */
+export function pocketMove(name: string) {
+  const at = `${day(-3)} 10:00:00`
+  return {
+    name,
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      `Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\nTransfer,Savings,${at},${at},From CHF,20.00,0.00,CHF,COMPLETED,20.00\n`,
+    ),
+  }
+}
