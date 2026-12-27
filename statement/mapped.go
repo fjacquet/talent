@@ -102,29 +102,26 @@ func (m *Mapping) amount(cell func(int) string) (decimal.Decimal, bool) {
 	return sum, filled && moving < 2
 }
 
-// DataLines counts what a CSV holds that a reading must account for, whatever its mapping says to
-// pass over: every record under the header, which skip lines of this very file precede, and above it
-// any line that reads as a movement.
-func DataLines(data []byte, m *Mapping, skip int) (int, error) {
+// DataLines counts what a CSV holds under its header that a reading must account for, whatever its
+// mapping says to pass over; skip lines of this very file precede the header. A line above that reads
+// as a movement is given apart: a title, or a row that would be passed over without a word.
+func DataLines(data []byte, m *Mapping, skip int) (n int, above []Rejection, err error) {
 	if err := m.validate(); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	data, err := decode(data, m.Encoding)
+	data, err = decode(data, m.Encoding)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	sep, _ := utf8.DecodeRuneInString(m.Separator)
 	b := &builder{ctx: context.Background()}
-	n := 0
-	if err := readCSV(b, data, sep, skip, func(record) error { n++; return nil }); err != nil {
-		return 0, err
+	if err := readCSV(b, data, sep, m.firstRow(skip), func(record) error { n++; return nil }); err != nil {
+		return 0, nil, err
 	}
 	n += len(b.res.Rejected)
-	if m.Header && n > 0 {
-		n--
-	}
+	title := &builder{}
 	lines := strings.SplitN(strings.TrimPrefix(string(data), "\ufeff"), "\n", skip+1)
-	for _, line := range lines[:min(skip, len(lines))] {
+	for i, line := range lines[:min(skip, len(lines))] {
 		r := csv.NewReader(strings.NewReader(line))
 		r.Comma, r.LazyQuotes = sep, true
 		fields, err := r.Read()
@@ -139,11 +136,20 @@ func DataLines(data []byte, m *Mapping, skip int) (int, error) {
 		}
 		if _, err := time.Parse(m.DateFormat, cell(m.Date)); err == nil {
 			if _, ok := m.amount(cell); ok {
-				n++
+				title.reject(i+1, strings.TrimRight(line, "\r"), "above_header")
 			}
 		}
 	}
-	return n, nil
+	return n, title.res.Rejected, nil
+}
+
+// firstRow is the number of lines before the first movement, when skip lines precede the header. The
+// header is that one line, however it reads: a bare quote in it must not pass the next row for it.
+func (m *Mapping) firstRow(skip int) int {
+	if m.Header {
+		return skip + 1
+	}
+	return skip
 }
 
 func parseMapped(b *builder, data []byte, m *Mapping) error {
@@ -158,12 +164,7 @@ func parseMapped(b *builder, data []byte, m *Mapping) error {
 		return err
 	}
 	sep, _ := utf8.DecodeRuneInString(m.Separator)
-	header := m.Header
-	return readCSV(b, data, sep, m.Skip, func(rec record) error {
-		if header {
-			header = false
-			return nil
-		}
+	return readCSV(b, data, sep, m.firstRow(m.Skip), func(rec record) error {
 		if err := b.next(); err != nil {
 			return err
 		}

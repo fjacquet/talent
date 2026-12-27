@@ -224,7 +224,7 @@ func sourceOf(format string, mapping []byte) string {
 	_ = json.Unmarshal(mapping, &m)
 	// The layout is the columns: what precedes them and how they are written change from file to file.
 	if m.Mapping != nil {
-		m.Mapping.Skip, m.Mapping.Encoding, m.Mapping.Money = 0, "", ""
+		m.Mapping.Skip, m.Mapping.Encoding, m.Mapping.Separator, m.Mapping.Money = 0, "", "", ""
 	}
 	layout, _ := json.Marshal(m)
 	sum := sha256.Sum256(layout)
@@ -1044,8 +1044,15 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	}
 	// A closed account takes nothing.
 	for _, r := range d.rows {
-		if r.decision == "new" && r.account != uuid.Nil() && d.editable[r.account].closed {
+		if r.account == uuid.Nil() || !d.editable[r.account].closed {
+			continue
+		}
+		switch r.decision {
+		case "new":
 			r.decision, r.reason = "rejected", "account_closed"
+		case "known":
+			// Nothing to offer: it could not be added.
+			r.reason, r.spare = "", ""
 		}
 	}
 	list, err := s.candidates(ctx, tx, d)
@@ -1055,7 +1062,7 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	halves(d, list, link(d, list, held))
 	// Held on a doubt, and added all the same.
 	for _, r := range d.rows {
-		if r.spare != "" && r.given != nil && r.given.New && !d.editable[r.account].closed {
+		if r.spare != "" && r.given != nil && r.given.New {
 			r.decision, r.fingerprint = "new", r.spare
 		}
 	}
@@ -1191,13 +1198,18 @@ func (d *importDraft) booked(r *importRow, out *PreviewRow) {
 		if !chosen {
 			out.Category = nil
 		}
-	case r.moved.Amount.IsZero() && !chosen && d.fees != uuid.Nil():
-		out.Category = &d.fees
+	// The fee alone is the row: what is written is the category of fees, when there is one.
+	case r.moved.Amount.IsZero() && !chosen:
+		out.Category = nil
+		if d.fees != uuid.Nil() {
+			out.Category = &d.fees
+		}
 	}
 }
 
-// save writes the decisions of the rows, for the list and for the history of the preview.
-func (d *importDraft) save(ctx context.Context, tx pgx.Tx) error {
+// save writes the decisions of the rows of only, or of all when nil, for the list and for the history
+// of the preview.
+func (d *importDraft) save(ctx context.Context, tx pgx.Tx, only map[int]bool) error {
 	type saved struct {
 		Position int         `json:"position"`
 		Account  *uuid.UUID  `json:"account_id"`
@@ -1205,8 +1217,11 @@ func (d *importDraft) save(ctx context.Context, tx pgx.Tx) error {
 		Reason   string      `json:"reason"`
 		Targets  []uuid.UUID `json:"targets"`
 	}
-	list := make([]saved, len(d.rows))
-	for i, r := range d.rows {
+	list := []saved{}
+	for _, r := range d.rows {
+		if only != nil && !only[r.position] {
+			continue
+		}
 		x := saved{Position: r.position, Decision: r.decision, Reason: r.reason, Targets: []uuid.UUID{}}
 		if r.account != uuid.Nil() {
 			x.Account = &r.account
@@ -1216,7 +1231,7 @@ func (d *importDraft) save(ctx context.Context, tx pgx.Tx) error {
 				x.Targets = append(x.Targets, *t.Operation)
 			}
 		}
-		list[i] = x
+		list = append(list, x)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE import_row r SET account_id = x.account_id, decision = x.decision, reason = x.reason,
 		  targets = x.targets

@@ -130,6 +130,7 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   same_amount: 'importAskTransfer',
   several_halves: 'importAskTransfer',
   other_half: 'importTagTransfer',
+  above_header: 'importRejected_above_header',
   edge_day: 'importDoubt_edge_day',
   unlinked: 'importDoubt_unlinked',
   amount: 'importRejected_amount',
@@ -149,3 +150,13 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
 
 /** A row held already that may be another movement. */
 export const doubtful = (r: Row) => r.reason === 'edge_day' || r.reason === 'unlinked'
+
+/** The rows with those of an answer in their place. A row whose own answer is still on its way keeps what was given. */
+export function patched(rows: Row[], changed: Row[], waiting: Set<number>): Row[] {
+  const by = new Map(changed.map((r) => [r.position, r]))
+  return rows.map((r) => {
+    const now = by.get(r.position)
+    if (!now) return r
+    return waiting.has(r.position) ? { ...now, choice: r.choice, category_id: r.category_id } : now
+  })
+}

@@ -17,7 +17,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { AccountStep } from './AccountStep'
-import { answered, toImport, type Choice, type Preview, type PreviewAccount, type Row } from './model'
+import { answered, patched, toImport, type Choice, type Preview, type PreviewAccount, type Row } from './model'
 import { importsQuery, previewQuery, useRows } from './queries'
 import { Doubts, Rows, type Books } from './Rows'
 
@@ -76,27 +76,43 @@ function Content({ preview, books, which, file, hold, remap }: { preview: Previe
         throw failure
       }
     },
-    // An answer may change other rows: they are asked for again, in place. With another answer waiting,
-    // its turn does it, so that nothing shown as chosen flickers back.
-    onSuccess: (p) => {
+    // The answer holds the rows it changed: they take their place in the lists at hand. A list of one
+    // decision is asked again when a row left its own.
+    onSuccess: async ({ changed, moved, ...p }, sent) => {
+      // A list on its way would arrive without this answer.
+      await queries.cancelQueries({ queryKey: rowsKey })
       queries.setQueryData(previewQuery(space.id).queryKey, p)
-      if (queries.isMutating({ mutationKey: ['import-choices'] }) === 1) return queries.invalidateQueries({ queryKey: rowsKey })
+      if (!changed) return
+      const waiting = new Set(
+        queries
+          .getMutationCache()
+          .findAll({ mutationKey: ['import-choices'], status: 'pending' })
+          .map((m) => m.state.variables as Choices)
+          .filter((body) => body !== sent)
+          .flatMap((body) => body.rows?.map((r) => r.position) ?? []),
+      )
+      patchRows((rows) => patched(rows, changed, waiting))
+      // Not waited for: the next answer need not.
+      if (moved) void queries.invalidateQueries({ queryKey: rowsKey, predicate: (query) => query.queryKey[4] !== 'all' })
     },
   })
 
-  const onChoice = (row: Row, choice: Choice) => {
+  const patchRows = (change: (rows: Row[]) => Row[]) =>
     queries.setQueriesData<InfiniteData<RowsPage>>({ queryKey: rowsKey }, (data) =>
-      data && {
-        ...data,
-        pages: data.pages.map((page) => ({
-          ...page,
-          rows: page.rows.map((r) =>
-            r.position === row.position ? { ...r, choice, category_id: choice.category_id !== undefined ? (choice.category_id ?? undefined) : r.category_id } : r,
-          ),
-        })),
-      },
+      data && { ...data, pages: data.pages.map((page) => ({ ...page, rows: change(page.rows) })) },
     )
+
+  const onChoice = (row: Row, choice: Choice) => {
     choose.mutate({ rows: [{ position: row.position, choice }] })
+    const show = () =>
+      patchRows((rows) =>
+        rows.map((r) =>
+          r.position === row.position ? { ...r, choice, category_id: choice.category_id !== undefined ? (choice.category_id ?? undefined) : r.category_id } : r,
+        ),
+      )
+    // At once, or a radio springs back. Again once a list on its way is given up, which puts back what it held.
+    show()
+    void queries.cancelQueries({ queryKey: rowsKey }).then(show)
   }
 
   const unknown = preview.accounts?.some((a) => !a.account_id)
