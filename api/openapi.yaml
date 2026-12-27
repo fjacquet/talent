@@ -1597,6 +1597,24 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/forecast:
+    get:
+      summary: >
+        The balances expected over the next months, of the open accounts one reads: what is planned,
+        and the habits of the last six whole months
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: months, in: query, schema: { type: integer, enum: [3, 6, 12] }, description: "Absent: 3" }
+      responses:
+        "200":
+          description: Forecast
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForecastReport" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/budgets:
     get:
       summary: "The budgets one sees, as they stand on a day: each line in its period that holds it"
@@ -3321,6 +3339,48 @@ components:
               spent: { $ref: "#/components/schemas/ReportSection" }
               received: { $ref: "#/components/schemas/ReportSection" }
         out_of_range: { type: array, items: { type: string } }
+    ForecastReport:
+      type: object
+      additionalProperties: false
+      required: [until, lines]
+      properties:
+        until: { type: string, format: date }
+        lines:
+          type: array
+          description: "Per currency, the line of the currency when it has several accounts, then one per account"
+          items: { $ref: "#/components/schemas/ForecastLine" }
+        out_of_range: { type: array, items: { type: string } }
+    ForecastLine:
+      type: object
+      additionalProperties: false
+      required: [currency, today, planned, end, points, lowest]
+      properties:
+        currency: { type: string }
+        account_id: { type: string, format: uuid, description: "Absent: the accounts of the currency counted in the total" }
+        name: { type: string }
+        today: { $ref: "#/components/schemas/Money" }
+        planned: { $ref: "#/components/schemas/Money" }
+        habits:
+          type: object
+          additionalProperties: false
+          required: [spent, received]
+          properties:
+            spent: { $ref: "#/components/schemas/Money" }
+            received: { $ref: "#/components/schemas/Money" }
+            months: { type: integer }
+        end: { $ref: "#/components/schemas/Money" }
+        without_habits: { type: integer }
+        points: { type: array, items: { $ref: "#/components/schemas/ForecastPoint" } }
+        lowest: { $ref: "#/components/schemas/ForecastPoint" }
+        minimum: { $ref: "#/components/schemas/Money" }
+        below: { type: string, format: date }
+    ForecastPoint:
+      type: object
+      additionalProperties: false
+      required: [date, balance]
+      properties:
+        date: { type: string, format: date }
+        balance: { $ref: "#/components/schemas/Money" }
     NetWorthReport:
       type: object
       additionalProperties: false
