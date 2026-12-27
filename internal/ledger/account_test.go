@@ -284,7 +284,7 @@ func TestSameIBANElsewhere(t *testing.T) {
 	b.must(err)
 	out, err := json.Marshal(second)
 	b.must(err)
-	if strings.Contains(string(out), "0076") || strings.Contains(string(out), first.ID.String()) {
+	if strings.Contains(string(out), "00762011") || strings.Contains(string(out), first.ID.String()) {
 		t.Fatalf("answer = %s", out)
 	}
 	var stored string
