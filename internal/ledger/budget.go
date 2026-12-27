@@ -99,13 +99,18 @@ type Budget struct {
 	Outside *money.Money `json:"outside,omitempty"`
 }
 
-// seenBudget says again in SQL what budgets_seen does, for the budget alias b.
+// seenBudget states for the budget alias b what the policies ask budgets_seen: owned, or shared with
+// the caller, and every account of it read. It does not call that function, so that one wrong does not
+// open both.
 func (s *Service) seenBudget(b string) string {
 	if s.SkipAccessChecks {
 		return ""
 	}
-	// One rule, written once: the policies ask the same function.
-	return " AND " + b + ".id IN (SELECT budgets_seen())"
+	return " AND (" + b + ".owner_id = " + curUser + " OR budget_shared_with_me(" + b + ".id)" +
+		" AND EXISTS (SELECT FROM budget_account ba WHERE ba.space_id = " + b + ".space_id AND ba.budget_id = " + b + ".id))" +
+		" AND NOT EXISTS (SELECT FROM budget_account ba WHERE ba.space_id = " + b + ".space_id AND ba.budget_id = " + b + ".id" +
+		" AND ba.account_id NOT IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
+		" AND user_id = " + curUser + " AND level >= 2))"
 }
 
 // budgetRow is a budget as the tables hold it.
@@ -159,9 +164,14 @@ func (s *Service) budgets(ctx context.Context, tx pgx.Tx, only uuid.UUID) (list 
 
 // readLines gives the lines of the budgets, with their amounts.
 func readLines(ctx context.Context, tx pgx.Tx, budgets []uuid.UUID) (map[uuid.UUID][]budgetLine, error) {
-	rows, err := tx.Query(ctx, `SELECT l.budget_id, l.id, l.category_id, l.side, l.every, l.unit, l.carry, l.starts, l.ends,
+	// The side follows a category of one sense, unless the budget has a line for that side already.
+	rows, err := tx.Query(ctx, `SELECT l.budget_id, l.id, l.category_id,
+		CASE WHEN c.sense IN ('expense', 'income') AND NOT EXISTS (SELECT FROM budget_line o WHERE o.space_id = l.space_id
+		  AND o.budget_id = l.budget_id AND o.category_id = l.category_id AND o.id <> l.id)
+		THEN CASE c.sense WHEN 'expense' THEN 'spent' ELSE 'received' END ELSE l.side END, l.every, l.unit, l.carry, l.starts, l.ends,
 		a.from_on, a.amount::text FROM budget_line l
 		JOIN budget_amount a ON a.space_id = l.space_id AND a.line_id = l.id
+		LEFT JOIN category c ON c.space_id = l.space_id AND c.id = l.category_id
 		WHERE l.space_id = `+curSpace+` AND l.budget_id = ANY($1) ORDER BY l.budget_id, l.side DESC, l.category_id NULLS LAST, l.id, a.from_on`, budgets)
 	if err != nil {
 		return nil, err
@@ -211,7 +221,7 @@ func window(lines []budgetLine, asOf time.Time) (from, to time.Time) {
 	month := budgetLine{Every: 1, Unit: "month", starts: time.Date(asOf.Year(), asOf.Month(), 1, 0, 0, 0, 0, time.UTC)}
 	from, to = month.periodStart(-1), month.periodStart(2)
 	for _, l := range lines {
-		k := max(l.periodAt(asOf), 0)
+		k := l.shown(asOf)
 		first := k - 1
 		if l.Carry {
 			first = -1
@@ -714,12 +724,8 @@ func (s *Service) UpdateBudgetLine(ctx context.Context, who store.Who, id, line 
 			return err
 		}
 		k := l.periodAt(asOf)
-		if k < 0 {
-			if p.Scope == "period" {
-				return invalid("date")
-			}
-			k = 0
-		}
+		// Before the start, the first period.
+		k = max(k, 0)
 		if _, err := tx.Exec(ctx, "DELETE FROM budget_amount WHERE space_id = "+curSpace+" AND line_id = $1", line); err != nil {
 			return err
 		}
@@ -808,12 +814,17 @@ func (s *Service) ProposeBudget(ctx context.Context, who store.Who, currency str
 		if first == nil {
 			return nil
 		}
-		out.Months = min(monthNumber(month)-monthNumber(*first), 12)
+		// A month entered part of the way would lower every average: the count starts at the first whole one.
+		start := monthNumber(*first)
+		if first.Day() > 1 {
+			start++
+		}
+		out.Months = max(min(monthNumber(month)-start, 12), 0)
 		if out.Months < 3 {
 			return nil
 		}
 		rows, err := tx.Query(ctx, "SELECT coalesce(c.parent_id, c.id), (-sum(s.amount))::text"+from+s.readable("o")+
-			" AND x.spent AND o.op_date >= $4::date GROUP BY 1 ORDER BY 2 DESC, 1",
+			" AND x.spent AND o.op_date >= $4::date GROUP BY 1 ORDER BY sum(s.amount), 1",
 			accounts, currency, month, addMonths(month, -out.Months))
 		if err != nil {
 			return err

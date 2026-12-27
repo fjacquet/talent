@@ -103,6 +103,16 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
+-- Whether the budget is shared with the caller, for the Go check: a member cannot read budget_share.
+-- +goose StatementBegin
+CREATE FUNCTION talent.budget_shared_with_me(p_budget uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+  SELECT is_member() AND EXISTS (SELECT FROM budget_share
+    WHERE space_id = nullif(current_setting('app.space_id', true), '')::uuid AND budget_id = p_budget
+      AND user_id = nullif(current_setting('app.user_id', true), '')::uuid)
+$$;
+-- +goose StatementEnd
+
 -- The lines of budgets, those out of sight included, go from one category to another; to none, they are
 -- removed. Where the budget has a line for the target already, the amounts add up if the periods are
 -- the same, else that of the target stays. It answers what return_budget_lines needs.
@@ -401,10 +411,11 @@ CREATE POLICY own ON talent.goal TO talent_app
     AND (owner_id = nullif(current_setting('app.user_id', true), '')::uuid OR talent.is_restoring(space_id))
     AND account_id IN (SELECT talent.accounts_at(2::smallint)));
 
-REVOKE ALL ON FUNCTION talent.budgets_seen(), talent.move_budget_lines(uuid, uuid),
+REVOKE ALL ON FUNCTION talent.budgets_seen(), talent.budget_shared_with_me(uuid), talent.move_budget_lines(uuid, uuid),
   talent.return_budget_lines(jsonb, uuid, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION talent.budgets_seen() TO talent_app;
+GRANT EXECUTE ON FUNCTION talent.budgets_seen(), talent.budget_shared_with_me(uuid) TO talent_app;
 ALTER FUNCTION talent.budgets_seen() OWNER TO talent_policy;
+ALTER FUNCTION talent.budget_shared_with_me(uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.move_budget_lines(uuid, uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.return_budget_lines(jsonb, uuid, uuid) OWNER TO talent_policy;
 
