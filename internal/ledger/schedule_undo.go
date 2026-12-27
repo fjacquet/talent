@@ -74,9 +74,18 @@ func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*
 	}
 }
 
-// seriesStands reports that the series still says what the change left. Its number, its author and the
-// days it has got to may have moved, by a later change that was itself taken back.
-func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, c *scheduleChange) (bool, error) {
+// seriesStands reports that the series still says what the change seq left, and that no other member
+// has changed it since. Its number and the days it has got to may have moved, by a later change that was
+// itself taken back.
+func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, seq int64, c *scheduleChange) (bool, error) {
+	// What they wrote may read the same, or differ only where a category has gone since.
+	var others bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log o WHERE o.space_id = `+curSpace+`
+		AND o.object = 'schedule' AND o.object_id = $1 AND o.seq > $2 AND o.author <> `+curUser+`
+		AND o.action <> 'run' AND o.undoes IS NULL AND NOT EXISTS (SELECT FROM change_log u
+		  WHERE u.space_id = o.space_id AND u.undoes = o.seq))`, c.id, seq).Scan(&others); err != nil || others {
+		return false, err
+	}
 	list, err := s.loadSeries(ctx, tx, c.id)
 	if err != nil {
 		return false, err
@@ -122,7 +131,9 @@ func namesGone(ctx context.Context, tx pgx.Tx, seq int64, side string) (yes bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log l
 		CROSS JOIN LATERAL (SELECT CASE WHEN $2::text = 'before' THEN l.before ELSE l.after END AS data) x
 		CROSS JOIN LATERAL jsonb_array_elements(coalesce(CASE l.object WHEN 'operation' THEN x.data -> 'splits'
-		  ELSE x.data #> '{schedule,template,splits}' END, '[]')) line
+		  ELSE x.data #> '{schedule,template,splits}' END, '[]')
+		  -- The category of a fee is beside the lines of a series.
+		  || jsonb_build_array(jsonb_build_object('category_id', x.data #>> '{schedule,template,fee_category_id}'))) line
 		WHERE l.space_id = `+curSpace+` AND l.seq = $1 AND l.object IN ('operation', 'schedule')
 		  AND line ->> 'category_id' IS NOT NULL
 		  AND CASE l.object WHEN 'operation' THEN NOT EXISTS (SELECT FROM category g
