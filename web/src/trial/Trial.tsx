@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { db, loadMemory, sync, type Contact, type Memory } from './queue'
 
-const isInstalled = () =>
+export const isInstalled = () =>
   matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 const passkeyErrors: Record<string, string> = {
@@ -50,8 +50,6 @@ export function Trial() {
   }, [refresh])
 
   useEffect(() => {
-    // Adding to the home screen follows the manifest: the icon must open this page, not the home page.
-    document.querySelector('link[rel="manifest"]')?.setAttribute('href', '/essai.webmanifest')
     void (navigator.storage?.persist?.() ?? Promise.resolve('unsupported' as const)).then(setPersisted)
     const whenVisible = () => {
       if (document.visibilityState === 'visible') void send()

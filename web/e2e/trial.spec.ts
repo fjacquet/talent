@@ -139,17 +139,26 @@ test('creates a passkey, then uses it after a reload', async ({ page, context })
   await expect(page.getByRole('status').filter({ hasText: 'La clé est créée' })).toBeVisible()
 })
 
-test('copies a summary in both languages, installs on its own page', async ({ page, context }) => {
+test('copies a summary in both languages', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await open(page)
   await page.getByRole('button', { name: 'Copier le résumé' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Résumé copié' })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('En attente : 0')
 
-  // The installed icon must open the trial, not the home page.
-  const href = await page.locator('link[rel="manifest"]').getAttribute('href')
-  expect(await (await page.request.get(href!)).json()).toMatchObject({ start_url: '/essai', display: 'standalone' })
-
   await page.getByLabel('Langue').selectOption('en')
   await expect(page.getByRole('heading', { level: 1, name: 'iPhone trial' })).toBeVisible()
+})
+
+test('opens the trial from the installed icon, which starts on the home page', async ({ page, context }) => {
+  // iOS keeps the start address of the manifest found in the HTML, whatever a script changes afterwards.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  await page.goto('/')
+  await expect(value(page, 'Mode')).toHaveText('application installée')
+  await expect(value(page, 'Dernier contact avec le serveur')).toHaveText(/\d/)
+
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Essai iPhone' })).toBeVisible()
 })
