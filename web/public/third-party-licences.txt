@@ -239,7 +239,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-github.com/fxamacker/cbor/v2 v2.9.4
+github.com/fxamacker/cbor/v2 v2.10.0
 ==============================================================================
 
 MIT License
@@ -265,7 +265,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/go-viper/mapstructure/v2 v2.5.0
+github.com/go-viper/mapstructure/v2 v2.6.0
 ==============================================================================
 
 The MIT License (MIT)
@@ -322,7 +322,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/go-webauthn/x v0.3.1
+github.com/go-webauthn/x v0.4.1
 ==============================================================================
 
 Copyright (c) 2021-2023 github.com/go-webauthn authors.
@@ -348,7 +348,7 @@ WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWIS
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/golang-jwt/jwt/v5 v5.3.1
+github.com/golang-jwt/jwt/v5 v5.4.0
 ==============================================================================
 
 Copyright (c) 2012 Dave Grijalva
@@ -736,7 +736,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/philhofer/fwd v1.2.0
+github.com/philhofer/fwd v1.2.1
 ==============================================================================
 
 Copyright (c) 2014-2015, Philip Hofer
@@ -825,7 +825,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
 ==============================================================================
-github.com/tinylib/msgp v1.6.4
+github.com/tinylib/msgp v1.6.5
 ==============================================================================
 
 Copyright (c) 2014 Philip Hofer
@@ -956,7 +956,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-golang.org/x/crypto v0.61.0
+golang.org/x/crypto v0.62.0
 ==============================================================================
 
 Copyright 2009 The Go Authors.
