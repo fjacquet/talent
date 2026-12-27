@@ -4205,7 +4205,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
+        ImportReason: "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -4246,6 +4246,10 @@ export interface components {
             edge_day?: number;
             /** @description Known rows that no operation holds */
             unlinked?: number;
+            /** @description In the answer to choices about rows alone, the rows they changed, the answered ones included */
+            changed?: components["schemas"]["PreviewRow"][];
+            /** @description A row of changed left its decision: lists of one decision are to be asked again */
+            moved?: boolean;
             needs_mapping?: {
                 mapping: components["schemas"]["Mapping"];
                 header: string[] | null;

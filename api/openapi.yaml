@@ -2100,7 +2100,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
+    ImportReason: { type: string, enum: [above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -2135,6 +2135,8 @@ components:
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
+        changed: { type: array, items: { $ref: "#/components/schemas/PreviewRow" }, description: "In the answer to choices about rows alone, the rows they changed, the answered ones included" }
+        moved: { type: boolean, description: "A row of changed left its decision: lists of one decision are to be asked again" }
         needs_mapping:
           type: object
           additionalProperties: false

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,6 +47,9 @@ type Preview struct {
 	// Rows held already that may not be the same movement, by reason.
 	EdgeDay  int `json:"edge_day,omitempty"`
 	Unlinked int `json:"unlinked,omitempty"`
+	// Of an answer alone: the rows it changed, and whether one of them left its decision.
+	Changed []PreviewRow `json:"changed,omitempty"`
+	Moved   bool         `json:"moved,omitempty"`
 }
 
 // NeedsMapping proposes columns for a CSV that is not known yet.
@@ -379,6 +383,25 @@ func (s *Service) knownMapping(ctx context.Context, who store.Who, header []stri
 	return m, ask, err
 }
 
+// waitingAccounts puts into chosen the accounts of the preview that waits, when it is of the file of
+// this hash.
+func waitingAccounts(ctx context.Context, tx pgx.Tx, hash string, chosen map[[2]string]uuid.UUID) error {
+	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id
+		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
+		WHERE a.space_id = `+curSpace+` AND i.author = `+curUser+` AND i.state = 'preview' AND i.file_hash = $1
+		  AND a.account_id IS NOT NULL`, hash)
+	if err != nil {
+		return err
+	}
+	var key, currency string
+	var id uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id}, func() error {
+		chosen[[2]string{key, currency}] = id
+		return nil
+	})
+	return err
+}
+
 // PreviewImport reads the file and stores the preview of the caller, in the place of the one there
 // was. For an unknown CSV layout it stores nothing and gives NeedsMapping.
 func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportFile) (out Preview, err error) {
@@ -411,7 +434,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 			if known != nil {
 				// The columns are those of the layout; where they start and how they are written, of this file.
 				filled = *known
-				filled.Skip, filled.Encoding = guessed.Skip, guessed.Encoding
+				filled.Skip, filled.Encoding, filled.Separator = guessed.Skip, guessed.Encoding, guessed.Separator
 			}
 			if known == nil || ask || file.Remap {
 				return Preview{NeedsMapping: &NeedsMapping{filled, header, sample}}, nil
@@ -431,7 +454,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		return out, refused(err)
 	}
 	if format == "csv" && skip >= 0 {
-		lines, err := statement.DataLines(file.Data, mapping, skip)
+		lines, above, err := statement.DataLines(file.Data, mapping, skip)
 		if err != nil {
 			return out, refused(err)
 		}
@@ -443,6 +466,8 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		if read != lines {
 			return out, &ErrRule{Code: "unreadable_file", Field: "file"}
 		}
+		// Shown with their text, beside the rows: they neither vanish nor keep the file out.
+		res.Rejected = append(res.Rejected, above...)
 	}
 	accounts, rows := readImport(res)
 	name := plainText(file.Name, 255)
@@ -464,6 +489,10 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		}
 		chosen, err := s.lastChosen(ctx, tx, format, sourceOf(format, raw))
 		if err != nil {
+			return err
+		}
+		// The preview of this very file, its columns corrected: the account it was given stays.
+		if err := waitingAccounts(ctx, tx, hex.EncodeToString(sum[:]), chosen); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+curSpace+" AND author = "+curUser+
@@ -519,7 +548,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		if err := s.previewLogos(ctx, tx, &out); err != nil {
 			return err
 		}
-		return d.save(ctx, tx)
+		return d.save(ctx, tx, nil)
 	})
 	return out, err
 }
@@ -544,6 +573,7 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 		if err != nil {
 			return err
 		}
+		before := d.preview().Rows
 		for _, c := range in.Accounts {
 			i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
 			if i < 0 || (c.Account == nil) == (c.Create == nil) {
@@ -627,7 +657,23 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 		if err := s.previewLogos(ctx, tx, &out); err != nil {
 			return err
 		}
-		return d.save(ctx, tx)
+		// An account named or made concerns every row: the screen asks for them all again.
+		if len(in.Accounts) > 0 {
+			return d.save(ctx, tx, nil)
+		}
+		changed := map[int]bool{}
+		for i, row := range out.Rows {
+			was, now := before[i], row
+			was.Logo, now.Logo = nil, nil
+			if !given[row.Position] && reflect.DeepEqual(was, now) {
+				continue
+			}
+			changed[row.Position] = true
+			out.Changed = append(out.Changed, row)
+			// A list of one decision, or of the doubts, gains or loses this row.
+			out.Moved = out.Moved || was.Decision != now.Decision || now.Decision == "known" && was.Reason != now.Reason
+		}
+		return d.save(ctx, tx, changed)
 	})
 	return out, err
 }
