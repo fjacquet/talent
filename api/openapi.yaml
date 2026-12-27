@@ -818,6 +818,12 @@ paths:
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: state, in: query, schema: { $ref: "#/components/schemas/State" } }
         - { name: text, in: query, schema: { type: string, maxLength: 100 }, description: "In the payee name or the note, without case nor accents" }
+        - { name: amount_gt, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "Amounts are compared without sign, in the currency of each operation: more than this" }
+        - { name: amount_gte, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "This or more" }
+        - { name: amount_lt, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "Less than this" }
+        - { name: amount_lte, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "This or less" }
+        - { name: or_amount, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "Also those of exactly this amount, whatever their text; needs text" }
+        - { name: amount_currency, in: query, schema: { type: string }, description: "The currency typed with an amount; adds up with currency" }
         - { name: only, in: query, schema: { type: string, enum: [uncategorised, awaiting] }, description: "Those with a line without a category, or a transfer whose other side is awaited" }
         - { name: cursor, in: query, schema: { type: string }, description: The next_cursor of the previous page }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }

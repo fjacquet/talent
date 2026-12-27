@@ -133,6 +133,9 @@ func TestVolume(t *testing.T) {
 	measure("text search, many matches", list(ledger.ListFilter{Text: "epicerie"}))
 	measure("text search, in the notes", list(ledger.ListFilter{Text: "recu n° 999"}))
 	measure("text search, no match", list(ledger.ListFilter{Text: "introuvable"}))
+	measure("amount over, many matches", list(ledger.ListFilter{AmountGt: "50"}))
+	measure("text and amount", list(ledger.ListFilter{Text: "epicerie", AmountGte: "100", AmountLte: "200"}))
+	measure("text or exact amount", list(ledger.ListFilter{Text: "49.90", OrAmount: "49.90"}))
 	measure("summary, all years", func() error { _, err := b.Summary(ctx, b.Bruno, "", ""); return err })
 	measure("summary, one month", func() error { _, err := b.Summary(ctx, b.Bruno, "2024-03-01", "2024-03-31"); return err })
 	for _, by := range []string{"category", "payee", "account"} {

@@ -1987,6 +1987,18 @@ export interface paths {
                     state?: components["schemas"]["State"];
                     /** @description In the payee name or the note, without case nor accents */
                     text?: string;
+                    /** @description Amounts are compared without sign, in the currency of each operation: more than this */
+                    amount_gt?: string;
+                    /** @description This or more */
+                    amount_gte?: string;
+                    /** @description Less than this */
+                    amount_lt?: string;
+                    /** @description This or less */
+                    amount_lte?: string;
+                    /** @description Also those of exactly this amount, whatever their text; needs text */
+                    or_amount?: string;
+                    /** @description The currency typed with an amount; adds up with currency */
+                    amount_currency?: string;
                     /** @description Those with a line without a category, or a transfer whose other side is awaited */
                     only?: "uncategorised" | "awaiting";
                     /** @description The next_cursor of the previous page */
