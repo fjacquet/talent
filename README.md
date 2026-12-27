@@ -47,6 +47,7 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 | Imports | Relevés bancaires, rapprochement, catégories | À l’écran |
 | Historique | Reprise des anciennes données, rapports, export | À l’écran |
 | Partage | Invitations, partage et usage hors ligne | À l'écran |
+| Échéances | Ce qui se répète, calendrier, solde minimal ([guide](docs/echeances.md)) | À l'écran |
 
 ## Confidentialité
 

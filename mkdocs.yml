@@ -37,6 +37,7 @@ nav:
       - Partager: partager.md
       - Contrôler avec la banque: controler.md
       - Rapports: rapports.md
+      - Échéances et solde minimal: echeances.md
       - Importer un relevé: importer.md
       - Sans réseau: hors-ligne.md
       - Catégories et noms connus: categories.md
