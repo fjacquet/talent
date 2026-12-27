@@ -35,7 +35,9 @@ func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := ledger.ListFilter{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), State: q.Get("state"),
 		Text: q.Get("text"), Only: q.Get("only"), Cursor: q.Get("cursor"), Side: q.Get("side"), Currency: q.Get("currency"),
-		Subcategories: q.Get("subcategories") == "true"}
+		Subcategories: q.Get("subcategories") == "true",
+		AmountGt:      q.Get("amount_gt"), AmountGte: q.Get("amount_gte"), AmountLt: q.Get("amount_lt"), AmountLte: q.Get("amount_lte"),
+		OrAmount: q.Get("or_amount"), AmountCurrency: q.Get("amount_currency")}
 	var ok bool
 	if f.Account, ok = queryID(w, r, "account"); !ok {
 		return

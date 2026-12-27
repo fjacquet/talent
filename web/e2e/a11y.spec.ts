@@ -64,6 +64,7 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await nav(page, 'navSettings').click()
       await expect(page.getByRole('list', { name: t('passkeys') }).getByRole('listitem')).toHaveCount(1)
       await page.getByText(t('iconLicence')).click()
+      await expect(page.getByRole('link', { name: t('privacyLink') })).toHaveAttribute('href', 'https://fjacquet.github.io/talent/vie-privee/')
       await accessible(page, 'settings')
       await button(page, t('showShortcuts')).click()
       await accessible(page, 'shortcuts')
@@ -138,8 +139,9 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await call(page, 'POST', `/spaces/${space}/transfers`, { ...ids, from: courant, to: epargne, sent: chf('50'), received: chf('50'), date: day(-1) })
 
       await page.goto('/operations?q=a')
-      await page.getByText(t('filters'), { exact: true }).click()
       await accessible(page, 'operations')
+      await button(page, t('filters')).click()
+      await accessible(page, 'filters')
       await page.goto('/operations?q=rien')
       await expect(page.getByRole('heading', { name: t('noMatch') })).toBeVisible()
       await accessible(page, 'no match')
@@ -248,7 +250,8 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
         const held = new Promise<void>((resolve) => (lose = resolve))
         await page.route('**/operations?*', async (route) => {
           await held
-          await route.abort()
+          // An answer that is an error: without an answer at all, the copy of the device would be read.
+          await route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"type":"about:blank","title":"","status":500,"code":"internal"}' })
         })
         await nav(page, 'navOperations').click()
         await expect(page.getByRole('status').filter({ hasText: t('loadingOperations') })).toBeVisible()

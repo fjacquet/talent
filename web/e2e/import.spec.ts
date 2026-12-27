@@ -223,7 +223,7 @@ test('the columns can be corrected, and a doubtful row already imported added', 
   await page.goto('/import')
   await choose(page, csv('b.csv', [[6, '-4.50', 'Cafe']]))
   await expect(title(page, 'Vérifier')).toBeVisible()
-  await expect(page.getByText('1 ligne peut-être en trop : même jour, même montant qu’un autre fichier')).toBeVisible()
+  await expect(page.getByText('1 ligne non ajoutée, peut-être à tort : même jour, même montant qu’un autre fichier')).toBeVisible()
   await expect(commit(page)).toHaveText('Importer 0 opération')
   await button(page, 'L’ajouter quand même').click()
   await expect(commit(page)).toHaveText('Importer 1 opération')
@@ -296,6 +296,71 @@ test('taking an import back, and a refusal', async ({ page, server, authenticato
 
 test.describe('with requests that the test holds', () => {
   test.use({ serviceWorkers: 'block' })
+
+  test('an answer asks no page again, only the rows it changed', async ({ page, server, authenticator: _ }) => {
+    test.slow()
+    await books(page, server)
+    await page.goto('/import')
+    await choose(page, camt('mois.xml', iban, [[3, '-10.00', 'Kiosque'], [2, '-20.00', 'Librairie']]))
+    await expect(page.getByRole('button', { name: /Librairie/ })).toBeVisible()
+    let asked = 0
+    page.on('request', (request) => request.url().includes('/imports/preview/rows') && asked++)
+    await page.getByRole('button', { name: /Librairie/ }).click()
+    await page.getByRole('dialog').getByLabel('Catégorie').selectOption({ label: 'Cadeaux' })
+    await button(page, 'Terminé').click()
+    await page.getByRole('button', { name: /Kiosque/ }).click()
+    await button(page, 'Ne pas importer cette ligne').click()
+    await expect(commit(page)).toHaveText('Importer 1 opération')
+    await expect(page.getByRole('button', { name: /Librairie/ })).toContainText('Cadeaux')
+    expect(asked).toBe(0)
+  })
+
+  test('a second answer given while the rows are asked again stays', async ({ page, server, authenticator: _ }) => {
+    test.slow()
+    await start(page, server)
+    const space = await spaceId(page)
+    await call(page, 'POST', `/spaces/${space}/accounts`, {
+      name: 'Courant', type: 'current', currency: 'CHF', iban,
+      opening_balance: { amount: '1000', currency: 'CHF' }, opening_date: day(-5),
+    })
+    await page.goto('/import')
+    await choose(page, camt('ancien.xml', iban, [[9, '-10.00', 'Ancien un'], [8, '-20.00', 'Ancien deux'], [3, '-5.00', 'Recent']], '1030.00'))
+    // A list of one decision, which the first answer changes: it is asked again.
+    await page.getByLabel('Lignes affichées').selectOption('new')
+    await expect(page.getByRole('button', { name: /Recent/ })).toBeVisible()
+
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let reached = () => {}
+    const asking = new Promise<void>((resolve) => (reached = resolve))
+    let answers = 0
+    await page.route('**/imports/preview/rows**', async (route) => {
+      const response = await route.fetch() // the rows as they are after the first answer alone
+      reached()
+      await held
+      await route.fulfill({ response }).catch(() => {})
+    })
+    let free = () => {}
+    const second = new Promise<void>((resolve) => (free = resolve))
+    await page.route('**/imports/preview', async (route) => {
+      if (route.request().method() === 'PATCH' && ++answers === 2) await second
+      await route.fallback()
+    })
+
+    await page.getByRole('button', { name: /Ancien un/ }).click()
+    await button(page, 'Ne pas importer cette ligne').click()
+    await asking
+    const recent = page.locator('li.op', { hasText: 'Recent' })
+    await recent.getByRole('button').click()
+    await button(page, 'Ne pas importer cette ligne').click()
+    await expect(recent).toContainText('non importée')
+    release()
+    // The late reply must not take the second answer away while it waits for its own.
+    await page.waitForTimeout(1000)
+    await expect(recent).toContainText('non importée', { timeout: 100 })
+    free()
+    await expect(commit(page)).toHaveText('Importer 0 opération')
+  })
 
   test('something changed by someone else, then a lost answer', async ({ page, server, authenticator: _ }) => {
     test.slow()

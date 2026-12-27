@@ -12,6 +12,7 @@ import { dateText, shiftDate, today } from '../lib/dateInput'
 import { BankActions } from '../linking/BankActions'
 import { isZero } from '../linking/queries'
 import { formatMoney, type Money as Amount } from '../money/money'
+import { useOffline } from '../offline/Offline'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -221,7 +222,20 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
   const undo = useUndo()
   const { busy, error, run } = useAction()
   const [asking, setAsking] = useState<'delete' | 'unlink'>()
+  const offline = useOffline()
   if (!editable) return null
+  // None of these can wait in the queue.
+  if (offline) {
+    return (
+      <>
+        <div className="actions">
+          <Button isDisabled>{t('edit')}</Button>
+          <Button isDisabled>{t('delete')}</Button>
+        </div>
+        <p className="hint">{t('needsNetwork')}</p>
+      </>
+    )
+  }
   // A dialog that was refused showed an old version: what holds now is asked for as it closes.
   const close = () => {
     setAsking(undefined)
@@ -324,6 +338,7 @@ function History({ id, books }: { id: string; books: Books }) {
     queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}/history', { params: { path: { space: space.id, id } } })).data!.history,
   })
   const members = useQuery(membersQuery(space.id))
+  const offline = useOffline()
   // The history gives names: two members of one name are not told apart, so neither is « vous ».
   const alone = members.data?.filter((m) => m.name === me.name).length === 1
 
@@ -366,7 +381,9 @@ function History({ id, books }: { id: string; books: Books }) {
   return (
     <>
       <h2>{t('history')}</h2>
-      {!query.data ? (
+      {offline && !query.data ? (
+        <p className="hint">{t('needsNetwork')}</p>
+      ) : !query.data ? (
         <Pending queries={[query]} />
       ) : (
         <ul className="card list history">

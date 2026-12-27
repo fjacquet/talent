@@ -10,8 +10,10 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { useAction } from '../ui/useAction'
 import { AddPasskey } from './AddPasskey'
 import { AuthScreen } from './AuthScreen'
+import { keepOnly } from '../offline/copy'
+import { Sync } from '../offline/Offline'
 import { SignIn, SignInButton } from './SignIn'
-import { signOut } from './signOut'
+import { endSignOut, signOut } from './signOut'
 import { onSignInElsewhere } from './tabs'
 
 export type Profile = components['schemas']['Profile']
@@ -22,7 +24,11 @@ const whenKnown = (query: { state: { data: unknown } }) => query.state.data !== 
 
 export const meQuery = {
   queryKey: ['me'],
-  queryFn: async () => (await api.GET('/me')).data!,
+  queryFn: async () => {
+    // A sign-out that the server has not heard of yet comes first.
+    await endSignOut()
+    return (await api.GET('/me')).data!
+  },
   refetchOnWindowFocus: whenKnown,
   refetchOnReconnect: whenKnown,
 }
@@ -81,6 +87,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
     if (other) location.assign('/')
   }, [other])
 
+  useEffect(() => {
+    if (me && !other) void keepOnly(me)
+  }, [me, other])
+
   if (other) return <div className="splash" />
   if (!me) {
     if (query.isPending) return <div className="splash" />
@@ -104,7 +114,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
       ) : !space ? (
         <NoSpace />
       ) : (
-        <Context.Provider value={{ me, space }}>{children}</Context.Provider>
+        <Context.Provider value={{ me, space }}>
+          <Sync />
+          {children}
+        </Context.Provider>
       )}
       {expired && (
         <Dialog title={t('expiredTitle')}>

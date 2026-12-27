@@ -4,6 +4,7 @@ import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-qu
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApiError } from './api/client'
+import { keptFor } from './api/client'
 import { App } from './App'
 import { meQuery } from './auth/session'
 import { initI18n } from './i18n'
@@ -26,7 +27,8 @@ const queries: QueryClient = new QueryClient({
     },
   }),
   // `always`: offline, a request must fail and say so, not wait. The client retries by itself.
-  defaultOptions: { queries: { networkMode: 'always', retry: false }, mutations: { networkMode: 'always' } },
+  // Kept for hours: without network, what was read stays on screen.
+  defaultOptions: { queries: { networkMode: 'always', retry: false, gcTime: keptFor }, mutations: { networkMode: 'always' } },
 })
 
 createRoot(document.getElementById('root')!).render(

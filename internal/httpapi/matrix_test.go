@@ -105,6 +105,7 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/operations", "/spaces/{space}/operations", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// A filter on an account out of sight selects nothing, like one on an account that does not exist.
 	{"GET /api/v1/spaces/{space}/operations", "/spaces/{space}/operations?account={private}&text=payee", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/operations", "/spaces/{space}/operations?text=1&or_amount=1&amount_gte=0&amount_gt=0&amount_lte=9&amount_lt=9&amount_currency=CHF", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"POST /api/v1/spaces/{space}/operations", "/spaces/{space}/operations", `{"id":"{newOp}","account_id":"{joint}","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-02-01","payee":"Bakery"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/operations", "/spaces/{space}/operations", `{"id":"{newOp}","account_id":"{private}","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-02-01"}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{jointOp}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
@@ -149,6 +150,9 @@ var matrix = []row{
 	{"PATCH /api/v1/spaces/{space}/transfers/{id}", "/spaces/{space}/transfers/{transfer}", `{"out_version":2,"in_version":1,"note":"n"}`, [people]int{200, 409, 403, 404, 404, 404, 404, 404, 404, 401}},
 	// {linkOut} is on the shared account, {linkIn} on the savings, which Bruno sees only the balance of.
 	{"POST /api/v1/spaces/{space}/transfers/link", "/spaces/{space}/transfers/link", `{"operation_ids":["{jointOp}","{linkIn}"]}`, [people]int{200, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
+
+	// The copy that a device keeps. Database only: an outsider gets an empty one.
+	{"GET /api/v1/spaces/{space}/copy", "/spaces/{space}/copy", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 
 	// {jointLogo} and {privateLogo} are those of the two accounts, {payeeLogo} that of the payee of Alice's
 	// private account, {sharedLogo} that of the payee of the shared one, which every member sees. No row

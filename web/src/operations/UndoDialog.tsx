@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api, ApiError, type Operation } from '../api/client'
 import { useBooks, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
+import { useOffline } from '../offline/Offline'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -22,8 +23,13 @@ export const useUndo = () => useContext(Context)
 
 export function UndoProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const offline = useOffline()
+  const toast = useToast()
+  const { t } = useTranslation()
+  // From a toast or the Z key too.
+  const ask = () => (offline ? toast({ message: t('needsNetwork') }) : setOpen(true))
   return (
-    <Context.Provider value={() => setOpen(true)}>
+    <Context.Provider value={ask}>
       {children}
       {open && <UndoDialog onClose={() => setOpen(false)} />}
     </Context.Provider>

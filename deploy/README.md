@@ -60,15 +60,16 @@ docker inspect NOM_DU_CONTENEUR --format '{{json .Config.Labels}}' | tr ',' '\n'
 
 ### 3. Sauvegarder toute l'instance PostgreSQL
 
-Avant de toucher à une instance partagée. Vérifiez d'abord que l'espace libre dépasse largement la
-taille des bases :
+Avant de toucher à une instance partagée. Vérifiez d'abord que l'espace libre, ici et sur le disque
+des données de PostgreSQL, dépasse largement la taille des bases :
 
 <!-- test: space -->
 ```sh
 ( set -a; . ./.env; set +a
   docker exec "$POSTGRES_CONTAINER" psql -U "$POSTGRES_SUPERUSER" -d postgres -c \
     'SELECT pg_size_pretty(sum(pg_database_size(datname))) AS bases FROM pg_database'
-  df -h . )
+  df -h .
+  docker exec "$POSTGRES_CONTAINER" df -h /var/lib/postgresql )
 ```
 
 Puis sauvegardez. Le fichier contient les données de toutes les applications : gardez-le protégé,
@@ -362,6 +363,12 @@ table. Vérifiez que la date est celle de la dernière heure et que les nombres 
 
 ## Restaurer la base `talent`
 
+Mesuré avec `deploy/test-restore-time.sh` sur un ordinateur portable (processeur ARM à 10 cœurs,
+16 Go) très chargé, pour 100 000 opérations (base de 144 Mo, copie de 111 Mo) et un dépôt restic sur le
+même disque : sauvegarde en 4 s, puis points 1 à 6 en une dizaine de secondes, dont 6 s de chargement,
+avec les mêmes lignes et les mêmes soldes. Ni le téléchargement depuis un stockage distant, ni l'image
+à télécharger et à démarrer, ni la préparation d'un serveur neuf ne sont comptés.
+
 Ces commandes ne touchent que la base `talent` et les copies qu'elles en font : ni les autres bases,
 ni le reste de l'instance. Lancez-les une par une, dans `/opt/talent`, et **arrêtez-vous à la
 première erreur**. La restauration s'exécute avec le superutilisateur PostgreSQL : ne restaurez
@@ -369,8 +376,9 @@ qu'un instantané de votre propre dépôt.
 
 **Sur un nouveau serveur** : recopiez les fichiers, remettez `.env` depuis votre copie, installez
 restic (Sauvegardes, point 1), faites les étapes 4 et 5 de la première installation (pas l'étape 6),
-puis recréez `backup.env` et `secrets/restic_password` (mode 600) depuis votre copie. Passez ensuite
-au point 1 ci-dessous.
+puis recréez `backup.env` et `secrets/restic_password` (mode 600) depuis votre copie. Le `TALENT_IMAGE`
+de votre copie de `.env` peut dater : mettez une image au moins aussi récente que celle qui tournait
+au moment de l'instantané. Passez ensuite au point 1 ci-dessous.
 
 **Retour arrière après une mise à jour** : remettez d'abord l'ancienne valeur de `TALENT_IMAGE`.
 
@@ -480,6 +488,10 @@ d'abord : Sauvegardes, point 5) :
 ```sh
 systemctl enable --now talent-backup.timer
 ```
+
+**Tout est revenu à l'état de l'instantané**, les accès aussi : une session fermée, un droit ou une clé
+d'accès retirés depuis sont de nouveau là. Prévenez les familles, pour qu'elles ressaisissent ce qui
+manque et retirent à nouveau ce qui doit l'être.
 
 ### 7. Plus tard : supprimer une base mise de côté
 

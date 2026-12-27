@@ -5,6 +5,7 @@ import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'reac
 import { AuthScreen } from '../auth/AuthScreen'
 import { RecoveryCodes } from '../auth/RecoveryCodes'
 import { useKeys } from '../lib/shortcuts'
+import { Network } from '../offline/Offline'
 import { useUndo } from '../operations/UndoDialog'
 import { Stale } from '../ui/Pending'
 import { ShortcutsHelp } from '../ui/ShortcutsHelp'
@@ -79,6 +80,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main>
         <Stale />
         <ShowCodes.Provider value={setShown}>{children}</ShowCodes.Provider>
+        <Network />
       </main>
     </div>
   )
@@ -89,14 +91,16 @@ function Shortcuts() {
   const navigate = useNavigate()
   const undo = useUndo()
   const [help, setHelp] = useState(false)
+  // On a list already: its search, with the filters as they are.
+  const search = () => {
+    const field = document.querySelector<HTMLInputElement>('.search input')
+    if (field) field.focus()
+    else navigate('/operations', { state: { search: true } })
+  }
   useKeys({
     n: () => navigate(newOperation),
-    // On a list already: its search, with the filters as they are.
-    r: () => {
-      const field = document.querySelector<HTMLInputElement>('.search input')
-      if (field) field.focus()
-      else navigate('/operations', { state: { search: true } })
-    },
+    r: search,
+    '/': search,
     z: undo,
     '?': () => setHelp(true),
   })

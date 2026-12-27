@@ -4,6 +4,8 @@ Description=Sauvegarde de la base Talent, toutes les heures
 [Timer]
 OnCalendar=hourly
 RandomizedDelaySec=10min
+# Le même décalage chaque fois : une heure entre deux sauvegardes, jamais plus.
+FixedRandomDelay=true
 Persistent=true
 
 [Install]

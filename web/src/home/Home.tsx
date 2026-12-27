@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { ArrowDownLeft, ChevronRight, FileUp, Plus } from 'lucide-react'
+import { ArrowDownLeft, ChevronRight, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
@@ -9,6 +9,7 @@ import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, today } from '../lib/dateInput'
+import { Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
 import { OperationDays } from '../operations/OperationRow'
 import { Page } from '../shell/Page'
 import { useScreenTitle } from '../shell/useScreenTitle'
@@ -43,18 +44,16 @@ export function Home() {
   if (accounts.data?.accounts.length === 0) {
     return (
       <Page title={space.name} eyebrow={t('hello', { name: me.name })}>
+        <Waiting />
         <Card className="empty">
           <Disc icon="piggy-bank" color="green" name={space.name} />
           <h2>{t('emptyTitle')}</h2>
           <p>{t('emptyText')}</p>
-          <Link to="/accounts/new" className="button primary">
+          <NetworkLink to="/accounts/new" className="button primary">
             <Plus aria-hidden="true" />
             {t('createAnAccount')}
-          </Link>
-          <Link to="/import" className="button plain">
-            <FileUp aria-hidden="true" />
-            {t('import')}
-          </Link>
+          </NetworkLink>
+          <ImportLink />
         </Card>
       </Page>
     )
@@ -114,6 +113,7 @@ export function Home() {
                     <span className="name">{account.name}</span>
                   </span>
                   <Balance currency={account.currency} amount={account.balance?.amount} />
+                  <Estimate account={account} />
                   {!account.in_total && <span className="hint">{t('excluded')}</span>}
                 </Link>
               </li>
@@ -123,6 +123,7 @@ export function Home() {
         </div>
       </div>
       <div className="home-main">
+        <Waiting />
         <div className="section-head">
           <h2>{t('lastOperations')}</h2>
           <Link to="/operations" aria-label={t('allOperations')}>

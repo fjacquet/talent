@@ -71,7 +71,7 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 		}
 		if p := d.preview(); p.Digest != digest {
 			changed = &p
-			return d.save(ctx, tx)
+			return d.save(ctx, tx, nil)
 		}
 		for _, r := range d.rows {
 			if r.open() && !(r.choice != nil && r.choice.Ignore) {
@@ -307,7 +307,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	if err := recordWritten(ctx, tx, d.id, written); err != nil {
 		return out, err
 	}
-	if err := d.save(ctx, tx); err != nil {
+	if err := d.save(ctx, tx, nil); err != nil {
 		return out, err
 	}
 	if _, err := tx.Exec(ctx, "UPDATE import SET state = 'done', seq = $2, done_at = now() WHERE space_id = "+curSpace+

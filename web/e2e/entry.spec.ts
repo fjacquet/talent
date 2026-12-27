@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
-import { button, expect, signIn, test, title } from './fixtures'
+import { button, installed, keepNothing, expect, signIn, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -203,7 +203,33 @@ test('category picker', async ({ page, server, authenticator: _ }) => {
   expect(await entered(page, space)).toHaveLength(3)
 })
 
+test('double submit, with an answer lost', async ({ page, server, authenticator: _ }) => {
+  await installed(page)
+  const { space } = await books(page, server)
+  await open(page)
+  await amountField(page).fill('7')
+  await save(page).dblclick()
+  await expect(title(page, 'Famille Exemple')).toBeVisible()
+  expect(await entered(page, space)).toHaveLength(1)
+
+  // The server writes, and both the answer and that of the client's second sending are lost.
+  await open(page)
+  await amountField(page).fill('9')
+  let lost = 2
+  await page.context().route('**/operations', async (route) => {
+    if (route.request().method() !== 'POST' || lost-- <= 0) return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await save(page).dblclick()
+  await expect(page.getByText('Gardé sur cet appareil.')).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(async () => (await entered(page, space)).map((o) => o.amount.amount).sort()).toEqual(['-7.00', '-9.00'])
+})
+
 test('double submit', async ({ page, server, authenticator: _ }) => {
+  // Where nothing can be kept, a lost answer is said and the form stays; with a queue see offline.spec.ts.
+  await keepNothing(page)
   const { space } = await books(page, server)
   await open(page)
   await amountField(page).fill('7')
@@ -396,6 +422,8 @@ test('direction and back keeps the choice, and the refund follows', async ({ pag
 })
 
 test('a changed retry after a lost answer leads to what was saved', async ({ page, server, authenticator: _ }) => {
+  // Where nothing can be kept, a lost answer is said and the form stays; with a queue see offline.spec.ts.
+  await keepNothing(page)
   const { space } = await books(page, server)
   await open(page)
   await amountField(page).fill('9')
@@ -443,6 +471,7 @@ async function holdSaving(page: Page) {
 }
 
 test('cancel during a save goes back once, and a failure is still said', async ({ page, server, authenticator: _ }) => {
+  await installed(page)
   const { space } = await books(page, server)
   const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name })
   const enter = async () => {
@@ -465,7 +494,8 @@ test('cancel during a save goes back once, and a failure is still said', async (
   const lose = await holdSaving(page)
   await enter()
   lose(false)
-  await expect(page.getByText('Non enregistré. Le serveur ne répond pas.')).toBeVisible()
+  // Kept and sent later, instead of lost.
+  await expect(page.getByText('Gardé sur cet appareil.')).toBeVisible()
   await expect(title(page, 'Comptes')).toBeVisible()
 })
 

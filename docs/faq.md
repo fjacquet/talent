@@ -51,7 +51,9 @@ banque** rempli, et ceux des commerçants quand vous lancez [la recherche des lo
 
 ## Puis-je saisir sans réseau ?
 
-Pas encore. Sans réseau, rien n'est enregistré.
+Oui, avec l'application installée sur l'écran d'accueil (pas dans un onglet du navigateur), pour une
+dépense ou un revenu : l'ajout est gardé sur l'appareil et part à la prochaine ouverture avec du réseau. Les virements, les modifications, les imports et le partage demandent le réseau.
+Voir [Sans réseau](hors-ligne.md).
 
 ## Comment quitter Talent ?
 
