@@ -73,7 +73,9 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await accessible(page, 'new codes')
       await page.keyboard.press('Escape')
       await page.getByRole('link', { name: t('categories') }).click()
-      const food = page.getByRole('button', { name: `Alimentation ${t('sense_expense')}` })
+      // A starting category, in the language of the interface.
+      const alimentation = language === 'en' ? 'Food' : 'Alimentation'
+      const food = page.getByRole('button', { name: `${alimentation} ${t('sense_expense')}` })
       await expect(food).toBeVisible()
       await accessible(page, 'categories')
       await button(page, t('newCategory')).click()
@@ -86,7 +88,7 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await button(page, t('knownNamesAdd')).click()
       await accessible(page, 'new known name')
       await page.getByRole('dialog').getByLabel(t('knownNamesText')).fill('Marché')
-      await page.getByRole('dialog').getByLabel(t('category')).selectOption({ label: 'Alimentation' })
+      await page.getByRole('dialog').getByLabel(t('category')).selectOption({ label: alimentation })
       await page.getByRole('dialog').getByRole('button', { name: t('save') }).click()
       await expect(page.getByRole('button', { name: /^Marché/ })).toBeVisible()
       await accessible(page, 'known names')
