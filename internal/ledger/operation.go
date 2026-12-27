@@ -16,16 +16,18 @@ import (
 
 // Operation is what the API answers and what the history keeps: everything needed to bring it back.
 type Operation struct {
-	ID         uuid.UUID    `json:"id"`
-	Account    uuid.UUID    `json:"account_id"`
-	Amount     money.Money  `json:"amount"`
-	OperatedOn *Date        `json:"operated_on,omitempty"`
-	BookedOn   *Date        `json:"booked_on,omitempty"`
-	ValueOn    *Date        `json:"value_on,omitempty"`
-	Payee      string       `json:"payee,omitempty"`
-	PayeeID    *uuid.UUID   `json:"payee_id,omitempty"`
-	Note       string       `json:"note,omitempty"`
-	Original   *money.Money `json:"original,omitempty"`
+	ID         uuid.UUID   `json:"id"`
+	Account    uuid.UUID   `json:"account_id"`
+	Amount     money.Money `json:"amount"`
+	OperatedOn *Date       `json:"operated_on,omitempty"`
+	BookedOn   *Date       `json:"booked_on,omitempty"`
+	ValueOn    *Date       `json:"value_on,omitempty"`
+	Payee      string      `json:"payee,omitempty"`
+	PayeeID    *uuid.UUID  `json:"payee_id,omitempty"`
+	// Logo is that of the payee, computed for who asks; the history does not keep it.
+	Logo     *uuid.UUID   `json:"logo,omitempty"`
+	Note     string       `json:"note,omitempty"`
+	Original *money.Money `json:"original,omitempty"`
 	// PrintedRate is set by no service yet.
 	PrintedRate string     `json:"printed_rate,omitempty"`
 	State       string     `json:"state"`
@@ -225,7 +227,7 @@ func (s *Service) CreateOperation(ctx context.Context, who store.Who, in Operati
 			return err
 		}
 		out = o
-		return nil
+		return s.decorate(ctx, tx, &out)
 	})
 	return out, err
 }

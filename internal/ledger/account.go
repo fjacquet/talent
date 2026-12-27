@@ -61,7 +61,9 @@ type Account struct {
 	Hidden   bool   `json:"hidden"`
 	InTotal  bool   `json:"in_total"`
 	// Of the balance or of the cleared balance.
-	BalanceOutOfRange bool `json:"balance_out_of_range,omitempty"`
+	BalanceOutOfRange bool       `json:"balance_out_of_range,omitempty"`
+	Logo              *uuid.UUID `json:"logo,omitempty"`
+	LogoSite          string     `json:"logo_site,omitempty"`
 }
 
 // Accounts is the list of a person, with one total per currency of the open accounts in the total.
@@ -79,8 +81,10 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		coalesce(x.level, 0), balance_today(a.id)::text,
 		(p.opening_balance + coalesce(c.total, 0))::text,
 		coalesce(p.iban, ''), coalesce(p.note, ''), p.opening_balance::text, coalesce(p.opening_date::text, ''),
-		coalesce(v.group_name, ''), coalesce(v.position, 0), coalesce(v.hidden, false), coalesce(v.in_total, true)
+		coalesce(v.group_name, ''), coalesce(v.position, 0), coalesce(v.hidden, false), coalesce(v.in_total, true),
+		l.id, coalesce(l.site, '')
 		FROM account a
+		LEFT JOIN logo l ON l.space_id = a.space_id AND l.account_id = a.id
 		LEFT JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+`
 		LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
 		LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+curUser+`
@@ -99,7 +103,8 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		var cleared, opening *string
 		var iban string
 		err = row.Scan(&a.ID, &a.Name, &a.Type, &a.Currency, &a.Closed, &level, &balance, &cleared,
-			&iban, &a.Note, &opening, &a.OpeningDate, &a.Group, &a.Position, &a.Hidden, &a.InTotal)
+			&iban, &a.Note, &opening, &a.OpeningDate, &a.Group, &a.Position, &a.Hidden, &a.InTotal,
+			&a.Logo, &a.LogoSite)
 		if err != nil {
 			return a, err
 		}

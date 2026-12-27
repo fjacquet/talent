@@ -17,12 +17,16 @@ const maxBody = 1 << 20
 // decode reads the one JSON value of a request into dst, and answers the request itself when it cannot.
 // Every route that takes a body uses it.
 func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return decodeUpTo(w, r, dst, maxBody)
+}
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
 	if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
 		WriteProblem(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "")
 		return false
 	}
 	// v2 refuses duplicate names, another case and anything after the value.
-	err := jsonv2.UnmarshalRead(http.MaxBytesReader(w, r.Body, maxBody), dst, jsonv2.RejectUnknownMembers(true))
+	err := jsonv2.UnmarshalRead(http.MaxBytesReader(w, r.Body, limit), dst, jsonv2.RejectUnknownMembers(true))
 	var large *http.MaxBytesError
 	switch {
 	case errors.As(err, &large):
@@ -37,10 +41,15 @@ const (
 	attempts      = 20
 	attemptWindow = time.Minute
 	maxClients    = 10_000
+	// Logo searches of one person.
+	searches     = 20
+	searchWindow = time.Hour
 )
 
-// limiter counts attempts per client, in memory: there is one process.
+// limiter counts attempts per client, max of them per window, in memory: there is one process.
 type limiter struct {
+	max     int
+	window  time.Duration
 	now     func() time.Time
 	mu      sync.Mutex
 	clients map[string]*window
@@ -57,7 +66,7 @@ func (l *limiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	c := l.clients[key]
-	if c == nil || now.Sub(c.start) >= attemptWindow {
+	if c == nil || now.Sub(c.start) >= l.window {
 		if c == nil && len(l.clients) >= maxClients {
 			l.evict(now)
 		}
@@ -65,17 +74,17 @@ func (l *limiter) allow(key string) bool {
 		l.clients[key] = c
 	}
 	c.count++
-	return c.count <= attempts
+	return c.count <= l.max
 }
 
 // evict makes room. It drops the finished windows at most once per window, so that a flood of
 // new addresses does not scan the table each time, and otherwise any one entry: forgetting a
 // count is harmless against 80-bit codes, locking everyone out would not be.
 func (l *limiter) evict(now time.Time) {
-	if now.Sub(l.swept) >= attemptWindow {
+	if now.Sub(l.swept) >= l.window {
 		l.swept = now
 		for k, c := range l.clients {
-			if now.Sub(c.start) >= attemptWindow {
+			if now.Sub(c.start) >= l.window {
 				delete(l.clients, k)
 			}
 		}

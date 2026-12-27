@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
@@ -24,6 +25,9 @@ type api struct {
 	ledger  *ledger.Service
 	log     *slog.Logger
 	limiter *limiter
+	// searches counts the logo searches of each person.
+	searches *limiter
+	find     func(context.Context, string) ([]byte, error)
 }
 
 type route struct {
@@ -84,6 +88,11 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/transfers/link", a.requireSpace(a.linkTransfer)},
 		{"PATCH /api/v1/spaces/{space}/transfers/{id}", a.requireSpace(a.updateTransfer)},
 		{"GET /api/v1/spaces/{space}/payees", a.requireSpace(a.payees)},
+		{"PUT /api/v1/spaces/{space}/accounts/{id}/logo", a.requireSpace(a.putLogo(ledger.AccountLogo))},
+		{"DELETE /api/v1/spaces/{space}/accounts/{id}/logo", a.requireSpace(a.deleteLogo(ledger.AccountLogo))},
+		{"PUT /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.putLogo(ledger.PayeeLogo))},
+		{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.deleteLogo(ledger.PayeeLogo))},
+		{"GET /api/v1/spaces/{space}/logos/{logo}", a.requireSpace(a.logo)},
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
 		{"GET /api/v1/spaces/{space}/undo", a.requireSpace(a.nextUndo)},
 		{"POST /api/v1/spaces/{space}/undo", a.requireSpace(a.undo)},

@@ -1346,6 +1346,10 @@ export interface paths {
                         sense: components["schemas"]["Sense"];
                         /** Format: uuid */
                         parent_id?: string | null;
+                        /** @description tag when absent */
+                        icon?: components["schemas"]["Icon"];
+                        /** @description slate when absent */
+                        color?: components["schemas"]["Color"];
                     };
                 };
             };
@@ -1493,6 +1497,8 @@ export interface paths {
                          * @description null: to the top level
                          */
                         parent_id?: string | null;
+                        icon?: components["schemas"]["Icon"];
+                        color?: components["schemas"]["Color"];
                     };
                 };
             };
@@ -2201,6 +2207,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/accounts/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give an account a logo, found on a web site or sent as an image, as holder
+         * @description Exactly one of site and image. The body may hold 700 KiB (413 `too_large`). One person has 20 searches an hour (429). Every search without result answers `logo_not_found`, whatever the cause. The image is PNG, JPEG, GIF or WebP, 512 KiB and 2048 pixels a side at most, and is redrawn.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["Logo"];
+            responses: {
+                200: components["responses"]["LogoSet"];
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["LogoRefused"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        post?: never;
+        /** Remove the logo of an account, if there is one, as holder */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description There is none */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/payees/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a payee a logo, found on a web site or sent as an image, as one who sees it
+         * @description Exactly one of site and image. The body may hold 700 KiB (413 `too_large`). One person has 20 searches an hour (429). Every search without result answers `logo_not_found`, whatever the cause. The image is PNG, JPEG, GIF or WebP, 512 KiB and 2048 pixels a side at most, and is redrawn.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["Logo"];
+            responses: {
+                200: components["responses"]["LogoSet"];
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["LogoRefused"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        post?: never;
+        /** Remove the logo of a payee, if there is one, as one who sees it */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description There is none */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/logos/{logo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The image of a logo, for who sees what carries it */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    logo: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description PNG; a new image has a new id, so this one may be kept for a year */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/png": unknown;
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/summary": {
         parameters: {
             query?: never;
@@ -2358,6 +2534,11 @@ export interface components {
             payee?: string;
             /** Format: uuid */
             payee_id?: string;
+            /**
+             * Format: uuid
+             * @description Of the payee; absent without one
+             */
+            logo?: string;
             note?: string;
             original?: components["schemas"]["Money"];
             printed_rate?: string;
@@ -2454,6 +2635,13 @@ export interface components {
             name: string;
             /**
              * Format: uuid
+             * @description The payee of the last operation
+             */
+            id: string;
+            /** Format: uuid */
+            logo?: string;
+            /**
+             * Format: uuid
              * @description This and what follows: of the last operation, when it had a single line
              */
             category_id?: string;
@@ -2548,6 +2736,10 @@ export interface components {
         AccountType: "current" | "savings" | "cash" | "card" | "asset";
         /** @enum {string} */
         Sense: "expense" | "income" | "both";
+        /** @enum {string} */
+        Icon: "tag" | "shopping-basket" | "utensils" | "house" | "key-round" | "zap" | "train-front" | "car" | "heart-pulse" | "shield" | "clapperboard" | "plane" | "landmark" | "receipt" | "gift" | "briefcase" | "coins" | "piggy-bank" | "shirt" | "baby" | "book-open" | "paw-print" | "dumbbell" | "wrench" | "phone";
+        /** @enum {string} */
+        Color: "slate" | "green" | "blue" | "amber" | "indigo" | "red" | "purple" | "pink" | "teal" | "orange";
         Account: {
             /** Format: uuid */
             id: string;
@@ -2574,6 +2766,10 @@ export interface components {
             position: number;
             hidden: boolean;
             in_total: boolean;
+            /** Format: uuid */
+            logo?: string;
+            /** @description Where the logo was found */
+            logo_site?: string;
         };
         Accounts: {
             accounts: components["schemas"]["Account"][];
@@ -2600,6 +2796,8 @@ export interface components {
             id: string;
             name: string;
             sense: components["schemas"]["Sense"];
+            icon: components["schemas"]["Icon"];
+            color: components["schemas"]["Color"];
             /**
              * Format: uuid
              * @description Absent at the top level
@@ -2608,6 +2806,29 @@ export interface components {
         };
     };
     responses: {
+        /** @description The new logo */
+        LogoSet: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    logo: string;
+                    /** @description Absent for an image that was sent */
+                    site?: string;
+                };
+            };
+        };
+        /** @description `site_invalid`, `logo_not_found` or `image_invalid` */
+        LogoRefused: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description `gone`: deleted, and one saw it */
         Gone: {
             headers: {
@@ -2756,7 +2977,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `rate_limited`: 20 attempts per minute and client address */
+        /** @description `rate_limited`: 20 attempts per minute and client address; for logo searches, 20 per hour and person */
         RateLimited: {
             headers: {
                 [name: string]: unknown;
@@ -2780,6 +3001,15 @@ export interface components {
         ID: string;
     };
     requestBodies: {
+        Logo: {
+            content: {
+                "application/json": {
+                    /** @description A DNS name with a dot, such as example.org */
+                    site?: string;
+                    image?: string;
+                };
+            };
+        };
         Token: {
             content: {
                 "application/json": {

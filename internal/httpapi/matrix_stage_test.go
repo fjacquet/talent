@@ -25,7 +25,9 @@ import (
 type secret struct {
 	id, name, currency, iban, note, payee, opening, amount, balance string
 	closed                                                          bool
-	levels                                                          [people]int
+	// logo is that of the account: who sees the account may know it.
+	logo   string
+	levels [people]int
 	// more texts that who does not read the account must never get.
 	more []string
 }
@@ -170,6 +172,28 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			t.Fatal(err)
 		}
 	}
+	// Logos last, so that the suggestions and lists of the matrix hold their ids.
+	payeeOf := func(op string) (id string) {
+		t.Helper()
+		if err := w.db.Super.QueryRow(ctx, "SELECT payee_id::text FROM talent.operation WHERE id = $1", op).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	privatePayee, sharedPayee := payeeOf(ops[f.Private.String()]), payeeOf(ops[f.Joint.String()])
+	setLogo := func(of ledger.LogoOf, id string) string {
+		t.Helper()
+		logo, err := w.ledger.SetLogo(ctx, f.Alice, of, uuid.MustParse(id), "", []byte("\x89PNG"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return logo.String()
+	}
+	privateLogo, jointLogo := setLogo(ledger.AccountLogo, f.Private.String()), setLogo(ledger.AccountLogo, f.Joint.String())
+	payeeLogo, sharedLogo := setLogo(ledger.PayeeLogo, privatePayee), setLogo(ledger.PayeeLogo, sharedPayee)
+	// secrets[0] is the private account, secrets[1] the shared one.
+	s.secrets[0].logo, s.secrets[1].logo = privateLogo, jointLogo
+	s.secrets[0].more = append(s.secrets[0].more, payeeLogo)
 	var actionRef string
 	if err := w.db.Super.QueryRow(ctx, "SELECT action_ref::text FROM talent.change_log WHERE object = 'operation' ORDER BY seq DESC LIMIT 1").Scan(&actionRef); err != nil {
 		t.Fatal(err)
@@ -191,7 +215,9 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	s.values = map[string]string{"invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
-		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String()}
+		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
+		"privatePayee": privatePayee, "sharedPayee": sharedPayee, "payeeLogo": payeeLogo, "sharedLogo": sharedLogo,
+		"privateLogo": privateLogo, "jointLogo": jointLogo}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
 	for i := range people {
@@ -244,7 +270,7 @@ func (s *stage) fill(text string, person int) string {
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"account", "account_private", "account_access", "account_view", "category",
-		"payee", "operation", "split", "change_log"} {
+		"payee", "operation", "split", "change_log", "logo"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)
@@ -267,6 +293,9 @@ func (s *stage) leaks(t *testing.T, person int, body string) {
 		}
 		if x.levels[person] < 2 {
 			hidden = append(hidden, x.more...)
+		}
+		if x.levels[person] == 0 {
+			hidden = append(hidden, x.logo)
 		}
 		if level := x.levels[person]; level < 2 && x.iban != "" {
 			hidden = append(hidden, x.note, x.payee, x.opening, x.amount, strings.TrimPrefix(x.amount, "-"), `"`+x.iban[len(x.iban)-4:]+`"`)

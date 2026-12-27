@@ -8,7 +8,7 @@ import (
 // A full table stays full, and is swept at most once per window.
 func TestLimiterStaysBounded(t *testing.T) {
 	now := time.Now()
-	l := &limiter{now: func() time.Time { return now }, clients: map[string]*window{}}
+	l := &limiter{max: attempts, window: attemptWindow, now: func() time.Time { return now }, clients: map[string]*window{}}
 	for i := range maxClients + 100 {
 		if !l.allow(itoa(i)) {
 			t.Fatalf("client %d refused", i)

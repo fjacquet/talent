@@ -78,10 +78,20 @@ func TestSeedCategories(t *testing.T) {
 		list, err := b.Categories(ctx, b.David)
 		b.must(err)
 		names, children := []string{}, 0
+		colors := map[uuid.UUID]string{}
+		for _, c := range list {
+			colors[c.ID] = c.Color
+		}
 		for _, c := range list {
 			names = append(names, c.Name)
+			if !slices.Contains(ledger.Icons, c.Icon) || !slices.Contains(ledger.Colors, c.Color) || c.Icon == "tag" {
+				t.Fatalf("%s: icon %q, color %q", c.Name, c.Icon, c.Color)
+			}
 			if c.Parent != nil {
 				children++
+				if c.Color != colors[*c.Parent] {
+					t.Fatalf("%s is %s, its parent %s", c.Name, c.Color, colors[*c.Parent])
+				}
 			}
 		}
 		if len(list) != 16 || children == 0 || !slices.Contains(names, word) {
@@ -89,4 +99,27 @@ func TestSeedCategories(t *testing.T) {
 		}
 	}
 	code(t, b.SeedCategories(ctx, b.David, "de"), "invalid_request")
+}
+
+func TestCategoryIconAndColor(t *testing.T) {
+	b := newBook(t)
+	c, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Pets", Sense: "expense"})
+	b.must(err)
+	if c.Icon != "tag" || c.Color != "slate" {
+		t.Fatalf("defaults: %+v", c)
+	}
+	icon, color := "paw-print", "teal"
+	c, err = b.UpdateCategory(ctx, b.Bruno, c.ID, ledger.CategoryPatch{Icon: &icon, Color: &color})
+	b.must(err)
+	name := "Animals"
+	c, err = b.UpdateCategory(ctx, b.Bruno, c.ID, ledger.CategoryPatch{Name: &name})
+	b.must(err)
+	if c.Icon != icon || c.Color != color {
+		t.Fatalf("after a rename: %+v", c)
+	}
+	bad := "rocket"
+	_, err = b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "x", Sense: "expense", Icon: bad})
+	code(t, err, "invalid_request")
+	_, err = b.UpdateCategory(ctx, b.Bruno, c.ID, ledger.CategoryPatch{Color: &bad})
+	code(t, err, "invalid_request")
 }

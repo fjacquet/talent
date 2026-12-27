@@ -8,27 +8,28 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The starting categories. child puts one under the last top-level entry before it.
+// The starting categories. child puts one under the last top-level entry before it, whose color it takes.
 var startingCategories = []struct {
 	fr, en, sense string
 	child         bool
+	icon, color   string
 }{
-	{"Alimentation", "Food", "expense", false},
-	{"Courses", "Groceries", "expense", true},
-	{"Restaurants", "Eating out", "expense", true},
-	{"Logement", "Home", "expense", false},
-	{"Loyer et crédit", "Rent and mortgage", "expense", true},
-	{"Énergie et eau", "Energy and water", "expense", true},
-	{"Transports", "Transport", "expense", false},
-	{"Santé", "Health", "expense", false},
-	{"Assurances", "Insurance", "expense", false},
-	{"Loisirs", "Leisure", "expense", false},
-	{"Voyages", "Travel", "expense", true},
-	{"Impôts", "Taxes", "expense", false},
-	{"Frais bancaires", "Bank fees", "expense", false},
-	{"Cadeaux", "Gifts", "both", false},
-	{"Salaire", "Salary", "income", false},
-	{"Autres revenus", "Other income", "income", false},
+	{"Alimentation", "Food", "expense", false, "shopping-basket", "green"},
+	{"Courses", "Groceries", "expense", true, "shopping-basket", ""},
+	{"Restaurants", "Eating out", "expense", true, "utensils", ""},
+	{"Logement", "Home", "expense", false, "house", "blue"},
+	{"Loyer et crédit", "Rent and mortgage", "expense", true, "key-round", ""},
+	{"Énergie et eau", "Energy and water", "expense", true, "zap", ""},
+	{"Transports", "Transport", "expense", false, "train-front", "indigo"},
+	{"Santé", "Health", "expense", false, "heart-pulse", "red"},
+	{"Assurances", "Insurance", "expense", false, "shield", "teal"},
+	{"Loisirs", "Leisure", "expense", false, "clapperboard", "purple"},
+	{"Voyages", "Travel", "expense", true, "plane", ""},
+	{"Impôts", "Taxes", "expense", false, "landmark", "amber"},
+	{"Frais bancaires", "Bank fees", "expense", false, "receipt", "slate"},
+	{"Cadeaux", "Gifts", "both", false, "gift", "pink"},
+	{"Salaire", "Salary", "income", false, "briefcase", "green"},
+	{"Autres revenus", "Other income", "income", false, "coins", "orange"},
 }
 
 // SeedCategories gives a space without any category the starting ones, in "fr" or "en".
@@ -42,17 +43,17 @@ func (s *Service) SeedCategories(ctx context.Context, who store.Who, language st
 		if err != nil || some {
 			return err
 		}
-		var top uuid.UUID
+		var top Category
 		for _, x := range startingCategories {
-			c := Category{ID: uuid.NewV7(), Name: x.en, Sense: x.sense}
+			c := Category{ID: uuid.NewV7(), Name: x.en, Sense: x.sense, Icon: x.icon, Color: x.color}
 			if language == "fr" {
 				c.Name = x.fr
 			}
 			if x.child {
-				parent := top
-				c.Parent = &parent
+				parent := top.ID
+				c.Parent, c.Color = &parent, top.Color
 			} else {
-				top = c.ID
+				top = c
 			}
 			if err := addCategory(ctx, tx, seq, c); err != nil {
 				return err

@@ -130,6 +130,23 @@ var matrix = []row{
 	{"PATCH /api/v1/spaces/{space}/transfers/{id}", "/spaces/{space}/transfers/{transfer}", `{"out_version":2,"in_version":1,"note":"n"}`, [people]int{200, 409, 403, 404, 404, 404, 404, 404, 404, 401}},
 	// {linkOut} is on the shared account, {linkIn} on the savings, which Bruno sees only the balance of.
 	{"POST /api/v1/spaces/{space}/transfers/link", "/spaces/{space}/transfers/link", `{"operation_ids":["{jointOp}","{linkIn}"]}`, [people]int{200, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
+
+	// {jointLogo} and {privateLogo} are those of the two accounts, {payeeLogo} that of the payee of Alice's
+	// private account, {sharedLogo} that of the payee of the shared one, which every member sees. No row
+	// searches a site: PUT sends an image.
+	{"PUT /api/v1/spaces/{space}/accounts/{id}/logo", "/spaces/{space}/accounts/{joint}/logo", `{"image":"{png}"}`, [people]int{200, 403, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/accounts/{id}/logo", "/spaces/{space}/accounts/{private}/logo", `{"image":"{png}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// Database only: who sees the account without holding it removes nothing.
+	{"DELETE /api/v1/spaces/{space}/accounts/{id}/logo", "/spaces/{space}/accounts/{joint}/logo", "", [people]int{204, 403 + empty, 403 + empty, 403 + empty, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/accounts/{id}/logo", "/spaces/{space}/accounts/{private}/logo", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/payees/{id}/logo", "/spaces/{space}/payees/{sharedPayee}/logo", `{"image":"{png}"}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/payees/{id}/logo", "/spaces/{space}/payees/{privatePayee}/logo", `{"image":"{png}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", "/spaces/{space}/payees/{sharedPayee}/logo", "", [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", "/spaces/{space}/payees/{privatePayee}/logo", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{jointLogo}", "", [people]int{200, 200, 200, 200, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{privateLogo}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{payeeLogo}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{sharedLogo}", "", [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
 }
 
 func TestEveryRouteIsInMatrix(t *testing.T) {

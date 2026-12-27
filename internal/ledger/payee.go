@@ -50,6 +50,8 @@ type PayeeSuggestion struct {
 	Category *uuid.UUID `json:"category_id,omitempty"`
 	Account  *uuid.UUID `json:"account_id,omitempty"`
 	Refund   bool       `json:"refund"`
+	ID       uuid.UUID  `json:"id"`
+	Logo     *uuid.UUID `json:"logo,omitempty"`
 }
 
 // SuggestPayees gives at most ten payees whose name starts with prefix, the most used first, then the
@@ -64,7 +66,8 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 		rows, err := tx.Query(ctx, `WITH used AS (
 			  SELECT lower(p.name) AS key, count(*) AS n, max(o.op_date) AS day,
 			    (array_agg(o.id ORDER BY o.op_date DESC, o.id DESC))[1] AS last,
-			    (array_agg(p.name ORDER BY o.op_date DESC, o.id DESC))[1] AS name
+			    (array_agg(p.name ORDER BY o.op_date DESC, o.id DESC))[1] AS name,
+			    (array_agg(p.id ORDER BY o.op_date DESC, o.id DESC))[1] AS payee
 			  FROM payee p JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id
 			  WHERE p.space_id = `+curSpace+` AND strpos(`+fold("p.name")+`, `+fold("$1")+`) = 1
 			    AND o.state <> 'cancelled' `+s.readable("o")+`
@@ -72,8 +75,9 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 			SELECT used.name,
 			  CASE WHEN l.n = 1 THEN l.category_id END,
 			  CASE WHEN l.n = 1 THEN o.account_id END,
-			  l.n = 1 AND l.refund
+			  l.n = 1 AND l.refund, used.payee, g.id
 			FROM used
+			LEFT JOIN logo g ON g.space_id = `+curSpace+` AND g.payee_id = used.payee
 			JOIN operation o ON o.space_id = `+curSpace+` AND o.id = used.last
 			CROSS JOIN LATERAL (SELECT count(*) AS n, (array_agg(category_id))[1] AS category_id, bool_or(refund) AS refund
 			  FROM split WHERE space_id = o.space_id AND operation_id = o.id) l

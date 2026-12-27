@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -14,12 +15,22 @@ import (
 
 var senses = []string{"expense", "income", "both"}
 
+// Icons and Colors are the closed lists of api/openapi.yaml; the first is the default.
+var (
+	Icons = []string{"tag", "shopping-basket", "utensils", "house", "key-round", "zap", "train-front", "car", "heart-pulse",
+		"shield", "clapperboard", "plane", "landmark", "receipt", "gift", "briefcase", "coins", "piggy-bank", "shirt", "baby",
+		"book-open", "paw-print", "dumbbell", "wrench", "phone"}
+	Colors = []string{"slate", "green", "blue", "amber", "indigo", "red", "purple", "pink", "teal", "orange"}
+)
+
 // Category is one category; Parent is absent at the top level.
 type Category struct {
 	ID     uuid.UUID  `json:"id"`
 	Name   string     `json:"name"`
 	Sense  string     `json:"sense"`
 	Parent *uuid.UUID `json:"parent_id,omitempty"`
+	Icon   string     `json:"icon"`
+	Color  string     `json:"color"`
 }
 
 // CategoryInput creates a category.
@@ -27,16 +38,30 @@ type CategoryInput struct {
 	Name   string     `json:"name"`
 	Sense  string     `json:"sense"`
 	Parent *uuid.UUID `json:"parent_id"`
+	Icon   string     `json:"icon"`  // the default when absent
+	Color  string     `json:"color"` // the default when absent
 }
 
 // CategoryPatch changes what it names. Parent counts only when Move is set: nil means the top level.
 type CategoryPatch struct {
 	Name, Sense *string
+	Icon, Color *string
 	Move        bool
 	Parent      *uuid.UUID
 }
 
-const selectCategories = "SELECT id, name, sense, parent_id FROM category WHERE space_id = " + curSpace
+const selectCategories = "SELECT id, name, sense, parent_id, icon, color FROM category WHERE space_id = " + curSpace
+
+// checkLook refuses an icon or a color that is not of the lists; nil is one that is not given.
+func checkLook(icon, color *string) error {
+	if icon != nil && !slices.Contains(Icons, *icon) {
+		return invalid("icon")
+	}
+	if color != nil && !slices.Contains(Colors, *color) {
+		return invalid("color")
+	}
+	return nil
+}
 
 // Categories lists the categories of the space.
 func (s *Service) Categories(ctx context.Context, who store.Who) (list []Category, err error) {
@@ -64,8 +89,8 @@ func category(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) {
 }
 
 func addCategory(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
-	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id) VALUES ("+curSpace+", $1, $2, $3, $4)",
-		c.ID, c.Name, c.Sense, c.Parent)
+	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id, icon, color) VALUES ("+curSpace+
+		", $1, $2, $3, $4, $5, $6)", c.ID, c.Name, c.Sense, c.Parent, c.Icon, c.Color)
 	if err != nil {
 		return err
 	}
@@ -74,12 +99,16 @@ func addCategory(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
 
 // CreateCategory adds a category.
 func (s *Service) CreateCategory(ctx context.Context, who store.Who, in CategoryInput) (out Category, err error) {
-	out = Category{ID: uuid.NewV7(), Sense: in.Sense, Parent: in.Parent}
+	out = Category{ID: uuid.NewV7(), Sense: in.Sense, Parent: in.Parent,
+		Icon: cmp.Or(in.Icon, Icons[0]), Color: cmp.Or(in.Color, Colors[0])}
 	if out.Name, err = cleanName(in.Name, "name"); err != nil {
 		return out, err
 	}
 	if !slices.Contains(senses, in.Sense) {
 		return out, invalid("sense")
+	}
+	if err := checkLook(&out.Icon, &out.Color); err != nil {
+		return out, err
 	}
 	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error { return addCategory(ctx, tx, seq, out) })
 	return out, err
@@ -95,14 +124,18 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 	if p.Sense != nil && !slices.Contains(senses, *p.Sense) {
 		return out, invalid("sense")
 	}
+	if err := checkLook(p.Icon, p.Color); err != nil {
+		return out, err
+	}
 	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		before, err := category(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE category SET name = coalesce($2, name), sense = coalesce($3, sense),
-			parent_id = CASE WHEN $4 THEN $5::uuid ELSE parent_id END WHERE space_id = `+curSpace+` AND id = $1`,
-			id, p.Name, p.Sense, p.Move, p.Parent)
+			parent_id = CASE WHEN $4 THEN $5::uuid ELSE parent_id END,
+			icon = coalesce($6, icon), color = coalesce($7, color) WHERE space_id = `+curSpace+` AND id = $1`,
+			id, p.Name, p.Sense, p.Move, p.Parent, p.Icon, p.Color)
 		if err != nil {
 			return err
 		}

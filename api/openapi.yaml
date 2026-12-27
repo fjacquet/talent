@@ -520,6 +520,8 @@ paths:
                 name: { type: string, maxLength: 100 }
                 sense: { $ref: "#/components/schemas/Sense" }
                 parent_id: { type: [string, "null"], format: uuid }
+                icon: { $ref: "#/components/schemas/Icon", description: "tag when absent" }
+                color: { $ref: "#/components/schemas/Color", description: "slate when absent" }
       responses:
         "201":
           description: Created
@@ -566,6 +568,8 @@ paths:
                 name: { type: string, maxLength: 100 }
                 sense: { $ref: "#/components/schemas/Sense" }
                 parent_id: { type: [string, "null"], format: uuid, description: "null: to the top level" }
+                icon: { $ref: "#/components/schemas/Icon" }
+                color: { $ref: "#/components/schemas/Color" }
       responses:
         "200":
           description: Changed
@@ -916,6 +920,70 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/accounts/{id}/logo:
+    put:
+      summary: Give an account a logo, found on a web site or sent as an image, as holder
+      description: >
+        Exactly one of site and image. The body may hold 700 KiB (413 `too_large`). One person has 20
+        searches an hour (429). Every search without result answers `logo_not_found`, whatever the cause.
+        The image is PNG, JPEG, GIF or WebP, 512 KiB and 2048 pixels a side at most, and is redrawn.
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody: { $ref: "#/components/requestBodies/Logo" }
+      responses:
+        "200": { $ref: "#/components/responses/LogoSet" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/LogoRefused" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      summary: Remove the logo of an account, if there is one, as holder
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: "There is none" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/payees/{id}/logo:
+    put:
+      summary: Give a payee a logo, found on a web site or sent as an image, as one who sees it
+      description: >
+        Exactly one of site and image. The body may hold 700 KiB (413 `too_large`). One person has 20
+        searches an hour (429). Every search without result answers `logo_not_found`, whatever the cause.
+        The image is PNG, JPEG, GIF or WebP, 512 KiB and 2048 pixels a side at most, and is redrawn.
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody: { $ref: "#/components/requestBodies/Logo" }
+      responses:
+        "200": { $ref: "#/components/responses/LogoSet" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/LogoRefused" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      summary: Remove the logo of a payee, if there is one, as one who sees it
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: "There is none" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/logos/{logo}:
+    get:
+      summary: The image of a logo, for who sees what carries it
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: logo, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "PNG; a new image has a new id, so this one may be kept for a year"
+          content:
+            image/png: {}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/summary:
     get:
       summary: Spent and received per currency, over the category lines of the posted operations one reads
@@ -983,6 +1051,16 @@ components:
     Space: { name: space, in: path, required: true, schema: { type: string, format: uuid } }
     ID: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   requestBodies:
+    Logo:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              site: { type: string, maxLength: 253, description: "A DNS name with a dot, such as example.org" }
+              image: { type: string, contentEncoding: base64 }
     Token:
       required: true
       content:
@@ -1015,6 +1093,20 @@ components:
             properties:
               version: { type: integer, minimum: 1, description: The version one saw }
   responses:
+    LogoSet:
+      description: The new logo
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [logo]
+            properties:
+              logo: { type: string, format: uuid }
+              site: { type: string, description: Absent for an image that was sent }
+    LogoRefused:
+      description: "`site_invalid`, `logo_not_found` or `image_invalid`"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Gone:
       description: "`gone`: deleted, and one saw it"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
@@ -1088,7 +1180,7 @@ components:
       description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch` or `date_in_future`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
-      description: "`rate_limited`: 20 attempts per minute and client address"
+      description: "`rate_limited`: 20 attempts per minute and client address; for logo searches, 20 per hour and person"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     HostNotConfigured:
       description: "`host_not_configured`: the operator has not filled the announcement"
@@ -1119,6 +1211,7 @@ components:
         value_on: { type: string, format: date }
         payee: { type: string }
         payee_id: { type: string, format: uuid }
+        logo: { type: string, format: uuid, description: "Of the payee; absent without one" }
         note: { type: string }
         original: { $ref: "#/components/schemas/Money" }
         printed_rate: { type: string }
@@ -1200,9 +1293,11 @@ components:
     PayeeSuggestion:
       type: object
       additionalProperties: false
-      required: [name, refund]
+      required: [name, refund, id]
       properties:
         name: { type: string }
+        id: { type: string, format: uuid, description: The payee of the last operation }
+        logo: { type: string, format: uuid }
         category_id: { type: string, format: uuid, description: "This and what follows: of the last operation, when it had a single line" }
         account_id: { type: string, format: uuid }
         refund: { type: boolean }
@@ -1300,6 +1395,11 @@ components:
         currency: { type: string, pattern: "^[A-Z]{3}$" }
     AccountType: { type: string, enum: [current, savings, cash, card, asset] }
     Sense: { type: string, enum: [expense, income, both] }
+    Icon:
+      type: string
+      enum: [tag, shopping-basket, utensils, house, key-round, zap, train-front, car, heart-pulse, shield, clapperboard,
+        plane, landmark, receipt, gift, briefcase, coins, piggy-bank, shirt, baby, book-open, paw-print, dumbbell, wrench, phone]
+    Color: { type: string, enum: [slate, green, blue, amber, indigo, red, purple, pink, teal, orange] }
     Account:
       type: object
       additionalProperties: false
@@ -1322,6 +1422,8 @@ components:
         position: { type: integer }
         hidden: { type: boolean }
         in_total: { type: boolean }
+        logo: { type: string, format: uuid }
+        logo_site: { type: string, description: "Where the logo was found" }
     Accounts:
       type: object
       additionalProperties: false
@@ -1356,9 +1458,11 @@ components:
     Category:
       type: object
       additionalProperties: false
-      required: [id, name, sense]
+      required: [id, name, sense, icon, color]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         sense: { $ref: "#/components/schemas/Sense" }
+        icon: { $ref: "#/components/schemas/Icon" }
+        color: { $ref: "#/components/schemas/Color" }
         parent_id: { type: string, format: uuid, description: Absent at the top level }

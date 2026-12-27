@@ -12,6 +12,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/logo"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -24,6 +25,8 @@ type Deps struct {
 	Auth   *auth.Service
 	App    *store.Store
 	Ledger *ledger.Service
+	// find stands for the web in the tests; the server has none and searches.
+	find func(context.Context, string) ([]byte, error)
 }
 
 func New(d Deps) http.Handler {
@@ -43,7 +46,12 @@ func New(d Deps) http.Handler {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 	})
 	if d.Auth != nil {
-		a := &api{auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, limiter: &limiter{now: d.Auth.Now, clients: map[string]*window{}}}
+		a := &api{auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, find: d.find,
+			limiter:  &limiter{max: attempts, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			searches: &limiter{max: searches, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}}}
+		if a.find == nil {
+			a.find = new(logo.Finder).Find
+		}
 		for _, r := range a.routes() {
 			// Answers hold names, codes and links: no cache keeps them.
 			mux.HandleFunc(r.pattern, func(w http.ResponseWriter, req *http.Request) {

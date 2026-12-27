@@ -48,12 +48,14 @@ func (a *api) updateCategory(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name   *string        `json:"name"`
 		Sense  *string        `json:"sense"`
+		Icon   *string        `json:"icon"`
+		Color  *string        `json:"color"`
 		Parent jsontext.Value `json:"parent_id"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	patch := ledger.CategoryPatch{Name: body.Name, Sense: body.Sense, Move: len(body.Parent) > 0}
+	patch := ledger.CategoryPatch{Name: body.Name, Sense: body.Sense, Icon: body.Icon, Color: body.Color, Move: len(body.Parent) > 0}
 	if patch.Move {
 		if patch.Parent, ok = optionalID(body.Parent); !ok {
 			WriteProblem(w, http.StatusBadRequest, "invalid_request", "parent_id")

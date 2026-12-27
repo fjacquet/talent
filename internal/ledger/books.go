@@ -134,16 +134,16 @@ func (s *Service) editable(ctx context.Context, tx pgx.Tx, id uuid.UUID, version
 // apply is the one way an operation and its history are written: nil old enters it, nil next removes
 // it. next holds its new version. A row that row-level security leaves untouched is a refusal.
 func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
-	// The history keeps what the books hold, never what one person saw of a transfer.
+	// The history keeps what the books hold, never what one person saw of a transfer or of a logo.
 	if old != nil {
 		o := *old
-		o.Transfer = nil
+		o.Transfer, o.Logo = nil, nil
 		old = &o
 	}
 	if next != nil {
 		next.Status = next.label()
 		o := *next
-		o.Transfer = nil
+		o.Transfer, o.Logo = nil, nil
 		next = &o
 	}
 	one := func(sql string, args ...any) error {
