@@ -73,9 +73,13 @@ base PostgreSQL, Docker suffit ([compose.yaml](compose.yaml)) :
 
 ```sh
 docker compose up --build --wait
-docker compose exec talent /talent invite-space   # affiche le lien d'inscription
+docker compose exec talent /talent invite-space   # facultatif : lien pour s'inscrire soi-même
 docker compose down                               # arrête ; ajoutez --volumes pour effacer les données
 ```
+
+La page d'accueil propose d'entrer dans une famille fictive déjà remplie, sans clé d'accès : c'est le
+mode démonstration (`TALENT_DEMO: 1`), que Talent refuse ailleurs que sur `http://localhost`. Qui
+s'inscrit avec `invite-space` a sa propre famille, à côté.
 
 C'est un bac à sable : ses mots de passe sont publics et rien n'y est sauvegardé. Pour de vrais
 comptes, suivez le guide d'installation. Les tests de `make check` n'y touchent pas : ils lancent

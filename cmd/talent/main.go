@@ -17,6 +17,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/config"
+	"github.com/fjacquet/talent/internal/demo"
 	"github.com/fjacquet/talent/internal/httpapi"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
@@ -137,6 +138,11 @@ func serve(cfg config.Config) error {
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	signer.Log = log
+	if signer.Demo = cfg.Demo; cfg.Demo {
+		if err := demo.Fill(context.Background(), signer, book, time.Now()); err != nil {
+			return fmt.Errorf("TALENT_DEMO: %w", err)
+		}
+	}
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{

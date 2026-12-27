@@ -67,7 +67,7 @@ async function until(ready: () => unknown, what: string) {
   throw new Error(`${what} is not ready`)
 }
 
-async function serve(port: number, use: (server: Server) => Promise<void>) {
+async function serve(port: number, use: (server: Server) => Promise<void>, settings: Record<string, string> = {}) {
   const container = `talent-e2e-${process.pid}-${port}`
   const work = mkdtempSync(join(tmpdir(), 'talent-e2e-'))
   const origin = `http://localhost:${port}`
@@ -94,6 +94,7 @@ async function serve(port: number, use: (server: Server) => Promise<void>) {
       TALENT_AUTH_DATABASE_URL: url('auth'),
       TALENT_MIGRATE_URL: url('owner'),
       TALENT_OPERATOR: 'Camille Exemple',
+      ...settings,
     }
     const talent = (...args: string[]) => execFileSync(binary, args, { env, encoding: 'utf8' }).trim()
     talent('migrate')
@@ -116,18 +117,25 @@ async function serve(port: number, use: (server: Server) => Promise<void>) {
   }
 }
 
+const portOf = (worker: number) => 4180 + 100 * (Number(process.env.TALENT_E2E_PORT ?? 4173) - 4173) + worker
+
 // The server counts attempts per client address: each test is another client.
 let client = 0
 
 export const test = base.extend<Fixtures, { server: Server }>({
   server: [
     // One container for each worker.
-    async ({}, use, info) => serve(4180 + 100 * (Number(process.env.TALENT_E2E_PORT ?? 4173) - 4173) + info.parallelIndex, use),
+    async ({}, use, info) => serve(portOf(info.parallelIndex), use),
     { scope: 'worker', timeout: 240_000 },
   ],
   baseURL: async ({ server }, use) => use(server.origin),
   extraHTTPHeaders: async ({}, use) => use({ 'X-Forwarded-For': `10.0.${process.pid % 250}.${++client % 250}` }),
   authenticator: async ({ page }, use) => use(await virtualAuthenticator(page)),
+})
+
+/** The same with a demonstration server. */
+export const demo = test.extend<object, { server: Server }>({
+  server: [async ({}, use, info) => serve(portOf(info.parallelIndex), use, { TALENT_DEMO: '1' }), { scope: 'worker', timeout: 240_000 }],
 })
 
 export { expect }

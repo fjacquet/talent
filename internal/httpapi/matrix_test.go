@@ -49,6 +49,8 @@ var matrix = []row{
 	{"POST /api/v1/auth/login/begin", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
 	{"POST /api/v1/auth/login/finish", "", `{"credential":{}}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
 	{"POST /api/v1/auth/recovery", "", `{"code":"0000-0000-0000-0000"}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
+	{"GET /api/v1/auth/demo", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	{"POST /api/v1/auth/demo", "", `{"person":"01900000-0000-7000-8000-000000000011"}`, [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 404}},
 	{"POST /api/v1/auth/reauth/begin", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
 	{"POST /api/v1/auth/reauth/finish", "", `{"credential":{}}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
 	{"POST /api/v1/auth/logout", "", "", [people]int{204, 204, 204, 204, 204, 204, 204, 204, 204, 401}},

@@ -143,6 +143,48 @@ paths:
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/LoginFailed" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/demo:
+    get:
+      summary: The people anybody may enter as; empty unless this server is a demonstration
+      security: []
+      responses:
+        "200":
+          description: The people of the demonstration
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, role]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        role: { type: string, enum: [admin, member] }
+    post:
+      summary: Enter the demonstration as one of its people, without a key
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [person]
+              properties:
+                person: { type: string, format: uuid }
+      responses:
+        "204": { $ref: "#/components/responses/SessionOpened" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /auth/reauth/begin:
     post:
       summary: Start a new verification of one's own key

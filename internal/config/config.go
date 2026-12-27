@@ -17,6 +17,8 @@ type Config struct {
 	CategoriesFile string
 	// MerchantsFile lists the brands and their sites; empty means those of the program.
 	MerchantsFile string
+	// Demo fills the server with a fictitious family that anybody enters without a key.
+	Demo bool
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -31,6 +33,13 @@ func Load(getenv func(string) string) (Config, error) {
 		c.Addr = ":8080"
 	}
 
+	switch v := getenv("TALENT_DEMO"); v {
+	case "", "0", "1":
+		c.Demo = v == "1"
+	default:
+		return Config{}, errors.New("TALENT_DEMO must be 1 or 0")
+	}
+
 	u, err := url.Parse(c.Origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || c.Origin != u.Scheme+"://"+u.Host {
 		return Config{}, errors.New("TALENT_ORIGIN must be set to scheme://host[:port], with no path")
@@ -39,6 +48,11 @@ func Load(getenv func(string) string) (Config, error) {
 	// Browsers leave the default port out of the Origin header, so writing it would never match.
 	if u.Scheme == "https" && u.Port() == "443" || u.Scheme == "http" && u.Port() == "80" {
 		return Config{}, errors.New("TALENT_ORIGIN must not write out the default port of its scheme")
+	}
+
+	// Without this, one setting copied to a real server would open a door there.
+	if c.Demo && (u.Scheme != "http" || u.Hostname() != "localhost") {
+		return Config{}, errors.New("TALENT_DEMO is only for a server on one's own machine: TALENT_ORIGIN must be http://localhost[:port]")
 	}
 
 	for name, dst := range map[string]*string{

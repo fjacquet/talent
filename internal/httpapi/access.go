@@ -45,7 +45,7 @@ func (a *api) limit(next http.HandlerFunc) http.HandlerFunc {
 // requireSession accepts any live session, limited or not.
 func (a *api) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token := cookie(r, sessionCookie)
+		token := a.cookie(r, sessionCookie)
 		if token == "" {
 			a.fail(w, auth.ErrNoSession)
 			return
@@ -56,7 +56,7 @@ func (a *api) requireSession(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if sess.Renewed {
-			setSession(w, token)
+			a.setSession(w, token)
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), sessionKey, sess)))
 	}
