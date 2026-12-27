@@ -8,6 +8,7 @@ import { Home } from './home/Home'
 import { EntryScreen } from './operations/EntryScreen'
 import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
+import { Reports } from './reports/Reports'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
 import { KnownNames } from './settings/KnownNames'
@@ -41,6 +42,7 @@ export function App() {
                           <Route path="/accounts/new" element={<NewAccount />} />
                           <Route path="/accounts/:id" element={<AccountPage />} />
                           <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
+                          <Route path="/reports" element={<Reports />} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/categories" element={<Categories />} />
                           <Route path="/settings/known-names" element={<KnownNames />} />

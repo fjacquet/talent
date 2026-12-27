@@ -133,6 +133,21 @@ func TestVolume(t *testing.T) {
 	measure("text search, no match", list(ledger.ListFilter{Text: "introuvable"}))
 	measure("summary, all years", func() error { _, err := b.Summary(ctx, b.Bruno, "", ""); return err })
 	measure("summary, one month", func() error { _, err := b.Summary(ctx, b.Bruno, "2024-03-01", "2024-03-31"); return err })
+	for _, by := range []string{"category", "payee", "account"} {
+		measure("spending by "+by+", all years", func() error {
+			_, err := b.Spending(ctx, b.Bruno, ledger.SpendingQuery{By: by})
+			return err
+		})
+	}
+	measure("spending by category, one month", func() error {
+		_, err := b.Spending(ctx, b.Bruno, ledger.SpendingQuery{From: "2024-03-01", To: "2024-03-31", By: "category"})
+		return err
+	})
+	measure("net worth by month, six years", func() error {
+		_, err := b.NetWorth(ctx, b.Bruno, "2021-01-01", "", "month")
+		return err
+	})
+	measure("list behind a report row", list(ledger.ListFilter{Category: &b.Food, Subcategories: true, Side: "spent", State: "posted"}))
 	measure("payee suggestions, no prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, ""); return err })
 	measure("payee suggestions, prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, "epi"); return err })
 	measure("accounts with balances", func() error { _, err := b.ListAccounts(ctx, b.Bruno); return err })

@@ -22,19 +22,29 @@ func queryID(w http.ResponseWriter, r *http.Request, name string) (*uuid.UUID, b
 	return &id, true
 }
 
+// queryIDOrNone is queryID for a filter that can also ask for what has none.
+func queryIDOrNone(w http.ResponseWriter, r *http.Request, name string) (*uuid.UUID, bool, bool) {
+	if r.URL.Query().Get(name) == "none" {
+		return nil, true, true
+	}
+	id, ok := queryID(w, r, name)
+	return id, false, ok
+}
+
 func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := ledger.ListFilter{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), State: q.Get("state"),
-		Text: q.Get("text"), Cursor: q.Get("cursor")}
-	account, ok := queryID(w, r, "account")
-	if !ok {
+		Text: q.Get("text"), Cursor: q.Get("cursor"), Side: q.Get("side"), Currency: q.Get("currency"), Subcategories: q.Get("subcategories") == "true"}
+	var ok bool
+	if f.Account, ok = queryID(w, r, "account"); !ok {
 		return
 	}
-	category, ok := queryID(w, r, "category")
-	if !ok {
+	if f.Category, f.Uncategorized, ok = queryIDOrNone(w, r, "category"); !ok {
 		return
 	}
-	f.Account, f.Category = account, category
+	if f.Payee, f.NoPayee, ok = queryIDOrNone(w, r, "payee"); !ok {
+		return
+	}
 	if text := q.Get("limit"); text != "" {
 		n, err := strconv.Atoi(text)
 		if err != nil || n < 1 {
@@ -155,4 +165,24 @@ func (a *api) undo(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := a.ledger.Undo(r.Context(), membership(r).who, body.ActionRef)
 	a.reply(w, http.StatusOK, result, err)
+}
+
+func (a *api) spending(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	query := ledger.SpendingQuery{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), By: q.Get("by")}
+	var ok bool
+	if query.Account, ok = queryID(w, r, "account"); !ok {
+		return
+	}
+	if query.Category, ok = queryID(w, r, "category"); !ok {
+		return
+	}
+	report, err := a.ledger.Spending(r.Context(), membership(r).who, query)
+	a.reply(w, http.StatusOK, report, err)
+}
+
+func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, ledger.Date(q.Get("from")), ledger.Date(q.Get("to")), q.Get("step"))
+	a.reply(w, http.StatusOK, report, err)
 }
