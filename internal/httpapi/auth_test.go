@@ -51,7 +51,7 @@ func newWorld(t *testing.T) *world {
 	svc.Log = slog.New(slog.NewTextHandler(w.log, nil))
 	w.svc = svc
 	w.ledger = ledger.New(w.db.App, svc.Now)
-	w.h = New(Deps{find: fakeFind, Ledger: w.ledger, Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
+	w.h = New(Deps{find: fakeFind, visit: fakeVisit, Ledger: w.ledger, Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
 	return w
 }
 

@@ -33,6 +33,9 @@ type api struct {
 	imports *limiter
 	reading chan struct{}
 	find    func(context.Context, string) ([]byte, error)
+	visit   func(context.Context, string) ([]byte, []string, error)
+	// runs are the searches for the sites of many names, one per space.
+	runs logoRuns
 }
 
 type route struct {
@@ -103,6 +106,12 @@ func (a *api) routes() []route {
 		{"PUT /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.putLogo(ledger.PayeeLogo))},
 		{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.deleteLogo(ledger.PayeeLogo))},
 		{"GET /api/v1/spaces/{space}/logos/{logo}", a.requireSpace(a.logo)},
+		{"POST /api/v1/spaces/{space}/logos/search", a.requireSpace(a.startLogoSearch)},
+		{"GET /api/v1/spaces/{space}/logos/search", a.requireSpace(a.logoSearch)},
+		{"DELETE /api/v1/spaces/{space}/logos/search", a.requireSpace(a.stopLogoSearch)},
+		{"PUT /api/v1/spaces/{space}/logos/search/{item}", a.requireSpace(a.changeProposal)},
+		{"GET /api/v1/spaces/{space}/logos/search/{item}/image", a.requireSpace(a.proposalImage)},
+		{"POST /api/v1/spaces/{space}/logos/search/apply", a.requireSpace(a.chooseLogos)},
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
 		{"POST /api/v1/spaces/{space}/imports", a.requireSpace(a.previewImport)},
 		{"GET /api/v1/spaces/{space}/imports", a.requireSpace(a.pastImports)},

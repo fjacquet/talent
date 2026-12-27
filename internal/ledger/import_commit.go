@@ -445,6 +445,9 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 	}
 	_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) SELECT "+curSpace+", id, name, "+curUser+
 		" FROM unnest($1::uuid[], $2::text[]) x(id, name)", ids, fresh)
+	if err == nil {
+		err = takeKnownLogos(ctx, tx, ids, fresh)
+	}
 	return out, err
 }
 

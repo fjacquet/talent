@@ -153,6 +153,15 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{payeeLogo}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{sharedLogo}", "", [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
 
+	// A search of sites is its starter's alone; none runs in the stage, so no one has an item.
+	// Database only: an outsider reads and stops nothing.
+	{"POST /api/v1/spaces/{space}/logos/search", "/spaces/{space}/logos/search", "", [people]int{202, 202, 202, 202, 202, 202, 202, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/logos/search", "/spaces/{space}/logos/search", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"DELETE /api/v1/spaces/{space}/logos/search", "/spaces/{space}/logos/search", "", [people]int{204, 204, 204, 204, 204, 204, 204, 404 + empty, 404 + empty, 401}},
+	{"PUT /api/v1/spaces/{space}/logos/search/{item}", "/spaces/{space}/logos/search/{newOp}", `{"site":"found.example.org"}`, [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/logos/search/{item}/image", "/spaces/{space}/logos/search/{newOp}/image", "", [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/logos/search/apply", "/spaces/{space}/logos/search/apply", `{"apply":["{newOp}"],"refuse":[]}`, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+
 	// Imports are their author's alone: the preview {digest} and the import {done} are Alice's. Every member
 	// sends files of their own; {camt} names the IBAN of Alice's private account, which matches for her only.
 	{"POST /api/v1/spaces/{space}/imports", "/spaces/{space}/imports", `{"name":"own.xml","data":"{camt}"}`, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},

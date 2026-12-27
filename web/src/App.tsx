@@ -11,6 +11,7 @@ import { OperationsScreen } from './operations/OperationList'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
 import { KnownNames } from './settings/KnownNames'
+import { Logos } from './settings/Logos'
 import { Settings } from './settings/Settings'
 import { Shell } from './shell/Shell'
 import { UpdatePrompt } from './UpdatePrompt'
@@ -44,6 +45,7 @@ export function App() {
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/categories" element={<Categories />} />
                           <Route path="/settings/known-names" element={<KnownNames />} />
+                          <Route path="/settings/logos" element={<Logos />} />
                           <Route path="*" element={<Navigate to="/" replace />} />
                         </Routes>
                       </Shell>

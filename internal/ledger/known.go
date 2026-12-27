@@ -15,12 +15,13 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// KnownFiles are the three files of camt-csv, as they are; each may be absent. Creditors name who
+// KnownFiles are the three files of camt-csv and sites.yaml, as they are; each may be absent. Creditors name who
 // pays the family, debtors whom it pays.
 type KnownFiles struct {
 	Categories string `json:"categories"`
 	Creditors  string `json:"creditors"`
 	Debtors    string `json:"debtors"`
+	Sites      string `json:"sites"`
 }
 
 // UnknownLabel is a name left out, because the family has no such category.
@@ -34,6 +35,7 @@ type KnownResult struct {
 	Categories int            `json:"categories"` // those the family did not have, now made
 	Names      int            `json:"names"`
 	Words      int            `json:"words"`
+	Sites      int            `json:"sites"`
 	Unknown    []UnknownLabel `json:"unknown"`
 }
 
@@ -79,7 +81,11 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 		}
 		names[f.sense] = m
 	}
-	if len(listed) == 0 && len(names["income"]) == 0 && len(names["expense"]) == 0 {
+	labelled, sites, err := readSites(files.Sites)
+	if err != nil {
+		return out, err
+	}
+	if len(listed) == 0 && len(names["income"]) == 0 && len(names["expense"]) == 0 && len(labelled) == 0 {
 		return out, invalid("")
 	}
 
@@ -157,6 +163,10 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 					out.Names++
 				}
 			}
+		}
+		out.Sites = len(labelled)
+		if err := importSites(ctx, tx, labelled, sites); err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
 			SELECT `+curSpace+`, k, s, l, w, c, n
@@ -262,8 +272,11 @@ func (s *Service) DeleteKnownLabel(ctx context.Context, who store.Who, l KnownLa
 	})
 }
 
-// ExportKnown writes one of the three files again, in the format that camt-csv and ImportKnown read.
+// ExportKnown writes one of the files again, in the format that camt-csv and ImportKnown read.
 func (s *Service) ExportKnown(ctx context.Context, who store.Who, file string) (text []byte, err error) {
+	if file == sitesFile {
+		return s.exportSites(ctx, who)
+	}
 	sense := map[string]string{"creditors.yaml": "income", "debtors.yaml": "expense", "categories.yaml": "both"}[file]
 	if sense == "" {
 		return nil, ErrNotFound

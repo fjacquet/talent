@@ -203,6 +203,10 @@ au service `talent` :
 Un fichier faux empêche le démarrage, et le journal dit pourquoi. Le fichier ne sert qu'à la création
 d'une famille : ensuite, chacune modifie ses catégories dans les réglages de l'application.
 
+La liste des marques et de leurs sites, qui sert à chercher les logos, se remplace de la même façon :
+un fichier de lignes `nom;site` (voir [`merchants.csv`](../internal/ledger/merchants.csv)) et
+`TALENT_MERCHANTS_FILE`.
+
 ## Vérifier l'état
 
 ```sh

@@ -32,6 +32,7 @@ reconnaissable.
 | `categories.yaml` | Les catégories et leurs mots-clés |
 | `debtors.yaml` | Les noms que vous payez |
 | `creditors.yaml` | Les noms qui vous paient |
+| `sites.yaml` | Le site de chaque nom (propre à Talent) |
 
 ```yaml
 # debtors.yaml
@@ -44,4 +45,36 @@ Boulangerie du Pont: Alimentation
 - Deux écritures du même nom, avec et sans accent par exemple, n'en font qu'une.
 
 Après l'import, c'est Talent qui fait référence : les fichiers ne sont jamais relus tout seuls. Les
-liens **Exporter** redonnent les trois fichiers à jour.
+liens **Exporter** redonnent les quatre fichiers à jour.
+
+## Sites et logos
+
+**Réglages > Catégories > Sites et logos** cherche en une fois les logos des commerçants qui n'en ont
+pas : ceux de vos opérations et les noms connus. Rien n'est cherché avant que vous appuyiez sur le
+bouton.
+
+Aucun nom n'est envoyé à un moteur de recherche ni à un autre service. Le serveur ne visite que des
+adresses, trouvées dans cet ordre :
+
+1. une adresse écrite dans le nom (`www.exemple.ch`) ;
+2. la liste des marques connues fournie avec Talent ;
+3. à défaut, une adresse composée d'un ou deux mots du nom, gardée seulement si la page porte les mêmes
+   mots. Elle est marquée **à vérifier** et n'est pas cochée.
+
+Un nom peut être celui d'une personne. Un nom rangé dans une catégorie de transferts, virements,
+famille, enfants, salaire, revenus professionnels ou locatifs, pension, prêts, allocations, cadeaux,
+dons ou épargne n'est donc jamais transformé en adresse, pas plus qu'un virement entre comptes.
+L'adresse composée (point 3) n'est essayée que pour un nom rangé dans une catégorie de dépense. Une
+catégorie que vous avez renommée autrement n'est plus reconnue comme personnelle : seule la règle de la
+dépense s'applique alors.
+
+La visite d'une adresse composée fait savoir à votre résolveur DNS, et à qui tient ce domaine, que le
+serveur l'a demandée.
+
+Vous cochez, corrigez une adresse, ou choisissez **Ne plus proposer**, puis **Appliquer la sélection**.
+Le choix vaut pour toute la famille quand le nom est connu ou le commerçant commun ; pour un commerçant
+de vos seuls comptes privés, il ne vaut que pour lui et n'est écrit nulle part où les autres lisent.
+Un commerçant créé ensuite sous un nom qui a son logo le reçoit sans rien demander.
+
+Une recherche par heure et par famille, 300 sites au plus, quatre à la fois ; seule la personne qui l'a
+lancée voit ses propositions. Un redémarrage du serveur fait perdre la recherche en cours, rien d'autre.

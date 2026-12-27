@@ -125,6 +125,15 @@ func serve(cfg config.Config) error {
 			return fmt.Errorf("TALENT_CATEGORIES_FILE: %w", err)
 		}
 	}
+	if cfg.MerchantsFile != "" {
+		file, err := os.ReadFile(cfg.MerchantsFile)
+		if err == nil {
+			err = book.UseMerchants(file)
+		}
+		if err != nil {
+			return fmt.Errorf("TALENT_MERCHANTS_FILE: %w", err)
+		}
+	}
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	signer.Log = log

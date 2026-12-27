@@ -15,6 +15,8 @@ type Config struct {
 	Operator string
 	// CategoriesFile lists the categories a new space starts with; empty means those of the program.
 	CategoriesFile string
+	// MerchantsFile lists the brands and their sites; empty means those of the program.
+	MerchantsFile string
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -23,6 +25,7 @@ func Load(getenv func(string) string) (Config, error) {
 		Origin:         getenv("TALENT_ORIGIN"),
 		Operator:       strings.TrimSpace(getenv("TALENT_OPERATOR")),
 		CategoriesFile: getenv("TALENT_CATEGORIES_FILE"),
+		MerchantsFile:  getenv("TALENT_MERCHANTS_FILE"),
 	}
 	if c.Addr == "" {
 		c.Addr = ":8080"
