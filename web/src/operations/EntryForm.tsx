@@ -240,7 +240,7 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
           ? t('amountRequired')
           : parsed.error === 'minus'
             ? t('amountSign')
-            : amountError(t, parsed, currency)
+            : amountError(t, parsed.error, amountText, currency)
         : undefined
   const sentAmount = kind === 'transfer' ? parseAmountInput(amountText, transfer.currency, 'income') : parsed
   const shown = 'error' in sentAmount ? undefined : sentAmount.amount

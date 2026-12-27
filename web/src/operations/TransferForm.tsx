@@ -63,7 +63,7 @@ export function useTransfer({
   const read = (text: string, into: string): { amount?: Amount; error?: string } => {
     if (!text.trim()) return { error: t('amountRequired') }
     const parsed = parseAmountInput(text, into, 'income')
-    if ('error' in parsed) return { error: amountError(t, parsed, into) }
+    if ('error' in parsed) return { error: amountError(t, parsed.error, text, into) }
     return /[1-9]/.test(parsed.amount.amount) ? { amount: parsed.amount } : { error: t('amountRequired') }
   }
   const sent = read(amountText, currency)

@@ -30,7 +30,7 @@ describe('refused', () => {
     ['48 EUR', 'CHF', 'amount'],
     ['', 'CHF', 'amount'],
     ['1/0', 'CHF', 'zero'],
-    ['1000000000000000', 'CHF', 'amount'],
+    ['1000000000000000', 'CHF', 'range'],
     ['5', 'XXX', 'currency'],
   ] as const)('%j %s is %s', (text, currency, error) => {
     expect(parseAmountInput(text, currency, 'expense')).toEqual({ error })

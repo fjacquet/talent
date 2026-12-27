@@ -90,7 +90,7 @@ export function SplitEditor({
             <input inputMode="decimal" autoComplete="off" value={line.text} aria-invalid={division.errors[i] ? true : undefined} onChange={(event) => change(i, { text: event.target.value })} />
           </label>
           {division.errors[i] && total && (
-            <p className="error">{mode === 'percent' ? t('percentRange') : amountError(t, { error: division.errors[i]! }, total.currency)}</p>
+            <p className="error">{mode === 'percent' ? t('percentRange') : amountError(t, division.errors[i]!, line.text, total.currency)}</p>
           )}
           {mode === 'percent' && division.amounts[i] && (
             <p className="hint">
