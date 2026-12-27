@@ -554,6 +554,20 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text())
 		}
 
+		for _, x := range d.Reports {
+			if err := x.check(); err != nil {
+				return fmt.Errorf("report %s: %w", x.ID, err)
+			}
+			exec(`INSERT INTO saved_report (space_id, id, owner_id, name, period, back, from_on, to_on, side, grouping, compare, chosen)
+				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, nullif($5, '')::date, nullif($6, '')::date, $7, $8, $9, $10)`,
+				x.ID, x.Name, x.Period, x.Back, string(x.From), string(x.To), x.Side, x.By, x.Compare, x.Accounts != nil)
+			if x.Accounts != nil {
+				for _, account := range *x.Accounts {
+					exec("INSERT INTO saved_report_account (space_id, report_id, account_id) VALUES ("+curSpace+", $1, $2)", x.ID, account)
+				}
+			}
+		}
+
 		for _, c := range d.History {
 			var undoes *int64
 			if c.UndoOf != nil {

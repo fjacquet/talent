@@ -210,6 +210,10 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	for _, other := range others {
 		must(w.ledger.ShareBudget(ctx, who, budget, []uuid.UUID{uuid.MustParse(other)}))
 	}
+	back := 0
+	_, err = w.ledger.SaveReport(ctx, who, ledger.ReportSettings{Name: "Month", Period: "month", Back: &back, Side: "spent",
+		By: "category", Accounts: &[]uuid.UUID{account.ID}})
+	must(err)
 	_, err = w.ledger.SetGoal(ctx, who, uuid.Nil(), ledger.GoalInput{Name: "Trip", Account: account.ID, Target: chf("500.00")})
 	must(err)
 	// A closed account refuses the deletion of what it holds: the purge must get past that too.
