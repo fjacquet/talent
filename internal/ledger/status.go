@@ -93,6 +93,15 @@ func (s *Service) Transition(ctx context.Context, who store.Who, id uuid.UUID, v
 			at := s.now().UTC().Truncate(time.Microsecond)
 			next.ClearedBy, next.ClearedAt = &who.User, &at
 		case action == "unclear" && cur.ClearedBy != nil:
+			// What the bank says stands while its line is linked.
+			var linked bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM allocation WHERE space_id = "+curSpace+
+				" AND operation_id = $1)", id).Scan(&linked); err != nil {
+				return err
+			}
+			if linked {
+				return &ErrRule{Code: "operation_linked"}
+			}
 			next.ClearedBy, next.ClearedAt = nil, nil
 		case action == "cancel" && cur.State != "cancelled" && cur.ClearedBy == nil:
 			next.State = "cancelled"

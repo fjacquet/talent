@@ -142,6 +142,8 @@
   "error_transfer_lines": "Une opération répartie sur plusieurs lignes ne peut pas devenir un virement. Gardez une seule ligne sur chacune.",
   "error_transfer_linked": "L’une de ces opérations fait déjà partie d’un virement. Choisissez-en une autre.",
   "error_transfer_states": "Les deux opérations doivent être au même point : toutes deux faites ou toutes deux prévues.",
+  "error_allocation_sum": "Les montants reliés ne correspondent pas à la ligne de la banque. Détachez la ligne, puis recommencez.",
+  "error_operation_linked": "La banque a confirmé cette opération : son montant, son compte et son pointage ne changent pas. Annulez d’abord l’import.",
   "error_currency_mismatch": "La devise du montant n’est pas celle du compte. Saisissez le montant dans la devise du compte.",
   "error_date_in_future": "Une opération déjà faite ne peut pas avoir une date à venir. Changez la date ou gardez-la comme prévue.",
   "error_offline": "Le serveur ne répond pas. Vérifiez la connexion, puis réessayez.",

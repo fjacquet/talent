@@ -53,7 +53,8 @@ func translate(err error) error {
 	case "not_found":
 		return ErrNotFound
 	case "amount_scale", "amount_range", "before_opening", "category_depth", "category_replacement",
-		"operation_unbalanced", "transfer_invalid":
+		"operation_unbalanced", "transfer_invalid",
+		"allocation_sum", "operation_linked":
 		return &ErrRule{Code: pg.Message}
 	case "account_closed", "last_holder", "operation_locked", "category_has_children", "id_unavailable":
 		return conflict(pg.Message)
@@ -76,8 +77,10 @@ func translate(err error) error {
 	return err
 }
 
-// hasOperations reports the foreign key from the operations to their account and its currency.
+// hasOperations reports the foreign key to an account and its currency from its operations or from
+// its bank lines.
 func hasOperations(err error) bool {
 	var pg *pgconn.PgError
-	return errors.As(err, &pg) && pg.ConstraintName == "operation_space_id_account_id_currency_fkey"
+	return errors.As(err, &pg) && (pg.ConstraintName == "operation_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "bank_line_space_id_account_id_currency_fkey")
 }

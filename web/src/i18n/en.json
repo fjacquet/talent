@@ -142,6 +142,8 @@
   "error_transfer_lines": "An operation split into several lines cannot become a transfer. Keep a single line on each.",
   "error_transfer_linked": "One of these operations is already part of a transfer. Choose another one.",
   "error_transfer_states": "Both operations must be at the same stage: both done or both planned.",
+  "error_allocation_sum": "The linked amounts do not match the line of the bank. Detach the line, then try again.",
+  "error_operation_linked": "The bank has confirmed this operation: its amount, its account and its tick do not change. Undo the import first.",
   "error_currency_mismatch": "The currency of the amount is not that of the account. Enter the amount in the account’s currency.",
   "error_date_in_future": "Something already done cannot be dated in the future. Change the date or keep it as planned.",
   "error_offline": "The server does not answer. Check the connection, then try again.",
