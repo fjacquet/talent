@@ -9,12 +9,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"strconv"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/internal/testdb"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -23,10 +26,10 @@ const (
 	budget = 500 * time.Millisecond
 )
 
-// 100 000 operations over 20 accounts and six years, each with its creation in the history, measured
-// as a member who reads 15 of the accounts, through row-level security.
-func TestVolume(t *testing.T) {
-	b := newBook(t)
+// seedVolume adds 100 000 operations over 20 accounts and six years, each with its creation in the
+// history. Alice holds the accounts, Bruno reads 15 of them; target is one he wrote.
+func seedVolume(t *testing.T, b book) (accounts []uuid.UUID, names []string, target uuid.UUID) {
+	t.Helper()
 	r := rand.New(rand.NewPCG(1, 2))
 	super := func(sql string, args ...any) {
 		t.Helper()
@@ -34,7 +37,7 @@ func TestVolume(t *testing.T) {
 		b.must(err)
 	}
 	space := b.Alice.Space
-	accounts := []uuid.UUID{b.Joint, b.Private, b.Savings}
+	accounts = []uuid.UUID{b.Joint, b.Private, b.Savings}
 	for len(accounts) < 20 {
 		id := uuid.NewV7()
 		super("INSERT INTO talent.account (space_id, id, name, type, currency) VALUES ($1, $2, 'Account', 'current', 'CHF')", space, id)
@@ -54,7 +57,6 @@ func TestVolume(t *testing.T) {
 
 	words := []string{"Épicerie", "Boulangerie", "Café", "Pharmacie", "Garage", "Librairie", "Crèche", "Fromagerie", "Théâtre", "Bœuf"}
 	var payees []uuid.UUID
-	var names []string
 	var rows [][]any
 	for i := range 2000 {
 		id, name := uuid.NewV7(), words[i%len(words)]+" "+strconv.Itoa(i)
@@ -72,7 +74,6 @@ func TestVolume(t *testing.T) {
 
 	var operations, splits, history [][]any
 	start := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
-	var target uuid.UUID
 	for i := range volume {
 		id, account, p := uuid.NewV7(), accounts[r.IntN(len(accounts))], r.IntN(len(payees))
 		// A few payees come back far more often than the others.
@@ -105,6 +106,33 @@ func TestVolume(t *testing.T) {
 	super("SET session_replication_role = origin")
 	super("VACUUM ANALYZE")
 
+	return accounts, names, target
+}
+
+// TestSeedRestore fills the database of deploy/test-restore-time.sh, which gives both URLs.
+func TestSeedRestore(t *testing.T) {
+	superURL, appURL := os.Getenv("TALENT_SEED_URL"), os.Getenv("TALENT_SEED_APP_URL")
+	if superURL == "" || appURL == "" {
+		t.Skip("run by deploy/test-restore-time.sh")
+	}
+	super, err := pgx.Connect(ctx, superURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer super.Close(ctx)
+	app, err := store.Open(ctx, appURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	db := &testdb.DB{App: app, Super: super}
+	seedVolume(t, book{t, db, ledger.New(app, time.Now), testdb.Seed(t, db)})
+}
+
+// The budgets are measured as a member who reads 15 of the accounts, through row-level security.
+func TestVolume(t *testing.T) {
+	b := newBook(t)
+	accounts, names, target := seedVolume(t, b)
 	measure := func(name string, f func() error) {
 		t.Helper()
 		var worst time.Duration

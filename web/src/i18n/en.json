@@ -36,6 +36,7 @@
   "noticeOperator": "{{operator}} can technically read the whole database, including your private accounts.",
   "noticeHowLong": "For how long",
   "noticeRetention": "As long as your space exists. To erase everything, ask {{operator}}: no button does it yet.",
+  "privacyLink": "Privacy: what is kept, and who can read it (in French)",
   "noticeIfStops": "If the service stops",
   "noticeStops": "Nothing is guaranteed: keep your bank statements. Export your data from time to time, in the settings.",
   "firstName": "Your first name",

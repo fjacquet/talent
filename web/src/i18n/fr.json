@@ -36,6 +36,7 @@
   "noticeOperator": "{{operator}} peut techniquement lire toute la base, y compris vos comptes privés.",
   "noticeHowLong": "Combien de temps",
   "noticeRetention": "Tant que votre espace existe. Pour tout effacer, demandez à {{operator}} : aucun bouton ne le fait encore.",
+  "privacyLink": "Vie privée : ce qui est gardé, et qui peut le lire",
   "noticeIfStops": "Si le service s’arrête",
   "noticeStops": "Rien n’est garanti : gardez vos relevés de banque. Exportez de temps en temps vos données, depuis les réglages.",
   "firstName": "Votre prénom",

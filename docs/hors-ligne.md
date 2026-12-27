@@ -1,7 +1,7 @@
 # Sans réseau
 
 **Seule l'application installée** (sur l'écran d'accueil du téléphone, ou dans sa propre fenêtre sur
-ordinateur) garde quelque chose sur l'appareil. Dans un onglet du navigateur, rien n'est gardé : Talent
+ordinateur) garde quelque chose sur l'appareil. Dans un onglet du navigateur, aucun compte n'est gardé : Talent
 demande le réseau, et un envoi qui échoue laisse votre saisie à l'écran. Voir [Installer l’application](commencer.md#installer-lapplication).
 
 Talent installé s'ouvre sans réseau et montre une **copie de vos comptes**, faite la
