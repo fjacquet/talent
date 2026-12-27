@@ -88,7 +88,6 @@ d'accessibilité est WCAG 2.2 AA.
 
 ## Questions ouvertes
 
-- Comment supprimer une famille, et que deviennent ses données dans les sauvegardes ?
 - Quel avis faut-il sur la protection des données avant d'accueillir d'autres familles ?
 - La saisie sans réseau tient-elle sur iPhone après plusieurs jours sans ouverture ?
 

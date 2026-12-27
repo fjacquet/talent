@@ -187,6 +187,26 @@ personne. L'ouvrir révoque ses anciennes clés, ses sessions et ses codes.
 docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 ```
 
+## Familles supprimées
+
+Un administrateur supprime sa famille depuis l'application : elle devient aussitôt inaccessible.
+Pendant 30 jours, vous pouvez la rétablir avec l'identifiant affiché à ses administrateurs :
+
+```sh
+docker compose exec -T talent /talent restore-space IDENTIFIANT
+```
+
+Ensuite, le serveur l'efface lui-même, au démarrage puis une fois par jour. Pour le faire à la main :
+
+```sh
+docker compose exec -T talent /talent purge
+```
+
+Les sauvegardes gardent une famille effacée jusqu'à 12 mois (voir [Sauvegardes](#sauvegardes)). Après
+la restauration d'une sauvegarde, les familles supprimées à sa date le sont toujours, et celles dont
+les 30 jours sont passés sont effacées au démarrage. Une famille supprimée **après** l'instantané
+redevient accessible : ses administrateurs doivent la supprimer à nouveau.
+
 ## Changer les catégories de départ
 
 Une nouvelle famille reçoit les catégories de

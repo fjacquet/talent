@@ -52,4 +52,23 @@ le reçoit, et elle le retrouve si elle revient.
 
 Quand une personne est retirée, part ou cesse d'administrer, ses invitations en attente sont
 supprimées, et une invitation plus ancienne ne la fait pas revenir. Une personne seule dans sa famille
-ne peut pas la quitter.
+ne peut pas la quitter : elle peut la supprimer.
+
+## Supprimer la famille
+
+Au bas de la page de la famille, un administrateur peut **Supprimer la famille**. L'écran propose
+d'abord l'[export](export.md), dit qui d'autre perd l'accès, puis demande de taper le nom de la
+famille.
+
+- La famille devient aussitôt inaccessible à tous. Les autres membres lisent « La famille … a été
+  supprimée le … », et rien d'autre.
+- Pendant 30 jours, la personne qui héberge peut la rétablir : `talent restore-space IDENTIFIANT`
+  (l'identifiant est affiché aux administrateurs). Les invitations en attente ne reviennent pas.
+- Ensuite, tout ce qu'elle contenait est effacé du serveur. Les sauvegardes le gardent jusqu'à
+  12 mois avec les réglages fournis.
+
+## Supprimer son compte
+
+Qui n'appartient plus à aucune famille (après l'effacement d'une famille supprimée, par exemple) peut
+**Supprimer mon compte** : ses clés d'accès, ses sessions et ses codes sont effacés. Son prénom reste
+dans l'historique des autres familles dont elle a fait partie.
