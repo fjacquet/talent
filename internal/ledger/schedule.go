@@ -844,11 +844,8 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until D
 	}
 	out := make([]Schedule, len(list))
 	for i, se := range list {
-		currency, err := accountCurrency(ctx, tx, se.Account)
-		if err != nil {
-			return nil, err
-		}
-		tolerance, err := money.Parse(se.Tolerance, currency)
+		// In the currency it was given in, which the account may have left.
+		tolerance, err := money.Parse(se.Tolerance, se.Template.Amount.Currency)
 		if err != nil {
 			return nil, err
 		}
@@ -931,14 +928,24 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit || cur.Rule.Start != old.Rule.Start {
 			cur.WriteFrom = max(cur.Rule.Start, today)
 		}
-		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit {
-			cur.StepFrom = &today
-		}
-		if err := saveSeries(ctx, tx, &cur, false); err != nil {
-			return err
-		}
 		removed, err := s.revise(ctx, tx, seq, "update", 0, who.User, old, &cur, today)
 		if err != nil {
+			return err
+		}
+		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit {
+			// What is left was written under the old step, the occurrences ahead too, skipped or changed
+			// apart: the new step counts from the day after the last of them.
+			left, err := marksOf(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			from := today
+			if n := len(left); n > 0 && left[n-1].Day >= today {
+				from = addDays(left[n-1].Day, 1)
+			}
+			cur.StepFrom = &from
+		}
+		if err := saveSeries(ctx, tx, &cur, false); err != nil {
 			return err
 		}
 		added, err := s.writeDue(ctx, tx, seq, who.User, &cur, today)

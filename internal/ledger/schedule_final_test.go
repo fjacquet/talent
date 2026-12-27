@@ -173,3 +173,62 @@ func TestSeriesDoesNotFollowAMergeTakenBack(t *testing.T) {
 		t.Fatalf("next = %+v", p)
 	}
 }
+
+// W1: an occurrence ahead, skipped or changed apart before the step changes, is one of the old step
+// too: it does not take the first payment of the new one.
+func TestSeriesNewStepAfterOneSkippedOrChangedAhead(t *testing.T) {
+	yearly := func(in *ledger.ScheduleInput) { in.Every, in.Unit, in.Start = 1, "year", "2027-06-01" }
+	quarterly := func(in *ledger.ScheduleInput) { in.Every, in.Unit, in.Start = 3, "month", "2027-03-10" }
+	for name, touch := range map[string]func(b book, o ledger.Operation){
+		"skipped": func(b book, o ledger.Operation) { b.remove(b.Alice, o.ID, o.Version) },
+		"changed": func(b book, o ledger.Operation) {
+			other := amount("CHF", "-111.00")
+			b.patch(b.Alice, o.ID, o.Version, ledger.OperationPatch{Amount: &other})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, at := clocked(t, "2026-11-01")
+			b.paidUntil(at, "month", "2026-11-01", "2027-01-01")
+			at("2027-01-15")
+			list, _ := b.occurrences(b.Alice, b.Joint)
+			for _, o := range list {
+				if o.State == "planned" {
+					touch(b, o)
+				}
+			}
+			b.again(b.Alice, b.served(b.Alice), yearly)
+			want := func(day ledger.Date) {
+				t.Helper()
+				all, err := b.Schedules(ctx, b.Alice, "2029-01-01")
+				b.must(err)
+				if len(all[0].Later) == 0 || all[0].Later[0] != day {
+					t.Fatalf("later = %v, want first %s", all[0].Later, day)
+				}
+			}
+			want("2027-06-01")
+			// A second change of step, the same day.
+			b.again(b.Alice, b.served(b.Alice), quarterly)
+			want("2027-03-10")
+			// Taken back, the yearly step still has its first payment.
+			b.undo(b.Alice)
+			want("2027-06-01")
+		})
+	}
+}
+
+// W2: a tolerance with decimals on a series of a currency that the account no longer has hides nothing.
+func TestSchedulesAfterACurrencyWithoutDecimals(t *testing.T) {
+	b, _ := clocked(t, "2027-01-01")
+	account, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))
+	b.must(err)
+	in := b.rent(account.ID, "2100-01-01")
+	in.Tolerance = ptr(amount("CHF", "5.50"))
+	b.series(b.Alice, in)
+	yen := "JPY"
+	_, err = b.UpdateAccount(ctx, b.Alice, account.ID, ledger.AccountPatch{Currency: &yen,
+		OpeningBalance: ptr(money.Money{Currency: "JPY"})})
+	b.must(err)
+	if s := b.served(b.Alice); !s.Stopped || s.Tolerance.Currency != "CHF" {
+		t.Fatalf("series = %+v", s)
+	}
+}
