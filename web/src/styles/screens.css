@@ -1700,3 +1700,7 @@ kbd {
   padding-inline: 0.5rem;
   font-size: 0.95rem;
 }
+
+.operations .old {
+  opacity: 0.5;
+}

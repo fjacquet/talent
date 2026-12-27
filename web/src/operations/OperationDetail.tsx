@@ -8,7 +8,7 @@ import { api, ApiError, type Operation } from '../api/client'
 import { membersQuery, useBooks, useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { dateText, today } from '../lib/dateInput'
+import { dateText, shiftDate, today } from '../lib/dateInput'
 import { formatMoney, type Money as Amount } from '../money/money'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
@@ -65,12 +65,14 @@ function Detail({ id }: { id: string }) {
     queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}', { params: { path: { space: space.id, id } } })).data!,
   })
   const o = query.data
-  // Gone or out of reach: an earlier answer is not shown as if it were still so.
-  if (!o || !books || query.error) {
+  // Gone or out of reach: an earlier answer is not shown as if it were still so. Another failure
+  // leaves what is there, which the shell says may be old.
+  const gone = query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 410)
+  if (!o || !books || gone) {
     return (
       <Page title={t('operation')}>
         <Back />
-        <Pending queries={[{ ...query, data: query.error ? undefined : o }, ...queries]} />
+        <Pending queries={[{ ...query, data: gone ? undefined : o }, ...queries]} />
       </Page>
     )
   }
@@ -197,6 +199,10 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
     void refresh()
   }
   const locked = o.status === 'locked'
+  // As transitions.md has it: cleared or locked, an operation is neither cancelled nor deleted.
+  const held = locked || o.status === 'cleared'
+  // A day of margin, as the server allows for a phone that is wrong or abroad.
+  const due = dayOf(o) <= shiftDate(today(), 1)
   const button = (action: Action, label: string) => (
     <Button
       isDisabled={busy}
@@ -224,17 +230,18 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
             {t('duplicate')}
           </Link>
         )}
-        {o.status === 'planned' && button('confirm', 'confirmPlanned')}
+        {o.status === 'planned' && due && button('confirm', 'confirmPlanned')}
         {o.status === 'entered' && button('clear', 'markCleared')}
         {o.status === 'cleared' && button('unclear', 'markUncleared')}
-        {o.status === 'cancelled' ? button('restore', 'restore') : !locked && button('cancel', 'markCancelled')}
+        {o.status === 'cancelled' ? button('restore', 'restore') : !held && button('cancel', 'markCancelled')}
         {o.transfer?.state === 'complete' && <Button onPress={() => setAsking('unlink')}>{t('unlink')}</Button>}
-        {!locked && (
+        {!held && (
           <Button variant="link" className="danger" onPress={() => setAsking('delete')}>
             {t('delete')}
           </Button>
         )}
       </div>
+      {o.status === 'cleared' && <p className="hint">{t('unclearFirst')}</p>}
       <ErrorMessage error={error} />
       {asking === 'unlink' && (
         <Confirm

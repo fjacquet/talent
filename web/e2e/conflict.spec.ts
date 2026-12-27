@@ -42,6 +42,8 @@ test('two devices', async ({ page, server, browser, authenticator: _ }) => {
   await button(page, 'Enregistrer').click()
   await expect(toast(page)).toContainText('Enregistré')
   await expect(dialog(page)).toHaveCount(0)
+  // Nothing was written here: what « Défaire » would take back is something else.
+  await expect(toast(page).getByRole('button', { name: 'Défaire' })).toHaveCount(0)
 
   await edit(page, op.id)
   await patch(noe.page, space, op.id, { version: 2, amount: chf('-94.70'), note: 'Acompte du 4e trimestre' })
@@ -137,5 +139,57 @@ test('transfer conflict', async ({ page, server, browser, authenticator: _ }) =>
   await expect(toast(page)).toContainText('Enregistré')
   expect((await get(page, space, ids.out_id)).amount.amount).toBe('-70.00')
   expect((await get(page, space, ids.in_id)).amount.amount).toBe('70.00')
+  await noe.context.close()
+})
+
+test('a date changed on the other side of a transfer is not overwritten unasked', async ({ page, server, browser, authenticator: _ }) => {
+  const { space, commun, noe } = await books(page, server, browser)
+  const epargne = (await account(page, space, 'Épargne', 'CHF', '0', 'savings')).id
+  await share(page, space, epargne, noe.id)
+  const ids = { id: crypto.randomUUID(), out_id: crypto.randomUUID(), in_id: crypto.randomUUID() }
+  await call(page, 'POST', `/spaces/${space}/transfers`, { ...ids, from: commun, to: epargne, sent: chf('50'), received: chf('50'), date: day() })
+  const written = (date: string) => date.split('-').reverse().join('.')
+  const dates = async () => {
+    const list = await Promise.all([ids.out_id, ids.in_id].map((id) => call<{ operated_on: string }>(page, 'GET', `/spaces/${space}/operations/${id}`)))
+    return list.map((o) => o.operated_on)
+  }
+
+  await page.goto(`/operations/${ids.out_id}/edit`)
+  await expect(page.getByLabel('Montant envoyé')).toHaveValue('50,00')
+  await patch(noe.page, space, ids.in_id, { version: 1, operated_on: day(-2) })
+  await page.getByLabel('Date', { exact: true }).fill(written(day(-1)))
+  await button(page, 'Enregistrer').click()
+  // Only the arrival changed: it is whoever changed it that is named.
+  await expect(dialog(page)).toHaveAccessibleName('Noé a modifié cette opération pendant que vous la modifiiez')
+  await expect(group(page, 'Date')).toContainText(written(day(-2)))
+  await expect(group(page, 'Date')).toContainText(written(day(-1)))
+  expect(await dates()).toEqual([day(), day(-2)])
+  await choose(page, 'Date', 'Votre version')
+  await button(page, 'Enregistrer mon choix').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(toast(page)).toContainText('Enregistré')
+  expect(await dates()).toEqual([day(-1), day(-1)])
+  await noe.context.close()
+})
+
+test('entered again after a deletion, with what the API takes', async ({ page, server, browser, authenticator: _ }) => {
+  const { space, commun, noe } = await books(page, server, browser)
+  const id = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/operations`, {
+    id, account_id: commun, amount: chf('-12'), operated_on: day(-3), booked_on: day(-2),
+    original: { amount: '-11', currency: 'EUR' }, payee: 'Kiosque',
+  })
+  await call(page, 'POST', `/spaces/${space}/operations/${id}/cancel`, { version: 1 })
+  await edit(page, id)
+  await call(noe.page, 'DELETE', `/spaces/${space}/operations/${id}`, { version: 2 })
+  await note(page).fill('gardée')
+  await button(page, 'Enregistrer').click()
+  await button(page, 'Enregistrer comme nouvelle opération').click()
+  await expect(page).toHaveURL(/\/operations\/[0-9a-f-]+$/)
+  expect(page.url()).not.toContain(id)
+  await expect(title(page, 'Kiosque')).toBeVisible()
+  await expect(page.locator('.hero')).toContainText('Annulée')
+  const saved = await call<{ booked_on: string; original: { currency: string } }>(page, 'GET', `/spaces/${space}/operations/${page.url().split('/').pop()}`)
+  expect([saved.booked_on, saved.original.currency]).toEqual([day(-2), 'EUR'])
   await noe.context.close()
 })

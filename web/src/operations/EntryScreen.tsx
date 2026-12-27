@@ -12,6 +12,7 @@ import { Card } from '../ui/Card'
 import { LogoPicker } from '../ui/LogoPicker'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
+import type { Written } from './ConflictDialog'
 import { EntryForm } from './EntryForm'
 import { useUndo } from './UndoDialog'
 
@@ -39,7 +40,8 @@ function Screen({ id }: { id?: string }) {
   }, [title, t])
   // Not from the cache: the form starts from what it is given, and keeps it.
   const operation = useQuery({
-    queryKey: ['operation', space.id, source],
+    // Its own, and for this visit: a copy that another screen read earlier would be the start of the form.
+    queryKey: ['entry', space.id, source, key],
     queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}', { params: { path: { space: space.id, id: source! } } })).data!,
     enabled: !!source,
     gcTime: 0,
@@ -60,7 +62,8 @@ function Screen({ id }: { id?: string }) {
   }
   const again = () => navigate('/operations/new', { replace: true })
 
-  function saved(o: Operation, newPayee: boolean) {
+  function saved(o: Operation, newPayee: boolean, written: Written) {
+    if (written === 'none') return left.current ? undefined : back()
     const sign = o.transfer ? '' : o.amount.amount.startsWith('-') ? '−' : '+'
     const amount = sign + formatMoney({ ...o.amount, amount: o.amount.amount.replace('-', '') }, i18n.language)
     const message = o.transfer ? (id ? t('saved') : t('transferSaved', { amount })) : o.payee ? t('savedWith', { amount, payee: o.payee }) : t('savedAmount', { amount })
@@ -71,8 +74,12 @@ function Screen({ id }: { id?: string }) {
       toast({ message })
       return
     }
-    toast({ message, action: id ? { label: t('undo'), run: undo } : { label: t('enterAnother'), run: () => navigate('/operations/new') } })
-    back()
+    const action = !id ? { label: t('enterAnother'), run: () => navigate('/operations/new') } : { label: t('undo'), run: undo }
+    // Where nothing was written here, « Défaire » would take back something else.
+    toast({ message, ...(written === 'yes' && { action }) })
+    // Entered again after a deletion: to the new one, not back to the deleted one.
+    if (id && o.id !== id) navigate(`/operations/${o.id}`, { replace: true })
+    else back()
   }
 
   return (

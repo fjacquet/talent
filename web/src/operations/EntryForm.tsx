@@ -25,6 +25,7 @@ import { categoryOrder, divide, negate, refunds, unfinished, type Line, type Mod
 import { AccountRow, DateRow, Details, typed, writtenDate } from './fields'
 import { PayeeField, usePayees } from './PayeeField'
 import { SplitEditor } from './SplitEditor'
+import type { Saved, Written } from './ConflictDialog'
 import { useTransfer } from './TransferForm'
 import { useSides, type Sides, type Why } from './transferSides'
 import { useOperationConflict, valuesOf, type Values } from './useOperationConflict'
@@ -50,7 +51,7 @@ type Props = {
   /** The account to empty: opens on a transfer. */
   empty?: string
   /** Called once the server has it. `newPayee` when the name was not known. */
-  onSaved: (saved: Operation, newPayee: boolean) => void
+  onSaved: (saved: Operation, newPayee: boolean, written: Written) => void
 }
 
 export function EntryForm(props: Props) {
@@ -180,9 +181,9 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
   const category = categories.find((c) => c.id === categoryId)
 
   /** A conflict settled from its own screen. */
-  function settled(saved: Operation) {
+  function settled({ operation, written }: Saved) {
     void refresh()
-    onSaved(saved, false)
+    onSaved(operation, false, written)
   }
 
   const transfer = useTransfer({
@@ -238,12 +239,12 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
 
   const conflict = useOperationConflict({ initial, accounts, categories, wanted: body, done: settled })
 
-  async function change(wanted: NonNullable<ReturnType<typeof body>>) {
+  async function change(wanted: NonNullable<ReturnType<typeof body>>): Promise<Saved | undefined> {
     // Only what changed: the server refuses some fields by their presence alone.
     const changed: Partial<Values> = Object.fromEntries(
       Object.entries(wanted).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before?.[key as keyof typeof wanted])),
     )
-    if (Object.keys(changed).length === 0) return initial!
+    if (Object.keys(changed).length === 0) return { operation: initial!, written: 'none' }
     return conflict.save(initial!, { ...valuesOf(initial!), ...changed }, async () => {
       const { data } = await api.PATCH('/spaces/{space}/operations/{id}', {
         params: { path: { space: space.id, id: initial!.id } },
@@ -263,7 +264,7 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
   }
 
   async function send() {
-    let saved: Operation | undefined
+    let saved: Saved | undefined
     if (kind === 'transfer') {
       saved = await transfer.save()
     } else {
@@ -272,7 +273,7 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
       if (initial) saved = await change(wanted)
       else {
         const { data } = await api.POST('/spaces/{space}/operations', { params: { path: { space: space.id } }, body: { id, ...wanted } })
-        saved = data!
+        saved = { operation: data!, written: 'yes' }
       }
       try {
         localStorage.setItem(lastAccount, wanted.account_id)
@@ -282,7 +283,8 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
     }
     if (!saved) return
     void refresh()
-    onSaved(saved, kind !== 'transfer' && !known && !!saved.payee_id && !saved.logo)
+    const { operation, written } = saved
+    onSaved(operation, kind !== 'transfer' && !known && !!operation.payee_id && !operation.logo, written)
   }
 
   function submit() {
@@ -413,6 +415,7 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
         </div>
         <div className="entry-body">
           {why && !sides && <p className="card">{t(why === 'verified' ? 'amountVerified' : 'amountHidden')}</p>}
+          {locked && !why && <p className="card">{t('amountSplit')}</p>}
           {kind === 'transfer' ? (
             transfer.body
           ) : (

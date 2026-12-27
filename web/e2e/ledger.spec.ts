@@ -228,6 +228,10 @@ test('cleared, cancelled, planned', async ({ page, server, authenticator: _ }) =
   await button(page, 'Pointer').click()
   await expect(button(page, 'Dépointer')).toBeVisible()
   await expect(page.locator('.hero')).toContainText('Pointée')
+  // A cleared one is neither deleted nor cancelled: said, not offered to fail.
+  await expect(button(page, 'Supprimer')).toHaveCount(0)
+  await expect(button(page, 'Marquer annulée')).toHaveCount(0)
+  await expect(page.getByText('Dépointez d’abord pour supprimer ou annuler.')).toBeVisible()
   expect((await get(page, space, op.id)).status).toBe('cleared')
   await button(page, 'Dépointer').click()
   await button(page, 'Marquer annulée').click()
@@ -242,7 +246,11 @@ test('cleared, cancelled, planned', async ({ page, server, authenticator: _ }) =
   await expect(page.getByText('ailleurs').first()).toBeVisible()
   expect((await get(page, space, op.id)).state).toBe('posted')
 
-  await operation(page, space, courant, '-5', 'CHF', { payee: 'Loyer', date: day(3) })
+  const rent = await operation(page, space, courant, '-5', 'CHF', { payee: 'Loyer', date: day(3) })
+  // Confirmed once its day has come only.
+  await page.goto(`/operations/${rent.id}`)
+  await expect(button(page, 'Marquer annulée')).toBeVisible()
+  await expect(button(page, 'Confirmer')).toHaveCount(0)
   await list(page)
   await expect(row(page, 'Loyer').locator('.amount.planned')).toBeVisible()
   await row(page, 'Marché').getByRole('link').click()
@@ -428,5 +436,135 @@ test.describe(() => {
     lose = false
     await button(page, 'Réessayer').click()
     await expect(page.getByText('Aucune opération pour l’instant')).toBeVisible()
+  })
+})
+
+test('undoing the creation of a transfer is announced for both sides', async ({ page, server, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  const epargne = (await account(page, space, 'Épargne', 'CHF', '0', 'savings')).id
+  const money = { amount: '50', currency: 'CHF' }
+  await call(page, 'POST', `/spaces/${space}/transfers`, {
+    id: crypto.randomUUID(), out_id: crypto.randomUUID(), in_id: crypto.randomUUID(), from: courant, to: epargne, sent: money, received: money, date: day(),
+  })
+  await list(page)
+  await button(page, 'Défaire').click()
+  await expect(dialog(page)).toContainText('les deux opérations du virement disparaîtront')
+})
+
+test('a changed operation is read again before it is edited or copied', async ({ page, server, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  const op = await operation(page, space, courant, '-20', 'CHF', { payee: 'Kiosque' })
+  await list(page)
+  await row(page, 'Kiosque').getByRole('link').click()
+  await expect(title(page, 'Kiosque')).toBeVisible()
+  await call(page, 'PATCH', `/spaces/${space}/operations/${op.id}`, { version: 1, amount: { amount: '-33', currency: 'CHF' } })
+  await page.getByRole('link', { name: 'Modifier' }).click()
+  await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('33,00')
+  // Nothing changed, nothing written: neither « Enregistré » nor « Défaire ».
+  await button(page, 'Enregistrer').click()
+  await expect(title(page, 'Kiosque')).toBeVisible()
+  await expect(toast(page)).toHaveCount(0)
+  await call(page, 'PATCH', `/spaces/${space}/operations/${op.id}`, { version: 2, amount: { amount: '-44', currency: 'CHF' } })
+  await page.getByRole('link', { name: 'Dupliquer' }).click()
+  await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('44,00')
+})
+
+test('a side awaiting with fees says why its amount stays', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  const epargne = (await account(page, space, 'Épargne', 'CHF', '0', 'savings')).id
+  const money = (value: string) => ({ amount: value, currency: 'CHF' })
+  const out = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/transfers`, {
+    id: crypto.randomUUID(), out_id: out, in_id: crypto.randomUUID(), from: courant, to: epargne,
+    sent: money('52'), received: money('50'), fee: money('2'), fee_category_id: c['Frais bancaires'], date: day(),
+  })
+  await call(page, 'POST', `/spaces/${space}/operations/${out}/unlink`, { version: 1 })
+  await page.goto(`/operations/${out}/edit`)
+  await expect(page.getByLabel('Montant', { exact: true })).not.toBeEditable()
+  await expect(page.getByText('Le montant ne peut pas être changé ici : cette opération a plusieurs lignes.')).toBeVisible()
+})
+
+// Without a service worker, so that the test can hold, lose or change an answer.
+test.describe(() => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('an undo whose answer is lost undoes one action only', async ({ page, server, authenticator: _ }) => {
+    const { space, courant } = await books(page, server)
+    await operation(page, space, courant, '-1', 'CHF', { payee: 'Premier' })
+    await operation(page, space, courant, '-2', 'CHF', { payee: 'Second' })
+    await list(page)
+    let lose = true
+    await page.route('**/undo', async (route) => {
+      if (route.request().method() !== 'POST' || !lose) return route.continue()
+      lose = false
+      await route.fetch()
+      await route.abort()
+    })
+    await button(page, 'Défaire').click()
+    await dialog(page).getByRole('button', { name: 'Défaire' }).click()
+    await expect(dialog(page).getByRole('alert')).toContainText('Le serveur ne répond pas.')
+    await expect(dialog(page)).toContainText('Second')
+    await dialog(page).getByRole('button', { name: 'Défaire' }).click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(row(page, 'Second')).toHaveCount(0)
+    await expect(row(page, 'Premier')).toHaveCount(1)
+  })
+
+  test('figures of other filters are not shown as these', async ({ page, server, authenticator: _ }) => {
+    const { space, courant } = await books(page, server)
+    await operation(page, space, courant, '-1', 'CHF', { payee: 'Premier' })
+    await list(page)
+    await expect(summary(page)).toContainText('1 opération')
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('**/operations?*text=rien*', async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.getByRole('searchbox').fill('rien')
+    await expect(button(page, 'Retirer le filtre : « rien »')).toBeVisible()
+    await expect(summary(page)).toHaveCount(0)
+    answer()
+    await expect(page.getByText('Aucune opération ne correspond.')).toBeVisible()
+  })
+
+  test('a failed refresh leaves the detail as it was', async ({ page, server, authenticator: _ }) => {
+    const { space, courant } = await books(page, server)
+    const op = await operation(page, space, courant, '-20', 'CHF', { payee: 'Kiosque' })
+    await page.goto(`/operations/${op.id}`)
+    await expect(title(page, 'Kiosque')).toBeVisible()
+    await page.route(`**/operations/${op.id}`, (route) => route.abort())
+    const failed = page.waitForEvent('requestfailed', (request) => request.url().endsWith(op.id))
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await failed
+    await expect(page.getByText('Les chiffres affichés ne sont peut-être plus à jour')).toBeVisible()
+    await expect(title(page, 'Kiosque')).toBeVisible()
+  })
+
+  test('an operation that two pages give is shown once', async ({ page, server, authenticator: _ }) => {
+    const { space, courant } = await books(page, server)
+    const user = (await call(page, 'GET', '/me')).id
+    server.sql(`WITH o AS (
+        INSERT INTO talent.operation (space_id, id, account_id, currency, amount, operated_on, state, created_by)
+        SELECT '${space}', gen_random_uuid(), '${courant}', 'CHF', -1, current_date - g, 'posted', '${user}' FROM generate_series(1, 501) g
+        RETURNING id, amount)
+      INSERT INTO talent.split (space_id, id, operation_id, account_id, currency, amount, kind)
+      SELECT '${space}', gen_random_uuid(), id, '${courant}', 'CHF', amount, 'category' FROM o`)
+    let first: unknown
+    await page.route('**/operations?*limit=500*', async (route) => {
+      const answer = await route.fetch()
+      const body = await answer.json()
+      // As when one is entered between the two: the second page gives the last of the first again.
+      if (route.request().url().includes('cursor=')) body.operations.unshift(first)
+      else first = body.operations.at(-1)
+      await route.fulfill({ response: answer, json: body })
+    })
+    await list(page)
+    await expect(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await expect(page.getByText('Fin de la liste')).toBeVisible({ timeout: 100 })
+      await expect(page.locator('li.op[aria-posinset="501"]')).toBeInViewport({ timeout: 100 })
+    }).toPass({ intervals: [50], timeout: 15_000 })
+    await expect(page.locator('li.op[aria-posinset="502"]')).toHaveCount(0)
   })
 })

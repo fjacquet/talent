@@ -8,9 +8,10 @@ import type { Account, Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { add, formatMoney, type Money } from '../money/money'
 import { canEdit } from './actions'
-import type { Target } from './ConflictDialog'
+import type { Saved, Target } from './ConflictDialog'
 import { negate } from './entry'
 import { writtenDate } from './fields'
+import { dayOf } from './OperationRow'
 import { useChangedBy } from './useOperationConflict'
 
 /** `own` is the side that the person opened. */
@@ -69,7 +70,8 @@ export type TransferValues = {
   received: Money
   fee: Money | null
   fee_category_id: string | null
-  date: string
+  /** The departure and the arrival: one date is written on both, and linked ones may differ. */
+  dates: [string, string]
   note: string
   received_note: string
 }
@@ -82,13 +84,12 @@ export function feeOf(out: Operation): Money | null {
 }
 
 export const transferValues = (sides: Sides): TransferValues => {
-  const own = sides.own === sides.out.id ? sides.out : sides.in
   return {
     sent: negate(sides.out.amount),
     received: sides.in.splits.find((s) => s.kind === 'transfer')?.amount ?? sides.in.amount,
     fee: feeOf(sides.out),
     fee_category_id: feeLines(sides.out).find((s) => s.category_id)?.category_id ?? null,
-    date: (own.operated_on ?? own.booked_on)!,
+    dates: [dayOf(sides.out), dayOf(sides.in)],
     note: sides.out.note ?? '',
     received_note: sides.in.note ?? '',
   }
@@ -96,7 +97,7 @@ export const transferValues = (sides: Sides): TransferValues => {
 
 export const groupsOf: { key: string; label: string; parts: (keyof TransferValues)[] }[] = [
   { key: 'amounts', label: 'amounts', parts: ['sent', 'received', 'fee', 'fee_category_id'] },
-  { key: 'date', label: 'date', parts: ['date'] },
+  { key: 'date', label: 'date', parts: ['dates'] },
   { key: 'note', label: 'noteFrom', parts: ['note'] },
   { key: 'receivedNote', label: 'noteTo', parts: ['received_note'] },
 ]
@@ -110,11 +111,11 @@ export function useTransferTarget({
 }: {
   sides?: Sides
   categories: Category[]
-  done: (saved: Operation) => void
+  done: (saved: Saved) => void
 }): Target<Sides, TransferValues> {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
-  const who = useChangedBy(space.id, sides?.own)
+  const changedBy = useChangedBy(space.id)
   const own = (s: Sides) => (s.own === s.out.id ? s.out : s.in)
   const canon = (key: string, v: TransferValues) =>
     key === 'amounts'
@@ -126,7 +127,10 @@ export function useTransferTarget({
     values: transferValues,
     canon,
     show(key, v) {
-      if (key === 'date') return writtenDate(v.date)
+      if (key === 'date') {
+        const [left, arrived] = v.dates.map(writtenDate)
+        return left === arrived ? left : `${t('from')} ${left} · ${t('to')} ${arrived}`
+      }
       if (key === 'note') return v.note || t('nothing')
       if (key === 'receivedNote') return v.received_note || t('nothing')
       const said = (m: Money) => formatMoney(m, i18n.language)
@@ -152,7 +156,8 @@ export function useTransferTarget({
             received: mine.received,
             ...(feeChanged && { fee: mine.fee, ...(mine.fee && { fee_category_id: mine.fee_category_id }) }),
           }),
-          ...(keys.includes('date') && { date: mine.date }),
+          // Chosen dates are one and the same: the person typed one.
+          ...(keys.includes('date') && { date: mine.dates[0] }),
           ...(keys.includes('note') && { note: mine.note }),
           ...(keys.includes('receivedNote') && { received_note: mine.received_note }),
         },
@@ -165,7 +170,13 @@ export function useTransferTarget({
       return { out, in: into, own: sides!.own }
     },
     own,
-    who,
+    who(read, theirs) {
+      // The side that moved: the other one, when it is the only one.
+      const moved = (s: 'out' | 'in') => theirs[s].version !== read[s].version
+      const mine = theirs.own === theirs.out.id ? 'out' : 'in'
+      const side = moved(mine) ? mine : mine === 'out' ? 'in' : 'out'
+      return changedBy(theirs[side].id)
+    },
     done,
   }
 }

@@ -23,12 +23,16 @@ export type Target<S, V> = {
   fetch: (failure: ApiError) => Promise<S>
   /** What the person was editing, when there is nothing left to write. */
   own: (state: S) => Operation
-  /** Who changed it, when it was somebody else. */
-  who: () => Promise<string | undefined>
+  /** Who changed it since `read`, when it was somebody else. */
+  who: (read: S, theirs: S) => Promise<string | undefined>
   /** Enters a deleted one again. */
   recreate?: () => Promise<Operation>
-  done: (saved: Operation) => void
+  done: (saved: Saved) => void
 }
+
+/** `yes`: written now. `same`: what was asked was there already. `none`: nothing of the person's was to write. */
+export type Written = 'yes' | 'same' | 'none'
+export type Saved = { operation: Operation; written: Written }
 
 type Question<S, V> = { read: S; mine: V; theirs: S; ask: string[]; apply: string[]; who?: string }
 
@@ -49,10 +53,10 @@ export function useConflict<S, V extends object>(target: Target<S, V>) {
   }
 
   /** `send` writes `mine`, which the person made from `read`. Nothing is returned while a question is open. */
-  async function save(read: S, mine: V, send: () => Promise<Operation>): Promise<Operation | undefined> {
+  async function save(read: S, mine: V, send: () => Promise<Operation>): Promise<Saved | undefined> {
     let theirs: S
     try {
-      return await send()
+      return { operation: await send(), written: 'yes' }
     } catch (failure) {
       if (unreachable(failure)) return
       if (!(failure instanceof ApiError) || failure.code !== 'version_conflict') throw failure
@@ -64,16 +68,16 @@ export function useConflict<S, V extends object>(target: Target<S, V>) {
       }
     }
     const { ask, apply } = merge(canon(target.values(read)), canon(mine), canon(target.values(theirs)))
-    if (!ask.length) return apply.length ? write(theirs, mine, apply) : target.own(theirs)
-    setQuestion({ read, mine, theirs, ask, apply, who: await target.who().catch(() => undefined) })
+    if (!ask.length) return apply.length ? write(theirs, mine, apply) : { operation: target.own(theirs), written: 'same' }
+    setQuestion({ read, mine, theirs, ask, apply, who: await target.who(read, theirs).catch(() => undefined) })
   }
 
-  function write(theirs: S, mine: V, keys: string[]) {
+  function write(theirs: S, mine: V, keys: string[]): Promise<Saved | undefined> {
     const wanted = mix(target.values(theirs), mine, keys)
     return save(theirs, wanted, () => target.send(theirs, wanted, keys))
   }
 
-  const finish = (saved: Operation | undefined) => {
+  const finish = (saved: Saved | undefined) => {
     if (!saved) return
     setQuestion(undefined)
     target.done(saved)
@@ -82,7 +86,7 @@ export function useConflict<S, V extends object>(target: Target<S, V>) {
 
   const dialog =
     question === 'gone' || question === 'lost' ? (
-      <Unreachable gone={question === 'gone'} recreate={question === 'gone' ? target.recreate : undefined} onSaved={finish} onClose={close} />
+      <Unreachable gone={question === 'gone'} recreate={question === 'gone' ? target.recreate : undefined} onSaved={(operation) => finish({ operation, written: 'yes' })} onClose={close} />
     ) : (
       question && (
         <Choices
@@ -93,7 +97,7 @@ export function useConflict<S, V extends object>(target: Target<S, V>) {
           onClose={close}
           onChoose={async (mine) => {
             const keys = [...question.apply, ...mine]
-            finish(keys.length ? await write(question.theirs, question.mine, keys) : target.own(question.theirs))
+            finish(keys.length ? await write(question.theirs, question.mine, keys) : { operation: target.own(question.theirs), written: 'none' })
           }}
         />
       )

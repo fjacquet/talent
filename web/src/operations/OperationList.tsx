@@ -1,7 +1,7 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { api, type Operation } from '../api/client'
@@ -85,13 +85,17 @@ export function Operations({ account }: { account?: Account }) {
     // Kept while one operation is looked at, so that the way back is at once.
     gcTime: 30 * 60_000,
   })
-  const operations = list.data?.pages.flatMap((p) => p.operations) ?? []
+  // Pages shift when something is entered between two of them: each operation once.
+  const operations = [...new Map(list.data?.pages.flatMap((p) => p.operations).map((o) => [o.id, o])).values()]
+  // Still the answer to the filters before: its figures are not those of these.
+  const old = list.isPlaceholderData
   const first = list.data?.pages[0]
 
   const key = location.pathname + location.search
   const navigation = useNavigationType()
   const [back] = useState(() => (navigation === 'POP' ? places.get(key) : undefined))
-  const [heights] = useState(() => back?.heights ?? new Map<number, number>())
+  // Heights of other filters say nothing of these rows.
+  const heights = useMemo(() => (back && places.get(key)?.heights) || new Map<number, number>(), [key, back])
   const ready = !!books && !!first
   const restored = useRef(false)
   useLayoutEffect(() => {
@@ -216,6 +220,8 @@ export function Operations({ account }: { account?: Account }) {
       ) : (
         <>
           <div
+            className={old ? 'old' : undefined}
+            aria-busy={old}
             onKeyDown={arrows}
             onClickCapture={(event) => {
               const row = (event.target as Element).closest<HTMLElement>('a[data-id]')
@@ -248,7 +254,7 @@ export function Operations({ account }: { account?: Account }) {
           ) : (
             <p className="hint end">{t('endOfList')}</p>
           )}
-          <section className="card summary" aria-label={t('selection')}>
+          {!old && <section className="card summary" aria-label={t('selection')}>
             <p className="count">{t('nOperations', { count: first.count, formatted: new Intl.NumberFormat(i18n.language).format(first.count) })}</p>
             <p className="hint">{filters.category ? t('totalOfLines', { category: books.categories.get(filters.category)?.name }) : t('totalPosted')}</p>
             <p className="values">
@@ -261,7 +267,7 @@ export function Operations({ account }: { account?: Account }) {
                 </span>
               ))}
             </p>
-          </section>
+          </section>}
         </>
       )}
     </div>

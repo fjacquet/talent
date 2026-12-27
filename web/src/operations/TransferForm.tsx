@@ -1,7 +1,7 @@
 // Money from one of one's accounts to another, with a fee and, between two currencies, both amounts.
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type Operation } from '../api/client'
+import { api } from '../api/client'
 import type { Account, Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
@@ -11,7 +11,7 @@ import { formatMoney, type Money as Amount } from '../money/money'
 import { Money } from '../ui/Money'
 import { amountError } from '../accounts/fields'
 import { tree } from './CategoryPicker'
-import { useConflict } from './ConflictDialog'
+import { useConflict, type Saved } from './ConflictDialog'
 import { negate, transferParts, unfinished } from './entry'
 import { AccountRow, DateRow, Details, typed } from './fields'
 import { feeOf, groupsOf, transferValues, useTransferTarget, type Sides, type TransferValues } from './transferSides'
@@ -46,7 +46,7 @@ export function useTransfer({
   /** Both sides of the transfer that is being corrected: its accounts stay. */
   sides?: Sides
   /** Called once a conflict is settled. */
-  done: (saved: Operation) => void
+  done: (saved: Saved) => void
 }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
@@ -115,10 +115,12 @@ export function useTransfer({
     setPair(next)
   }
 
+  /** The date that the form showed for the side that was opened. */
+  const dateOf = (s: Sides) => was!.dates[s.own === s.out.id ? 0 : 1]
   const target = useTransferTarget({ sides, categories, done })
   const conflict = useConflict(target)
 
-  async function save() {
+  async function save(): Promise<Saved | undefined> {
     if (!from || !to || !sent.amount || !parts.received || !date || fee.error) return
     if (sides) {
       const mine: TransferValues = {
@@ -126,12 +128,13 @@ export function useTransfer({
         received: parts.received,
         fee: fee.amount ?? null,
         fee_category_id: fee.amount ? feeCategory || null : null,
-        date,
+        // Left as it was, each side keeps its own date.
+        dates: date === dateOf(sides) ? was!.dates : [date, date],
         note,
         received_note: receivedNote,
       }
       const keys = groupsOf.map((g) => g.key).filter((key) => target.canon(key, mine) !== target.canon(key, was!))
-      if (!keys.length) return target.own(sides)
+      if (!keys.length) return { operation: target.own(sides), written: 'none' }
       return conflict.save(sides, mine, () => target.send(sides, mine, keys))
     }
     const { data } = await api.POST('/spaces/{space}/transfers', {
@@ -148,7 +151,7 @@ export function useTransfer({
         note,
       },
     })
-    return data!.operations.find((o) => o.id === ids.out_id)!
+    return { operation: data!.operations.find((o) => o.id === ids.out_id)!, written: 'yes' }
   }
 
   const money = (m: Amount) => formatMoney(m, i18n.language)

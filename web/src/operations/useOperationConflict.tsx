@@ -8,7 +8,8 @@ import type { paths } from '../api/schema'
 import { useSession } from '../auth/session'
 import { newId } from '../lib/newId'
 import { formatMoney } from '../money/money'
-import { useConflict } from './ConflictDialog'
+import { useConflict, type Saved } from './ConflictDialog'
+import { transition } from './actions'
 import { writtenDate } from './fields'
 
 type NewOperation = paths['/spaces/{space}/operations']['post']['requestBody']['content']['application/json']
@@ -27,10 +28,10 @@ export const valuesOf = (o: Operation): Values => ({
 })
 
 /** The name of whoever last changed an operation, when it is somebody else. */
-export function useChangedBy(space: string, id?: string) {
+export function useChangedBy(space: string) {
   const { me } = useSession()
-  return async () => {
-    const { data } = await api.GET('/spaces/{space}/operations/{id}/history', { params: { path: { space, id: id! } } })
+  return async (id: string) => {
+    const { data } = await api.GET('/spaces/{space}/operations/{id}/history', { params: { path: { space, id } } })
     const author = data!.history[0]?.author
     return author === me.name ? undefined : author
   }
@@ -48,11 +49,11 @@ export function useOperationConflict({
   categories: Category[]
   /** The whole operation as the form has it now. */
   wanted: () => Omit<NewOperation, 'id'> | undefined
-  done: (saved: Operation) => void
+  done: (saved: Saved) => void
 }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
-  const who = useChangedBy(space.id, initial?.id)
+  const changedBy = useChangedBy(space.id)
   const [newOne] = useState(newId)
   const path = { space: space.id, id: initial?.id ?? '' }
   const side = !!initial?.transfer
@@ -90,11 +91,19 @@ export function useOperationConflict({
     },
     fetch: async (failure) => failure.current!,
     own: (o) => o,
-    who,
+    who: () => changedBy(initial!.id),
     recreate: side
       ? undefined
-      : async () =>
-          (await api.POST('/spaces/{space}/operations', { params: { path: { space: space.id } }, body: { id: newOne, ...wanted()! } })).data!,
+      : async () => {
+          // What the form does not hold is taken from what was opened. A printed rate and a
+          // statement cannot be entered, and « prévue » follows the date.
+          const { booked_on, original, state, status } = initial!
+          const body = { id: newOne, ...wanted()!, ...(booked_on && { booked_on }), ...(original && { original }) }
+          const { data } = await api.POST('/spaces/{space}/operations', { params: { path: { space: space.id } }, body })
+          if (state === 'cancelled' && data!.state !== 'cancelled') await transition(space.id, data!, 'cancel')
+          if (status === 'cleared' && data!.status === 'entered') await transition(space.id, data!, 'clear')
+          return data!
+        },
     done,
   })
 }
