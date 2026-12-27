@@ -1490,6 +1490,27 @@ paths:
         "422":
           description: "`undo_changed`, `undo_locked`, `undo_account_closed`, or `undo_blocked` when an account of the import is out of reach: nothing was taken back"
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /spaces/{space}/export:
+    post:
+      summary: Everything one sees, as a ZIP written as it is read, after a recent verification
+      description: "talent.json, one CSV per account, LISEZMOI.txt and the pictures: see docs/export.md. A download that fails is cut before the directory of the ZIP, which then does not open. A request of navigation that is refused is sent back to /settings/export?error={code}."
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: language, in: query, schema: { type: string, enum: [fr, en] }, description: Of the notice and the CSV headers; French when absent }
+      responses:
+        "200":
+          description: The export
+          content:
+            application/zip: {}
+        "303":
+          description: A refusal of a request of navigation
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429":
+          description: "`rate_limited`: one export at a time per person, two on the server"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
   /spaces/{space}/accounts/{id}/statements:
     get:
       summary: The statements of an account, latest first, and what a new one could start from

@@ -53,7 +53,8 @@ inscription publique.
 | | Contrôle avec la banque et verrouillage | Fait |
 | | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Pas fait |
 | Historique | Rapports de dépenses, de revenus et de patrimoine ; recherche | Fait |
-| | Reprise d'un historique complet, export de toutes les données | Pas fait |
+| | Export de toutes les données, relu par l'exploitant | Fait |
+| | Reprise d'un historique complet | Pas fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
 | | Consulter et saisir sans réseau | Pas fait |
@@ -82,12 +83,11 @@ d'accessibilité est WCAG 2.2 AA.
 | Fuite entre membres | [Deux contrôles](adr/ADR-003-vie-privee-deux-fois.md) | Un défaut reste possible ; chaque nouvelle route passe par les mêmes tests |
 | L'hébergeur lit les données | Annoncé avant l'inscription | Aucune protection technique |
 | Serveur perdu | Sauvegarde hors du serveur, restauration vérifiée | Les saisies depuis la dernière sauvegarde |
-| Données enfermées | Export des noms connus | Pas encore d'export complet |
+| Données enfermées | [Export complet](export.md) en JSON et CSV, que l’exploitant peut relire | Recréer une grande famille demande plus de mémoire |
 | Un fichier de banque change de format | La ligne illisible est rejetée et montrée | Le lecteur est à corriger |
 
 ## Questions ouvertes
 
-- Quel format d'export complet, et comment le relire ?
 - Comment supprimer une famille, et que deviennent ses données dans les sauvegardes ?
 - Quel avis faut-il sur la protection des données avant d'accueillir d'autres familles ?
 - La saisie sans réseau tient-elle sur iPhone après plusieurs jours sans ouverture ?

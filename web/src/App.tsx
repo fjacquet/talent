@@ -16,6 +16,7 @@ import { OperationsScreen } from './operations/OperationList'
 import { Reports } from './reports/Reports'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
+import { ExportData } from './settings/ExportData'
 import { KnownNames } from './settings/KnownNames'
 import { Logos } from './settings/Logos'
 import { Payees } from './settings/Payees'
@@ -63,6 +64,7 @@ export function App() {
                           <Route path="/settings/family" element={<Family />} />
                           <Route path="/settings/categories" element={<Categories />} />
                           <Route path="/settings/known-names" element={<KnownNames />} />
+                          <Route path="/settings/export" element={<ExportData />} />
                           <Route path="/settings/logos" element={<Logos />} />
                           <Route path="*" element={<Navigate to="/" replace />} />
                         </Routes>

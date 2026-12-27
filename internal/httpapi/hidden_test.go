@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -113,6 +115,12 @@ func answers(t *testing.T, person, hidden int) string {
 	call("GET", "/spaces/{space}/statements/"+draft, "")
 	call("POST", "/spaces/{space}/statements/"+draft+"/unlock", "")
 	call("DELETE", "/spaces/{space}/statements/"+draft, "")
+
+	// The export too: its JSON and CSV are those of a world where nothing hidden was done.
+	files := unzip(t, s.export(t, person, "fr"))
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		log.WriteString(random.ReplaceAllString(name+" "+files[name], "*") + "\n")
+	}
 	return log.String()
 }
 

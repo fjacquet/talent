@@ -16,6 +16,7 @@ navigateur, sur téléphone comme sur ordinateur.
 - [Importer ses relevés](importer.md) de banque, avec un aperçu avant toute écriture.
 - [Contrôler un mois](controler.md) avec la banque, puis le verrouiller.
 - [Lire ses rapports](rapports.md) : dépenses et revenus par catégorie, tiers ou compte, et patrimoine net.
+- [Exporter toutes ses données](export.md) en JSON et CSV.
 - [Classer ses dépenses](categories.md) et importer les noms déjà connus de
   [camt-csv](https://fjacquet.github.io/camt-csv/).
 - [Partager](partager.md) : inviter une personne dans sa famille et choisir, compte par compte, ce
@@ -26,7 +27,6 @@ Des réponses courtes sont dans les [questions fréquentes](faq.md). Le projet e
 
 ## Pas encore
 
-- L'export complet des données.
 - La saisie sans réseau.
 
 ## Trois principes

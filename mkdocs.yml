@@ -39,6 +39,7 @@ nav:
       - Rapports: rapports.md
       - Importer un relevé: importer.md
       - Catégories et noms connus: categories.md
+      - Exporter: export.md
       - Questions fréquentes: faq.md
   - Installer: installer.md
   - Projet:
