@@ -204,8 +204,9 @@ func (d *importDraft) makeCategories(ctx context.Context, tx pgx.Tx, seq int64) 
 }
 
 // inBooks asks about the rows of a history that the books may hold already: an operation of the same
-// account and amount on the same day, or a few days apart when the bank dated it. One operation makes
-// one question.
+// account and amount on the same day, or a few days apart when the bank dated it. Every row near one
+// is asked: handing each operation to one row would let the order of the file decide which is added
+// without a word.
 func inBooks(d *importDraft, list []*candidate) {
 	same := map[amountKey][]*candidate{}
 	for _, c := range list {
@@ -214,15 +215,15 @@ func inBooks(d *importDraft, list []*candidate) {
 			same[k] = append(same[k], c)
 		}
 	}
-	taken := map[uuid.UUID]bool{}
 	for _, r := range d.rows {
 		if r.decision != "new" || r.account == uuid.Nil() {
 			continue
 		}
 		for _, c := range same[amountKey{account: r.account, amount: r.amount.String()}] {
-			if !taken[c.id] && (c.day == r.day || len(c.fingerprints) > 0 && apart(c.day, r.day) <= 3) {
-				taken[c.id] = true
+			if c.day == r.day || len(c.fingerprints) > 0 && apart(c.day, r.day) <= 3 {
 				r.decision, r.reason = "check", "in_books"
+				// Shown with the question, never a choice.
+				r.targets = []ImportTarget{c.target("same")}
 				break
 			}
 		}
@@ -242,7 +243,7 @@ func historyPairs(d *importDraft) {
 	}
 	var free []*importRow
 	for _, r := range d.rows {
-		if r.decision == "new" && r.account != uuid.Nil() && len(r.data.Row.Parts) == 0 {
+		if (r.decision == "new" || r.decision == "check") && r.account != uuid.Nil() && len(r.data.Row.Parts) == 0 {
 			free = append(free, r)
 			groups[of(r, *r.moved)] = append(groups[of(r, *r.moved)], r)
 		}
@@ -256,6 +257,11 @@ func historyPairs(d *importDraft) {
 			continue
 		}
 		b := ins[0]
+		// Each side stays one side of a transfer: written without the other, it awaits it.
+		a.data.Row.Kind, b.data.Row.Kind = "transfer", "transfer"
+		if a.decision != "new" || b.decision != "new" {
+			continue
+		}
 		for _, x := range [][2]*importRow{{a, b}, {b, a}} {
 			from, to := x[0], x[1]
 			p := to.position
@@ -266,9 +272,10 @@ func historyPairs(d *importDraft) {
 	}
 }
 
-// lots links the rows of one account and amount to its unlinked entries: on equal dates when there are
-// as many on each side, then the rest by date, three days apart at most, when there still are. What is
-// left undecided is asked.
+// lots links the rows of one account and amount to its unlinked entries. A run with as many rows as
+// entries is linked whole, in the order of the dates; else rows and entries of equal dates, when there
+// are as many on each side, then the runs that are left and have as many. What is left undecided is
+// asked.
 func lots(rows []*importRow, entries []*candidate, claimed map[uuid.UUID]bool) {
 	slices.SortStableFunc(rows, func(a, b *importRow) int { return a.day - b.day })
 	slices.SortStableFunc(entries, func(a, b *candidate) int {
@@ -278,6 +285,28 @@ func lots(rows []*importRow, entries []*candidate, claimed map[uuid.UUID]bool) {
 		r.decision, r.reason, r.targets = "link", "match", []ImportTarget{c.target("link")}
 		claimed[c.id] = true
 	}
+	left := func() {
+		rows = slices.DeleteFunc(slices.Clone(rows), func(r *importRow) bool { return r.decision == "link" })
+		entries = slices.DeleteFunc(slices.Clone(entries), func(c *candidate) bool { return claimed[c.id] })
+	}
+	// whole links the runs that have as many on each side, and gives the others to rest.
+	whole := func(rest func(group []*importRow, others []*candidate)) {
+		runs(rows, entries, func(group []*importRow, others []*candidate) {
+			asMany := len(group) == len(others)
+			for k := 0; asMany && k < len(group); k++ {
+				asMany = apart(group[k].day, others[k].day) <= 3
+			}
+			if !asMany {
+				rest(group, others)
+				return
+			}
+			for k, r := range group {
+				link(r, others[k])
+			}
+		})
+		left()
+	}
+	whole(func([]*importRow, []*candidate) {})
 	byDay := map[int][]*candidate{}
 	for _, c := range entries {
 		byDay[c.day] = append(byDay[c.day], c)
@@ -294,9 +323,24 @@ func lots(rows []*importRow, entries []*candidate, claimed map[uuid.UUID]bool) {
 			link(r, byDay[day][i])
 		}
 	}
-	// Both sides by date: a group is a run of rows and entries that reach each other.
-	rows = slices.DeleteFunc(slices.Clone(rows), func(r *importRow) bool { return r.decision == "link" })
-	entries = slices.DeleteFunc(slices.Clone(entries), func(c *candidate) bool { return claimed[c.id] })
+	left()
+	whole(func(group []*importRow, others []*candidate) {
+		for _, r := range group {
+			for _, c := range others {
+				if apart(r.day, c.day) <= 3 {
+					r.targets = append(r.targets, c.target("link"))
+					claimed[c.id] = true
+				}
+			}
+			if len(r.targets) > 0 {
+				r.decision, r.reason = "check", "several"
+			}
+		}
+	})
+}
+
+// runs cuts rows and entries, both by date, into the runs that reach each other within three days.
+func runs(rows []*importRow, entries []*candidate, do func([]*importRow, []*candidate)) {
 	for i, j := 0, 0; i < len(rows); {
 		for j < len(entries) && entries[j].day < rows[i].day-3 {
 			j++
@@ -311,26 +355,7 @@ func lots(rows []*importRow, entries []*candidate, claimed map[uuid.UUID]bool) {
 				break
 			}
 		}
-		group, others := rows[i:endR], entries[j:endE]
-		asMany := len(group) == len(others)
-		for k := 0; asMany && k < len(group); k++ {
-			asMany = apart(group[k].day, others[k].day) <= 3
-		}
-		for k, r := range group {
-			if asMany {
-				link(r, others[k])
-				continue
-			}
-			for _, c := range others {
-				if apart(r.day, c.day) <= 3 {
-					r.targets = append(r.targets, c.target("link"))
-					claimed[c.id] = true
-				}
-			}
-			if len(r.targets) > 0 {
-				r.decision, r.reason = "check", "several"
-			}
-		}
+		do(rows[i:endR], entries[j:endE])
 		i, j = endR, endE
 	}
 }

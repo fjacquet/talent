@@ -35,3 +35,14 @@ func TestHistoryGroupsSplitsAndTakesMoreRows(t *testing.T) {
 		t.Fatalf("a bank file of %d rows: %v", maxRows+1, err)
 	}
 }
+
+// A column titled as a reference may hold a payment type: it is never proposed as the operation number.
+func TestHistoryGuessesNoOperationNumber(t *testing.T) {
+	m, _, _, err := Guess([]byte("Date;Montant;Catégorie;Référence\n2026-01-05;-3.00;Food;CB\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.History || m.Ref != 0 {
+		t.Fatalf("mapping = %+v", m)
+	}
+}

@@ -5154,6 +5154,8 @@ export interface components {
             /** @description Known rows that no operation holds */
             unlinked?: number;
             history?: boolean;
+            /** @description Of a history: rows dated after today, which would be written as done */
+            future?: number;
             /** @description Of a history: its categories, and what becomes of each */
             categories?: {
                 name: string;
@@ -5240,8 +5242,11 @@ export interface components {
         };
         /** @description What a row may join, an operation of the books or another row of the file */
         ImportTarget: {
-            /** @enum {string} */
-            kind: "link" | "transfer";
+            /**
+             * @description same: an operation shown with a question, that the row may be; not a choice
+             * @enum {string}
+             */
+            kind: "link" | "transfer" | "same";
             /** Format: uuid */
             operation_id?: string;
             position?: number;

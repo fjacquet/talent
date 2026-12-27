@@ -392,7 +392,7 @@ func TestHistoryOverOperationsOfTheBooks(t *testing.T) {
 	b.enter(account, "-5.00", "2026-01-10", "2026-01-10")
 	p := b.into(b.Alice, b.historyPreview(b.Alice, history([]past{{date: "2026-01-10", cents: -500, label: "x"},
 		{date: "2026-01-10", cents: -500, label: "x"}})), map[string]uuid.UUID{"Courant": account})
-	want(t, decisions(p), "check:in_books", "new")
+	want(t, decisions(p), "check:in_books", "check:in_books")
 	if _, err := b.CommitImport(ctx, b.Alice, p.Digest); err == nil {
 		t.Fatal("written with a doubt")
 	}
@@ -498,3 +498,84 @@ func TestHistoryMakesItsAccount(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// Review C1: a regular expense that the bank books a day later is not counted twice.
+func TestHistoryRunBookedADayLater(t *testing.T) {
+	b := newBook(t)
+	var entries, bank []past
+	for day := 5; day <= 9; day++ {
+		entries = append(entries, past{date: fmt.Sprintf("2026-01-%02d", day), cents: -450, label: "Coffee"})
+		bank = append(bank, past{date: fmt.Sprintf("2026-01-%02d", day+1), cents: -450, label: "Coffee"})
+	}
+	account := b.bankAccount("Joint", ibanJoint, 100_000, "2025-12-01")
+	b.commit(b.Alice, b.into(b.Alice, b.historyPreview(b.Alice, history(entries)), map[string]uuid.UUID{"Courant": account}))
+	p := b.preview(b.Alice, monthly(ibanJoint, "2026-01", 100_000, bank))
+	want(t, decisions(p), "link:match", "link:match", "link:match", "link:match", "link:match")
+	golden(t, b.commit(b.Alice, p))
+}
+
+// Review C1: the only entry near a row was linked by an earlier file. Asked, and shown.
+func TestHistoryEntryLinkedEarlierIsAsked(t *testing.T) {
+	b := newBook(t)
+	account := b.bankAccount("Joint", ibanJoint, 100_000, "2025-12-01")
+	b.commit(b.Alice, b.into(b.Alice, b.historyPreview(b.Alice, history([]past{{date: "2026-01-10", cents: -500, label: "x"}})),
+		map[string]uuid.UUID{"Courant": account}))
+	b.commit(b.Alice, b.preview(b.Alice, monthly(ibanJoint, "2026-01", 100_000, []past{{date: "2026-01-10", cents: -500, label: "x"}})))
+	p := b.preview(b.Alice, statementFile(day("2026-01-12"), day("2026-01-12"), []movement{{id: 9, cents: -500, booked: day("2026-01-12")}}))
+	want(t, decisions(p), "check:in_books")
+	if len(p.Rows[0].Targets) != 1 || p.Rows[0].Targets[0].Kind != "same" || p.Rows[0].Targets[0].Date != "2026-01-10" {
+		t.Fatalf("targets = %+v", p.Rows[0].Targets)
+	}
+}
+
+// Review I1: a history imported after the statements asks about every row the books may hold, whatever
+// the order of its rows.
+func TestHistoryAfterStatementsInAnyOrder(t *testing.T) {
+	bank := []past{{date: "2026-01-05", cents: -450, label: "a"}, {date: "2026-01-08", cents: -450, label: "b"}}
+	for _, entries := range [][]past{
+		{{date: "2026-01-04", cents: -450, label: "a"}, {date: "2026-01-08", cents: -450, label: "b"}},
+		{{date: "2026-01-08", cents: -450, label: "b"}, {date: "2026-01-04", cents: -450, label: "a"}},
+	} {
+		b := newBook(t)
+		account := b.bankAccount("Joint", ibanJoint, 100_000, "2025-12-01")
+		b.commit(b.Alice, b.into(b.Alice, b.preview(b.Alice, monthly(ibanJoint, "2026-01", 100_000, bank)), map[string]uuid.UUID{}))
+		p := b.into(b.Alice, b.historyPreview(b.Alice, history(entries)), map[string]uuid.UUID{"Courant": account})
+		want(t, decisions(p), "check:in_books", "check:in_books")
+		if len(p.Rows[0].Targets) != 1 || p.Rows[0].Targets[0].Kind != "same" {
+			t.Fatalf("targets = %+v", p.Rows[0].Targets)
+		}
+	}
+}
+
+// Review M1: a side of a transfer whose other side is not written awaits it, and is no expense.
+func TestHistoryLoneSideOfATransferAwaits(t *testing.T) {
+	b := newBook(t)
+	ids := map[string]uuid.UUID{"Courant": b.bankAccount("Joint", ibanJoint, 0, "2025-12-01"),
+		"Epargne": b.bankAccount("Epargne", ibanOther, 0, "2026-02-01")}
+	p := b.into(b.Alice, b.historyPreview(b.Alice, history([]past{{date: "2026-01-05", cents: -10000, label: "out"},
+		{date: "2026-01-05", cents: 10000, account: "Epargne", label: "in"}})), ids)
+	want(t, decisions(p), "new", "rejected:before_opening")
+	if p.Rows[0].Kind != "transfer" {
+		t.Fatalf("row = %+v", p.Rows[0])
+	}
+	if r := b.commit(b.Alice, p); r.Awaiting != 1 || r.Uncategorised != 0 {
+		t.Fatalf("result = %+v", r)
+	}
+}
+
+// Review M6: rows dated after today are counted, to be said before they are written.
+func TestHistoryCountsRowsToCome(t *testing.T) {
+	b := newBook(t)
+	p := b.historyPreview(b.Alice, history([]past{{date: "2026-01-05", cents: -1}, {date: "2190-01-05", cents: -1}}))
+	if p.Future != 1 {
+		t.Fatalf("future = %d", p.Future)
+	}
+}
+
+func day(s string) time.Time {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}

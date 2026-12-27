@@ -2549,6 +2549,7 @@ components:
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
         history: { type: boolean }
+        future: { type: integer, description: "Of a history: rows dated after today, which would be written as done" }
         categories:
           type: array
           description: "Of a history: its categories, and what becomes of each"
@@ -2624,7 +2625,7 @@ components:
       additionalProperties: false
       required: [kind, amount]
       properties:
-        kind: { type: string, enum: [link, transfer] }
+        kind: { type: string, enum: [link, transfer, same], description: "same: an operation shown with a question, that the row may be; not a choice" }
         operation_id: { type: string, format: uuid }
         position: { type: integer }
         account_id: { type: string, format: uuid }

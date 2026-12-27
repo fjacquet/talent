@@ -55,6 +55,8 @@ type Preview struct {
 	// Of the history of another application: its categories, and what becomes of each.
 	History    bool              `json:"history,omitempty"`
 	Categories []PreviewCategory `json:"categories,omitempty"`
+	// Rows of a history dated after today, which would be written as done.
+	Future int `json:"future,omitempty"`
 	// Of a peek alone.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`

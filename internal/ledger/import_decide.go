@@ -199,6 +199,7 @@ type importDraft struct {
 	chosen, remembered map[string]*uuid.UUID
 	plan               map[string]*plannedCategory
 	claimed            map[uuid.UUID]bool
+	today              string
 }
 
 // dayNumber counts the days of a date, so that two are compared without reading them again.
@@ -252,6 +253,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	d.source = sourceOf(d.format, mapping)
+	d.today = s.now().Format(time.DateOnly)
 	if err := d.loadCategories(ctx, tx, mapping); err != nil {
 		return nil, err
 	}
@@ -888,7 +890,39 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 			}
 		}
 	}
+	nearHistory(d, list)
 	return claimed
+}
+
+// nearHistory asks about every row still to be written that may be an entry of a history: same
+// account, same amount, within the window. Whether that entry is free, linked by an earlier file or
+// locked changes nothing: written without a word, the movement could be in the books twice.
+func nearHistory(d *importDraft, list []*candidate) {
+	entries := map[amountKey][]*candidate{}
+	for _, c := range list {
+		if c.history {
+			k := amountKey{account: c.account, amount: c.amount.String()}
+			entries[k] = append(entries[k], c)
+		}
+	}
+	for _, r := range d.rows {
+		if r.account == uuid.Nil() || r.decision != "new" && (r.decision != "check" || len(r.targets) > 0) {
+			continue
+		}
+		// An entry may hold the fee that the bank gives apart.
+		for _, amount := range []string{r.amount.String(), r.moved.String()} {
+			i := slices.IndexFunc(entries[amountKey{account: r.account, amount: amount}], func(c *candidate) bool { return apart(c.day, r.day) <= 3 })
+			if i < 0 {
+				continue
+			}
+			if r.decision == "new" {
+				r.decision, r.reason = "check", "in_books"
+			}
+			// Shown with the question, never a choice.
+			r.targets = []ImportTarget{entries[amountKey{account: r.account, amount: amount}][i].target("same")}
+			break
+		}
+	}
 }
 
 // halves is step 5: the other side of a transfer or of an exchange, on another account.
@@ -1271,6 +1305,9 @@ func (d *importDraft) preview() Preview {
 			p.Unlinked++
 		}
 		p.Counts[r.decision]++
+		if d.history && r.open() && rowDate(r.data.Row) > d.today {
+			p.Future++
+		}
 		p.Rows = append(p.Rows, out)
 	}
 	p.Digest = d.digest(p)

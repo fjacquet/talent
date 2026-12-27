@@ -41,6 +41,8 @@ CREATE POLICY remove ON talent.history_entry FOR DELETE TO talent_app
 -- Thousands of rows written at once leave the planner without statistics until autovacuum passes, and
 -- the next file, a statement over a history, then reads whole tables once per row (restore_analyze
 -- does the same after a restore).
+-- ANALYZE keeps a lock on these tables until the commit: another large import, of any family, waits for
+-- it, and during a long restore, which holds the same one, may run out of its time.
 GRANT MAINTAIN ON talent.payee, talent.history_entry TO talent_policy;
 -- +goose StatementBegin
 CREATE FUNCTION talent.import_analyze() RETURNS void
