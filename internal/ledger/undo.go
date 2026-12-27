@@ -89,9 +89,18 @@ type UndoPreview struct {
 	Possible  bool           `json:"possible"`
 	Reason    string         `json:"reason,omitempty"`
 	Operation *UndoOperation `json:"operation,omitempty"`
+	// Import is set when the action is an import: the undo takes back all of it, not only Operation.
+	Import *UndoneImport `json:"import,omitempty"`
 	// Restores is what will be there after the undo, one per operation; an operation that will
 	// disappear is not in it.
 	Restores []Operation `json:"restores,omitempty"`
+}
+
+// UndoneImport is the import an undo would take back.
+type UndoneImport struct {
+	ID         uuid.UUID `json:"id"`
+	FileName   string    `json:"file_name"`
+	Operations int       `json:"operations"`
 }
 
 // UndoResult is what an undo left; an operation that it removed is not in it.
@@ -216,6 +225,17 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 	stands, err := s.openingStands(ctx, tx, seq)
 	if err != nil {
 		return p, nil, err
+	}
+	imported, _, err := importOf(ctx, tx, seq)
+	if err != nil {
+		return p, nil, err
+	}
+	if imported != nil {
+		p.Import = &UndoneImport{ID: *imported, Operations: len(ids)}
+		if err := tx.QueryRow(ctx, "SELECT file_name FROM import WHERE space_id = "+curSpace+" AND id = $1", *imported).
+			Scan(&p.Import.FileName); err != nil {
+			return p, nil, err
+		}
 	}
 	// An import that only met rows it knew touched no operation.
 	if len(ids) == 0 {

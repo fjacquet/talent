@@ -1,0 +1,153 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/statement"
+)
+
+const (
+	// maxImportBody takes a file of 10 MB in base64.
+	maxImportBody = 14 << 20
+	// reading bounds the files the server reads at once: each holds its body and its rows.
+	reading = 2
+	// Files one person sends.
+	imports      = 60
+	importWindow = time.Hour
+	// uploadTime replaces the ReadTimeout of the server, too short for such a body on a slow line.
+	uploadTime = 2 * time.Minute
+	rowsByPage = 100
+)
+
+// Every answer is a preview without its rows, which come by pages.
+
+func (a *api) previewImport(w http.ResponseWriter, r *http.Request) {
+	// Before the body is read: what waits here holds memory.
+	select {
+	case a.reading <- struct{}{}:
+		defer func() { <-a.reading }()
+	default:
+		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+		return
+	}
+	who := membership(r).who
+	if !a.imports.allow(who.User.String()) {
+		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+		return
+	}
+	// The error says that there is no connection to set, as in the tests.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTime))
+	var body struct {
+		Name    string             `json:"name"`
+		Data    []byte             `json:"data"`
+		Mapping *statement.Mapping `json:"mapping"`
+	}
+	if !decodeUpTo(w, r, &body, maxImportBody) {
+		return
+	}
+	preview, err := a.ledger.PreviewImport(r.Context(), who, ledger.ImportFile{Name: body.Name, Data: body.Data, Mapping: body.Mapping})
+	preview.Rows = nil
+	a.reply(w, http.StatusOK, preview, err)
+}
+
+func (a *api) importPreview(w http.ResponseWriter, r *http.Request) {
+	preview, err := a.ledger.CurrentPreview(r.Context(), membership(r).who)
+	preview.Rows = nil
+	a.reply(w, http.StatusOK, preview, err)
+}
+
+// The decisions of a row.
+var decisions = []string{"new", "link", "check", "known", "ignored", "rejected"}
+
+func (a *api) importRows(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	decision, after := q.Get("decision"), 0
+	if decision != "" && !slices.Contains(decisions, decision) {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "decision")
+		return
+	}
+	// The cursor is the position of the last row sent.
+	if text := q.Get("cursor"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 {
+			WriteProblem(w, http.StatusBadRequest, "invalid_request", "cursor")
+			return
+		}
+		after = n
+	}
+	preview, err := a.ledger.CurrentPreview(r.Context(), membership(r).who)
+	var page struct {
+		Rows []ledger.PreviewRow `json:"rows"`
+		Next string              `json:"next_cursor,omitempty"`
+	}
+	page.Rows = []ledger.PreviewRow{}
+	for _, row := range preview.Rows {
+		if row.Position <= after || decision != "" && row.Decision != decision {
+			continue
+		}
+		if len(page.Rows) == rowsByPage {
+			page.Next = strconv.Itoa(page.Rows[rowsByPage-1].Position)
+			break
+		}
+		page.Rows = append(page.Rows, row)
+	}
+	a.reply(w, http.StatusOK, page, err)
+}
+
+func (a *api) chooseImport(w http.ResponseWriter, r *http.Request) {
+	var body ledger.ImportChoices
+	if !decode(w, r, &body) {
+		return
+	}
+	preview, err := a.ledger.ChooseImport(r.Context(), membership(r).who, body)
+	preview.Rows = nil
+	a.reply(w, http.StatusOK, preview, err)
+}
+
+func (a *api) commitImport(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Digest string `json:"digest"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	result, err := a.ledger.CommitImport(r.Context(), membership(r).who, body.Digest)
+	var conflict *ledger.ErrConflict
+	if errors.As(err, &conflict) {
+		if preview, ok := conflict.Current.(ledger.Preview); ok {
+			preview.Rows = nil
+			conflict.Current = preview
+		}
+	}
+	a.reply(w, http.StatusOK, result, err)
+}
+
+func (a *api) dropPreview(w http.ResponseWriter, r *http.Request) {
+	a.reply(w, 0, nil, a.ledger.DropPreview(r.Context(), membership(r).who))
+}
+
+func (a *api) pastImports(w http.ResponseWriter, r *http.Request) {
+	list, err := a.ledger.Imports(r.Context(), membership(r).who)
+	a.reply(w, http.StatusOK, map[string]any{"imports": list}, err)
+}
+
+func (a *api) undoImport(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	err := a.ledger.UndoImport(r.Context(), membership(r).who, id)
+	// Nothing to reload and try again: the books refuse to take this import back.
+	var conflict *ledger.ErrConflict
+	if errors.As(err, &conflict) && strings.HasPrefix(conflict.Code, "undo_") {
+		WriteProblem(w, http.StatusUnprocessableEntity, conflict.Code, "")
+		return
+	}
+	a.reply(w, 0, nil, err)
+}

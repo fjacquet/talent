@@ -1097,6 +1097,146 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/imports:
+    post:
+      summary: Read a bank file into one's own preview, which takes the place of the one there was
+      description: >
+        The file in base64, 10 MB and 4,000 rows at most (422 `too_large`), in a body of 14 MiB at most
+        (413 `too_large`). One person sends 60 files an hour and the server reads two at a time (429). The
+        formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF
+        too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose
+        columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the
+        file again with the mapping.
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, data]
+              properties:
+                name: { type: string }
+                data: { type: string, contentEncoding: base64 }
+                mapping: { $ref: "#/components/schemas/Mapping" }
+      responses:
+        "200": { $ref: "#/components/responses/Preview" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ImportRefused" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      summary: One's own imports that still stand, the latest first, 50 at most
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Imports
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [imports], properties: { imports: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/ImportSummary" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/imports/preview:
+    get:
+      summary: One's own preview, decided anew, without its rows
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200": { $ref: "#/components/responses/Preview" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      summary: Name or create the accounts of the file, and answer rows
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportChoices" }
+      responses:
+        "200": { $ref: "#/components/responses/Preview" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Forget one's preview, if there is one; an account it created stays
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "204": { description: "There is none" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/imports/preview/rows:
+    get:
+      summary: The rows of one's preview in the order of the file, 100 at a time
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: decision, in: query, schema: { $ref: "#/components/schemas/Decision" } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Rows
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [rows]
+                properties:
+                  rows: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/PreviewRow" } }
+                  next_cursor: { type: string, description: Absent on the last page }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/imports/preview/commit:
+    post:
+      summary: Write the preview into the books as it was shown, or nothing
+      description: >
+        422 `import_unresolved` while a row waits for an answer or an account. 409 `preview_changed`, with
+        the preview as it is now in current, when the digest no longer names what the books say.
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: { type: string, description: As the preview gave it }
+      responses:
+        "200":
+          description: Written
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ImportRefused" }
+  /spaces/{space}/imports/{id}:
+    delete:
+      summary: Take back a whole import of one's own; an account it created stays
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Undone }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`undo_changed`, `undo_locked` or `undo_account_closed`: nothing was taken back"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
   /spaces/{space}/undo:
     get:
       summary: The next of one's own actions on operations that can be taken back
@@ -1189,6 +1329,14 @@ components:
             properties:
               version: { type: integer, minimum: 1, description: The version one saw }
   responses:
+    Preview:
+      description: The preview, without its rows; or needs_mapping alone
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Preview" }
+    ImportRefused:
+      description: "`too_large`, `import_format`, `unreadable_file`, `import_unresolved`, or a rule of the books as in a change of an operation"
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     LogoSet:
       description: The new logo
       content:
@@ -1270,7 +1418,7 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated` or `version_conflict`, the last with the operation as it is now in `current`"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
       description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum` or `operation_linked`"
@@ -1292,7 +1440,7 @@ components:
         status: { type: integer }
         code: { type: string }
         field: { type: string }
-        current: { $ref: "#/components/schemas/Operation" }
+        current: { anyOf: [{ $ref: "#/components/schemas/Operation" }, { $ref: "#/components/schemas/Preview" }] }
     State: { type: string, enum: [planned, posted, cancelled] }
     Operation:
       type: object
@@ -1455,6 +1603,15 @@ components:
         action: { type: string }
         possible: { type: boolean }
         reason: { type: string, enum: [nothing, changed, locked, account_closed, account_changed] }
+        import:
+          description: "Present when the action is an import: the undo takes back all of it"
+          type: object
+          additionalProperties: false
+          required: [id, file_name, operations]
+          properties:
+            id: { type: string, format: uuid }
+            file_name: { type: string }
+            operations: { type: integer, description: How many operations the undo changes or removes }
         operation:
           type: object
           additionalProperties: false
@@ -1469,6 +1626,185 @@ components:
           description: "What will be there after the undo, one per operation and side; one that will disappear is absent"
           type: array
           items: { $ref: "#/components/schemas/Operation" }
+    Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
+    Mapping:
+      description: "The columns of a CSV, from 1; 0 for none"
+      type: object
+      additionalProperties: false
+      properties:
+        encoding: { type: string, enum: [utf-8, windows-1252] }
+        separator: { type: string }
+        skip: { type: integer, description: Lines before the header }
+        header: { type: boolean }
+        date: { type: integer }
+        amount: { type: integer }
+        debit: { type: integer }
+        credit: { type: integer }
+        currency: { type: integer }
+        payee: { type: integer }
+        text: { type: integer }
+        category: { type: integer }
+        ref: { type: integer }
+        account: { type: integer }
+        date_format: { type: string }
+        decimal: { type: string }
+        money: { type: string, description: The currency of every row when there is no column for it }
+    Preview:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        file_name: { type: string }
+        format: { type: string, enum: [camt053, revolut, viseca, csv] }
+        digest: { type: string, description: Names what was shown; a commit sends it back }
+        accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
+        counts: { type: object, description: Rows per decision, additionalProperties: { type: integer } }
+        needs_mapping:
+          type: object
+          additionalProperties: false
+          required: [mapping, header, sample]
+          properties:
+            mapping: { $ref: "#/components/schemas/Mapping" }
+            header: { type: [array, "null"], items: { type: string } }
+            sample: { type: [array, "null"], items: { type: array, items: { type: string } } }
+    PreviewAccount:
+      description: An account as the file names it, masked
+      type: object
+      additionalProperties: false
+      required: [key, currency, account_id]
+      properties:
+        key: { type: string }
+        currency: { type: string }
+        name: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        opening: { $ref: "#/components/schemas/Money" }
+        closing: { $ref: "#/components/schemas/Money" }
+        account_id: { type: [string, "null"], format: uuid, description: Null while it is to be named or created }
+        suggested:
+          type: object
+          additionalProperties: false
+          required: [name, type, opening_balance]
+          properties:
+            name: { type: string }
+            type: { type: string }
+            opening_balance: { $ref: "#/components/schemas/Money" }
+            opening_date: { type: string, format: date }
+    PreviewRow:
+      type: object
+      additionalProperties: false
+      required: [position, account_key, decision]
+      properties:
+        position: { type: integer }
+        account_key: { type: string }
+        currency: { type: string }
+        operated_on: { type: string }
+        booked_on: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        payee: { type: string }
+        text: { type: string, description: "The text of the bank; for a rejected row, the row as read" }
+        decision: { $ref: "#/components/schemas/Decision" }
+        reason: { type: string }
+        category_id: { type: string, format: uuid }
+        targets: { type: array, items: { $ref: "#/components/schemas/ImportTarget" } }
+        choice: { $ref: "#/components/schemas/Choice" }
+    ImportTarget:
+      description: What a row may join, an operation of the books or another row of the file
+      type: object
+      additionalProperties: false
+      required: [kind, amount]
+      properties:
+        kind: { type: string, enum: [link, transfer] }
+        operation_id: { type: string, format: uuid }
+        position: { type: integer }
+        account_id: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        date: { type: string, format: date }
+        payee: { type: string }
+        category_id: { type: string, format: uuid }
+    Choice:
+      description: "At most one of new, ignore, link and transfer; an absent category is the proposed one, null is none"
+      type: object
+      additionalProperties: false
+      properties:
+        new: { type: boolean }
+        ignore: { type: boolean }
+        link: { type: string, format: uuid }
+        transfer: { type: string, format: uuid }
+        category_id: { type: [string, "null"], format: uuid }
+        payee: { type: string }
+    ImportChoices:
+      type: object
+      additionalProperties: false
+      properties:
+        accounts:
+          type: array
+          items:
+            description: "For a key of the preview, an account or the one to create"
+            type: object
+            additionalProperties: false
+            required: [key, currency]
+            properties:
+              key: { type: string }
+              currency: { type: string }
+              account_id: { type: string, format: uuid }
+              create:
+                type: object
+                additionalProperties: false
+                required: [name, type]
+                properties:
+                  name: { type: string }
+                  type: { type: string }
+                  opening_balance: { $ref: "#/components/schemas/Money" }
+                  opening_date: { type: string, format: date }
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [position, choice]
+            properties:
+              position: { type: integer }
+              choice: { $ref: "#/components/schemas/Choice" }
+    ImportResult:
+      type: object
+      additionalProperties: false
+      required: [id, added, linked, known, ignored, rejected, uncategorised, awaiting, accounts]
+      properties:
+        id: { type: string, format: uuid }
+        added: { type: integer }
+        linked: { type: integer }
+        known: { type: integer }
+        ignored: { type: integer }
+        rejected: { type: integer }
+        uncategorised: { type: integer }
+        awaiting: { type: integer, description: Halves of transfers still awaited }
+        accounts:
+          description: What the bank and the books hold at the end of each statement
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [account_id, date, bank, talent]
+            properties:
+              account_id: { type: string, format: uuid }
+              date: { type: string, format: date }
+              bank: { $ref: "#/components/schemas/Money" }
+              talent: { $ref: "#/components/schemas/Money" }
+    ImportSummary:
+      type: object
+      additionalProperties: false
+      required: [id, file_name, format, done_at, added, linked, known, ignored, rejected]
+      properties:
+        id: { type: string, format: uuid }
+        file_name: { type: string }
+        format: { type: string }
+        done_at: { type: string, format: date-time }
+        added: { type: integer }
+        linked: { type: integer }
+        known: { type: integer }
+        ignored: { type: integer }
+        rejected: { type: integer }
     Announcement:
       type: object
       additionalProperties: false

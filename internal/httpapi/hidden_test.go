@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -16,7 +17,7 @@ import (
 )
 
 // What is random by nature, or the clock's.
-var random = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT[0-9:.]+Z`)
+var random = regexp.MustCompile(`[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT[0-9:.]+Z`)
 
 // Two worlds that differ only by what happens out of Erin's sight, and of Bruno's, give them the same
 // answers: no number tells them what was done there, nor how often.
@@ -85,6 +86,22 @@ func answers(t *testing.T, person, hidden int) string {
 	preview := call("GET", "/spaces/{space}/undo", "")
 	call("POST", "/spaces/{space}/undo", undoBody(t, preview))
 	call("GET", "/spaces/{space}/undo", "")
+
+	// A file of Alice's private account, with an amount that her hidden operations hold too.
+	file := base64.StdEncoding.EncodeToString(camtFile("CH9300762011623852957", "2026-02-01", "-1.00", "text"))
+	sent := call("POST", "/spaces/{space}/imports", `{"name":"f","data":"`+file+`"}`)
+	var p ledger.Preview
+	if err := json.Unmarshal([]byte(sent), &p); err != nil {
+		t.Fatal(err)
+	}
+	call("PATCH", "/spaces/{space}/imports/preview", `{"accounts":[{"key":"`+p.Accounts[0].Key+`","currency":"CHF","account_id":"`+account+`"}]}`)
+	call("GET", "/spaces/{space}/imports/preview/rows", "")
+	now := call("GET", "/spaces/{space}/imports/preview", "")
+	done := field(t, call("POST", "/spaces/{space}/imports/preview/commit", `{"digest":"`+field(t, now, "digest")+`"}`), "id")
+	call("GET", "/spaces/{space}/imports", "")
+	call("GET", "/spaces/{space}/undo", "")
+	call("DELETE", "/spaces/{space}/imports/"+done, "")
+	call("GET", "/spaces/{space}/imports", "")
 	return log.String()
 }
 

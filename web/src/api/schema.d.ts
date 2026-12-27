@@ -2630,6 +2630,312 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One's own imports that still stand, the latest first, 50 at most */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Imports */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            imports: components["schemas"]["ImportSummary"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Read a bank file into one's own preview, which takes the place of the one there was
+         * @description The file in base64, 10 MB and 4,000 rows at most (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 60 files an hour and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        data: string;
+                        mapping?: components["schemas"]["Mapping"];
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["Preview"];
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["ImportRefused"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One's own preview, decided anew, without its rows */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Preview"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Forget one's preview, if there is one; an account it created stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description There is none */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Name or create the accounts of the file, and answer rows */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportChoices"];
+                };
+            };
+            responses: {
+                200: components["responses"]["Preview"];
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        trace?: never;
+    };
+    "/spaces/{space}/imports/preview/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rows of one's preview in the order of the file, 100 at a time */
+        get: {
+            parameters: {
+                query?: {
+                    decision?: components["schemas"]["Decision"];
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["PreviewRow"][];
+                            /** @description Absent on the last page */
+                            next_cursor?: string;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/imports/preview/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write the preview into the books as it was shown, or nothing
+         * @description 422 `import_unresolved` while a row waits for an answer or an account. 409 `preview_changed`, with the preview as it is now in current, when the digest no longer names what the books say.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description As the preview gave it */
+                        digest: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Written */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportResult"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["ImportRefused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take back a whole import of one's own; an account it created stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Undone */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description `undo_changed`, `undo_locked` or `undo_account_closed`: nothing was taken back */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/undo": {
         parameters: {
             query?: never;
@@ -2723,7 +3029,7 @@ export interface components {
             status: number;
             code: string;
             field?: string;
-            current?: components["schemas"]["Operation"];
+            current?: components["schemas"]["Operation"] | components["schemas"]["Preview"];
         };
         /** @enum {string} */
         State: "planned" | "posted" | "cancelled";
@@ -2907,6 +3213,14 @@ export interface components {
             possible: boolean;
             /** @enum {string} */
             reason?: "nothing" | "changed" | "locked" | "account_closed" | "account_changed";
+            /** @description Present when the action is an import: the undo takes back all of it */
+            import?: {
+                /** Format: uuid */
+                id: string;
+                file_name: string;
+                /** @description How many operations the undo changes or removes */
+                operations: number;
+            };
             operation?: {
                 /** Format: uuid */
                 id: string;
@@ -2919,6 +3233,172 @@ export interface components {
             };
             /** @description What will be there after the undo, one per operation and side; one that will disappear is absent */
             restores?: components["schemas"]["Operation"][];
+        };
+        /** @enum {string} */
+        Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
+        /** @description The columns of a CSV, from 1; 0 for none */
+        Mapping: {
+            /** @enum {string} */
+            encoding?: "utf-8" | "windows-1252";
+            separator?: string;
+            /** @description Lines before the header */
+            skip?: number;
+            header?: boolean;
+            date?: number;
+            amount?: number;
+            debit?: number;
+            credit?: number;
+            currency?: number;
+            payee?: number;
+            text?: number;
+            category?: number;
+            ref?: number;
+            account?: number;
+            date_format?: string;
+            decimal?: string;
+            /** @description The currency of every row when there is no column for it */
+            money?: string;
+        };
+        Preview: {
+            /** Format: uuid */
+            id?: string;
+            file_name?: string;
+            /** @enum {string} */
+            format?: "camt053" | "revolut" | "viseca" | "csv";
+            /** @description Names what was shown; a commit sends it back */
+            digest?: string;
+            accounts?: components["schemas"]["PreviewAccount"][];
+            /** @description Rows per decision */
+            counts?: {
+                [key: string]: number;
+            };
+            needs_mapping?: {
+                mapping: components["schemas"]["Mapping"];
+                header: string[] | null;
+                sample: string[][] | null;
+            };
+        };
+        /** @description An account as the file names it, masked */
+        PreviewAccount: {
+            key: string;
+            currency: string;
+            name?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            opening?: components["schemas"]["Money"];
+            closing?: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description Null while it is to be named or created
+             */
+            account_id: string | null;
+            suggested?: {
+                name: string;
+                type: string;
+                opening_balance: components["schemas"]["Money"];
+                /** Format: date */
+                opening_date?: string;
+            };
+        };
+        PreviewRow: {
+            position: number;
+            account_key: string;
+            currency?: string;
+            operated_on?: string;
+            booked_on?: string;
+            amount?: components["schemas"]["Money"];
+            payee?: string;
+            /** @description The text of the bank; for a rejected row, the row as read */
+            text?: string;
+            decision: components["schemas"]["Decision"];
+            reason?: string;
+            /** Format: uuid */
+            category_id?: string;
+            targets?: components["schemas"]["ImportTarget"][];
+            choice?: components["schemas"]["Choice"];
+        };
+        /** @description What a row may join, an operation of the books or another row of the file */
+        ImportTarget: {
+            /** @enum {string} */
+            kind: "link" | "transfer";
+            /** Format: uuid */
+            operation_id?: string;
+            position?: number;
+            /** Format: uuid */
+            account_id?: string;
+            amount: components["schemas"]["Money"];
+            /** Format: date */
+            date?: string;
+            payee?: string;
+            /** Format: uuid */
+            category_id?: string;
+        };
+        /** @description At most one of new, ignore, link and transfer; an absent category is the proposed one, null is none */
+        Choice: {
+            new?: boolean;
+            ignore?: boolean;
+            /** Format: uuid */
+            link?: string;
+            /** Format: uuid */
+            transfer?: string;
+            /** Format: uuid */
+            category_id?: string | null;
+            payee?: string;
+        };
+        ImportChoices: {
+            accounts?: {
+                key: string;
+                currency: string;
+                /** Format: uuid */
+                account_id?: string;
+                create?: {
+                    name: string;
+                    type: string;
+                    opening_balance?: components["schemas"]["Money"];
+                    /** Format: date */
+                    opening_date?: string;
+                };
+            }[];
+            rows?: {
+                position: number;
+                choice: components["schemas"]["Choice"];
+            }[];
+        };
+        ImportResult: {
+            /** Format: uuid */
+            id: string;
+            added: number;
+            linked: number;
+            known: number;
+            ignored: number;
+            rejected: number;
+            uncategorised: number;
+            /** @description Halves of transfers still awaited */
+            awaiting: number;
+            /** @description What the bank and the books hold at the end of each statement */
+            accounts: {
+                /** Format: uuid */
+                account_id: string;
+                /** Format: date */
+                date: string;
+                bank: components["schemas"]["Money"];
+                talent: components["schemas"]["Money"];
+            }[];
+        };
+        ImportSummary: {
+            /** Format: uuid */
+            id: string;
+            file_name: string;
+            format: string;
+            /** Format: date-time */
+            done_at: string;
+            added: number;
+            linked: number;
+            known: number;
+            ignored: number;
+            rejected: number;
         };
         Announcement: {
             /** @enum {string} */
@@ -3046,6 +3526,24 @@ export interface components {
         };
     };
     responses: {
+        /** @description The preview, without its rows; or needs_mapping alone */
+        Preview: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Preview"];
+            };
+        };
+        /** @description `too_large`, `import_format`, `unreadable_file`, `import_unresolved`, or a rule of the books as in a change of an operation */
+        ImportRefused: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The new logo */
         LogoSet: {
             headers: {
@@ -3199,7 +3697,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated` or `version_conflict`, the last with the operation as it is now in `current` */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;

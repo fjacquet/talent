@@ -542,6 +542,10 @@ func (s *Service) unimport(ctx context.Context, tx pgx.Tx, next, seq int64) (aft
 	if id == nil || err != nil {
 		return func() error { return nil }, err
 	}
+	// Here, so that « Défaire » and its dry run have the time that UndoImport has.
+	if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '30s'"); err != nil {
+		return nil, err
+	}
 	for _, sql := range []string{
 		"DELETE FROM allocation WHERE space_id = " + curSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +
 			curSpace + " AND import_id = $1)",
@@ -566,9 +570,6 @@ func (s *Service) unimport(ctx context.Context, tx pgx.Tx, next, seq int64) (aft
 // changed in those it linked. An account it made stays.
 func (s *Service) UndoImport(ctx context.Context, who store.Who, id uuid.UUID) error {
 	return s.write(ctx, who, func(tx pgx.Tx, next int64) error {
-		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '30s'"); err != nil {
-			return err
-		}
 		var seq int64
 		err := tx.QueryRow(ctx, "SELECT seq FROM import WHERE space_id = "+curSpace+" AND id = $1 AND author = "+curUser+
 			" AND state = 'done'", id).Scan(&seq)

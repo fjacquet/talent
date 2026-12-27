@@ -345,7 +345,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		format, ok = "csv", true
 	}
 	if !ok {
-		return out, &ErrRule{Code: "unreadable_file", Field: "file"}
+		return out, &ErrRule{Code: "import_format", Field: "file"}
 	}
 	mapping, saved := file.Mapping, savedMapping{}
 	var guess NeedsMapping
@@ -378,7 +378,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 	}
 	res, err := statement.Parse(ctx, format, bytes.NewReader(file.Data), mapping)
 	if err != nil {
-		if file.Mapping != nil {
+		if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) {
 			return out, &ErrRule{Code: "unreadable_file", Field: "mapping"}
 		}
 		return out, importError(err)

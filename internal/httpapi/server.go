@@ -49,7 +49,9 @@ func New(d Deps) http.Handler {
 			limiter:  &limiter{max: attempts, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}},
 			searches: &limiter{max: searches, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}},
 			uploads:  &limiter{max: uploads, window: uploadWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			puts:     make(chan struct{}, puts)}
+			puts:     make(chan struct{}, puts),
+			imports:  &limiter{max: imports, window: importWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			reading:  make(chan struct{}, reading)}
 		if a.find == nil {
 			a.find = new(logo.Finder).Find
 		}

@@ -11,9 +11,10 @@ import (
 	"github.com/fjacquet/talent/internal/ledger"
 )
 
-// A file of 1,000 rows is previewed and written in less than 5 s, one of 5,000 in less than 20 s.
+// A file of 1,000 rows is previewed and written in less than 5 s, one of 4,000, the most a file may
+// hold, in less than 20 s. « Défaire » dry runs and then undoes: less than 60 s.
 func TestImportVolume(t *testing.T) {
-	for rows, budget := range map[int]time.Duration{1000: 5 * time.Second, 5000: 20 * time.Second} {
+	for rows, budget := range map[int]time.Duration{1000: 5 * time.Second, 4000: 20 * time.Second} {
 		t.Run(fmt.Sprint(rows), func(t *testing.T) {
 			b := newBook(t)
 			b.must(b.SetKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "word", Sense: "both", Label: "shop", Category: b.Food}))
@@ -41,7 +42,20 @@ func TestImportVolume(t *testing.T) {
 			if p.Counts["known"] != rows {
 				t.Fatalf("counts = %v", p.Counts)
 			}
-			timed("undo", func() { b.must(b.UndoImport(ctx, b.Alice, r.ID)) })
+			budget = time.Minute
+			var u ledger.UndoPreview
+			timed("next undo", func() {
+				var err error
+				u, err = b.NextUndo(ctx, b.Alice)
+				b.must(err)
+			})
+			if u.Import == nil || u.Import.ID != r.ID || u.Import.Operations != rows {
+				t.Fatalf("undo = %+v", u.Import)
+			}
+			timed("undo", func() {
+				_, err := b.Undo(ctx, b.Alice, u.ActionRef)
+				b.must(err)
+			})
 		})
 	}
 }

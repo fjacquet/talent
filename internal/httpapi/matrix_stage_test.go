@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"math/big"
@@ -198,6 +199,23 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err := w.db.Super.QueryRow(ctx, "SELECT action_ref::text FROM talent.change_log WHERE object = 'operation' ORDER BY seq DESC LIMIT 1").Scan(&actionRef); err != nil {
 		t.Fatal(err)
 	}
+	// An import of Alice, then her preview. The first only holds a row of nothing, so that it leaves the
+	// books, their history and her next undo as they are.
+	preview := func(name, amount string) ledger.Preview {
+		t.Helper()
+		p, err := w.ledger.PreviewImport(ctx, f.Alice, ledger.ImportFile{Name: name,
+			Data: camtFile(s.secrets[0].iban, "2026-02-05", amount, "Hidden-text")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	done, err := w.ledger.CommitImport(ctx, f.Alice, preview("Hidden-import", "0.00").Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := preview("Hidden-preview", "-3.00")
+	s.secrets[0].more = append(s.secrets[0].more, "Hidden-import", "Hidden-preview", "Hidden-text", done.ID.String(), pending.ID.String())
 	super("DELETE FROM talent.membership WHERE user_id = $1", gina)
 	super("UPDATE talent.space SET name = 'Hidden-space' WHERE id = $1", space)
 	super("UPDATE talent.category SET name = 'Hidden-category-' || name WHERE space_id = $1", space)
@@ -217,7 +235,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
 		"privatePayee": privatePayee, "sharedPayee": sharedPayee, "payeeLogo": payeeLogo, "sharedLogo": sharedLogo,
-		"privateLogo": privateLogo, "jointLogo": jointLogo}
+		"privateLogo": privateLogo, "jointLogo": jointLogo, "done": done.ID.String(), "digest": pending.Digest,
+		"camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
 	for i := range people {
@@ -270,7 +289,7 @@ func (s *stage) fill(text string, person int) string {
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"account", "account_private", "account_access", "account_view", "category",
-		"payee", "operation", "split", "change_log", "logo"} {
+		"payee", "operation", "split", "change_log", "logo", "import", "import_account", "import_row", "bank_line", "allocation"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

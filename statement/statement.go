@@ -26,10 +26,13 @@ import (
 
 const (
 	maxBytes = 10 << 20
-	maxRows  = 50_000
+	// An import writes what it reads in one request: « Défaire » takes about 30 s for 4,000 rows, and at
+	// 5,000 passes the statement_timeout of 30 s. Stopping while reading also bounds memory.
+	// shortcut: undo writes row by row, after a dry run that does the same; write it in sets to raise this.
+	maxRows = 4000
 )
 
-// ErrTooLarge means a file is beyond 10 MB or 50,000 rows.
+// ErrTooLarge means a file is beyond 10 MB or 4,000 rows.
 var ErrTooLarge = errors.New("statement: file too large")
 
 // Rejection is a row that could not be read. Reason is "amount", "date",

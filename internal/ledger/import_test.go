@@ -13,6 +13,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/statement"
 )
 
 // Invented data only.
@@ -646,5 +647,28 @@ func TestImportsKnowNothingOfWhatTheCallerDoesNotEdit(t *testing.T) {
 	}
 	if list, err := b.Imports(ctx, b.Bruno); err != nil || len(list) != 0 {
 		t.Fatal(list, err)
+	}
+}
+
+func TestImportRowCap(t *testing.T) {
+	b := newBook(t)
+	list := make([]bankEntry, 4001)
+	for i := range list {
+		list[i] = bankEntry{1, -100, fmt.Sprintf("R%d", i), "shop"}
+	}
+	_, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f", Data: camt(ibanJoint, 0, 1, 31, list)})
+	var rule *ledger.ErrRule
+	if !errors.As(err, &rule) || rule.Code != "too_large" {
+		t.Fatalf("err = %v", err)
+	}
+	b.preview(b.Alice, camt(ibanJoint, 0, 1, 31, list[:4000]))
+
+	// Too long is not a wrong mapping.
+	_, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv",
+		Data: []byte("D;A;T\n" + strings.Repeat("01.01.2026;1;a\n", 4001)),
+		Mapping: &statement.Mapping{Encoding: "utf-8", Separator: ";", Header: true, Date: 1, Amount: 2, Text: 3,
+			DateFormat: "02.01.2006", Decimal: ".", Money: "CHF"}})
+	if !errors.As(err, &rule) || rule.Code != "too_large" {
+		t.Fatalf("csv: err = %v", err)
 	}
 }

@@ -152,6 +152,18 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{privateLogo}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{payeeLogo}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{sharedLogo}", "", [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+
+	// Imports are their author's alone: the preview {digest} and the import {done} are Alice's. Every member
+	// sends files of their own; {camt} names the IBAN of Alice's private account, which matches for her only.
+	{"POST /api/v1/spaces/{space}/imports", "/spaces/{space}/imports", `{"name":"own.xml","data":"{camt}"}`, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	// Database only: an outsider gets an empty list, and drops nothing.
+	{"GET /api/v1/spaces/{space}/imports", "/spaces/{space}/imports", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"DELETE /api/v1/spaces/{space}/imports/preview", "/spaces/{space}/imports/preview", "", [people]int{204, 204, 204, 204, 204, 204, 204, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/imports/preview", "/spaces/{space}/imports/preview", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/imports/preview/rows", "/spaces/{space}/imports/preview/rows", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/imports/preview", "/spaces/{space}/imports/preview", `{"rows":[{"position":1,"choice":{"ignore":true}}]}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/imports/preview/commit", "/spaces/{space}/imports/preview/commit", `{"digest":"{digest}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/imports/{id}", "/spaces/{space}/imports/{done}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 }
 
 func TestEveryRouteIsInMatrix(t *testing.T) {

@@ -29,7 +29,10 @@ type api struct {
 	searches, uploads *limiter
 	// puts holds one place for each change of logo being handled.
 	puts chan struct{}
-	find func(context.Context, string) ([]byte, error)
+	// imports counts the files of each person; reading holds one place for each being read.
+	imports *limiter
+	reading chan struct{}
+	find    func(context.Context, string) ([]byte, error)
 }
 
 type route struct {
@@ -101,6 +104,14 @@ func (a *api) routes() []route {
 		{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.deleteLogo(ledger.PayeeLogo))},
 		{"GET /api/v1/spaces/{space}/logos/{logo}", a.requireSpace(a.logo)},
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
+		{"POST /api/v1/spaces/{space}/imports", a.requireSpace(a.previewImport)},
+		{"GET /api/v1/spaces/{space}/imports", a.requireSpace(a.pastImports)},
+		{"GET /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.importPreview)},
+		{"GET /api/v1/spaces/{space}/imports/preview/rows", a.requireSpace(a.importRows)},
+		{"PATCH /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.chooseImport)},
+		{"POST /api/v1/spaces/{space}/imports/preview/commit", a.requireSpace(a.commitImport)},
+		{"DELETE /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.dropPreview)},
+		{"DELETE /api/v1/spaces/{space}/imports/{id}", a.requireSpace(a.undoImport)},
 		{"GET /api/v1/spaces/{space}/undo", a.requireSpace(a.nextUndo)},
 		{"POST /api/v1/spaces/{space}/undo", a.requireSpace(a.undo)},
 	}
