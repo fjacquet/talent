@@ -14,13 +14,15 @@ Un nom connu relie un texte à une catégorie : « Boulangerie du Pont » à Ali
 
 Pour proposer une catégorie, Talent regarde dans cet ordre :
 
-1. la catégorie de votre dernière opération chez ce commerçant ;
+1. la catégorie de la dernière opération que vous voyez chez ce tiers, si elle n'en avait qu'une ;
 2. un nom connu identique, sans tenir compte des majuscules, des accents ni de la ponctuation ;
 3. un mot-clé présent en entier : « bar » ne trouve pas « barbier ». Si plusieurs mots conviennent, le
    premier de la liste gagne.
 
-Vous pouvez toujours choisir une autre catégorie. Une saisie n'ajoute jamais rien à cette liste :
-toute la famille la voit, et un nom pourrait révéler un compte privé.
+À l'import d'un CSV qui a une colonne de catégorie, une catégorie du même nom passe avant tout.
+
+Vous pouvez toujours choisir une autre catégorie. Ni une saisie ni un import de relevé n'ajoutent rien à
+cette liste : toute la famille la voit, et un nom pourrait révéler un compte privé.
 
 ## Importer et exporter
 

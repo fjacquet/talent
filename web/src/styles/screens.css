@@ -1765,6 +1765,47 @@ kbd {
   opacity: 0.5;
 }
 
+/* Family and sharing */
+.member {
+  flex-wrap: wrap;
+}
+
+.member > div:nth-child(2) {
+  flex: 1 1 8rem;
+}
+
+.member-actions {
+  flex: 0 0 auto;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.invite-link {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.invite-link input {
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+.levels {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.levels label > span {
+  display: grid;
+}
+
+.dialog form {
+  display: grid;
+  gap: 0.75rem;
+}
 /* Bank import */
 .button.import-link {
   align-self: flex-end;

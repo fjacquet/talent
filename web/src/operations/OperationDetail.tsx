@@ -326,7 +326,7 @@ function History({ id, books }: { id: string; books: Books }) {
   })
 
   function sentence(e: Entry) {
-    const who = e.author || t('somebody')
+    const who = !e.author ? t('somebody') : e.former ? t('formerMember', { name: e.author }) : e.author
     const created = e.action === 'create' && e.after ? words(e.after) : undefined
     const what = created && [created.amount, created.category].filter(Boolean).join(', ')
     let changed: string[] = []
@@ -340,7 +340,7 @@ function History({ id, books }: { id: string; books: Books }) {
     const key = e.action === 'update' && !changed.length ? 'history_changed' : `history_${e.action}`
     return (
       <>
-        <p>{t(alone && e.author === me.name ? `${key}_you` : key, { who, what, fields: changed.join(', ') })}</p>
+        <p>{t(alone && !e.former && e.author === me.name ? `${key}_you` : key, { who, what, fields: changed.join(', ') })}</p>
         {before && <p className="hint">{t('before', { values: before })}</p>}
       </>
     )

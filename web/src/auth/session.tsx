@@ -29,7 +29,28 @@ export const meQuery = {
 
 const Context = createContext<{ me: Profile; space: Space } | null>(null)
 
-/** The signed-in person and the space shown: their first one, as there is no way to switch yet. */
+// The family shown, kept per device.
+const chosenKey = 'talent.space'
+
+function chosen(): string | null {
+  try {
+    return localStorage.getItem(chosenKey)
+  } catch {
+    return null
+  }
+}
+
+/** Shows another family on a new page, so that nothing of this one stays on screen or in memory. */
+export function chooseSpace(id: string) {
+  try {
+    localStorage.setItem(chosenKey, id)
+  } catch {
+    // shortcut: with storage blocked the choice is lost and the first family shows.
+  }
+  location.assign('/')
+}
+
+/** The signed-in person and the space shown. */
 export function useSession() {
   const session = useContext(Context)
   if (!session) throw new Error('useSession outside SessionGate')
@@ -50,7 +71,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
   // Whoever this page was opened for. Another person gets another page, with nothing of this one.
   const first = useRef<string>(undefined)
   first.current ??= me?.id
-  const other = !!me && me.id !== first.current
+  // The family this page shows. When the person is no longer in it, another page, for the same reason.
+  const shown = useRef<string>(undefined)
+  const space = me?.spaces.find((s) => s.id === (shown.current ?? chosen())) ?? me?.spaces[0]
+  const gone = !!me && !!shown.current && space?.id !== shown.current
+  if (!gone) shown.current ??= space?.id
+  const other = !!me && (me.id !== first.current || gone)
   useEffect(() => {
     if (other) location.assign('/')
   }, [other])
@@ -71,7 +97,6 @@ export function SessionGate({ children }: { children: ReactNode }) {
     await queries.invalidateQueries()
   }
 
-  const space = me.spaces[0]
   return (
     <>
       {me.passkey_required ? (

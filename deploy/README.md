@@ -155,9 +155,10 @@ serveur le mot de passe restic, les identifiants du stockage et `.env`
 `TALENT_OPERATOR` (le nom affiché de l'hébergeur) doit être rempli dans `.env` : il est annoncé à
 chaque personne avant son inscription. Sans lui, aucune invitation n'est créée. Après une modification : `docker compose up -d --wait`.
 
-`invite-space` crée une famille **séparée**, avec une seule personne. Aucun écran ne permet encore
-d'inviter une deuxième personne dans la même famille, et deux familles ne pourront pas être réunies
-plus tard : n'utilisez pas cette commande pour des personnes qui doivent partager des comptes.
+`invite-space` crée une famille **séparée**, avec une seule personne. Deux familles ne pourront pas
+être réunies plus tard : pour des personnes qui doivent partager des comptes, n'invitez que la
+première avec cette commande. Elle invite ensuite les autres depuis **Réglages**, sur la page de la
+famille.
 
 Un navigateur ou une application installée qui a déjà ouvert le site garde l'ancienne version tant
 que vous n'avez pas touché « Mettre à jour » : ouvrez d'abord le site, touchez ce bouton, puis

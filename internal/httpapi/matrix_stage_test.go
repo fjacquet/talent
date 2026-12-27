@@ -250,7 +250,11 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.values = map[string]string{"invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
+	// A pending invitation of Alice, under the id that the list gives it.
+	super(`INSERT INTO talent.invitation (token_hash, kind, space_id, created_by, expires_at)
+		VALUES ('\x01', 'member', $1, $2, $3::timestamptz + interval '1 day')`, space, f.Alice.User, w.now)
+
+	s.values = map[string]string{"memberInvitation": "01", "invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),

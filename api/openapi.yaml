@@ -278,6 +278,31 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/invitations:
+    get:
+      summary: The member invitations still usable, for administrators; never their links
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Pending invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, expires_at]
+                      properties:
+                        id: { type: string }
+                        expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       summary: Invite a member, as administrator, after a recent verification
       parameters: [{ $ref: "#/components/parameters/Space" }]
@@ -310,6 +335,45 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/invitations/{id}:
+    delete:
+      summary: Withdraw a pending invitation, as administrator
+      parameters: [{ $ref: "#/components/parameters/Space" }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "204": { description: "Its link no longer works" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/members/{user}:
+    patch:
+      summary: Name an administrator, or stop being one, as administrator, after a recent verification
+      parameters: [{ $ref: "#/components/parameters/Space" }, { name: user, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: { type: string, enum: [admin, member], description: "`member` for oneself only" }
+      responses:
+        "204": { description: "Set" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`last_admin`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    delete:
+      summary: Remove a member, as administrator, or leave; after a recent verification
+      parameters: [{ $ref: "#/components/parameters/Space" }, { name: user, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: "Gone, with all their rights" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`member_holds_accounts`, which says neither which nor how many, or `last_admin`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /spaces/{space}/accounts:
     get:
       summary: The accounts one sees, with one total per currency
@@ -1696,7 +1760,7 @@ components:
       description: "`not_found`: missing or not yours"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     AlreadyMember:
-      description: "`already_member`; the invitation is not consumed"
+      description: "`already_member`; a member link is consumed all the same"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     LastCredential:
       description: "`last_credential`: the only key left stays"
@@ -1827,6 +1891,7 @@ components:
       properties:
         at: { type: string, format: date-time }
         author: { type: string }
+        former: { type: boolean, description: The author is no longer a member }
         action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, link, unlink, undo] }
         before: { $ref: "#/components/schemas/Operation", description: "Absent when there was none, or on an account one does not read" }
         after: { $ref: "#/components/schemas/Operation" }
