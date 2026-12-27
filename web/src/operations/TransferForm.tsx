@@ -1,5 +1,5 @@
 // Money from one of one's accounts to another, with a fee and, between two currencies, both amounts.
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { Account, Category } from '../api/queries'
@@ -11,8 +11,8 @@ import { formatMoney, type Money as Amount } from '../money/money'
 import { Money } from '../ui/Money'
 import { amountError } from '../accounts/fields'
 import { tree } from './CategoryPicker'
-import { negate, transferParts } from './entry'
-import { AccountRow, DateRow, Details } from './fields'
+import { negate, transferParts, unfinished } from './entry'
+import { AccountRow, DateRow, Details, typed } from './fields'
 
 /** `empty` is the account that is being emptied: the transfer takes all it holds, or fills its debt. */
 export function useTransfer({
@@ -20,6 +20,7 @@ export function useTransfer({
   categories,
   first,
   empty,
+  elsewhere,
   amountText,
   dateText,
   setDateText,
@@ -31,6 +32,8 @@ export function useTransfer({
   /** The account to start from. */
   first: string
   empty?: Account
+  /** The debt to fill is in a currency of its own: it is what must arrive. */
+  elsewhere: boolean
   amountText: string
   dateText: string
   setDateText: (text: string) => void
@@ -45,11 +48,16 @@ export function useTransfer({
     const start = empty?.id ?? first
     const currency = accounts.find((a) => a.id === start)?.currency
     const others = accounts.filter((a) => a.id !== start)
-    const other = (others.find((a) => a.id === first) ?? others.find((a) => a.currency === currency) ?? others[0])?.id ?? ''
-    // A debt is filled, not emptied.
-    return empty?.balance?.amount.startsWith('-') ? { from: other, to: start } : { from: start, to: other }
+    const usual = others.find((a) => a.id === first)
+    const alike = others.find((a) => a.currency === currency)
+    // A debt is filled, not emptied, and from its own currency when an account has it.
+    const debt = empty?.balance?.amount.startsWith('-')
+    const other = ((debt ? (usual?.currency === currency ? usual : alike) : usual) ?? usual ?? alike ?? others[0])?.id ?? ''
+    return debt ? { from: other, to: start } : { from: start, to: other }
   })
-  const [receivedText, setReceived] = useState('')
+  const [receivedText, setReceived] = useState(() => (elsewhere ? typed(empty!.balance!.amount.replace('-', ''), i18n.language) : ''))
+  const receivedId = useId()
+  const feeId = useId()
   const [feeText, setFee] = useState('')
   const [chosenFee, setFeeCategory] = useState<string>()
   const [note, setNote] = useState('')
@@ -63,7 +71,7 @@ export function useTransfer({
   const read = (text: string, into: string): { amount?: Amount; error?: string } => {
     if (!text.trim()) return { error: t('amountRequired') }
     const parsed = parseAmountInput(text, into, 'income')
-    if ('error' in parsed) return { error: amountError(t, parsed.error, text, into) }
+    if ('error' in parsed) return { error: parsed.error === 'minus' ? t('noSign') : amountError(t, parsed.error, text, into) }
     return /[1-9]/.test(parsed.amount.amount) ? { amount: parsed.amount } : { error: t('amountRequired') }
   }
   const sent = read(amountText, currency)
@@ -73,10 +81,24 @@ export function useTransfer({
   const date = parseDateInput(dateText, opened)
   const tooMuch = !!sent.amount && !!fee.amount && !parts.converted
 
+  const shown = (text: string, error?: string) => (asked || !unfinished(text) ? error : undefined)
+  const receivedError = !exchange
+    ? undefined
+    : receivedText.trim()
+      ? shown(receivedText, received.error)
+      : asked
+        ? t('receivedRequired')
+        : undefined
+  const feeError = shown(feeText, fee.error) ?? (tooMuch ? t('feeTooHigh') : undefined)
+
   /** An account chosen on one side leaves the other. */
   const choose = (side: 'from' | 'to', id: string) => {
     const other = side === 'from' ? 'to' : 'from'
-    setPair({ ...pair, [side]: id, ...(pair[other] === id && { [other]: pair[side] }) } as typeof pair)
+    const next = { ...pair, [side]: id, ...(pair[other] === id && { [other]: pair[side] }) } as typeof pair
+    // What arrives was typed in a currency.
+    const into = (account: string) => accounts.find((a) => a.id === account)?.currency
+    if (into(next.to) !== into(pair.to)) setReceived('')
+    setPair(next)
   }
 
   async function save() {
@@ -100,9 +122,8 @@ export function useTransfer({
 
   const money = (m: Amount) => formatMoney(m, i18n.language)
   const feeName = categories.find((c) => c.id === feeCategory)?.name ?? t('noCategory')
-  const body = accounts.length < 2 ? (
-    <p className="card">{t('twoAccounts')}</p>
-  ) : (
+  // With fewer than two accounts, the save button says why.
+  const body = accounts.length < 2 ? null : (
     <>
       <div className="card rows">
         <AccountRow label={t('from')} accounts={accounts} value={pair.from} onChange={(id) => choose('from', id)} />
@@ -113,22 +134,37 @@ export function useTransfer({
           <>
             <label className="field">
               <span>{t('received', { currency: to!.currency })}</span>
-              <input inputMode="decimal" autoComplete="off" value={receivedText} onChange={(event) => setReceived(event.target.value)} />
+              <input
+                inputMode="decimal"
+                autoComplete="off"
+                value={receivedText}
+                aria-invalid={receivedError ? true : undefined}
+                aria-describedby={receivedError ? receivedId : undefined}
+                onChange={(event) => setReceived(event.target.value)}
+              />
             </label>
-            {(received.error || (asked && !received.amount)) && (
-              <p className="error" role="alert">
-                {receivedText.trim() ? received.error : t('receivedRequired')}
+            {receivedError && (
+              <p id={receivedId} className="error" role="alert">
+                {receivedError}
               </p>
             )}
           </>
         )}
         <label className="field">
           <span>{t('fee')}</span>
-          <input inputMode="decimal" autoComplete="off" placeholder={t('noFee')} value={feeText} onChange={(event) => setFee(event.target.value)} />
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={t('noFee')}
+            value={feeText}
+            aria-invalid={feeError ? true : undefined}
+            aria-describedby={feeError ? feeId : undefined}
+            onChange={(event) => setFee(event.target.value)}
+          />
         </label>
-        {(fee.error || tooMuch) && (
-          <p className="error" role="alert">
-            {fee.error ?? t('feeTooHigh')}
+        {feeError && (
+          <p id={feeId} className="error" role="alert">
+            {feeError}
           </p>
         )}
         {feeText.trim() && (
@@ -191,5 +227,5 @@ export function useTransfer({
     </>
   )
 
-  return { currency, amountError: amountText.trim() || asked ? sent.error : undefined, body, save }
+  return { outId: ids.out_id, currency, amountError: amountText.trim() || asked ? sent.error : undefined, body, save }
 }

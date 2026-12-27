@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js'
 import { describe, expect, test } from 'vitest'
-import { categoryOrder, divide, transferParts } from './entry'
+import { categoryOrder, convert, divide, transferParts } from './entry'
 
 const chf = (amount: string) => ({ amount, currency: 'CHF' })
 const line = (text: string, more = {}) => ({ category: null, text, ...more })
@@ -71,4 +71,25 @@ test('most used categories first, then the main ones in the order they were made
   const list = [c('c'), c('b', 'a'), c('a'), c('d')]
   const op = (...ids: string[]) => ({ splits: ids.map((category_id) => ({ category_id })) })
   expect(categoryOrder(list, [op('d'), op('d', 'b')]).map((x) => x.id)).toEqual(['d', 'b', 'a', 'c'])
+})
+
+describe('convert between amounts and percentages', () => {
+  const texts = (lines?: { text: string }[]) => lines?.map((l) => l.text)
+
+  test('a whole split gives shares that make 100', () => {
+    expect(texts(convert([line('1'), line('1'), line('1')], 'percent', chf('-3.00'), 'expense'))).toEqual(['33.34', '33.33', '33.33'])
+    expect(texts(convert([line('75'), line('25')], 'amounts', chf('-100.00'), 'expense'))).toEqual(['75.00', '25.00'])
+  })
+
+  test('an unfinished one keeps what it holds', () => {
+    expect(texts(convert([line('60'), line('')], 'percent', chf('-80.00'), 'expense'))).toEqual(['75', ''])
+    expect(texts(convert([line('50'), line('')], 'amounts', chf('-80.00'), 'expense'))).toEqual(['40.00', ''])
+  })
+
+  test('says it cannot rather than lose a line', () => {
+    expect(convert([line('60')], 'percent', undefined, 'expense')).toBeUndefined()
+    expect(convert([line('110'), line('-10')], 'percent', chf('-100.00'), 'expense')).toBeUndefined()
+    expect(convert([line('4 EUR')], 'percent', chf('-100.00'), 'expense')).toBeUndefined()
+    expect(texts(convert([line(''), line('')], 'percent', undefined, 'expense'))).toEqual(['', ''])
+  })
 })

@@ -41,14 +41,26 @@ function Screen({ id }: { id?: string }) {
     gcTime: 0,
   })
 
+  // Left while saving: the answer must not go back a second time.
+  const left = useRef(false)
+  useEffect(() => {
+    left.current = false
+    return () => {
+      left.current = true
+    }
+  }, [])
   // Back where one came from; an address opened directly leads home.
-  const back = () => (key === 'default' ? navigate('/') : navigate(-1))
+  const back = () => {
+    left.current = true
+    return key === 'default' ? navigate('/') : navigate(-1)
+  }
   const again = () => navigate('/operations/new', { replace: true })
 
   function saved(o: Operation, newPayee: boolean) {
     const sign = o.transfer ? '' : o.amount.amount.startsWith('-') ? '−' : '+'
     const amount = sign + formatMoney({ ...o.amount, amount: o.amount.amount.replace('-', '') }, i18n.language)
     const message = o.transfer ? t('transferSaved', { amount }) : o.payee ? t('savedWith', { amount, payee: o.payee }) : t('savedAmount', { amount })
+    if (left.current) return toast({ message })
     // Asked after the saving: the entry never waits for a logo.
     if (newPayee && !id) {
       setLogoFor(o)

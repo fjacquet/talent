@@ -383,5 +383,11 @@
   "amountUnreadable": "This amount or calculation cannot be read.",
   "removeIban": "Remove the saved number",
   "stale": "The figures shown may be out of date: they could not be refreshed.",
-  "codesUnsettled": "The new codes you asked for were not kept. The old ones may no longer work: create new ones."
+  "codesUnsettled": "The new codes you asked for were not kept. The old ones may no longer work: create new ones.",
+  "noSign": "Enter the amount without a sign.",
+  "firstSaved": "The first version was saved.",
+  "seeSaved": "See what is saved",
+  "notSaved": "Not saved. {{error}}",
+  "adjustment": "Balance adjustment",
+  "cannotConvert": "Correct the lines before changing the mode."
 }

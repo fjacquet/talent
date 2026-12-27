@@ -1,7 +1,7 @@
 // The entry and the change of an operation, and the entry of a transfer.
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeftRight, Split } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { amountError } from '../accounts/fields'
@@ -15,12 +15,14 @@ import { newId } from '../lib/newId'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { errorText } from '../ui/errorText'
 import { LogoPicker } from '../ui/LogoPicker'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
+import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { belongs, CategoryPicker } from './CategoryPicker'
-import { categoryOrder, divide, negate, refunds, type Line, type Mode, type SplitInput } from './entry'
+import { categoryOrder, divide, negate, refunds, unfinished, type Line, type Mode, type SplitInput } from './entry'
 import { AccountRow, DateRow, Details, typed, writtenDate } from './fields'
 import { PayeeField, usePayees } from './PayeeField'
 import { SplitEditor } from './SplitEditor'
@@ -56,43 +58,60 @@ export function EntryForm(props: Props) {
     queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path: { space: space.id }, query: { limit: 200 } } })).data!,
   })
   // Once shown, the form stays: a failed reload must not take away what is typed.
-  if (!accounts.data || !categories.data || !recent.data) return <Pending queries={[accounts, categories, recent]} />
-  return <Form {...props} accounts={accounts.data.accounts} categories={categories.data} recent={recent.data.operations} />
+  // The usual categories are a comfort: without them the others come in their own order.
+  if (!accounts.data || !categories.data || (!recent.data && !recent.isError)) return <Pending queries={[accounts, categories]} />
+  return <Form {...props} accounts={accounts.data.accounts} categories={categories.data} recent={recent.data?.operations ?? []} />
 }
 
-function Form({ initial, empty, onSaved, accounts, categories, recent }: Props & { accounts: Account[]; categories: Category[]; recent: Operation[] }) {
+function Form({ initial: given, empty, onSaved, accounts, categories, recent }: Props & { accounts: Account[]; categories: Category[]; recent: Operation[] }) {
+  // As the person saw it: a later reading would pass their change for one made on it, and overwrite the other.
+  const [initial] = useState(given)
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
   const form = useRef<HTMLFormElement>(null)
-  const amountRef = useRef<HTMLInputElement>(null)
+  const toast = useToast()
+  const whyId = useId()
   useKeyboardInset(form)
+  // The screen may be left while the server has not answered.
+  const gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => {
+      gone.current = true
+    }
+  }, [])
 
   const side = initial?.transfer
   const usable = accounts.filter(
     (a) => a.id === initial?.account_id || (!a.closed && (a.level === 'edit' || a.level === 'holder') && (!initial || a.currency === initial.amount.currency)),
   )
   const [emptied] = useState(() => usable.find((a) => a.id === empty))
+  // A debt that no account of its currency can fill: what it is, is what must arrive.
+  const [elsewhere] = useState(
+    () => !!emptied?.balance?.amount.startsWith('-') && !usable.some((a) => a.id !== emptied.id && a.currency === emptied.currency),
+  )
   const [ordered] = useState(() => categoryOrder(categories, recent))
 
   const [opened] = useState(today)
   const [id] = useState(newId)
-  const [kind, setKind] = useState<Direction | 'transfer'>(() =>
-    emptied ? 'transfer' : initial && !initial.amount.amount.startsWith('-') && /[1-9]/.test(initial.amount.amount) ? 'income' : 'expense',
-  )
+  const startWay: Direction =
+    initial && !initial.amount.amount.startsWith('-') && /[1-9]/.test(initial.amount.amount) ? 'income' : 'expense'
+  const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied ? 'transfer' : startWay))
   const direction: Direction = kind === 'income' ? 'income' : 'expense'
   const [amountText, setAmount] = useState(() => {
-    const amount = emptied?.balance?.amount ?? initial?.amount.amount
+    const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? initial?.amount.amount)
     return amount ? typed(amount.replace('-', ''), i18n.language) : ''
   })
   const [dateText, setDateText] = useState(() => writtenDate(initial?.operated_on ?? initial?.booked_on ?? opened))
   const [payee, setPayee] = useState(initial?.payee ?? '')
   const [chosenAccount, setAccount] = useState(initial?.account_id)
-  // Undefined: not chosen, a known payee may propose. Null: no category, by choice.
-  const [chosenCategory, setCategory] = useState<string | null | undefined>(
-    initial ? (initial.splits.find((s) => s.kind === 'category')?.category_id ?? null) : undefined,
+  // Undefined: not chosen, a known payee may propose. A null id: no category, by choice.
+  const [chosen, setChosen] = useState<{ id: string | null; way: Direction } | undefined>(
+    initial ? { id: initial.splits.find((s) => s.kind === 'category')?.category_id ?? null, way: startWay } : undefined,
   )
+  const setCategory = (id: string | null) => setChosen({ id, way: direction })
   const [note, setNote] = useState(initial?.note ?? '')
   const [valueOn, setValueOn] = useState(initial?.value_on ?? '')
   const [mode, setMode] = useState<Mode>('amounts')
@@ -109,9 +128,12 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
     }))
   })
   const [asked, setAsked] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [waiting, setWaiting] = useState(false)
   const [logoFor, setLogoFor] = useState<string>()
 
-  const { known, suggestions } = usePayees(space.id, payee)
+  const payees = usePayees(space.id, payee)
+  const { known, suggestions } = payees
   const proposed = usable.some((a) => a.id === known?.account_id) ? known!.account_id : undefined
   const stored = remembered()
   const accountId =
@@ -120,7 +142,15 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
   const currency = account?.currency ?? 'CHF'
   const fits = (c?: Category) => !!c && (belongs(c, direction) || (direction === 'income' && !!known?.refund))
   const proposal = categories.find((c) => c.id === known?.category_id)
-  const categoryId = chosenCategory !== undefined ? chosenCategory : fits(proposal) ? proposal!.id : null
+  const picked = categories.find((c) => c.id === chosen?.id)
+  // One of the other sense waits for its direction to come back; chosen in this one, it is a refund.
+  const categoryId = chosen
+    ? !picked || belongs(picked, direction) || chosen.way === direction
+      ? chosen.id
+      : null
+    : fits(proposal)
+      ? proposal!.id
+      : null
   const category = categories.find((c) => c.id === categoryId)
 
   const transfer = useTransfer({
@@ -128,6 +158,7 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
     categories,
     first: accountId,
     empty: emptied,
+    elsewhere,
     amountText,
     dateText,
     setDateText,
@@ -139,7 +170,9 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
   const amount = 'error' in parsed ? undefined : parsed.amount
   const date = parseDateInput(dateText, opened)
   const senses = new Map(categories.map((c) => [c.id, c.sense]))
-  const division = lines && divide(lines, mode, amount, direction, senses)
+  // A refund marked on the operation holds in its own direction only.
+  const current = direction === startWay ? lines : lines?.map((l) => ({ ...l, refund: undefined }))
+  const division = current && divide(current, mode, amount, direction, senses)
 
   // What would be written, when all of it can be read.
   function body() {
@@ -154,7 +187,7 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
     } else {
       // A note on the only line, and a refund already marked, stay with it.
       const only = before?.length === 1 ? before[0] : undefined
-      const kept = only && (only.category_id ?? null) === categoryId ? only.refund : undefined
+      const kept = only && direction === startWay && (only.category_id ?? null) === categoryId ? only.refund : undefined
       splits = [
         {
           ...(only?.kind === 'adjustment' ? { kind: 'adjustment' as const } : { category_id: categoryId }),
@@ -188,6 +221,15 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
   }
 
   async function save() {
+    try {
+      await send()
+    } catch (failure) {
+      if (gone.current) toast({ message: t('notSaved', { error: errorText(t, failure) }) })
+      throw failure
+    }
+  }
+
+  async function send() {
     let saved: Operation | undefined
     if (kind === 'transfer') {
       saved = await transfer.save()
@@ -212,10 +254,25 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
 
   function submit() {
     setAsked(true)
-    const unreadable = kind === 'transfer' ? !amountText.trim() || !!transfer.amountError : !amount
-    if (unreadable) amountRef.current?.focus()
-    if (!busy) void run(save)
+    setAttempt((n) => n + 1)
+    if (busy || waiting) return
+    // What the payee proposes is on its way: saving now would leave it out without a word.
+    const proposing = kind !== 'transfer' && !side && !lines && !known && payees.pending && (!chosen || !chosenAccount)
+    if (proposing) setWaiting(true)
+    else void run(save)
   }
+
+  useEffect(() => {
+    if (!waiting || payees.pending) return
+    setWaiting(false)
+    // It did not come: said, and the next press is the person's own choice.
+    void run(payees.error ? () => Promise.reject(payees.error) : save)
+  }, [waiting, payees.pending])
+
+  // After the render that marks them.
+  useEffect(() => {
+    if (attempt) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [attempt])
 
   if (usable.length === 0) {
     return (
@@ -228,14 +285,13 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
     )
   }
 
-  // While a calculation is being typed, it is not yet a mistake.
-  const unfinished = /[-+−*×/÷(.,]\s*$/.test(amountText)
+  const typing = unfinished(amountText)
   const refusal =
     kind === 'transfer'
-      ? unfinished && !asked
+      ? typing && !asked
         ? undefined
         : transfer.amountError
-      : 'error' in parsed && (asked || (amountText.trim() && !unfinished))
+      : 'error' in parsed && (asked || (amountText.trim() && !typing))
         ? !amountText.trim()
           ? t('amountRequired')
           : parsed.error === 'minus'
@@ -246,6 +302,9 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
   const shown = 'error' in sentAmount ? undefined : sentAmount.amount
   const locked = side && initial!.splits.length > 1
   const blocked = kind !== 'transfer' && !!division && !division.splits
+  const lonely = kind === 'transfer' && usable.length < 2
+  const reused = !initial && error instanceof ApiError && error.code === 'id_reused'
+  const adjustment = initial?.splits.length === 1 && initial.splits[0].kind === 'adjustment'
   const counterpart =
     side && (side.counterpart === 'not_shared' ? t('notShared') : side.counterpart === 'awaited' ? t('awaited') : accounts.find((a) => a.id === side.counterpart)?.name)
 
@@ -274,9 +333,6 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
                       onChange={() => {
                         setKind(value)
                         setAsked(false)
-                        // A category of the other sense is no longer what was meant.
-                        const chosen = categories.find((c) => c.id === chosenCategory)
-                        if (value !== 'transfer' && chosen && !belongs(chosen, value)) setCategory(undefined)
                       }}
                     />
                     <span>{value === 'transfer' ? t('transfer') : t(`sense_${value}`)}</span>
@@ -290,7 +346,6 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
           </label>
           <input
             id="amount"
-            ref={amountRef}
             className="calc"
             // The system keyboard: no keypad is drawn, and calculations are for those who have the signs.
             inputMode="decimal"
@@ -342,7 +397,8 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
                     look={category}
                     onAddLogo={(p) => setLogoFor(p.name)}
                   />
-                  {!lines && <CategoryPicker ordered={ordered} direction={direction} value={categoryId} onChange={setCategory} />}
+                  {adjustment && <p className="card">{t('adjustment')}</p>}
+                  {!lines && !adjustment && <CategoryPicker ordered={ordered} direction={direction} value={categoryId} onChange={setCategory} />}
                   {lines && division && (
                     <SplitEditor
                       lines={lines}
@@ -353,6 +409,7 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
                       categories={categories}
                       direction={direction}
                       total={amount}
+                      asked={asked}
                       onSingle={() => {
                         setCategory(lines[0]?.category ?? null)
                         setLines(undefined)
@@ -364,7 +421,7 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
               <div className="card rows">
                 {!side && <AccountRow label={t('account')} accounts={usable} value={accountId} onChange={setAccount} />}
                 <DateRow value={dateText} onChange={setDateText} opened={opened} invalid={asked && !date} />
-                {!side && !lines && (
+                {!side && !lines && !adjustment && (
                   <button
                     type="button"
                     className="row"
@@ -397,8 +454,20 @@ function Form({ initial, empty, onSaved, accounts, categories, recent }: Props &
           )}
         </div>
         <div className="entry-save">
-          <ErrorMessage error={error} />
-          <Button variant="primary" type="submit" isPending={busy} isDisabled={blocked}>
+          {reused ? (
+            <p className="error" role="alert">
+              <span>{t('firstSaved')}</span>
+              <Link to={`/operations/${kind === 'transfer' ? transfer.outId : id}/edit`}>{t('seeSaved')}</Link>
+            </p>
+          ) : (
+            <ErrorMessage error={error} />
+          )}
+          {lonely && (
+            <p className="hint" id={whyId}>
+              {t('twoAccounts')}
+            </p>
+          )}
+          <Button variant="primary" type="submit" isPending={busy || waiting} isDisabled={blocked || lonely} aria-describedby={lonely ? whyId : undefined}>
             {t(kind === 'transfer' ? 'saveTransfer' : 'save')}
           </Button>
         </div>

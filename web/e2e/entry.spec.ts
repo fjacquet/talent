@@ -111,6 +111,9 @@ test('remainder', async ({ page, server, authenticator: _ }) => {
 
   // In percentages the same lines are shares.
   await page.getByRole('radio', { name: 'Parts en %' }).check({ force: true })
+  await expect(page.getByLabel('Part 1 en %')).toHaveValue('60')
+  await expect(page.getByLabel('Part 2 en %')).toHaveValue('40')
+  await page.getByLabel('Part 2 en %').fill('')
   await page.getByLabel('Part 1 en %').fill('75')
   await expect(rest).toContainText('25 %')
   await page.getByLabel('Part 2 en %').fill('25')
@@ -355,4 +358,172 @@ test('accessibility', async ({ page, server, authenticator: _ }) => {
   await save(page).click()
   await expect(page.getByRole('heading', { name: 'Un logo pour « Nouveau » ?' })).toBeVisible()
   await accessible(page, 'after saving')
+})
+
+/** The page comes back to the front: what it shows is asked for again. */
+const refocus = async (page: Page) => {
+  const read = page.waitForResponse((r) => r.request().method() === 'GET' && /\/operations\/[0-9a-f-]+$/.test(r.url()))
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await read
+}
+
+test('a change made elsewhere is never overwritten', async ({ page, server, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  const op = await operation(page, space, courant, '-20', 'CHF', { payee: 'Kiosque' })
+  await page.goto(`/operations/${op.id}/edit`)
+  await amountField(page).fill('25')
+  await call(page, 'PATCH', `/spaces/${space}/operations/${op.id}`, { version: 1, note: 'ailleurs', amount: { amount: '-30', currency: 'CHF' } })
+  await refocus(page)
+  await save(page).click()
+  await expect(page.getByText('Quelqu’un a modifié cette opération')).toBeVisible()
+  const [after] = await entered(page, space)
+  expect([after.amount.amount, after.note]).toEqual(['-30.00', 'ailleurs'])
+})
+
+test('direction and back keeps the choice, and the refund follows', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  const op = await operation(page, space, courant, '-20', 'CHF', { category: c['Santé'] })
+  await page.goto(`/operations/${op.id}/edit`)
+  const way = (name: string) => page.getByRole('radio', { name }).check({ force: true })
+  await way('Revenu')
+  await way('Dépense')
+  await expect(category(page, 'Santé')).toBeChecked()
+
+  // A refund changed into an expense is one no longer.
+  await way('Revenu')
+  await button(page, 'Autres').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Santé' }).click()
+  await expect(page.getByText('Remboursement : la dépense « Santé » diminue.')).toBeVisible()
+  await save(page).click()
+  await expect(page.getByText('Enregistré : +20,00')).toBeVisible()
+  expect((await entered(page, space))[0].splits[0].refund).toBe(true)
+  await page.goto(`/operations/${op.id}/edit`)
+  await way('Dépense')
+  await expect(category(page, 'Santé')).toBeChecked()
+  await expect(page.getByText('Remboursement :')).toHaveCount(0)
+  await save(page).click()
+  await expect(page.getByText('Enregistré : −20,00')).toBeVisible()
+  const [after] = await entered(page, space)
+  expect([after.splits[0].category_id, after.splits[0].refund]).toEqual([c['Santé'], false])
+})
+
+test('a changed retry after a lost answer leads to what was saved', async ({ page, server, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  await open(page)
+  await amountField(page).fill('9')
+  let lost = 2
+  await page.route('**/operations', async (route) => {
+    if (route.request().method() !== 'POST' || lost-- <= 0) return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await save(page).click()
+  await expect(page.getByText('Le serveur ne répond pas.')).toBeVisible()
+  await amountField(page).fill('10')
+  await save(page).click()
+  await expect(page.getByText('La première version a été enregistrée.')).toBeVisible()
+  await page.getByRole('link', { name: 'Voir ce qui est enregistré' }).click()
+  await expect(amountField(page)).toHaveValue('9,00')
+  expect(await entered(page, space)).toHaveLength(1)
+})
+
+test('enter before the proposal has arrived waits for it', async ({ page, server, authenticator: _ }) => {
+  const { space, commun, c } = await books(page, server)
+  await operation(page, space, commun, '-20', 'CHF', { payee: 'Boulangerie', category: c['Alimentation'] })
+  await page.route('**/payees?*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
+  await open(page)
+  await amountField(page).fill('14')
+  await payee(page).fill('Boulangerie')
+  await payee(page).press('Enter')
+  await expect(page.getByText('Enregistré : −14,00')).toBeVisible()
+  const op = (await entered(page, space)).find((o) => o.amount.amount === '-14.00')!
+  expect([op.account_id, op.splits[0].category_id]).toEqual([commun, c['Alimentation']])
+})
+
+/** Holds what is sent until told to let it through, or to lose it. */
+async function holdSaving(page: Page) {
+  let done!: (arrives: boolean) => void
+  const verdict = new Promise<boolean>((resolve) => (done = resolve))
+  await page.route('**/operations', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return (await verdict) ? route.continue() : route.abort()
+  })
+  return done
+}
+
+test('cancel during a save goes back once, and a failure is still said', async ({ page, server, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name })
+  const enter = async () => {
+    await page.goto('/')
+    await nav('Comptes').click()
+    await nav('Nouvelle opération').click()
+    await amountField(page).fill('6')
+    await save(page).click()
+    await button(page, 'Annuler').click()
+    await expect(title(page, 'Comptes')).toBeVisible()
+  }
+  const through = await holdSaving(page)
+  await enter()
+  through(true)
+  await expect(page.getByText('Enregistré : −6,00')).toBeVisible()
+  await expect(title(page, 'Comptes')).toBeVisible()
+  expect(await entered(page, space)).toHaveLength(1)
+
+  await page.unroute('**/operations')
+  const lose = await holdSaving(page)
+  await enter()
+  lose(false)
+  await expect(page.getByText('Non enregistré. Le serveur ne répond pas.')).toBeVisible()
+  await expect(title(page, 'Comptes')).toBeVisible()
+})
+
+test('an adjustment has no category to choose', async ({ page, server, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  const money = { amount: '-3.20', currency: 'CHF' }
+  const id = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/operations`, {
+    id, account_id: courant, amount: money, operated_on: day(), splits: [{ kind: 'adjustment', amount: money }],
+  })
+  await page.goto(`/operations/${id}/edit`)
+  await expect(amountField(page)).toHaveValue('3,20')
+  await expect(page.getByText('Ajustement de solde')).toBeVisible()
+  await expect(page.locator('.cats')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Répartir/ })).toHaveCount(0)
+  await amountField(page).fill('4')
+  await save(page).click()
+  await expect(page.getByText('Enregistré : −4,00')).toBeVisible()
+  expect((await entered(page, space))[0].splits).toMatchObject([{ kind: 'adjustment', amount: { amount: '-4.00' } }])
+})
+
+test('the usual categories may fail to load', async ({ page, server, authenticator: _ }) => {
+  await books(page, server)
+  await page.route('**/operations?limit=200', (route) => route.abort())
+  await open(page)
+  await expect(category(page, 'Alimentation')).toBeVisible()
+})
+
+test('split: errors are said, and switching keeps the figures', async ({ page, server, authenticator: _ }) => {
+  await books(page, server)
+  await open(page)
+  await amountField(page).fill('80')
+  await button(page, 'Répartir Une seule catégorie').click()
+  const first = page.getByLabel('Montant 1')
+  await first.fill('6 EUR')
+  await expect(page.getByRole('alert')).toHaveText('Saisissez seulement un montant, sans la devise.')
+  await expect(first).toHaveAccessibleDescription('Saisissez seulement un montant, sans la devise.')
+
+  const percent = page.getByRole('radio', { name: 'Parts en %' })
+  await percent.click({ force: true })
+  await expect(page.getByText('Corrigez les lignes avant de changer de mode.')).toBeVisible()
+  await expect(first).toHaveValue('6 EUR')
+
+  await first.fill('60')
+  await percent.check({ force: true })
+  await expect(page.getByLabel('Part 1 en %')).toHaveValue('75')
+  await page.getByRole('radio', { name: 'Montants' }).check({ force: true })
+  await expect(first).toHaveValue('60')
 })

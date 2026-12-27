@@ -3,7 +3,7 @@ import type Decimal from 'decimal.js'
 import type { components } from '../api/schema'
 import { parseAmountInput, type AmountError, type Direction } from '../lib/amountInput'
 import { evaluate } from '../money/expression'
-import { add, D, MoneyError, parseMoney, rate, split, type Money } from '../money/money'
+import { add, D, MoneyError, parseMoney, rate, round, split, type Money } from '../money/money'
 
 export type SplitInput = components['schemas']['SplitInput']
 
@@ -14,6 +14,9 @@ export type Mode = 'amounts' | 'percent'
 export const negate = (m: Money) => parseMoney(m.amount.startsWith('-') ? m.amount.slice(1) : `-${m.amount}`, m.currency)
 
 export const isZero = (m: Money) => !/[1-9]/.test(m.amount)
+
+/** A calculation still being typed: not yet a mistake. */
+export const unfinished = (text: string) => /[-+−*×/÷(.,]\s*$/.test(text)
 
 /** A line of an operation: of its direction, unless a minus is typed. */
 function lineAmount(text: string, currency: string, direction: Direction) {
@@ -85,6 +88,32 @@ export function divide(lines: Line[], mode: Mode, total: Money | undefined, dire
   const rest = amounts.reduce<Money>((left, m) => (m ? add(left, negate(m)) : left), total)
   if (errors.some(Boolean) || !isZero(rest) || used.length === 0) return { ...result(), rest }
   return { ...result(), rest, splits: splits() }
+}
+
+/** The same split written the other way, without signs; undefined when that would lose something. */
+export function convert(lines: Line[], to: Mode, total: Money | undefined, direction: Direction): Line[] | undefined {
+  if (lines.every((line) => !line.text.trim())) return lines
+  if (!total || isZero(total)) return undefined
+  const { amounts, errors, splits } = divide(lines, to === 'percent' ? 'amounts' : 'percent', total, direction)
+  if (errors.some(Boolean)) return undefined
+  const write = (text: (string | undefined)[]) => lines.map((line, i) => ({ ...line, text: text[i] ?? '' }))
+
+  if (to === 'amounts') {
+    return write(
+      lines.map((line, i) => {
+        if (!line.text.trim()) return undefined
+        const m = splits ? amounts[i]! : round(new D(total.amount).times(evaluate(line.text)).div(100), total.currency)
+        return (direction === 'expense' ? negate(m) : m).amount
+      }),
+    )
+  }
+  const shares = amounts.map((m) => m && new D(m.amount).div(total.amount).times(100))
+  if (shares.some((share) => share && (share.lt(0) || share.gt(100)))) return undefined
+  if (!splits) return write(shares.map((share) => share?.toDecimalPlaces(2).toString()))
+  // Whole: the shares must make 100 exactly.
+  const used = shares.flatMap((share, i) => (share ? [i] : []))
+  const parts = split({ amount: '100.00', currency: 'CHF' }, used.map((i) => shares[i]!))
+  return write(lines.map((_, i) => (used.includes(i) ? new D(parts[used.indexOf(i)].amount).toString() : undefined)))
 }
 
 /** What a transfer moves. All positive; `received` is what the person typed, between two currencies. */

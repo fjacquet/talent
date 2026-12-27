@@ -16,14 +16,14 @@ const key = (name: string) => name.normalize('NFC').trim().replace(/\s+/g, ' ').
 /** The payees that start like the text, and the one it names. */
 export function usePayees(space: string, text: string) {
   const prefix = text.trim()
-  const { data = [] } = useQuery({
+  const { data = [], error, isPending, isPlaceholderData } = useQuery({
     queryKey: ['payees', space, prefix],
     queryFn: async () => (await api.GET('/spaces/{space}/payees', { params: { path: { space }, query: { prefix } } })).data!.payees,
     // The list of the letters typed before still holds the name while the next one comes.
     placeholderData: keepPreviousData,
   })
   const known = prefix ? data.find((p) => key(p.name) === key(prefix)) : undefined
-  return { known, suggestions: known ? [] : data.slice(0, 5) }
+  return { known, suggestions: known ? [] : data.slice(0, 5), error, pending: !!prefix && (isPending || isPlaceholderData) }
 }
 
 export function PayeeField({

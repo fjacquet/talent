@@ -105,3 +105,57 @@ test('accessibility', async ({ page, server, authenticator: _ }) => {
   await page.getByLabel('Montant reçu').fill('532,10')
   await accessible(page, 'exchange')
 })
+
+test('a debt is filled from an account of its currency', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, euros } = await books(page, server)
+  const card = (await account(page, space, 'Carte', 'CHF', '-120', 'card')).id
+  // The last used account is of another currency.
+  await page.evaluate((id) => localStorage.setItem('talent.account', id), euros)
+  await page.goto(`/operations/new?empty=${card}`)
+  await expect(page.getByLabel('Vers')).toHaveValue(card)
+  await expect(page.getByLabel('Depuis')).toHaveValue(courant)
+  await expect(page.getByLabel('Montant envoyé')).toHaveValue('120,00')
+  await expect(page.getByLabel(/Montant reçu/)).toHaveCount(0)
+})
+
+test('a debt without a source in its currency is what must arrive', async ({ page, server, authenticator: _ }) => {
+  const { space, euros } = await books(page, server)
+  const card = (await account(page, space, 'Carte dollars', 'USD', '-120', 'card')).id
+  await page.goto(`/operations/new?empty=${card}`)
+  await expect(page.getByLabel('Vers')).toHaveValue(card)
+  await expect(page.getByLabel('Montant envoyé')).toHaveValue('')
+  await expect(page.getByLabel('Montant reçu (USD)')).toHaveValue('120,00')
+  // In another currency the figure means nothing.
+  await page.getByLabel('Vers').selectOption(euros)
+  await expect(page.getByLabel('Montant reçu (EUR)')).toHaveValue('')
+})
+
+test('refused fields say why and take the focus', async ({ page, server, authenticator: _ }) => {
+  const { euros } = await books(page, server)
+  await open(page)
+  await page.getByLabel('Vers').selectOption(euros)
+  const sent = page.getByLabel('Montant envoyé')
+  await sent.fill('-5')
+  await expect(page.getByRole('alert')).toHaveText('Saisissez le montant sans signe.')
+  await sent.fill('500')
+  const received = page.getByLabel('Montant reçu (EUR)')
+  await save(page).click()
+  await expect(received).toBeFocused()
+  await expect(received).toHaveAccessibleDescription('Saisissez le montant reçu.')
+  await received.fill('-5')
+  await expect(received).toHaveAccessibleDescription('Saisissez le montant sans signe.')
+  await received.fill('530')
+  const fee = page.getByLabel('Frais', { exact: true })
+  await fee.fill('-1')
+  await expect(fee).toHaveAccessibleDescription('Saisissez le montant sans signe.')
+  await save(page).click()
+  await expect(fee).toBeFocused()
+})
+
+test('with one account the button says why', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await account(page, await spaceId(page), 'Seul', 'CHF', '10')
+  await open(page)
+  await expect(save(page)).toBeDisabled()
+  await expect(save(page)).toHaveAccessibleDescription('Il faut deux comptes que vous pouvez modifier pour faire un virement.')
+})

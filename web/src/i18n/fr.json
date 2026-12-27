@@ -383,5 +383,11 @@
   "amountUnreadable": "Ce montant ou ce calcul n’est pas lisible.",
   "removeIban": "Retirer le numéro enregistré",
   "stale": "Les chiffres affichés ne sont peut-être plus à jour : ils n’ont pas pu être actualisés.",
-  "codesUnsettled": "Les nouveaux codes demandés n’ont pas été gardés. Les anciens ne fonctionnent peut-être plus : créez-en de nouveaux."
+  "codesUnsettled": "Les nouveaux codes demandés n’ont pas été gardés. Les anciens ne fonctionnent peut-être plus : créez-en de nouveaux.",
+  "noSign": "Saisissez le montant sans signe.",
+  "firstSaved": "La première version a été enregistrée.",
+  "seeSaved": "Voir ce qui est enregistré",
+  "notSaved": "Non enregistré. {{error}}",
+  "adjustment": "Ajustement de solde",
+  "cannotConvert": "Corrigez les lignes avant de changer de mode."
 }
