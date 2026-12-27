@@ -1,10 +1,20 @@
 import { House, List, Plus, Settings, Wallet } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation } from 'react-router'
+import { AuthScreen } from '../auth/AuthScreen'
+import { RecoveryCodes } from '../auth/RecoveryCodes'
+import { Stale } from '../ui/Pending'
 import { Brand } from './Brand'
 
 const newOperation = '/operations/new'
+
+type Codes = { codes: string[]; onDone: () => void }
+
+const ShowCodes = createContext<(codes: Codes) => void>(() => {})
+
+/** New recovery codes take the whole screen: nothing to tap or go back to until they are kept. */
+export const useShowCodes = () => useContext(ShowCodes)
 
 /** The frame of the app: a bottom bar with + on a phone, a top bar from 900 px. */
 export function Shell({ children }: { children: ReactNode }) {
@@ -14,6 +24,19 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
+  // Held here, above the routes: the browser's back button changes them and leaves the codes.
+  const [shown, setShown] = useState<Codes>()
+  if (shown) {
+    return (
+      <NewCodes
+        codes={shown.codes}
+        onDone={() => {
+          setShown(undefined)
+          shown.onDone()
+        }}
+      />
+    )
+  }
   return (
     <div className="shell">
       <header className="topbar">
@@ -44,7 +67,21 @@ export function Shell({ children }: { children: ReactNode }) {
           {t('newOperation')}
         </Link>
       </header>
-      <main>{children}</main>
+      <main>
+        <Stale />
+        <ShowCodes.Provider value={setShown}>{children}</ShowCodes.Provider>
+      </main>
     </div>
+  )
+}
+
+function NewCodes({ codes, onDone }: Codes) {
+  const { t } = useTranslation()
+  // The dialog that asked for them is gone: without this, the focus is nowhere.
+  useEffect(() => document.querySelector('h1')?.focus(), [])
+  return (
+    <AuthScreen title={t('codesTitle')}>
+      <RecoveryCodes codes={codes} done={t('done')} onDone={onDone} />
+    </AuthScreen>
   )
 }

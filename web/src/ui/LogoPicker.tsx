@@ -67,7 +67,7 @@ export function LogoPicker({ of, id, name, label, logo, site, onChange }: Props)
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void run(() => put({ site: text.trim() }))
+          if (!busy) void run(() => put({ site: text.trim() }))
         }}
       >
         <div className="logo-site">
@@ -95,6 +95,7 @@ export function LogoPicker({ of, id, name, label, logo, site, onChange }: Props)
           {t('logoImage')}
           <input
             type="file"
+            disabled={busy}
             accept="image/png,image/jpeg,image/gif,image/webp"
             onChange={(event) => {
               const file = event.target.files?.[0]
@@ -107,6 +108,7 @@ export function LogoPicker({ of, id, name, label, logo, site, onChange }: Props)
       {logo && (
         <Button
           variant="link"
+          isDisabled={busy}
           onPress={() =>
             run(async () => {
               await api.DELETE(path, { params })

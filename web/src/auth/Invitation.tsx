@@ -21,7 +21,7 @@ type Announcement = components['schemas']['Announcement']
 
 const unusable = (error: unknown) => error instanceof ApiError && error.code === 'invitation_unusable'
 /** No clear answer: the server may have done what was asked. */
-const unanswered = (error: unknown) =>
+export const unanswered = (error: unknown) =>
   error instanceof ApiError && (error.status === 0 || error.status >= 500 || error.code === 'bad_answer')
 const leave = () => location.assign('/')
 

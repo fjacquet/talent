@@ -45,3 +45,22 @@ test('a balance may be negative, and keeps its sign', () => {
   expect(parseBalanceInput('1200,5', 'JPY')).toEqual({ error: 'scale' })
   expect(parseBalanceInput('', 'CHF')).toHaveProperty('error')
 })
+
+test.each([
+  ['-100+30', '-70.00'],
+  ['−5000+200', '-4800.00'],
+  ['-12,50*3', '-37.50'],
+  ['100-300', '-200.00'],
+  ['-(20+5)', '-25.00'],
+  ['-386,20', '-386.20'],
+  ['−12', '-12.00'],
+  ['0', '0.00'],
+])('a balance keeps the sign of what is typed: %s', (text, amount) => {
+  expect(parseBalanceInput(text, 'CHF')).toMatchObject({ amount: { amount } })
+})
+
+test('a balance that is refused says why', () => {
+  expect(parseBalanceInput('999999999999999*10', 'CHF')).toEqual({ error: 'range' })
+  expect(parseBalanceInput('1/0', 'CHF')).toEqual({ error: 'zero' })
+  expect(parseBalanceInput('1,234.50', 'CHF')).toEqual({ error: 'separators' })
+})

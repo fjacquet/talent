@@ -56,9 +56,10 @@ function Details({ account, accounts }: { account: Account; accounts: Account[] 
       <p className="hero-figure">
         <Balance currency={account.currency} amount={balance?.amount} emphasis />
       </p>
-      {cleared && cleared.amount !== balance?.amount && (
+      {/* The balance level has no cleared balance: there it is absent for that reason. */}
+      {(cleared ? cleared.amount !== balance?.amount : account.balance_out_of_range && account.level !== 'balance') && (
         <p>
-          {t('cleared')} <Balance currency={account.currency} amount={cleared.amount} />
+          {t('cleared')} <Balance currency={account.currency} amount={cleared?.amount} />
         </p>
       )}
     </>
@@ -182,8 +183,10 @@ function Edit({ account, language }: { account: Account; language: string }) {
   const refresh = useRefresh()
   const toast = useToast()
   const { busy, error, run } = useAction()
-  const [before, setBefore] = useState(() => draftOf(account, language))
-  const [draft, setDraft] = useState(before)
+  const { draft, before, change, saved } = useFollowing(draftOf(account, language))
+  const [dropIban, setDropIban] = useState(false)
+  // Typing a new number says enough.
+  const dropping = dropIban && !draft.iban
 
   async function save() {
     const parsed = parseBalanceInput(draft.balance, draft.currency)
@@ -198,13 +201,13 @@ function Edit({ account, language }: { account: Account; language: string }) {
         ...(changed('currency') && { currency: draft.currency }),
         ...((changed('balance') || changed('currency')) && { opening_balance: parsed.amount }),
         ...(changed('date') && { opening_date: draft.date }),
-        ...(changed('iban') && { iban: draft.iban }),
+        // Empty removes it.
+        ...((changed('iban') || dropping) && { iban: draft.iban }),
         ...(changed('note') && { note: draft.note }),
       },
     })
-    const saved = draftOf(data!, language)
-    setBefore(saved)
-    setDraft(saved)
+    saved(draftOf(data!, language))
+    setDropIban(false)
     await refresh()
     toast({ message: t('saved') })
   }
@@ -219,10 +222,16 @@ function Edit({ account, language }: { account: Account; language: string }) {
       <Card>
         <AccountFields
           draft={draft}
-          change={(part) => setDraft({ ...draft, ...part })}
+          change={change}
           invalid={error instanceof ApiError ? error.field : undefined}
           ibanLast4={account.iban_last4}
         />
+        {account.iban_last4 && !draft.iban && (
+          <label className="check">
+            <input type="checkbox" checked={dropIban} onChange={(event) => setDropIban(event.target.checked)} />
+            {t('removeIban')}
+          </label>
+        )}
         <ErrorMessage error={error} />
         <Button variant="primary" type="submit" isPending={busy}>
           {t('save')}
@@ -232,6 +241,22 @@ function Edit({ account, language }: { account: Account; language: string }) {
   )
 }
 
+/** A form that shows what changes elsewhere wherever nothing was typed. */
+function useFollowing<T extends Record<string, string | boolean>>(server: T) {
+  const [{ seen, before, draft }, set] = useState({ seen: server, before: server, draft: server })
+  const keys = Object.keys(server) as (keyof T)[]
+  if (keys.some((k) => server[k] !== seen[k])) {
+    const typed = Object.fromEntries(keys.filter((k) => draft[k] !== before[k]).map((k) => [k, draft[k]])) as Partial<T>
+    set({ seen: server, before: server, draft: { ...server, ...typed } })
+  }
+  return {
+    draft,
+    before,
+    change: (part: Partial<T>) => set((s) => ({ ...s, draft: { ...s.draft, ...part } })),
+    saved: (value: T) => set((s) => ({ ...s, before: value, draft: value })),
+  }
+}
+
 /** One's own arrangement: it changes nothing for the others. */
 function Arrange({ account, accounts }: { account: Account; accounts: Account[] }) {
   const { t } = useTranslation()
@@ -239,13 +264,13 @@ function Arrange({ account, accounts }: { account: Account; accounts: Account[] 
   const refresh = useRefresh()
   const toast = useToast()
   const { busy, error, run } = useAction()
-  const [group, setGroup] = useState(account.group ?? '')
-  const [counted, setCounted] = useState(account.in_total)
-  const [hidden, setHidden] = useState(account.hidden)
+  const { draft, change, saved } = useFollowing({ group: account.group ?? '', counted: account.in_total, hidden: account.hidden })
+  const { group, counted, hidden } = draft
 
   async function save() {
     const next = accounts.map((a) => (a.id === account.id ? { ...a, group: group.trim(), in_total: counted, hidden } : a))
     await api.PUT('/spaces/{space}/accounts/view', { params: { path: { space: space.id } }, body: { accounts: arrangement(next) } })
+    saved({ group: group.trim(), counted, hidden })
     await refresh()
     toast({ message: t('saved') })
   }
@@ -259,18 +284,18 @@ function Arrange({ account, accounts }: { account: Account; accounts: Account[] 
       }}
     >
       <Card>
-        <Field label={t('group')} hint={t('optional')} value={group} onChange={setGroup} maxLength={100} inputProps={{ list: 'groups', autoComplete: 'off' }} />
+        <Field label={t('group')} hint={t('optional')} value={group} onChange={(value) => change({ group: value })} maxLength={100} inputProps={{ list: 'groups', autoComplete: 'off' }} />
         <datalist id="groups">
           {groups.map((g) => (
             <option key={g} value={g} />
           ))}
         </datalist>
         <label className="check">
-          <input type="checkbox" checked={counted} onChange={(event) => setCounted(event.target.checked)} />
+          <input type="checkbox" checked={counted} onChange={(event) => change({ counted: event.target.checked })} />
           {t('countInTotal')}
         </label>
         <label className="check">
-          <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />
+          <input type="checkbox" checked={hidden} onChange={(event) => change({ hidden: event.target.checked })} />
           {t('hideFromHome')}
         </label>
         <p className="hint">{t('arrangementHint')}</p>

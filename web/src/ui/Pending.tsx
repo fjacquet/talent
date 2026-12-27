@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useStale } from '../api/queries'
 import { Button } from './Button'
 import { Card } from './Card'
 import { ErrorMessage } from './ErrorMessage'
@@ -23,6 +24,22 @@ export function Pending({ queries }: { queries: Query[] }) {
       <i />
       <i />
       <i />
+    </div>
+  )
+}
+
+/** Above figures that a refresh failed to renew. */
+export function Stale() {
+  const { t } = useTranslation()
+  const { stale, retry } = useStale()
+  return (
+    <div role="status" className="stale">
+      {stale && (
+        <Card>
+          <p>{t('stale')}</p>
+          <Button onPress={() => void retry()}>{t('retry')}</Button>
+        </Card>
+      )}
     </div>
   )
 }

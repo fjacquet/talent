@@ -1,7 +1,7 @@
 // The fields an account is made of, for creating one and for changing it.
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
-import { parseBalanceInput, type AmountInput } from '../lib/amountInput'
+import { parseBalanceInput } from '../lib/amountInput'
 import { currencies, scaleOf } from '../money/money'
 import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
@@ -19,12 +19,22 @@ export type Draft = {
   note: string
 }
 
-const amountErrors = { scale: 'amountScale', minus: 'amountNumber', negative: 'amountNumber' } as Record<string, string>
-
-export function amountError(t: ReturnType<typeof useTranslation>['t'], parsed: AmountInput, currency: string) {
+export function amountError(t: ReturnType<typeof useTranslation>['t'], text: string, currency: string) {
+  const parsed = parseBalanceInput(text, currency)
   if (!('error' in parsed)) return undefined
-  const key = amountErrors[parsed.error] ?? 'amountNumber'
-  return t(key === 'amountScale' && scaleOf(currency) === 0 ? 'amountWhole' : key, { currency, count: scaleOf(currency) })
+  const count = scaleOf(currency)
+  switch (parsed.error) {
+    case 'scale':
+      return t(count ? 'amountScale' : 'amountWhole', { currency, count })
+    case 'range':
+      return t('amountRange')
+    case 'zero':
+      return t('amountZero')
+    case 'separators':
+      return t('amountSeparators')
+    default:
+      return t(/\p{L}/u.test(text) ? 'amountNumber' : 'amountUnreadable')
+  }
 }
 
 export function AccountFields({
@@ -70,7 +80,7 @@ export function AccountFields({
         value={draft.balance}
         onChange={(balance) => change({ balance })}
         isRequired
-        validate={(text) => amountError(t, parseBalanceInput(text, draft.currency), draft.currency) ?? true}
+        validate={(text) => amountError(t, text, draft.currency) ?? true}
         // Not "decimal": the iPhone keyboard of that kind has no minus sign.
         inputProps={{ autoComplete: 'off' }}
         error={refused('opening_balance')}

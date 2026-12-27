@@ -9,12 +9,13 @@ import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { addPasskey } from '../auth/passkey'
 import { useReauth } from '../auth/reauth'
-import { RecoveryCodes } from '../auth/RecoveryCodes'
+import { unanswered } from '../auth/Invitation'
 import { useSession } from '../auth/session'
 import { signOut } from '../auth/signOut'
 import { dateText, shiftDate, today } from '../lib/dateInput'
 import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
+import { useShowCodes } from '../shell/Shell'
 import { chooseTheme, theme, type Theme } from '../theme'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -40,25 +41,7 @@ export function Settings() {
   const { t } = useTranslation()
   const { me } = useSession()
   const [chosen, setChosen] = useState(theme)
-  const [codes, setCodes] = useState<string[]>()
   const { busy, error, run } = useAction()
-  const refresh = useRefresh()
-
-  // In place of the page, not in a dialog: printing a dialog cuts the codes.
-  if (codes) {
-    return (
-      <Page title={t('codesTitle')}>
-        <RecoveryCodes
-          codes={codes}
-          done={t('done')}
-          onDone={() => {
-            setCodes(undefined)
-            void refresh()
-          }}
-        />
-      </Page>
-    )
-  }
 
   return (
     <Page title={t('navSettings')} eyebrow={me.name}>
@@ -66,7 +49,7 @@ export function Settings() {
       <Sessions />
       <h2>{t('security')}</h2>
       <Passkeys />
-      <Codes onCodes={setCodes} />
+      <Codes />
       <h2>{t('books')}</h2>
       <Card className="links">
         <Link to="/settings/categories" className="link-row">
@@ -227,11 +210,67 @@ function Passkeys() {
   )
 }
 
-function Codes({ onCodes }: { onCodes: (codes: string[]) => void }) {
+/**
+ * The old codes die when the new ones are made, which may be long before they are read. Until they are
+ * kept, this device remembers that codes were asked for, so that a lost answer or a closed page is said.
+ */
+function useUnsettled(user: string) {
+  const key = `talent.codes.${user}`
+  const [unsettled, set] = useState(() => {
+    try {
+      return localStorage.getItem(key) !== null
+    } catch {
+      return false
+    }
+  })
+  return [
+    unsettled,
+    (value: boolean) => {
+      set(value)
+      try {
+        if (value) localStorage.setItem(key, '1')
+        else localStorage.removeItem(key)
+      } catch {
+        // Storage refused: said while the page lasts.
+      }
+    },
+  ] as const
+}
+
+function Codes() {
   const { t } = useTranslation()
   const { me } = useSession()
   const reauth = useReauth()
+  const refresh = useRefresh()
+  const show = useShowCodes()
   const [asking, setAsking] = useState(false)
+  const [unsettled, setUnsettled] = useUnsettled(me.id)
+
+  async function ask() {
+    try {
+      const { data } = await reauth(async () => {
+        setUnsettled(true)
+        try {
+          return await api.POST('/me/recovery-codes')
+        } catch (error) {
+          // A clear refusal: nothing was changed.
+          if (!unanswered(error)) setUnsettled(false)
+          throw error
+        }
+      })
+      show({
+        codes: data!.recovery_codes,
+        onDone: () => {
+          setUnsettled(false)
+          void refresh()
+        },
+      })
+    } catch (error) {
+      if (!unanswered(error)) throw error
+      setAsking(false)
+    }
+  }
+
   return (
     <Card>
       <div className="item">
@@ -243,17 +282,14 @@ function Codes({ onCodes }: { onCodes: (codes: string[]) => void }) {
           <p className="hint">{t('codesUsable', { count: me.recovery_codes_left })}</p>
         </div>
       </div>
+      {unsettled && !asking && (
+        <p role="alert" className="error">
+          {t('codesUnsettled')}
+        </p>
+      )}
       <Button onPress={() => setAsking(true)}>{t('newCodes')}</Button>
       {asking && (
-        <Confirm
-          title={t('newCodesTitle')}
-          confirm={t('newCodesConfirm')}
-          onClose={() => setAsking(false)}
-          onConfirm={async () => {
-            const { data } = await reauth(() => api.POST('/me/recovery-codes'))
-            onCodes(data!.recovery_codes)
-          }}
-        >
+        <Confirm title={t('newCodesTitle')} confirm={t('newCodesConfirm')} onClose={() => setAsking(false)} onConfirm={ask}>
           <p>{t('newCodesText')}</p>
         </Confirm>
       )}

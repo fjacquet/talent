@@ -85,6 +85,15 @@ test('opening balance', async ({ page, server, authenticator: _ }) => {
   // Said in the colour of errors, like every other.
   expect(await refusal.evaluate((e) => getComputedStyle(e).color)).toBe('rgb(157, 35, 24)')
   await expect(page.getByLabel('Solde au départ')).toHaveValue('12 EUR')
+  for (const [typed, reason] of [
+    ['1,234.50', 'Un seul signe décimal'],
+    ['999999999999999*10', 'trop grand'],
+    ['1/0', 'division par zéro'],
+  ]) {
+    await page.getByLabel('Solde au départ').fill(typed)
+    await button(page, 'Créer le compte').click()
+    await expect(page.getByText(reason)).toBeVisible()
+  }
   await page.getByLabel('Solde au départ').fill('1’234,50')
   await button(page, 'Créer le compte').click()
   await expect(card(page, 'Courant')).toContainText(amount('1 234,50 CHF'))
@@ -144,6 +153,93 @@ test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
   await nav(page, 'Comptes').click()
   await expect(page.getByRole('heading', { name: 'Masqués' })).toBeVisible()
   await expect(card(page, 'Commun')).toBeVisible()
+})
+
+const comeBack = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')))
+
+test('a change from elsewhere shows, what is typed stays', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const { id } = await account(page, space, 'Courant', 'CHF', '10')
+  await page.reload()
+  await nav(page, 'Comptes').click()
+  await card(page, 'Courant').getByRole('link').click()
+  await page.getByLabel('Note').fill('tapée ici')
+
+  await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { name: 'Ailleurs', note: 'écrite ailleurs' })
+  await call(page, 'PUT', `/spaces/${space}/accounts/view`, { accounts: [{ account_id: id, group: 'Maison' }] })
+  await comeBack(page)
+  await expect(page.getByLabel('Nom', { exact: true })).toHaveValue('Ailleurs')
+  await expect(page.getByLabel('Groupe')).toHaveValue('Maison')
+  await expect(page.getByLabel('Note')).toHaveValue('tapée ici')
+
+  const sent = page.waitForResponse((r) => r.request().method() === 'PATCH')
+  await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { name: 'Encore ailleurs' })
+  await button(page, 'Enregistrer').click()
+  await sent
+  // The name changed elsewhere since it was shown is not written over.
+  await expect(title(page, 'Encore ailleurs')).toBeVisible()
+  await expect(page.getByLabel('Note')).toHaveValue('tapée ici')
+})
+
+test('remove the account number', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const { id } = await account(page, space, 'Courant')
+  await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { iban: '12-3456-7' })
+  await page.reload()
+  await nav(page, 'Comptes').click()
+  await card(page, 'Courant').getByRole('link').click()
+  await page.getByLabel('Retirer le numéro enregistré').check()
+  await button(page, 'Enregistrer').click()
+  await expect(page.getByLabel('Retirer le numéro enregistré')).toHaveCount(0)
+  const list = await call<{ accounts: { iban_last4?: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)
+  expect(list.accounts[0].iban_last4).toBeUndefined()
+})
+
+// Without a service worker, so that the test can lose a request.
+test.describe(() => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('figures too large, figures out of date', async ({ page, server, authenticator: _ }) => {
+    await start(page, server)
+    const space = await spaceId(page)
+    const max = '999999999999999'
+    const { id } = await account(page, space, 'Courant', 'CHF', max)
+    const op = await operation(page, space, id, max, 'CHF')
+    await call(page, 'POST', `/spaces/${space}/operations/${op.id}/clear`, { version: op.version })
+    await page.reload()
+    await nav(page, 'Comptes').click()
+    await card(page, 'Courant').getByRole('link').click()
+    await expect(page.locator('.hero')).toContainText(/Pointé\s+Montant en CHF trop grand/)
+
+    const stale = page.getByText('ne sont peut-être plus à jour')
+    await expect(stale).toHaveCount(0)
+    await page.route('**/api/v1/spaces/*/accounts', (route) => route.abort())
+    // Again until it takes: the first return may join a request that was already under way.
+    await expect(async () => {
+      await comeBack(page)
+      await expect(stale).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await expect(title(page, 'Courant')).toBeVisible()
+    await page.unroute('**/api/v1/spaces/*/accounts')
+    await button(page, 'Réessayer').click()
+    await expect(stale).toHaveCount(0)
+  })
+})
+
+test('the home page follows the day', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const { id } = await account(page, space, 'Courant')
+  await operation(page, space, id, '-5', 'CHF', { payee: 'Marché' })
+  const late = new Date()
+  late.setHours(23, 59, 0, 0)
+  await page.clock.install({ time: late })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible()
+  await page.clock.fastForward('02:00')
+  await expect(page.getByRole('heading', { name: /^Hier/ })).toBeVisible()
 })
 
 test('close and reopen', async ({ page, server, authenticator: _ }) => {
@@ -255,6 +351,31 @@ test.use({ serviceWorkers: 'block' })
     await nav(page, 'Accueil').click()
     await expect(card(page, 'Courant').locator('img')).toBeVisible()
     expect(violations).toEqual([])
+  })
+
+  test('one logo change at a time', async ({ page, server, authenticator: _ }) => {
+    await start(page, server)
+    const space = await spaceId(page)
+    const { id } = await account(page, space, 'Courant')
+    await call(page, 'PUT', `/spaces/${space}/accounts/${id}/logo`, { image: drawnPng(32, 32, [1, 2, 3]).toString('base64') })
+    await page.reload()
+    await nav(page, 'Comptes').click()
+    await card(page, 'Courant').getByRole('link').click()
+    // A first search that finds nothing offers the file.
+    await page.getByLabel('Site de la banque').fill('banque.invalid')
+    await button(page, 'Chercher le logo').click()
+    await expect(page.getByLabel('Choisir une image')).toBeEnabled()
+    // A second one that is still under way: nothing else may start.
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(`**/accounts/${id}/logo`, async (route) => {
+      await held
+      await route.continue()
+    })
+    await button(page, 'Chercher le logo').click()
+    await expect(page.getByLabel('Choisir une image')).toBeDisabled()
+    await expect(button(page, 'Retirer le logo')).toBeDisabled()
+    answer()
   })
 })
 

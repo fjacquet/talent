@@ -4,14 +4,8 @@ import { evaluate } from '../money/expression'
 import { MoneyError, round, scaleOf, type Money, type MoneyErrorCode } from '../money/money'
 
 export type Direction = 'expense' | 'income'
-export type AmountError = MoneyErrorCode | 'minus' | 'negative'
+export type AmountError = MoneyErrorCode | 'minus' | 'negative' | 'range' | 'separators'
 export type AmountInput = { amount: Money; calculated: boolean; rounded: boolean } | { error: AmountError }
-
-/** The balance an account starts with: unlike an operation, its sign is typed. */
-export function parseBalanceInput(text: string, currency: string): AmountInput {
-  const minus = /^\s*[-−]/
-  return parseAmountInput(text.replace(minus, ''), currency, minus.test(text) ? 'expense' : 'income')
-}
 
 export function parseAmountInput(text: string, currency: string, direction: Direction): AmountInput {
   // The sign comes from the direction, never from the text.
@@ -28,5 +22,25 @@ export function parseAmountInput(text: string, currency: string, direction: Dire
   } catch (error) {
     if (error instanceof MoneyError) return { error: error.code }
     throw error
+  }
+}
+
+/** The balance an account starts with: unlike an operation, its sign is that of what is typed. */
+export function parseBalanceInput(text: string, currency: string): AmountInput {
+  // "1,234.50": which of the two is the decimal sign is not ours to guess.
+  if (/[0-9][.,][0-9]+[.,][0-9]/.test(text)) return { error: 'separators' }
+  // A leading minus alone is the sign of a debt, not a calculation.
+  const calculated = /[-+−*×/÷(]/.test(text.replace(/^\s*[-−]/, ''))
+  let value: Decimal | undefined
+  try {
+    const scale = scaleOf(currency)
+    value = evaluate(text)
+    if (!calculated && (/[.,]([0-9]+)/.exec(text)?.[1].length ?? 0) > scale) return { error: 'scale' }
+    const amount = round(value, currency)
+    return { amount, calculated, rounded: !value.eq(amount.amount) }
+  } catch (error) {
+    if (!(error instanceof MoneyError)) throw error
+    // Read, then refused: it does not fit an amount.
+    return { error: value && error.code === 'amount' ? 'range' : error.code }
   }
 }

@@ -376,5 +376,12 @@
   "savedWith": "Saved: {{amount}}, {{payee}}.",
   "transferSaved": "Transfer saved: {{amount}}.",
   "enterAnother": "Enter another",
-  "noFee": "No fee"
+  "noFee": "No fee",
+  "amountRange": "This amount is too large.",
+  "amountZero": "Division by zero is not possible.",
+  "amountSeparators": "One decimal sign only: write 1’234.50 or 1 234.50.",
+  "amountUnreadable": "This amount or calculation cannot be read.",
+  "removeIban": "Remove the saved number",
+  "stale": "The figures shown may be out of date: they could not be refreshed.",
+  "codesUnsettled": "The new codes you asked for were not kept. The old ones may no longer work: create new ones."
 }

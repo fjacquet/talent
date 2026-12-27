@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { ArrowDownLeft, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -21,17 +22,20 @@ const lastOperations = 8
 export function Home() {
   const { t, i18n } = useTranslation()
   const { me, space } = useSession()
-  const now = today()
+  const now = useToday()
   const month = monthOf(now)
   const path = { space: space.id }
   const accounts = useQuery(accountsQuery(space.id))
   const categories = useQuery(categoriesQuery(space.id))
   const summary = useQuery({
     queryKey: ['summary', space.id, month.from],
+    // A new day does not blank the screen while it is asked for.
+    placeholderData: keepPreviousData,
     queryFn: async () => (await api.GET('/spaces/{space}/summary', { params: { path, query: month } })).data!,
   })
   const operations = useQuery({
     queryKey: ['operations', space.id, 'last', now],
+    placeholderData: keepPreviousData,
     // Up to today: what is planned for later has not happened.
     queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path, query: { to: now, limit: lastOperations } } })).data!,
   })
@@ -132,6 +136,24 @@ export function Home() {
       </div>
     </div>
   )
+}
+
+/** Today, followed past midnight and when the app comes back. */
+function useToday() {
+  const [day, setDay] = useState(today)
+  useEffect(() => {
+    const update = () => setDay(today())
+    const now = new Date()
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime()
+    // A second late rather than early. The timer of a sleeping phone is caught up by the event.
+    const timer = setTimeout(update, midnight - now.getTime() + 1000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [day])
+  return day
 }
 
 // Its own component: it takes the focus once the figures have replaced the loading screen.

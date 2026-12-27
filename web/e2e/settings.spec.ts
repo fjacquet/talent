@@ -67,6 +67,55 @@ test('recovery codes', async ({ page, server, authenticator: _ }) => {
   await expect(page.getByText('10 sur 10 encore utilisables')).toBeVisible()
 })
 
+test('new codes stay until they are kept', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await settings(page)
+  await button(page, 'Nouveaux codes').click()
+  await dialog(page).getByRole('button', { name: 'Créer de nouveaux codes' }).click()
+  await expect(title(page, 'Vos dix codes de secours')).toBeFocused()
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  // The browser's back button does not take them away either.
+  await page.goBack()
+  await expect(page.locator('.codes li')).toHaveCount(10)
+  expect(await page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true)
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('.codes li').first()).toBeVisible()
+  await page.emulateMedia({ media: 'screen' })
+  await page.getByLabel('J’ai mis ces codes en lieu sûr').check({ force: true })
+  await button(page, 'Terminé').click()
+  await expect(page.getByRole('navigation')).toBeVisible()
+  await expect(page.getByText('ne fonctionnent peut-être plus')).toHaveCount(0)
+})
+
+// Without a service worker, so that the test can lose the answers.
+test.describe(() => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('new codes whose answer is lost', async ({ page, server, authenticator: _ }) => {
+    await start(page, server)
+    await settings(page)
+    // The server does it, the answer never arrives.
+    await page.route('**/api/v1/me/recovery-codes', async (route) => {
+      await route.fetch()
+      await route.abort()
+    })
+    await button(page, 'Nouveaux codes').click()
+    await dialog(page).getByRole('button', { name: 'Créer de nouveaux codes' }).click()
+    const warning = page.getByRole('alert').filter({ hasText: 'ne fonctionnent peut-être plus' })
+    await expect(warning).toBeVisible()
+    await expect(dialog(page)).toHaveCount(0)
+    await page.reload()
+    await expect(warning).toBeVisible()
+    await page.unroute('**/api/v1/me/recovery-codes')
+    await button(page, 'Nouveaux codes').click()
+    await dialog(page).getByRole('button', { name: 'Créer de nouveaux codes' }).click()
+    await page.getByLabel('J’ai mis ces codes en lieu sûr').check({ force: true })
+    await button(page, 'Terminé').click()
+    await expect(page.getByText('10 sur 10')).toBeVisible()
+    await expect(warning).toHaveCount(0)
+  })
+})
+
 test('language and theme', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   await settings(page)

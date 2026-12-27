@@ -594,6 +594,12 @@ h4 {
   font-weight: 600;
 }
 
+/* Empty, the live region takes no room. */
+.stale .card {
+  max-width: 42rem;
+  margin: 1rem auto;
+}
+
 /* Operations */
 .day {
   margin: 0.4rem 0.4rem 0;
