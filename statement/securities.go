@@ -97,6 +97,8 @@ func parseSelma(b *builder, data []byte) error {
 		charges               []Charge
 	}
 	var lines []*line
+	// Trades that are refused: still trades of their day, which the duties are not all another's.
+	var refused []*line
 	err := readNamed(b, data, columns, required, func(h header, rec record) {
 		get := func(column string) string { return strings.TrimSpace(h.get(rec.fields, column)) }
 		var l *line
@@ -104,6 +106,9 @@ func parseSelma(b *builder, data []byte) error {
 			b.reject(rec.line, rec.raw, reason)
 			if l.cur != "" {
 				b.money(l.amount, l.cur)
+			}
+			if l.kind == "trade" && l.day != "" {
+				refused = append(refused, l)
 			}
 		}
 		l = &line{line: rec.line, raw: rec.raw, kind: get("Description"), isin: get(fund), name: get(name)}
@@ -163,6 +168,10 @@ func parseSelma(b *builder, data []byte) error {
 			groups[k] = append(groups[k], l)
 		}
 	}
+	for _, l := range refused {
+		k := of{day: l.day, isin: l.isin, cur: l.cur, kind: l.kind}
+		groups[k] = append(groups[k], nil)
+	}
 	for _, l := range lines {
 		var host []*line
 		switch l.kind {
@@ -172,13 +181,16 @@ func parseSelma(b *builder, data []byte) error {
 				if q := l.quantity.String(); !l.quantity.IsZero() && len(at(l, "stamp_duty", q)) == 1 {
 					host = at(l, "trade", q)
 				}
+			} else if len(host) == 1 && host[0] != nil && !l.quantity.IsZero() && !l.quantity.Equal(host[0].quantity) {
+				// The duty of a trade that the file, cut in the middle of the day, does not hold.
+				host = nil
 			}
 		case "withholding_tax":
 			if len(at(l, "withholding_tax", "")) == 1 {
 				host = at(l, "dividend", "")
 			}
 		}
-		if len(host) != 1 || !l.amount.IsNegative() {
+		if len(host) != 1 || host[0] == nil || !l.amount.IsNegative() {
 			continue
 		}
 		// What is left must still be money the right way round.
@@ -291,6 +303,7 @@ func parseInvest(b *builder, data []byte) error {
 			m.Label = "transfer"
 		default:
 			reject("kind")
+			b.money(amount, cur)
 			return
 		}
 		// A dividend taken back or a top-up cancelled is not known to be written with a sign: nothing is
@@ -299,6 +312,7 @@ func parseInvest(b *builder, data []byte) error {
 		out := m.Charge == "fee" || kind == "CASH WITHDRAWAL"
 		if amount.IsNegative() && !out {
 			reject("amount")
+			b.money(amount, cur)
 			return
 		}
 		if m.Kind == "buy" || m.Kind == "sell" {

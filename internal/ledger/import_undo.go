@@ -157,6 +157,13 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 			return block("locked")
 		}
 	}
+	if _, moved, err := importOf(ctx, tx, seq); err != nil {
+		return p, nil, err
+	} else if ok, err := s.startStands(ctx, tx, seq, moved); err != nil {
+		return p, nil, err
+	} else if !ok {
+		return block("changed")
+	}
 	if _, ok, err := s.checkImportedTrades(ctx, tx, seq); err != nil {
 		return p, nil, err
 	} else if !ok {

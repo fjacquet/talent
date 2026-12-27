@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math/big"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -644,47 +645,75 @@ func (d *importDraft) previewTrade(r *importRow) *PreviewTrade {
 	return &PreviewTrade{Kind: m.Kind, Name: r.holding.Name, Quantity: invest.Text(q)}
 }
 
-// pairByAmount puts each row in front of a held line of its own amount, where there is one: rows that
-// only their fee tells apart share their fingerprint.
-func pairByAmount(list []*importRow, have []string, amount func(string) money.Money) {
-	for i := range min(len(list), len(have)) {
-		held := amount(have[i])
-		if j := slices.IndexFunc(list[i:], func(r *importRow) bool { return sameMoney(&held, r.amount) }); j >= 0 {
-			list[i], list[i+j] = list[i+j], list[i]
+// pairByAmount orders the held lines so that each row meets one of its own amount first, where there
+// is one: rows that only their fee tells apart share their fingerprint.
+func pairByAmount(list []*importRow, have []string, amount func(string) money.Money) []string {
+	out, left := make([]string, min(len(list), len(have))), slices.Clone(have)
+	for i := range out {
+		j := slices.IndexFunc(left, func(f string) bool { held := amount(f); return sameMoney(&held, list[i].amount) })
+		if j >= 0 {
+			out[i] = left[j]
+			left = slices.Delete(left, j, j+1)
 		}
 	}
+	for i := range out {
+		if out[i] == "" {
+			out[i], left = left[0], left[1:]
+		}
+	}
+	return append(out, left...)
 }
 
 // reconcile compares what the books hold with what a file says of the same movements. A file may be cut
 // in the middle of a day, and a duty or a tax is then alone there, or on its movement here:
 //   - a charge that the books hold by itself leaves the new movement of this file;
 //   - a charge that a movement of the books holds is not written again by itself;
-//   - a charge that the books do not have at all is said, never taken as known.
-func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held func(uuid.UUID, string) int) error {
+//   - a charge that the books do not have at all is written by itself, under what identifies it, so that
+//     a later file finds it;
+//   - any other difference is said, never taken as known.
+func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held func(uuid.UUID, string) []string) error {
 	type print struct {
 		account uuid.UUID
 		key     string
 	}
 	// The lines of the books that no row of the file is, by what identifies them.
-	free := map[print]int{}
+	free, used := map[print]int{}, map[print]bool{}
 	for _, r := range d.rows {
-		if row := r.data.Row; row != nil && row.Security != nil && r.account != uuid.Nil() && r.movement() == nil {
-			free[print{r.account, row.Key}]--
+		if r.account == uuid.Nil() || r.fingerprint == "" {
+			continue
+		}
+		used[print{r.account, r.fingerprint}] = true
+		if r.data.Row.Security != nil && r.movement() == nil {
+			free[print{r.account, r.data.Row.Key}]--
 		}
 	}
 	take := func(account uuid.UUID, c statement.Charge) bool {
 		p := print{account, c.Key}
-		if free[p]+held(account, "row:1:"+c.Key) <= 0 {
+		if free[p]+len(held(account, "row:1:"+c.Key)) <= 0 {
 			return false
 		}
 		free[p]--
 		return true
+	}
+	// next is a fingerprint of a charge that neither the books nor the file hold.
+	next := func(account uuid.UUID, key string) string {
+		base := "row:1:" + key
+		for _, f := range held(account, base) {
+			used[print{account, f}] = true
+		}
+		f := base
+		for n := 2; used[print{account, f}]; n++ {
+			f = base + ":" + strconv.Itoa(n)
+		}
+		used[print{account, f}] = true
+		return f
 	}
 	for _, r := range d.rows {
 		m := r.movement()
 		if m == nil || r.account == uuid.Nil() || r.decision != "new" && r.decision != "known" {
 			continue
 		}
+		var lacking []statement.Charge
 		if r.decision == "new" {
 			for _, c := range m.Attached {
 				if take(r.account, c) {
@@ -712,36 +741,88 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 				if gap, err = minus(gap, *amountOf(c.Amount, r.amount.Currency)); err != nil {
 					return err
 				}
+			} else {
+				lacking = append(lacking, c)
 			}
 		}
-		if gap.Amount.Sign() < 0 {
-			r.decision, r.reason, r.spare, r.short = "rejected", "other_amount", "", &gap
-			continue
-		}
-		// The books hold in the movement a charge that stands alone here.
-		for _, x := range d.rows {
-			if gap.Amount.Sign() <= 0 {
-				break
-			}
-			sec := x.movement()
-			if sec != nil || x.decision != "new" || x.account != r.account || x.data.Row.Security == nil ||
-				x.data.Row.Security.Charge != "tax" || x.data.Row.Security.ISIN != m.ISIN ||
-				x.data.Row.OperatedOn != r.data.Row.OperatedOn || x.amount.Amount.Sign() >= 0 {
+		switch gap.Amount.Sign() {
+		case -1:
+			if owed := chargesOf(lacking, gap); owed != nil {
+				for _, c := range owed {
+					r.owed = append(r.owed, owedCharge{next(r.account, c.Key), *amountOf(c.Amount, gap.Currency)})
+				}
+				r.charge(gap)
 				continue
 			}
-			left, err := money.Money{Currency: gap.Currency}.Add(gap)
-			if err == nil {
-				left, err = left.Add(*x.amount)
+		case 1:
+			// The books hold in the movement a charge that stands alone here.
+			for _, x := range d.rows {
+				if gap.Amount.Sign() <= 0 {
+					break
+				}
+				if x.movement() != nil || x.owed != nil || x.decision != "new" || x.account != r.account || x.data.Row.Security == nil ||
+					x.data.Row.Security.Charge != "tax" || x.data.Row.Security.ISIN != m.ISIN ||
+					x.data.Row.OperatedOn != r.data.Row.OperatedOn || x.amount.Amount.Sign() >= 0 {
+					continue
+				}
+				left, err := gap.Add(*x.amount)
+				if err != nil {
+					return err
+				}
+				if left.Amount.Sign() >= 0 {
+					x.decision, x.reason, gap = "known", "", left
+				}
 			}
-			if err != nil {
-				return err
-			}
-			if left.Amount.Sign() >= 0 {
-				x.decision, x.reason, gap = "known", "", left
-			}
+		}
+		if !gap.IsZero() {
+			r.decision, r.reason, r.spare, r.short = "rejected", "other_amount", "", &gap
 		}
 	}
 	return nil
+}
+
+// owedCharge is a charge of a movement that the books lack, to be written by itself.
+type owedCharge struct {
+	print  string
+	amount money.Money
+}
+
+// chargesOf are those of list that add up to sum, nil when none do.
+// shortcut: every choice is tried, so a day with more than twelve charges on one trade is refused.
+func chargesOf(list []statement.Charge, sum money.Money) []statement.Charge {
+	if len(list) > 12 {
+		return nil
+	}
+	for mask := 1; mask < 1<<len(list); mask++ {
+		var out []statement.Charge
+		total := money.Money{Currency: sum.Currency}
+		for i, c := range list {
+			if mask&(1<<i) != 0 {
+				out = append(out, c)
+				m, err := total.Add(*amountOf(c.Amount, sum.Currency))
+				if err != nil {
+					return nil
+				}
+				total = m
+			}
+		}
+		if sameMoney(&total, &sum) {
+			return out
+		}
+	}
+	return nil
+}
+
+// charge turns the row of a movement that the books hold into that of the money they lack of it.
+func (r *importRow) charge(sum money.Money) {
+	sec, word, label := r.data.Row.Security, "stamp_duty", "duty"
+	if sec.Kind == "dividend" {
+		word, label = "withholding_tax", "withholding"
+	}
+	r.data.Row.Security = &statement.Movement{Charge: "tax", Label: label, ISIN: sec.ISIN, Symbol: sec.Symbol, Name: sec.Name}
+	r.data.Row.Text = word + " " + sec.ISIN
+	r.amount, r.moved, r.fee = &sum, &sum, nil
+	r.decision, r.reason, r.spare, r.fingerprint = "new", "", "", r.owed[0].print
 }
 
 // moveBack offers to move the start of the account of a to the first day of its file, and does it when
@@ -765,7 +846,7 @@ func (d *importDraft) moveBack(first, a *importAccount, id uuid.UUID, before []*
 		}
 	}
 	first.earlier = &EarlierStart{Date: a.from, OpeningDate: acct.openingDate, Balance: proposed}
-	said, ok := d.earlier[a.currency]
+	said, ok := d.earlier[id.String()]
 	if !ok {
 		return false
 	}
@@ -787,13 +868,15 @@ func (d *importDraft) sayOpenings(ctx context.Context, tx pgx.Tx, choices []Open
 		if i < 0 || d.accounts[i].earlier == nil {
 			return invalid("openings")
 		}
+		// The answer is that of the account, not of its place in the file.
+		account := d.accounts[i].account.String()
 		switch {
 		case c.Balance == nil:
-			delete(said, c.Currency)
+			delete(said, account)
 		case c.Balance.Currency != c.Currency:
 			return invalid("openings")
 		default:
-			said[c.Currency] = c.Balance.String()
+			said[account] = c.Balance.String()
 		}
 	}
 	_, err := tx.Exec(ctx, "UPDATE import SET mapping = $2 WHERE space_id = "+curSpace+" AND id = $1", d.id, savedMapping{Openings: said})
@@ -806,7 +889,8 @@ func (d *importDraft) missing() (out []money.Money) {
 		return nil
 	}
 	for _, r := range d.rows {
-		if r.decision != "rejected" {
+		// Rows before the start of an account that states a balance are in it already.
+		if r.decision != "rejected" || r.reason == "before_opening" && r.account != uuid.Nil() && !d.editable[r.account].opening.IsZero() {
 			continue
 		}
 		m := r.short
@@ -829,4 +913,18 @@ func (d *importDraft) missing() (out []money.Money) {
 		}
 	}
 	return slices.DeleteFunc(out, func(x money.Money) bool { return x.Amount.IsZero() })
+}
+
+// startStands reports that no movement but those of the action seq is before the starts it would give
+// back: editing the account refuses that too.
+func (s *Service) startStands(ctx context.Context, tx pgx.Tx, seq int64, moved []movedOpening) (bool, error) {
+	for _, m := range moved {
+		var early bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+curSpace+` AND account_id = $1
+			AND day < $2::text::date AND id NOT IN (SELECT object_id FROM change_log WHERE space_id = `+curSpace+`
+			AND seq = $3 AND object = 'trade'))`, m.account, m.before.Date, seq).Scan(&early); err != nil || early {
+			return false, err
+		}
+	}
+	return true, nil
 }

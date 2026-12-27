@@ -208,3 +208,37 @@ func TestSecuritiesRefusedMoneyIsSaid(t *testing.T) {
 		t.Errorf("rejected = %+v", r)
 	}
 }
+
+// With one trade, a duty that names another quantity is that of another trade, which the file lacks.
+func TestSelmaDutyOfAnotherQuantityStaysApart(t *testing.T) {
+	res := parse(t, "selma", selmaEN+`2024-03-02,trade,1,XX0000000001,-10,CHF,4
+2024-03-02,stamp_duty,2,XX0000000001,-1,CHF,4
+2024-03-02,stamp_duty,3,XX0000000001,-0.75,CHF,3
+`, nil)
+	same(t, movements(t, res),
+		"2024-03-02 buy XX0000000001XX0000000001 4 -11 fee 1 CHF",
+		"2024-03-02 tax XX0000000001XX0000000001 0 -0.75 fee 0 CHF")
+}
+
+// A trade that is refused is a trade of its day all the same: its duty is not another's.
+func TestSelmaDutyOfARefusedTrade(t *testing.T) {
+	res := parse(t, "selma", selmaEN+`2024-03-02,trade,1,XX0000000001,-10,CHF,4
+2024-03-02,trade,2,XX0000000001,-5,CHF,
+2024-03-02,stamp_duty,3,XX0000000001,-1,CHF,
+`, nil)
+	same(t, movements(t, res),
+		"2024-03-02 buy XX0000000001XX0000000001 4 -10 fee 0 CHF",
+		"2024-03-02 tax XX0000000001XX0000000001 0 -1 fee 0 CHF")
+}
+
+func TestRevolutInvestRefusedMoneyIsSaid(t *testing.T) {
+	res := parse(t, "revolut-invest", invHead+"2024-01-03T10:00:00Z,ABC,DIVIDEND,,,-USD 3,USD,1\n"+
+		"2024-01-03T10:00:00Z,ABC,SOMETHING ELSE,,,USD 11,USD,1\n", nil)
+	var got []string
+	for _, r := range res.Rejected {
+		if r.Amount != nil {
+			got = append(got, r.Amount.String()+" "+r.Currency)
+		}
+	}
+	same(t, got, "-3 USD", "11 USD")
+}

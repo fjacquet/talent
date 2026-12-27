@@ -1,14 +1,17 @@
 package ledger_test
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // Invented data only.
@@ -37,12 +40,18 @@ func TestImportOfADayCutInTwo(t *testing.T) {
 		p, _ := b.load(b.Alice, selma(aBuy, aDividend))
 		account := *p.Accounts[0].Account
 		p, r := b.load(b.Alice, selma(aBuy, itsDuty, aDividend, itsTax))
-		want(t, decisions(p), "rejected:other_amount", "rejected:other_amount")
-		if got := sums(p.Missing); got != "-4.50 CHF;" || sums(r.Missing) != got {
-			t.Fatalf("missing = %s, then %s", got, sums(r.Missing))
+		want(t, decisions(p), "new", "new")
+		if len(p.Missing) != 0 || r.Added != 2 || p.Rows[0].Label != "duty" || p.Rows[1].Label != "withholding" {
+			t.Fatalf("result = %+v, rows = %+v", r, p.Rows)
 		}
-		if got := b.balance(b.Alice, account); got != "-390.00" {
+		if got := b.balance(b.Alice, account); got != "-394.50" {
 			t.Fatalf("balance = %s", got)
+		}
+		// Written once: every later file finds it.
+		p = b.preview(b.Alice, selma(aBuy, itsDuty, aDividend, itsTax))
+		want(t, decisions(p), "known", "known")
+		if len(p.Missing) != 0 {
+			t.Fatalf("missing = %s", sums(p.Missing))
 		}
 	})
 	t.Run("the charges are in the books", func(t *testing.T) {
@@ -58,6 +67,27 @@ func TestImportOfADayCutInTwo(t *testing.T) {
 		}
 		// The file that ends before the duty says nothing new.
 		want(t, decisions(b.preview(b.Alice, selma(aBuy))), "known")
+	})
+	t.Run("two duties come later", func(t *testing.T) {
+		b := investor(t)
+		p, _ := b.load(b.Alice, selma(aBuy))
+		account := *p.Accounts[0].Account
+		whole := selma(aBuy, itsDuty, strings.Replace(itsDuty, ",-1,", ",-0.50,", 1))
+		b.load(b.Alice, whole)
+		if got := b.balance(b.Alice, account); got != "-401.50" {
+			t.Fatalf("balance = %s", got)
+		}
+		p = b.preview(b.Alice, whole)
+		want(t, decisions(p), "known")
+	})
+	t.Run("the books hold more than the file says", func(t *testing.T) {
+		b := investor(t)
+		b.load(b.Alice, selma(aBuy, itsDuty))
+		p := b.preview(b.Alice, selma(aBuy))
+		want(t, decisions(p), "rejected:other_amount")
+		if got := sums(p.Missing); got != "1.00 CHF;" {
+			t.Fatalf("missing = %s", got)
+		}
 	})
 	t.Run("a duty that was alone is not taken again", func(t *testing.T) {
 		b := investor(t)
@@ -200,4 +230,112 @@ func TestImportLabelsTheKindsOfTheFile(t *testing.T) {
 	if !slices.Equal(got, []string{"transfer", "", "", "", "fee", ""}) {
 		t.Fatalf("labels = %q", got)
 	}
+}
+
+// Rows that their fee alone tells apart are each the line of their own amount, in whatever order.
+func TestImportPairsBuysByTheirAmount(t *testing.T) {
+	b := investor(t)
+	buy := func(fee string) string {
+		return `BTC,Achat,"1","100,00 CHF","100,00 CHF","` + fee + ` CHF","5 janv. 2026, 10:00:00"`
+	}
+	file := func(rows ...string) []byte { return []byte(coinHead + strings.Join(rows, "\n") + "\n") }
+	b.load(b.Alice, file(buy("0,10"), buy("0,20")))
+	want(t, decisions(b.preview(b.Alice, file(buy("0,20"), buy("0,10")))), "known", "known")
+}
+
+// The answer about the start is that of one account: another one is asked for itself.
+func TestImportOlderFileAnswersForOneAccount(t *testing.T) {
+	b := investor(t)
+	open := func(name, balance string) uuid.UUID {
+		a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: name, Type: "invest", Currency: "CHF",
+			OpeningBalance: amount("CHF", balance), OpeningDate: "2026-03-01"})
+		b.must(err)
+		return a.ID
+	}
+	first, second := open("A", "500"), open("B", "50")
+	choose := func(in ledger.ImportChoices) ledger.Preview {
+		p, err := b.ChooseImport(ctx, b.Alice, in)
+		b.must(err)
+		return p
+	}
+	p := b.preview(b.Alice, selma("2026-01-05,cash_transfer,1,,300,CHF,"))
+	on := func(id uuid.UUID) ledger.ImportChoices {
+		return ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Key: p.Accounts[0].Key, Currency: "CHF", Account: &id}}}
+	}
+	p = choose(on(first))
+	e := p.Accounts[0].Earlier
+	p = choose(ledger.ImportChoices{Openings: []ledger.OpeningChoice{{Key: p.Accounts[0].Key, Currency: "CHF", Balance: &e.Balance}}})
+	if !p.Accounts[0].Earlier.Taken {
+		t.Fatal("not taken")
+	}
+	p = choose(on(second))
+	if e := p.Accounts[0].Earlier; e.Taken || e.Balance.String() != "-250.00" {
+		t.Fatalf("earlier of the other account = %+v", e)
+	}
+}
+
+// Only a holder moves a start, and none does once a statement was checked with the bank.
+func TestImportOlderFileMayNotMoveTheStart(t *testing.T) {
+	b := investor(t)
+	a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "A", Type: "invest", Currency: "CHF",
+		OpeningBalance: amount("CHF", "0"), OpeningDate: "2026-03-01"})
+	b.must(err)
+	older := selma("2026-01-05,cash_transfer,1,,300,CHF,")
+	offered := func(who store.Who) *ledger.EarlierStart {
+		p := b.preview(who, older)
+		p, err := b.ChooseImport(ctx, who, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+			{Key: p.Accounts[0].Key, Currency: "CHF", Account: &a.ID}}})
+		b.must(err)
+		return p.Accounts[0].Earlier
+	}
+	b.must(b.SetAccess(ctx, b.Alice, a.ID, b.Bruno.User, ledger.LevelEdit))
+	if e := offered(b.Bruno); e != nil {
+		t.Fatalf("offered to who is no holder: %+v", e)
+	}
+	if offered(b.Alice) == nil {
+		t.Fatal("not offered to the holder")
+	}
+	v := b.open(a.ID, ledger.StatementInput{To: "2026-03-31", Closing: amount("CHF", "0")})
+	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	b.must(err)
+	if e := offered(b.Alice); e != nil {
+		t.Fatalf("offered after a statement: %+v", e)
+	}
+}
+
+// Rows before the start are in the stated balance already: their money is not missing.
+func TestImportOlderRowsOfAStatedBalanceAreNotMissing(t *testing.T) {
+	b := investor(t)
+	a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "A", Type: "invest", Currency: "CHF",
+		OpeningBalance: amount("CHF", "500"), OpeningDate: "2026-03-01"})
+	b.must(err)
+	p := b.preview(b.Alice, selma("2026-01-05,cash_transfer,1,,300,CHF,"))
+	p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &a.ID}}})
+	b.must(err)
+	want(t, decisions(p), "rejected:before_opening")
+	if len(p.Missing) != 0 {
+		t.Fatalf("missing = %s", sums(p.Missing))
+	}
+}
+
+// Taking back an import that moved the start would leave a movement before it: refused.
+func TestImportOlderFileUndoKeepsMovementsAfterTheStart(t *testing.T) {
+	b := investor(t)
+	p, _ := b.load(b.Alice, selma("2026-03-02,cash_transfer,9,,10,CHF,"))
+	account := *p.Accounts[0].Account
+	p = b.preview(b.Alice, selma("2026-01-05,trade,2,"+fundA+",-4,CHF,4"))
+	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Openings: []ledger.OpeningChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Balance: &p.Accounts[0].Earlier.Balance}}})
+	b.must(err)
+	r := b.commit(b.Alice, p)
+	list, err := b.Portfolio(ctx, b.Alice, account)
+	b.must(err)
+	in := b.trade(b.Alice, deal(list.Positions[0].Holding, "2026-02-01", "in", "1", "5.00", ""))
+	var refused *ledger.ErrConflict
+	if err := b.UndoImport(ctx, b.Alice, r.ID); !errors.As(err, &refused) || refused.Code != "undo_changed" {
+		t.Fatalf("error = %v", err)
+	}
+	b.must(b.DeleteTrade(ctx, b.Alice, in.ID, in.Version))
+	b.must(b.UndoImport(ctx, b.Alice, r.ID))
 }

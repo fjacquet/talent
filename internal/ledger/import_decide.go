@@ -139,6 +139,7 @@ type importRow struct {
 	kept               bool // a side of a transfer of a history that was asked: adding it keeps the pair
 	holding            *importPosition
 	short              *money.Money // what the books lack of a row known with another amount
+	owed               []owedCharge // charges of a movement to write by themselves
 }
 
 // transfers reports a row that the bank marks as one side of a transfer, with money to move.
@@ -596,7 +597,7 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
 		if securitiesFormats[d.format] != "" {
 			// Rows that only their fee tells apart pair with the line of their own amount first.
-			pairByAmount(list, have, func(f string) money.Money { return amounts[print{k.account, f}] })
+			have = pairByAmount(list, have, func(f string) money.Money { return amounts[print{k.account, f}] })
 		}
 		for i, r := range list {
 			if i < len(have) {
@@ -617,7 +618,7 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 	}
 	if securitiesFormats[d.format] != "" {
 		if err := d.reconcile(func(account uuid.UUID, f string) money.Money { return amounts[print{account, f}] },
-			func(account uuid.UUID, b string) int { return len(ranks[print{account, b}]) }); err != nil {
+			func(account uuid.UUID, b string) []string { return ranks[print{account, b}] }); err != nil {
 			return nil, err
 		}
 	}

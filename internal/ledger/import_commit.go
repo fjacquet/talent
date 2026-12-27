@@ -164,7 +164,15 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		if row.Balance != nil {
 			l.Balance = text(amountOf(row.Balance, r.amount.Currency))
 		}
-		lines = append(lines, l)
+		if len(r.owed) == 0 {
+			lines = append(lines, l)
+			return
+		}
+		// A line for each charge, so that a later file finds every one.
+		for _, c := range r.owed {
+			l.ID, l.Amount, l.Fingerprint = uuid.NewV7(), c.amount.String(), c.print
+			lines = append(lines, l)
+		}
 	}
 
 	// Every account written on, which undoing the import needs the right to.
