@@ -115,6 +115,17 @@ func serve(cfg config.Config) error {
 		return err
 	}
 
+	book := ledger.New(app, time.Now)
+	if cfg.CategoriesFile != "" {
+		file, err := os.ReadFile(cfg.CategoriesFile)
+		if err == nil {
+			err = book.UseCategories(file)
+		}
+		if err != nil {
+			return fmt.Errorf("TALENT_CATEGORIES_FILE: %w", err)
+		}
+	}
+
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	signer.Log = log
 	srv := &http.Server{
@@ -125,7 +136,7 @@ func serve(cfg config.Config) error {
 			Web:    dist,
 			Auth:   signer,
 			App:    app,
-			Ledger: ledger.New(app, time.Now),
+			Ledger: book,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

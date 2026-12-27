@@ -13,13 +13,16 @@ type Config struct {
 	Addr, Origin, DatabaseURL, AuthDatabaseURL, MigrateURL string
 	// Operator is shown to whoever is about to register.
 	Operator string
+	// CategoriesFile lists the categories a new space starts with; empty means those of the program.
+	CategoriesFile string
 }
 
 func Load(getenv func(string) string) (Config, error) {
 	c := Config{
-		Addr:     getenv("TALENT_ADDR"),
-		Origin:   getenv("TALENT_ORIGIN"),
-		Operator: strings.TrimSpace(getenv("TALENT_OPERATOR")),
+		Addr:           getenv("TALENT_ADDR"),
+		Origin:         getenv("TALENT_ORIGIN"),
+		Operator:       strings.TrimSpace(getenv("TALENT_OPERATOR")),
+		CategoriesFile: getenv("TALENT_CATEGORIES_FILE"),
 	}
 	if c.Addr == "" {
 		c.Addr = ":8080"

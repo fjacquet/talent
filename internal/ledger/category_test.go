@@ -77,28 +77,39 @@ func TestSeedCategories(t *testing.T) {
 		b.must(b.SeedCategories(ctx, b.David, language))
 		list, err := b.Categories(ctx, b.David)
 		b.must(err)
-		names, children := []string{}, 0
-		colors := map[uuid.UUID]string{}
-		for _, c := range list {
-			colors[c.ID] = c.Color
-		}
+		names := []string{}
 		for _, c := range list {
 			names = append(names, c.Name)
-			if !slices.Contains(ledger.Icons, c.Icon) || !slices.Contains(ledger.Colors, c.Color) || c.Icon == "tag" {
-				t.Fatalf("%s: icon %q, color %q", c.Name, c.Icon, c.Color)
-			}
-			if c.Parent != nil {
-				children++
-				if c.Color != colors[*c.Parent] {
-					t.Fatalf("%s is %s, its parent %s", c.Name, c.Color, colors[*c.Parent])
-				}
+			if !slices.Contains(ledger.Icons, c.Icon) || !slices.Contains(ledger.Colors, c.Color) || c.Parent != nil {
+				t.Fatalf("%s: %+v", c.Name, c)
 			}
 		}
-		if len(list) != 16 || children == 0 || !slices.Contains(names, word) {
-			t.Fatalf("%s: %d children in %q", language, children, names)
+		if len(list) != 49 || !slices.Contains(names, word) {
+			t.Fatalf("%s: %d categories, %q", language, len(list), names)
 		}
 	}
 	code(t, b.SeedCategories(ctx, b.David, "de"), "invalid_request")
+}
+
+func TestUseCategories(t *testing.T) {
+	b := newBook(t)
+	// The file of camt-csv as it is: names, keywords, and one entry that means no category.
+	b.must(b.UseCategories([]byte("categories:\n  - name: Courses\n    keywords: [coop]\n  - name: Non Classé\n  - name: Jardin\n")))
+	_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
+	b.must(err)
+	b.must(b.SeedCategories(ctx, b.David, "en"))
+	list, err := b.Categories(ctx, b.David)
+	b.must(err)
+	if len(list) != 2 || list[0].Name != "Groceries" || list[0].Icon != "shopping-basket" ||
+		list[1].Name != "Jardin" || list[1].Icon != "tag" || list[1].Sense != "expense" {
+		t.Fatalf("%+v", list)
+	}
+	for _, wrong := range []string{"", "categories: 3", "categories: [{name: ' '}]", "categories: [{name: A}, {name: A}]",
+		"categories: [{name: A, icon: nope}]", "categories: [{name: A, sense: nope}]"} {
+		if b.UseCategories([]byte(wrong)) == nil {
+			t.Errorf("accepted %q", wrong)
+		}
+	}
 }
 
 func TestCategoryIconAndColor(t *testing.T) {

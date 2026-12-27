@@ -479,7 +479,7 @@ test('a side awaiting with fees says why its amount stays', async ({ page, serve
   const out = crypto.randomUUID()
   await call(page, 'POST', `/spaces/${space}/transfers`, {
     id: crypto.randomUUID(), out_id: out, in_id: crypto.randomUUID(), from: courant, to: epargne,
-    sent: money('52'), received: money('50'), fee: money('2'), fee_category_id: c['Frais bancaires'], date: day(),
+    sent: money('52'), received: money('50'), fee: money('2'), fee_category_id: c['Frais Bancaires'], date: day(),
   })
   await call(page, 'POST', `/spaces/${space}/operations/${out}/unlink`, { version: 1 })
   await page.goto(`/operations/${out}/edit`)

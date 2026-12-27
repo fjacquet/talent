@@ -33,7 +33,7 @@ async function edit(page: Page, id: string) {
 
 test('two devices', async ({ page, server, browser, authenticator: _ }) => {
   const { space, commun, c, noe } = await books(page, server, browser)
-  const op = await operation(page, space, commun, '-90', 'CHF', { payee: 'Services du Lac', category: c['Énergie et eau'] })
+  const op = await operation(page, space, commun, '-90', 'CHF', { payee: 'Services du Lac', category: c['Utilités'] })
 
   // The same change made on both: done, without a question.
   await edit(page, op.id)
@@ -53,7 +53,7 @@ test('two devices', async ({ page, server, browser, authenticator: _ }) => {
   await button(page, 'Enregistrer').click()
 
   await expect(dialog(page)).toHaveAccessibleName('Noé a modifié cette opération pendant que vous la modifiiez')
-  await expect(group(page, 'Montant et catégorie')).toContainText(/Enregistrée par Noé\s*−94,70\sCHF.*Énergie/)
+  await expect(group(page, 'Montant et catégorie')).toContainText(/Enregistrée par Noé\s*−94,70\sCHF.*Utilités/)
   await expect(group(page, 'Montant et catégorie')).toContainText(/Votre version\s*−97,40\sCHF.*Logement/)
   await expect(group(page, 'Note')).toContainText('Acompte du 4e trimestre')
   await expect(group(page, 'Note')).toContainText('Acompte et frais de rappel')
@@ -75,7 +75,7 @@ test('two devices', async ({ page, server, browser, authenticator: _ }) => {
   await expect(dialog(page)).toHaveCount(0)
   await expect(toast(page)).toContainText('Enregistré')
   const now = await get(page, space, op.id)
-  expect([now.amount.amount, now.note, now.splits[0].category_id]).toEqual(['-94.70', 'Acompte et frais de rappel', c['Énergie et eau']])
+  expect([now.amount.amount, now.note, now.splits[0].category_id]).toEqual(['-94.70', 'Acompte et frais de rappel', c['Utilités']])
   await noe.context.close()
 })
 

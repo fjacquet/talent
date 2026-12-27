@@ -95,7 +95,7 @@ test('remainder', async ({ page, server, authenticator: _ }) => {
   const { space, c } = await books(page, server)
   await open(page)
   await amountField(page).fill('100')
-  await pick(page, 'Alimentation')
+  await pick(page, 'Courses')
   await button(page, 'Répartir Une seule catégorie').click()
   const rest = page.locator('.rest')
   await expect(rest).toContainText('Reste à répartir')
@@ -121,7 +121,7 @@ test('remainder', async ({ page, server, authenticator: _ }) => {
   await expect(page.getByText('Enregistré : −100,00')).toBeVisible()
   const [op] = await entered(page, space)
   expect(op.splits.map((s) => [s.category_id, s.amount.amount])).toEqual([
-    [c['Alimentation'], '-75.00'],
+    [c['Courses'], '-75.00'],
     [c['Logement'], '-25.00'],
   ])
 })
@@ -186,7 +186,7 @@ test('category picker', async ({ page, server, authenticator: _ }) => {
   for (const name of ['Cadeaux', 'Cadeaux', 'Voyages']) await operation(page, space, courant, '-1', 'CHF', { category: c[name] })
   await open(page)
   const discs = page.locator('.cats label')
-  await expect(discs).toHaveText(['Cadeaux', 'Voyages', 'Alimentation', 'Logement', 'Transports', 'Santé', 'Assurances'])
+  await expect(discs).toHaveText(['Cadeaux', 'Voyages', 'Courses', 'Restaurants', 'Logement', 'Transports Publics', 'Voiture'])
   // Income shows its own.
   await page.getByRole('radio', { name: 'Revenu' }).check({ force: true })
   await expect(discs.filter({ hasText: 'Salaire' })).toBeVisible()
@@ -195,11 +195,11 @@ test('category picker', async ({ page, server, authenticator: _ }) => {
 
   await button(page, 'Autres').click()
   const dialog = page.getByRole('dialog', { name: 'Catégories' })
-  await dialog.getByLabel('Chercher').fill('energie')
+  await dialog.getByLabel('Chercher').fill('education')
   await expect(dialog.getByRole('listitem')).toHaveCount(1)
   await page.getByLabel('Chercher').press('Enter')
   await expect(dialog).toHaveCount(0)
-  await expect(category(page, 'Énergie et eau')).toBeChecked()
+  await expect(category(page, 'Éducation')).toBeChecked()
   expect(await entered(page, space)).toHaveLength(3)
 })
 
@@ -491,7 +491,7 @@ test('the usual categories may fail to load', async ({ page, server, authenticat
   await books(page, server)
   await page.route('**/operations?limit=200', (route) => route.abort())
   await open(page)
-  await expect(category(page, 'Alimentation')).toBeVisible()
+  await expect(category(page, 'Courses')).toBeVisible()
 })
 
 test('split: errors are said, and switching keeps the figures', async ({ page, server, authenticator: _ }) => {

@@ -39,12 +39,19 @@ type Service struct {
 	// the database alone refuses. Never set it in the server.
 	SkipAccessChecks bool
 
-	db  *store.Store
-	now func() time.Time
+	db       *store.Store
+	now      func() time.Time
+	starting []startingCategory
 }
 
 // New returns the service on the talent_app pool.
-func New(s *store.Store, now func() time.Time) *Service { return &Service{db: s, now: now} }
+func New(db *store.Store, now func() time.Time) *Service {
+	s := &Service{db: db, now: now}
+	if err := s.UseCategories(defaultCategories); err != nil {
+		panic(err) // the file is part of the program, and a test reads it
+	}
+	return s
+}
 
 // write is the only way to change the ledger. next_seq comes first: it locks the space, so that the
 // changes of a space happen one at a time and their numbers follow. All the history of fn takes seq.

@@ -33,14 +33,14 @@ test('one currency, with a fee', async ({ page, server, authenticator: _ }) => {
   await page.getByLabel('Vers').selectOption(epargne)
   await page.getByLabel('Montant envoyé').fill('500')
   await page.getByLabel('Frais', { exact: true }).fill('2,50')
-  await expect(page.getByLabel('Catégorie des frais')).toHaveValue(c['Frais bancaires'])
+  await expect(page.getByLabel('Catégorie des frais')).toHaveValue(c['Frais Bancaires'])
   await expect(page.getByLabel('Montant reçu')).toHaveCount(0)
-  await expect(preview(page)).toHaveText([amount('Courant.*−500,00 CHF.*frais.*2,50 CHF.*Frais bancaires'), amount('Épargne.*+497,50 CHF')])
+  await expect(preview(page)).toHaveText([amount('Courant.*−500,00 CHF.*frais.*2,50 CHF.*Frais Bancaires'), amount('Épargne.*+497,50 CHF')])
   await save(page).click()
   await expect(page.getByText('Virement enregistré : 500,00')).toBeVisible()
   const ops = await entered(page, space)
   expect(ops.map((o) => [o.account_id, o.amount.amount]).sort()).toEqual([[courant, '-500.00'], [epargne, '497.50']].sort())
-  expect(ops.find((o) => o.account_id === courant)!.splits.find((s) => s.kind === 'category')!.category_id).toBe(c['Frais bancaires'])
+  expect(ops.find((o) => o.account_id === courant)!.splits.find((s) => s.kind === 'category')!.category_id).toBe(c['Frais Bancaires'])
 })
 
 test('two currencies', async ({ page, server, authenticator: _ }) => {

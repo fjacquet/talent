@@ -1,35 +1,84 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"slices"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
+	"go.yaml.in/yaml/v3"
 )
 
-// The starting categories. child puts one under the last top-level entry before it, whose color it takes.
-var startingCategories = []struct {
-	fr, en, sense string
-	child         bool
-	icon, color   string
-}{
-	{"Alimentation", "Food", "expense", false, "shopping-basket", "green"},
-	{"Courses", "Groceries", "expense", true, "shopping-basket", ""},
-	{"Restaurants", "Eating out", "expense", true, "utensils", ""},
-	{"Logement", "Home", "expense", false, "house", "blue"},
-	{"Loyer et crédit", "Rent and mortgage", "expense", true, "key-round", ""},
-	{"Énergie et eau", "Energy and water", "expense", true, "zap", ""},
-	{"Transports", "Transport", "expense", false, "train-front", "indigo"},
-	{"Santé", "Health", "expense", false, "heart-pulse", "red"},
-	{"Assurances", "Insurance", "expense", false, "shield", "teal"},
-	{"Loisirs", "Leisure", "expense", false, "clapperboard", "purple"},
-	{"Voyages", "Travel", "expense", true, "plane", ""},
-	{"Impôts", "Taxes", "expense", false, "landmark", "amber"},
-	{"Frais bancaires", "Bank fees", "expense", false, "receipt", "slate"},
-	{"Cadeaux", "Gifts", "both", false, "gift", "pink"},
-	{"Salaire", "Salary", "income", false, "briefcase", "green"},
-	{"Autres revenus", "Other income", "income", false, "coins", "orange"},
+//go:embed categories.yaml
+var defaultCategories []byte
+
+// The name camt-csv gives to what has no category.
+const uncategorized = "Non Classé"
+
+type startingCategory struct {
+	Name               string
+	EN                 string
+	Sense, Icon, Color string
+}
+
+// UseCategories replaces the starting categories by those of a file in the format of
+// categories.yaml. What the file leaves out about a category known there is taken from there, so
+// that the file of camt-csv, which has only names, keeps its icons.
+func (s *Service) UseCategories(file []byte) error {
+	known, err := readCategories(defaultCategories)
+	if err != nil {
+		return err
+	}
+	list, err := readCategories(file)
+	if err != nil {
+		return err
+	}
+	names := map[string]bool{}
+	for i, c := range list {
+		var d startingCategory
+		if at := slices.IndexFunc(known, func(k startingCategory) bool { return k.Name == c.Name }); at >= 0 {
+			d = known[at]
+		}
+		c.EN = cmp.Or(c.EN, d.EN, c.Name)
+		c.Sense = cmp.Or(c.Sense, d.Sense, "expense")
+		c.Icon = cmp.Or(c.Icon, d.Icon, Icons[0])
+		c.Color = cmp.Or(c.Color, d.Color, Colors[0])
+		for _, name := range []*string{&c.Name, &c.EN} {
+			if *name, err = cleanName(*name, "name"); err != nil {
+				return fmt.Errorf("category %d: name: %w", i+1, err)
+			}
+		}
+		if names[c.Name] {
+			return fmt.Errorf("category %q is there twice", c.Name)
+		}
+		names[c.Name] = true
+		if !slices.Contains(senses, c.Sense) {
+			return fmt.Errorf("category %q: unknown sense %q", c.Name, c.Sense)
+		}
+		if checkLook(&c.Icon, &c.Color) != nil {
+			return fmt.Errorf("category %q: unknown icon %q or color %q", c.Name, c.Icon, c.Color)
+		}
+		list[i] = c
+	}
+	s.starting = list
+	return nil
+}
+
+func readCategories(file []byte) ([]startingCategory, error) {
+	var f struct{ Categories []startingCategory }
+	if err := yaml.Unmarshal(file, &f); err != nil {
+		return nil, err
+	}
+	list := slices.DeleteFunc(f.Categories, func(c startingCategory) bool { return c.Name == uncategorized })
+	if len(list) == 0 {
+		return nil, errors.New("no category in the file")
+	}
+	return list, nil
 }
 
 // SeedCategories gives a space without any category the starting ones, in "fr" or "en".
@@ -43,17 +92,10 @@ func (s *Service) SeedCategories(ctx context.Context, who store.Who, language st
 		if err != nil || some {
 			return err
 		}
-		var top Category
-		for _, x := range startingCategories {
-			c := Category{ID: uuid.NewV7(), Name: x.en, Sense: x.sense, Icon: x.icon, Color: x.color}
+		for _, x := range s.starting {
+			c := Category{ID: uuid.NewV7(), Name: x.EN, Sense: x.Sense, Icon: x.Icon, Color: x.Color}
 			if language == "fr" {
-				c.Name = x.fr
-			}
-			if x.child {
-				parent := top.ID
-				c.Parent, c.Color = &parent, top.Color
-			} else {
-				top = c
+				c.Name = x.Name
 			}
 			if err := addCategory(ctx, tx, seq, c); err != nil {
 				return err

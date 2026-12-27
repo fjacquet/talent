@@ -186,6 +186,23 @@ personne. L'ouvrir révoque ses anciennes clés, ses sessions et ses codes.
 docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 ```
 
+## Changer les catégories de départ
+
+Une nouvelle famille reçoit les catégories de
+[`categories.yaml`](../internal/ledger/categories.yaml), en français ou en anglais selon la langue
+choisie à l'inscription. Pour votre propre liste, posez un fichier du même format (celui de
+`camt-csv` convient tel quel) à côté de `compose.yaml`, lisible par tous (`chmod 644`), et ajoutez
+au service `talent` :
+
+```yaml
+    volumes: ["./categories.yaml:/categories.yaml:ro"]
+    environment:
+      TALENT_CATEGORIES_FILE: /categories.yaml   # à ajouter aux réglages déjà présents
+```
+
+Un fichier faux empêche le démarrage, et le journal dit pourquoi. Le fichier ne sert qu'à la création
+d'une famille : ensuite, chacune modifie ses catégories dans les réglages de l'application.
+
 ## Vérifier l'état
 
 ```sh

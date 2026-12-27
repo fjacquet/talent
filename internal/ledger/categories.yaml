@@ -1,0 +1,58 @@
+# The categories a new family starts with, the usual ones first: the entry form proposes them in
+# this order until some are used. After that each family changes its own in the settings.
+#
+# Same format as categories.yaml of camt-csv, whose French names these are. Only "name" is needed:
+#   en      name for a family created in English (default: name)
+#   sense   expense, income or both (default: expense)
+#   icon    see Icons in internal/ledger/category.go (default: tag)
+#   color   see Colors in internal/ledger/category.go (default: slate)
+categories:
+  - {name: Courses, en: Groceries, sense: expense, icon: shopping-basket, color: green}
+  - {name: Restaurants, en: Eating out, sense: expense, icon: utensils, color: red}
+  - {name: Logement, en: Housing, sense: expense, icon: house, color: blue}
+  - {name: Transports Publics, en: Public transport, sense: expense, icon: train-front, color: indigo}
+  - {name: Voiture, en: Car, sense: expense, icon: car, color: indigo}
+  - {name: Santé, en: Health, sense: expense, icon: heart-pulse, color: red}
+  - {name: Shopping, en: Shopping, sense: expense, icon: shirt, color: pink}
+  - {name: Salaire, en: Salary, sense: income, icon: briefcase, color: green}
+  - {name: Alimentation, en: Food, sense: expense, icon: shopping-basket, color: green}
+  - {name: Loisirs, en: Leisure, sense: expense, icon: clapperboard, color: orange}
+  - {name: Abonnements, en: Subscriptions, sense: expense, icon: phone, color: indigo}
+  - {name: Assurances, en: Insurance, sense: expense, icon: shield, color: teal}
+  - {name: Activités, en: Activities, sense: expense, icon: clapperboard, color: purple}
+  - {name: Allocations, en: Allowances, sense: both, icon: coins, color: green}
+  - {name: Animaux, en: Pets, sense: expense, icon: paw-print, color: orange}
+  - {name: Assurance Maladie, en: Health insurance, sense: expense, icon: shield, color: red}
+  - {name: Autre, en: Other, sense: both, icon: tag, color: slate}
+  - {name: Bien-être, en: Wellness, sense: expense, icon: heart-pulse, color: pink}
+  - {name: Cadeaux, en: Gifts, sense: both, icon: gift, color: pink}
+  - {name: Divers, en: Miscellaneous, sense: both, icon: tag, color: slate}
+  - {name: Divertissement, en: Entertainment, sense: expense, icon: clapperboard, color: purple}
+  - {name: Dons, en: Donations, sense: expense, icon: gift, color: teal}
+  - {name: Éducation, en: Education, sense: expense, icon: book-open, color: amber}
+  - {name: Enfants, en: Children, sense: expense, icon: baby, color: orange}
+  - {name: Épargne, en: Savings, sense: both, icon: piggy-bank, color: teal}
+  - {name: Équipement Maison, en: Home equipment, sense: expense, icon: wrench, color: blue}
+  - {name: Famille, en: Family, sense: both, icon: baby, color: pink}
+  - {name: Formation, en: Training, sense: expense, icon: book-open, color: indigo}
+  - {name: Frais Bancaires, en: Bank fees, sense: expense, icon: receipt, color: slate}
+  - {name: Hypothèques, en: Mortgages, sense: expense, icon: key-round, color: blue}
+  - {name: Impôts, en: Income tax, sense: expense, icon: landmark, color: amber}
+  - {name: Investissements, en: Investments, sense: both, icon: coins, color: indigo}
+  - {name: Mobilier, en: Furniture, sense: expense, icon: house, color: orange}
+  - {name: Pension, en: Pension, sense: both, icon: piggy-bank, color: amber}
+  - {name: Prêts, en: Loans, sense: both, icon: landmark, color: slate}
+  - {name: Revenus Financiers, en: Financial income, sense: income, icon: coins, color: teal}
+  - {name: Revenus Locatifs, en: Rental income, sense: income, icon: key-round, color: green}
+  - {name: Revenus Professionnels, en: Professional income, sense: income, icon: briefcase, color: teal}
+  - {name: Séjours, en: Stays, sense: expense, icon: plane, color: teal}
+  - {name: Services, en: Services, sense: expense, icon: wrench, color: slate}
+  - {name: Soins Personnels, en: Personal care, sense: expense, icon: heart-pulse, color: purple}
+  - {name: Sport, en: Sport, sense: expense, icon: dumbbell, color: orange}
+  - {name: Taxes, en: Taxes, sense: expense, icon: landmark, color: red}
+  - {name: Transferts, en: Transfers, sense: both, icon: coins, color: slate}
+  - {name: Transport Privé, en: Private transport, sense: expense, icon: car, color: slate}
+  - {name: Utilités, en: Utilities, sense: expense, icon: zap, color: amber}
+  - {name: Vacances, en: Holidays, sense: expense, icon: plane, color: orange}
+  - {name: Virements, en: Bank transfers, sense: both, icon: coins, color: blue}
+  - {name: Voyages, en: Travel, sense: expense, icon: plane, color: purple}
