@@ -1,0 +1,65 @@
+# Questions fréquentes
+
+## J'ai perdu mon téléphone
+
+Sur un autre appareil, connectez-vous avec votre clé d'accès si elle y est synchronisée. Sinon choisissez
+**Utiliser un code de secours**, puis créez une nouvelle clé : vous avez dix minutes.
+
+Ensuite, dans **Réglages**, retirez la clé du téléphone perdu et **déconnectez** l'appareil. Retirer une clé
+met aussi fin aux connexions qu'elle a ouvertes. S'il vous reste peu de codes, créez-en de nouveaux.
+
+Sans clé ni code, demandez un lien à la personne qui héberge le serveur. L'ouvrir retire vos anciennes
+clés, vos appareils connectés et vos anciens codes.
+
+## J'ai importé le mauvais fichier
+
+Tant que vous êtes sur l'aperçu, rien n'est écrit : **Abandonner** suffit.
+
+Après l'import, ouvrez **Importer**, puis **Annuler l'import** dans la liste des imports déjà faits. Il
+s'annule en entier : on ne peut pas retirer une seule ligne. Talent refuse si une opération de cet import
+a été modifiée, si elle fait partie d'un relevé validé ou si son compte est clôturé. Déverrouillez le
+relevé ou rouvrez le compte ; après une modification, corrigez à la main.
+
+## Pourquoi y a-t-il un écart avec la banque ?
+
+- une opération saisie qui n'est pas sur le relevé, ou saisie deux fois ;
+- une opération oubliée, ou une ligne que vous n'avez pas importée ;
+- un solde de départ ou une date de départ à corriger ;
+- une période dont le relevé manque ;
+- une opération encore **prévue** ou **annulée**, qui ne compte pas dans le solde.
+
+Le [contrôle avec la banque](controler.md) aide à trouver. L'ajustement vient en dernier.
+
+## Que voient les autres ?
+
+Aucun écran ne permet encore d'inviter quelqu'un dans sa famille ni de partager un compte. Une famille
+invitée séparément ne voit rien de la vôtre.
+
+La règle prévue pour le partage : un compte reste privé tant que vous ne le partagez pas. Les catégories
+et les [noms connus](categories.md) sont communs à toute la famille.
+
+## Que voit la personne qui héberge ?
+
+Techniquement, tout : comptes privés, montants, tiers, notes et texte des lignes de banque. Les fichiers
+importés eux-mêmes ne sont pas gardés. Les journaux de Talent ne contiennent ni montant ni libellé ; ceux
+d'un serveur placé devant lui peuvent garder les noms et les mots cherchés, s'il est mal réglé. Utilisez
+seulement le serveur de quelqu'un en qui vous avez confiance.
+
+## Est-ce que mes données partent ailleurs ?
+
+L'interface ne charge rien d'un autre site. Le serveur visite un site pour y chercher un logo : celui que
+vous saisissez, ou celui de votre banque quand vous créez un compte et laissez le champ **Site de la
+banque** rempli. Voir [ADR-014](adr/ADR-014-logos.md).
+
+## Puis-je saisir sans réseau ?
+
+Pas encore. Sans réseau, rien n'est enregistré.
+
+## Comment quitter Talent ?
+
+- Il n'y a pas encore d'export complet. Vous pouvez exporter les [noms connus et catégories](categories.md).
+  Gardez vos relevés de banque.
+- Un compte sans opération peut être supprimé. Aucun bouton ne supprime un utilisateur ni une famille :
+  demandez-le à la personne qui héberge, qui devra le faire directement sur le serveur.
+- Les sauvegardes déjà faites peuvent garder vos données jusqu'à douze mois avec les réglages fournis.
+- Supprimez ensuite l'icône de l'application, et la clé d'accès dans votre gestionnaire de mots de passe.

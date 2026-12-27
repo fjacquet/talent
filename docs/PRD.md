@@ -1,0 +1,95 @@
+# Talent : ce que le produit doit faire
+
+## Le problème
+
+Une famille a des comptes en plusieurs devises, des dépenses communes et des comptes personnels. Les
+outils de budget convertissent sans le dire, demandent les identifiants bancaires, ou montrent tout à tout
+le monde.
+
+Talent est un budget familial qu'on installe sur son propre serveur et qu'on utilise dans un navigateur.
+Il lit et organise. Il ne fait aucun paiement et ne demande jamais d'identifiants bancaires.
+
+## Les utilisateurs
+
+- **Les membres d'une famille** : saisir vite, importer les relevés, comprendre les dépenses, garder
+  certains comptes pour soi.
+- **La personne qui héberge** : installer, inviter, sauvegarder et restaurer sans y passer ses soirées.
+  Elle peut aussi inviter d'autres familles, chacune isolée des autres.
+
+## Buts
+
+- Des soldes justes au centime, et un écart toujours montré.
+- Saisir une dépense en quelques secondes.
+- La vie privée entre membres d'une famille.
+- Reprendre son historique, et pouvoir ressortir ses données.
+
+## Hors du produit
+
+Paiements et virements réels, connexion directe aux banques, fiscalité, comptabilité d'entreprise,
+inscription publique.
+
+## Principes
+
+1. Un montant ne change jamais de devise.
+2. Le relevé de la banque fait foi.
+3. Privé par défaut.
+4. Rien n'est écrit sans être montré : aperçu avant import, confirmation avant de défaire.
+5. Aucune ressource d'un autre site.
+
+## Exigences et état
+
+« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version alpha.
+
+| Étape | Exigence | État |
+| --- | --- | --- |
+| Fondations | Serveur unique, base PostgreSQL, application installable | Fait |
+| | Déploiement et sauvegarde chiffrée chaque nuit | Fait |
+| Comptes | Inscription sur invitation, clés d'accès, codes de secours, appareils connectés | Fait |
+| | Comptes en plusieurs devises, groupes, clôture, logos | Fait |
+| | Dépenses, revenus, répartition, remboursements, opérations prévues | Fait |
+| | Virements et changes, historique, « Défaire », conflits entre deux saisies | Fait |
+| Imports | camt.053, Revolut, Viseca, autres CSV, avec aperçu et annulation | Fait |
+| | Catégories, noms connus, import et export de ces listes | Fait |
+| | Contrôle avec la banque et verrouillage | Fait |
+| | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Pas fait |
+| Historique | Rapports de dépenses, de revenus et de patrimoine ; recherche | Fait |
+| | Reprise d'un historique complet, export de toutes les données | Pas fait |
+| Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait dans le serveur, sans écran |
+| | Inviter un membre dans sa famille | Fait dans le serveur, sans écran |
+| | Consulter et saisir sans réseau | Pas fait |
+| Robustesse | Sauvegarde continue, suppression d'une famille depuis l'application | Pas fait |
+| | Essai d'un mois réel avant de s'y fier | Pas fait |
+| Plus tard | Échéances, budgets, objectifs, titres, dépenses communes, prêts, autres formats | Pas fait |
+
+L'interface est en français et en anglais, avec thèmes clair et sombre et raccourcis clavier. La cible
+d'accessibilité est WCAG 2.2 AA.
+
+## Mesures
+
+| Ce qu'on mesure | Cible |
+| --- | --- |
+| Écart entre Talent et un relevé validé | Zéro |
+| Ligne de relevé comptée deux fois après un réimport | Aucune |
+| Donnée privée vue par un autre membre | Aucune |
+| Réponse aux écrans courants avec 100 000 opérations | Moins de 500 ms, vérifié par un test de volume |
+| Perte maximale de données après une panne du serveur | Environ un jour aujourd'hui ; à réduire |
+
+## Risques
+
+| Risque | Réponse | Ce qui reste |
+| --- | --- | --- |
+| Un solde faux passe inaperçu | Montants exacts, aperçu, contrôle avec la banque | Il faut faire le contrôle |
+| Fuite entre membres | [Deux contrôles](adr/ADR-003-vie-privee-deux-fois.md) | Les partages n'ont pas encore d'écran à éprouver |
+| L'hébergeur lit les données | Annoncé avant l'inscription | Aucune protection technique |
+| Serveur perdu | Sauvegarde hors du serveur, restauration vérifiée | Les saisies depuis la dernière sauvegarde |
+| Données enfermées | Export des noms connus | Pas encore d'export complet |
+| Un fichier de banque change de format | La ligne illisible est rejetée et montrée | Le lecteur est à corriger |
+
+## Questions ouvertes
+
+- Quel format d'export complet, et comment le relire ?
+- Comment supprimer une famille, et que deviennent ses données dans les sauvegardes ?
+- Quel avis faut-il sur la protection des données avant d'accueillir d'autres familles ?
+- La saisie sans réseau tient-elle sur iPhone après plusieurs jours sans ouverture ?
+
+Les choix techniques sont dans les [décisions d'architecture](adr/index.md).

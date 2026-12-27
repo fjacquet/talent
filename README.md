@@ -50,7 +50,9 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 
 ## Documentation
 
-Le mode d'emploi est sur <https://fjacquet.github.io/talent/> (dossier [docs/](docs/)).
+Le mode d'emploi est sur <https://fjacquet.github.io/talent/> (dossier [docs/](docs/)), avec des
+[questions fréquentes](docs/faq.md). Le projet : [document produit](docs/PRD.md) et
+[décisions d'architecture](docs/adr/index.md).
 
 ## Installer
 
@@ -79,8 +81,8 @@ C'est un bac à sable : ses mots de passe sont publics et rien n'y est sauvegard
 comptes, suivez le guide d'installation. Les tests de `make check` n'y touchent pas : ils lancent
 leurs propres bases jetables dans Docker.
 
-Un binaire Go sert l'API et l'interface. Les autres choix d'architecture et les commandes utiles
-sont dans [CLAUDE.md](CLAUDE.md).
+Un binaire Go sert l'API et l'interface. Les choix d'architecture sont dans
+[docs/adr/](docs/adr/index.md) et les commandes utiles dans [CLAUDE.md](CLAUDE.md).
 
 ## Licence
 
