@@ -21,6 +21,7 @@ type fakeSource struct {
 	found    map[string][]string
 	listings map[string]quotes.History
 	refuse   bool
+	broken   map[string]bool
 }
 
 func (f *fakeSource) note(text string) {
@@ -39,7 +40,7 @@ func (f *fakeSource) Search(_ context.Context, query string) ([]string, error) {
 
 func (f *fakeSource) History(_ context.Context, symbol string, from time.Time) (quotes.History, error) {
 	f.note(symbol + " " + from.Format(time.DateOnly))
-	if f.refuse {
+	if f.refuse || f.broken[symbol] {
 		return quotes.History{}, quotes.ErrRefused
 	}
 	h, ok := f.listings[symbol]
@@ -107,7 +108,7 @@ func TestQuotesWaitForTheSymbol(t *testing.T) {
 	b.confirm(h.ID, "smpl.sw")
 	b.refresh()
 	// One request, from the first movement.
-	if got := f.take(); !slices.Equal(got, []string{"SMPL.SW 2026-02-02"}) {
+	if got := f.take(); !slices.Equal(got, []string{"SMPL.SW 2026-02-01"}) {
 		t.Fatalf("asked %v", got)
 	}
 	d := b.detail(h.ID)
@@ -139,7 +140,7 @@ func TestQuotesWaitForTheSymbol(t *testing.T) {
 	b = b.quotesFrom(f, "2026-04-16T10:00:00Z")
 	f.listings["SMPL.SW"] = listing("SMPL.SW", "CHF", "2026-04-14", "13", "2026-04-15", "14")
 	b.refresh()
-	if got := f.take(); !slices.Equal(got, []string{"SMPL.SW 2026-04-14"}) {
+	if got := f.take(); !slices.Equal(got, []string{"SMPL.SW 2026-04-13"}) {
 		t.Fatalf("asked %v", got)
 	}
 	if d := b.detail(h.ID); d.Price != "14" {
@@ -200,18 +201,102 @@ func TestTwoServersAskOnce(t *testing.T) {
 	if got := f.take(); len(got) != 1 {
 		t.Fatalf("asked %v", got)
 	}
-	// The same symbol on another account: asked again only because it is newly confirmed, and then from
-	// its own first movement, so that nothing tells that somebody else holds it.
-	mine := b.invest(b.Private)
-	second := b.holding(b.Alice, mine, "Again", "AAA", "CHF")
-	b.trade(b.Alice, deal(second, "2026-01-05", "buy", "1", "1.00", ""))
-	b.confirm(second.ID, "AAA")
+}
+
+// What one is quoted says nothing of who else holds the symbol.
+func TestQuotesTellNothingOfOtherHolders(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{"AAA": listing("AAA", "CHF", "2026-04-14", "7")}}
+	b := base.quotesFrom(f, today)
+	b.confirm(h.ID, "AAA")
 	b.refresh()
-	if got := f.take(); !slices.Equal(got, []string{"AAA 2026-01-05"}) {
+	mine := b.holding(b.Alice, b.invest(b.Private), "Hidden", "AAA", "CHF")
+	b.trade(b.Alice, deal(mine, "2026-01-05", "buy", "1", "1.00", ""))
+	b.confirm(mine.ID, "AAA")
+	b.refresh()
+	f.take()
+	// Bruno's own purchase comes after: quoted the same day, as if nobody else held it.
+	b.trade(b.Bruno, deal(h, "2026-02-02", "buy", "1", "5.00", ""))
+	b.refresh()
+	if d := b.detail(h.ID); d.Price != "7" || len(f.take()) != 1 {
+		t.Fatalf("own = %+v", d.Position)
+	}
+	// And another who begins to hold it changes nothing of his.
+	f.listings["AAA"] = listing("AAA", "CHF", "2026-04-14", "8")
+	third := b.holding(b.Alice, b.Private, "Hidden too", "AAA", "CHF")
+	b.trade(b.Alice, deal(third, "2026-01-05", "buy", "1", "1.00", ""))
+	b.confirm(third.ID, "AAA")
+	b.refresh()
+	if d, got := b.detail(h.ID), f.take(); d.Price != "7" || !slices.Equal(got, []string{"AAA 2026-01-04"}) {
+		t.Fatalf("own = %+v, asked %v", d.Position, got)
+	}
+}
+
+// A symbol that the source always fails on does not keep the others waiting for good.
+func TestOneBrokenSymbolDoesNotStopTheOthers(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{broken: map[string]bool{"AAA": true}, listings: map[string]quotes.History{"BBB": listing("BBB", "CHF", "2026-04-14", "2")}}
+	b := base.quotesFrom(f, today)
+	other := b.holding(b.Alice, b.Joint, "Other", "BBB", "CHF")
+	for i, x := range []ledger.Holding{h, other} {
+		b.trade(b.Alice, deal(x, "2026-02-02", "buy", "1", "1.00", ""))
+		b.confirm(x.ID, []string{"AAA", "BBB"}[i])
+	}
+	for _, day := range []string{"2026-04-15", "2026-04-16", "2026-04-17"} {
+		b = b.quotesFrom(f, day+"T10:00:00Z")
+		b.refresh()
+	}
+	if d := b.detail(other.ID); !d.Quoted {
+		t.Fatalf("other = %+v", d.Position)
+	}
+}
+
+// A row that the books cannot hold is dropped, and the rest of the answer kept.
+func TestOneBadRowDoesNotLoseTheAnswer(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{"AAA": listing("AAA", "CHF", "10000-01-01", "1", "1800-01-01", "1",
+		"2026-04-13", "1000000000000000", "2026-04-14", "7", "2026-04-14", "7.5", "2026-04-10", "6", "nonsense", "1")}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "1", "5.00", ""))
+	b.confirm(h.ID, "AAA")
+	b.refresh()
+	if d := b.detail(h.ID); d.Price != "7.5" || b.rowCount("SELECT count(*) FROM talent.quote") != 2 {
+		t.Fatalf("detail = %+v", d.Position)
+	}
+}
+
+// A listing younger than the position is asked whole once, then from its last day.
+func TestYoungListingIsAskedWholeOnce(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{"AAA": listing("AAA", "CHF", "2026-04-14", "7")}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "1", "5.00", ""))
+	b.confirm(h.ID, "AAA")
+	b.refresh()
+	b = b.quotesFrom(f, "2026-04-16T10:00:00Z")
+	b.refresh()
+	// A movement entered afterwards, older than what was asked: the whole again.
+	b.trade(b.Alice, deal(h, "2026-01-12", "buy", "1", "5.00", ""))
+	b = b.quotesFrom(f, "2026-04-17T10:00:00Z")
+	b.refresh()
+	if got := f.take(); !slices.Equal(got, []string{"AAA 2026-01-11", "AAA 2026-02-01", "AAA 2026-04-13"}) {
 		t.Fatalf("asked %v", got)
 	}
-	if d := b.detail(second.ID); !d.Quoted {
-		t.Fatalf("second = %+v", d.Position)
+}
+
+// A listing that comes back in another currency is not mixed with what was stored.
+func TestAChangedCurrencyIsNotStored(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{"AAA": listing("AAA", "CHF", "2026-04-14", "7")}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "1", "5.00", ""))
+	b.confirm(h.ID, "AAA")
+	b.refresh()
+	f.listings["AAA"] = listing("AAA", "USD", "2026-04-15", "9")
+	b = b.quotesFrom(f, "2026-04-16T10:00:00Z")
+	b.refresh()
+	if d := b.detail(h.ID); d.Price != "7" || d.PriceCurrency != "" {
+		t.Fatalf("detail = %+v", d.Position)
 	}
 }
 
@@ -246,7 +331,8 @@ func TestARefusalStopsUntilTheNextDay(t *testing.T) {
 	// The day after: all again.
 	b = b.quotesFrom(f, "2026-04-16T10:00:00Z")
 	b.refresh()
-	if got := f.take(); !slices.Equal(got, []string{"BBB 2026-02-02"}) {
+	// Both positions follow BBB now: each is asked.
+	if got := f.take(); !slices.Equal(got, []string{"BBB 2026-02-01", "BBB 2026-02-01"}) {
 		t.Fatalf("asked %v", got)
 	}
 }
@@ -266,8 +352,17 @@ func TestQuoteInAnotherCurrency(t *testing.T) {
 		d.Unrealised != nil || d.Cost.Currency != "CHF" || d.Cost.Amount.Text('f') != "100.00" || !d.UnpricedReward {
 		t.Fatalf("detail = %+v", d.Position)
 	}
-	// Who sees the balance alone gets the same total, which the database adds up.
+	// A typed price of the day of a quote wins, for a reader and for the balance level.
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-03-02", "9"))
 	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	for _, list := range []ledger.Accounts{b.accounts(b.Alice), b.accounts(b.Bruno)} {
+		values := find(t, list, b.Joint).Values
+		if len(values) != 1 || values[0].Currency != "CHF" || values[0].Amount.Text('f') != "99.00" {
+			t.Fatalf("typed = %v", values)
+		}
+	}
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-03-02", ""))
+	// Who sees the balance alone gets the same total, which the database adds up.
 	for _, list := range []ledger.Accounts{b.accounts(b.Alice), b.accounts(b.Bruno)} {
 		values := find(t, list, b.Joint).Values
 		if len(values) != 1 || values[0].Currency != "EUR" || values[0].Amount.Text('f') != "88.00" {

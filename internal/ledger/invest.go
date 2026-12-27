@@ -895,7 +895,7 @@ func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID
 			return ErrNotFound
 		}
 		if next.QuoteSymbol != cur.QuoteSymbol {
-			if err := changeQuotes(ctx, tx, id, next.QuoteSymbol); err != nil {
+			if err := changeQuotes(ctx, tx, id); err != nil {
 				return err
 			}
 		}

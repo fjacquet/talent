@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"math/big"
 	"regexp"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
@@ -35,20 +37,23 @@ func cleanQuoteSymbol(s string) (string, error) {
 	return s, nil
 }
 
-// changeQuotes drops the quotes of the former symbol of a holding, and lets the new one be asked even if
-// it was today.
-func changeQuotes(ctx context.Context, tx pgx.Tx, holding uuid.UUID, symbol string) error {
-	if _, err := tx.Exec(ctx, "DELETE FROM quote WHERE space_id = "+curSpace+" AND holding_id = $1", holding); err != nil {
-		return err
+// changeQuotes drops what the former listing of a holding gave, save what was dismissed, and lets the
+// new one be asked even if the position was today.
+func changeQuotes(ctx context.Context, tx pgx.Tx, holding uuid.UUID) error {
+	for _, sql := range []string{"DELETE FROM quote WHERE space_id = " + curSpace + " AND holding_id = $1",
+		"DELETE FROM quote_split WHERE space_id = " + curSpace + " AND holding_id = $1 AND NOT dismissed",
+		"SELECT quote_forget($1)"} {
+		if _, err := tx.Exec(ctx, sql, holding); err != nil {
+			return err
+		}
 	}
-	_, err := tx.Exec(ctx, "SELECT quote_forget($1)", symbol)
-	return err
+	return nil
 }
 
 // quoteDay is the day of the server, by which a symbol is asked once.
 func (s *Service) quoteDay() string { return s.now().UTC().Format(time.DateOnly) }
 
-// RefreshQuotes asks for the closes of the held symbols that were not asked today, in the background: it
+// RefreshQuotes asks for the closes of the held positions that were not asked today, in the background: it
 // returns at once. One run at a time.
 func (s *Service) RefreshQuotes() {
 	if s.Quotes == nil || !s.quoting.CompareAndSwap(false, true) {
@@ -77,10 +82,11 @@ func (s *Service) refreshQuotes(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		var claim uuid.UUID
 		var symbol string
 		var since time.Time
 		err := s.db.Write(ctx, store.Who{}, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, "SELECT symbol, since FROM quote_claim($1::text::date)", day).Scan(&symbol, &since)
+			return tx.QueryRow(ctx, "SELECT claim, symbol, since FROM quote_claim($1::text::date)", day).Scan(&claim, &symbol, &since)
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return failed
@@ -88,7 +94,8 @@ func (s *Service) refreshQuotes(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		history, err := s.Quotes.History(ctx, symbol, since)
+		// A day before: the exchanges ahead of UTC stamp a day on the one before it.
+		history, err := s.Quotes.History(ctx, symbol, since.AddDate(0, 0, -1))
 		if errors.Is(err, quotes.ErrRefused) {
 			return errors.Join(err, s.quotesRefused(ctx))
 		}
@@ -100,19 +107,47 @@ func (s *Service) refreshQuotes(ctx context.Context) error {
 		if _, err := money.Parse("0", history.Currency); err != nil {
 			continue
 		}
-		var days, prices []string
-		for _, c := range history.Closes {
-			if c.Day <= latest {
-				days, prices = append(days, c.Day), append(prices, c.Price)
-			}
-		}
-		if err := s.db.Write(ctx, store.Who{}, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, "SELECT quote_store($1, $2, $3::text[]::date[], $4::text[]::numeric[])", symbol, history.Currency, days, prices)
-			return err
-		}); err != nil {
+		if err := s.storeQuotes(ctx, claim, history, latest); err != nil {
 			failed = err
 		}
 	}
+}
+
+// storeQuotes writes an answer for the position of a claim. A row that the books cannot hold is dropped,
+// not the answer.
+func (s *Service) storeQuotes(ctx context.Context, claim uuid.UUID, history quotes.History, latest string) error {
+	known := func(day string) bool {
+		_, err := time.Parse(time.DateOnly, day)
+		return err == nil && day >= "1900-01-01" && day <= latest
+	}
+	number := func(text string, places int) bool {
+		r, err := invest.Decimal(text, places)
+		return err == nil && r.Sign() > 0
+	}
+	// The last of a day wins.
+	closes := map[string]string{}
+	for _, c := range history.Closes {
+		if known(c.Day) && number(c.Price, invest.PriceDecimals) {
+			closes[c.Day] = c.Price
+		}
+	}
+	days := slices.Sorted(maps.Keys(closes))
+	prices := make([]string, len(days))
+	for i, d := range days {
+		prices[i] = closes[d]
+	}
+	splitDays, numerators, denominators := []string{}, []string{}, []string{}
+	for _, x := range history.Splits {
+		if known(x.Day) && !slices.Contains(splitDays, x.Day) && number(x.Numerator, invest.QuantityDecimals) &&
+			number(x.Denominator, invest.QuantityDecimals) {
+			splitDays, numerators, denominators = append(splitDays, x.Day), append(numerators, x.Numerator), append(denominators, x.Denominator)
+		}
+	}
+	return s.db.Write(ctx, store.Who{}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "SELECT quote_store($1, $2, $3::text[]::date[], $4::text[]::numeric[], $5::text[]::date[],"+
+			" $6::text[]::numeric[], $7::text[]::numeric[])", claim, history.Currency, days, prices, splitDays, numerators, denominators)
+		return err
+	})
 }
 
 func (s *Service) quotesRefused(ctx context.Context) error {

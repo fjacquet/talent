@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -45,10 +46,16 @@ type Close struct {
 	Day, Price string
 }
 
-// History is a listing and its closes, oldest first.
+// History is a listing and its closes, oldest first, with the splits of the same days.
 type History struct {
 	Listing
 	Closes []Close
+	Splits []Split
+}
+
+// Split turns Denominator units into Numerator new ones from Day on.
+type Split struct {
+	Day, Numerator, Denominator string
 }
 
 // Source is what the program needs of a supplier of quotes.
@@ -170,9 +177,9 @@ func (c *Client) History(ctx context.Context, symbol string, from time.Time) (Hi
 		Chart struct {
 			Result []struct {
 				Meta struct {
-					Currency, ExchangeName, FullExchangeName, LongName, ShortName string
-					GMTOffset                                                     int64
-					PriceHint                                                     int
+					Currency, Symbol, ExchangeName, FullExchangeName, LongName, ShortName string
+					GMTOffset                                                             int64
+					PriceHint                                                             int
 				}
 				Timestamp []int64
 				Events    struct {
@@ -197,6 +204,9 @@ func (c *Client) History(ctx context.Context, symbol string, from time.Time) (Hi
 	}
 	r := answer.Chart.Result[0]
 	m := r.Meta
+	if m.Symbol != "" && !strings.EqualFold(m.Symbol, symbol) {
+		return History{}, ErrFailed
+	}
 	out := History{Listing: Listing{Symbol: symbol, Name: cmp.Or(m.LongName, m.ShortName),
 		Exchange: cmp.Or(m.FullExchangeName, m.ExchangeName), Currency: m.Currency}}
 	decimals, hundredths := min(max(m.PriceHint, 4), invest.PriceDecimals-2), false
@@ -204,6 +214,24 @@ func (c *Client) History(ctx context.Context, symbol string, from time.Time) (Hi
 		out.Currency, hundredths, decimals = currency, true, decimals+2
 	}
 	day := func(at int64) string { return time.Unix(at+m.GMTOffset, 0).UTC().Format(time.DateOnly) }
+	// The splits first: every close is corrected for those after it.
+	type split struct {
+		day  string
+		n, d *big.Rat
+	}
+	var splits []split
+	for _, s := range r.Events.Splits {
+		n, ok1 := new(big.Rat).SetString(s.Numerator.String())
+		d, ok2 := new(big.Rat).SetString(s.Denominator.String())
+		if !ok1 || !ok2 || n.Sign() <= 0 || d.Sign() <= 0 {
+			return History{}, ErrFailed
+		}
+		splits = append(splits, split{day(s.Date), n, d})
+	}
+	slices.SortFunc(splits, func(a, b split) int { return strings.Compare(a.day, b.day) })
+	for _, s := range splits {
+		out.Splits = append(out.Splits, Split{s.day, invest.Text(s.n), invest.Text(s.d)})
+	}
 	if len(r.Indicators.Quote) == 0 {
 		return out, nil
 	}
@@ -217,16 +245,10 @@ func (c *Client) History(ctx context.Context, symbol string, from time.Time) (Hi
 			continue
 		}
 		// The history is corrected for the splits that came after a day: take them back out.
-		for _, s := range r.Events.Splits {
-			if day(s.Date) <= day(at) {
-				continue
+		for _, s := range splits {
+			if s.day > day(at) {
+				price.Mul(price, s.n).Quo(price, s.d)
 			}
-			n, ok1 := new(big.Rat).SetString(s.Numerator.String())
-			d, ok2 := new(big.Rat).SetString(s.Denominator.String())
-			if !ok1 || !ok2 || n.Sign() <= 0 || d.Sign() <= 0 {
-				return History{}, ErrFailed
-			}
-			price.Mul(price, n).Quo(price, d)
 		}
 		if hundredths {
 			price.Quo(price, big.NewRat(100, 1))

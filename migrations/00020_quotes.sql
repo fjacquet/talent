@@ -36,11 +36,49 @@ CREATE POLICY remove ON talent.quote FOR DELETE TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
     AND account_id IN (SELECT talent.accounts_at(3::smallint)));
 
--- What was asked of the source, for the whole server: it belongs to no family, and only the functions
--- below read or write it. A symbol is asked once a day; after a refusal nothing is, until the next day.
+-- A split that the source announces for a position, after its first movement: new units for old ones.
+-- While no movement of the position says it, the screens do; dismissed, it is never said again.
+CREATE TABLE talent.quote_split (
+  space_id    uuid    NOT NULL REFERENCES talent.space,
+  holding_id  uuid    NOT NULL,
+  account_id  uuid    NOT NULL,
+  day         date    NOT NULL CHECK (day BETWEEN '1900-01-01' AND '2200-12-31'),
+  numerator   numeric NOT NULL CHECK (numerator > 0 AND numerator < 1e15 AND scale(trim_scale(numerator)) <= 18),
+  denominator numeric NOT NULL CHECK (denominator > 0 AND denominator < 1e15 AND scale(trim_scale(denominator)) <= 18),
+  dismissed   boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (space_id, holding_id, account_id, day),
+  FOREIGN KEY (space_id, holding_id, account_id) REFERENCES talent.holding (space_id, id, account_id) ON DELETE CASCADE
+);
+GRANT SELECT, INSERT, DELETE ON talent.quote_split TO talent_app;
+GRANT UPDATE (dismissed) ON talent.quote_split TO talent_app;
+GRANT SELECT, INSERT, UPDATE ON talent.quote_split TO talent_policy;
+ALTER TABLE talent.quote_split ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+CREATE POLICY read ON talent.quote_split FOR SELECT TO talent_app
+  USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
+    AND account_id IN (SELECT talent.accounts_at(2::smallint)));
+CREATE POLICY add ON talent.quote_split FOR INSERT TO talent_app
+  WITH CHECK (space_id = nullif(current_setting('app.space_id', true), '')::uuid
+    AND account_id IN (SELECT talent.accounts_at(3::smallint)));
+CREATE POLICY change ON talent.quote_split FOR UPDATE TO talent_app
+  USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
+    AND account_id IN (SELECT talent.accounts_at(3::smallint)));
+CREATE POLICY remove ON talent.quote_split FOR DELETE TO talent_app
+  USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
+    AND account_id IN (SELECT talent.accounts_at(3::smallint)));
+
+-- What was asked of the source, position by position, so that nothing one is quoted tells of who else
+-- holds the symbol. Only the functions below read or write these two tables. A position is asked once a
+-- day; after a refusal nothing is, until the next day. claim orders the turns by their time; reached is
+-- the earliest day that an answer was had from.
 CREATE TABLE talent.quote_asked (
-  symbol text PRIMARY KEY,
-  day    date NOT NULL
+  space_id   uuid NOT NULL REFERENCES talent.space,
+  holding_id uuid NOT NULL,
+  day        date NOT NULL,
+  claim      uuid NOT NULL,
+  since      date NOT NULL,
+  reached    date,
+  PRIMARY KEY (space_id, holding_id),
+  FOREIGN KEY (space_id, holding_id) REFERENCES talent.holding ON DELETE CASCADE
 );
 CREATE TABLE talent.quote_stop (
   one boolean PRIMARY KEY DEFAULT true CHECK (one),
@@ -49,6 +87,26 @@ CREATE TABLE talent.quote_stop (
 ALTER TABLE talent.quote_asked ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 ALTER TABLE talent.quote_stop  ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 GRANT SELECT, INSERT, UPDATE, DELETE ON talent.quote_asked, talent.quote_stop TO talent_policy;
+
+-- Whether two days are within five working days of each other: a split that a broker books later than
+-- the exchange did it is the same split.
+-- +goose StatementBegin
+CREATE FUNCTION talent.near_days(a date, b date) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = talent, pg_temp AS $$
+  SELECT CASE WHEN abs(a - b) > 30 THEN false ELSE
+    (SELECT count(*) FROM generate_series(1, abs(a - b)) g WHERE extract(isodow FROM least(a, b) + g) < 6) <= 5 END
+$$;
+-- +goose StatementEnd
+
+-- The day a split movement counts from in the values: that of the source where it announced one near,
+-- so that no price is brought back twice; else its own.
+-- +goose StatementBegin
+CREATE FUNCTION talent.split_day(p_space uuid, p_holding uuid, p_day date) RETURNS date
+LANGUAGE sql STABLE SET search_path = talent, pg_temp AS $$
+  SELECT coalesce((SELECT s.day FROM quote_split s WHERE s.space_id = p_space AND s.holding_id = p_holding
+    AND NOT s.dismissed AND near_days(s.day, p_day) ORDER BY abs(s.day - p_day), s.day LIMIT 1), p_day)
+$$;
+-- +goose StatementEnd
 
 -- The units held in one position, added up as internal/invest does.
 -- +goose StatementBegin
@@ -74,11 +132,12 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
--- The next symbol to ask the source on p_day, marked as asked, so that two servers ask once; none when
--- every held one was, or after a refusal. since is the day to ask from: that of the first movement where
--- the quotes do not reach back to it, else that of the last one.
+-- The next position to ask the source for on p_day, marked as asked, so that two servers ask once; none
+-- when every held one was, or after a refusal. The one asked longest ago comes first, so that a symbol
+-- that the source always fails on keeps no other waiting. since is the day to ask from: that of the
+-- first movement until an answer was had from there, else that of the last quote.
 -- +goose StatementBegin
-CREATE FUNCTION talent.quote_claim(p_day date) RETURNS TABLE (symbol text, since date)
+CREATE FUNCTION talent.quote_claim(p_day date) RETURNS TABLE (claim uuid, symbol text, since date)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
 #variable_conflict use_column
 BEGIN
@@ -87,42 +146,61 @@ BEGIN
     RETURN;
   END IF;
   RETURN QUERY
-    WITH held AS (
-      SELECT h.quote_symbol AS symbol,
-        (SELECT min(t.day) FROM trade t WHERE t.space_id = h.space_id AND t.holding_id = h.id AND NOT t.cancelled) AS first,
-        q.first AS quoted_first, q.last AS quoted_last
+    WITH next AS (
+      SELECT h.space_id, h.id, h.quote_symbol AS symbol,
+        CASE WHEN a.reached IS NULL OR a.reached > f.first THEN f.first ELSE coalesce(q.last, f.first) END AS since
       FROM holding h
       JOIN space s ON s.id = h.space_id AND s.deleted_at IS NULL
-      LEFT JOIN LATERAL (SELECT min(x.day) AS first, max(x.day) AS last FROM quote x
+      CROSS JOIN LATERAL (SELECT min(t.day) AS first FROM trade t
+        WHERE t.space_id = h.space_id AND t.holding_id = h.id AND NOT t.cancelled) f
+      LEFT JOIN quote_asked a ON a.space_id = h.space_id AND a.holding_id = h.id
+      LEFT JOIN LATERAL (SELECT max(x.day) AS last FROM quote x
         WHERE x.space_id = h.space_id AND x.holding_id = h.id) q ON true
-      WHERE h.quote_symbol <> '-'
-        AND NOT EXISTS (SELECT FROM quote_asked a WHERE a.symbol = h.quote_symbol AND a.day >= p_day)
-        AND quantity_held(h.space_id, h.id) <> 0),
-    next AS (
-      SELECT x.symbol, min(CASE WHEN x.quoted_first IS NULL OR x.quoted_first > x.first + 10 THEN x.first
-        ELSE x.quoted_last END) AS since
-      FROM held x GROUP BY x.symbol ORDER BY x.symbol LIMIT 1),
+      WHERE h.quote_symbol <> '-' AND (a.day IS NULL OR a.day < p_day) AND quantity_held(h.space_id, h.id) <> 0
+      ORDER BY a.claim NULLS FIRST, h.id
+      LIMIT 1),
     marked AS (
-      INSERT INTO quote_asked AS a (symbol, day) SELECT n.symbol, p_day FROM next n
-      ON CONFLICT (symbol) DO UPDATE SET day = excluded.day)
-    SELECT n.symbol, n.since FROM next n;
+      INSERT INTO quote_asked AS x (space_id, holding_id, day, claim, since)
+      SELECT n.space_id, n.id, p_day, uuidv7(), n.since FROM next n
+      ON CONFLICT (space_id, holding_id) DO UPDATE SET day = excluded.day, claim = excluded.claim, since = excluded.since
+      RETURNING x.claim AS claim)
+    SELECT m.claim, n.symbol, n.since FROM next n CROSS JOIN marked m;
 END $$;
 -- +goose StatementEnd
 
--- Writes the closes of a symbol into every position that holds it, from its first movement on.
+-- Writes an answer into the position that the claim marked, from its first movement on: its closes, unless
+-- their currency is not that of those it has, and the splits announced after that movement.
 -- +goose StatementBegin
-CREATE FUNCTION talent.quote_store(p_symbol text, p_currency text, p_days date[], p_prices numeric[]) RETURNS void
-LANGUAGE sql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+CREATE FUNCTION talent.quote_store(p_claim uuid, p_currency text, p_days date[], p_prices numeric[],
+  p_split_days date[], p_numerators numeric[], p_denominators numeric[]) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+DECLARE
+  h record;
+  first date;
+BEGIN
+  SELECT o.space_id, o.id, o.account_id INTO h FROM quote_asked a
+    JOIN holding o ON o.space_id = a.space_id AND o.id = a.holding_id AND o.quote_symbol <> '-'
+    JOIN space s ON s.id = o.space_id AND s.deleted_at IS NULL
+    WHERE a.claim = p_claim;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  SELECT min(t.day) INTO first FROM trade t WHERE t.space_id = h.space_id AND t.holding_id = h.id AND NOT t.cancelled;
+  IF EXISTS (SELECT FROM quote q WHERE q.space_id = h.space_id AND q.holding_id = h.id AND q.currency <> p_currency) THEN
+    RETURN;
+  END IF;
   INSERT INTO quote (space_id, holding_id, account_id, currency, day, price)
-  SELECT h.space_id, h.id, h.account_id, p_currency, x.day, x.price
-  FROM holding h
-  JOIN space s ON s.id = h.space_id AND s.deleted_at IS NULL
-  CROSS JOIN LATERAL (SELECT min(t.day) AS first FROM trade t
-    WHERE t.space_id = h.space_id AND t.holding_id = h.id AND NOT t.cancelled) f
-  JOIN unnest(p_days, p_prices) x (day, price) ON x.day >= f.first
-  WHERE h.quote_symbol = p_symbol AND p_symbol <> '-' AND quantity_held(h.space_id, h.id) <> 0
-  ON CONFLICT (space_id, holding_id, account_id, day) DO UPDATE SET currency = excluded.currency, price = excluded.price
-$$;
+    SELECT h.space_id, h.id, h.account_id, p_currency, x.day, x.price FROM unnest(p_days, p_prices) x (day, price)
+    WHERE x.day >= first
+    ON CONFLICT (space_id, holding_id, account_id, day) DO UPDATE SET price = excluded.price;
+  INSERT INTO quote_split (space_id, holding_id, account_id, day, numerator, denominator)
+    SELECT h.space_id, h.id, h.account_id, x.day, x.n, x.d
+    FROM unnest(p_split_days, p_numerators, p_denominators) x (day, n, d)
+    WHERE x.day > first
+    ON CONFLICT (space_id, holding_id, account_id, day) DO UPDATE SET numerator = excluded.numerator,
+      denominator = excluded.denominator;
+  UPDATE quote_asked SET reached = least(reached, since) WHERE claim = p_claim;
+END $$;
 -- +goose StatementEnd
 
 -- A refusal of the source: nothing more is asked on p_day.
@@ -136,24 +214,26 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
   SELECT EXISTS (SELECT FROM quote_stop WHERE day >= p_day)
 $$;
 
--- A symbol that somebody has just confirmed is asked even if it was today: whether it was would tell
--- that another holds it.
-CREATE FUNCTION talent.quote_forget(p_symbol text) RETURNS void
+-- A position whose listing was just chosen is asked again, today included; for who may edit it.
+CREATE FUNCTION talent.quote_forget(p_holding uuid) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
-  DELETE FROM quote_asked WHERE symbol = p_symbol
+  DELETE FROM quote_asked a USING holding h
+  WHERE a.space_id = nullif(current_setting('app.space_id', true), '')::uuid AND a.holding_id = p_holding
+    AND h.space_id = a.space_id AND h.id = a.holding_id AND h.account_id IN (SELECT accounts_at(3::smallint))
 $$;
 
-REVOKE ALL ON FUNCTION talent.quantity_held(uuid, uuid), talent.quote_claim(date),
-  talent.quote_store(text, text, date[], numeric[]), talent.quote_refused(date), talent.quote_stopped(date),
-  talent.quote_forget(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION talent.quantity_held(uuid, uuid) TO talent_policy;
-GRANT EXECUTE ON FUNCTION talent.quote_claim(date), talent.quote_store(text, text, date[], numeric[]),
-  talent.quote_refused(date), talent.quote_stopped(date), talent.quote_forget(text) TO talent_app;
+REVOKE ALL ON FUNCTION talent.quantity_held(uuid, uuid), talent.near_days(date, date), talent.split_day(uuid, uuid, date),
+  talent.quote_claim(date), talent.quote_store(uuid, text, date[], numeric[], date[], numeric[], numeric[]),
+  talent.quote_refused(date), talent.quote_stopped(date), talent.quote_forget(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.quantity_held(uuid, uuid), talent.near_days(date, date),
+  talent.split_day(uuid, uuid, date) TO talent_policy;
+GRANT EXECUTE ON FUNCTION talent.quote_claim(date), talent.quote_store(uuid, text, date[], numeric[], date[], numeric[], numeric[]),
+  talent.quote_refused(date), talent.quote_stopped(date), talent.quote_forget(uuid) TO talent_app;
 ALTER FUNCTION talent.quote_claim(date) OWNER TO talent_policy;
-ALTER FUNCTION talent.quote_store(text, text, date[], numeric[]) OWNER TO talent_policy;
+ALTER FUNCTION talent.quote_store(uuid, text, date[], numeric[], date[], numeric[], numeric[]) OWNER TO talent_policy;
 ALTER FUNCTION talent.quote_refused(date) OWNER TO talent_policy;
 ALTER FUNCTION talent.quote_stopped(date) OWNER TO talent_policy;
-ALTER FUNCTION talent.quote_forget(text) OWNER TO talent_policy;
+ALTER FUNCTION talent.quote_forget(uuid) OWNER TO talent_policy;
 
 -- The values of 00015, with the quotes: a price now has its own currency, unit, and a quote counts only
 -- on a day without a price given by hand or by a file.
@@ -166,8 +246,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
   WITH h AS (SELECT row_number() OVER (ORDER BY h.name, h.id) AS pos, h.* FROM holding h
     WHERE h.space_id = nullif(current_setting('app.space_id', true), '')::uuid AND h.account_id = acc
       AND acc IN (SELECT accounts_at(2::smallint)))
-  SELECT h.pos, h.name, h.nature = 'crypto', h.currency, t.day, t.entered, t.id, t.kind, t.quantity, t.per, t.amount,
-    NULL::numeric, NULL::text
+  SELECT h.pos, h.name, h.nature = 'crypto', h.currency,
+    CASE WHEN t.kind = 'split' THEN split_day(h.space_id, h.id, t.day) ELSE t.day END, t.entered, t.id, t.kind,
+    t.quantity, t.per, t.amount, NULL::numeric, NULL::text
   FROM h JOIN trade t ON t.space_id = h.space_id AND t.holding_id = h.id AND NOT t.cancelled
   UNION ALL
   SELECT h.pos, h.name, h.nature = 'crypto', h.currency, p.day, NULL, NULL, NULL, NULL, NULL, NULL, p.price, h.currency
@@ -198,9 +279,10 @@ BEGIN
     q := 0; p := NULL; u := h.currency; moved := false;
     -- In the order of the program: a split, what comes in, what goes out, then the price of the day.
     FOR e IN SELECT * FROM (
-        SELECT t.day, CASE WHEN t.kind = 'split' THEN 0 WHEN t.kind IN ('sell', 'out', 'fee') THEN 2 ELSE 1 END AS rank,
+        SELECT c.day, CASE WHEN t.kind = 'split' THEN 0 WHEN t.kind IN ('sell', 'out', 'fee') THEN 2 ELSE 1 END AS rank,
           t.entered, t.id, t.kind, t.quantity, t.per, t.amount, NULL::text AS unit FROM trade t
-          WHERE t.space_id = sid AND t.holding_id = h.id AND NOT t.cancelled AND t.day <= upto
+          CROSS JOIN LATERAL (SELECT CASE WHEN t.kind = 'split' THEN split_day(sid, h.id, t.day) ELSE t.day END AS day) c
+          WHERE t.space_id = sid AND t.holding_id = h.id AND NOT t.cancelled AND c.day <= upto
         UNION ALL SELECT r.day, 3, NULL, NULL, 'price', r.price, NULL, NULL, h.currency FROM price r
           WHERE r.space_id = sid AND r.holding_id = h.id AND r.day <= upto
         UNION ALL SELECT r.day, 3, NULL, NULL, 'price', r.price, NULL, NULL, r.currency FROM quote r

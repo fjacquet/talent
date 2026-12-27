@@ -37,9 +37,9 @@ func file(t *testing.T, name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { w.Write(b) }
 }
 
-func history(t *testing.T, name string) History {
+func history(t *testing.T, name, symbol string) History {
 	t.Helper()
-	h, err := source(t, file(t, name)).History(context.Background(), "INVA", time.Date(2020, 8, 1, 0, 0, 0, 0, time.UTC))
+	h, err := source(t, file(t, name)).History(context.Background(), symbol, time.Date(2020, 8, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func history(t *testing.T, name string) History {
 
 // The source corrects its history for later splits: each close is brought back to that of its day.
 func TestSplitIsTakenBackOutOfTheHistory(t *testing.T) {
-	h := history(t, "split.json")
+	h := history(t, "split.json", "INVA")
 	want := []Close{{"2020-08-27", "500.04"}, {"2020-08-28", "499.24"}, {"2020-08-31", "129.04"}, {"2020-09-02", "131.4"}}
 	if !slices.Equal(h.Closes, want) {
 		t.Fatalf("closes = %v", h.Closes)
@@ -60,7 +60,7 @@ func TestSplitIsTakenBackOutOfTheHistory(t *testing.T) {
 
 // Pence become pounds; the last value of a day wins.
 func TestPenceBecomeTheCurrency(t *testing.T) {
-	h := history(t, "pence.json")
+	h := history(t, "pence.json", "INVB.L")
 	want := []Close{{"2025-01-02", "12.345"}, {"2025-01-03", "12.3625"}}
 	if h.Currency != "GBP" || h.Name != "Invented Pence" || !slices.Equal(h.Closes, want) {
 		t.Fatalf("history = %+v", h)
@@ -90,13 +90,13 @@ func TestWhatLeaves(t *testing.T) {
 		answer(w, r)
 	})
 	for range 2 {
-		if _, err := c.History(context.Background(), "BTC-USD", time.Unix(1000, 0)); err != nil {
+		if _, err := c.History(context.Background(), "INVB.L", time.Unix(1000, 0)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	r := seen[1]
 	q := r.URL.Query()
-	if r.URL.Path != "/v8/finance/chart/BTC-USD" || q.Get("period1") != "1000" || q.Get("interval") != "1d" || q.Get("events") != "split" ||
+	if r.URL.Path != "/v8/finance/chart/INVB.L" || q.Get("period1") != "1000" || q.Get("interval") != "1d" || q.Get("events") != "split" ||
 		len(q) != 4 || r.Header.Get("Cookie") != "" || r.Header.Get("Referer") != "" {
 		t.Fatalf("sent %s %v", r.URL, r.Header)
 	}
@@ -110,11 +110,18 @@ func TestRefusalsAndBadAnswers(t *testing.T) {
 		serve http.HandlerFunc
 		want  error
 	}{
-		"429":      {status(429), ErrRefused},
-		"500":      {status(500), ErrRefused},
-		"503":      {status(503), ErrRefused},
-		"404":      {status(404), ErrFailed},
-		"redirect": {func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "https://elsewhere.example/", 302) }, ErrFailed},
+		"429": {status(429), ErrRefused},
+		"500": {status(500), ErrRefused},
+		"503": {status(503), ErrRefused},
+		"404": {status(404), ErrFailed},
+		// The target answers well: only the refusal to follow can fail.
+		"redirect": {func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/there" {
+				http.Redirect(w, r, "https://example.com/there", 302)
+				return
+			}
+			w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"CHF"}}]}}`))
+		}, ErrFailed},
 		"too big":  {func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(strings.Repeat(" ", maxBytes+1))) }, ErrFailed},
 		"not json": {func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("<html>")) }, ErrFailed},
 		"empty":    {func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(`{"chart":{"result":null}}`)) }, ErrFailed},
@@ -150,7 +157,7 @@ func TestOneRequestAtATimeASecondApart(t *testing.T) {
 	c.pause = 50 * time.Millisecond
 	var wg sync.WaitGroup
 	for range 3 {
-		wg.Go(func() { c.History(context.Background(), "A", time.Now()) })
+		wg.Go(func() { c.History(context.Background(), "INVB.L", time.Now()) })
 	}
 	wg.Wait()
 	if most != 1 || at[2].Sub(at[0]) < 100*time.Millisecond {
@@ -169,6 +176,14 @@ func TestPrivateAddressIsNeverReached(t *testing.T) {
 	defer l.Close()
 	c := &Client{pause: time.Millisecond, route: func(string) string { return l.Addr().String() }}
 	if _, err := c.History(context.Background(), "A", time.Now()); !errors.Is(err, ErrFailed) {
+		t.Fatal(err)
+	}
+}
+
+// An answer for another symbol than the one asked is none.
+func TestAnswerForAnotherSymbol(t *testing.T) {
+	_, err := source(t, file(t, "pence.json")).History(context.Background(), "OTHER", time.Now())
+	if !errors.Is(err, ErrFailed) {
 		t.Fatal(err)
 	}
 }
