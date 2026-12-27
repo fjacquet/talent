@@ -13,6 +13,8 @@ Acheter déplace de l'argent vers une position ; vendre fait l'inverse.
 3. **Saisir un mouvement**. Pour ce que vous déteniez déjà, choisissez « Entrée de titres » avec la
    quantité et son coût total.
 
+Les exports de Selma et de Revolut s'[importent](importer.md#titres-et-crypto) au lieu d'être saisis.
+
 ## Les mouvements
 
 | Mouvement | Ce qu'on saisit | L'argent du compte |

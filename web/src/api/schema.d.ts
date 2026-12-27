@@ -6976,7 +6976,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
+        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind" | "other_amount";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -7009,7 +7009,7 @@ export interface components {
             id?: string;
             file_name?: string;
             /** @enum {string} */
-            format?: "camt053" | "revolut" | "viseca" | "csv";
+            format?: "camt053" | "revolut" | "viseca" | "csv" | "selma" | "revolut-invest" | "revolut-crypto";
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];
@@ -7022,6 +7022,16 @@ export interface components {
             /** @description Known rows that no operation holds */
             unlinked?: number;
             history?: boolean;
+            /** @description A file of securities or crypto: it goes to an account of securities */
+            securities?: boolean;
+            /** @description Of a file of securities: the money of its refused rows, which the balance lacks, per currency */
+            missing?: components["schemas"]["Money"][];
+            /** @description The positions that the import would create */
+            positions?: {
+                account_key: string;
+                name: string;
+                currency: string;
+            }[];
             /** @description Of a history: rows dated after today, which would be written as done */
             future?: number;
             /** @description Of a history: its categories, and what becomes of each */
@@ -7071,6 +7081,21 @@ export interface components {
             account_id: string | null;
             /** @description Nothing in the file names the account and one may write to several of its currency: several files stop here */
             unsure?: boolean;
+            /** @description The file starts before the account does, and the start may be moved back */
+            earlier?: {
+                /**
+                 * Format: date
+                 * @description The first day of the file
+                 */
+                date: string;
+                /**
+                 * Format: date
+                 * @description Where the account starts now
+                 */
+                opening_date: string;
+                balance: components["schemas"]["Money"];
+                taken: boolean;
+            };
             suggested?: {
                 name: string;
                 type: string;
@@ -7101,6 +7126,18 @@ export interface components {
              * @enum {string}
              */
             kind?: "transfer" | "exchange";
+            /**
+             * @description Money alone of a file of securities
+             * @enum {string}
+             */
+            label?: "transfer" | "fee" | "duty" | "withholding" | "tax_back" | "dividend_back" | "compensation";
+            /** @description The movement of a position that the row makes */
+            trade?: {
+                /** @enum {string} */
+                kind: "buy" | "sell" | "dividend" | "reward";
+                name: string;
+                quantity: string;
+            };
             /** @description Lines of a grouped entry, each with its own category */
             parts?: number;
             /** Format: uuid */
@@ -7151,6 +7188,12 @@ export interface components {
             payee?: string;
         };
         ImportChoices: {
+            /** @description Moves the start of the account of a key back, with its balance at that day; no balance takes the answer back */
+            openings?: {
+                key: string;
+                currency: string;
+                balance: components["schemas"]["Money"] | null;
+            }[];
             categories?: {
                 name: string;
                 /** Format: uuid */
@@ -7185,6 +7228,8 @@ export interface components {
             uncategorised: number;
             /** @description Halves of transfers still awaited */
             awaiting: number;
+            /** @description Of a file of securities, as in the preview */
+            missing?: components["schemas"]["Money"][];
             /** @description What the bank and the books hold at the end of each statement */
             accounts: {
                 /** Format: uuid */
