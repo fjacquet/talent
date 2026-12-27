@@ -368,6 +368,20 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	return s
 }
 
+// copy returns the same stage on a database of its own. s is only good for more copies afterwards.
+func (s *stage) copy(t *testing.T) *stage {
+	t.Helper()
+	c := *s
+	c.world = worldOn(t, s.db.Copy(t), s.now)
+	c.ledger.SkipAccessChecks = s.ledger.SkipAccessChecks
+	for i, from := range s.clients {
+		to := *from
+		to.w, to.cookies = c.world, maps.Clone(from.cookies)
+		c.clients[i] = &to
+	}
+	return &c
+}
+
 func (s *stage) fill(text string, person int) string {
 	text = strings.ReplaceAll(text, "{space}", s.spaces[person])
 	for k, v := range s.values {

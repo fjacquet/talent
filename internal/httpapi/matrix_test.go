@@ -271,12 +271,13 @@ func TestAccessMatrixWithoutGoChecks(t *testing.T) { runMatrix(t, true) }
 // runMatrix sends every request as every person. Without the Go checks the database alone must
 // refuse, if not always with the same 4xx. A 500 is a failure, never a refusal.
 func runMatrix(t *testing.T, skipChecks bool) {
+	first := newStage(t, skipChecks)
 	for _, r := range matrix {
 		t.Run(r.route, func(t *testing.T) {
 			var s *stage
 			for person := range people {
 				if s == nil {
-					s = newStage(t, skipChecks)
+					s = first.copy(t)
 				}
 				method, path, _ := strings.Cut(r.route, " ")
 				path = strings.TrimPrefix(path, "/api/v1")
