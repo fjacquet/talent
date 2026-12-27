@@ -144,7 +144,7 @@ function Notice({ offer: { operator, country } }: { offer: Announcement }) {
               {t('noticeMembers')} <strong>{t('noticeOperator', { operator })}</strong>
             </>
           ))}
-          {item(CalendarClock, 'indigo', t('noticeHowLong'), t('noticeRetention'))}
+          {item(CalendarClock, 'indigo', t('noticeHowLong'), t('noticeRetention', { operator }))}
           {item(Power, 'slate', t('noticeIfStops'), t('noticeStops'))}
         </dl>
       </Card>

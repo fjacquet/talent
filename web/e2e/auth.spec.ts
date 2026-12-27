@@ -46,7 +46,8 @@ test('accept invitation', async ({ page, server, authenticator }) => {
     'Camille Exemple, qui exploite ce serveur à titre privé.',
     'Suisse',
     'Camille Exemple peut techniquement lire toute la base, y compris vos comptes privés.',
-    'des sauvegardes après 12 mois au plus',
+    'Pour tout effacer, demandez à Camille Exemple : aucun bouton ne le fait encore.',
+    'Rien n’est garanti : gardez vos relevés de banque. L’export de vos données n’existe pas encore.',
   ]) {
     await expect(page.getByText(text)).toBeVisible()
   }
