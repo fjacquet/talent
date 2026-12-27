@@ -14,10 +14,11 @@ import (
 	"github.com/fjacquet/talent/internal/store"
 )
 
-// Two people with different rights act at random, transfers, exchanges, links and undo included. After
-// each step the balances are the openings plus the posted operations, no transfer has more than two
-// live sides, Bruno holds nothing of a side out of his sight and has changed nothing there, and the
-// history replayed from the start gives the present state.
+// Two people with different rights act at random, transfers, exchanges, links and undo included. The
+// test keeps its own books (model_test.go): after each step the operations and the balances are what
+// its own actions make of them, and after an undo what it recorded before the undone one. No transfer
+// has more than two live sides, Bruno holds nothing of a side out of his sight and has changed nothing
+// there, and the history replayed from the start gives the present state.
 func TestRandomActions(t *testing.T) {
 	seed := rand.Uint64()
 	if s, err := strconv.ParseUint(os.Getenv("TALENT_SEED"), 10, 64); err == nil {
@@ -45,8 +46,11 @@ func TestRandomActions(t *testing.T) {
 	}
 	// shared are the operations that were ever where Bruno reads.
 	shared := map[uuid.UUID]bool{}
+	m := newModel(t, b, accounts)
+	// forced makes a person undo right away, so that enough transfers and changes of state are undone.
+	forced, transfers := -1, 0
 
-	for step := range 300 {
+	for step := range 250 {
 		p := r.IntN(2)
 		who := people[p]
 		// One of the operations that who still sees: gone ones would make most steps empty.
@@ -62,6 +66,10 @@ func TestRandomActions(t *testing.T) {
 		before := hidden()
 		// Created and changed more often than removed or undone.
 		kind := []int{0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 8}[r.IntN(17)]
+		if forced >= 0 {
+			p, who, kind, forced = forced, people[forced], 4, -1
+		}
+		var seq int64 // of the action undone
 		switch kind {
 		case 0:
 			account := accounts[p][r.IntN(len(accounts[p]))]
@@ -69,7 +77,9 @@ func TestRandomActions(t *testing.T) {
 			in := ledger.OperationInput{ID: uuid.NewV7(), Account: account, Amount: a, OperatedOn: &days[r.IntN(len(days))],
 				Payee: payees[r.IntN(len(payees))]}
 			ids = append(ids, in.ID)
-			_, err = b.CreateOperation(ctx, who, in)
+			if _, err = b.CreateOperation(ctx, who, in); err == nil {
+				m.enter(in.ID, account, cents(a), *in.OperatedOn, in.Payee, uuid.Nil())
+			}
 		case 1:
 			op, ok := pick()
 			if !ok {
@@ -87,25 +97,46 @@ func TestRandomActions(t *testing.T) {
 			if r.IntN(3) == 0 {
 				patch.OperatedOn = ledger.Set(&days[r.IntN(len(days))])
 			}
-			_, err = b.UpdateOperation(ctx, who, op.ID, op.Version, patch)
+			if _, err = b.UpdateOperation(ctx, who, op.ID, op.Version, patch); err == nil {
+				m.patch(op.ID, patch)
+			}
 		case 2:
 			op, ok := pick()
 			if !ok {
 				continue
 			}
-			_, err = b.DeleteOperation(ctx, who, op.ID, op.Version)
+			var gone []uuid.UUID
+			if gone, err = b.DeleteOperation(ctx, who, op.ID, op.Version); err == nil {
+				m.remove(op.ID, gone)
+			}
 		case 3:
 			op, ok := pick()
 			if !ok {
 				continue
 			}
 			actions := []string{"confirm", "clear", "unclear", "cancel", "restore"}
-			_, err = b.Transition(ctx, who, op.ID, op.Version, actions[r.IntN(len(actions))])
+			action := actions[r.IntN(len(actions))]
+			// Mostly one that the state allows, so that enough of them happen.
+			if fit := map[string][]string{"planned": {"confirm", "cancel"}, "entered": {"clear", "cancel"},
+				"cleared": {"unclear"}, "cancelled": {"restore"}}[op.Status]; len(fit) > 0 && r.IntN(4) > 0 {
+				action = fit[r.IntN(len(fit))]
+			}
+			if _, err = b.Transition(ctx, who, op.ID, op.Version, action); err == nil {
+				m.transition(p, op.ID, action)
+				if action != "clear" && action != "unclear" {
+					forced = p
+				}
+			}
 		case 4:
 			preview := b.next(who)
 			if !preview.Possible {
+				// Nothing is left to undo for who has done nothing that stands.
+				if len(m.done[p]) == 0 && preview.Seq != 0 {
+					t.Fatalf("step %d: %+v to undo, and nothing done", step, preview)
+				}
 				continue
 			}
+			seq = preview.Seq
 			_, err = b.Undo(ctx, who, preview.Seq)
 			// What the preview allowed must work, except where the other side of a transfer, which the
 			// preview does not look at, no longer fits.
@@ -131,7 +162,13 @@ func TestRandomActions(t *testing.T) {
 				}
 			}
 			ids = append(ids, in.OutID, in.InID)
-			_, err = b.CreateTransfer(ctx, who, in)
+			if _, err = b.CreateTransfer(ctx, who, in); err == nil {
+				m.enter(in.OutID, from, -cents(in.Sent), in.Date, "", in.ID)
+				m.enter(in.InID, to, cents(in.Received), in.Date, "", in.ID)
+				if transfers++; transfers%2 == 0 {
+					forced = p
+				}
+			}
 		case 6:
 			op, ok := pick()
 			if !ok {
@@ -145,13 +182,20 @@ func TestRandomActions(t *testing.T) {
 				continue
 			}
 			ids = append(ids, opposite.ID)
-			_, err = b.LinkTransfer(ctx, who, op.ID, opposite.ID)
+			m.enter(opposite.ID, account, cents(opposite.Amount), days[0], "", uuid.Nil())
+			m.check(step, p, 0)
+			var linked ledger.Transfer
+			if linked, err = b.LinkTransfer(ctx, who, op.ID, opposite.ID); err == nil {
+				m.link(linked.ID, op.ID, opposite.ID)
+			}
 		case 7:
 			op, ok := pick()
 			if !ok {
 				continue
 			}
-			_, err = b.UnlinkTransfer(ctx, who, op.ID, op.Version)
+			if _, err = b.UnlinkTransfer(ctx, who, op.ID, op.Version); err == nil {
+				m.unlink(op.ID)
+			}
 		default:
 			op, ok := pick()
 			if !ok || op.Transfer == nil {
@@ -170,7 +214,9 @@ func TestRandomActions(t *testing.T) {
 			if r.IntN(2) == 0 {
 				patch = ledger.TransferPatch{Date: &days[r.IntN(2)]}
 			}
-			_, err = b.UpdateTransfer(ctx, who, op.Transfer.ID, versions, patch)
+			if _, err = b.UpdateTransfer(ctx, who, op.Transfer.ID, versions, patch); err == nil {
+				m.both(op.Transfer.ID, patch)
+			}
 		}
 		var rule *ledger.ErrRule
 		var conflict *ledger.ErrConflict
@@ -182,6 +228,10 @@ func TestRandomActions(t *testing.T) {
 			t.Fatalf("step %d: %v", step, err)
 		}
 
+		if err != nil {
+			seq = 0
+		}
+		m.check(step, p, seq)
 		if p == 1 && hidden() != before {
 			t.Fatalf("step %d: Bruno changed what he does not see (kind %d, err %v)", step, kind, err)
 		}
@@ -204,16 +254,6 @@ func TestRandomActions(t *testing.T) {
 		if bad != 0 {
 			t.Fatalf("step %d: %d accounts do not balance", step, bad)
 		}
-		for _, list := range b.accounts(b.Alice).Accounts {
-			var want string
-			b.must(b.db.Super.QueryRow(ctx, `SELECT (p.opening_balance + coalesce(sum(o.amount) FILTER (WHERE o.state = 'posted'), 0))
-				::numeric(20,2)::text FROM talent.account_private p LEFT JOIN talent.operation o USING (space_id, account_id)
-				WHERE p.account_id = $1 GROUP BY p.opening_balance`, list.ID).Scan(&want))
-			if list.Balance.String() != want {
-				t.Fatalf("step %d: balance %s, want %s", step, list.Balance, want)
-			}
-		}
-
 		rows, err := b.db.Super.Query(ctx, `SELECT seq, object_id, after FROM talent.change_log
 			WHERE object = 'operation' AND seq > $1 ORDER BY seq, after IS NOT NULL`, seen)
 		b.must(err)
@@ -229,7 +269,7 @@ func TestRandomActions(t *testing.T) {
 			}
 		}
 		b.must(rows.Err())
-		if step%20 != 19 && step != 299 {
+		if step%20 != 19 && step != 249 {
 			continue
 		}
 		present := 0
@@ -254,6 +294,12 @@ func TestRandomActions(t *testing.T) {
 		}
 	}
 	t.Logf("done by kind (create, update, delete, transition, undo, transfer, link, unlink, change both): %v", done)
+	t.Logf("undone %d, of which transfers %d and states %d; transfers %d", m.undone, m.undoneTransfers, m.undoneStates, transfers)
+	// Fewer would leave the undo, or the transfers, hardly tried.
+	if m.undone < minUndone || m.undoneTransfers < minUndoneTransfers || m.undoneStates < minUndoneStates || transfers < minTransfers {
+		t.Fatalf("too few: %d undone, %d undone transfers, %d undone states, %d transfers", m.undone, m.undoneTransfers,
+			m.undoneStates, transfers)
+	}
 }
 
 // partnerOf is the other live side of the transfer of op, seen or not.
