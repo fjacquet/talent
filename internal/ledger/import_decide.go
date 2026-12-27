@@ -129,6 +129,7 @@ type importRow struct {
 	decision, reason   string
 	targets            []ImportTarget
 	pair               *importRow
+	kept               bool // a side of a transfer of a history that was asked: adding it keeps the pair
 }
 
 // transfers reports a row that the bank marks as one side of a transfer, with money to move.
@@ -137,7 +138,7 @@ func (r *importRow) transfers() bool {
 }
 
 // saysNew reports an answer that the row is a movement of its own: joined to nothing, no transfer.
-func (r *importRow) saysNew() bool { return r.choice != nil && r.choice.New }
+func (r *importRow) saysNew() bool { return r.choice != nil && r.choice.New && !r.kept }
 
 // parted is the number of lines of a grouped entry that is booked line by line.
 func (r *importRow) parted() int {
@@ -153,7 +154,7 @@ func (r *importRow) open() bool {
 }
 
 // refuses reports that the choice of r says not to join anything.
-func (r *importRow) refuses() bool { return r.choice != nil && (r.choice.New || r.choice.Ignore) }
+func (r *importRow) refuses() bool { return r.saysNew() || r.choice != nil && r.choice.Ignore }
 
 type openingMove struct {
 	account       uuid.UUID
@@ -707,6 +708,7 @@ type candidate struct {
 	category            *uuid.UUID
 	// Of the bank lines linked to it: their fingerprints, sources and seconds.
 	fingerprints, sources, seconds []string
+	lineDates, lineTexts           []string // the text of a line of another's import stays empty
 }
 
 // candidates are the operations that a row of the file could join: of the same figure, or a transfer
@@ -740,7 +742,8 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		  o.statement_id IS NOT NULL, coalesce(p.name, ''), s.transfer, coalesce(s.transferred::text, '0'),
 		  coalesce(s.transfer IS NOT NULL AND transfer_state(s.transfer) = 'awaiting', false), s.lines = 1 AND s.plain = 1,
 		  EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id AND h.operation_id = o.id),
-		  s.category, coalesce(b.fingerprints, '{}'), coalesce(b.sources, '{}'), coalesce(b.seconds, '{}')
+		  s.category, coalesce(b.fingerprints, '{}'), coalesce(b.sources, '{}'), coalesce(b.seconds, '{}'),
+		  coalesce(b.dates, '{}'), coalesce(b.texts, '{}')
 		FROM operation o
 		LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
 		CROSS JOIN LATERAL (SELECT count(*) AS lines, count(*) FILTER (WHERE kind = 'category') AS plain,
@@ -749,7 +752,10 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		    (array_agg(amount) FILTER (WHERE kind = 'transfer'))[1] AS transferred
 		  FROM split WHERE space_id = o.space_id AND operation_id = o.id) s
 		LEFT JOIN LATERAL (SELECT array_agg(l.fingerprint) AS fingerprints, array_agg(l.source) AS sources,
-		    array_agg(to_char(l.at, 'YYYY-MM-DD"T"HH24:MI:SS')) FILTER (WHERE l.at IS NOT NULL) AS seconds
+		    array_agg(to_char(l.at, 'YYYY-MM-DD"T"HH24:MI:SS')) FILTER (WHERE l.at IS NOT NULL) AS seconds,
+		    array_agg(coalesce(l.booked_on, l.operated_on, l.value_on)::text ORDER BY l.id) AS dates,
+		    array_agg(CASE WHEN EXISTS (SELECT FROM import i WHERE i.space_id = l.space_id AND i.id = l.import_id
+		      AND i.author = `+curUser+`) THEN l.text ELSE '' END ORDER BY l.id) AS texts
 		  FROM allocation a JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)
 		  WHERE a.space_id = o.space_id AND a.operation_id = o.id) b ON true
 		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled'
@@ -764,7 +770,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		c := &candidate{}
 		var currency, amount, transferred string
 		err := row.Scan(&c.id, &c.account, &currency, &amount, &c.date, &c.state, &c.locked, &c.payee, &c.transfer,
-			&transferred, &c.awaiting, &c.simple, &c.history, &c.category, &c.fingerprints, &c.sources, &c.seconds)
+			&transferred, &c.awaiting, &c.simple, &c.history, &c.category, &c.fingerprints, &c.sources, &c.seconds, &c.lineDates, &c.lineTexts)
 		if err != nil {
 			return nil, err
 		}
@@ -905,23 +911,40 @@ func nearHistory(d *importDraft, list []*candidate) {
 			entries[k] = append(entries[k], c)
 		}
 	}
+	// The entries that a row of this very file is linked to: held by a line as much as the others.
+	taken := map[uuid.UUID]*importRow{}
+	for _, r := range d.rows {
+		if r.decision == "link" {
+			taken[*r.targets[0].Operation] = r
+		}
+	}
 	for _, r := range d.rows {
 		if r.account == uuid.Nil() || r.decision != "new" && (r.decision != "check" || len(r.targets) > 0) {
 			continue
 		}
-		// An entry may hold the fee that the bank gives apart.
+		// The nearest, and an entry may hold the fee that the bank gives apart.
+		var found *candidate
 		for _, amount := range []string{r.amount.String(), r.moved.String()} {
-			i := slices.IndexFunc(entries[amountKey{account: r.account, amount: amount}], func(c *candidate) bool { return apart(c.day, r.day) <= 3 })
-			if i < 0 {
-				continue
+			for _, c := range entries[amountKey{account: r.account, amount: amount}] {
+				if apart(c.day, r.day) <= 3 && (found == nil || apart(c.day, r.day) < apart(found.day, r.day)) {
+					found = c
+				}
 			}
-			if r.decision == "new" {
-				r.decision, r.reason = "check", "in_books"
-			}
-			// Shown with the question, never a choice.
-			r.targets = []ImportTarget{entries[amountKey{account: r.account, amount: amount}][i].target("same")}
-			break
 		}
+		if found == nil {
+			continue
+		}
+		if r.decision == "new" {
+			r.decision, r.reason = "check", "in_books"
+		}
+		// Shown with the question, never a choice.
+		t := found.target("same")
+		if len(found.lineDates) > 0 {
+			t.LineDate, t.LineText = found.lineDates[0], plainText(found.lineTexts[0], 200)
+		} else if other := taken[found.id]; other != nil {
+			t.LineDate, t.LineText = bookDate(other.data.Row), plainText(other.data.Row.Text, 200)
+		}
+		r.targets = []ImportTarget{t}
 	}
 }
 
@@ -1296,7 +1319,7 @@ func (d *importDraft) preview() Preview {
 		p.Accounts = append(p.Accounts, out)
 	}
 	for _, r := range d.rows {
-		out := PreviewRow{Position: r.position, Currency: r.data.Currency, Amount: r.amount, Payee: r.payee,
+		out := PreviewRow{Position: r.position, Kept: r.kept, Currency: r.data.Currency, Amount: r.amount, Payee: r.payee,
 			Decision: r.decision, Reason: r.reason, Category: r.category, Targets: r.targets, Choice: r.choice, Text: r.data.Raw}
 		if r.acct != nil {
 			out.Account = r.acct.masked

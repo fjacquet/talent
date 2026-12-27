@@ -640,3 +640,104 @@ func TestOnlyAccountOfItsCurrencyIsSure(t *testing.T) {
 		t.Fatalf("account = %+v", got)
 	}
 }
+
+// sameOf is the operation shown with the question of a row.
+func sameOf(t *testing.T, r ledger.PreviewRow) ledger.ImportTarget {
+	t.Helper()
+	for _, x := range r.Targets {
+		if x.Kind == "same" {
+			return x
+		}
+	}
+	t.Fatalf("nothing shown: %+v", r)
+	return ledger.ImportTarget{}
+}
+
+// Re-review N1: an entry that a line of the bank already holds is said so, with the day of that line,
+// and its text to who imported it alone.
+func TestHistoryQuestionNamesTheLineThatHoldsTheEntry(t *testing.T) {
+	b := newBook(t)
+	b.commit(b.Alice, b.into(b.Alice, b.historyPreview(b.Alice, history([]past{{date: "2026-01-30", cents: -450, label: "coffee"}})),
+		map[string]uuid.UUID{"Courant": b.Joint}))
+	file := func(id int, booked string) []byte {
+		return statementFile(day(booked), day(booked), []movement{{id: id, cents: -450, booked: day(booked)}})
+	}
+	p := b.into(b.Alice, b.preview(b.Alice, file(1, "2026-01-31")), map[string]uuid.UUID{b.preview(b.Alice, file(1, "2026-01-31")).Accounts[0].Key: b.Joint})
+	want(t, decisions(p), "link:match")
+	b.commit(b.Alice, p)
+	for who, text := range map[store.Who]string{b.Alice: "BANK 1", b.Bruno: ""} {
+		p = b.preview(who, file(2, "2026-02-01"))
+		if a := p.Accounts[0]; a.Account == nil || *a.Account != b.Joint {
+			var err error
+			p, err = b.ChooseImport(ctx, who, ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Key: a.Key, Currency: a.Currency, Account: &b.Joint}}})
+			b.must(err)
+		}
+		want(t, decisions(p), "check:in_books")
+		if x := sameOf(t, p.Rows[0]); x.LineDate != "2026-01-31" || x.LineText != text {
+			t.Fatalf("shown = %+v, want the text %q", x, text)
+		}
+		b.must(b.DropPreview(ctx, who))
+	}
+}
+
+// The entry shown is the nearest, not the first within the window.
+func TestHistoryQuestionShowsTheNearestEntry(t *testing.T) {
+	b := newBook(t)
+	account := b.bankAccount("Joint", ibanJoint, 100_000, "2025-12-01")
+	entries := []past{{date: "2026-01-10", cents: -500, label: "x"}, {date: "2026-01-13", cents: -500, label: "y"}}
+	b.commit(b.Alice, b.into(b.Alice, b.historyPreview(b.Alice, history(entries)), map[string]uuid.UUID{"Courant": account}))
+	b.commit(b.Alice, b.preview(b.Alice, monthly(ibanJoint, "2026-01", 100_000, entries)))
+	p := b.preview(b.Alice, statementFile(day("2026-01-13"), day("2026-01-13"), []movement{{id: 9, cents: -500, booked: day("2026-01-13")}}))
+	if x := sameOf(t, p.Rows[0]); x.Date != "2026-01-13" {
+		t.Fatalf("shown = %+v", x)
+	}
+}
+
+// Re-review N2: a side of a transfer that was asked about and added all the same keeps its other side.
+func TestHistoryAskedSideOfATransferStaysATransfer(t *testing.T) {
+	b := newBook(t)
+	ids := map[string]uuid.UUID{"Courant": b.bankAccount("Joint", ibanJoint, 0, "2025-12-01"),
+		"Epargne": b.bankAccount("Epargne", ibanOther, 0, "2025-12-01")}
+	b.enter(ids["Courant"], "-100.00", "2026-01-05", "2026-01-05")
+	p := b.into(b.Alice, b.historyPreview(b.Alice, history([]past{{date: "2026-01-05", cents: -10000, label: "out"},
+		{date: "2026-01-05", cents: 10000, account: "Epargne", label: "in"}})), ids)
+	want(t, decisions(p), "check:in_books", "new:other_half")
+	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{New: true}})
+	if p.Rows[0].Kind != "transfer" || !p.Rows[0].Kept || p.Rows[0].Category != nil {
+		t.Fatalf("row = %+v", p.Rows[0])
+	}
+	if r := b.commit(b.Alice, p); r.Added != 2 || r.Awaiting != 0 || r.Uncategorised != 0 {
+		t.Fatalf("result = %+v", r)
+	}
+	ops := b.operationsOf(b.Alice, ids["Epargne"])
+	out := b.operationsOf(b.Alice, ids["Courant"])
+	found := 0
+	for _, o := range out {
+		if l := o.Splits[0].Transfer; l != nil && *l == *ops[0].Splits[0].Transfer {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Fatalf("no whole transfer: %+v %+v", out, ops)
+	}
+}
+
+// Re-review N3, what is done by hand, as docs/importer.md says: leave the row out, correct the entry to
+// what the bank took, give the file again.
+func TestHistoryEntryWithoutTheFeeIsLinkedOnceCorrected(t *testing.T) {
+	b := newBook(t)
+	account := b.bankAccount("Joint", ibanJoint, 100_000, "2025-12-01")
+	b.commit(b.Alice, b.into(b.Alice, b.historyPreview(b.Alice, history([]past{{date: "2026-01-05", cents: -1000, label: "x"}})),
+		map[string]uuid.UUID{"Courant": account}))
+	file := revolut("Card Payment,Current,2026-01-05 10:00:01,2026-01-05 10:00:01,Shop,-10.00,0.30,CHF,COMPLETED,989.70")
+	p := b.preview(b.Alice, file)
+	p = b.into(b.Alice, p, map[string]uuid.UUID{p.Accounts[0].Key: account})
+	want(t, decisions(p), "check:in_books")
+	b.commit(b.Alice, b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Ignore: true}}))
+	op := b.operationsOf(b.Alice, account)[0]
+	b.patch(b.Alice, op.ID, op.Version, ledger.OperationPatch{Amount: ptr(amount("CHF", "-10.30")),
+		Splits: []ledger.SplitInput{{Amount: amount("CHF", "-10.30")}}})
+	p = b.preview(b.Alice, file)
+	want(t, decisions(p), "link:match")
+	golden(t, b.commit(b.Alice, p))
+}

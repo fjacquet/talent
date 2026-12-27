@@ -259,15 +259,16 @@ func historyPairs(d *importDraft) {
 		b := ins[0]
 		// Each side stays one side of a transfer: written without the other, it awaits it.
 		a.data.Row.Kind, b.data.Row.Kind = "transfer", "transfer"
-		if a.decision != "new" || b.decision != "new" {
-			continue
-		}
 		for _, x := range [][2]*importRow{{a, b}, {b, a}} {
 			from, to := x[0], x[1]
 			p := to.position
-			from.pair, from.reason = to, "other_half"
-			from.targets = []ImportTarget{{Kind: "transfer", Position: &p, Account: &to.account, Amount: *to.amount,
-				Date: rowDate(to.data.Row), Payee: to.data.Row.Payee}}
+			from.pair = to
+			// One that is asked keeps its question; the answer « add it » leaves the pair whole.
+			if from.kept = from.decision == "check"; !from.kept {
+				from.reason = "other_half"
+			}
+			from.targets = append(from.targets, ImportTarget{Kind: "transfer", Position: &p, Account: &to.account,
+				Amount: *to.amount, Date: rowDate(to.data.Row), Payee: to.data.Row.Payee})
 		}
 	}
 }

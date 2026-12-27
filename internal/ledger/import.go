@@ -129,6 +129,8 @@ type PreviewRow struct {
 	// Kind is "transfer" or "exchange" for a row that is booked as one unless an answer says not.
 	Kind  string `json:"kind,omitempty"`
 	Parts int    `json:"parts,omitempty"` // of a grouped entry, each in its own category
+	// Kept: one side of a transfer of a history, asked about. Adding it does not make it a plain entry.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // ImportTarget is what a row may join: an operation of the books, or another row of the file.
@@ -141,6 +143,10 @@ type ImportTarget struct {
 	Date      string      `json:"date,omitempty"`
 	Payee     string      `json:"payee,omitempty"`
 	Category  *uuid.UUID  `json:"category_id,omitempty"`
+	// Of a "same" target that a line of the bank holds already: its day, and its text when the caller
+	// imported it.
+	LineDate string `json:"line_date,omitempty"`
+	LineText string `json:"line_text,omitempty"`
 }
 
 // Choice answers one row. At most one of New, Ignore, Link and Transfer; an absent category is the

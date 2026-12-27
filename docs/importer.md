@@ -51,7 +51,12 @@ devise.
 
 Chaque ligne de banque se relie à l'opération reprise de même montant, à trois jours au plus, quand il y
 en a autant des deux côtés, les dates dans l'ordre, sinon à date égale. Toute autre ligne qui pourrait être
-une opération reprise est demandée, même si celle-ci est déjà reliée.
+une opération reprise est demandée, même si celle-ci est déjà reliée. La question le dit alors, avec le
+jour de la ligne de banque : s'il y a eu deux paiements, ajoutez la nouvelle.
+
+Si l'opération reprise n'a pas les frais que la banque compte, n'importez pas la ligne, corrigez le montant
+de l'opération pour qu'il soit celui de la banque, puis donnez à nouveau le même fichier : la ligne s'y
+relie.
 
 **Contrôle de l'historique** montre ensuite, compte par compte et mois par mois, le solde de Talent face à
 celui du relevé, les mois sans relevé et les opérations reprises qui ne sont dans aucun relevé. Les soldes

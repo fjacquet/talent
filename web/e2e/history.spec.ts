@@ -1,6 +1,6 @@
 // Taking over a history on the real binary: its export, then the statements in one press, then the control.
-import { accessible, call, spaceId, start } from './app'
-import { csv, iban } from './bank-files'
+import { accessible, call, day, spaceId, start } from './app'
+import { camt, csv, iban } from './bank-files'
 import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
@@ -169,4 +169,40 @@ test('a file whose account is a guess stops the run', async ({ page, server, aut
   await expect(page.getByRole('heading', { name: 'Joint' })).toBeVisible()
   const { operations } = await call<{ operations: { account_id: string }[] }>(page, 'GET', `/spaces/${space}/operations`)
   expect(operations.map((o) => o.account_id)).toEqual([joint])
+})
+
+// Two purchases of one amount, the history knows one: the question says that its entry is taken already.
+test('the question says which line already holds the entry, and offers to add first', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await call(page, 'POST', `/spaces/${space}/accounts`, {
+    name: 'Courant', type: 'current', currency: 'CHF', iban, opening_balance: { amount: '1000', currency: 'CHF' }, opening_date: '2024-12-01',
+  })).id
+  const imported = async (file: { name: string; mimeType: string; buffer: Buffer }, mapping?: object, account?: boolean) => {
+    await call(page, 'POST', `/spaces/${space}/imports`, { name: file.name, data: file.buffer.toString('base64'), mapping })
+    if (account) await call(page, 'PATCH', `/spaces/${space}/imports/preview`, { accounts: [{ key: '', currency: 'CHF', account_id: id }] })
+    const preview = await call<{ digest: string }>(page, 'GET', `/spaces/${space}/imports/preview`)
+    await call(page, 'POST', `/spaces/${space}/imports/preview/commit`, { digest: preview.digest })
+  }
+  await imported(
+    { ...history, buffer: Buffer.from(`Date;Montant\n${day(-30)};-4.50\n`) },
+    { encoding: 'utf-8', separator: ';', header: true, history: true, date: 1, amount: 2, date_format: '2006-01-02', decimal: '.', money: 'CHF' },
+    true,
+  )
+  // A first statement links the entry; the next one brings a second coffee the history does not know.
+  await imported(camt('matin.xml', iban, [[30, '-4.50', 'Cafe du matin']]))
+  await page.goto('/import')
+  await page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles([camt('midi.xml', iban, [[29, '-4.50', 'Cafe de midi']])])
+  const doubt = page.locator('.doubt')
+  await expect(doubt).toContainText('Est-elle déjà dans vos comptes ?')
+  await expect(doubt).toContainText(/Déjà reliée à la ligne du .+ \(« Cafe du matin »\) : s’il y a eu deux paiements, ajoutez celui-ci\./)
+  await expect(doubt.locator('label').first()).toContainText('l’ajouter quand même')
+  await accessible(page, 'a question about a linked entry')
+  if (process.env.TALENT_SHOTS) {
+    for (const [name, width] of [['ordinateur', 1280], ['telephone', 390]] as const) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.screenshot({ path: `${process.env.TALENT_SHOTS}/08-question-${name}.png`, fullPage: true })
+    }
+  }
 })

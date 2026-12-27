@@ -50,7 +50,10 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
   const [arrow, setArrow] = useState(false)
   // An operation the row may be is shown, and is no choice.
   const same = row.targets?.filter((target) => target.kind === 'same') ?? []
-  const targets = row.targets?.filter((target) => target.kind !== 'same') ?? []
+  // A side of a transfer that is kept whatever the answer offers no other transfer.
+  const targets = row.targets?.filter((target) => target.kind !== 'same' && !(row.kept && target.kind === 'transfer')) ?? []
+  // The entry shown is another line's already: two payments are then the likelier, so adding comes first.
+  const held = same.some((target) => target.line_date)
   const transfer = targets.some((target) => target.kind === 'transfer')
   const chosen = choiceValue(row.choice)
   const options = [
@@ -70,6 +73,8 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
     ] as const,
     ['ignore', t('importLeaveOut'), ''] as const,
   ]
+  // « Add it » is the next to last.
+  if (held) options.unshift(...options.splice(-2, 1))
   const question =
     row.reason === 'in_books' ? 'importAskBooks' : row.reason === 'other_source' ? 'importAskOther' : transfer ? 'importAskTransfer' : 'importAskSame'
   return (
@@ -93,6 +98,12 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
       {same.map((target) => (
         <p key={target.operation_id} className="hint">
           {said(target, books, t, i18n.language)}
+          {target.line_date && (
+            <>
+              <br />
+              {t(target.line_text ? 'importHeldByText' : 'importHeldBy', { date: dayWords(target.line_date, i18n.language), text: target.line_text })}
+            </>
+          )}
         </p>
       ))}
       {options.map(([value, text, operation]) => {
@@ -111,7 +122,7 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
               {text}
               {gone && <small className="hint">{t('importTaken')}</small>}
               {/* The bank marks it as a transfer, and this answer books it as none. */}
-              {value === 'new' && row.kind && !transfer && <small className="hint">{t('importNewPlain')}</small>}
+              {value === 'new' && row.kind && !row.kept && !transfer && <small className="hint">{t('importNewPlain')}</small>}
             </span>
           </label>
         )

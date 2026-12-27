@@ -936,6 +936,8 @@
   "importFuture_other": "{{count}} rows dated after today will be written as done.",
   "importGapFiles_one": "{{count}} file ended with a gap from the bank.",
   "importGapFiles_other": "{{count}} files ended with a gap from the bank.",
+  "importHeldBy": "Already linked to the line of {{date}}: if there were two payments, add this one.",
+  "importHeldByText": "Already linked to the line of {{date}} (“{{text}}”): if there were two payments, add this one.",
   "onlyAwaiting": "Other side awaited",
   "undoImport_one": "This undoes the whole import of “{{file}}”: {{count}} transaction.",
   "undoImport_other": "This undoes the whole import of “{{file}}”: {{count}} transactions.",

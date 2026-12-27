@@ -2618,6 +2618,7 @@ components:
         parts: { type: integer, description: "Lines of a grouped entry, each with its own category" }
         category_id: { type: string, format: uuid }
         category_name: { type: string, description: "Of a category that the commit would make" }
+        kept: { type: boolean, description: "A side of a transfer of a history that is asked about: adding it keeps the transfer" }
         targets: { type: array, items: { $ref: "#/components/schemas/ImportTarget" } }
         choice: { $ref: "#/components/schemas/Choice" }
     ImportTarget:
@@ -2634,6 +2635,8 @@ components:
         date: { type: string, format: date }
         payee: { type: string }
         category_id: { type: string, format: uuid }
+        line_date: { type: string, format: date, description: "Of a same target that a line of the bank holds already" }
+        line_text: { type: string, description: "The text of that line, when one imported it oneself" }
     Choice:
       description: "At most one of new, ignore, link and transfer; an absent category is the proposed one, null is none"
       type: object

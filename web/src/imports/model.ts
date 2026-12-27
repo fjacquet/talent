@@ -156,7 +156,7 @@ export function booked(r: Row): 'none' | 'link' | 'transfer' | 'parts' | 'catego
   const c = r.choice
   if (c?.ignore || !['new', 'link', 'check'].includes(r.decision)) return 'none'
   if (c?.link || (r.decision === 'link' && !c?.new)) return 'link'
-  if (c?.transfer || (!c?.new && (r.kind || (r.decision === 'new' && r.targets?.length)))) return 'transfer'
+  if (c?.transfer || ((!c?.new || r.kept) && (r.kind || (r.decision === 'new' && r.targets?.length)))) return 'transfer'
   return r.parts && c?.category_id === undefined ? 'parts' : 'category'
 }
 

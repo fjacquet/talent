@@ -21,6 +21,7 @@ test('a row says what will be written', () => {
   const target = { kind: 'transfer' as const, amount: { amount: '1', currency: 'CHF' } }
   expect(row({ kind: 'transfer' })).toBe('transfer')
   expect(row({ kind: 'transfer', choice: { new: true } })).toBe('category')
+  expect(row({ kind: 'transfer', kept: true, choice: { new: true } })).toBe('transfer')
   expect(row({ targets: [target] })).toBe('transfer')
   expect(row({ parts: 2 })).toBe('parts')
   expect(row({ parts: 2, choice: { category_id: null } })).toBe('category')

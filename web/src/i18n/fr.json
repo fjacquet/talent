@@ -936,6 +936,8 @@
   "importFuture_other": "{{count}} lignes datées après aujourd’hui seront écrites comme faites.",
   "importGapFiles_one": "{{count}} fichier a fini avec un écart avec la banque.",
   "importGapFiles_other": "{{count}} fichiers ont fini avec un écart avec la banque.",
+  "importHeldBy": "Déjà reliée à la ligne du {{date}} : s’il y a eu deux paiements, ajoutez celui-ci.",
+  "importHeldByText": "Déjà reliée à la ligne du {{date}} (« {{text}} ») : s’il y a eu deux paiements, ajoutez celui-ci.",
   "onlyAwaiting": "Autre côté attendu",
   "undoImport_one": "Cela défait tout l’import de « {{file}} » : {{count}} opération.",
   "undoImport_other": "Cela défait tout l’import de « {{file}} » : {{count}} opérations.",

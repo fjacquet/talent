@@ -5239,6 +5239,8 @@ export interface components {
             category_id?: string;
             /** @description Of a category that the commit would make */
             category_name?: string;
+            /** @description A side of a transfer of a history that is asked about: adding it keeps the transfer */
+            kept?: boolean;
             targets?: components["schemas"]["ImportTarget"][];
             choice?: components["schemas"]["Choice"];
         };
@@ -5260,6 +5262,13 @@ export interface components {
             payee?: string;
             /** Format: uuid */
             category_id?: string;
+            /**
+             * Format: date
+             * @description Of a same target that a line of the bank holds already
+             */
+            line_date?: string;
+            /** @description The text of that line, when one imported it oneself */
+            line_text?: string;
         };
         /** @description At most one of new, ignore, link and transfer; an absent category is the proposed one, null is none */
         Choice: {
