@@ -1,5 +1,5 @@
 // One operation on two lines, as in the mockup: who and how much, then what and where.
-import { ArrowLeftRight } from 'lucide-react'
+import { ArrowLeftRight, Lock } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -27,6 +27,7 @@ export function operationTitle(o: Operation, accounts: Props['accounts'], catego
   const { transfer } = o
   if (o.payee) return o.payee
   if (!transfer) {
+    if (o.splits.every((s) => s.kind === 'adjustment')) return t('adjustment')
     const first = o.splits.find((s) => s.kind === 'category' && s.category_id)
     return (first && categories.get(first.category_id!)?.name) ?? t('noCategory')
   }
@@ -45,7 +46,7 @@ export function OperationRow({ operation: o, accounts, categories, space, positi
   const first = lines.find((s) => s.category_id)
   const category = first && categories.get(first.category_id!)
   const others = new Set(lines.map((s) => s.category_id ?? '')).size - 1
-  const what = category?.name ?? (transfer ? undefined : t('noCategory'))
+  const what = category?.name ?? (transfer || lines.length === 0 ? undefined : t('noCategory'))
 
   const arrived = transfer?.counterpart_amount
   const exchange = !!arrived && arrived.currency !== o.amount.currency
@@ -63,7 +64,8 @@ export function OperationRow({ operation: o, accounts, categories, space, positi
     transfer?.counterpart === 'not_shared' && t('notShared'),
     transfer?.counterpart === 'awaited' && t('awaited'),
     exchange && t(out ? 'arrived' : 'left', { amount: (out ? '+' : '−') + formatMoney({ ...arrived, amount: arrived.amount.replace('-', '') }, i18n.language) }),
-    (o.status === 'cleared' || o.status === 'locked') && t('isCleared'),
+    o.status === 'cleared' && t('isCleared'),
+    o.status === 'locked' && t('status_locked'),
     state === 'planned' && t('planned'),
     state === 'cancelled' && t('cancelled'),
   ]
@@ -81,7 +83,10 @@ export function OperationRow({ operation: o, accounts, categories, space, positi
         )}
         <span className="who">{title}</span>
         <span className={state === 'planned' ? 'amount planned' : 'amount'}>{state === 'cancelled' ? <s>{amount}</s> : amount}</span>
-        <span className="sub">{sub.filter(Boolean).join(' · ')}</span>
+        <span className="sub">
+          {o.status === 'locked' && <Lock aria-hidden="true" className="locked-mark" />}
+          {sub.filter(Boolean).join(' · ')}
+        </span>
       </Link>
     </li>
   )

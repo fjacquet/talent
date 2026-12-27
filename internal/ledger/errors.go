@@ -56,9 +56,11 @@ func translate(err error) error {
 		return ErrNotFound
 	case "amount_scale", "amount_range", "before_opening", "category_depth", "category_replacement",
 		"operation_unbalanced", "transfer_invalid",
-		"allocation_sum", "operation_linked":
+		"allocation_sum", "operation_linked",
+		"period_locked", "opening_locked":
 		return &ErrRule{Code: pg.Message}
-	case "account_closed", "last_admin", "last_holder", "operation_locked", "category_has_children", "id_unavailable":
+	case "account_closed", "last_admin", "last_holder", "operation_locked", "category_has_children", "id_unavailable",
+		"statement_locked", "statement_not_last", "statement_gap":
 		return conflict(pg.Message)
 	}
 	switch pg.ConstraintName {
@@ -69,6 +71,8 @@ func translate(err error) error {
 	// An id that exists, seen or not.
 	case "operation_pkey":
 		return conflict("id_reused")
+	case "statement_one_draft":
+		return conflict("statement_draft")
 	}
 	// A row that row-level security does not let the caller write.
 	if pg.Code == "42501" && strings.HasPrefix(pg.Message, "new row violates row-level security") {
@@ -77,10 +81,11 @@ func translate(err error) error {
 	return err
 }
 
-// hasOperations reports the foreign key to an account and its currency from its operations or from
-// its bank lines.
+// hasOperations reports the foreign key to an account and its currency from its operations, from
+// its bank lines or from its statements.
 func hasOperations(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && (pg.ConstraintName == "operation_space_id_account_id_currency_fkey" ||
-		pg.ConstraintName == "bank_line_space_id_account_id_currency_fkey")
+		pg.ConstraintName == "bank_line_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "statement_space_id_account_id_currency_fkey")
 }

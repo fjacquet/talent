@@ -1,0 +1,22 @@
+# Décisions d'architecture
+
+Une page par choix : le contexte, la décision, ses effets et ce qui a été écarté.
+
+| ADR | Décision |
+| --- | --- |
+| [001](ADR-001-un-seul-binaire.md) | Un seul binaire Go, interface web comprise |
+| [002](ADR-002-postgresql-partage.md) | PostgreSQL partagé, avec des rôles séparés |
+| [003](ADR-003-vie-privee-deux-fois.md) | Vie privée contrôlée deux fois ; interdit vaut inexistant |
+| [004](ADR-004-virements.md) | Chaque côté d'un virement est équilibré seul |
+| [005](ADR-005-montants-exacts.md) | Montants exacts, aucune conversion cachée |
+| [006](ADR-006-cles-d-acces.md) | Clés d'accès sans mot de passe, codes de secours |
+| [007](ADR-007-aucun-tiers-dans-l-interface.md) | Aucune ressource d'un autre site, politique CSP stricte |
+| [008](ADR-008-application-web-installable.md) | Application web installable plutôt que les magasins |
+| [009](ADR-009-lignes-bancaires.md) | Les lignes de la banque sont des preuves, reliées aux opérations |
+| [010](ADR-010-releves-verrouilles.md) | Un relevé validé verrouille |
+| [011](ADR-011-lecture-des-fichiers.md) | La lecture des fichiers bancaires est dans Talent |
+| [012](ADR-012-noms-connus.md) | Noms connus communs à la famille, jamais appris des saisies |
+| [013](ADR-013-listes-en-fichiers.md) | Catégories et listes dans des fichiers |
+| [014](ADR-014-logos.md) | Logos pris sur le site même, sans service tiers |
+| [015](ADR-015-copie-hors-ligne.md) | Hors ligne : une copie entière, pas un flux de changements |
+| [016](ADR-016-migrations.md) | Une migration appliquée ne change plus |

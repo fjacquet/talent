@@ -31,10 +31,33 @@ markdown_extensions:
 
 nav:
   - Accueil: index.md
-  - Commencer: commencer.md
-  - Utiliser: utiliser.md
-  - Partager: partager.md
-  - Rapports: rapports.md
-  - Importer un relevé: importer.md
-  - Catégories et noms connus: categories.md
+  - Mode d'emploi:
+      - Commencer: commencer.md
+      - Utiliser: utiliser.md
+      - Partager: partager.md
+      - Contrôler avec la banque: controler.md
+      - Rapports: rapports.md
+      - Importer un relevé: importer.md
+      - Catégories et noms connus: categories.md
+      - Questions fréquentes: faq.md
   - Installer: installer.md
+  - Projet:
+      - Document produit: PRD.md
+      - Décisions d'architecture:
+          - adr/index.md
+          - "ADR-001 : un seul binaire Go, interface web comprise": adr/ADR-001-un-seul-binaire.md
+          - "ADR-002 : PostgreSQL partagé, avec des rôles séparés": adr/ADR-002-postgresql-partage.md
+          - "ADR-003 : vie privée contrôlée deux fois": adr/ADR-003-vie-privee-deux-fois.md
+          - "ADR-004 : chaque côté d'un virement est équilibré seul": adr/ADR-004-virements.md
+          - "ADR-005 : montants exacts, aucune conversion cachée": adr/ADR-005-montants-exacts.md
+          - "ADR-006 : clés d'accès sans mot de passe, codes de secours": adr/ADR-006-cles-d-acces.md
+          - "ADR-007 : aucune ressource d'un autre site": adr/ADR-007-aucun-tiers-dans-l-interface.md
+          - "ADR-008 : application web installable": adr/ADR-008-application-web-installable.md
+          - "ADR-009 : les lignes de la banque sont des preuves": adr/ADR-009-lignes-bancaires.md
+          - "ADR-010 : un relevé validé verrouille": adr/ADR-010-releves-verrouilles.md
+          - "ADR-011 : la lecture des fichiers bancaires est dans Talent": adr/ADR-011-lecture-des-fichiers.md
+          - "ADR-012 : noms connus communs à la famille": adr/ADR-012-noms-connus.md
+          - "ADR-013 : catégories et listes dans des fichiers": adr/ADR-013-listes-en-fichiers.md
+          - "ADR-014 : logos sans service tiers": adr/ADR-014-logos.md
+          - "ADR-015 : hors ligne, une copie entière": adr/ADR-015-copie-hors-ligne.md
+          - "ADR-016 : une migration appliquée ne change plus": adr/ADR-016-migrations.md

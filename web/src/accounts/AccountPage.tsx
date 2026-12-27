@@ -10,6 +10,7 @@ import { parseBalanceInput } from '../lib/amountInput'
 import { canEdit } from '../operations/actions'
 import { Operations } from '../operations/OperationList'
 import { Page } from '../shell/Page'
+import { StatementLink } from '../statements/StatementLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Confirm } from '../ui/Confirm'
@@ -113,6 +114,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
                 {t('enterHere')}
               </Link>
             )}
+            {account.level !== 'balance' && <StatementLink accountId={account.id} />}
           </div>
           {account.level === 'balance' ? <p className="card">{t('balanceOnly')}</p> : <Operations account={account} />}
         </>

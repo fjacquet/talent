@@ -327,6 +327,13 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 			return block("account_changed")
 		}
 	}
+	for i, id := range ids {
+		if locked, err := bookingLocked(ctx, tx, steps[i].current, before[id]); err != nil {
+			return p, nil, err
+		} else if locked {
+			return block("locked")
+		}
+	}
 	p.Possible = true
 	for i, id := range ids {
 		if was := before[id]; was != nil {

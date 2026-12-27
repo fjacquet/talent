@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -178,4 +179,33 @@ func (s *server) create(t *testing.T, template string) string {
 
 func (s *server) url(user, database string) string {
 	return (&url.URL{Scheme: "postgres", User: url.UserPassword(user, password), Host: s.host, Path: "/" + database}).String()
+}
+
+// Lock stamps operations as part of a validated statement of their account, which covers days long
+// past and balances nothing: for the tests of what a locked operation refuses.
+func (db *DB) Lock(t *testing.T, operations ...uuid.UUID) {
+	t.Helper()
+	err := pgx.BeginFunc(context.Background(), db.Super, func(tx pgx.Tx) error {
+		for _, sql := range []string{
+			"SET LOCAL session_replication_role = replica",
+			`INSERT INTO talent.statement (space_id, id, account_id, currency, state, from_on, to_on, opening, closing,
+				author, done_at, author_done)
+			SELECT DISTINCT ON (space_id, account_id) space_id, uuidv7(), account_id, currency, 'done', '1900-01-01', '1900-01-02', 0, 0,
+				created_by, now(), created_by FROM talent.operation WHERE id = ANY ($1)`,
+			`UPDATE talent.operation o SET statement_id = (SELECT s.id FROM talent.statement s
+				WHERE s.space_id = o.space_id AND s.account_id = o.account_id AND s.state = 'done' LIMIT 1) WHERE id = ANY ($1)`,
+		} {
+			args := []any{operations}
+			if sql[0] == 'S' {
+				args = nil
+			}
+			if _, err := tx.Exec(context.Background(), sql, args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }

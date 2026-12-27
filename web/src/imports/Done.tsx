@@ -13,6 +13,7 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import type { Queue } from './ImportFlow'
+import { StatementLink } from '../statements/StatementLink'
 import { UndoImport } from './UndoImport'
 
 type Result = components['schemas']['ImportResult']
@@ -72,6 +73,7 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
                 <p className="hint">{t('importGapWhy')}</p>
               </>
             )}
+            <StatementLink accountId={a.account_id} />
           </Card>
         )
       })}

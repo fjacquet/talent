@@ -216,6 +216,26 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	pending := preview("Hidden-preview", "-3.00")
 	s.secrets[0].more = append(s.secrets[0].more, "Hidden-import", "Hidden-preview", "Hidden-text", done.ID.String(), pending.ID.String())
+	open := func(account uuid.UUID, to, closing string) ledger.StatementView {
+		t.Helper()
+		v, err := w.ledger.OpenStatement(ctx, f.Alice, account, ledger.StatementInput{To: to, Closing: chf(closing)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	validate := func(account uuid.UUID, closing string) string {
+		t.Helper()
+		v, err := w.ledger.CloseStatement(ctx, f.Alice, open(account, "2026-01-31", closing).ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.ID.String()
+	}
+	jointDone, savingsDone := validate(f.Joint, "82000.13"), validate(f.Savings, "93000.13")
+	// Five francs more than the books hold, so that there is a gap to adjust.
+	jointDraft, emptyDraft := open(f.Joint, "2026-02-28", "82005.13").ID.String(), open(empty, "2026-02-28", "0").ID.String()
+	s.secrets[2].more = append(s.secrets[2].more, savingsDone)
 	super("DELETE FROM talent.membership WHERE user_id = $1", gina)
 	super("UPDATE talent.space SET name = 'Hidden-space' WHERE id = $1", space)
 	super("UPDATE talent.category SET name = 'Hidden-category-' || name WHERE space_id = $1", space)
@@ -238,6 +258,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
+		"jointDone": jointDone, "savingsDone": savingsDone, "jointDraft": jointDraft, "emptyDraft": emptyDraft,
 		"privatePayee": privatePayee, "sharedPayee": sharedPayee, "payeeLogo": payeeLogo, "sharedLogo": sharedLogo,
 		"privateLogo": privateLogo, "jointLogo": jointLogo, "done": done.ID.String(), "digest": pending.Digest,
 		"camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
@@ -293,7 +314,7 @@ func (s *stage) fill(text string, person int) string {
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"account", "account_private", "account_access", "account_view", "category",
-		"payee", "operation", "split", "change_log", "logo", "import", "import_account", "import_row", "bank_line", "allocation"} {
+		"payee", "operation", "split", "change_log", "logo", "import", "import_account", "import_row", "bank_line", "allocation", "statement", "statement_tick"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

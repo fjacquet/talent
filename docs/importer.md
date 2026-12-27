@@ -8,7 +8,9 @@ compte. Rien n'est écrit avant que vous n'ayez vu l'aperçu.
 Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, et les autres fichiers CSV.
 Un fichier fait 10 Mo et 5 000 lignes au plus : un long historique s'exporte par périodes. Plusieurs
 fichiers choisis ensemble passent l'un après l'autre, dans l'ordre de leurs noms. Si vous rechargez la
-page, l'aperçu en cours est gardé sur le serveur ; les fichiers suivants sont à choisir à nouveau.
+page, l'aperçu en cours est gardé sur le serveur ; les fichiers suivants sont à choisir à nouveau. Vous
+n'avez qu'un aperçu à la fois : un nouveau fichier remplace le précédent. Le fichier lui-même n'est pas
+gardé, seulement les lignes lues.
 
 ## Un CSV inconnu
 
@@ -20,7 +22,8 @@ Le choix est retenu au premier import écrit, pour les fichiers qui ont les mêm
 
 Le compte est créé avec ce que dit le fichier, et vous pouvez tout corriger avant : nom, type, solde et
 date de départ. Vous pouvez aussi choisir un compte existant de la même devise. Quand le fichier donne
-l'IBAN, Talent propose le nom et le logo de la banque.
+l'IBAN, Talent propose le nom et le site de la banque ; si le champ du site reste rempli, il y cherche le
+logo.
 
 ## Vérifier
 
@@ -45,5 +48,6 @@ Le détail d'une opération montre le texte de la banque.
 
 **Annuler cet import**, ou **Annuler** dans la liste des imports, retire tout le fichier : les opérations
 ajoutées sont supprimées, les saisies reliées redeviennent comme avant. **Défaire**, juste après un
-import, fait de même. Talent refuse si une de ces opérations a été modifiée depuis. Un compte créé par
-l'import reste.
+import, fait de même. Talent refuse si une de ces opérations a été modifiée depuis ou fait partie d'un
+relevé validé, ou si un compte concerné est clôturé. On ne peut pas retirer une seule ligne. Un compte créé
+par l'import reste.

@@ -74,6 +74,11 @@ func (s *Service) DeleteAccount(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
+		// A draft goes with the account; a validated statement holds it.
+		if _, err := tx.Exec(ctx, "DELETE FROM statement WHERE space_id = "+curSpace+
+			" AND account_id = $1 AND state = 'draft'", id); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, "DELETE FROM account WHERE space_id = "+curSpace+" AND id = $1", id)
 		if hasOperations(err) {
 			return conflict("account_in_use")

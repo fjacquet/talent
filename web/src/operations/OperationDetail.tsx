@@ -255,6 +255,7 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
         )}
       </div>
       {o.status === 'cleared' && <p className="hint">{t('unclearFirst')}</p>}
+      {locked && <p className="hint">{t('lockedText')}</p>}
       <ErrorMessage error={error} />
       {asking === 'unlink' && (
         <Confirm

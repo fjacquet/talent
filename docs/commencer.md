@@ -10,14 +10,22 @@
 4. Gardez les **dix codes de secours** dans un gestionnaire de mots de passe. Ils ne seront plus
    affichés, et chacun sert une seule fois.
 
-## Installer l'application sur l'iPhone
+## Installer l'application
 
-Dans Safari, ouvrez le site, touchez **Partager**, puis **Sur l'écran d'accueil**.
+Sur l'iPhone, ouvrez le site dans Safari, touchez **Partager**, puis **Sur l'écran d'accueil**. Ailleurs,
+utilisez la commande d'installation du navigateur, s'il en a une.
+
+## Se connecter
+
+Touchez **Se connecter avec ma clé d'accès**. La connexion prend fin après 30 jours sans utilisation. Dans
+**Réglages**, vous pouvez ajouter une clé pour un autre appareil, voir les appareils connectés, les
+déconnecter et créer de nouveaux codes de secours. Talent peut vous redemander votre clé avant certains de ces gestes.
 
 ## Si vous perdez votre appareil
 
 Sur l'écran de connexion, choisissez **Utiliser un code de secours**, puis créez une nouvelle clé
-d'accès. Sans appareil ni code, demandez un nouveau lien à la personne qui héberge le serveur.
+d'accès dans les dix minutes. Sans appareil ni code, demandez un nouveau lien à la personne qui héberge le
+serveur. Voir aussi les [questions fréquentes](faq.md).
 
 ## Mettre à jour
 
