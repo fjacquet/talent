@@ -2453,3 +2453,8 @@ fieldset.card.doubt.answered {
     display: flex;
   }
 }
+
+.command {
+  overflow-wrap: anywhere;
+  user-select: all;
+}

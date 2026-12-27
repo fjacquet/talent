@@ -5,6 +5,7 @@ import { AccountPage } from './accounts/AccountPage'
 import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { SharePage } from './accounts/Share'
+import { DeleteFamily } from './family/DeleteFamily'
 import { Family } from './family/Family'
 import { Home } from './home/Home'
 import { ImportFlow } from './imports/ImportFlow'
@@ -56,6 +57,7 @@ export function App() {
                           <Route path="/import/*" element={<ImportFlow />} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/family" element={<Family />} />
+                          <Route path="/settings/family/delete" element={<DeleteFamily />} />
                           <Route path="/settings/categories" element={<Categories />} />
                           <Route path="/settings/known-names" element={<KnownNames />} />
                           <Route path="/settings/export" element={<ExportData />} />
