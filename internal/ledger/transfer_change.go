@@ -204,9 +204,15 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 	}
 	out.Splits, in.Splits = slices.Clone(out.Splits), slices.Clone(in.Splits)
 	if p.Fee.Present {
+		// A new fee line keeps what the one it replaces said of reports and budgets.
+		var marked Split
+		if i := slices.IndexFunc(out.Splits, func(l Split) bool { return l.Kind == "category" }); i >= 0 {
+			marked = out.Splits[i]
+		}
 		out.Splits = []Split{*out.transferLine()}
 		if fee := p.Fee.Value; fee != nil {
-			out.Splits = append(out.Splits, Split{ID: uuid.NewV7(), Kind: "category", Category: p.FeeCategory.Value, Amount: fee.Neg()})
+			out.Splits = append(out.Splits, Split{ID: uuid.NewV7(), Kind: "category", Category: p.FeeCategory.Value, Amount: fee.Neg(),
+				Excluded: marked.Excluded, BudgetShift: marked.BudgetShift})
 		}
 	}
 	// others is what a side holds beside its transfer line.
