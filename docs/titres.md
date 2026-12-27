@@ -71,13 +71,15 @@ Un cours de plus de cinq jours ouvrés (trois jours pour une crypto) est signal�
 ## Les cours automatiques
 
 Talent demande les cours à **Yahoo Finance** (« Cours fournis par Yahoo Finance »), à l'ouverture, au
-plus une fois par jour et par titre, et seulement pour les titres détenus. Il n'y a rien à faire chaque
+plus une fois par jour et par position, et seulement pour les titres détenus. Il n'y a rien à faire chaque
 jour, mais une fois par position : sur la page du titre, **Choisir la cotation**. Talent cherche par
 l'ISIN, sinon par le symbole, et montre pour chaque cotation son nom, sa place, sa monnaie et son
 dernier cours ; celle de la monnaie du compte vient en premier. Comparez avec le prix de votre dernier
 mouvement, puis touchez la bonne. Si rien ne convient, saisissez le symbole tel que Yahoo Finance
 l'écrit (par exemple `NESN.SW` ou `BTC-USD`). **Changer** corrige un mauvais choix, et **Pas de cours
-pour ce titre** arrête les demandes. Ce choix demande le droit « Édition ».
+pour ce titre** arrête les demandes. Ce choix demande le droit « Édition ». Quand plusieurs titres d'un
+compte attendent leur cotation, **Choisir les cours**, sur la page du compte, les prend l'un après
+l'autre : un geste par titre, avec **Passer** et **Arrêter**.
 
 - Tant que la cotation n'est pas confirmée, aucun cours n'est demandé ni gardé. La première fois, les
   cours remontent au premier mouvement ; ensuite, seuls les jours manquants sont demandés.
@@ -85,6 +87,11 @@ pour ce titre** arrête les demandes. Ce choix demande le droit « Édition ».
 - Le cours garde la monnaie de sa cotation : la valeur est dans cette monnaie, **sans conversion**. Si
   le coût est dans une autre, la page montre les deux sans calculer de gain. Les cours en pence sont
   ramenés en livres.
+- Quand Yahoo Finance annonce une division qu'aucun mouvement ne dit, la page du titre et celle du
+  compte l'affichent (« Yahoo Finance annonce une division 4 pour 1 le 5 mars ») : la valeur peut être
+  fausse jusque-là. **Saisir la division** ouvre le mouvement prérempli ; **Ce n'est pas le cas** la
+  masque pour de bon. Saisie à une date voisine (cinq jours ouvrés au plus), la division compte dans les
+  valeurs au jour annoncé par Yahoo.
 - Le service n'est pas officiel et Yahoo n'a aucun lien avec Talent. Il peut changer, refuser ou
   s'arrêter : le dernier cours reste, avec sa date, et après un refus Talent attend le lendemain.
 - **Ce qui part chez Yahoo** : les symboles suivis, et l'ISIN quand vous cherchez une cotation. Voir

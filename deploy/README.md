@@ -192,7 +192,7 @@ docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 
 Pour les titres et la crypto détenus, et seulement après qu'une personne a confirmé le symbole, le
 serveur demande les cours à **Yahoo Finance** (`query1.finance.yahoo.com`, en HTTPS), à l'ouverture de
-Talent et au plus une fois par jour et par symbole. Seuls partent un symbole, un ISIN lors d'une
+Talent et au plus une fois par jour et par position. Seuls partent un symbole, un ISIN lors d'une
 recherche, et une date : ni quantité, ni montant, ni nom. Yahoo voit l'adresse du serveur. Le service
 n'est pas officiel : il peut refuser ou changer ; un refus arrête les demandes jusqu'au lendemain.
 
