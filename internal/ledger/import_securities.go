@@ -774,7 +774,8 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 				}
 			}
 		}
-		if !gap.IsZero() {
+		// Above zero, the books hold a charge that this file does not reach: nothing to say.
+		if gap.Amount.Sign() < 0 {
 			r.decision, r.reason, r.spare, r.short = "rejected", "other_amount", "", &gap
 		}
 	}

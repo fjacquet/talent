@@ -84,8 +84,9 @@ func TestImportOfADayCutInTwo(t *testing.T) {
 		b := investor(t)
 		b.load(b.Alice, selma(aBuy, itsDuty))
 		p := b.preview(b.Alice, selma(aBuy))
-		want(t, decisions(p), "rejected:other_amount")
-		if got := sums(p.Missing); got != "1.00 CHF;" {
+		// The file ends before the duty: nothing is missing from the books.
+		want(t, decisions(p), "known")
+		if got := sums(p.Missing); got != "" {
 			t.Fatalf("missing = %s", got)
 		}
 	})
