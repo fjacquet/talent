@@ -50,6 +50,10 @@ describe('a copy', () => {
     expect(read('/spaces/s/operations?category=none').count).toBe(1)
     expect(read('/spaces/s/summary?from=2026-02-01&to=2026-02-28')).toEqual({ currencies: [{ spent: chf('1.00'), received: chf('0.00') }] })
   })
+  it('leaves excluded lines out of the summary', () => {
+    const excluded = { ...copy, data: { ...copy.data, operations: [operation('5', '-9.00', {}, { excluded: true })] } } as unknown as Stored
+    expect(answer(excluded, '/spaces/s/summary', new URLSearchParams())).toEqual({ currencies: [] })
+  })
   it('compares amounts without sign, like the server', () => {
     const found = (query: string) => read(`/spaces/s/operations?${query}`).operations.map((o) => o.id)
     expect(found('amount_gt=2')).toEqual(['4', '1'])

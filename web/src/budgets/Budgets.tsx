@@ -1,0 +1,195 @@
+// The budgets of a month, a bar per line, and the savings goals.
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router'
+import { useBooks, type Category } from '../api/queries'
+import { useSession } from '../auth/session'
+import { dateText, monthOf, shiftMonth, today } from '../lib/dateInput'
+import { writtenDate } from '../operations/fields'
+import { Page } from '../shell/Page'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { Money } from '../ui/Money'
+import { Pending } from '../ui/Pending'
+import { D } from '../money/money'
+import { Bar } from './Bar'
+import { lineName } from './lineName'
+import { elapsed, progress, warning } from './model'
+import { budgetsQuery, goalsQuery, type Budget, type BudgetLine, type Goal } from './queries'
+
+/** The day looked at: today in this month, else the last day of the month. */
+export function dayShown(asked: string | null, now = today()) {
+  if (!asked || monthOf(asked).from === monthOf(now).from) return now
+  return monthOf(asked).to
+}
+
+export function Budgets() {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  // In the address, so that coming back from the operations finds the same month.
+  const [params, setParams] = useSearchParams()
+  const date = dayShown(params.get('date'))
+  const step = (by: number) => setParams({ date: shiftMonth(monthOf(date).from, by) }, { replace: true })
+  const { books, queries } = useBooks(space.id)
+  const budgets = useQuery({ ...budgetsQuery(space.id, date), placeholderData: keepPreviousData })
+  const goals = useQuery(goalsQuery(space.id))
+
+  if (!books || !budgets.data || !goals.data) {
+    return (
+      <Page title={t('budgets')}>
+        <Pending queries={[...queries, budgets, goals]} />
+      </Page>
+    )
+  }
+  return (
+    <Page title={t('budgets')}>
+      <div className="period-nav">
+        <Button aria-label={t('previousPeriod')} onPress={() => step(-1)}>
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+        <p aria-live="polite">{dateText(monthOf(date).from, i18n.language, { month: 'long', year: 'numeric' })}</p>
+        <Button aria-label={t('nextPeriod')} onPress={() => step(1)}>
+          <ChevronRight aria-hidden="true" />
+        </Button>
+      </div>
+      <div className={budgets.isPlaceholderData ? 'old' : undefined} aria-busy={budgets.isPlaceholderData}>
+        {budgets.data.length === 0 && (
+          <Card className="empty">
+            <p>{t('noBudget')}</p>
+          </Card>
+        )}
+        {budgets.data.map((budget) => (
+          <BudgetCard key={budget.id} budget={budget} date={date} categories={books.categories} />
+        ))}
+      </div>
+      <Link to="/budgets/new" className="button plain">
+        <Plus aria-hidden="true" />
+        {t('newBudget')}
+      </Link>
+
+      <h2>{t('goals')}</h2>
+      {goals.data.length > 0 && (
+        <ul className="card list budget-lines">
+          {goals.data.map((goal) => (
+            <GoalRow key={goal.id} goal={goal} account={books.accounts.get(goal.account_id)?.name} />
+          ))}
+        </ul>
+      )}
+      <Link to="/goals/new" className="button plain">
+        <Plus aria-hidden="true" />
+        {t('newGoal')}
+      </Link>
+    </Page>
+  )
+}
+
+function BudgetCard({ budget, date, categories }: { budget: Budget; date: string; categories: Map<string, Category> }) {
+  const { t } = useTranslation()
+  const list = (line: string) => `/operations?${new URLSearchParams({ budget: budget.id, line, date })}`
+  const outside = budget.outside && !new D(budget.outside.amount).isZero() ? budget.outside : undefined
+  return (
+    <section className="budget" aria-label={budget.name}>
+      <div className="section-head">
+        <h2>{budget.name}</h2>
+        {budget.mine && (
+          <Link to={`/budgets/${budget.id}`} aria-label={`${t('change')} : ${budget.name}`}>
+            {t('change')}
+          </Link>
+        )}
+      </div>
+      <ul className="card list budget-lines">
+        {budget.lines.map((line) => (
+          <li key={line.id}>
+            <Link to={list(line.id)}>
+              <LineStatus line={line} name={lineName(line, categories, t)} date={date} />
+            </Link>
+          </li>
+        ))}
+        {outside && (
+          <li>
+            <Link to={list('none')}>
+              <span className="name">{t('outsideBudget')}</span>
+              <Money value={outside.amount} currency={outside.currency} />
+            </Link>
+          </li>
+        )}
+      </ul>
+    </section>
+  )
+}
+
+function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date: string }) {
+  const { t } = useTranslation()
+  const state = warning(line)
+  const left = line.left && new D(line.left.amount)
+  return (
+    <>
+      <span className="name">{name}</span>
+      <span>
+        {line.spent ? <Money value={line.spent.amount} currency={line.spent.currency} /> : '—'}
+        <span className="hint"> / </span>
+        <Money value={line.amount.amount} currency={line.amount.currency} />
+      </span>
+      <Bar share={progress(line) ?? 0} mark={elapsed(line.from, line.to, today())} over={state} />
+      <span className={state === 'over' ? 'left over' : 'left'}>
+        {!line.active && t('lineInactive')}
+        {line.active && left && line.side === 'spent' && (
+          <>
+            {t(left.isNegative() ? 'overBy' : 'leftToSpend')} <Money value={left.abs().toString()} currency={line.amount.currency} />
+          </>
+        )}
+        {line.active && left && line.side === 'received' && (
+          <>
+            {t(left.isNegative() ? 'receivedMore' : 'leftToReceive')} <Money value={left.abs().toString()} currency={line.amount.currency} />
+          </>
+        )}
+      </span>
+      {/* A period that is not the month shown is said. */}
+      <span className="hint">
+        {line.from !== monthOf(date).from || line.to !== monthOf(date).to ? `${writtenDate(line.from)} – ${writtenDate(line.to)}` : ''}
+        {line.carried && !new D(line.carried.amount).isZero() && (
+          <>
+            {' '}
+            {t('carried')} <Money value={line.carried.amount} currency={line.carried.currency} signed />
+          </>
+        )}
+      </span>
+    </>
+  )
+}
+
+function GoalRow({ goal, account }: { goal: Goal; account?: string }) {
+  const { t, i18n } = useTranslation()
+  const share = goal.saved ? new D(goal.saved.amount).div(goal.target.amount).toNumber() : 0
+  const month = (date: string) => dateText(date, i18n.language, { month: 'long', year: 'numeric' })
+  return (
+    <li>
+      <Link to={`/goals/${goal.id}`}>
+        <span className="name">{goal.name}</span>
+        <span>
+          {goal.saved ? <Money value={goal.saved.amount} currency={goal.saved.currency} /> : '—'}
+          <span className="hint"> / </span>
+          <Money value={goal.target.amount} currency={goal.target.currency} />
+        </span>
+        <Bar share={Math.max(share, 0)} />
+        <span className="left">
+          {goal.reached ? (
+            t('goalReached')
+          ) : goal.late ? (
+            t('goalLate', { date: writtenDate(goal.due_on!) })
+          ) : goal.monthly ? (
+            <>
+              <Money value={goal.monthly.amount} currency={goal.monthly.currency} /> {t('perMonthUntil', { month: month(goal.due_on!) })}
+            </>
+          ) : goal.arrival_on ? (
+            t('arrivalAbout', { month: month(goal.arrival_on) })
+          ) : (
+            t('noArrival')
+          )}
+        </span>
+        <span className="hint">{account}</span>
+      </Link>
+    </li>
+  )
+}

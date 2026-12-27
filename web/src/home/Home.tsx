@@ -4,6 +4,7 @@ import { ArrowDownLeft, ChevronRight, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
+import { BudgetWarnings } from '../budgets/Warnings'
 import { Balance, Totals } from '../accounts/Balance'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
@@ -124,6 +125,7 @@ export function Home() {
       </div>
       <div className="home-main">
         <Waiting />
+        <BudgetWarnings today={now} categories={categories.data} />
         <div className="section-head">
           <h2>{t('lastOperations')}</h2>
           <Link to="/operations" aria-label={t('allOperations')}>

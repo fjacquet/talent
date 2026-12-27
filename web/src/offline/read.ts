@@ -86,7 +86,7 @@ function summary(books: Books, query: URLSearchParams) {
   const received: Money[] = []
   for (const o of books.operations) {
     if (o.state !== 'posted' || day(o) < from || day(o) > to) continue
-    for (const s of o.splits.filter((s) => s.kind === 'category')) {
+    for (const s of o.splits.filter((s) => s.kind === 'category' && !s.excluded)) {
       const sense = senses.get(s.category_id ?? '')
       const out = sense === 'expense' || (sense !== 'income' && s.amount.amount.startsWith('-') !== s.refund)
       const currency = o.amount.currency

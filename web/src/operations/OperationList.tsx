@@ -18,7 +18,7 @@ import { errorText } from '../ui/errorText'
 import { Money } from '../ui/Money'
 import { useToast } from '../ui/Toast'
 import { canEdit, transition } from './actions'
-import { FilterBar, names, type Filtering } from './FilterBar'
+import { companions, FilterBar, names, type Filtering } from './FilterBar'
 import { dayOf, OperationDays } from './OperationRow'
 import { writtenDate } from './fields'
 import { parseSearch } from './search'
@@ -56,7 +56,7 @@ export function Operations({ account }: { account?: Account }) {
   const kept = useCopy(offline)
 
   const filters = Object.fromEntries(
-    [...names, 'subcategories'].map((n) => [n, (n === 'account' && account?.id) || params.get(n) || '']),
+    [...names, ...companions].map((n) => [n, (n === 'account' && account?.id) || params.get(n) || '']),
   ) as Filtering
   const set = (values: Partial<Filtering>) => {
     // From the address bar: the router renders later, and a second choice would undo the first.
@@ -72,7 +72,7 @@ export function Operations({ account }: { account?: Account }) {
     queryKey: ['operations', space.id, 'list', filters],
     initialPageParam: '',
     queryFn: async ({ pageParam }) => {
-      const { q, account, category, subcategories, payee, side, currency, state, only, from, to } = filters
+      const { q, account, category, subcategories, payee, side, currency, state, only, from, to, budget, line, date } = filters
       const query = {
         ...parseSearch(q),
         ...(account && { account }),
@@ -85,6 +85,7 @@ export function Operations({ account }: { account?: Account }) {
         ...(only && { only: only as 'uncategorised' | 'awaiting' | 'unmatched' }),
         ...(from && { from }),
         ...(to && { to }),
+        ...(budget && { budget, line, date }),
         ...(pageParam && { cursor: pageParam }),
         limit: 500,
       }
@@ -275,7 +276,7 @@ export function Operations({ account }: { account?: Account }) {
             <p className="hint">
               {books.categories.get(filters.category)
                 ? t('totalOfLines', { category: books.categories.get(filters.category)!.name })
-                : filters.category || filters.side
+                : filters.category || filters.side || filters.budget
                   ? t('totalOfMatching')
                   : t('totalPosted')}
             </p>

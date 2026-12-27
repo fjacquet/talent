@@ -84,6 +84,34 @@ export function AccountRow({ label, accounts, value, onChange }: { label: string
   )
 }
 
+/** Of category lines: out of reports and budgets, or counted in a neighbouring budget period. */
+export function BudgetFlags({ excluded, shift, onExcluded, onShift }: {
+  excluded: boolean
+  shift: number
+  onExcluded: (excluded: boolean) => void
+  onShift: (shift: number) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <label className="check">
+        <input type="checkbox" checked={excluded} onChange={(event) => onExcluded(event.target.checked)} />
+        {t('excludeLine')}
+      </label>
+      {!excluded && (
+        <label className="field">
+          <span>{t('budgetShift')}</span>
+          <select value={shift} onChange={(event) => onShift(Number(event.target.value))}>
+            <option value={-1}>{t('shiftBefore')}</option>
+            <option value={0}>{t('shiftNone')}</option>
+            <option value={1}>{t('shiftAfter')}</option>
+          </select>
+        </label>
+      )}
+    </>
+  )
+}
+
 export function Details({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   return (

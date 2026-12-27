@@ -1,4 +1,5 @@
 // The conflict of one operation: what its fields are called, and how they are written again.
+import { flags } from './entry'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, type Operation } from '../api/client'
@@ -19,7 +20,7 @@ export type Values = Required<Omit<Wanted, 'state' | 'cleared' | 'original'>>
 export const valuesOf = (o: Operation): Values => ({
   account_id: o.account_id,
   amount: o.amount,
-  splits: o.splits.map((s) => ({ kind: s.kind, category_id: s.category_id ?? null, amount: s.amount, refund: s.refund, note: s.note })),
+  splits: o.splits.map((s) => ({ kind: s.kind, category_id: s.category_id ?? null, amount: s.amount, refund: s.refund, note: s.note, ...flags(s) })),
   operated_on: o.operated_on ?? null,
   booked_on: o.booked_on ?? null,
   value_on: o.value_on ?? null,

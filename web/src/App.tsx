@@ -5,6 +5,9 @@ import { AccountPage } from './accounts/AccountPage'
 import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { SharePage } from './accounts/Share'
+import { BudgetScreen } from './budgets/BudgetForm'
+import { Budgets } from './budgets/Budgets'
+import { GoalScreen } from './budgets/GoalForm'
 import { DeleteFamily } from './family/DeleteFamily'
 import { Family } from './family/Family'
 import { NeedsNetwork } from './offline/Offline'
@@ -63,6 +66,11 @@ export function App() {
                           <Route path="/accounts/:id/lines/:line" element={online(<MatchPage />)} />
                           <Route path="/settings/payees" element={online(<Payees />)} />
                           <Route path="/reports" element={online(<Reports />)} />
+                          <Route path="/budgets" element={online(<Budgets />)} />
+                          <Route path="/budgets/new" element={online(<BudgetScreen />)} />
+                          <Route path="/budgets/:id" element={online(<BudgetScreen />)} />
+                          <Route path="/goals/new" element={online(<GoalScreen />)} />
+                          <Route path="/goals/:id" element={online(<GoalScreen />)} />
                           <Route path="/import/*" element={online(<ImportFlow />)} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/family" element={online(<Family />)} />

@@ -13,9 +13,10 @@ import { Dialog } from '../ui/Dialog'
 import { tree } from './CategoryPicker'
 import { writtenDate } from './fields'
 
-export const names = ['q', 'account', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to'] as const
-// And 'subcategories', which only widens the category.
-export type Filtering = Record<(typeof names)[number] | 'subcategories', string>
+export const names = ['q', 'account', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
+// And what only goes with one of them: 'subcategories' widens the category, 'line' and 'date' say what of the budget.
+export const companions = ['subcategories', 'line', 'date'] as const
+export type Filtering = Record<(typeof names)[number] | (typeof companions)[number], string>
 type Books = NonNullable<ReturnType<typeof useBooks>['books']>
 type Set = (values: Partial<Filtering>) => void
 
@@ -46,6 +47,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
     currency: () => filters.currency,
     state: () => states[filters.state as keyof typeof states] ?? filters.state,
     only: () => t(filters.only === 'awaiting' ? 'onlyAwaiting' : filters.only === 'unmatched' ? 'onlyUnmatched' : 'onlyUncategorised'),
+    budget: () => t('budgetLineFilter'),
     from: () => t('fromDay', { date: writtenDate(filters.from) }),
     to: () => t('toDay', { date: writtenDate(filters.to) }),
   }
@@ -135,7 +137,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
               <Button
                 className="chip"
                 aria-label={t('removeFilter', { filter: said[n]() })}
-                onPress={() => set({ [n]: '', ...(n === 'category' && { subcategories: '' }) })}
+                onPress={() => set({ [n]: '', ...(n === 'category' && { subcategories: '' }), ...(n === 'budget' && { line: '', date: '' }) })}
               >
                 {said[n]()}
                 <X aria-hidden="true" />

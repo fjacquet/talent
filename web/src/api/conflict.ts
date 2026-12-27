@@ -33,6 +33,8 @@ export function same(field: keyof Wanted, value: unknown): unknown {
           money(l.amount),
           l.refund ?? false,
           l.note ?? '',
+          l.excluded ?? false,
+          l.budget_shift ?? 0,
         ]),
       )
     default:

@@ -23,8 +23,8 @@ import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { belongs, CategoryPicker } from './CategoryPicker'
-import { categoryOrder, divide, negate, refunds, unfinished, type Line, type Mode, type SplitInput } from './entry'
-import { AccountRow, DateRow, Details, typed, writtenDate } from './fields'
+import { categoryOrder, divide, flags, negate, type Flags, refunds, unfinished, type Line, type Mode, type SplitInput } from './entry'
+import { AccountRow, BudgetFlags, DateRow, Details, typed, writtenDate } from './fields'
 import { PayeeField, usePayees } from './PayeeField'
 import { SplitEditor } from './SplitEditor'
 import type { Saved, Written } from './ConflictDialog'
@@ -163,6 +163,10 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const setCategory = (id: string | null) => setChosen({ id, way: direction })
   const [note, setNote] = useState(source?.note ?? '')
   const [valueOn, setValueOn] = useState(initial?.value_on ?? entry?.input.value_on ?? '')
+  // Undefined: each line keeps its own.
+  const [excluded, setExcluded] = useState<boolean>()
+  const [shift, setShift] = useState<Flags['budget_shift']>()
+  const own = (source ?? (entry && { splits: entry.input.splits ?? [] }))?.splits ?? []
   const [mode, setMode] = useState<Mode>('amounts')
   const [lines, setLines] = useState<Line[] | undefined>(() => {
     if (!source || side || source.splits.length < 2) return undefined
@@ -174,6 +178,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
       text: typed((sign < 0 ? negate(s.amount) : s.amount).amount, i18n.language),
       refund: s.refund,
       note: s.note,
+      ...flags(s),
     }))
   })
   const [asked, setAsked] = useState(false)
@@ -257,8 +262,17 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
           amount,
           refund: refunds({ category: categoryId, text: '', refund: kept }, direction, senses),
           ...(only?.note && { note: only.note }),
+          ...flags(only ?? own[0] ?? {}),
         },
       ]
+    }
+    // Set for the whole operation: its category lines take it.
+    if (excluded !== undefined || shift !== undefined) {
+      splits = splits?.map((s) =>
+        s.kind === 'transfer' || s.kind === 'adjustment'
+          ? s
+          : { ...s, excluded: excluded ?? s.excluded ?? false, budget_shift: shift ?? s.budget_shift ?? 0 },
+      )
     }
     return { account_id: account.id, amount, operated_on: date, value_on: valueOn || null, payee: payee.trim(), note, ...(splits && { splits }) }
   }
@@ -546,6 +560,14 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                   <span>{t('valueDate')}</span>
                   <input type="date" value={valueOn} onChange={(event) => setValueOn(event.target.value)} />
                 </label>
+                {!adjustment && (
+                  <BudgetFlags
+                    excluded={excluded ?? own.some((s) => s.excluded)}
+                    shift={shift ?? own.find((s) => s.budget_shift)?.budget_shift ?? 0}
+                    onExcluded={setExcluded}
+                    onShift={(n) => setShift(n as Flags['budget_shift'])}
+                  />
+                )}
               </Details>
             </>
           )}
