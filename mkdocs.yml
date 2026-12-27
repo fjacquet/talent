@@ -1,0 +1,37 @@
+site_name: Talent
+site_description: Budget familial en plusieurs devises, sur son propre serveur
+site_url: https://fjacquet.github.io/talent/
+repo_url: https://github.com/fjacquet/talent
+repo_name: fjacquet/talent
+copyright: !ENV [SITE_FOOTER, ""]
+
+theme:
+  name: material
+  language: fr
+  # No font from another site: the application loads none either.
+  font: false
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: teal
+      toggle: { icon: material/brightness-7, name: Passer en sombre }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: teal
+      toggle: { icon: material/brightness-4, name: Passer en clair }
+  features: [navigation.top, search.highlight, content.code.copy]
+
+markdown_extensions:
+  - admonition
+  - toc: { permalink: true }
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+nav:
+  - Accueil: index.md
+  - Commencer: commencer.md
+  - Utiliser: utiliser.md
+  - Catégories et noms connus: categories.md
+  - Installer: installer.md

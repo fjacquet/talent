@@ -1,6 +1,6 @@
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
-.PHONY: check go vuln web-deps web e2e
+.PHONY: check go vuln web-deps web e2e docs
 
 check: go vuln web e2e
 
@@ -20,3 +20,7 @@ web: web-deps
 # Needs once: cd web && npx playwright install chromium
 e2e: web-deps
 	cd web && npm run e2e
+
+# The public site, built into site/. Needs uv.
+docs:
+	uvx --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs build --strict

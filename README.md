@@ -10,7 +10,7 @@ navigateur, sur téléphone comme sur ordinateur.
 *Talent is a self-hosted, multi-currency family budget app. The documentation is in French; the
 interface is in French and English.*
 
-> **En construction.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
+> **Version alpha.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
 > d'accès et tenir ses comptes à l'écran : comptes en plusieurs devises avec leur logo, saisie,
 > virements et changes, liste des opérations, gestion des conflits et « Défaire ». Pas encore :
 > import des relevés bancaires, rapports et export, écrans de partage, usage hors ligne.
@@ -46,6 +46,10 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 - Les journaux ne contiennent ni montant, ni libellé.
 - **La personne qui héberge le serveur peut techniquement lire la base.** N'utilisez que le serveur
   de quelqu'un en qui vous avez confiance.
+
+## Documentation
+
+Le mode d'emploi est sur <https://fjacquet.github.io/talent/> (dossier [docs/](docs/)).
 
 ## Installer
 

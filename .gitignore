@@ -3,6 +3,7 @@
 *.env
 # Relevés et exports réels : ils restent sur la machine, jamais dans Git
 /private/
+/site/
 web/node_modules/
 web/dist/*
 !web/dist/.gitkeep

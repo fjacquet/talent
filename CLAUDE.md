@@ -30,7 +30,7 @@ The binary embeds `web/dist`: rebuild the web part before running Go if the inte
 
 ## Where decisions live
 
-The design documents are in French, in `private/docs/`. That folder is ignored by this public repository and has its own local Git repository: commit document changes there. Without it, rely on the code, `README.md` and `deploy/README.md`. In case of conflict, the first one wins:
+The design documents are in French, in `private/docs/`. That folder is ignored by this public repository and has its own local Git repository: commit document changes there. Without it, rely on the code, `README.md` and `deploy/README.md`. `docs/` is the public user guide, published on GitHub Pages (`make docs`): change it with what the user sees. In case of conflict, the first one wins:
 
 1. `private/docs/design/`: ledger, state transitions, bank allocations, access rules. Start with its `README.md`, which also holds the milestones.
 2. `private/docs/spec/decisions-conception.md` (D01 to D40), then `specification-fonctionnelle-v2.md` and `architecture-technique.md`. The numbered acceptance tests come from the functional spec (1 to 25) and `revue-conception.md` (26 to 35).
