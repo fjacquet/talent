@@ -1,0 +1,52 @@
+# Budgets et objectifs
+
+On ouvre les budgets depuis l'accueil (**Budgets**, puis **Voir tout**), ou par le menu sur un grand
+écran. Ils demandent le réseau.
+
+## Un budget
+
+**Nouveau budget** demande un nom, les comptes comptés (tous d'une même devise) et des lignes. Chaque
+ligne porte une catégorie, un montant et une période : semaine, mois, trimestre, semestre ou année.
+
+- Dès trois mois complets de données, **Proposer d'après les mois passés** remplit les lignes avec les
+  moyennes des douze derniers mois au plus. À corriger avant de créer.
+- Une ligne sur une catégorie comprend ses sous-catégories, sauf celles qui ont leur propre ligne.
+- **Autres catégories** prend tout ce que les autres lignes ne prennent pas.
+- Chaque dépense compte une fois et une seule. Un remboursement diminue la dépense. Les virements, les
+  ajustements et les opérations prévues ou annulées ne comptent pas.
+- Ce qui n'entre dans aucune ligne apparaît sous **Hors budget**, pour le mois affiché.
+
+Chaque ligne montre le dépensé, le montant, une barre et le repère du temps écoulé. Toucher une ligne
+ouvre la liste de ses opérations. L'accueil signale les lignes à 80 % et à 100 %.
+
+## Changer un budget
+
+**Modifier** est réservé à la personne qui l'a créé.
+
+- Un nouveau montant s'applique à **cette période et aux suivantes** ; on peut aussi choisir cette
+  période seulement, ou toutes. Les périodes passées ne bougent pas, sauf avec « toutes ».
+- Sous **Plus de détails** : **reporter** le reste et le dépassement d'une période à la suivante (sans
+  limite de temps), et les dates de début et de fin.
+- Fusionner deux catégories additionne leurs montants si les deux lignes ont la même période ; sinon la
+  ligne de la catégorie qui reste est gardée. Supprimer une catégorie sans remplacement retire sa ligne.
+
+## Une opération à part
+
+Sur le détail d'une opération, ou à la saisie, sous **Plus de détails** :
+
+- **Hors des rapports et des budgets** : la ligne reste dans le solde du compte.
+- **Période de budget** : la compter dans la période précédente ou la suivante, par exemple un loyer
+  payé le 30 pour le mois d'après.
+
+## Partager
+
+Un budget se partage avec des membres de la famille. Chacun ne le voit que **tant qu'il voit les
+opérations de tous ses comptes** : sinon ses totaux révéleraient des opérations privées. Qui perd ce
+droit perd le budget aussitôt, son auteur compris. L'auteur voit à qui il l'a proposé ; s'il est
+titulaire de tous les comptes, l'écran dit aussi qui ne le voit pas.
+
+## Objectifs d'épargne
+
+Un objectif a un nom, un montant, un compte qui l'alimente et, si l'on veut, une date. Ce qui est
+atteint est le solde du compte. Avec une date, Talent donne l'effort par mois, arrondi vers le haut ;
+sans date, le mois d'arrivée au rythme des trois derniers mois. Un objectif n'est visible que de vous.
