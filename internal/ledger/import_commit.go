@@ -53,6 +53,7 @@ type bankLine struct {
 	Rate             *string   `json:"printed_rate"`
 	Balance          *string   `json:"balance"`
 	Fingerprint      string    `json:"fingerprint"`
+	Source           string    `json:"source"`
 }
 
 // CommitImport writes the preview as it was shown, digest, or writes nothing.
@@ -61,15 +62,14 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		// next_seq has locked the space: nothing else writes these accounts until the end. Thousands of
 		// rows run their deferred checks in the COMMIT alone.
-		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '30s'"); err != nil {
+		if err := patient(ctx, tx); err != nil {
 			return err
 		}
 		d, err := s.decide(ctx, tx)
 		if err != nil {
 			return err
 		}
-		if d.digest() != digest {
-			p := d.preview()
+		if p := d.preview(); p.Digest != digest {
 			changed = &p
 			return d.save(ctx, tx)
 		}
@@ -138,7 +138,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		row := r.data.Row
 		l := bankLine{ID: uuid.NewV7(), Account: r.account, Operation: operation, Currency: r.amount.Currency,
 			Amount: r.amount.String(), OperatedOn: row.OperatedOn, BookedOn: row.BookedOn, ValueOn: row.ValueOn, At: row.At,
-			Text: plainText(row.Text, 2000), Payee: plainText(row.Payee, 2000), Fingerprint: r.fingerprint}
+			Text: plainText(row.Text, 2000), Payee: plainText(row.Payee, 2000), Fingerprint: r.fingerprint, Source: d.source}
 		text := func(m *money.Money) *string {
 			if m == nil {
 				return nil
@@ -160,13 +160,27 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		lines = append(lines, l)
 	}
 
-	// Links.
-	for _, r := range linking {
-		id := r.targets[0].Operation
-		if r.choice != nil && r.choice.Link != nil {
-			id = r.choice.Link
+	// Every account written on, which undoing the import needs the right to.
+	var written []uuid.UUID
+	wrote := func(account uuid.UUID) {
+		if !slices.Contains(written, account) {
+			written = append(written, account)
 		}
-		cur, err := s.operation(ctx, tx, *id)
+	}
+
+	// Links.
+	target := func(r *importRow) uuid.UUID {
+		if r.choice != nil && r.choice.Link != nil {
+			return *r.choice.Link
+		}
+		return *r.targets[0].Operation
+	}
+	linked := map[uuid.UUID]bool{}
+	for _, r := range linking {
+		linked[target(r)] = true
+	}
+	for _, r := range linking {
+		cur, err := s.operation(ctx, tx, target(r))
 		if err != nil {
 			return out, err
 		}
@@ -193,10 +207,31 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		if next.ClearedBy == nil {
 			next.ClearedBy, next.ClearedAt = &who.User, &at
 		}
+		// Both sides of a planned transfer happened, for who may say so of both. A side that a row of this
+		// file links is left to its row.
+		var other *Operation
+		if cur.State == "planned" {
+			if other, err = s.partner(ctx, tx, cur); err != nil {
+				return out, err
+			}
+		}
 		if err := s.apply(ctx, tx, seq, "link", cur, &next, 0); err != nil {
 			return out, err
 		}
 		line(r, cur.ID)
+		if other != nil && other.State == "planned" && !linked[other.ID] {
+			both := *other
+			both.Version++
+			both.State = "posted"
+			if both.effective() > latest {
+				day := Date(rowDate(row))
+				both.OperatedOn = &day
+			}
+			if err := s.apply(ctx, tx, seq, "link", other, &both, 0); err != nil {
+				return out, err
+			}
+			wrote(both.Account)
+		}
 	}
 
 	payees, err := resolvePayees(ctx, tx, creating)
@@ -231,11 +266,11 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		switch {
 		case r.choice != nil && r.choice.New:
 		case r.choice != nil && r.choice.Transfer != nil:
-			if transfer, err = s.join(ctx, tx, seq, *r.choice.Transfer); err != nil {
+			if transfer, err = s.join(ctx, tx, seq, *r.choice.Transfer, wrote); err != nil {
 				return out, err
 			}
 		case r.decision == "new" && r.pair == nil && r.reason == "other_half" && len(r.targets) == 1:
-			if transfer, err = s.join(ctx, tx, seq, *r.targets[0].Operation); err != nil {
+			if transfer, err = s.join(ctx, tx, seq, *r.targets[0].Operation, wrote); err != nil {
 				return out, err
 			}
 		}
@@ -265,13 +300,13 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		return out, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO bank_line (space_id, id, account_id, import_id, currency, amount, operated_on,
-		  booked_on, value_on, at, text, payee, original_amount, original_currency, printed_rate, balance, fingerprint)
+		  booked_on, value_on, at, text, payee, original_amount, original_currency, printed_rate, balance, fingerprint, source)
 		SELECT `+curSpace+`, x.id, x.account_id, $1, x.currency, x.amount::numeric, nullif(x.operated_on, '')::date,
 		  nullif(x.booked_on, '')::date, nullif(x.value_on, '')::date, nullif(x.at, '')::timestamp, x.text, nullif(x.payee, ''),
-		  x.original_amount::numeric, x.original_currency, x.printed_rate::numeric, x.balance::numeric, x.fingerprint
+		  x.original_amount::numeric, x.original_currency, x.printed_rate::numeric, x.balance::numeric, x.fingerprint, x.source
 		FROM jsonb_to_recordset($2) x(id uuid, account_id uuid, currency text, amount text, operated_on text, booked_on text,
 		  value_on text, at text, text text, payee text, original_amount text, original_currency text, printed_rate text,
-		  balance text, fingerprint text)`, d.id, lines); err != nil {
+		  balance text, fingerprint text, source text)`, d.id, lines); err != nil {
 		return out, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)
@@ -280,6 +315,12 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		return out, err
 	}
 
+	for _, l := range lines {
+		wrote(l.Account)
+	}
+	if err := recordWritten(ctx, tx, d.id, written); err != nil {
+		return out, err
+	}
 	if err := d.save(ctx, tx); err != nil {
 		return out, err
 	}
@@ -316,8 +357,8 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 		for _, p := range row.Parts {
 			m := *amountOf(p.Amount, r.amount.Currency)
 			category := d.guess(p.Text, p.Payee, m)
-			if c := r.choice; c != nil && c.Category.Present {
-				category = c.Category.Value
+			if id, ok := d.chosenCategory(r.choice); ok {
+				category = id
 			}
 			add("category", category, m, plainText(p.Text, 2000))
 		}
@@ -335,8 +376,8 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 }
 
 // join gives the transfer id that a new side takes to be the other half of the operation id: that of
-// its transfer, else a new one, which its single line takes.
-func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID) (*uuid.UUID, error) {
+// its transfer, else a new one, which its single line takes; wrote hears of the account then.
+func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, wrote func(uuid.UUID)) (*uuid.UUID, error) {
 	cur, err := s.operation(ctx, tx, id)
 	if err != nil {
 		return nil, err
@@ -356,6 +397,7 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID) 
 	l := cur.Splits[0]
 	l.Kind, l.Category, l.Transfer, l.Refund = "transfer", nil, &transfer, false
 	next.Splits = []Split{l}
+	wrote(cur.Account)
 	return &transfer, s.apply(ctx, tx, seq, "link", cur, &next, 0)
 }
 
@@ -533,68 +575,4 @@ func (s *Service) openingStands(ctx context.Context, tx pgx.Tx, seq int64) (bool
 		}
 	}
 	return true, nil
-}
-
-// unimport takes away what an import added beside the operations, and answers what is left to do once
-// these are back.
-func (s *Service) unimport(ctx context.Context, tx pgx.Tx, next, seq int64) (after func() error, err error) {
-	id, moved, err := importOf(ctx, tx, seq)
-	if id == nil || err != nil {
-		return func() error { return nil }, err
-	}
-	// Here, so that « Défaire » and its dry run have the time that UndoImport has.
-	if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '30s'"); err != nil {
-		return nil, err
-	}
-	for _, sql := range []string{
-		"DELETE FROM allocation WHERE space_id = " + curSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +
-			curSpace + " AND import_id = $1)",
-		"DELETE FROM bank_line WHERE space_id = " + curSpace + " AND import_id = $1",
-	} {
-		if _, err := tx.Exec(ctx, sql, *id); err != nil {
-			return nil, err
-		}
-	}
-	return func() error {
-		for _, m := range moved {
-			if err := s.moveOpening(ctx, tx, next, m.account, m.before.Balance, m.before.Date); err != nil {
-				return err
-			}
-		}
-		_, err := tx.Exec(ctx, "UPDATE import SET state = 'undone' WHERE space_id = "+curSpace+" AND id = $1", *id)
-		return err
-	}, nil
-}
-
-// UndoImport takes back a whole import of the caller: its lines, the operations it made, and what it
-// changed in those it linked. An account it made stays.
-func (s *Service) UndoImport(ctx context.Context, who store.Who, id uuid.UUID) error {
-	return s.write(ctx, who, func(tx pgx.Tx, next int64) error {
-		var seq int64
-		err := tx.QueryRow(ctx, "SELECT seq FROM import WHERE space_id = "+curSpace+" AND id = $1 AND author = "+curUser+
-			" AND state = 'done'", id).Scan(&seq)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		p, steps, err := s.check(ctx, tx, seq)
-		if err != nil {
-			return err
-		}
-		if !p.Possible {
-			reason := p.Reason
-			if reason == "account_changed" {
-				reason = "changed"
-			}
-			return conflict("undo_" + reason)
-		}
-		err = translate(s.takeBack(ctx, tx, next, seq, steps))
-		var rule *ErrRule
-		if errors.As(err, &rule) {
-			return conflict("undo_changed")
-		}
-		return err
-	})
 }

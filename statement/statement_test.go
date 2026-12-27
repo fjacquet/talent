@@ -287,7 +287,7 @@ func TestLimits(t *testing.T) {
 	for name, c := range map[string]struct {
 		rows int
 		want error
-	}{"at": {4000, nil}, "beyond": {4001, ErrTooLarge}} {
+	}{"at": {5000, nil}, "beyond": {5001, ErrTooLarge}} {
 		data := "D;A;T\n" + strings.Repeat("01.02.2026;1;a\n", c.rows)
 		if _, err := Parse(context.Background(), "csv", strings.NewReader(data), &m); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)

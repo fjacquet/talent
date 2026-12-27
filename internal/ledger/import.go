@@ -415,7 +415,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 			return err
 		}
 		for _, a := range accounts {
-			account := matchAccount(editable, a.key, a.currency, chosen[[2]string{a.key, a.currency}])
+			account := matchAccount(editable, format, a.key, a.currency, chosen[[2]string{a.key, a.currency}])
 			var opening, closing *string
 			if a.opening != nil {
 				v := a.opening.String()
@@ -575,8 +575,8 @@ func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *impor
 	if n.OpeningDate != nil {
 		in.OpeningDate = *n.OpeningDate
 	}
-	// The IBAN, or the account number of a bank statement; a pocket or a card is not one.
-	if iban, err := cleanIBAN(a.key); err == nil && (d.format == "camt053" || ibanShape.MatchString(iban)) {
+	// The IBAN, else what names a pocket or a card, so that a later file finds the account.
+	if iban, err := cleanIBAN(a.key); err == nil {
 		in.IBAN = iban
 	}
 	if err := in.check(); err != nil {

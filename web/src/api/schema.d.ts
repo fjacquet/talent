@@ -2670,7 +2670,7 @@ export interface paths {
         put?: never;
         /**
          * Read a bank file into one's own preview, which takes the place of the one there was
-         * @description The file in base64, 10 MB and 4,000 rows at most (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 60 files an hour and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
+         * @description The file in base64, 10 MB and 5,000 rows at most (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 60 files an hour and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
          */
         post: {
             parameters: {
@@ -2924,7 +2924,7 @@ export interface paths {
                 401: components["responses"]["Unauthenticated"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
-                /** @description `undo_changed`, `undo_locked` or `undo_account_closed`: nothing was taken back */
+                /** @description `undo_changed`, `undo_locked`, `undo_account_closed`, or `undo_blocked` when an account of the import is out of reach: nothing was taken back */
                 422: {
                     headers: {
                         [name: string]: unknown;
