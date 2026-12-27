@@ -63,6 +63,9 @@ export function Shell({ children }: { children: ReactNode }) {
             <Wallet aria-hidden="true" />
             {t('navAccounts')}
           </NavLink>
+          <NavLink to="/reports" className="wide">
+            {t('reports')}
+          </NavLink>
           <NavLink to="/settings">
             <Settings aria-hidden="true" />
             {t('navSettings')}

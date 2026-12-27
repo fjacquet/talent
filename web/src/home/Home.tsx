@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { ArrowDownLeft, Plus } from 'lucide-react'
+import { ArrowDownLeft, ChevronRight, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
@@ -73,20 +73,26 @@ export function Home() {
       <div className="home-side">
         <div className="hero home-head">
           <HiddenTitle title={space.name} />
-          <p className="eyebrow">{t('spentIn', { month: name })}</p>
-          {spent.map((figure, i) => (
-            <p key={figure.currency} className={i ? 'spent second' : 'spent'}>
-              {i > 0 && `${t('and')} `}
-              <Balance {...figure} emphasis={!i} />
-            </p>
-          ))}
-          <p className="recv">
-            <ArrowDownLeft aria-hidden="true" />
-            {t('receivedLabel')}
-            {received.map((figure) => (
-              <Balance key={figure.currency} {...figure} />
+          <Link to="/reports" className="figures-link">
+            <p className="eyebrow">{t('spentIn', { month: name })}</p>
+            {spent.map((figure, i) => (
+              <p key={figure.currency} className={i ? 'spent second' : 'spent'}>
+                {i > 0 && `${t('and')} `}
+                <Balance {...figure} emphasis={!i} />
+              </p>
             ))}
-          </p>
+            <p className="recv">
+              <ArrowDownLeft aria-hidden="true" />
+              {t('receivedLabel')}
+              {received.map((figure) => (
+                <Balance key={figure.currency} {...figure} />
+              ))}
+            </p>
+            <p className="eyebrow">
+              {t('seeReports')}
+              <ChevronRight aria-hidden="true" />
+            </p>
+          </Link>
         </div>
         <div className="home-body">
           <div className="section-head">
