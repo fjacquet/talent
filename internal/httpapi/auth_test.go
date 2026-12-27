@@ -38,7 +38,12 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	// Linux counts nanoseconds and PostgreSQL keeps microseconds: without this, a limit reached exactly is missed.
-	w := &world{t: t, db: testdb.New(t), now: time.Now().Truncate(time.Microsecond), log: &strings.Builder{}}
+	return worldOn(t, testdb.New(t), time.Now().Truncate(time.Microsecond))
+}
+
+func worldOn(t *testing.T, db *testdb.DB, now time.Time) *world {
+	t.Helper()
+	w := &world{t: t, db: db, now: now, log: &strings.Builder{}}
 	svc, err := auth.New(w.db.Auth, testOrigin, func() time.Time {
 		w.mu.Lock()
 		defer w.mu.Unlock()

@@ -48,8 +48,22 @@ var (
 // New returns a copy of the migrated database.
 func New(t *testing.T) *DB {
 	t.Helper()
-	srv := started(t)
-	name := srv.create(t, "talent")
+	return open(t, started(t), "talent")
+}
+
+// Copy closes db and returns a new database with the same content, much sooner than filling one again.
+// db itself stays as it is, for the next copy.
+func (db *DB) Copy(t *testing.T) *DB {
+	t.Helper()
+	db.App.Close()
+	db.Auth.Close()
+	db.Super.Close(context.Background())
+	return open(t, db.server, db.name)
+}
+
+func open(t *testing.T, srv *server, template string) *DB {
+	t.Helper()
+	name := srv.create(t, template)
 	ctx := context.Background()
 
 	db := &DB{AppURL: srv.url("talent_app", name), server: srv, name: name}
@@ -109,7 +123,9 @@ func run() (*server, error) {
 	_, file, _, _ := runtime.Caller(0)
 	container, err := testcontainers.Run(ctx, "pgvector/pgvector:pg18",
 		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": password}),
-		testcontainers.WithCmd("postgres", "-c", "fsync=off"),
+		// Nothing here outlives the tests: no safety on disk, and no vacuum of so many short-lived databases.
+		testcontainers.WithCmd("postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off",
+			"-c", "autovacuum=off", "-c", "max_wal_size=256MB"),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithFiles(testcontainers.ContainerFile{
 			HostFilePath:      filepath.Join(filepath.Dir(file), "..", "..", "deploy", "sql", "roles.sql"),
@@ -174,6 +190,18 @@ func (s *server) create(t *testing.T, template string) string {
 	if _, err := conn.Exec(ctx, "CREATE DATABASE "+name+" OWNER talent_owner TEMPLATE "+template); err != nil {
 		t.Fatal(err)
 	}
+	// Runs after the connections of the test are closed. Without it a run leaves hundreds of databases.
+	t.Cleanup(func() {
+		conn, err := pgx.Connect(ctx, s.url("postgres", "postgres"))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close(ctx)
+		if _, err := conn.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)"); err != nil {
+			t.Error(err)
+		}
+	})
 	return name
 }
 
