@@ -45,6 +45,15 @@ Le site visité, et le service de noms (DNS) du serveur, apprennent quel site ce
 parfois le nom d'un commerçant. La demande ne porte que sur ce site : aucun montant, aucun compte, aucun
 identifiant.
 
+**Pour les cours des titres et de la crypto**, le serveur interroge **Yahoo Finance**. C'est allumé
+par défaut, mais rien ne part avant qu'une personne ouvre la recherche d'une cotation sur la page d'un
+titre. Partent alors : l'ISIN de ce titre, ou son symbole, ou le symbole saisi. Ensuite, à l'ouverture
+de Talent et au plus une fois par jour : les symboles confirmés des titres détenus, chacun avec la date
+depuis laquelle les cours manquent (la première fois, celle du premier mouvement). Jamais une quantité,
+un montant, un compte, un nom de personne ni de famille. Yahoo voit l'adresse du serveur et peut donc
+savoir quels titres y sont suivis. Le service n'est pas officiel, et Yahoo n'a aucun lien avec Talent.
+La personne qui héberge l'éteint avec le réglage `TALENT_QUOTES=off`.
+
 **Les sauvegardes** partent chiffrées vers un autre espace de stockage, choisi par la personne qui
 héberge.
 

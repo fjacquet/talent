@@ -64,8 +64,30 @@ Un cours est celui d'une unité **au jour dit** : après une division, les cours
 recalculés pour les nouvelles unités. Saisissez ou importez donc le cours qu'avait le titre ce jour-là,
 pas un cours corrigé des divisions. Sur un compte clôturé, plus de cours ni de changement de nom.
 
-Talent ne va chercher aucun cours sur Internet. Un cours de plus de cinq jours ouvrés (trois jours
-pour une crypto) est signalé comme ancien.
+Un cours de plus de cinq jours ouvrés (trois jours pour une crypto) est signalé comme ancien.
+
+## Les cours automatiques
+
+Talent demande les cours à **Yahoo Finance** (« Cours fournis par Yahoo Finance »), à l'ouverture, au
+plus une fois par jour et par titre, et seulement pour les titres détenus. Il n'y a rien à faire chaque
+jour, mais une fois par position : sur la page du titre, **Choisir la cotation**. Talent cherche par
+l'ISIN, sinon par le symbole, et montre pour chaque cotation son nom, sa place, sa monnaie et son
+dernier cours ; celle de la monnaie du compte vient en premier. Comparez avec le prix de votre dernier
+mouvement, puis touchez la bonne. Si rien ne convient, saisissez le symbole tel que Yahoo Finance
+l'écrit (par exemple `NESN.SW` ou `BTC-USD`). **Changer** corrige un mauvais choix, et **Pas de cours
+pour ce titre** arrête les demandes. Ce choix demande le droit « Édition ».
+
+- Tant que la cotation n'est pas confirmée, aucun cours n'est demandé ni gardé. La première fois, les
+  cours remontent au premier mouvement ; ensuite, seuls les jours manquants sont demandés.
+- Un cours saisi ou venu d'un fichier l'emporte sur le cours automatique du même jour.
+- Le cours garde la monnaie de sa cotation : la valeur est dans cette monnaie, **sans conversion**. Si
+  le coût est dans une autre, la page montre les deux sans calculer de gain. Les cours en pence sont
+  ramenés en livres.
+- Le service n'est pas officiel et Yahoo n'a aucun lien avec Talent. Il peut changer, refuser ou
+  s'arrêter : le dernier cours reste, avec sa date, et après un refus Talent attend le lendemain.
+- **Ce qui part chez Yahoo** : les symboles suivis, et l'ISIN quand vous cherchez une cotation. Voir
+  [Vie privée](vie-privee.md#ce-qui-sort-du-serveur). La personne qui héberge peut tout éteindre ; la
+  démonstration n'appelle jamais Yahoo.
 
 ## Dans les totaux
 

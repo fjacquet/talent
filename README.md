@@ -24,7 +24,12 @@ interface is in French and English.*
 > bancaires avec aperçu, contrôle avec la banque, rapports, export, invitation des membres de la famille et
 > partage des comptes, avec l'application installée la lecture et la saisie sans réseau, et la
 > reprise de l'historique d'une autre application, comptes de titres et de crypto avec
-> positions et cours saisis.
+> positions, cours saisis ou automatiques.
+
+> **Cours automatiques.** « Cours fournis par [Yahoo Finance](https://finance.yahoo.com/) » : le serveur
+> lui envoie les symboles (ou l'ISIN lors d'une recherche) des titres que quelqu'un a choisi de suivre,
+> jamais une quantité, un montant ni un nom. Le service n'est pas officiel et Yahoo n'a aucun lien avec
+> Talent. `TALENT_QUOTES=off` l'éteint.
 
 ## Ce que Talent veut faire
 
