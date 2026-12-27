@@ -25,7 +25,7 @@ if [ -n "${BACKUP_PING_URL:-}" ]; then
 fi
 
 # The time shown in the settings. A database older than the function only draws the warning.
-docker exec "$PG_CONTAINER" psql -qtA -v ON_ERROR_STOP=1 -U talent_backup -d talent \
+docker exec -e PGOPTIONS='-c statement_timeout=10s' "$PG_CONTAINER" psql -qtA -v ON_ERROR_STOP=1 -U talent_backup -d talent \
   -c 'SELECT talent.record_backup()' >/dev/null ||
   echo "AVERTISSEMENT : sauvegarde réussie, mais elle n'est pas notée dans la base (Réglages)." >&2
 

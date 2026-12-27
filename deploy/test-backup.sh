@@ -155,6 +155,22 @@ for broken in 'REVOKE EXECUTE ON FUNCTION talent.record_backup() FROM talent_bac
 done
 sql 'ALTER FUNCTION talent.record_backup_later() RENAME TO record_backup;
   GRANT EXECUTE ON FUNCTION talent.record_backup() TO talent_backup'
+
+# A lock on the table, which lets the dump read and holds the writing: the call gives up, the backup goes on.
+sql "BEGIN; LOCK TABLE talent.last_backup IN EXCLUSIVE MODE; SELECT pg_sleep(60); COMMIT" >/dev/null 2>&1 &
+holder=$!
+for _ in $(seq 50); do
+  [ -n "$(sql "SELECT 1 FROM pg_locks WHERE mode = 'ExclusiveLock' AND relation = 'talent.last_backup'::regclass AND granted")" ] && break
+  sleep 0.2
+done
+began=$SECONDS
+run ./backup.sh
+[ "$status" = 0 ] || fail "a lock made the backup fail"
+[ "$((SECONDS - began))" -lt 40 ] || fail "a lock holds the backup up for $((SECONDS - began)) s"
+grep -q "AVERTISSEMENT : .*n'est pas notée" <<<"$out" || fail "locked: no warning"
+[ "$(recorded)" = "$at" ] || fail "locked: the time moved"
+sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(60)%' AND pid <> pg_backend_pid()" >/dev/null
+wait "$holder" || true
 sql 'CREATE DATABASE earlier' postgres
 restic -r repo -p secrets/restic_password dump "$first" talent.dump | docker exec -i "$pg" pg_restore --exit-on-error -U admin -d earlier ||
   fail "the earlier snapshot of the day does not restore"
