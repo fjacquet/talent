@@ -369,6 +369,8 @@ test('keyboard only', async ({ page, server, authenticator: _ }) => {
 })
 
 test('long list', async ({ page, server, authenticator: _ }) => {
+  // 10,000 rows: slower than the other tests, more so on the machines of the CI.
+  test.slow()
   const { space, courant } = await books(page, server)
   const user = (await call(page, 'GET', '/me')).id
   server.sql(`WITH o AS (
