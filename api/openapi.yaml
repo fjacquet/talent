@@ -1421,7 +1421,7 @@ paths:
     post:
       summary: Read a bank file into one's own preview, which takes the place of the one there was
       description: >
-        The file in base64, 10 MB and 5,000 rows at most, 20,000 for a CSV mapped as a history (422
+        The file in base64, 10 MB and 5,000 rows at most, 10,000 for a CSV mapped as a history (422
         `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a
         peek included, and the server reads two at a time (429). The
         formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF

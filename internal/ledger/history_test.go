@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -184,9 +185,22 @@ func Test24HistoryThenStatements_Test01MonthlyBalances(t *testing.T) {
 			bank[i].date = day.AddDate(0, 0, 1).Format(time.DateOnly)
 		}
 	}
-	linked := 0
+	// The monthly files come in any order, and are sorted by their period before anything is written.
+	var files [][]byte
 	for _, month := range months {
-		p := b.preview(b.Alice, monthly(ibanJoint, month, 1_000_000, bank))
+		files = append(files, monthly(ibanJoint, month, 1_000_000, bank))
+	}
+	rand.New(rand.NewPCG(3, 4)).Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
+	from := map[string][]byte{}
+	for _, f := range files {
+		p, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f", Data: f, Peek: true})
+		b.must(err)
+		from[p.From] = f
+	}
+	linked := 0
+	for _, day := range slices.Sorted(maps.Keys(from)) {
+		month := day[:7]
+		p := b.preview(b.Alice, from[day])
 		if p.Counts["check"] != 0 || p.Counts["new"] != 0 {
 			t.Fatalf("%s: %v %q", month, p.Counts, decisions(p))
 		}

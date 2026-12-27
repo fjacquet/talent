@@ -37,3 +37,20 @@ CREATE POLICY add ON talent.history_entry FOR INSERT TO talent_app
 CREATE POLICY remove ON talent.history_entry FOR DELETE TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
     AND account_id IN (SELECT talent.accounts_at(3::smallint)));
+
+-- Thousands of rows written at once leave the planner without statistics until autovacuum passes, and
+-- the next file, a statement over a history, then reads whole tables once per row (restore_analyze
+-- does the same after a restore).
+GRANT MAINTAIN ON talent.payee, talent.history_entry TO talent_policy;
+-- +goose StatementBegin
+CREATE FUNCTION talent.import_analyze() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+BEGIN
+  IF is_member() THEN
+    ANALYZE operation, split, payee, bank_line, allocation, history_entry;
+  END IF;
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION talent.import_analyze() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.import_analyze() TO talent_app;
+ALTER FUNCTION talent.import_analyze() OWNER TO talent_policy;

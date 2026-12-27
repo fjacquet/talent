@@ -322,6 +322,12 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	for _, l := range lines {
 		wrote(l.Account)
 	}
+	// The next file must not be planned as if these were not there.
+	if len(ops) >= 1000 {
+		if _, err := tx.Exec(ctx, "SELECT import_analyze()"); err != nil {
+			return out, err
+		}
+	}
 	if err := recordWritten(ctx, tx, d.id, written); err != nil {
 		return out, err
 	}

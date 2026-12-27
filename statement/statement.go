@@ -30,10 +30,10 @@ const (
 	// stopping while reading bounds memory too.
 	maxRows = 5000
 	// A history is the years of another application in one file, and writes no bank line.
-	maxHistoryRows = 20000
+	maxHistoryRows = 10000
 )
 
-// ErrTooLarge means a file is beyond 10 MB, or 5,000 rows (20,000 for a history).
+// ErrTooLarge means a file is beyond 10 MB, or 5,000 rows (10,000 for a history).
 var ErrTooLarge = errors.New("statement: file too large")
 
 // Rejection is a row that could not be read. Reason is "amount", "date",
