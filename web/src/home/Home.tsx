@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { ArrowDownLeft, Plus } from 'lucide-react'
+import { ArrowDownLeft, FileUp, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
@@ -50,6 +50,10 @@ export function Home() {
           <Link to="/accounts/new" className="button primary">
             <Plus aria-hidden="true" />
             {t('createAnAccount')}
+          </Link>
+          <Link to="/import" className="button plain">
+            <FileUp aria-hidden="true" />
+            {t('import')}
           </Link>
         </Card>
       </Page>
