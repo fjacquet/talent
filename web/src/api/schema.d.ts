@@ -6691,7 +6691,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
+        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -6724,7 +6724,7 @@ export interface components {
             id?: string;
             file_name?: string;
             /** @enum {string} */
-            format?: "camt053" | "revolut" | "viseca" | "csv";
+            format?: "camt053" | "revolut" | "viseca" | "csv" | "selma" | "revolut-invest" | "revolut-crypto";
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];
@@ -6737,6 +6737,14 @@ export interface components {
             /** @description Known rows that no operation holds */
             unlinked?: number;
             history?: boolean;
+            /** @description A file of securities or crypto: it goes to an account of securities */
+            securities?: boolean;
+            /** @description The positions that the import would create */
+            positions?: {
+                account_key: string;
+                name: string;
+                currency: string;
+            }[];
             /** @description Of a history: rows dated after today, which would be written as done */
             future?: number;
             /** @description Of a history: its categories, and what becomes of each */
@@ -6816,6 +6824,13 @@ export interface components {
              * @enum {string}
              */
             kind?: "transfer" | "exchange";
+            /** @description The movement of a position that the row makes */
+            trade?: {
+                /** @enum {string} */
+                kind: "buy" | "sell" | "dividend" | "reward";
+                name: string;
+                quantity: string;
+            };
             /** @description Lines of a grouped entry, each with its own category */
             parts?: number;
             /** Format: uuid */

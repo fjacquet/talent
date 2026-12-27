@@ -15,6 +15,8 @@ describe('several files', () => {
       { counts: { check: 1 } },
       { counts: { rejected: 1 } },
       { edge_day: 1 },
+      // A position to create is shown before anything is written.
+      { positions: [{ account_key: '', name: 'X', currency: 'CHF' }] },
       { unlinked: 1 },
       { accounts: [{ key: '', currency: 'CHF', account_id: 'x', unsure: true }] },
     ]

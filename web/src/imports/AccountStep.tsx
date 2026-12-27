@@ -36,6 +36,7 @@ export function AccountStep({
   accounts,
   changing,
   named,
+  securities,
   which,
   file,
   choose,
@@ -45,6 +46,8 @@ export function AccountStep({
   changing: boolean
   /** A history names its accounts in words: there is no number to show. */
   named?: boolean
+  /** A file of securities: it goes to an account of securities. */
+  securities?: boolean
   which?: string
   /** The file of the preview, while the app holds it: it says the bank of a new account. */
   file?: File
@@ -159,7 +162,7 @@ export function AccountStep({
           {shown.map((a) => {
             const d = drafts[idOf(a)]
             const set = (part: Partial<Draft>) => setDrafts((all) => ({ ...all, [idOf(a)]: { ...all[idOf(a)], ...part } }))
-            const others = query.data.accounts.filter((x) => x.currency === a.currency && !x.closed && (x.level === 'edit' || x.level === 'holder'))
+            const others = query.data.accounts.filter((x) => x.currency === a.currency && !x.closed && (x.level === 'edit' || x.level === 'holder') && (!securities || x.type === 'invest'))
             return (
               <Card key={idOf(a)}>
                 <p className="facts-line">
@@ -178,7 +181,7 @@ export function AccountStep({
                     )}
                     <Field label={t('name')} value={nameOf(a)} onChange={(name) => set({ name })} isRequired maxLength={100} autoComplete="off" error={refused === 'name' ? t('error_invalid_request') : undefined} />
                     <Select label={t('type')} value={d.type} onChange={(event) => set({ type: event.target.value as AccountType })}>
-                        {(Object.keys(typeIcons) as AccountType[]).map((type) => (
+                        {(securities ? (['invest'] as AccountType[]) : (Object.keys(typeIcons) as AccountType[])).map((type) => (
                           <option key={type} value={type}>
                             {t(`type_${type}`)}
                           </option>

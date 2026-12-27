@@ -3291,7 +3291,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
+    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -3322,13 +3322,25 @@ components:
       properties:
         id: { type: string, format: uuid }
         file_name: { type: string }
-        format: { type: string, enum: [camt053, revolut, viseca, csv] }
+        format: { type: string, enum: [camt053, revolut, viseca, csv, selma, revolut-invest, revolut-crypto] }
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
         history: { type: boolean }
+        securities: { type: boolean, description: "A file of securities or crypto: it goes to an account of securities" }
+        positions:
+          type: array
+          description: "The positions that the import would create"
+          items:
+            type: object
+            additionalProperties: false
+            required: [account_key, name, currency]
+            properties:
+              account_key: { type: string }
+              name: { type: string }
+              currency: { type: string }
         future: { type: integer, description: "Of a history: rows dated after today, which would be written as done" }
         categories:
           type: array
@@ -3395,6 +3407,15 @@ components:
         decision: { $ref: "#/components/schemas/Decision" }
         reason: { $ref: "#/components/schemas/ImportReason" }
         kind: { type: string, enum: [transfer, exchange], description: Booked as one side of a transfer unless an answer says not }
+        trade:
+          type: object
+          description: "The movement of a position that the row makes"
+          additionalProperties: false
+          required: [kind, name, quantity]
+          properties:
+            kind: { type: string, enum: [buy, sell, dividend, reward] }
+            name: { type: string }
+            quantity: { type: string }
         parts: { type: integer, description: "Lines of a grouped entry, each with its own category" }
         category_id: { type: string, format: uuid }
         category_name: { type: string, description: "Of a category that the commit would make" }

@@ -16,7 +16,7 @@ export type Reason = components['schemas']['ImportReason']
 
 /** Something to look at before writing: a batch stops there. */
 export const needsLooking = (p: Preview) =>
-  !!(p.accounts?.some((a) => !a.account_id || a.unsure) || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
+  !!(p.accounts?.some((a) => !a.account_id || a.unsure) || p.positions?.length || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
 
 /** Oldest first, by name when two begin the same day. One with no period goes first: it says why at once. */
 export const byPeriod = <T extends { name: string; from?: string }>(files: T[]) =>
@@ -152,10 +152,11 @@ export const mappingReady = (m: Mapping) =>
   !!(m.date && (m.amount || m.debit || m.credit) && m.date_format && m.decimal && (m.currency || m.money))
 
 /** What the commit writes for a row, as far as the preview alone says. */
-export function booked(r: Row): 'none' | 'link' | 'transfer' | 'parts' | 'category' {
+export function booked(r: Row): 'none' | 'link' | 'trade' | 'transfer' | 'parts' | 'category' {
   const c = r.choice
   if (c?.ignore || !['new', 'link', 'check'].includes(r.decision)) return 'none'
   if (c?.link || (r.decision === 'link' && !c?.new)) return 'link'
+  if (r.trade) return 'trade'
   if (c?.transfer || ((!c?.new || r.kept) && (r.kind || (r.decision === 'new' && r.targets?.length)))) return 'transfer'
   return r.parts && c?.category_id === undefined ? 'parts' : 'category'
 }
@@ -187,6 +188,9 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   zero: 'importIgnored_zero',
   user: 'importIgnored_user',
   other: 'importIgnored_other',
+  oversold: 'importRejected_oversold',
+  quantity: 'importRejected_quantity',
+  kind: 'importRejected_kind',
 }
 
 /** A row held already that may be another movement. */

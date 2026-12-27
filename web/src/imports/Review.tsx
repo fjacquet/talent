@@ -125,6 +125,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
         accounts={preview.accounts ?? []}
         named={preview.history}
         changing={!unknown}
+        securities={preview.securities}
         which={which}
         file={file}
         onClose={changing ? () => setChanging(false) : undefined}
@@ -196,6 +197,18 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
                 .filter(Boolean)
                 .join(' · ')}
             </p>
+          )}
+          {!!preview.positions?.length && (
+            <section className="card" aria-labelledby="positions-title">
+              <h2 id="positions-title">{t('importPositions')}</h2>
+              <ul>
+                {preview.positions.map((x) => (
+                  <li key={`${x.account_key} ${x.currency} ${x.name}`}>
+                    {x.name} · {x.currency}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           {!!preview.future && <p className="card notice-changed">{t('importFuture', { count: preview.future })}</p>}
           {!!preview.categories?.length && (

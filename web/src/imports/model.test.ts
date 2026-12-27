@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answer, answered, choiceValue, fromValue, ibanIn, inOrder, mappingReady, readAmount, readDate, readRow, toImport } from './model'
+import { answer, answered, choiceValue, fromValue, ibanIn, inOrder, booked, mappingReady, readAmount, readDate, readRow, toImport } from './model'
 
 describe('import', () => {
   it('reads files in the order of their names, numbers as numbers', () => {
@@ -20,6 +20,13 @@ describe('import', () => {
     expect(ibanIn(text, '•••• 2957 (2)')).toBe('CH9300762011623852957')
     expect(ibanIn(text, '•••• 1111')).toBeUndefined()
     expect(ibanIn(text, '')).toBeUndefined()
+  })
+
+  it('a row that moves a position is written as a movement, unless left out or joined', () => {
+    const row = { position: 1, account_key: '', decision: 'new' as const, trade: { kind: 'buy' as const, name: 'X', quantity: '1' } }
+    expect(booked(row)).toBe('trade')
+    expect(booked({ ...row, choice: { ignore: true } })).toBe('none')
+    expect(booked({ ...row, decision: 'link' as const })).toBe('link')
   })
 
   it('counts what will be written', () => {
