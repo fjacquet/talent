@@ -3041,6 +3041,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Everything one sees, as a ZIP written as it is read, after a recent verification
+         * @description talent.json, one CSV per account, LISEZMOI.txt and the pictures: see docs/export.md. A download that fails is cut before the directory of the ZIP, which then does not open. A request of navigation that is refused is sent back to /settings/export?error={code}.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Of the notice and the CSV headers; French when absent */
+                    language?: "fr" | "en";
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The export */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/zip": unknown;
+                    };
+                };
+                /** @description A refusal of a request of navigation */
+                303: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description `rate_limited`: one export at a time per person, two on the server */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/undo": {
         parameters: {
             query?: never;

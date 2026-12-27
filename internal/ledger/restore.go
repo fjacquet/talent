@@ -1,0 +1,368 @@
+package ledger
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image/png"
+	"io"
+	"strings"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// Reading an export back into a new family. The space must be marked as being restored.
+
+// maxDocument bounds talent.json, which is read whole.
+const maxDocument = 1 << 30
+
+// Archive is an export that was opened and read.
+type Archive struct {
+	Document Document
+	Images   map[uuid.UUID][]byte
+}
+
+func unreadable(format string, args ...any) error {
+	return fmt.Errorf("not a readable Talent export: "+format, args...)
+}
+
+// ReadExport reads a ZIP that Export wrote. A ZIP that was cut has no directory and is refused.
+func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
+	z, err := zip.NewReader(r, size)
+	if err != nil {
+		return nil, unreadable("%w", err)
+	}
+	read := func(name string, max int64) ([]byte, error) {
+		f, err := z.Open(name)
+		if err != nil {
+			return nil, unreadable("%w", err)
+		}
+		defer f.Close()
+		b, err := io.ReadAll(io.LimitReader(f, max+1))
+		if err == nil && int64(len(b)) > max {
+			err = errors.New(name + " is too large")
+		}
+		if err != nil {
+			return nil, unreadable("%w", err)
+		}
+		return b, nil
+	}
+	data, err := read("talent.json", maxDocument)
+	if err != nil {
+		return nil, err
+	}
+	a := &Archive{Images: map[uuid.UUID][]byte{}}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a.Document); err != nil {
+		return nil, unreadable("%w", err)
+	}
+	d := &a.Document
+	if d.Format != exportFormat || d.Version != exportVersion {
+		return nil, unreadable("format %q version %d", d.Format, d.Version)
+	}
+	var logos []*ExportLogo
+	for _, x := range d.Accounts {
+		logos = append(logos, x.Logo)
+	}
+	for _, x := range d.Payees {
+		logos = append(logos, x.Logo)
+	}
+	for _, l := range logos {
+		if l == nil {
+			continue
+		}
+		image, err := read(l.File, 1<<18)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := png.DecodeConfig(bytes.NewReader(image)); err != nil {
+			return nil, unreadable("%s: %w", l.File, err)
+		}
+		a.Images[l.ID] = image
+	}
+	return a, nil
+}
+
+// Former are the people that the history or the operations name and who are no longer members.
+func (d *Document) Former() (list []uuid.UUID) {
+	known := map[uuid.UUID]bool{uuid.Nil(): true}
+	for _, m := range d.Members {
+		known[m.ID] = true
+	}
+	add := func(id uuid.UUID) {
+		if !known[id] {
+			known[id] = true
+			list = append(list, id)
+		}
+	}
+	for _, c := range d.History {
+		add(c.Author)
+	}
+	for _, o := range d.Operations {
+		add(o.CreatedBy)
+		if o.ClearedBy != nil {
+			add(*o.ClearedBy)
+		}
+	}
+	for _, l := range d.Links {
+		add(l.Author)
+	}
+	return list
+}
+
+// Restore writes the books of a into the empty space of who, the person of the export, who holds every
+// account. All or nothing, under the same checks of the database as any write. It answers the number of
+// the last action of the history.
+func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last int64, err error) {
+	d := &a.Document
+	err = translate(s.db.Write(ctx, who, func(tx pgx.Tx) error {
+		// An operator waits for a whole family.
+		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = 0; SET LOCAL idle_in_transaction_session_timeout = 0"); err != nil {
+			return err
+		}
+		batch := &pgx.Batch{}
+		send := func() error {
+			if batch.Len() == 0 {
+				return nil
+			}
+			err := tx.SendBatch(ctx, batch).Close()
+			batch = &pgx.Batch{}
+			return err
+		}
+		exec := func(sql string, args ...any) {
+			batch.Queue(sql, args...)
+		}
+		text := func(m *money.Money) (amount, currency *string) {
+			if m == nil {
+				return nil, nil
+			}
+			a := m.String()
+			return &a, &m.Currency
+		}
+
+		parents := map[bool][]Category{}
+		for _, c := range d.Categories {
+			parents[c.Parent != nil] = append(parents[c.Parent != nil], c)
+		}
+		for _, c := range append(parents[false], parents[true]...) {
+			name, err := cleanName(c.Name, "name")
+			if err != nil {
+				return err
+			}
+			exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color) VALUES ("+curSpace+
+				", $1, $2, $3, $4, $5, $6)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color)
+		}
+		for _, k := range d.Known {
+			exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+curSpace+
+				", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, labelKey(k.Label), k.Label, k.Category, k.Position)
+		}
+
+		for _, x := range d.Accounts {
+			// One who sees the balance alone brings the balance, and nothing of how it was made.
+			opening, date := x.OpeningBalance, x.OpeningDate
+			if opening == nil {
+				opening, date = x.Balance, d.ExportedAt.Format("2006-01-02")
+			}
+			if opening == nil {
+				return unreadable("account %s has no balance", x.ID)
+			}
+			in := AccountInput{Name: x.Name, Type: x.Type, Currency: x.Currency, IBAN: x.IBAN, Note: x.Note,
+				OpeningBalance: *opening, OpeningDate: date}
+			if err := in.check(); err != nil {
+				return fmt.Errorf("account %s: %w", x.ID, err)
+			}
+			exec("SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
+				x.ID, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
+			for _, r := range x.Rights {
+				level, ok := ParseLevel(r.Level)
+				if !ok || level == LevelNone {
+					return unreadable("level %q", r.Level)
+				}
+				if r.User != who.User {
+					exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ("+curSpace+", $1, $2, $3)",
+						x.ID, r.User, level)
+				}
+			}
+			var group *string
+			if x.Group != "" {
+				group = &x.Group
+			}
+			if group != nil || x.Position != 0 || x.Hidden || !x.InTotal {
+				exec(`INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
+					VALUES (`+curSpace+`, `+curUser+`, $1, $2, $3, $4, $5)`, x.ID, group, x.Position, x.Hidden, x.InTotal)
+			}
+			if l := x.Logo; l != nil {
+				exec("INSERT INTO logo (space_id, id, account_id, site, image) VALUES ("+curSpace+", $1, $2, nullif($3, ''), $4)",
+					l.ID, x.ID, l.Site, a.Images[l.ID])
+			}
+		}
+
+		for _, p := range d.Payees {
+			name, err := cleanPayee(p.Name)
+			if err != nil {
+				return err
+			}
+			exec("INSERT INTO payee (space_id, id, name, owner_id, shared) VALUES ("+curSpace+", $1, $2, "+curUser+", $3)",
+				p.ID, name, p.Shared)
+			if l := p.Logo; l != nil {
+				exec("INSERT INTO logo (space_id, id, payee_id, site, image) VALUES ("+curSpace+", $1, $2, nullif($3, ''), $4)",
+					l.ID, p.ID, l.Site, a.Images[l.ID])
+			}
+		}
+		if err := send(); err != nil {
+			return err
+		}
+
+		analysed := false
+		for _, o := range d.Operations {
+			if err := checkDates(o.OperatedOn, o.BookedOn, o.ValueOn); err != nil {
+				return fmt.Errorf("operation %s: %w", o.ID, err)
+			}
+			original, originalCurrency := text(o.Original)
+			exec(`INSERT INTO operation (space_id, id, account_id, currency, amount, operated_on, booked_on, value_on,
+				original_amount, original_currency, printed_rate, state, cleared_by, cleared_at, payee_id, note, version, created_by)
+				VALUES (`+curSpace+`, $1, $2, $3, $4::text::numeric, nullif($5, '')::date, nullif($6, '')::date,
+				nullif($7, '')::date, $8::text::numeric, $9, nullif($10, '')::numeric, $11, $12, $13, $14, nullif($15, ''), $16, $17)`,
+				o.ID, o.Account, o.Amount.Currency, o.Amount.String(), o.OperatedOn.text(), o.BookedOn.text(), o.ValueOn.text(),
+				original, originalCurrency, o.PrintedRate, o.State, o.ClearedBy, o.ClearedAt, o.PayeeID, o.Note, o.Version, o.CreatedBy)
+			for i, l := range o.Splits {
+				exec(`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id,
+					refund, position, note) VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''))`,
+					l.ID, o.ID, o.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note)
+			}
+			// An operation and its lines go together: they balance at the end of the transaction.
+			if batch.Len() >= exportBatch {
+				// Once there is something to count.
+				if !analysed {
+					exec("SELECT restore_analyze()")
+					analysed = true
+				}
+				if err := send(); err != nil {
+					return err
+				}
+			}
+		}
+		exec("SELECT restore_analyze()")
+
+		// Lines of others' imports hang on one that stands for them, which no list shows.
+		elsewhere := uuid.NewV7()
+		addImport := func(id uuid.UUID, state, file, format, hash string, at any) {
+			exec(`INSERT INTO import (space_id, id, author, state, format, file_name, file_hash, seq, created_at, done_at)
+				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5, 0, $6, $6)`, id, state, format, file, hash, at)
+		}
+		addImport(elsewhere, "undone", "restored", "restored", strings.Repeat("0", 64), d.ExportedAt)
+		for _, x := range d.Imports {
+			addImport(x.ID, "done", x.FileName, x.Format, x.FileHash, x.DoneAt)
+			position := 0
+			for decision, n := range x.Rows {
+				for range n {
+					position++
+					exec("INSERT INTO import_row (space_id, import_id, position, data, decision, reason) VALUES ("+curSpace+
+						", $1, $2, '{}', $3, '')", x.ID, position, decision)
+				}
+			}
+			// An account that no one can name: this import is never taken back, its trace being elsewhere.
+			exec("INSERT INTO import_account (space_id, import_id, key, currency) VALUES ("+curSpace+
+				", $1, '"+writtenPrefix+"restored', 'CHF')", x.ID)
+		}
+		for _, l := range d.BankLines {
+			from := elsewhere
+			if l.Import != nil {
+				from = *l.Import
+			}
+			original, originalCurrency := text(l.Original)
+			balance, _ := text(l.Balance)
+			exec(`INSERT INTO bank_line (space_id, id, account_id, import_id, currency, amount, operated_on, booked_on, value_on,
+				at, text, payee, original_amount, original_currency, printed_rate, balance, fingerprint)
+				VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, nullif($7, '')::date,
+				nullif($8, '')::date, nullif($9, '')::timestamp, $10, nullif($11, ''), $12::text::numeric, $13,
+				nullif($14, '')::numeric, $15::text::numeric, $16)`, l.ID, l.Account, from, l.Amount.Currency, l.Amount.String(),
+				l.OperatedOn, l.BookedOn, l.ValueOn, l.At, l.Text, l.Payee, original, originalCurrency, l.PrintedRate, balance, l.Fingerprint)
+		}
+		for _, l := range d.Links {
+			exec(`INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)
+				VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7)`,
+				l.Line, l.Operation, l.Account, l.Amount.Currency, l.Amount.String(), l.Method, l.Author)
+		}
+		// Closed once all is written.
+		for _, x := range d.Accounts {
+			if x.ClosedAt != nil {
+				exec("UPDATE account SET closed_at = $2 WHERE space_id = "+curSpace+" AND id = $1", x.ID, x.ClosedAt)
+			}
+		}
+
+		numbers := map[uuid.UUID]int64{}
+		for _, c := range d.History {
+			if numbers[c.Ref] == 0 {
+				last++
+				numbers[c.Ref] = last
+			}
+			var undoes *int64
+			if c.UndoOf != nil {
+				// An undone action of which nothing is seen keeps a number that no line has.
+				n := numbers[*c.UndoOf]
+				undoes = &n
+			}
+			var owner *uuid.UUID
+			if c.Personal {
+				owner = &who.User
+			}
+			exec(`INSERT INTO change_log (space_id, seq, object, object_id, account_id, owner_id, action, author, at, before,
+				after, version, undoes, action_ref) VALUES (`+curSpace+`, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+				numbers[c.Ref], c.Object, c.ID, c.Account, owner, c.Action, c.Author, c.At, jsonText(c.Before), jsonText(c.After),
+				c.Version, undoes, c.Ref)
+			if batch.Len() >= exportBatch {
+				if err := send(); err != nil {
+					return err
+				}
+			}
+		}
+		return send()
+	}))
+	return last, err
+}
+
+func jsonText(raw json.RawMessage) *string {
+	if raw == nil {
+		return nil
+	}
+	s := string(raw)
+	return &s
+}
+
+// ImportExport makes a new family from the export in r, and returns the link by which the person of
+// the export, its administrator, gets their keys. The other members have a name and no key.
+func ImportExport(ctx context.Context, signer *auth.Service, book *Service, r io.ReaderAt, size int64) (link string, err error) {
+	a, err := ReadExport(r, size)
+	if err != nil {
+		return "", err
+	}
+	d := &a.Document
+	who := store.Who{User: d.ExportedBy, Space: d.Family.ID}
+	members, found := make([]auth.Person, len(d.Members)), false
+	for i, m := range d.Members {
+		members[i] = auth.Person{ID: m.ID, Name: m.Name, Role: m.Role}
+		if m.ID == who.User {
+			members[i].Role, found = "admin", true
+		}
+	}
+	if !found {
+		return "", unreadable("the person of the export is not a member")
+	}
+	if err := signer.BeginRestore(ctx, who.Space, d.Family.Name, d.Family.Timezone, members, d.Former()); err != nil {
+		return "", err
+	}
+	last, err := book.Restore(ctx, who, a)
+	if err != nil {
+		return "", fmt.Errorf("nothing of the books was written, and the empty family left behind has no key: %w", err)
+	}
+	return signer.EndRestore(ctx, who.Space, who.User, last)
+}

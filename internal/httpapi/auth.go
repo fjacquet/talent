@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
@@ -34,6 +35,9 @@ type api struct {
 	imports *limiter
 	reading chan struct{}
 	find    func(context.Context, string) ([]byte, error)
+	// exporting holds one place for each export being sent, exporters who has one.
+	exporting chan struct{}
+	exporters sync.Map
 }
 
 type route struct {
@@ -115,6 +119,7 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/imports/preview/commit", a.requireSpace(a.commitImport)},
 		{"DELETE /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.dropPreview)},
 		{"DELETE /api/v1/spaces/{space}/imports/{id}", a.requireSpace(a.undoImport)},
+		{"POST /api/v1/spaces/{space}/export", a.requireSpace(a.requireRecent(a.export))},
 		{"GET /api/v1/spaces/{space}/undo", a.requireSpace(a.nextUndo)},
 		{"POST /api/v1/spaces/{space}/undo", a.requireSpace(a.undo)},
 	}

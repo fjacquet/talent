@@ -1,0 +1,85 @@
+# Exporter ses données
+
+Réglages, « Exporter mes données » : Talent redemande la clé d'accès puis envoie un fichier ZIP au
+navigateur. Il contient **ce que vous voyez**, et rien d'autre. Tout y est en clair : gardez-le en
+lieu sûr. Un téléchargement interrompu donne un fichier qui ne s'ouvre pas : recommencez.
+
+| Fichier | Contenu |
+| --- | --- |
+| `LISEZMOI.txt` | Une notice dans votre langue. |
+| `talent.json` | Toutes les données, décrites ci-dessous. |
+| `comptes/<nom>.csv` | Les opérations de chaque compte que vous lisez. UTF-8 avec BOM, séparateur `;`, colonnes : date, bénéficiaire, catégorie, note, montant, devise, état, virement vers. Un texte qui commence par `=`, `+`, `-`, `@`, une tabulation ou un retour à la ligne est précédé d'une apostrophe, pour qu'un tableur n'y voie pas une formule. Plusieurs catégories sont séparées par ` + `. |
+| `logos/<id>.png` | Les images des comptes et des tiers. |
+
+## `talent.json`, version 1
+
+Les montants sont `{"amount": "-48.20", "currency": "CHF"}`, toujours en texte. Les jours sont
+`AAAA-MM-JJ`, les instants en UTC (RFC 3339). Les identifiants sont des UUID. Un champ sans valeur
+est absent.
+
+| Champ | Contenu |
+| --- | --- |
+| `format`, `version` | `"talent-export"`, `1`. |
+| `exported_at`, `exported_by` | Quand, et par quel membre. |
+| `family` | `id`, `name`, `timezone`. |
+| `members[]` | `id`, `name`, `role` (`admin` ou `member`). |
+| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`. |
+| `known_labels[]` | Noms connus : `kind` (`name` ou `word`), `sense`, `label`, `category_id`, `position` (entre deux mots trouvés, le plus petit l'emporte). |
+| `payees[]` | Tiers : `id`, `name`, `shared`, `logo`. |
+| `accounts[]` | Voir ci-dessous. |
+| `imports[]` | Vos imports : `id`, `file_name`, `format`, `file_hash` (SHA-256), `done_at`, `rows` (nombre de lignes par sort : `new`, `link`, `known`, `ignored`, `rejected`, `check`). |
+| `statements[]` | Vide : le contrôle des relevés n'existe pas encore. |
+| `operations[]` | Voir ci-dessous. |
+| `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois). |
+| `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
+| `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
+
+**Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`), `currency`,
+`closed_at`, `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
+`note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total` (votre
+rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux des comptes dont vous
+êtes titulaire). Avec le droit `balance`, ni IBAN, ni note, ni ouverture, ni opérations.
+
+**`logo`** : `id`, `file` (le chemin dans le ZIP), `site` (d'où vient l'image, s'il est connu).
+
+**Opération** : `id`, `account_id`, `amount`, `operated_on`, `booked_on`, `value_on`, `payee`,
+`payee_id`, `note`, `original` (montant dans la devise d'origine), `printed_rate`, `state`
+(`planned`, `posted`, `cancelled`), `status` (le libellé qui s'en déduit), `cleared_by`, `cleared_at`,
+`statement_id`, `created_by`, `version`, `splits[]` et `transfer`.
+
+- `splits[]` : `id`, `kind` (`category`, `transfer`, `adjustment`), `category_id`, `transfer_id`,
+  `amount`, `refund`, `note`. La somme des lignes est le montant de l'opération.
+- `transfer` : `id` (commun aux deux côtés), `state` (`complete`, `awaiting`), `counterpart`
+  (l'identifiant de l'autre compte, `not_shared` ou `awaited`), `counterpart_amount`, `rate`.
+  L'autre côté n'est dit que si vous lisez son compte.
+
+**Historique** : `at`, `author`, `object` (`operation`, `account`, `category`, `access`, ...),
+`object_id`, `account_id`, `personal` (visible de vous seul), `action`, `action_ref` (commun aux
+lignes d'une même action), `undo_of` (l'action défaite), `version`, `before`, `after`. Un `author`
+absent de `members` a quitté la famille.
+
+## Recréer une famille
+
+La personne qui exploite un serveur Talent, **où cette famille n'existe pas**, peut la recréer à
+partir du ZIP :
+
+```sh
+docker compose run --rm -T -v "$PWD/talent-export.zip:/tmp/export.zip:ro" talent import-export /tmp/export.zip
+```
+
+La reprise charge tout le fichier en mémoire : environ 160 Mo pour 20 000 opérations, 700 Mo pour
+100 000. Le conteneur est limité à 256 Mo (`mem_limit` dans `compose.yaml`) : relevez cette limite le
+temps de la commande pour une grande famille. Comptez deux minutes pour 100 000 opérations.
+
+La commande affiche un lien d'inscription à remettre à la personne qui a fait l'export : elle crée
+sa clé d'accès et devient administratrice. Ce qui revient : comptes, soldes, opérations, virements,
+catégories, tiers, images, liens avec les lignes de banque, imports et historique, avec leurs dates.
+Ce qui change :
+
+- les autres membres ne sont que des noms, avec leurs droits mais sans clé d'accès ;
+- on ne recrée que ce que la personne voyait : d'un virement dont elle ne voyait qu'un côté, l'autre
+  moitié est « attendue » ; d'un compte dont elle ne voyait que le solde, il reste un compte ouvert à
+  ce solde ;
+- la personne devient titulaire de chacun de ces comptes ;
+- les liens avec les lignes de banque sont datés du jour de la reprise ;
+- un import repris ne peut plus être annulé.

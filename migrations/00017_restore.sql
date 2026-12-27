@@ -1,0 +1,46 @@
+-- +goose Up
+
+-- `talent import-export` writes back the history of a family with its own authors and dates. A space
+-- is marked while that happens; only talent_auth sets the mark, so a request can never do the same.
+ALTER TABLE talent.space ADD COLUMN restoring boolean NOT NULL DEFAULT false;
+GRANT UPDATE (restoring, last_seq) ON talent.space TO talent_auth;
+
+GRANT INSERT (at, action_ref) ON talent.change_log TO talent_app;
+CREATE POLICY restore ON talent.change_log FOR INSERT TO talent_app
+  WITH CHECK (space_id = nullif(current_setting('app.space_id', true), '')::uuid AND talent.is_member()
+    AND EXISTS (SELECT FROM talent.space s WHERE s.id = change_log.space_id AND s.restoring));
+-- at may now be given: outside a restore it must still be that of the transaction.
+CREATE POLICY dated ON talent.change_log AS RESTRICTIVE FOR INSERT TO talent_app
+  WITH CHECK (at = now()
+    OR EXISTS (SELECT FROM talent.space s WHERE s.id = change_log.space_id AND s.restoring));
+
+ALTER POLICY author ON talent.operation
+  WITH CHECK (created_by = nullif(current_setting('app.user_id', true), '')::uuid
+    OR EXISTS (SELECT FROM talent.change_log c WHERE c.space_id = operation.space_id AND c.object = 'operation'
+      AND c.object_id = operation.id AND c.action IN ('delete', 'undo') AND c.after IS NULL
+      AND c.author = nullif(current_setting('app.user_id', true), '')::uuid
+      AND c.before ->> 'created_by' = operation.created_by::text)
+    OR EXISTS (SELECT FROM talent.space s WHERE s.id = operation.space_id AND s.restoring));
+
+ALTER POLICY add ON talent.allocation
+  WITH CHECK (space_id = nullif(current_setting('app.space_id', true), '')::uuid
+    AND account_id IN (SELECT talent.accounts_at(3::smallint))
+    AND (author = nullif(current_setting('app.user_id', true), '')::uuid
+      OR EXISTS (SELECT FROM talent.space s WHERE s.id = allocation.space_id AND s.restoring)));
+
+-- The tables of a new server have no statistics, and autovacuum does not see what a restore has not
+-- committed: without them the checks read whole tables once per row written.
+GRANT MAINTAIN ON talent.operation, talent.split, talent.bank_line, talent.allocation TO talent_policy;
+-- +goose StatementBegin
+CREATE FUNCTION talent.restore_analyze() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+BEGIN
+  IF is_member() AND EXISTS (SELECT FROM space
+      WHERE id = nullif(current_setting('app.space_id', true), '')::uuid AND restoring) THEN
+    ANALYZE operation, split, bank_line, allocation;
+  END IF;
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION talent.restore_analyze() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.restore_analyze() TO talent_app;
+ALTER FUNCTION talent.restore_analyze() OWNER TO talent_policy;
