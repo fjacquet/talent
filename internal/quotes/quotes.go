@@ -1,0 +1,247 @@
+// Package quotes asks Yahoo Finance for the symbols and the daily closes of securities and crypto. The
+// service is unofficial: it may change or refuse at any time, so what uses it only needs Source.
+//
+// What leaves is a symbol, an ISIN or a day, and nothing else: no cookie, one fixed host.
+package quotes
+
+import (
+	"cmp"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/logo"
+)
+
+// The errors say nothing of what was asked: they are logged.
+var (
+	// ErrRefused: too many requests, or the service is down. Nothing more is to be asked for a day.
+	ErrRefused = errors.New("quotes_refused")
+	// ErrFailed: no answer that can be read for this one.
+	ErrFailed = errors.New("quotes_failed")
+)
+
+// Listing is one quotation of a security: the same one may have several, in several currencies.
+type Listing struct {
+	Symbol, Name, Exchange, Currency string
+}
+
+// Close is the price of one unit at the end of a day, as it was that day.
+type Close struct {
+	Day, Price string
+}
+
+// History is a listing and its closes, oldest first.
+type History struct {
+	Listing
+	Closes []Close
+}
+
+// Source is what the program needs of a supplier of quotes.
+type Source interface {
+	// Search gives the symbols that answer to an ISIN or a symbol.
+	Search(ctx context.Context, query string) ([]string, error)
+	// History gives the closes of symbol from a day on.
+	History(ctx context.Context, symbol string, from time.Time) (History, error)
+}
+
+const (
+	host = "query1.finance.yahoo.com"
+	// maxBytes holds decades of daily prices.
+	maxBytes = 8 << 20
+	budget   = 10 * time.Second
+	pause    = time.Second
+)
+
+// minor are the hundredths that some exchanges quote in, and their currency.
+var minor = map[string]string{"GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "ILS"}
+
+// Client is the Source of the server. Its fields are seams for the tests of this package: the zero
+// value is what the server uses.
+type Client struct {
+	host  string
+	allow func(netip.AddrPort) bool
+	route func(address string) string
+	roots *x509.CertPool
+	pause time.Duration
+
+	// One request at a time, a pause apart.
+	mu   sync.Mutex
+	last time.Time
+}
+
+func (c *Client) client() *http.Client {
+	allow := c.allow
+	if allow == nil {
+		allow = logo.Public
+	}
+	// Control sees the address that is about to be connected to, as for the logos.
+	dialer := &net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
+		if a, err := netip.ParseAddrPort(address); err != nil || !allow(a) {
+			return ErrFailed
+		}
+		return nil
+	}}
+	return &http.Client{
+		// No proxy from the environment, no cookie jar, no redirect.
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				if c.route != nil {
+					address = c.route(address)
+				}
+				return dialer.DialContext(ctx, network, address)
+			},
+			TLSClientConfig:        &tls.Config{RootCAs: c.roots},
+			DisableKeepAlives:      true,
+			ForceAttemptHTTP2:      true,
+			MaxResponseHeaderBytes: 32 << 10,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrFailed },
+	}
+}
+
+// get reads one JSON answer into out, after its turn.
+func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	select {
+	case <-time.After(time.Until(c.last.Add(cmp.Or(c.pause, pause)))):
+	case <-ctx.Done():
+		return ErrFailed
+	}
+	defer func() { c.last = time.Now() }()
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	u := url.URL{Scheme: "https", Host: cmp.Or(c.host, host), Path: path, RawQuery: query.Encode()}
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return ErrFailed
+	}
+	r.Header.Set("User-Agent", "Mozilla/5.0 (compatible)")
+	res, err := c.client().Do(r)
+	if err != nil {
+		return ErrFailed
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 {
+		return ErrRefused
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+	if res.StatusCode != http.StatusOK || err != nil || len(b) > maxBytes || json.Unmarshal(b, out) != nil {
+		return ErrFailed
+	}
+	return nil
+}
+
+// Search gives the symbols that the service finds for query, its best first.
+func (c *Client) Search(ctx context.Context, query string) ([]string, error) {
+	var answer struct {
+		Quotes []struct {
+			Symbol string `json:"symbol"`
+		} `json:"quotes"`
+	}
+	err := c.get(ctx, "/v1/finance/search", url.Values{"q": {query}, "newsCount": {"0"}}, &answer)
+	var out []string
+	for _, q := range answer.Quotes {
+		if q.Symbol != "" {
+			out = append(out, q.Symbol)
+		}
+	}
+	return out, err
+}
+
+// History asks for the closes of symbol from a day on, with the splits of the same answer.
+func (c *Client) History(ctx context.Context, symbol string, from time.Time) (History, error) {
+	var answer struct {
+		Chart struct {
+			Result []struct {
+				Meta struct {
+					Currency, ExchangeName, FullExchangeName, LongName, ShortName string
+					GMTOffset                                                     int64
+					PriceHint                                                     int
+				}
+				Timestamp []int64
+				Events    struct {
+					Splits map[string]struct {
+						Date                   int64
+						Numerator, Denominator json.Number
+					}
+				}
+				Indicators struct {
+					Quote []struct{ Close []*json.Number }
+				}
+			}
+		}
+	}
+	err := c.get(ctx, "/v8/finance/chart/"+symbol, url.Values{"period1": {strconv.FormatInt(from.Unix(), 10)},
+		"period2": {strconv.FormatInt(time.Now().Unix(), 10)}, "interval": {"1d"}, "events": {"split"}}, &answer)
+	if err != nil {
+		return History{}, err
+	}
+	if len(answer.Chart.Result) == 0 {
+		return History{}, ErrFailed
+	}
+	r := answer.Chart.Result[0]
+	m := r.Meta
+	out := History{Listing: Listing{Symbol: symbol, Name: cmp.Or(m.LongName, m.ShortName),
+		Exchange: cmp.Or(m.FullExchangeName, m.ExchangeName), Currency: m.Currency}}
+	decimals, hundredths := min(max(m.PriceHint, 4), invest.PriceDecimals-2), false
+	if currency, ok := minor[m.Currency]; ok {
+		out.Currency, hundredths, decimals = currency, true, decimals+2
+	}
+	day := func(at int64) string { return time.Unix(at+m.GMTOffset, 0).UTC().Format(time.DateOnly) }
+	if len(r.Indicators.Quote) == 0 {
+		return out, nil
+	}
+	closes := r.Indicators.Quote[0].Close
+	for i, at := range r.Timestamp {
+		if i >= len(closes) || closes[i] == nil {
+			continue
+		}
+		price, ok := new(big.Rat).SetString(closes[i].String())
+		if !ok {
+			continue
+		}
+		// The history is corrected for the splits that came after a day: take them back out.
+		for _, s := range r.Events.Splits {
+			if day(s.Date) <= day(at) {
+				continue
+			}
+			n, ok1 := new(big.Rat).SetString(s.Numerator.String())
+			d, ok2 := new(big.Rat).SetString(s.Denominator.String())
+			if !ok1 || !ok2 || n.Sign() <= 0 || d.Sign() <= 0 {
+				return History{}, ErrFailed
+			}
+			price.Mul(price, n).Quo(price, d)
+		}
+		if hundredths {
+			price.Quo(price, big.NewRat(100, 1))
+		}
+		// The source gives floating point: what is beyond its decimals is noise.
+		price.SetString(price.FloatString(decimals))
+		if price.Sign() <= 0 {
+			continue
+		}
+		next := Close{day(at), invest.Text(price)}
+		if n := len(out.Closes); n > 0 && out.Closes[n-1].Day >= next.Day {
+			// The running day comes twice: the last value wins.
+			out.Closes = slices.DeleteFunc(out.Closes, func(x Close) bool { return x.Day == next.Day })
+		}
+		out.Closes = append(out.Closes, next)
+	}
+	return out, nil
+}
