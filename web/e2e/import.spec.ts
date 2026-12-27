@@ -247,6 +247,18 @@ test.describe('with requests that the test holds', () => {
     expect(await operations(page, space)).toHaveLength(1)
   })
 
+  test('the bank of a new account is proposed from the IBAN of the file', async ({ page, server, authenticator: _ }) => {
+    // An invented bank under the code of the test IBAN.
+    await page.route('**/banks.csv', (route) => route.fulfill({ contentType: 'text/csv', body: 'country;code;name;site\nDE;37040;Banque Inventée;\n' }))
+    await start(page, server)
+    await page.goto('/import')
+    await choose(page, camt('releve.xml', otherIban, [[9, '-10.00', 'Kiosque']]))
+    await expect(page.locator('.bank-found')).toContainText('Banque Inventée Nom, logo et devise proposés')
+    await expect(page.getByLabel('Nom')).toHaveValue('Banque Inventée')
+    await button(page, 'Créer et continuer').click()
+    await expect(page.getByRole('heading', { name: 'Banque Inventée' })).toBeVisible()
+  })
+
   test('progress, cancelling and a file that is too large or not a statement', async ({ page, server, authenticator: _ }) => {
     test.slow()
     await books(page, server)
