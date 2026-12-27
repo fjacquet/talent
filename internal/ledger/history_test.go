@@ -541,7 +541,8 @@ func TestHistoryAfterStatementsInAnyOrder(t *testing.T) {
 		b.commit(b.Alice, b.into(b.Alice, b.preview(b.Alice, monthly(ibanJoint, "2026-01", 100_000, bank)), map[string]uuid.UUID{}))
 		p := b.into(b.Alice, b.historyPreview(b.Alice, history(entries)), map[string]uuid.UUID{"Courant": account})
 		want(t, decisions(p), "check:in_books", "check:in_books")
-		if len(p.Rows[0].Targets) != 1 || p.Rows[0].Targets[0].Kind != "same" {
+		// Shown, never offered as a choice.
+		if len(p.Rows[0].Targets) == 0 || slices.ContainsFunc(p.Rows[0].Targets, func(x ledger.ImportTarget) bool { return x.Kind != "same" }) {
 			t.Fatalf("targets = %+v", p.Rows[0].Targets)
 		}
 	}
