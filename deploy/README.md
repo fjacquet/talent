@@ -363,10 +363,11 @@ conservation échoue ensuite. Cet échec-là se voit dans le journal et dans
 `systemctl status talent-backup.service`.
 
 L'application le dit aussi : `backup.sh` note dans la base l'heure de la dernière sauvegarde
-envoyée, et les Réglages affichent « Dernière sauvegarde : il y a 40 min ». Au-delà de 3 heures,
-un avertissement s'y affiche, et sur l'accueil. Rien n'apparaît tant qu'aucune sauvegarde n'a été
+envoyée, et les Réglages des administrateurs d'une famille affichent « Dernière sauvegarde : il y a 40 min ». Au-delà de 3 heures,
+un avertissement s'y affiche, et sur leur accueil. Rien n'apparaît tant qu'aucune sauvegarde n'a été
 notée. Cela ne remplace pas la surveillance externe : la ligne ne se voit qu'en ouvrant
-l'application, et pas quand le serveur est arrêté. Une base restaurée donne l'heure de la
+l'application, et pas quand le serveur est arrêté. Le délai de 3 heures est fixe et suppose la
+minuterie horaire : avec une sauvegarde par jour, l'avertissement reste affiché la plupart du temps. Une base restaurée donne l'heure de la
 sauvegarde précédant la copie (à la comparaison des lignes, `talent.last_backup` peut donc en
 avoir une de moins après la toute première sauvegarde).
 

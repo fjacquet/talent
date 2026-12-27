@@ -30,6 +30,10 @@ func TestOnlyTheBackupRecordsABackup(t *testing.T) {
 			}), "42501")
 		}
 	}
+	code(t, db.App.Read(ctx, store.Who{}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "SELECT at FROM talent.last_backup")
+		return err
+	}), "42501")
 	if recorded() != 0 {
 		t.Fatal("a backup is recorded before any was made")
 	}

@@ -43,20 +43,31 @@ export function Settings() {
   const { t } = useTranslation()
   const { me, space } = useSession()
   const [chosen, setChosen] = useState(theme)
+  const several = me.spaces.length > 1
 
   return (
     <Page title={t('navSettings')} eyebrow={me.name}>
-      <h2>{t('family')}</h2>
+      <h2>{t('myself')}</h2>
+      <NeedsNetwork>
+        <Passkeys />
+        <Codes />
+        <Sessions />
+      </NeedsNetwork>
       <Card className="links">
-        <Link to="/settings/family" className="link-row">
+        <Link to="/settings/export" className="link-row">
           <span className="disc disc-blue" aria-hidden="true">
-            <UsersRound />
+            <Download />
           </span>
-          <span>{space.name}</span>
+          {/* What it takes is what one sees of the family shown: named when there is a choice. */}
+          <span>
+            {t('exportTitle')}
+            {several && <span className="hint"> · {space.name}</span>}
+          </span>
           <ChevronRight aria-hidden="true" />
         </Link>
       </Card>
-      {me.spaces.length > 1 && (
+      <h2>{t('family')}</h2>
+      {several && (
         <Card>
           <label className="language">
             <span>{t('familyShown')}</span>
@@ -70,15 +81,14 @@ export function Settings() {
           </label>
         </Card>
       )}
-      <NeedsNetwork>
-        <h2>{t('devices')}</h2>
-        <Sessions />
-        <h2>{t('security')}</h2>
-        <Passkeys />
-        <Codes />
-      </NeedsNetwork>
-      <h2>{t('books')}</h2>
       <Card className="links">
+        <Link to="/settings/family" className="link-row">
+          <span className="disc disc-blue" aria-hidden="true">
+            <UsersRound />
+          </span>
+          <span>{space.name}</span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
         <Link to="/settings/categories" className="link-row">
           <span className="disc disc-green" aria-hidden="true">
             <Shapes />
@@ -94,20 +104,8 @@ export function Settings() {
           <ChevronRight aria-hidden="true" />
         </Link>
       </Card>
-      <h2>{t('yourData')}</h2>
-      <Card className="links">
-        <Link to="/settings/export" className="link-row">
-          <span className="disc disc-blue" aria-hidden="true">
-            <Download />
-          </span>
-          <span>{t('exportTitle')}</span>
-          <ChevronRight aria-hidden="true" />
-        </Link>
-      </Card>
       <LastBackup />
-      <h2>{t('onThisDevice')}</h2>
-      <DeviceStorage />
-      <h2>{t('display')}</h2>
+      <h2>{t('thisDevice')}</h2>
       <Card>
         <LanguageSelect />
         <fieldset>
@@ -131,6 +129,7 @@ export function Settings() {
         </fieldset>
       </Card>
       <Keyboard />
+      <DeviceStorage />
       <Card>
         <a href="https://fjacquet.github.io/talent/" target="_blank" rel="noopener">
           {t('documentation')}
@@ -164,7 +163,6 @@ function Keyboard() {
   const [seen, setSeen] = useState(0)
   return (
     <>
-      <h2>{t('shortcuts')}</h2>
       <Card>
         <SingleKeysCheck key={seen} />
         <Button onPress={() => setHelp(true)}>{t('showShortcuts')}</Button>
@@ -189,15 +187,16 @@ function Sessions() {
   const query = useQuery({ queryKey: ['sessions'], queryFn: async () => (await api.GET('/me/sessions')).data!.sessions })
   if (!query.data) return <Pending queries={[query]} />
   return (
-    <>
-      <ul className="card list" aria-label={t('devices')}>
+    <Card>
+      <h3>{t('devices')}</h3>
+      <ul className="list" aria-label={t('devices')}>
         {query.data.map((session) => (
           <li key={session.id} className="item">
             <span className="disc disc-blue" aria-hidden="true">
               <MonitorSmartphone />
             </span>
             <div>
-              <h3>{session.device || t('unknownDevice')}</h3>
+              <h4>{session.device || t('unknownDevice')}</h4>
               <p className="hint">{t('activeOn', { day: day(session.last_used_at) })}</p>
             </div>
             {session.current ? (
@@ -220,7 +219,7 @@ function Sessions() {
         ))}
       </ul>
       <ErrorMessage error={error} />
-    </>
+    </Card>
   )
 }
 

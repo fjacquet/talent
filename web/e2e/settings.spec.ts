@@ -279,6 +279,7 @@ test('the last backup', async ({ page, server, context, authenticator: _ }) => {
   // Never made: nothing anywhere.
   server.sql('DELETE FROM talent.last_backup')
   await settings(page)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Moi', 'Famille', 'Cet appareil'])
   await expect(line).toHaveCount(0)
 
   made('40 minutes')

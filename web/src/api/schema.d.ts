@@ -6936,6 +6936,11 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "admin" | "member";
+            /**
+             * Format: date-time
+             * @description In one's own spaces, to their administrators alone: when the server last sent a backup away; absent where it never did
+             */
+            last_backup_at?: string;
         };
         Profile: {
             /** Format: uuid */
@@ -6944,11 +6949,6 @@ export interface components {
             spaces: components["schemas"]["Space"][];
             recovery_codes_left: number;
             passkey_required: boolean;
-            /**
-             * Format: date-time
-             * @description When the server last sent a backup away; absent where it never did
-             */
-            last_backup_at?: string;
             deleted_spaces: {
                 /** Format: uuid */
                 id: string;

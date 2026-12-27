@@ -3526,6 +3526,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         role: { type: string, enum: [admin, member] }
+        last_backup_at: { type: string, format: date-time, description: "In one's own spaces, to their administrators alone: when the server last sent a backup away; absent where it never did" }
     Profile:
       type: object
       additionalProperties: false
@@ -3538,7 +3539,6 @@ components:
           items: { $ref: "#/components/schemas/Space" }
         recovery_codes_left: { type: integer }
         passkey_required: { type: boolean }
-        last_backup_at: { type: string, format: date-time, description: "When the server last sent a backup away; absent where it never did" }
         deleted_spaces:
           type: array
           items:

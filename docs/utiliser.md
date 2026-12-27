@@ -72,5 +72,7 @@ Chaque filtre s'affiche sous le champ et s'enlève d'un geste. La liste dit le n
 leur total par devise. La recherche et les filtres sont dans l'adresse de la page : retour, rechargement
 et favori les retrouvent.
 
-Sur un clavier, `/` ou `R` va au champ de recherche et `?` affiche les raccourcis. **Réglages** contient
-aussi la langue et le thème.
+Sur un clavier, `/` ou `R` va au champ de recherche et `?` affiche les raccourcis. Les **Réglages**
+ont trois parties : **Moi** (vos clés d'accès, codes de secours, appareils connectés et l'export de vos
+données), **Famille** (les membres, les catégories et les tiers) et **Cet appareil** (la langue, le thème,
+les raccourcis et l'usage sans réseau).

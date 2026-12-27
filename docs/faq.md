@@ -57,9 +57,10 @@ Voir [Sans réseau](hors-ligne.md).
 
 ## Que veut dire « Dernière sauvegarde » ?
 
-Les réglages disent quand le serveur a envoyé sa dernière copie de sauvegarde ailleurs. Après plus de
-3 heures, un avertissement s'affiche aussi sur l'accueil : prévenez la personne qui héberge. Si la
-ligne n'apparaît pas du tout, soit le serveur n'a jamais noté de sauvegarde, soit vous êtes sans réseau.
+Les réglages disent aux administrateurs de la famille, sous **Famille**, quand le serveur a envoyé sa
+dernière copie de sauvegarde ailleurs. Après plus de 3 heures, un avertissement s'affiche aussi sur leur
+accueil : prévenez la personne qui héberge. Les autres membres ne voient rien. Pour un administrateur, si
+la ligne n'apparaît pas du tout, soit le serveur n'a jamais noté de sauvegarde, soit il est sans réseau.
 
 ## Comment quitter Talent ?
 
