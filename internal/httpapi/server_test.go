@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func ok(context.Context) error { return nil }
@@ -104,5 +107,14 @@ func TestRequestLogHasNoQuery(t *testing.T) {
 	}
 	if strings.Contains(got, "token") || strings.Contains(got, "hunter2") {
 		t.Errorf("query string logged: %s", got)
+	}
+}
+
+func TestTimeoutInTheDatabaseIsBusy(t *testing.T) {
+	a := &api{log: slog.New(slog.DiscardHandler)}
+	w := httptest.NewRecorder()
+	a.fail(w, fmt.Errorf("next_seq: %w", &pgconn.PgError{Code: "57014"}))
+	if w.Code != 503 || !strings.Contains(w.Body.String(), `"busy"`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }

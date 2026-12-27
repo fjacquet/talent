@@ -5,9 +5,11 @@ import { AccountPage } from './accounts/AccountPage'
 import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { Home } from './home/Home'
+import { ImportFlow } from './imports/ImportFlow'
 import { EntryScreen } from './operations/EntryScreen'
 import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
+import { Reports } from './reports/Reports'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
 import { KnownNames } from './settings/KnownNames'
@@ -45,6 +47,8 @@ export function App() {
                           <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
                           <Route path="/accounts/:id/statements" element={<StatementsPage />} />
                           <Route path="/accounts/:id/statements/:statement" element={<StatementPage />} />
+                          <Route path="/reports" element={<Reports />} />
+                          <Route path="/import/*" element={<ImportFlow />} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/categories" element={<Categories />} />
                           <Route path="/settings/known-names" element={<KnownNames />} />

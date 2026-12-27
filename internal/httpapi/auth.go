@@ -12,6 +12,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -104,6 +105,8 @@ func (a *api) routes() []route {
 		{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.deleteLogo(ledger.PayeeLogo))},
 		{"GET /api/v1/spaces/{space}/logos/{logo}", a.requireSpace(a.logo)},
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
+		{"GET /api/v1/spaces/{space}/reports/spending", a.requireSpace(a.spending)},
+		{"GET /api/v1/spaces/{space}/reports/net-worth", a.requireSpace(a.netWorth)},
 		{"POST /api/v1/spaces/{space}/imports", a.requireSpace(a.previewImport)},
 		{"GET /api/v1/spaces/{space}/imports", a.requireSpace(a.pastImports)},
 		{"GET /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.importPreview)},
@@ -129,6 +132,7 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 	var refusal *auth.Error
 	var rule *ledger.ErrRule
 	var conflict *ledger.ErrConflict
+	var database *pgconn.PgError
 	switch {
 	case errors.As(err, &refusal):
 		WriteProblem(w, refusal.Status, refusal.Code, refusal.Field)
@@ -147,6 +151,10 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 			status = http.StatusBadRequest
 		}
 		WriteProblem(w, status, rule.Code, rule.Field)
+	// A statement cut for its time: nearly always a write that waited for a large import of the family.
+	case errors.As(err, &database) && database.Code == "57014":
+		a.log.Warn("request timed out in the database")
+		WriteProblem(w, http.StatusServiceUnavailable, "busy", "")
 	default:
 		a.log.Error("request failed", "error", err)
 		WriteProblem(w, http.StatusInternalServerError, "internal", "")

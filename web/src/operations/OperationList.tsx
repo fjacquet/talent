@@ -1,6 +1,6 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
+import { FileUp, Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
@@ -26,20 +26,25 @@ export function OperationsScreen() {
   const { t } = useTranslation()
   return (
     <Page title={t('allOperationsTitle')}>
+      <Link to="/import" className="button plain import-link">
+        <FileUp aria-hidden="true" />
+        {t('import')}
+      </Link>
       <Operations />
     </Page>
   )
 }
 
 /** Rows rendered together: with the margin below, fewer than 200 are ever in the page. */
-const chunkSize = 40
+export const chunkSize = 40
 
 /** Where a list was left for one of its operations, so that coming back finds the same place. */
 type Place = { y: number; row: string; chunk: number; heights: Map<number, number> }
 const places = new Map<string, Place>()
 
-const names = ['q', 'account', 'category', 'state', 'from', 'to'] as const
-type Filtering = Record<(typeof names)[number], string>
+const names = ['q', 'account', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to'] as const
+// And 'subcategories', which only widens the category.
+type Filtering = Record<(typeof names)[number] | 'subcategories', string>
 type Books = NonNullable<ReturnType<typeof useBooks>['books']>
 
 export function Operations({ account }: { account?: Account }) {
@@ -54,12 +59,16 @@ export function Operations({ account }: { account?: Account }) {
   const undo = useUndo()
   const searchField = useRef<HTMLInputElement>(null)
 
-  const filters = Object.fromEntries(names.map((n) => [n, (n === 'account' && account?.id) || params.get(n) || ''])) as Filtering
+  const filters = Object.fromEntries(
+    [...names, 'subcategories'].map((n) => [n, (n === 'account' && account?.id) || params.get(n) || '']),
+  ) as Filtering
   const set = (name: string, value: string) => {
     // From the address bar: the router renders later, and a second choice would undo the first.
     const next = new URLSearchParams(window.location.search)
     if (value) next.set(name, value)
     else next.delete(name)
+    // It belongs to the category chosen before.
+    if (name === 'category') next.delete('subcategories')
     setParams(next, { replace: true })
   }
 
@@ -67,12 +76,17 @@ export function Operations({ account }: { account?: Account }) {
     queryKey: ['operations', space.id, 'list', filters],
     initialPageParam: '',
     queryFn: async ({ pageParam }) => {
-      const { q, account, category, state, from, to } = filters
+      const { q, account, category, subcategories, payee, side, currency, state, only, from, to } = filters
       const query = {
         ...(q && { text: q }),
         ...(account && { account }),
         ...(category && { category }),
+        ...(subcategories && { subcategories: true }),
+        ...(payee && { payee }),
+        ...(side && { side: side as 'spent' | 'received' }),
+        ...(currency && { currency }),
         ...(state && { state: state as Operation['state'] }),
+        ...(only && { only: only as 'uncategorised' | 'awaiting' }),
         ...(from && { from }),
         ...(to && { to }),
         ...(pageParam && { cursor: pageParam }),
@@ -175,7 +189,7 @@ export function Operations({ account }: { account?: Account }) {
           {t('undo')}
         </Button>
       </div>
-      {books && <Filters filters={filters} set={set} books={books} fixedAccount={!!account} />}
+      {books && <Filters filters={filters} set={set} books={books} fixedAccount={!!account} payee={operations[0]?.payee} />}
       {!books || !first ? (
         failure ? (
           <Card className="empty">
@@ -256,7 +270,13 @@ export function Operations({ account }: { account?: Account }) {
           )}
           {!old && <section className="card summary" aria-label={t('selection')}>
             <p className="count">{t('nOperations', { count: first.count, formatted: new Intl.NumberFormat(i18n.language).format(first.count) })}</p>
-            <p className="hint">{filters.category ? t('totalOfLines', { category: books.categories.get(filters.category)?.name }) : t('totalPosted')}</p>
+            <p className="hint">
+              {books.categories.get(filters.category)
+                ? t('totalOfLines', { category: books.categories.get(filters.category)!.name })
+                : filters.category || filters.side
+                  ? t('totalOfMatching')
+                  : t('totalPosted')}
+            </p>
             <p className="values">
               {first.totals.map((m) => (
                 <Money key={m.currency} value={m.amount} currency={m.currency} signed />
@@ -275,7 +295,7 @@ export function Operations({ account }: { account?: Account }) {
 }
 
 /** Its rows are in the page only near the screen; elsewhere an empty space of the same height. */
-function Chunk({ n, heights, estimate, near, children }: { n: number; heights: Map<number, number>; estimate: number; near: boolean; children: ReactNode }) {
+export function Chunk({ n, heights, estimate, near, children }: { n: number; heights: Map<number, number>; estimate: number; near: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [shown, setShown] = useState(near)
   useEffect(() => {
@@ -300,7 +320,7 @@ function Chunk({ n, heights, estimate, near, children }: { n: number; heights: M
 }
 
 /** Asks for the next page as its place comes near. */
-function More({ pages, busy, error, load }: { pages: number; busy: boolean; error: unknown; load: () => void }) {
+export function More({ pages, busy, error, load }: { pages: number; busy: boolean; error: unknown; load: () => void }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
   const latest = useRef({ busy, error, load })
@@ -364,21 +384,36 @@ function SearchField({ field, value, onChange }: { field: RefObject<HTMLInputEle
   )
 }
 
-function Filters({ filters, set, books, fixedAccount }: { filters: Filtering; set: (name: string, value: string) => void; books: Books; fixedAccount: boolean }) {
+function Filters({ filters, set, books, fixedAccount, payee }: {
+  filters: Filtering
+  set: (name: string, value: string) => void
+  books: Books
+  fixedAccount: boolean
+  /** The name behind the payee filter, as the operations found carry it. */
+  payee?: string
+}) {
   const { t, i18n } = useTranslation()
   const states = { planned: t('statePlanned'), posted: t('statePosted'), cancelled: t('stateCancelled') }
   const said: Record<(typeof names)[number], () => string> = {
     q: () => (i18n.language === 'fr' ? `« ${filters.q} »` : `“${filters.q}”`),
     account: () => books.accounts.get(filters.account)?.name ?? '?',
-    category: () => books.categories.get(filters.category)?.name ?? '?',
+    category: () => {
+      if (filters.category === 'none') return t('noCategory')
+      const name = books.categories.get(filters.category)?.name ?? '?'
+      return filters.subcategories ? t('withSubcategories', { category: name }) : name
+    },
+    payee: () => (filters.payee === 'none' ? t('noPayee') : (payee ?? '?')),
+    side: () => t(filters.side === 'received' ? 'receivedSide' : 'spent'),
+    currency: () => filters.currency,
     state: () => states[filters.state as keyof typeof states] ?? filters.state,
+    only: () => t(filters.only === 'awaiting' ? 'onlyAwaiting' : 'onlyUncategorised'),
     from: () => t('fromDay', { date: writtenDate(filters.from) }),
     to: () => t('toDay', { date: writtenDate(filters.to) }),
   }
   const used = names.filter((n) => filters[n] && !(n === 'account' && fixedAccount))
   const id = useId()
   // The label apart from the list: around it, its name would take in every option.
-  const choice = (name: keyof Filtering, label: string, options: (readonly [string, string])[]) => (
+  const choice = (name: (typeof names)[number], label: string, options: (readonly [string, string])[]) => (
     <div className="field">
       <label htmlFor={`${id}${name}`}>{label}</label>
       <select id={`${id}${name}`} value={filters[name]} onChange={(event) => set(name, event.target.value)}>
@@ -400,7 +435,10 @@ function Filters({ filters, set, books, fixedAccount }: { filters: Filtering; se
         </summary>
         <div className="card">
           {!fixedAccount && choice('account', t('account'), [...books.accounts.values()].map((a) => [a.id, a.name]))}
-          {choice('category', t('category'), tree([...books.categories.values()]).map((c) => [c.id, c.parent_id ? `\u2003${c.name}` : c.name]))}
+          {choice('category', t('category'), [
+            ['none', t('noCategory')],
+            ...tree([...books.categories.values()]).map((c) => [c.id, c.parent_id ? `\u2003${c.name}` : c.name] as const),
+          ])}
           {choice('state', t('state'), Object.entries(states))}
           <label className="field">
             <span>{t('dateFrom')}</span>

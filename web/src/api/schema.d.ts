@@ -1740,13 +1740,23 @@ export interface paths {
             parameters: {
                 query?: {
                     account?: string;
+                    /** @description A category id, or none for the lines without one */
                     category?: string;
+                    /** @description With those of the category */
+                    subcategories?: boolean;
+                    /** @description A payee id, or none */
+                    payee?: string;
+                    currency?: string;
+                    /** @description The category lines of one side, as the reports have them; the totals are theirs */
+                    side?: "spent" | "received";
                     /** @description By effective date, the day of the operation or else of the booking */
                     from?: string;
                     to?: string;
                     state?: components["schemas"]["State"];
                     /** @description In the payee name or the note, without case nor accents */
                     text?: string;
+                    /** @description Those with a line without a category, or a transfer whose other side is awaited */
+                    only?: "uncategorised" | "awaiting";
                     /** @description The next_cursor of the previous page */
                     cursor?: string;
                     limit?: number;
@@ -2630,6 +2640,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Spent and received per currency by category, payee or account, over the category lines of the posted operations one reads; the totals are those of the summary of the same dates */
+        get: {
+            parameters: {
+                query: {
+                    by: "category" | "payee" | "account";
+                    from?: string;
+                    to?: string;
+                    account?: string;
+                    /** @description With its subcategories */
+                    category?: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SpendingReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The balance at the end of each step, per currency, of the accounts one reads and counts in the total */
+        get: {
+            parameters: {
+                query: {
+                    step: "month" | "quarter" | "year";
+                    /** @description Absent: the twelve steps that end at to */
+                    from?: string;
+                    /** @description Absent or later than today: today */
+                    to?: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NetWorthReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/imports": {
         parameters: {
             query?: never;
@@ -2796,6 +2903,8 @@ export interface paths {
             parameters: {
                 query?: {
                     decision?: components["schemas"]["Decision"];
+                    /** @description The latest day first, rows without a date last; else the order of the file */
+                    order?: "date";
                     cursor?: string;
                 };
                 header?: never;
@@ -3416,6 +3525,13 @@ export interface components {
             matching_amount?: components["schemas"]["Money"];
             /** @description On a side of a transfer, as the caller sees it now */
             transfer?: components["schemas"]["TransferRef"];
+            /** @description On the answer of one operation that a bank line is linked to; the file and its day are for who imported it */
+            bank?: {
+                text: string;
+                file_name?: string;
+                /** Format: date */
+                date?: string;
+            };
         };
         /** @enum {string} */
         TransferState: "complete" | "awaiting";
@@ -3540,6 +3656,45 @@ export interface components {
             }[];
             out_of_range?: string[];
         };
+        ReportRow: {
+            /**
+             * Format: uuid
+             * @description Null for what has no category or payee
+             */
+            id: string | null;
+            name: string;
+            total: components["schemas"]["Money"];
+            /** @description Operations with a line in the row */
+            count: number;
+            children?: components["schemas"]["ReportRow"][];
+            /** @description The lines of the parent category itself */
+            direct?: boolean;
+        };
+        ReportSection: {
+            total: components["schemas"]["Money"];
+            rows: components["schemas"]["ReportRow"][];
+        };
+        SpendingReport: {
+            currencies: {
+                currency: string;
+                spent: components["schemas"]["ReportSection"];
+                received: components["schemas"]["ReportSection"];
+            }[];
+            out_of_range?: string[];
+        };
+        NetWorthReport: {
+            currencies: {
+                currency: string;
+                points: {
+                    /** Format: date */
+                    date: string;
+                    balance: components["schemas"]["Money"];
+                }[];
+            }[];
+            out_of_range?: string[];
+            /** @description Accounts of which one sees the balance alone */
+            left_out: number;
+        };
         UndoPreview: {
             /**
              * Format: uuid
@@ -3605,7 +3760,7 @@ export interface components {
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];
-            /** @description Rows per decision */
+            /** @description Rows per decision; left_out counts those the person chose not to import */
             counts?: {
                 [key: string]: number;
             };

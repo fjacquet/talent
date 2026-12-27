@@ -12,8 +12,9 @@ interface is in French and English.*
 
 > **Version alpha.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
 > d'accès et tenir ses comptes à l'écran : comptes en plusieurs devises avec leur logo, saisie,
-> virements et changes, liste des opérations, gestion des conflits et « Défaire ». Pas encore :
-> import des relevés bancaires, rapports et export, écrans de partage, usage hors ligne.
+> virements et changes, liste des opérations, gestion des conflits et « Défaire », import des relevés
+> bancaires avec aperçu, contrôle avec la banque, rapports. Pas encore : export, écrans de partage, usage
+> hors ligne.
 
 ## Ce que Talent veut faire
 
@@ -34,8 +35,8 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 | --- | --- | --- |
 | Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Presque terminé |
 | Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | À l'écran |
-| Imports | Relevés bancaires, rapprochement, catégories | À venir |
-| Historique | Reprise des anciennes données, rapports, export | À venir |
+| Imports | Relevés bancaires, rapprochement, catégories | À l’écran |
+| Historique | Reprise des anciennes données, rapports, export | Rapports à l’écran |
 | Partage | Invitations, usage hors ligne, synchronisation | À venir |
 
 ## Confidentialité
