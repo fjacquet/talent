@@ -193,6 +193,7 @@ function RowItem({ row, books, onOpen, onChoice }: { row: Row; books: Books; onO
         {made === 'parts' && <span>{t('importParts', { count: row.parts })}</span>}
         {row.trade && <span>{quantityOf(row, t)}</span>}
         {tag && <span className="tag">{tag}</span>}
+        {row.rule && <span className="tag">{t('importTagRule', { text: row.rule })}</span>}
       </span>
       {/* Said with its reason and the line as read, so that it can be found in the file. */}
       {decision === 'rejected' && row.text && <code className="raw">{row.text}</code>}

@@ -4643,6 +4643,279 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/imports/preview/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the AI service for the category of the merchants of one's preview that have none
+         * @description Only the names of merchants and the names of categories leave the server. Nothing is stored. Not found without a service.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Suggestions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            suggestions: components["schemas"]["Suggestion"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+                /** @description `rate_limited`: the questions of the day are spent */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `ai_failed` */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/import-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The import rules of the caller, the one that wins first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rules */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rules: components["schemas"]["ImportRule"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Makes a rule, private to the caller, and with apply changes the operations it matches */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportRuleSave"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedRule"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description `too_many_rules`, `too_large`, or a rule of the books */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/import-rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What saving a rule would change; writes nothing */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportRuleSave"];
+                };
+            };
+            responses: {
+                /** @description The operations that would change, the latest hundred */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RulePreview"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/import-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: components["parameters"]["Space"];
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes a rule of the caller; with apply, what was filed by hand since the rule was made stays */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportRuleSave"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedRule"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description `too_large`, or a rule of the books */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Forgets a rule of the caller; what it filed stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/export": {
         parameters: {
             query?: never;
@@ -6756,6 +7029,64 @@ export interface components {
             total: components["schemas"]["Money"];
             rows: components["schemas"]["ReportRow"][];
         };
+        ImportRule: {
+            /** Format: uuid */
+            id?: string;
+            /** @description What the text of the bank or the payee contains, whatever case and accents */
+            text: string;
+            /** @enum {string} */
+            sense: "expense" | "income";
+            min?: components["schemas"]["Money"];
+            max?: components["schemas"]["Money"];
+            /** Format: uuid */
+            account_id?: string;
+            payee?: string;
+            /** Format: uuid */
+            category_id?: string;
+            /** @description Out of reports and budgets */
+            excluded?: boolean;
+        };
+        ImportRuleSave: {
+            rule: components["schemas"]["ImportRule"];
+            /** @description Change the operations it matches too */
+            apply?: boolean;
+            /**
+             * Format: uuid
+             * @description Of a preview: the rule being changed
+             */
+            id?: string;
+        };
+        SavedRule: {
+            rule: components["schemas"]["ImportRule"];
+            changed: number;
+        };
+        Filing: {
+            payee?: string;
+            /** Format: uuid */
+            category_id?: string;
+            excluded?: boolean;
+        };
+        RulePreview: {
+            count: number;
+            operations: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                account_id: string;
+                /** Format: date */
+                date: string;
+                amount: components["schemas"]["Money"];
+                before: components["schemas"]["Filing"];
+                after: components["schemas"]["Filing"];
+            }[];
+        };
+        Suggestion: {
+            /** @description The payee as the file writes it */
+            name: string;
+            /** Format: uuid */
+            category_id: string;
+            positions: number[];
+        };
         ReportSettings: {
             name: string;
             /** @enum {string} */
@@ -6942,6 +7273,8 @@ export interface components {
             /** @description Known rows that no operation holds */
             unlinked?: number;
             history?: boolean;
+            /** @description Merchants without category that an AI service could be asked about; absent without a service */
+            suggest?: number;
             /** @description A file of securities or crypto: it goes to an account of securities */
             securities?: boolean;
             /** @description Of a file of securities: the money of its refused rows, which the balance lacks, per currency */
@@ -7064,6 +7397,8 @@ export interface components {
             category_id?: string;
             /** @description Of a category that the commit would make */
             category_name?: string;
+            /** @description The text of the rule of the caller that files the row */
+            rule?: string;
             /** @description A side of a transfer of a history that is asked about: adding it keeps the transfer */
             kept?: boolean;
             targets?: components["schemas"]["ImportTarget"][];

@@ -9,6 +9,7 @@ import { categoriesQuery, useRefresh, type Category } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { useOffline } from '../offline/Offline'
+import { RuleList } from '../rules/Rules'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -41,6 +42,8 @@ export function KnownNames() {
         <ChevronLeft aria-hidden="true" />
         {t('categories')}
       </Link>
+      <RuleList />
+      <h2>{t('knownNamesFamily')}</h2>
       <Import />
       {!categories.data || !labels.data ? (
         <Pending queries={[categories, labels]} />

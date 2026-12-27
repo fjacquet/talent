@@ -25,6 +25,7 @@ import { Categories } from './Categories'
 import { answered, patched, singleTransfers, toImport, type Choice, type Preview, type PreviewAccount, type Row } from './model'
 import { commitImport, previewQuery, useRows } from './queries'
 import { Doubts, Rows, type Books } from './Rows'
+import { Suggestions } from './Suggestions'
 
 type Choices = components['schemas']['ImportChoices']
 type RowsPage = { rows: Row[]; next_cursor?: string }
@@ -234,6 +235,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
               }}
             />
           )}
+          <Suggestions count={preview.suggest ?? 0} books={books} />
           <Check
             all={all && (() => all(preview))}
             more={more}

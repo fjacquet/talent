@@ -13,6 +13,7 @@ import { BankActions } from '../linking/BankActions'
 import { isZero } from '../linking/queries'
 import { formatMoney, type Money as Amount } from '../money/money'
 import { useOffline } from '../offline/Offline'
+import { RuleDialog, type Rule } from '../rules/Rules'
 import { OccurrenceActions } from '../schedules/OccurrenceActions'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
@@ -99,6 +100,7 @@ function Detail({ id }: { id: string }) {
       <Content operation={o} books={books} />
       {canEdit(account) && <LineOptions operation={o} books={books} />}
       <Actions operation={o} editable={canEdit(account)} />
+      {canEdit(account) && <Always operation={o} />}
       {canEdit(account) && <Schedule operation={o} />}
       <History id={id} books={books} />
     </Page>
@@ -394,6 +396,35 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
           }}
         />
       )}
+    </>
+  )
+}
+
+/** A rule made from this operation, when it is a plain one. */
+function Always({ operation: o }: { operation: Operation }) {
+  const { t } = useTranslation()
+  const offline = useOffline()
+  const [start, setStart] = useState<Rule>()
+  const [line, ...others] = o.splits
+  const text = (o.payee || o.bank?.text || '').slice(0, 200).trim()
+  if (offline || !text || others.length || line?.kind !== 'category' || o.trade) return null
+  return (
+    <>
+      <Button
+        variant="link"
+        onPress={() =>
+          setStart({
+            text,
+            sense: o.amount.amount.startsWith('-') ? 'expense' : 'income',
+            ...(o.payee && { payee: o.payee }),
+            ...(line.category_id && { category_id: line.category_id }),
+            ...(line.excluded && { excluded: true }),
+          })
+        }
+      >
+        {t('ruleAlways')}
+      </Button>
+      {start && <RuleDialog start={start} onClose={() => setStart(undefined)} />}
     </>
   )
 }
