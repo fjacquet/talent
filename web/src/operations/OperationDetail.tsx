@@ -263,7 +263,7 @@ function LineOptions({ operation: o, books }: { operation: Operation; books: Boo
   return (
     <Details>
       {lines.map((line) => (
-        <fieldset key={line.id} className="choices" disabled={busy}>
+        <fieldset key={line.id} className="ticks" disabled={busy}>
           <legend>
             {books.categories.get(line.category_id ?? '')?.name ?? t('noCategory')} <Money value={line.amount.amount} currency={line.amount.currency} signed />
           </legend>

@@ -1,6 +1,6 @@
 # Budgets et objectifs
 
-On ouvre les budgets depuis l'accueil (**Budgets**, puis **Voir tout**), ou par le menu sur un grand
+On ouvre les budgets depuis l'accueil (**Budgets**, puis **Tout voir**), ou par le menu sur un grand
 écran. Ils demandent le réseau.
 
 ## Un budget

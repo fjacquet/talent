@@ -140,7 +140,7 @@ function LineFields({ line, change, currency, categories }: { line: Draft; chang
 function AccountChoice({ accounts, chosen, onChange }: { accounts: Account[]; chosen: string[]; onChange: (ids: string[]) => void }) {
   const { t } = useTranslation()
   return (
-    <fieldset className="choices">
+    <fieldset className="ticks">
       <legend>{t('budgetAccounts')}</legend>
       {accounts.map((a) => (
         <label key={a.id} className="check">
@@ -192,7 +192,7 @@ export function BudgetScreen() {
 }
 
 function New({ accounts, categories }: { accounts: Account[]; categories: Category[] }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
   const refresh = useRefresh()
@@ -213,7 +213,7 @@ function New({ accounts, categories }: { accounts: Account[]; categories: Catego
       params: { path: { space: space.id }, query: { currency, account: chosen } },
     })
     if (!data!.lines.length) return setSaid(t('proposalTooEarly'))
-    setLines(data!.lines.map((l) => ({ ...emptyLine(), category: l.category_id ?? '', amount: typed(l.amount.amount, 'en') })))
+    setLines(data!.lines.map((l) => ({ ...emptyLine(), category: l.category_id ?? '', amount: typed(l.amount.amount, i18n.language) })))
     setSaid(t('proposalFrom', { count: data!.months }))
   }
 
@@ -362,7 +362,7 @@ function Change({ budget, accounts, categories }: { budget: Budget; accounts: Ac
 
       {others.length > 0 && (
         <Card>
-          <fieldset className="choices">
+          <fieldset className="ticks">
             <legend>{t('sharedBudget')}</legend>
             <p className="hint">{t('sharedBudgetText')}</p>
             {others.map((m) => (
