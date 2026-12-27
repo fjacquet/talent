@@ -20,6 +20,8 @@ var accountTypes = []string{"current", "savings", "cash", "card", "asset"}
 
 // AccountInput creates an account.
 type AccountInput struct {
+	// ID is chosen by the browser, which may not know that a first sending arrived; absent, made here.
+	ID             uuid.UUID   `json:"id"`
 	Name           string      `json:"name"`
 	Type           string      `json:"type"`
 	Currency       string      `json:"currency"`
@@ -255,7 +257,19 @@ func (s *Service) CreateAccount(ctx context.Context, who store.Who, in AccountIn
 
 // addAccount writes a checked account and its history.
 func (s *Service) addAccount(ctx context.Context, tx pgx.Tx, seq int64, in AccountInput) (out Account, err error) {
-	id := uuid.NewV7()
+	id := in.ID
+	if id == uuid.Nil() {
+		id = uuid.NewV7()
+	} else {
+		// Sent again: the account as it is now. Anything else under this id is refused by create_account.
+		sent, err := s.account(ctx, tx, id)
+		switch {
+		case err == nil && sent.Level == levelNames[LevelHolder] && sent.Name == in.Name && sent.Type == in.Type && sent.Currency == in.Currency:
+			return sent, nil
+		case err != nil && !errors.Is(err, ErrNotFound):
+			return out, err
+		}
+	}
 	_, err = tx.Exec(ctx, "SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
 		id, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
 	if err != nil {

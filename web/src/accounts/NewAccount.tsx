@@ -15,6 +15,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { errorText } from '../ui/errorText'
 import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
+import { newId } from '../lib/newId'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { arrangement } from './arrange'
@@ -67,24 +68,37 @@ function Form({ accounts }: { accounts: Account[] }) {
     setTyped((before) => ({ ...before, ...part }))
   }
   const [group, setGroup] = useState('')
+  // One id for this form: pressed again after a lost answer, it makes no second account.
+  const [id] = useState(newId)
   const [counted, setCounted] = useState(true)
   const field = error instanceof ApiError ? error.field : undefined
 
   async function create() {
     const parsed = parseBalanceInput(draft.balance, draft.currency)
     if ('error' in parsed) return // the field says why
-    const { data } = await api.POST('/spaces/{space}/accounts', {
-      params: { path: { space: space.id } },
-      body: {
-        name: draft.name,
-        type: draft.type,
-        currency: draft.currency,
-        iban: draft.iban,
-        note: draft.note,
-        opening_balance: parsed.amount,
-        opening_date: draft.date,
-      },
-    })
+    let answer
+    try {
+      answer = await api.POST('/spaces/{space}/accounts', {
+        params: { path: { space: space.id } },
+        body: {
+          id,
+          name: draft.name,
+          type: draft.type,
+          currency: draft.currency,
+          iban: draft.iban,
+          note: draft.note,
+          opening_balance: parsed.amount,
+          opening_date: draft.date,
+        },
+      })
+    } catch (failure) {
+      // The first sending arrived, and the form has changed since.
+      if (!(failure instanceof ApiError && failure.code === 'id_unavailable')) throw failure
+      toast({ message: t('firstSaved') })
+      await refresh()
+      return navigate('/accounts')
+    }
+    const { data } = answer
     if (group.trim() || !counted) {
       // The account is there: staying on the form would create it twice.
       await api

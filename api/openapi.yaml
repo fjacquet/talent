@@ -462,6 +462,7 @@ paths:
               additionalProperties: false
               required: [name, type, currency, opening_balance, opening_date]
               properties:
+                id: { type: string, format: uuid, description: "Chosen by the caller: the same account sent again under it answers that account. An id in use otherwise is 409 `id_unavailable`" }
                 name: { type: string, maxLength: 100 }
                 type: { $ref: "#/components/schemas/AccountType" }
                 currency: { type: string }
@@ -470,6 +471,7 @@ paths:
                 opening_balance: { $ref: "#/components/schemas/Money" }
                 opening_date: { type: string, format: date }
       responses:
+        "409": { description: "`id_unavailable`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "201":
           description: Created
           content:

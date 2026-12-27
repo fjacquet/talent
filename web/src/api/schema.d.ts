@@ -1181,6 +1181,11 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description Chosen by the caller: the same account sent again under it answers that account. An id in use otherwise is 409 `id_unavailable`
+                         */
+                        id?: string;
                         name: string;
                         type: components["schemas"]["AccountType"];
                         currency: string;
@@ -1207,6 +1212,15 @@ export interface paths {
                 401: components["responses"]["Unauthenticated"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                /** @description `id_unavailable` */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 422: components["responses"]["Refused"];
             };
         };
