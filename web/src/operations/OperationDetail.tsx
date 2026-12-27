@@ -266,11 +266,13 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
     <>
       <div className="actions">
         {/* The money of a movement is changed through it alone. */}
-        {o.trade ? (
+        {o.trade && (
           <Link to={`/accounts/${o.account_id}/trade/${o.trade.id}?holding=${o.trade.holding_id}`} className="button plain">
             {t('seeTrade')}
           </Link>
-        ) : (
+        )}
+        {/* A dividend keeps what says nothing of the movement: its category, payee and note. */}
+        {(!o.trade || o.trade.kind === 'dividend') && (
           <Link to={`/operations/${o.id}/edit`} className="button plain">
             {t('edit')}
           </Link>

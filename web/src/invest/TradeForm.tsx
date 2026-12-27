@@ -21,7 +21,7 @@ import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
-import { atPrice, decimalText, parseDecimal } from './format'
+import { decimalText, parseDecimal, proposed, readAs } from './format'
 import { holdingQuery, portfolioQuery, type Kind, type Position, type Trade } from './queries'
 
 const securityKinds: Kind[] = ['buy', 'sell', 'dividend', 'split', 'in', 'out']
@@ -75,7 +75,8 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   const [day, setDay] = useState(trade?.day ?? today)
   const [quantity, setQuantity] = useState(written(trade?.kind === 'dividend' ? '' : trade?.quantity))
   const [per, setPer] = useState(written(trade?.per) || '1')
-  const [amount, setAmount] = useState(given(trade?.amount))
+  // Shown even when zero: a position brought in at no cost is edited without typing it again.
+  const [amount, setAmount] = useState(written(trade?.amount.amount))
   const [fee, setFee] = useState(given(trade?.fee))
   const [paid, setPaid] = useState(written(trade?.money?.amount.replace('-', '')))
   const [to, setTo] = useState('')
@@ -100,7 +101,11 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   const foreign = cash && currency !== account.currency
   const typed = parseDecimal(quantity)
   // Proposed, never written unless taken.
-  const proposal = (kind === 'buy' || kind === 'sell' || kind === 'swap') && holding.price && typed ? atPrice(typed, holding.price, currency) : undefined
+  const proposal = kind === 'buy' || kind === 'sell' || kind === 'swap' ? proposed(typed, holding, day) : undefined
+  const asRead = (text: string) => {
+    const value = readAs(text)
+    return value === undefined ? undefined : t('readAs', { value: decimalText(value, i18n.language) })
+  }
 
   /** The amount typed, when it can be read. */
   const read = (text: string, code: string) => {
@@ -186,7 +191,11 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
             {kind !== 'dividend' && (
               <Field
                 label={t(kind === 'split' ? 'splitNew' : kind === 'swap' ? 'swapGiven' : 'quantity')}
-                hint={kind === 'sell' || kind === 'out' || kind === 'fee' ? t('heldNow', { quantity: decimalText(holding.quantity, i18n.language) }) : undefined}
+                hint={
+                  [kind === 'sell' || kind === 'out' || kind === 'fee' ? t('heldNow', { quantity: decimalText(holding.quantity, i18n.language) }) : '', asRead(quantity)]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
                 value={quantity}
                 onChange={setQuantity}
                 isRequired
@@ -194,7 +203,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
                 inputProps={decimal}
               />
             )}
-            {kind === 'split' && <Field label={t('splitOld')} hint={t('splitHint')} value={per} onChange={setPer} isRequired validate={validDecimal} inputProps={decimal} />}
+            {kind === 'split' && <Field label={t('splitOld')} hint={[t('splitHint'), asRead(per)].filter(Boolean).join(' ')} value={per} onChange={setPer} isRequired validate={validDecimal} inputProps={decimal} />}
             {kind === 'swap' && (
               <>
                 <label className="field">
@@ -207,7 +216,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
                     ))}
                   </select>
                 </label>
-                <Field label={t('swapReceived')} value={toQuantity} onChange={setToQuantity} isRequired validate={validDecimal} inputProps={decimal} />
+                <Field label={t('swapReceived')} hint={asRead(toQuantity)} value={toQuantity} onChange={setToQuantity} isRequired validate={validDecimal} inputProps={decimal} />
               </>
             )}
             {priced && (

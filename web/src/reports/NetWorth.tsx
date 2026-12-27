@@ -66,21 +66,33 @@ function History({ line }: { line: Line }) {
   const { currency, points } = line
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   // Floats place the dots; the figures shown are the amounts as they came.
-  const values = points.map((p) => Number(p.balance.amount))
+  // A day on which nothing of the currency is known has no dot.
+  const known = points.flatMap((p) => (p.balance ? [{ date: p.date, balance: p.balance }] : []))
+  const values = known.map((p) => Number(p.balance.amount))
   const low = Math.min(...values)
   const high = Math.max(...values)
-  const x = (i: number) => (points.length < 2 ? width / 2 : margin + (i * (width - 2 * margin)) / (points.length - 1))
+  const x = (i: number) => (known.length < 2 ? width / 2 : margin + (i * (width - 2 * margin)) / (known.length - 1))
   const y = (v: number) => (high === low ? height / 2 : margin + ((high - v) * (height - 2 * margin)) / (high - low))
-  const highest = points[values.indexOf(high)].balance
-  const lowest = points[values.indexOf(low)].balance
   const last = points[points.length - 1]
+  const unpriced = last.unpriced && <p className="hint">{t('unpriced', { what: last.unpriced.join(', ') })}</p>
+  if (!known.length) {
+    return (
+      <Card className="history-card">
+        <h3>{t('netWorthIn', { currency })}</h3>
+        <p className="now">{t('valueUnknown')}</p>
+        {unpriced}
+      </Card>
+    )
+  }
+  const highest = known[values.indexOf(high)].balance
+  const lowest = known[values.indexOf(low)].balance
   return (
     <Card className="history-card">
       <h3>{t('netWorthIn', { currency })}</h3>
       <p className="now">
-        <Money value={last.balance.amount} currency={currency} emphasis />
+        {last.balance ? <Money value={last.balance.amount} currency={currency} emphasis /> : t('valueUnknown')}
       </p>
-      {last.unpriced && <p className="hint">{t('unpriced', { what: last.unpriced.join(', ') })}</p>}
+      {unpriced}
       <p className="hint">
         {t('highest')} <Money value={highest.amount} currency={currency} />
       </p>
@@ -93,7 +105,7 @@ function History({ line }: { line: Line }) {
         {low < 0 && high > 0 && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
         <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
         {values.map((v, i) => (
-          <circle key={points[i].date} cx={x(i)} cy={y(v)} r={3} />
+          <circle key={known[i].date} cx={x(i)} cy={y(v)} r={3} />
         ))}
       </svg>
       <p className="hint">
@@ -118,7 +130,7 @@ function History({ line }: { line: Line }) {
               <tr key={p.date}>
                 <th scope="row">{day(p.date)}</th>
                 <td>
-                  <Money value={p.balance.amount} currency={currency} />
+                  {p.balance ? <Money value={p.balance.amount} currency={currency} /> : t('valueUnknown')}
                   {p.unpriced && <small className="hint">{t('unpriced', { what: p.unpriced.join(', ') })}</small>}
                 </td>
               </tr>

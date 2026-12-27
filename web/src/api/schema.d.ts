@@ -5571,7 +5571,8 @@ export interface components {
                 points: {
                     /** Format: date */
                     date: string;
-                    balance: components["schemas"]["Money"];
+                    /** @description Absent when nothing of the currency is known: positions without any price, and no money */
+                    balance?: components["schemas"]["Money"];
                     /** @description Holdings without a price on that day, not counted */
                     unpriced?: string[];
                 }[];
@@ -6016,6 +6017,8 @@ export interface components {
             /** Format: date */
             price_day?: string;
             old_price?: boolean;
+            /** Format: date */
+            split_day?: string;
             unpriced_reward?: boolean;
         };
         Portfolio: {
@@ -6045,6 +6048,8 @@ export interface components {
             /** Format: date */
             price_day?: string;
             old_price?: boolean;
+            /** Format: date */
+            split_day?: string;
             unpriced_reward?: boolean;
             trades: components["schemas"]["Trade"][];
             prices: {

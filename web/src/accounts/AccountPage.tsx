@@ -25,7 +25,7 @@ import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { arrangement } from './arrange'
-import { Balance, Positions } from './Balance'
+import { AccountTotal, Balance, Positions } from './Balance'
 import { AccountFields, type Draft } from './fields'
 
 /** The balance and the operations of an account; with `edit`, the forms that change it. */
@@ -65,6 +65,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
         <Balance currency={account.currency} amount={balance?.amount} emphasis />
       </p>
       <Positions account={account} />
+      <AccountTotal account={account} />
       <p>
         <Estimate account={account} />
       </p>

@@ -38,7 +38,8 @@ s'annule et ne se supprime que depuis le mouvement. « Défaire » reprend les d
 
 - Un achat ou une vente n'est **ni une dépense ni un revenu**.
 - Un dividende est un revenu (« Revenus Financiers ») ; l'impôt retenu est une dépense (« Impôts »).
-  Sans ces catégories, la ligne reste sans catégorie. Quand le titre est coté dans une autre devise
+  Sans ces catégories, la ligne reste sans catégorie. Depuis son opération, on change la catégorie, le
+  tiers et la note d'un dividende. Quand le titre est coté dans une autre devise
   que le compte, l'opération ne porte que le montant net reçu.
 - Vendre ou sortir plus que ce que vous détenez est refusé, à n'importe quelle date.
 - Des frais de garde sans quantité sont une opération ordinaire (« Frais Bancaires »).
@@ -57,6 +58,10 @@ Saisissez un cours sur la page d'un titre, ou importez un fichier CSV dont la pr
 les colonnes `ISIN` ou `symbol`, `date`, `price` (ou `cours`) et `currency` (ou `devise`). Un cours vaut
 pour toutes vos positions de même ISIN, sinon de même symbole, dans la même devise. Un achat ou une
 vente donne aussi un cours, que la saisie ou le fichier remplace.
+
+Un cours est celui d'une unité **au jour dit** : après une division, les cours d'avant sont
+recalculés pour les nouvelles unités. Saisissez ou importez donc le cours qu'avait le titre ce jour-là,
+pas un cours corrigé des divisions. Sur un compte clôturé, plus de cours ni de changement de nom.
 
 Talent ne va chercher aucun cours sur Internet. Un cours de plus de cinq jours ouvrés (trois jours
 pour une crypto) est signalé comme ancien.

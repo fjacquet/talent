@@ -1218,5 +1218,10 @@
   "error_operation_of_trade": "This operation comes from a movement of securities. Change it from the movement.",
   "error_has_positions": "This account holds securities. Sell or take them out first.",
   "error_not_invest": "This account is not an account of securities.",
-  "error_holding_in_use": "This holding has movements and cannot be deleted."
+  "error_holding_in_use": "This holding has movements and cannot be deleted.",
+  "accountTotal": "Total:",
+  "readAs": "Read as {{value}}.",
+  "andMore_one": "and {{count}} other",
+  "andMore_other": "and {{count}} others",
+  "valueUnknown": "Value unknown"
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atPrice, decimalText, parseDecimal } from './format'
+import { atPrice, decimalText, firstOf, parseDecimal, proposed, readAs } from './format'
 
 describe('parseDecimal', () => {
   it('reads what is typed, with a comma or a point', () => {
@@ -21,4 +21,24 @@ it('keeps every decimal of a quantity', () => {
 it('proposes the amount of a quantity at a price, rounded to the currency', () => {
   expect(atPrice('0.3333', '101.25', 'USD')).toBe('33.75')
   expect(atPrice('0.00012345', '80000', 'CHF')).toBe('9.88')
+})
+
+it('says how a separator was read, as three decimals are ordinary in a quantity', () => {
+  expect(readAs('1,200')).toBe('1.200')
+  expect(readAs('12.5')).toBe('12.5')
+  expect([readAs('12'), readAs(''), readAs('1,2,3')]).toEqual([undefined, undefined, undefined])
+})
+
+it('proposes nothing for a day before the split that changed the price', () => {
+  const held = { currency: 'CHF', price: '25', split_day: '2026-03-02' }
+  expect(proposed('4', held, '2026-03-02')).toBe('100.00')
+  expect(proposed('4', held, '2026-03-01')).toBeUndefined()
+  expect(proposed(null, held, '2026-03-02')).toBeUndefined()
+  expect(proposed('4', { currency: 'CHF' }, '2026-03-02')).toBeUndefined()
+})
+
+it('shows the first lines of a long report and counts the others', () => {
+  const lines = Array.from({ length: 53 }, (_, i) => i)
+  expect([firstOf(lines).shown.length, firstOf(lines).others]).toEqual([50, 3])
+  expect(firstOf([1])).toEqual({ shown: [1], others: 0 })
 })

@@ -2645,3 +2645,12 @@ fieldset.card.doubt.answered {
 td small.hint {
   display: block;
 }
+
+.account-total {
+  display: grid;
+  font-weight: 600;
+}
+
+.hero .unpriced {
+  color: var(--on-green-soft);
+}

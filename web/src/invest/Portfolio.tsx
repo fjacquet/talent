@@ -20,7 +20,7 @@ import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { decimalText } from './format'
+import { decimalText, firstOf } from './format'
 import { portfolioQuery, type Position } from './queries'
 
 export function Portfolio({ account }: { account: Account }) {
@@ -186,12 +186,18 @@ function ImportPrices({ onClose }: { onClose: () => void }) {
         {done && (
           <Card>
             <p>{t('pricesTaken', { count: done.prices })}</p>
-            {done.unmatched.length > 0 && <p>{t('pricesUnmatched', { lines: done.unmatched.join(', ') })}</p>}
-            {done.rejected.map((r) => (
+            {done.unmatched.length > 0 && (
+              <p>
+                {t('pricesUnmatched', { lines: firstOf(done.unmatched).shown.join(', ') })}
+                {firstOf(done.unmatched).others > 0 && ` ${t('andMore', { count: firstOf(done.unmatched).others })}`}
+              </p>
+            )}
+            {firstOf(done.rejected).shown.map((r) => (
               <p key={r.line} className="out-of-range">
                 {t('priceRejected', { line: r.line, reason: t(`priceReason_${r.reason}`) })}
               </p>
             ))}
+            {firstOf(done.rejected).others > 0 && <p className="out-of-range">{t('andMore', { count: firstOf(done.rejected).others })}</p>}
           </Card>
         )}
       </div>

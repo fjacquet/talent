@@ -1,6 +1,6 @@
 // An account of securities: a holding, its movements entered by hand, the figures and their undo.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, spaceId, start } from './app'
+import { accessible, account, call, day, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
@@ -113,4 +113,54 @@ test('securities: a purchase in fractions, a taxed dividend, a price and the und
 
   const list = await call<{ accounts: { id: string; balance: { amount: string } }[] }>(page, 'GET', `/spaces/${space}/accounts`)
   expect(list.accounts.find((a) => a.id === id)!.balance.amount).toBe('4710.20')
+})
+
+test('securities: the head total, a dividend that is filed, a cost of zero and figures that are unknown', async ({ page, server, authenticator: _ }) => {
+  test.setTimeout(240_000)
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courtage', 'USD', '100', 'invest')).id
+  const holding = async (name: string, symbol: string, currency: string) =>
+    (await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: id, name, symbol, nature: 'security', currency })).id
+  const share = await holding('Société Exemple', 'SEXA', 'USD')
+  const coin = await holding('Jeton Exemple', 'JEX', 'GBP')
+  const money = (amount: string, currency = 'USD') => ({ amount, currency })
+  const trade = async (holding_id: string, kind: string, more: object) =>
+    (await call<{ trades: { id: string }[] }>(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id, day: day(), kind, ...more })).trades[0].id
+  const free = await trade(share, 'in', { quantity: '2', amount: money('0') })
+  await trade(share, 'dividend', { amount: money('10'), fee: money('1.5') })
+  await trade(coin, 'in', { quantity: '1', amount: money('5', 'GBP') })
+  await call(page, 'PUT', `/spaces/${space}/holdings/${share}/prices`, { day: day(), price: '50' })
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  await page.goto(`/accounts/${id}`)
+  // 100 + 8.50 of money and 100 of positions.
+  await expect(page.locator('.account-total')).toContainText(amount('208,50 USD'))
+  await expect(page.locator('.hero')).toContainText('Jeton Exemple')
+  await check(page, 'account-total')
+
+  await page.goto('/reports')
+  await expect(page.locator('.history-card').filter({ hasText: 'GBP' })).toContainText('Valeur inconnue')
+  await check(page, 'reports-unknown')
+
+  // The dividend is changed from its operation too, its two lines as they were.
+  await page.goto('/operations')
+  await page.getByRole('link', { name: /Dividende · Société Exemple/ }).click()
+  await page.getByRole('link', { name: 'Modifier' }).click()
+  await page.getByText('Plus de détails').click()
+  await page.getByLabel('Note').fill('Trimestre')
+  await button(page, 'Enregistrer').click()
+  await expect(page.getByText('Trimestre')).toBeVisible()
+  await expect(page.locator('.lines')).toContainText('Impôts')
+
+  await page.goto(`/accounts/${id}/trade/${free}?holding=${share}`)
+  await expect(page.getByLabel('Coût total (USD)')).toHaveValue('0,00')
+  await page.getByLabel('Quantité').fill('1,200')
+  await expect(page.getByText('Lu : 1,2.')).toBeVisible()
+
+  await page.goto(`/accounts/${id}`)
+  await button(page, 'Importer des cours').click()
+  const lines = Array.from({ length: 60 }, () => `NONE;2026-01-05;1;USD`).join('\n')
+  await page.getByLabel('Fichier de cours').setInputFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from(`symbol;day;price;currency\n${lines}\n`) })
+  await expect(page.getByText('et 10 autres')).toBeVisible()
 })

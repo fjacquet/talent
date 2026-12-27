@@ -19,7 +19,7 @@ import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { decimalText, parseDecimal } from './format'
+import { decimalText, parseDecimal, readAs } from './format'
 import { holdingQuery, type Holding } from './queries'
 
 export function HoldingPage() {
@@ -186,7 +186,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
 }
 
 function NewPrice({ holding: h }: { holding: Holding }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
@@ -209,6 +209,7 @@ function NewPrice({ holding: h }: { holding: Holding }) {
         <Field
           label={t('priceIn', { currency: h.currency })}
           value={text}
+          hint={readAs(text) && t('readAs', { value: decimalText(readAs(text)!, i18n.language) })}
           onChange={setText}
           isRequired
           validate={(value) => (parseDecimal(value, 12) ? true : t('decimalUnreadable'))}

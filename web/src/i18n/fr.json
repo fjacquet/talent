@@ -1218,5 +1218,10 @@
   "error_operation_of_trade": "Cette opération vient d’un mouvement de titres. Changez-la depuis le mouvement.",
   "error_has_positions": "Ce compte contient des titres. Vendez-les ou sortez-les d’abord.",
   "error_not_invest": "Ce compte n’est pas un compte de titres.",
-  "error_holding_in_use": "Ce titre a des mouvements et ne peut pas être supprimé."
+  "error_holding_in_use": "Ce titre a des mouvements et ne peut pas être supprimé.",
+  "accountTotal": "Total :",
+  "readAs": "Lu : {{value}}.",
+  "andMore_one": "et {{count}} autre",
+  "andMore_other": "et {{count}} autres",
+  "valueUnknown": "Valeur inconnue"
 }

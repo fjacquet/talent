@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Account } from '../api/queries'
 import { Money } from '../ui/Money'
+import { accountTotals } from './total'
 
 /** A figure of the books. One that is too large to be an amount is said, never shown as zero. */
 export function Balance({ currency, amount, emphasis }: { currency: string; amount?: string; emphasis?: boolean }) {
@@ -30,6 +31,21 @@ export function Positions({ account }: { account: Account }) {
         </span>
       ))}
       <Missing unpriced={account.unpriced} />
+    </span>
+  )
+}
+
+/** On the head of an account of securities: money and positions together, per currency. */
+export function AccountTotal({ account }: { account: Account }) {
+  const { t } = useTranslation()
+  if (!account.values?.length && !account.unpriced?.length) return null
+  return (
+    <span className="account-total">
+      {accountTotals(account).map(({ currency, amount }) => (
+        <span key={currency}>
+          {t('accountTotal')} <Balance currency={currency} amount={amount} />
+        </span>
+      ))}
     </span>
   )
 }
