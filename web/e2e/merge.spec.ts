@@ -84,6 +84,8 @@ test('the undo of a merge names a starting category as the screen does', async (
   const into = (await made('Divers à part')).id
   await call(page, 'POST', `/spaces/${space}/categories/${from}/merge`, { into })
   await page.goto('/settings')
+  // The shortcut answers once the page is there.
+  await expect(page.getByRole('heading', { name: 'Réglages' })).toBeVisible()
   await page.locator('body').press('z')
   await expect(page.getByRole('dialog').getByText('Fusion de la catégorie « Courses » dans « Divers à part ».')).toBeVisible()
 })
