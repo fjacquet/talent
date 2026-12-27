@@ -22,6 +22,7 @@ import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { decimalText, firstOf } from './format'
 import { portfolioQuery, type Position } from './queries'
+import { QuoteSource } from './Quotes'
 
 export function Portfolio({ account }: { account: Account }) {
   const { t } = useTranslation()
@@ -29,6 +30,8 @@ export function Portfolio({ account }: { account: Account }) {
   const query = useQuery(portfolioQuery(space.id, account.id))
   const [dialog, setDialog] = useState<'holding' | 'prices'>()
   const editable = canEdit(account)
+  // The day of the latest quote that the list shows, when it shows one.
+  const quoted = query.data?.flatMap((p) => (p.quoted ? [p.price_day!] : [])).sort().at(-1)
   return (
     <section aria-labelledby="positions">
       <h2 id="positions">{t('positions')}</h2>
@@ -65,6 +68,7 @@ export function Portfolio({ account }: { account: Account }) {
           ))}
         </ul>
       )}
+      {quoted && <QuoteSource day={quoted} />}
       {dialog === 'holding' && <NewHolding account={account} onClose={() => setDialog(undefined)} />}
       {dialog === 'prices' && <ImportPrices onClose={() => setDialog(undefined)} />}
     </section>
@@ -82,7 +86,7 @@ function Row({ position: p }: { position: Position }) {
       <span className="sub">
         {[
           `${decimalText(p.quantity, i18n.language)} ${p.symbol}`,
-          p.price && `${decimalText(p.price, i18n.language, 2)} ${p.currency}, ${writtenDate(p.price_day!)}`,
+          p.price && `${decimalText(p.price, i18n.language, 2)} ${p.price_currency ?? p.currency}, ${writtenDate(p.price_day!)}`,
           p.old_price && t('oldPrice'),
         ]
           .filter(Boolean)

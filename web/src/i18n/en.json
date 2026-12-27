@@ -1345,5 +1345,20 @@
   "valueUnknown": "Value unknown",
   "backupLast": "Last backup: {{ago}}",
   "backupLate": "Last backup: {{ago}}. Check the server.",
-  "myself": "Me"
+  "myself": "Me",
+  "quotesSource": "Quotes courtesy of Yahoo Finance",
+  "quotesDay": "price of {{day}}",
+  "quotes": "Automatic quotes",
+  "quoteUndecided": "Listing to choose",
+  "quoteNone": "None for this one",
+  "quoteChoose": "Choose the listing",
+  "quoteChange": "Change",
+  "quoteSearching": "Searching Yahoo Finance…",
+  "quoteNotFound": "No listing found. Type the symbol as Yahoo Finance writes it.",
+  "quoteTyped": "Another symbol",
+  "quoteSearch": "Search",
+  "quoteOff": "No quotes for this one",
+  "quoteTrade": "Your last movement: {{price}}, on {{day}}.",
+  "twoCurrencies": "Cost in {{cost}}, price in {{price}}: no gain is computed.",
+  "error_quotes_refused": "Yahoo Finance is refusing requests for now. Talent will try again tomorrow; you can enter the price."
 }

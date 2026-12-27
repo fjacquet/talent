@@ -1345,5 +1345,20 @@
   "valueUnknown": "Valeur inconnue",
   "backupLast": "Dernière sauvegarde : {{ago}}",
   "backupLate": "Dernière sauvegarde : {{ago}}. À vérifier sur le serveur.",
-  "myself": "Moi"
+  "myself": "Moi",
+  "quotesSource": "Cours fournis par Yahoo Finance",
+  "quotesDay": "cours du {{day}}",
+  "quotes": "Cours automatiques",
+  "quoteUndecided": "Cotation à choisir",
+  "quoteNone": "Aucun pour ce titre",
+  "quoteChoose": "Choisir la cotation",
+  "quoteChange": "Changer",
+  "quoteSearching": "Recherche chez Yahoo Finance…",
+  "quoteNotFound": "Aucune cotation trouvée. Saisissez le symbole tel que Yahoo Finance l’écrit.",
+  "quoteTyped": "Autre symbole",
+  "quoteSearch": "Chercher",
+  "quoteOff": "Pas de cours pour ce titre",
+  "quoteTrade": "Votre dernier mouvement : {{price}}, le {{day}}.",
+  "twoCurrencies": "Coût en {{cost}}, cours en {{price}} : aucun gain n’est calculé.",
+  "error_quotes_refused": "Yahoo Finance refuse les demandes pour le moment. Talent réessaiera demain ; vous pouvez saisir le cours."
 }
