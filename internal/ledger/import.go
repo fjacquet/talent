@@ -24,11 +24,13 @@ import (
 // Bank imports, as private/docs/design/allocations.md says: one file is read into the preview of one
 // person, decided again at every look, and written in one transaction.
 
-// ImportFile is a file to preview. Mapping is only for a CSV whose layout is not known yet.
+// ImportFile is a file to preview. Mapping is only for a CSV whose layout is not known yet; Remap
+// asks for its columns again, known or not.
 type ImportFile struct {
 	Name    string
 	Data    []byte
 	Mapping *statement.Mapping
+	Remap   bool
 }
 
 // Preview is what an import would do. NeedsMapping is set alone, when that is all that is missing.
@@ -41,6 +43,9 @@ type Preview struct {
 	Counts       map[string]int   `json:"counts,omitempty"`
 	Rows         []PreviewRow     `json:"rows,omitempty"`
 	NeedsMapping *NeedsMapping    `json:"needs_mapping,omitempty"`
+	// Rows held already that may not be the same movement, by reason.
+	EdgeDay  int `json:"edge_day,omitempty"`
+	Unlinked int `json:"unlinked,omitempty"`
 }
 
 // NeedsMapping proposes columns for a CSV that is not known yet.
@@ -87,6 +92,9 @@ type PreviewRow struct {
 	Category   *uuid.UUID     `json:"category_id,omitempty"`
 	Targets    []ImportTarget `json:"targets,omitempty"`
 	Choice     *Choice        `json:"choice,omitempty"`
+	// Kind is "transfer" or "exchange" for a row that is booked as one unless an answer says not.
+	Kind  string `json:"kind,omitempty"`
+	Parts int    `json:"parts,omitempty"` // of a grouped entry, each in its own category
 }
 
 // ImportTarget is what a row may join: an operation of the books, or another row of the file.
@@ -337,6 +345,40 @@ func readImport(res statement.Result) (accounts []*fileAccount, rows []storedRow
 	return accounts, rows
 }
 
+// knownMapping is how the columns under header were read in the last import that was written, or,
+// to correct them, in the preview that waits. ask reports that the currency cannot be taken for
+// granted: the file names none and the caller keeps accounts in several.
+func (s *Service) knownMapping(ctx context.Context, who store.Who, header []string, remap bool) (m *statement.Mapping, ask bool, err error) {
+	if len(header) == 0 {
+		return nil, false, nil
+	}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		var found savedMapping
+		err := tx.QueryRow(ctx, `SELECT mapping FROM import WHERE space_id = `+curSpace+` AND author = `+curUser+`
+			AND (state = 'done' OR $2 AND state = 'preview') AND mapping->'header' = $1
+			ORDER BY state = 'preview' DESC, created_at DESC, id DESC LIMIT 1`, header, remap).Scan(&found)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if m = found.Mapping; m == nil || m.Currency != 0 {
+			return nil
+		}
+		editable, err := s.editableAccounts(ctx, tx)
+		currencies := map[string]bool{}
+		for _, a := range editable {
+			if !a.closed {
+				currencies[a.currency] = true
+			}
+		}
+		ask = len(currencies) > 1
+		return err
+	})
+	return m, ask, err
+}
+
 // PreviewImport reads the file and stores the preview of the caller, in the place of the one there
 // was. For an unknown CSV layout it stores nothing and gives NeedsMapping.
 func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportFile) (out Preview, err error) {
@@ -349,40 +391,58 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		return out, &ErrRule{Code: "import_format", Field: "file"}
 	}
 	mapping, saved := file.Mapping, savedMapping{}
-	var guess NeedsMapping
+	// Where the header of this very file is, to check that no line under it is passed over.
+	skip := -1
 	if format == "csv" {
-		m, header, sample, err := statement.Guess(file.Data)
+		guessed, header, sample, err := statement.Guess(file.Data)
 		if err != nil && mapping == nil {
 			return out, importError(err)
 		}
-		guess, saved.Header = NeedsMapping{m, header, sample}, header
-		if mapping == nil && len(header) > 0 {
-			// The mapping the caller validated for the same columns.
-			err := s.read(ctx, who, func(tx pgx.Tx) error {
-				var found savedMapping
-				err := tx.QueryRow(ctx, `SELECT mapping FROM import WHERE space_id = `+curSpace+`
-					AND state <> 'preview' AND mapping->'header' = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, header).Scan(&found)
-				if errors.Is(err, pgx.ErrNoRows) {
-					return nil
-				}
-				mapping = found.Mapping
-				return err
-			})
+		saved.Header = header
+		if err == nil {
+			skip = guessed.Skip
+		}
+		if mapping == nil || file.Remap {
+			known, ask, err := s.knownMapping(ctx, who, header, file.Remap)
 			if err != nil {
 				return out, err
 			}
-		}
-		if mapping == nil {
-			return Preview{NeedsMapping: &guess}, nil
+			filled := guessed
+			if known != nil {
+				// The columns are those of the layout; where they start and how they are written, of this file.
+				filled = *known
+				filled.Skip, filled.Encoding = guessed.Skip, guessed.Encoding
+			}
+			if known == nil || ask || file.Remap {
+				return Preview{NeedsMapping: &NeedsMapping{filled, header, sample}}, nil
+			}
+			mapping = &filled
 		}
 		saved.Mapping = mapping
 	}
+	refused := func(err error) error {
+		if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) {
+			return &ErrRule{Code: "unreadable_file", Field: "mapping"}
+		}
+		return importError(err)
+	}
 	res, err := statement.Parse(ctx, format, bytes.NewReader(file.Data), mapping)
 	if err != nil {
-		if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) {
-			return out, &ErrRule{Code: "unreadable_file", Field: "mapping"}
+		return out, refused(err)
+	}
+	if format == "csv" && skip >= 0 {
+		lines, err := statement.DataLines(file.Data, mapping, skip)
+		if err != nil {
+			return out, refused(err)
 		}
-		return out, importError(err)
+		read := len(res.Rejected)
+		for _, st := range res.Statements {
+			read += len(st.Rows)
+		}
+		// A row left out without a word is worse than a file refused.
+		if read != lines {
+			return out, &ErrRule{Code: "unreadable_file", Field: "file"}
+		}
 	}
 	accounts, rows := readImport(res)
 	name := plainText(file.Name, 255)
@@ -398,7 +458,11 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 	err = s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		id := uuid.NewV7()
 		// What the preview being replaced had chosen is kept: an account made for it is not made twice.
-		chosen, err := s.lastChosen(ctx, tx, format)
+		raw, err := json.Marshal(stored)
+		if err != nil {
+			return err
+		}
+		chosen, err := s.lastChosen(ctx, tx, format, sourceOf(format, raw))
 		if err != nil {
 			return err
 		}

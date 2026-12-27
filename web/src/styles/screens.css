@@ -1943,6 +1943,11 @@ details > summary {
   color: var(--muted);
 }
 
+.op .doubtful {
+  margin: 0;
+  padding: 0 1rem 0.75rem;
+}
+
 .op .raw {
   grid-column: 2 / -1;
   font-size: 0.8rem;

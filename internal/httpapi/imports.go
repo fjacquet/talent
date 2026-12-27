@@ -30,7 +30,8 @@ const (
 // are counted here, as a screen holds only some of the rows.
 func bare(p ledger.Preview) ledger.Preview {
 	for _, row := range p.Rows {
-		if row.Choice != nil && row.Choice.Ignore {
+		// A row that is rejected now is counted there, whatever was answered before.
+		if row.Choice != nil && row.Choice.Ignore && row.Decision != "rejected" {
 			p.Counts["left_out"]++
 		}
 	}
@@ -58,11 +59,12 @@ func (a *api) previewImport(w http.ResponseWriter, r *http.Request) {
 		Name    string             `json:"name"`
 		Data    []byte             `json:"data"`
 		Mapping *statement.Mapping `json:"mapping"`
+		Remap   bool               `json:"remap"`
 	}
 	if !decodeUpTo(w, r, &body, maxImportBody) {
 		return
 	}
-	preview, err := a.ledger.PreviewImport(r.Context(), who, ledger.ImportFile{Name: body.Name, Data: body.Data, Mapping: body.Mapping})
+	preview, err := a.ledger.PreviewImport(r.Context(), who, ledger.ImportFile{Name: body.Name, Data: body.Data, Mapping: body.Mapping, Remap: body.Remap})
 	a.reply(w, http.StatusOK, bare(preview), err)
 }
 
@@ -77,7 +79,7 @@ var decisions = []string{"new", "link", "check", "known", "ignored", "rejected"}
 func (a *api) importRows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	decision, after := q.Get("decision"), 0
-	if decision != "" && !slices.Contains(decisions, decision) {
+	if decision != "" && decision != "doubt" && !slices.Contains(decisions, decision) {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "decision")
 		return
 	}
@@ -112,7 +114,9 @@ func (a *api) importRows(w http.ResponseWriter, r *http.Request) {
 	}
 	page.Rows = []ledger.PreviewRow{}
 	for _, row := range preview.Rows[start:] {
-		if decision != "" && row.Decision != decision {
+		// "doubt": held already, though it may be another movement.
+		doubt := row.Decision == "known" && (row.Reason == "edge_day" || row.Reason == "unlinked")
+		if decision == "doubt" && !doubt || decision != "" && decision != "doubt" && row.Decision != decision {
 			continue
 		}
 		if len(page.Rows) == rowsByPage {

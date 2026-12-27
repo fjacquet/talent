@@ -25,7 +25,7 @@ export const importsQuery = (space: string) =>
   })
 
 /** The rows of the preview, the latest day first, a hundred at a time. */
-export const useRows = (space: string, preview: string, decision?: 'new' | 'link' | 'check' | 'known' | 'ignored' | 'rejected') =>
+export const useRows = (space: string, preview: string, decision?: 'new' | 'link' | 'check' | 'known' | 'ignored' | 'rejected' | 'doubt') =>
   useInfiniteQuery({
     queryKey: ['import', space, 'rows', preview, decision ?? 'all'],
     initialPageParam: '',

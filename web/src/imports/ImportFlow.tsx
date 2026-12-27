@@ -37,7 +37,7 @@ export function ImportFlow() {
   useEffect(() => () => current.current?.abort(), [])
   useEffect(() => setFailed(undefined), [pathname])
 
-  async function send(file: File, mapping?: Mapping) {
+  async function send(file: File, mapping?: Mapping, remap?: boolean) {
     setFailed(undefined)
     if (file.size > maxBytes) return setFailed({ name: file.name, error: new ApiError(422, 'too_large') })
     const abort = new AbortController()
@@ -45,7 +45,7 @@ export function ImportFlow() {
     const stop = () => abort.abort()
     setSending({ name: file.name, sent: 0, stop })
     try {
-      const preview = await upload(space.id, file, mapping, abort.signal, (sent) => setSending({ name: file.name, sent, stop }))
+      const preview = await upload(space.id, file, mapping, abort.signal, (sent) => setSending({ name: file.name, sent, stop }), remap)
       if (preview.needs_mapping) {
         setUnknown({ file, needs: preview.needs_mapping })
       } else {
@@ -123,7 +123,7 @@ export function ImportFlow() {
           unknown ? (
             <MappingStep key={unknown.file.name} unknown={unknown} which={which} send={(mapping) => void send(unknown.file, mapping)} />
           ) : (
-            <Review which={which} file={queue.files[queue.index]} />
+            <Review which={which} file={queue.files[queue.index]} remap={(file) => void send(file, undefined, true)} />
           )
         }
       />

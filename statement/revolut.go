@@ -29,8 +29,18 @@ var (
 	revolutProducts = map[string]string{"valeur actuelle": "current", "épargne": "savings", "dépôt": "deposit"}
 
 	// "To CHF <pocket>" is how a move between one's own pockets is described.
-	pocketMove = regexp.MustCompile(`^(To|From|Vers) (pocket )?(CHF|EUR|USD|GBP)\b`)
+	pocketMove = regexp.MustCompile(`^(?:To|From|Vers) (?:pocket )?([A-Z]{3})\b`)
 )
+
+// isPocketMove tells a pocket, named by its currency, from a person whose name is in capitals.
+func isPocketMove(text string) bool {
+	m := pocketMove.FindStringSubmatch(text)
+	if m == nil {
+		return false
+	}
+	_, ok := parseCurrency(m[1])
+	return ok
+}
 
 func revolutColumns(names []string) header {
 	h := columns(names)
@@ -114,7 +124,7 @@ func parseRevolut(b *builder, data []byte) error {
 		switch {
 		case kindOf == "EXCHANGE":
 			row.Kind = "exchange"
-		case kindOf == "TRANSFER" && (product != "current" || pocketMove.MatchString(text)):
+		case kindOf == "TRANSFER" && (product != "current" || isPocketMove(text)):
 			row.Kind = "transfer"
 		}
 		if state != "COMPLETED" {
