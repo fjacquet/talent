@@ -27,6 +27,7 @@ type ImportResult struct {
 	Uncategorised int             `json:"uncategorised"`
 	Awaiting      int             `json:"awaiting"` // halves of transfers
 	Accounts      []ImportBalance `json:"accounts"`
+	Missing       []money.Money   `json:"missing,omitempty"` // of a file of securities
 }
 
 // ImportBalance compares what the bank and the books hold at the end of a statement.
@@ -95,7 +96,7 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 }
 
 func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int64, d *importDraft) (out ImportResult, err error) {
-	out = ImportResult{ID: d.id, Accounts: []ImportBalance{}}
+	out = ImportResult{ID: d.id, Accounts: []ImportBalance{}, Missing: d.missing()}
 	if d.history {
 		if err := d.makeCategories(ctx, tx, seq); err != nil {
 			return out, err

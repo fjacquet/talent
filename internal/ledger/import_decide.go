@@ -114,6 +114,7 @@ type importAccount struct {
 	from, to                    string
 	opening, closing            *money.Money
 	account                     *uuid.UUID
+	earlier                     *EarlierStart
 }
 
 type importRow struct {
@@ -137,6 +138,7 @@ type importRow struct {
 	pair               *importRow
 	kept               bool // a side of a transfer of a history that was asked: adding it keeps the pair
 	holding            *importPosition
+	short              *money.Money // what the books lack of a row known with another amount
 }
 
 // transfers reports a row that the bank marks as one side of a transfer, with money to move.
@@ -198,6 +200,7 @@ type importDraft struct {
 	editable         map[uuid.UUID]editableAccount
 	moves            []openingMove
 	positions        []*importPosition
+	earlier          map[string]string // starts moved back, as answered
 	categories       map[uuid.UUID]Category
 	ordered          []Category // by id
 	rules            []knownRule
@@ -262,6 +265,13 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	d.source = sourceOf(d.format, mapping)
+	if securitiesFormats[d.format] != "" && len(mapping) > 0 {
+		var saved savedMapping
+		if err := json.Unmarshal(mapping, &saved); err != nil {
+			return nil, err
+		}
+		d.earlier = saved.Openings
+	}
 	d.today = s.now().Format(time.DateOnly)
 	if err := d.loadCategories(ctx, tx, mapping); err != nil {
 		return nil, err
@@ -584,6 +594,10 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 			continue
 		}
 		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
+		if securitiesFormats[d.format] != "" {
+			// Rows that only their fee tells apart pair with the line of their own amount first.
+			pairByAmount(list, have, func(f string) money.Money { return amounts[print{k.account, f}] })
+		}
 		for i, r := range list {
 			if i < len(have) {
 				mark(r, have[i])
@@ -600,6 +614,12 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 			n++
 		}
 		spares()
+	}
+	if securitiesFormats[d.format] != "" {
+		if err := d.reconcile(func(account uuid.UUID, f string) money.Money { return amounts[print{account, f}] },
+			func(account uuid.UUID, b string) int { return len(ranks[print{account, b}]) }); err != nil {
+			return nil, err
+		}
 	}
 	return held, nil
 }
@@ -649,7 +669,7 @@ func (d *importDraft) openings() {
 		sum, proof := a.opening, a.opening != nil
 		for _, r := range d.rows {
 			if r.account != id || r.data.Row == nil || r.data.Row.Pending != "" || r.decision == "known" ||
-				bookDate(r.data.Row) >= acct.openingDate || r.amount != nil && r.amount.Amount.IsZero() {
+				bookDate(r.data.Row) >= acct.openingDate || r.amount != nil && r.amount.Amount.IsZero() && r.movement() == nil {
 				continue
 			}
 			if r.decision == "rejected" || r.given != nil && r.given.Ignore {
@@ -665,6 +685,9 @@ func (d *importDraft) openings() {
 			}
 		}
 		if len(before) == 0 || acct.closed {
+			continue
+		}
+		if securitiesFormats[d.format] != "" && d.moveBack(first, a, id, before) {
 			continue
 		}
 		if acct.holder && proof && a.from != "" && a.from < acct.openingDate && sameMoney(sum, &acct.opening) {
@@ -929,7 +952,7 @@ func about(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 	// What a line at the exact amount has taken is offered to no other.
 	exact := maps.Clone(claimed)
 	for _, r := range d.rows {
-		if r.decision != "new" || r.account == uuid.Nil() {
+		if r.decision != "new" || r.account == uuid.Nil() || r.movement() != nil {
 			continue
 		}
 		for _, c := range list {
@@ -1383,7 +1406,7 @@ func (d *importDraft) preview() Preview {
 		Accounts: []PreviewAccount{}, Rows: []PreviewRow{}}
 	for _, a := range d.accounts {
 		out := PreviewAccount{Key: a.masked, Currency: a.currency, Name: a.name, From: a.from, To: a.to, Opening: a.opening,
-			Closing: a.closing, Account: a.account}
+			Closing: a.closing, Account: a.account, Earlier: a.earlier}
 		if a.account == nil {
 			out.Suggested = d.suggest(a)
 		} else if a.key == "" {
@@ -1408,6 +1431,9 @@ func (d *importDraft) preview() Preview {
 			out.OperatedOn, out.BookedOn, out.Text = row.OperatedOn, row.BookedOn, plainText(row.Text, 2000)
 		}
 		out.Trade = d.previewTrade(r)
+		if row := r.data.Row; row != nil && row.Security != nil {
+			out.Label = row.Security.Label
+		}
 		if r.open() {
 			d.booked(r, &out)
 		}
@@ -1423,6 +1449,7 @@ func (d *importDraft) preview() Preview {
 		}
 		p.Rows = append(p.Rows, out)
 	}
+	p.Missing = d.missing()
 	p.Digest = d.digest(p)
 	return p
 }

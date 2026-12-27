@@ -1,9 +1,11 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -185,6 +187,20 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 	for _, id := range linked {
 		told[id] = true
 	}
+	rows, err = tx.Query(ctx, `SELECT c.object_id FROM change_log c JOIN import i ON i.space_id = c.space_id AND i.seq = c.seq
+		WHERE c.space_id = `+curSpace+` AND c.object = 'trade' AND c.action = 'create' AND i.author = `+curUser+`
+		AND i.state = 'done' AND c.account_id = ANY($1)`, accounts)
+	if err != nil {
+		return err
+	}
+	written, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	imported := map[uuid.UUID]bool{}
+	for _, id := range written {
+		imported[id] = true
+	}
 	taken := map[uuid.UUID]bool{}
 	// same reports the movements of the books that r may be.
 	same := func(r *importRow) (out []Trade) {
@@ -194,7 +210,9 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		}
 		for _, x := range trades {
 			if x.Holding == r.holding.ID && !taken[x.ID] && x.Kind == t.Kind && x.Quantity == t.Quantity &&
-				(x.Operation == nil || !told[*x.Operation]) && apart(dayNumber(string(x.Day)), r.day) <= 3 {
+				(x.Operation == nil || !told[*x.Operation]) && apart(dayNumber(string(x.Day)), r.day) <= 3 &&
+				// Rewards come regularly: one that a file wrote for another day is another one.
+				!(x.Kind == "reward" && imported[x.ID] && string(x.Day) != r.data.Row.OperatedOn) {
 				out = append(out, x)
 			}
 		}
@@ -259,62 +277,99 @@ func tradeTarget(kind string, x Trade, r *importRow) ImportTarget {
 	return ImportTarget{Kind: kind, Operation: x.Operation, Account: &r.account, Amount: *x.Money, Date: string(x.Day)}
 }
 
-// sellWhatIsHeld rejects the sales that would take, at any date, more than what is held.
+// sellWhatIsHeld rejects the sales that would take, at any date, more than what is held. One walk back
+// gives the room that each moment leaves, one walk forward takes the sales of the file in their order:
+// computing the history again for each sale does not end in time on a long holding.
 func (s *Service) sellWhatIsHeld(ctx context.Context, tx pgx.Tx, d *importDraft) error {
+	of := map[*importPosition][]*importRow{}
+	for _, r := range d.rows {
+		if r.holding != nil && r.trading() {
+			of[r.holding] = append(of[r.holding], r)
+		}
+	}
 	for _, p := range d.positions {
-		var base []invest.Trade
+		type step struct {
+			day, kind string
+			q, per    *big.Rat
+			sale      *importRow // of the file
+		}
+		var steps []step
 		if !p.new {
 			list, err := s.trades(ctx, tx, "t.holding_id = $1", p.ID)
 			if err != nil {
 				return err
 			}
-			base = movements(list)
-		}
-		var sales []*importRow
-		var sold []invest.Trade
-		for _, r := range d.rows {
-			if r.holding != p || !r.trading() {
-				continue
+			for _, m := range movements(list) {
+				steps = append(steps, step{day: m.Day, kind: m.Kind, q: m.Quantity, per: m.Per})
 			}
+		}
+		for _, r := range of[p] {
 			t, err := r.trade(p.Currency)
 			if err != nil {
 				return err
 			}
-			m := t.movement()
-			m.Entered = s.now()
-			if t.Kind == "sell" {
-				sales, sold = append(sales, r), append(sold, m)
-			} else {
-				base = append(base, m)
+			m := step{day: string(t.Day), kind: t.Kind, q: t.movement().Quantity}
+			if m.kind == "sell" {
+				m.sale = r
+			}
+			steps = append(steps, m)
+		}
+		// The order of invest: a split, what comes in, what goes out.
+		rank := func(kind string) int {
+			switch kind {
+			case "split":
+				return 0
+			case "sell", "out", "fee":
+				return 2
+			}
+			return 1
+		}
+		slices.SortStableFunc(steps, func(a, b step) int {
+			return cmp.Or(strings.Compare(a.day, b.day), rank(a.kind)-rank(b.kind))
+		})
+		// held after each step without the sales of the file.
+		held, q := make([]*big.Rat, len(steps)), new(big.Rat)
+		for i, m := range steps {
+			switch {
+			case m.sale != nil:
+			case m.kind == "split":
+				q.Mul(q, m.q).Quo(q, m.per)
+			case rank(m.kind) == 2:
+				q.Sub(q, m.q)
+			case m.kind != "dividend":
+				q.Add(q, m.q)
+			}
+			held[i] = new(big.Rat).Set(q)
+		}
+		// room is what may be taken at a step: the least held from there on, in the units of that step.
+		room := make([]*big.Rat, len(steps))
+		var least *big.Rat
+		for i := len(steps) - 1; i >= 0; i-- {
+			if least == nil || held[i].Cmp(least) < 0 {
+				least = held[i]
+			}
+			room[i] = least
+			if m := steps[i]; m.kind == "split" {
+				least = new(big.Rat).Quo(new(big.Rat).Mul(least, m.per), m.q)
 			}
 		}
-		if _, err := invest.Compute(append(slices.Clone(base), sold...), nil); !errors.Is(err, invest.ErrOversold) {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		order := make([]int, len(sales))
-		for i := range order {
-			order[i] = i
-		}
-		slices.SortStableFunc(order, func(a, b int) int { return strings.Compare(sold[a].Day, sold[b].Day) })
-		for _, i := range order {
-			switch _, err := invest.Compute(append(slices.Clone(base), sold[i]), nil); {
-			case errors.Is(err, invest.ErrOversold):
-				sales[i].refuse("oversold")
-			case err != nil:
-				return err
+		taken := new(big.Rat)
+		for i, m := range steps {
+			switch {
+			case m.kind == "split":
+				taken.Mul(taken, m.q).Quo(taken, m.per)
+			case m.sale == nil:
+			case new(big.Rat).Add(taken, m.q).Cmp(room[i]) > 0:
+				m.sale.refuse("oversold")
 			default:
-				base = append(base, sold[i])
+				taken.Add(taken, m.q)
 			}
 		}
 	}
 	return nil
 }
 
-// refuseAhead rejects the movements that no account takes: after tomorrow, or a reward before the
-// opening, which no balance would tell.
+// refuseAhead rejects the movements after tomorrow, which no account takes.
 func (s *Service) refuseAhead(ctx context.Context, tx pgx.Tx, d *importDraft) error {
 	latest, err := s.latest(ctx, tx)
 	if err != nil {
@@ -327,8 +382,6 @@ func (s *Service) refuseAhead(ctx context.Context, tx pgx.Tx, d *importDraft) er
 		switch day := r.data.Row.OperatedOn; {
 		case Date(day) > latest:
 			r.refuse("date")
-		case r.account != uuid.Nil() && r.amount.Amount.IsZero() && day < d.editable[r.account].openingDate:
-			r.refuse("before_opening")
 		}
 	}
 	return nil
@@ -589,4 +642,191 @@ func (d *importDraft) previewTrade(r *importRow) *PreviewTrade {
 	}
 	q, _ := new(big.Rat).SetString(m.Quantity.String())
 	return &PreviewTrade{Kind: m.Kind, Name: r.holding.Name, Quantity: invest.Text(q)}
+}
+
+// pairByAmount puts each row in front of a held line of its own amount, where there is one: rows that
+// only their fee tells apart share their fingerprint.
+func pairByAmount(list []*importRow, have []string, amount func(string) money.Money) {
+	for i := range min(len(list), len(have)) {
+		held := amount(have[i])
+		if j := slices.IndexFunc(list[i:], func(r *importRow) bool { return sameMoney(&held, r.amount) }); j >= 0 {
+			list[i], list[i+j] = list[i+j], list[i]
+		}
+	}
+}
+
+// reconcile compares what the books hold with what a file says of the same movements. A file may be cut
+// in the middle of a day, and a duty or a tax is then alone there, or on its movement here:
+//   - a charge that the books hold by itself leaves the new movement of this file;
+//   - a charge that a movement of the books holds is not written again by itself;
+//   - a charge that the books do not have at all is said, never taken as known.
+func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held func(uuid.UUID, string) int) error {
+	type print struct {
+		account uuid.UUID
+		key     string
+	}
+	// The lines of the books that no row of the file is, by what identifies them.
+	free := map[print]int{}
+	for _, r := range d.rows {
+		if row := r.data.Row; row != nil && row.Security != nil && r.account != uuid.Nil() && r.movement() == nil {
+			free[print{r.account, row.Key}]--
+		}
+	}
+	take := func(account uuid.UUID, c statement.Charge) bool {
+		p := print{account, c.Key}
+		if free[p]+held(account, "row:1:"+c.Key) <= 0 {
+			return false
+		}
+		free[p]--
+		return true
+	}
+	for _, r := range d.rows {
+		m := r.movement()
+		if m == nil || r.account == uuid.Nil() || r.decision != "new" && r.decision != "known" {
+			continue
+		}
+		if r.decision == "new" {
+			for _, c := range m.Attached {
+				if take(r.account, c) {
+					charge := amountOf(c.Amount, r.amount.Currency)
+					rest, err := minus(*r.amount, *charge)
+					if err != nil {
+						return err
+					}
+					fee, err := r.fee.Add(*charge)
+					if err != nil {
+						return err
+					}
+					r.amount, r.fee = &rest, &fee
+				}
+			}
+			continue
+		}
+		// gap is what this row says more than the books: negative for a charge they lack.
+		gap, err := minus(*r.amount, amount(r.account, r.fingerprint))
+		if err != nil {
+			return err
+		}
+		for _, c := range m.Attached {
+			if gap.Amount.Sign() < 0 && take(r.account, c) {
+				if gap, err = minus(gap, *amountOf(c.Amount, r.amount.Currency)); err != nil {
+					return err
+				}
+			}
+		}
+		if gap.Amount.Sign() < 0 {
+			r.decision, r.reason, r.spare, r.short = "rejected", "other_amount", "", &gap
+			continue
+		}
+		// The books hold in the movement a charge that stands alone here.
+		for _, x := range d.rows {
+			if gap.Amount.Sign() <= 0 {
+				break
+			}
+			sec := x.movement()
+			if sec != nil || x.decision != "new" || x.account != r.account || x.data.Row.Security == nil ||
+				x.data.Row.Security.Charge != "tax" || x.data.Row.Security.ISIN != m.ISIN ||
+				x.data.Row.OperatedOn != r.data.Row.OperatedOn || x.amount.Amount.Sign() >= 0 {
+				continue
+			}
+			left, err := money.Money{Currency: gap.Currency}.Add(gap)
+			if err == nil {
+				left, err = left.Add(*x.amount)
+			}
+			if err != nil {
+				return err
+			}
+			if left.Amount.Sign() >= 0 {
+				x.decision, x.reason, gap = "known", "", left
+			}
+		}
+	}
+	return nil
+}
+
+// moveBack offers to move the start of the account of a to the first day of its file, and does it when
+// the person said so. Nothing may forbid it: a holder, and no statement checked with the bank.
+func (d *importDraft) moveBack(first, a *importAccount, id uuid.UUID, before []*importRow) bool {
+	acct := d.editable[id]
+	if !acct.holder || acct.lockedFrom != "" || a.from == "" || a.from >= acct.openingDate {
+		return false
+	}
+	// A balance that was stated stays true from its day on; an account opened on nothing stays so.
+	proposed := acct.opening
+	if !proposed.Amount.IsZero() {
+		for _, r := range before {
+			if r.writes() {
+				m, err := minus(proposed, *r.amount)
+				if err != nil {
+					return false
+				}
+				proposed = m
+			}
+		}
+	}
+	first.earlier = &EarlierStart{Date: a.from, OpeningDate: acct.openingDate, Balance: proposed}
+	said, ok := d.earlier[a.currency]
+	if !ok {
+		return false
+	}
+	balance, err := money.Parse(said, a.currency)
+	if err != nil {
+		return false
+	}
+	first.earlier.Balance, first.earlier.Taken = balance, true
+	d.moves = append(d.moves, openingMove{id, balance, a.from, acct.openingDate})
+	return true
+}
+
+// sayOpenings keeps the answers about the start of accounts.
+func (d *importDraft) sayOpenings(ctx context.Context, tx pgx.Tx, choices []OpeningChoice) error {
+	said := map[string]string{}
+	maps.Copy(said, d.earlier)
+	for _, c := range choices {
+		i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
+		if i < 0 || d.accounts[i].earlier == nil {
+			return invalid("openings")
+		}
+		switch {
+		case c.Balance == nil:
+			delete(said, c.Currency)
+		case c.Balance.Currency != c.Currency:
+			return invalid("openings")
+		default:
+			said[c.Currency] = c.Balance.String()
+		}
+	}
+	_, err := tx.Exec(ctx, "UPDATE import SET mapping = $2 WHERE space_id = "+curSpace+" AND id = $1", d.id, savedMapping{Openings: said})
+	return err
+}
+
+// missing is the money of the refused rows of a file of securities, per currency: the balance lacks it.
+func (d *importDraft) missing() (out []money.Money) {
+	if securitiesFormats[d.format] == "" {
+		return nil
+	}
+	for _, r := range d.rows {
+		if r.decision != "rejected" {
+			continue
+		}
+		m := r.short
+		if m == nil {
+			m = r.amount
+		}
+		if m == nil && r.data.Amount != "" {
+			if x, err := money.Parse(r.data.Amount, r.data.Currency); err == nil {
+				m = &x
+			}
+		}
+		if m == nil {
+			continue
+		}
+		i := slices.IndexFunc(out, func(x money.Money) bool { return x.Currency == m.Currency })
+		if i < 0 {
+			out = append(out, *m)
+		} else if sum, err := out[i].Add(*m); err == nil {
+			out[i] = sum
+		}
+	}
+	return slices.DeleteFunc(out, func(x money.Money) bool { return x.Amount.IsZero() })
 }

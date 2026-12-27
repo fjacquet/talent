@@ -1,0 +1,203 @@
+package ledger_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
+)
+
+// Invented data only.
+
+func sums(list []money.Money) (out string) {
+	for _, m := range list {
+		out += m.String() + " " + m.Currency + ";"
+	}
+	return out
+}
+
+func investor(t *testing.T) book { return newBook(t).at("2026-04-15T10:00:00Z") }
+
+const (
+	aBuy      = "2026-01-06,trade,1," + fundA + ",-400,CHF,4"
+	itsDuty   = "2026-01-06,stamp_duty,2," + fundA + ",-1,CHF,4"
+	aDividend = "2026-01-06,dividend,3," + fundA + ",10,CHF,"
+	itsTax    = "2026-01-06,withholding_tax,4," + fundA + ",-3.50,CHF,"
+)
+
+// A file cut in the middle of a day: the next one says of the same movement what the books lack, and
+// no charge is counted twice.
+func TestImportOfADayCutInTwo(t *testing.T) {
+	t.Run("the charges come later", func(t *testing.T) {
+		b := investor(t)
+		p, _ := b.load(b.Alice, selma(aBuy, aDividend))
+		account := *p.Accounts[0].Account
+		p, r := b.load(b.Alice, selma(aBuy, itsDuty, aDividend, itsTax))
+		want(t, decisions(p), "rejected:other_amount", "rejected:other_amount")
+		if got := sums(p.Missing); got != "-4.50 CHF;" || sums(r.Missing) != got {
+			t.Fatalf("missing = %s, then %s", got, sums(r.Missing))
+		}
+		if got := b.balance(b.Alice, account); got != "-390.00" {
+			t.Fatalf("balance = %s", got)
+		}
+	})
+	t.Run("the charges are in the books", func(t *testing.T) {
+		b := investor(t)
+		p, _ := b.load(b.Alice, selma(aBuy, itsDuty))
+		account := *p.Accounts[0].Account
+		// The whole day has two identical buys and two duties: none is attached.
+		other := strings.Replace(aBuy, ",1,", ",5,", 1)
+		p, _ = b.load(b.Alice, selma(aBuy, itsDuty, other, strings.Replace(itsDuty, ",2,", ",6,", 1)))
+		want(t, decisions(p), "known", "known", "new", "new")
+		if got := b.balance(b.Alice, account); got != "-802.00" || len(p.Missing) != 0 {
+			t.Fatalf("balance = %s, missing %s", got, sums(p.Missing))
+		}
+		// The file that ends before the duty says nothing new.
+		want(t, decisions(b.preview(b.Alice, selma(aBuy))), "known")
+	})
+	t.Run("a duty that was alone is not taken again", func(t *testing.T) {
+		b := investor(t)
+		p, _ := b.load(b.Alice, selma(itsDuty))
+		account := *p.Accounts[0].Account
+		p, _ = b.load(b.Alice, selma(aBuy, itsDuty))
+		want(t, decisions(p), "new")
+		if got := b.balance(b.Alice, account); got != "-401.00" {
+			t.Fatalf("balance = %s", got)
+		}
+	})
+}
+
+func TestImportOneSaleTooManyInALongHolding(t *testing.T) {
+	b := investor(t)
+	rows := []string{"2020-01-01,trade,0," + fundA + ",-1,CHF,1"}
+	for i := range 4998 {
+		day := time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC).AddDate(0, 0, i/3).Format(time.DateOnly)
+		amount, sign := i+2, "-"
+		if i%2 == 1 {
+			sign = ""
+		}
+		rows = append(rows, fmt.Sprintf("%s,trade,%d,%s,%s%d,CHF,1", day, i+1, fundA, sign, amount))
+	}
+	rows = append(rows, "2025-01-01,trade,9999,"+fundA+",7,CHF,2")
+	start := time.Now()
+	p := b.makeAccounts(b.Alice, b.preview(b.Alice, selma(rows...)))
+	if p.Counts["rejected"] != 1 || p.Counts["new"] != 4999 {
+		t.Fatalf("counts = %v", p.Counts)
+	}
+	if d := time.Since(start); d > 20*time.Second {
+		t.Fatalf("took %s", d)
+	}
+}
+
+// A file that starts before the account does: the start may move back, on demand, and goes back with
+// the import.
+func TestImportOfOlderFiles(t *testing.T) {
+	b := investor(t)
+	later := selma("2026-03-02,trade,9,"+fundA+",120,CHF,1", "2026-03-03,selma_fee,10,,-2,CHF,")
+	older := selma("2026-01-05,cash_transfer,1,,500,CHF,", "2026-01-06,trade,2,"+fundA+",-400,CHF,4")
+	p, _ := b.load(b.Alice, later)
+	account := *p.Accounts[0].Account
+	want(t, decisions(p), "rejected:oversold", "new")
+	if got := sums(p.Missing); got != "120.00 CHF;" {
+		t.Fatalf("missing = %s", got)
+	}
+
+	p = b.preview(b.Alice, older)
+	want(t, decisions(p), "rejected:before_opening", "rejected:before_opening")
+	e := p.Accounts[0].Earlier
+	if e == nil || e.Date != "2026-01-05" || e.OpeningDate != "2026-03-02" || e.Balance.String() != "0.00" || e.Taken ||
+		sums(p.Missing) != "100.00 CHF;" {
+		t.Fatalf("earlier = %+v, missing %s", e, sums(p.Missing))
+	}
+	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Openings: []ledger.OpeningChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Balance: &e.Balance}}})
+	b.must(err)
+	want(t, decisions(p), "new", "new")
+	r := b.commit(b.Alice, p)
+	if a := find(t, b.accounts(b.Alice), account); a.OpeningDate != "2026-01-05" || a.Balance.String() != "98.00" {
+		t.Fatalf("account = %+v", a)
+	}
+	// The sale refused before is taken now.
+	want(t, decisions(b.preview(b.Alice, later)), "new", "known")
+	b.must(b.UndoImport(ctx, b.Alice, r.ID))
+	if a := find(t, b.accounts(b.Alice), account); a.OpeningDate != "2026-03-02" {
+		t.Fatalf("after the undo = %+v", a)
+	}
+}
+
+// An opening amount that was stated stays true: the balance from that day on does not move.
+func TestImportOfOlderFilesKeepsTheStatedBalance(t *testing.T) {
+	b := investor(t)
+	in, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "Titres", Type: "invest", Currency: "CHF",
+		OpeningBalance: amount("CHF", "500"), OpeningDate: "2026-03-01"})
+	b.must(err)
+	p := b.preview(b.Alice, selma("2026-01-05,cash_transfer,1,,300,CHF,", "2026-01-06,trade,2,"+fundA+",-100,CHF,1"))
+	p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &in.ID}}})
+	b.must(err)
+	e := p.Accounts[0].Earlier
+	if e == nil || e.Balance.String() != "300.00" {
+		t.Fatalf("earlier = %+v", e)
+	}
+}
+
+// Rewards of other days that an import wrote are no doubt; one entered by hand a day off is.
+func TestImportOfRegularRewards(t *testing.T) {
+	b := investor(t)
+	reward := func(day int) string {
+		return fmt.Sprintf(`BTC,Récompense de staking,"0,001",,,,"%d janv. 2026, 08:00:00"`, day)
+	}
+	buy := `BTC,Achat,"1","5,00 CHF","5,00 CHF","0,00 CHF","5 janv. 2026, 10:00:00"`
+	file := func(rows ...string) []byte { return []byte(coinHead + strings.Join(rows, "\n") + "\n") }
+	p, _ := b.load(b.Alice, file(buy, reward(6), reward(7), reward(8)))
+	account := *p.Accounts[0].Account
+	p = b.preview(b.Alice, file(buy, reward(9), reward(10), reward(11), reward(12)))
+	want(t, decisions(p), "known", "new", "new", "new", "new")
+	list, err := b.Portfolio(ctx, b.Alice, account)
+	b.must(err)
+	b.trade(b.Alice, deal(list.Positions[0].Holding, "2026-01-13", "reward", "0.001", "", ""))
+	p = b.preview(b.Alice, file(buy, reward(12)))
+	want(t, decisions(p), "known", "check:in_books")
+}
+
+func TestImportKeepsATypedNameAndItsRights(t *testing.T) {
+	b := investor(t)
+	p, _ := b.load(b.Alice, selma(aBuy))
+	account := *p.Accounts[0].Account
+	list, err := b.Portfolio(ctx, b.Alice, account)
+	b.must(err)
+	name := "Mon fonds"
+	_, err = b.UpdateHolding(ctx, b.Alice, list.Positions[0].ID, ledger.HoldingPatch{Name: &name})
+	b.must(err)
+	b.load(b.Alice, []byte(frHead+"2026-01-06,trade,1,Fonds Inventé,"+fundA+",-400,CHF,4\n"))
+	wantHeld(t, b.held(account), "Mon fonds", "4")
+
+	// The right to edit is lost between the preview and the commit: nothing is written.
+	b.must(b.SetAccess(ctx, b.Alice, account, b.Bruno.User, ledger.LevelEdit))
+	p = b.preview(b.Bruno, selma("2026-01-07,trade,5,"+fundA+",-1,CHF,1"))
+	p, err = b.ChooseImport(ctx, b.Bruno, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &account}}})
+	b.must(err)
+	b.must(b.SetAccess(ctx, b.Alice, account, b.Bruno.User, ledger.LevelRead))
+	if _, err := b.CommitImport(ctx, b.Bruno, p.Digest); err == nil {
+		t.Fatal("written without the right")
+	}
+	wantHeld(t, b.held(account), "Mon fonds", "4")
+}
+
+// Each kind of money of a file has a name of its own, not the words of the file.
+func TestImportLabelsTheKindsOfTheFile(t *testing.T) {
+	b := investor(t)
+	p := b.makeAccounts(b.Alice, b.preview(b.Alice, selma(quarter...)))
+	var got []string
+	for _, r := range p.Rows {
+		got = append(got, r.Label)
+	}
+	if !slices.Equal(got, []string{"transfer", "", "", "", "fee", ""}) {
+		t.Fatalf("labels = %q", got)
+	}
+}

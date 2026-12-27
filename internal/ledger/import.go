@@ -60,6 +60,9 @@ type Preview struct {
 	// created by it.
 	Securities bool              `json:"securities,omitempty"`
 	Positions  []PreviewPosition `json:"positions,omitempty"`
+	// Of such a file: the money of its refused rows, which the balance of the account lacks, per
+	// currency.
+	Missing []money.Money `json:"missing,omitempty"`
 	// Rows of a history dated after today, which would be written as done.
 	Future int `json:"future,omitempty"`
 	// Of a peek alone.
@@ -102,6 +105,16 @@ type PreviewAccount struct {
 	// Unsure: nothing in the file names the account, and the caller may write to several of its
 	// currency. It is shown; several files are not written one after the other onto it.
 	Unsure bool `json:"unsure,omitempty"`
+	// Earlier: the file starts before the account does, and the start may be moved back.
+	Earlier *EarlierStart `json:"earlier,omitempty"`
+}
+
+// EarlierStart moves the start of an account back to the first day of a file, when the person says so.
+type EarlierStart struct {
+	Date        string      `json:"date"`         // the first day of the file
+	OpeningDate string      `json:"opening_date"` // where the account starts now
+	Balance     money.Money `json:"balance"`      // at Date: proposed, or as answered
+	Taken       bool        `json:"taken"`
 }
 
 // AccountSuggestion fills the form that creates an unknown account.
@@ -136,6 +149,8 @@ type PreviewRow struct {
 	// Kept: one side of a transfer of a history, asked about. Adding it does not make it a plain entry.
 	Kept  bool          `json:"kept,omitempty"`
 	Trade *PreviewTrade `json:"trade,omitempty"`
+	// Label names money alone of a file of securities.
+	Label string `json:"label,omitempty"`
 }
 
 // ImportTarget is what a row may join: an operation of the books, or another row of the file.
@@ -171,6 +186,16 @@ type ImportChoices struct {
 	Rows     []RowChoice     `json:"rows"`
 	// Of a history file.
 	Categories []CategoryChoice `json:"categories,omitempty"`
+	// Of a file that starts before its account.
+	Openings []OpeningChoice `json:"openings,omitempty"`
+}
+
+// OpeningChoice moves the start of the account of a key back, with its balance at that day; no balance
+// takes the answer back.
+type OpeningChoice struct {
+	Key      string       `json:"key"`
+	Currency string       `json:"currency"`
+	Balance  *money.Money `json:"balance"`
 }
 
 // AccountChoice names the account of a key of the preview, or makes it.
@@ -203,6 +228,7 @@ type storedRow struct {
 	Row      *statement.Row `json:"row,omitempty"`
 	Rejected string         `json:"rejected,omitempty"`
 	Raw      string         `json:"raw,omitempty"`
+	Amount   string         `json:"amount,omitempty"` // of a rejected row of securities
 }
 
 type savedMapping struct {
@@ -210,6 +236,8 @@ type savedMapping struct {
 	Header  []string           `json:"header"`
 	// Of a history: what each category of the file stands for, by its name. null is none.
 	Categories map[string]*uuid.UUID `json:"categories,omitempty"`
+	// Of a file of securities: the start moved back, the balance then, by currency.
+	Openings map[string]string `json:"openings,omitempty"`
 }
 
 func importError(err error) error {
@@ -388,7 +416,11 @@ func readImport(res statement.Result) (accounts []*fileAccount, rows []storedRow
 		}
 	}
 	for _, r := range res.Rejected {
-		all = append(all, placed{r.Line, storedRow{Rejected: r.Reason, Raw: plainText(r.Raw, 2000)}})
+		row := storedRow{Rejected: r.Reason, Raw: plainText(r.Raw, 2000)}
+		if r.Amount != nil {
+			row.Amount, row.Currency = r.Amount.String(), r.Currency
+		}
+		all = append(all, placed{r.Line, row})
 	}
 	slices.SortStableFunc(all, func(a, b placed) int { return a.line - b.line })
 	for _, p := range all {
@@ -711,6 +743,14 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 				return err
 			}
 		}
+		if len(in.Openings) > 0 {
+			if err := d.sayOpenings(ctx, tx, in.Openings); err != nil {
+				return err
+			}
+			if d, err = s.decide(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if len(in.Categories) > 0 {
 			if err := d.sayCategories(ctx, tx, in.Categories); err != nil {
 				return err
@@ -767,7 +807,7 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 			return err
 		}
 		// An account or a category concerns every row: the screen asks for them all again.
-		if len(in.Accounts)+len(in.Categories) > 0 {
+		if len(in.Accounts)+len(in.Categories)+len(in.Openings) > 0 {
 			return d.save(ctx, tx, nil)
 		}
 		changed := map[int]bool{}
