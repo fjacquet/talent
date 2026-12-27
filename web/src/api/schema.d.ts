@@ -2053,8 +2053,8 @@ export interface paths {
                     or_amount?: string;
                     /** @description The currency typed with an amount; adds up with currency */
                     amount_currency?: string;
-                    /** @description Those with a line without a category, or a transfer whose other side is awaited */
-                    only?: "uncategorised" | "awaiting";
+                    /** @description Those with a line without a category, a transfer whose other side is awaited, or an entry of a history that no statement holds */
+                    only?: "uncategorised" | "awaiting" | "unmatched";
                     /** @description The next_cursor of the previous page */
                     cursor?: string;
                     limit?: number;
@@ -3266,6 +3266,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The control of the history taken over, per account and month
+         * @description The accounts one reads that hold entries of another application. A month is missing when no statement says anything of it. bank and talent are the two balances at date, the last end of a statement of that month that the caller imported.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The control */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            accounts: {
+                                /** Format: uuid */
+                                account_id: string;
+                                months: {
+                                    month: string;
+                                    missing: boolean;
+                                    /** @description Entries of the history that no statement holds */
+                                    unmatched: number;
+                                    /** Format: date */
+                                    date?: string;
+                                    bank?: components["schemas"]["Money"];
+                                    talent?: components["schemas"]["Money"];
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/imports": {
         parameters: {
             query?: never;
@@ -3304,7 +3363,7 @@ export interface paths {
         put?: never;
         /**
          * Read a bank file into one's own preview, which takes the place of the one there was
-         * @description The file in base64, 10 MB and 5,000 rows at most (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 60 files an hour and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
+         * @description The file in base64, 10 MB and 5,000 rows at most, 20,000 for a CSV mapped as a history (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a peek included, and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
          */
         post: {
             parameters: {
@@ -3323,6 +3382,8 @@ export interface paths {
                         mapping?: components["schemas"]["Mapping"];
                         /** @description For a CSV, ask for its columns again; nothing is stored */
                         remap?: boolean;
+                        /** @description Only the period of the file, from and to, to import several oldest first; nothing is stored */
+                        peek?: boolean;
                     };
                 };
             };
@@ -4956,7 +5017,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
+        ImportReason: "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -4973,8 +5034,12 @@ export interface components {
             payee?: number;
             text?: number;
             category?: number;
+            /** @description In a history, the operation number: rows that share one are its split */
             ref?: number;
             account?: number;
+            note?: number;
+            /** @description The export of another application: its rows are entries, that statements link to afterwards */
+            history?: boolean;
             date_format?: string;
             decimal?: string;
             /** @description The currency of every row when there is no column for it */
@@ -4997,6 +5062,26 @@ export interface components {
             edge_day?: number;
             /** @description Known rows that no operation holds */
             unlinked?: number;
+            history?: boolean;
+            /** @description Of a history: its categories, and what becomes of each */
+            categories?: {
+                name: string;
+                /** @description Lines written under it */
+                rows: number;
+                /**
+                 * Format: uuid
+                 * @description Null for none, and for a new one
+                 */
+                category_id: string | null;
+                new?: boolean;
+            }[];
+            /**
+             * Format: date
+             * @description Of a peek alone
+             */
+            from?: string;
+            /** Format: date */
+            to?: string;
             /** @description In the answer to choices about rows alone, the rows they changed, the answered ones included */
             changed?: components["schemas"]["PreviewRow"][];
             /** @description A row of changed left its decision: lists of one decision are to be asked again */
@@ -5057,6 +5142,8 @@ export interface components {
             parts?: number;
             /** Format: uuid */
             category_id?: string;
+            /** @description Of a category that the commit would make */
+            category_name?: string;
             targets?: components["schemas"]["ImportTarget"][];
             choice?: components["schemas"]["Choice"];
         };
@@ -5089,6 +5176,11 @@ export interface components {
             payee?: string;
         };
         ImportChoices: {
+            categories?: {
+                name: string;
+                /** Format: uuid */
+                category_id?: string | null;
+            }[];
             accounts?: {
                 key: string;
                 currency: string;

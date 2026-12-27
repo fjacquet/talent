@@ -35,6 +35,7 @@ const idOf = (a: PreviewAccount) => `${a.key} ${a.currency}`
 export function AccountStep({
   accounts,
   changing,
+  named,
   which,
   file,
   choose,
@@ -42,6 +43,8 @@ export function AccountStep({
 }: {
   accounts: PreviewAccount[]
   changing: boolean
+  /** A history names its accounts in words: there is no number to show. */
+  named?: boolean
   which?: string
   /** The file of the preview, while the app holds it: it says the bank of a new account. */
   file?: File
@@ -70,6 +73,22 @@ export function AccountStep({
     ),
   )
   const refused = error instanceof ApiError ? error.field : undefined
+
+  // An account of the name a history gives is proposed, so that it is not made a second time.
+  const loaded = !!query.data
+  useEffect(() => {
+    if (!named || changing || !query.data) return
+    setDrafts((all) => {
+      const next = { ...all }
+      for (const a of shown) {
+        const same = query.data.accounts.filter(
+          (x) => x.currency === a.currency && !x.closed && (x.level === 'edit' || x.level === 'holder') && x.name.localeCompare(a.key, undefined, { sensitivity: 'base' }) === 0,
+        )
+        if (same.length === 1) next[idOf(a)] = { ...next[idOf(a)], create: false, existing: same[0].id }
+      }
+      return next
+    })
+  }, [loaded])
 
   const [banks, setBanks] = useState<Record<string, Bank>>({})
   useEffect(() => {
@@ -145,7 +164,7 @@ export function AccountStep({
               <Card key={idOf(a)}>
                 <p className="facts-line">
                   <strong>{[a.name, a.currency].filter(Boolean).join(' · ')}</strong>
-                  {a.key && <span className="hint">{t('importNumber', { number: a.key })}</span>}
+                  {a.key && <span className="hint">{named ? a.key : t('importNumber', { number: a.key })}</span>}
                 </p>
                 {d.create ? (
                   <>

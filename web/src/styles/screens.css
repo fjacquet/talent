@@ -2555,3 +2555,30 @@ fieldset.card.doubt.answered {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* The control of a history: a month by line, and what it holds in no statement under it. */
+.months li {
+  padding-block: 0.35rem;
+}
+
+.months a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.months svg {
+  flex: none;
+}
+
+.months small {
+  display: block;
+}
+
+.months .act {
+  padding-left: 2.1rem;
+  text-decoration: underline;
+}

@@ -55,7 +55,7 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
     [
       'new',
       t(
-        row.reason === 'other_source'
+        row.reason === 'other_source' || row.reason === 'in_books'
           ? 'importAddAnyway'
           : transfer
             ? 'importNotTransfer'
@@ -67,7 +67,8 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
     ] as const,
     ['ignore', t('importLeaveOut'), ''] as const,
   ]
-  const question = row.reason === 'other_source' ? 'importAskOther' : transfer ? 'importAskTransfer' : 'importAskSame'
+  const question =
+    row.reason === 'in_books' ? 'importAskBooks' : row.reason === 'other_source' ? 'importAskOther' : transfer ? 'importAskTransfer' : 'importAskSame'
   return (
     <fieldset
       id={`doubt-${row.position}`}
@@ -159,7 +160,9 @@ function RowItem({ row, books, onOpen, onChoice }: { row: Row; books: Books; onO
         {row.amount && (leftOut ? <s><Money value={row.amount.amount} currency={row.amount.currency} signed /></s> : <Money value={row.amount.amount} currency={row.amount.currency} signed />)}
       </span>
       <span className="sub">
-        {made === 'category' && <span>{category?.name ?? t('noCategory')}</span>}
+        {made === 'category' && (
+          <span>{category?.name ?? (row.category_name ? t('importCategoryMade', { name: row.category_name }) : t('noCategory'))}</span>
+        )}
         {/* A link keeps what its entry has: nothing is said when that is not one category. */}
         {made === 'link' && category && <span>{category.name}</span>}
         {made === 'parts' && <span>{t('importParts', { count: row.parts })}</span>}

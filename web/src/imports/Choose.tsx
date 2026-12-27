@@ -78,6 +78,11 @@ export function Choose({ start, forget }: { start: (files: File[]) => void; forg
       </label>
       <p className="hint">{t('importFormats')}</p>
       <h2>{t('importPast')}</h2>
+      {!!past.data?.length && (
+        <Link to="/import/control" className="button plain">
+          {t('importControl')}
+        </Link>
+      )}
       {!past.data ? (
         <Pending queries={[past]} />
       ) : past.data.length === 0 ? (

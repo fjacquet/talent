@@ -45,7 +45,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
     side: () => t(filters.side === 'received' ? 'receivedSide' : 'spent'),
     currency: () => filters.currency,
     state: () => states[filters.state as keyof typeof states] ?? filters.state,
-    only: () => t(filters.only === 'awaiting' ? 'onlyAwaiting' : 'onlyUncategorised'),
+    only: () => t(filters.only === 'awaiting' ? 'onlyAwaiting' : filters.only === 'unmatched' ? 'onlyUnmatched' : 'onlyUncategorised'),
     from: () => t('fromDay', { date: writtenDate(filters.from) }),
     to: () => t('toDay', { date: writtenDate(filters.to) }),
   }

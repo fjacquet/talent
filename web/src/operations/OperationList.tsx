@@ -82,7 +82,7 @@ export function Operations({ account }: { account?: Account }) {
         ...(side && { side: side as 'spent' | 'received' }),
         ...(currency && { currency }),
         ...(state && { state: state as Operation['state'] }),
-        ...(only && { only: only as 'uncategorised' | 'awaiting' }),
+        ...(only && { only: only as 'uncategorised' | 'awaiting' | 'unmatched' }),
         ...(from && { from }),
         ...(to && { to }),
         ...(pageParam && { cursor: pageParam }),

@@ -8,6 +8,40 @@ export type Preview = components['schemas']['Preview']
 export type PreviewAccount = components['schemas']['PreviewAccount']
 export type Row = components['schemas']['PreviewRow']
 export type Choice = components['schemas']['Choice']
+export type Result = components['schemas']['ImportResult']
+export type Taken = { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number }
+/** What the screen after an import says: of one file, or of several imported in one press. */
+export type Outcome = { result?: Result; taken: Taken; files?: number; reasons?: Partial<Record<Reason, number>> }
+export type Reason = components['schemas']['ImportReason']
+
+/** Something to look at before writing: a batch stops there. */
+export const needsLooking = (p: Preview) =>
+  !!(p.accounts?.some((a) => !a.account_id) || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
+
+/** Oldest first; a file whose period is not known goes last, by name. */
+export const byPeriod = <T extends { name: string; from?: string }>(files: T[]) =>
+  inOrder(files).sort((a, b) => (a.from ?? '9999').localeCompare(b.from ?? '9999'))
+
+/** Two imports of a batch, told as one. The balances are the latest of each account. */
+export function together(before: Outcome | undefined, next: Outcome): Outcome {
+  if (!before) return next
+  const sum = <K extends 'added' | 'linked' | 'known' | 'ignored' | 'rejected'>(k: K) => before.taken[k] + next.taken[k]
+  const reasons = { ...before.reasons }
+  for (const [k, n] of Object.entries(next.reasons ?? {}) as [Reason, number][]) reasons[k] = (reasons[k] ?? 0) + n
+  const accounts = new Map([...(before.result?.accounts ?? []), ...(next.result?.accounts ?? [])].map((a) => [a.account_id, a]))
+  return {
+    taken: { ...next.taken, added: sum('added'), linked: sum('linked'), known: sum('known'), ignored: sum('ignored'), rejected: sum('rejected') },
+    result: next.result && {
+      ...next.result,
+      uncategorised: (before.result?.uncategorised ?? 0) + next.result.uncategorised,
+      awaiting: (before.result?.awaiting ?? 0) + next.result.awaiting,
+      accounts: [...accounts.values()],
+    },
+    files: (before.files ?? 1) + 1,
+    reasons,
+  }
+}
+
 export type Target = components['schemas']['ImportTarget']
 export type Mapping = components['schemas']['Mapping']
 
@@ -123,6 +157,7 @@ export function booked(r: Row): 'none' | 'link' | 'transfer' | 'parts' | 'catego
 
 /** Every reason the server gives, and the sentence that says it. */
 export const reasonKeys: Record<components['schemas']['ImportReason'], string> = {
+  in_books: 'importAskBooks',
   match: 'importTagLinked',
   several: 'importAskSame',
   shared_target: 'importAskSame',

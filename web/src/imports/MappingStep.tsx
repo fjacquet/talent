@@ -14,7 +14,7 @@ import type { Unknown } from './ImportFlow'
 import { dateFormats, mappingReady, readAmount, readDate, readRow, type Mapping } from './model'
 import { Select } from './Select'
 
-type Column = 'date' | 'amount' | 'debit' | 'credit' | 'payee' | 'text' | 'currency' | 'category' | 'account'
+type Column = 'date' | 'amount' | 'debit' | 'credit' | 'payee' | 'text' | 'currency' | 'category' | 'account' | 'note' | 'ref'
 
 export function MappingStep({ unknown, which, send }: { unknown: Unknown; which?: string; send: (mapping: Mapping) => void }) {
   const { t, i18n } = useTranslation()
@@ -56,6 +56,11 @@ export function MappingStep({ unknown, which, send }: { unknown: Unknown; which?
         }}
       >
         <Card>
+          <label className="check">
+            <input type="checkbox" checked={!!m.history} onChange={(event) => change({ history: event.target.checked })} />
+            {t('importHistory')}
+          </label>
+          {m.history && <p className="hint">{t('importHistoryHint')}</p>}
           {column('date', t('importDate'))}
           <Select label={t('importDateFormat')} value={m.date_format ?? ''} onChange={(event) => change({ date_format: event.target.value })} required>
               <option value="">{t('importPick')}</option>
@@ -109,11 +114,21 @@ export function MappingStep({ unknown, which, send }: { unknown: Unknown; which?
                 ))}
               </Select>
           )}
-          <details>
-            <summary>{t('importOtherColumns')}</summary>
-            {column('category', t('category'))}
-            {column('account', t('account'))}
-          </details>
+          {m.history ? (
+            <>
+              {column('category', t('category'))}
+              {column('account', t('account'))}
+              {column('note', t('importNote'))}
+              {column('ref', t('importOperationNumber'))}
+              <p className="hint">{t('importOperationNumberHint')}</p>
+            </>
+          ) : (
+            <details>
+              <summary>{t('importOtherColumns')}</summary>
+              {column('category', t('category'))}
+              {column('account', t('account'))}
+            </details>
+          )}
         </Card>
         <h2>{t('importWillRead')}</h2>
         <ul className="card ops" aria-live="polite">

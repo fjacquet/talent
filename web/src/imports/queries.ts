@@ -1,5 +1,6 @@
-import { queryOptions, useInfiniteQuery } from '@tanstack/react-query'
+import { queryOptions, useInfiniteQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
+import type { Outcome, Preview, Reason } from './model'
 
 /** The preview that waits, or null. It is only asked anew on purpose: its digest names what is shown. */
 export const previewQuery = (space: string) =>
@@ -38,3 +39,36 @@ export const useRows = (space: string, preview: string, decision?: 'new' | 'link
     gcTime: 0,
     refetchOnWindowFocus: false,
   })
+
+export const historyQuery = (space: string) =>
+  queryOptions({
+    queryKey: ['history', space],
+    queryFn: async () => (await api.GET('/spaces/{space}/history', { params: { path: { space } } })).data!.accounts,
+    refetchOnMount: 'always',
+  })
+
+/** Writes the preview as shown. A lost answer says nothing: the list of imports does. */
+export async function commitImport(queries: QueryClient, space: string, preview: Preview): Promise<Outcome> {
+  const params = { path: { space } }
+  // Said after the import with its reason: what the bank did not book, or had no amount.
+  const reasons: Partial<Record<Reason, number>> = {}
+  let cursor: string | undefined
+  if (preview.counts?.ignored) {
+    do {
+      const query = { decision: 'ignored' as const, ...(cursor && { cursor }) }
+      const page = (await api.GET('/spaces/{space}/imports/preview/rows', { params: { ...params, query } })).data!
+      for (const r of page.rows) if (r.reason) reasons[r.reason] = (reasons[r.reason] ?? 0) + 1
+      cursor = page.next_cursor
+    } while (cursor)
+  }
+  try {
+    const { data } = await api.POST('/spaces/{space}/imports/preview/commit', { params, body: { digest: preview.digest! } })
+    return { result: data!, taken: { ...data!, file_name: preview.file_name! }, reasons }
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.code === 'preview_changed') throw failure
+    const list = await queries.fetchQuery({ ...importsQuery(space), staleTime: 0 }).catch(() => undefined)
+    const found = list?.find((i) => i.id === preview.id)
+    if (!found) throw failure
+    return { taken: found, reasons }
+  }
+}

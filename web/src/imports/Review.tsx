@@ -17,16 +17,18 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { AccountStep } from './AccountStep'
+import { Categories } from './Categories'
 import { answered, patched, toImport, type Choice, type Preview, type PreviewAccount, type Row } from './model'
-import { importsQuery, previewQuery, useRows } from './queries'
+import { commitImport, previewQuery, useRows } from './queries'
 import { Doubts, Rows, type Books } from './Rows'
 
 type Choices = components['schemas']['ImportChoices']
 type RowsPage = { rows: Row[]; next_cursor?: string }
 
 type Remap = (file: File) => void
+type Batch = { all?: (preview: Preview) => void; more: number }
 
-export function Review({ which, file, remap }: { which?: string; file?: File; remap: Remap }) {
+export function Review({ which, file, remap, ...batch }: { which?: string; file?: File; remap: Remap } & Batch) {
   const { t } = useTranslation()
   const { space } = useSession()
   const preview = useQuery(previewQuery(space.id))
@@ -42,10 +44,10 @@ export function Review({ which, file, remap }: { which?: string; file?: File; re
       </Page>
     )
   }
-  return <Content key={p.id} preview={p} books={books} which={which} file={file?.name === p.file_name ? file : undefined} hold={setWriting} remap={remap} />
+  return <Content key={p.id} preview={p} books={books} which={which} file={file?.name === p.file_name ? file : undefined} hold={setWriting} remap={remap} {...batch} />
 }
 
-function Content({ preview, books, which, file, hold, remap }: { preview: Preview; books: Books; which?: string; file?: File; hold: (p?: Preview) => void; remap: Remap }) {
+function Content({ preview, books, which, file, hold, remap, all, more }: { preview: Preview; books: Books; which?: string; file?: File; hold: (p?: Preview) => void; remap: Remap } & Batch) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
@@ -121,6 +123,7 @@ function Content({ preview, books, which, file, hold, remap }: { preview: Previe
       <AccountStep
         key={String(changing)}
         accounts={preview.accounts ?? []}
+        named={preview.history}
         changing={!unknown}
         which={which}
         file={file}
@@ -139,23 +142,13 @@ function Content({ preview, books, which, file, hold, remap }: { preview: Previe
   async function commit() {
     hold(preview)
     setChanged(false)
-    let state: { result?: components['schemas']['ImportResult']; taken: { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number } }
+    let state
     try {
-      const { data } = await api.POST('/spaces/{space}/imports/preview/commit', { params, body: { digest: preview.digest! } })
-      state = { result: data!, taken: { ...data!, file_name: preview.file_name! } }
+      state = await commitImport(queries, space.id, preview)
     } catch (failure) {
-      if (failure instanceof ApiError && failure.code === 'preview_changed') {
-        hold(undefined)
-        return renew(failure.current as unknown as Preview)
-      }
-      // A lost answer says nothing: the list of imports does.
-      const list = await queries.fetchQuery({ ...importsQuery(space.id), staleTime: 0 }).catch(() => undefined)
-      const found = list?.find((i) => i.id === preview.id)
-      if (!found) {
-        hold(undefined)
-        throw failure
-      }
-      state = { taken: found }
+      hold(undefined)
+      if (failure instanceof ApiError && failure.code === 'preview_changed') return renew(failure.current as unknown as Preview)
+      throw failure
     }
     // Everything but the preview, which is gone.
     await queries.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'import' })
@@ -204,7 +197,19 @@ function Content({ preview, books, which, file, hold, remap }: { preview: Previe
                 .join(' · ')}
             </p>
           )}
+          {!!preview.categories?.length && (
+            <Categories
+              categories={preview.categories}
+              books={books}
+              choose={async (categories) => {
+                await choose.mutateAsync({ categories })
+                await queries.resetQueries({ queryKey: rowsKey })
+              }}
+            />
+          )}
           <Check
+            all={all && (() => all(preview))}
+            more={more}
             preview={preview}
             books={books}
             onChoice={onChoice}
@@ -256,8 +261,12 @@ function Check({
   busy,
   saving,
   commit,
+  all,
+  more,
   children,
 }: {
+  all?: () => void
+  more: number
   preview: Preview
   books: Books
   onChoice: (row: Row, choice: Choice) => void
@@ -342,6 +351,9 @@ function Check({
         >
           {left > 0 ? t('importLeft', { count: left }) : t('importCommit', { count: n, formatted: number })}
         </button>
+        {all && left === 0 && !saving && !busy && complete && (
+          <Button onPress={all}>{t('importAll', { count: more })}</Button>
+        )}
       </div>
     </>
   )

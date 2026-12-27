@@ -13,14 +13,15 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Choose } from './Choose'
 import { Done } from './Done'
 import { MappingStep } from './MappingStep'
-import { inOrder, maxBytes, type Mapping, type Preview } from './model'
-import { previewQuery } from './queries'
+import { History } from './History'
+import { byPeriod, inOrder, maxBytes, needsLooking, together, type Mapping, type Outcome, type Preview } from './model'
+import { commitImport, previewQuery } from './queries'
 import { Review } from './Review'
 import { upload } from './upload'
 
 export type Queue = { files: File[]; index: number }
 export type Unknown = { file: File; needs: NonNullable<Preview['needs_mapping']> }
-type Sending = { name: string; sent: number; stop: () => void }
+type Sending = { name: string; sent: number; stop: () => void; sorting?: boolean }
 
 export function ImportFlow() {
   const { t } = useTranslation()
@@ -35,17 +36,32 @@ export function ImportFlow() {
   const current = useRef<AbortController>(undefined)
   // Leaving the import gives up what is on its way.
   useEffect(() => () => current.current?.abort(), [])
+  // A batch: what its files did so far, the columns last answered, and whether to go on.
+  const tally = useRef<Outcome>(undefined)
+  const columns = useRef<{ header: string; mapping: Mapping }>(undefined)
+  const [auto, setAuto] = useState<number>()
+  const stopped = useRef(false)
+  // Held until the screen that follows is there: the preview route, gone empty, would send away from it.
+  useEffect(() => {
+    if (pathname === '/import/done') setAuto(undefined)
+  }, [pathname])
   useEffect(() => setFailed(undefined), [pathname])
 
-  async function send(file: File, mapping?: Mapping, remap?: boolean) {
+  async function send(file: File, mapping?: Mapping, remap?: boolean, batch?: boolean): Promise<Preview | undefined> {
     setFailed(undefined)
-    if (file.size > maxBytes) return setFailed({ name: file.name, error: new ApiError(422, 'too_large') })
+    if (file.size > maxBytes) return void setFailed({ name: file.name, error: new ApiError(422, 'too_large') })
     const abort = new AbortController()
     current.current = abort
     const stop = () => abort.abort()
     setSending({ name: file.name, sent: 0, stop })
     try {
-      const preview = await upload(space.id, file, mapping, abort.signal, (sent) => setSending({ name: file.name, sent, stop }), remap)
+      const sent = (mapping?: Mapping) =>
+        upload(space.id, file, mapping, abort.signal, (sent) => setSending({ name: file.name, sent, stop }), { remap })
+      let preview = await sent(mapping)
+      // The same titles as the file just answered: not asked again.
+      const known = columns.current
+      if (batch && preview.needs_mapping && known?.header === JSON.stringify(preview.needs_mapping.header)) preview = await sent(known.mapping)
+      if (mapping && unknown) columns.current = { header: JSON.stringify(unknown.needs.header), mapping }
       if (preview.needs_mapping) {
         setUnknown({ file, needs: preview.needs_mapping })
       } else {
@@ -54,6 +70,7 @@ export function ImportFlow() {
         queries.setQueryData(previewQuery(space.id).queryKey, preview)
       }
       navigate('/import/preview')
+      return preview
     } catch (error) {
       if (!abort.signal.aborted) setFailed({ name: file.name, error })
       // It may have arrived all the same: what waits on the server is asked for again.
@@ -63,11 +80,54 @@ export function ImportFlow() {
     }
   }
 
-  const start = (files: File[]) => {
+  // Several files are read for their period first, and taken oldest first.
+  async function start(files: File[]) {
     if (files.length === 0) return
-    const sorted = inOrder(files)
+    let sorted = inOrder(files)
+    tally.current = undefined
+    columns.current = undefined
+    if (sorted.length > 1) {
+      setFailed(undefined)
+      const abort = new AbortController()
+      current.current = abort
+      const stop = () => abort.abort()
+      const periods: { file: File; name: string; from?: string }[] = []
+      for (const [n, file] of sorted.entries()) {
+        setSending({ name: file.name, sent: n / sorted.length, stop, sorting: true })
+        // One that cannot be read says why at its turn.
+        const found = file.size > maxBytes ? undefined : await upload(space.id, file, undefined, abort.signal, () => {}, { peek: true }).catch(() => undefined)
+        if (abort.signal.aborted) return setSending(undefined)
+        periods.push({ file, name: file.name, from: found?.from })
+      }
+      sorted = byPeriod(periods).map((p) => p.file)
+    }
     setQueue({ files: sorted, index: 0 })
-    void send(sorted[0])
+    await send(sorted[0])
+  }
+  // One press: this file, then each next one that needs no look. The first that does stops there.
+  async function all(first: Preview) {
+    stopped.current = false
+    let preview = first
+    try {
+      for (let index = queue.index; ; ) {
+        setAuto(index)
+        tally.current = together(tally.current, await commitImport(queries, space.id, preview))
+        queries.setQueryData(previewQuery(space.id).queryKey, null)
+        if (index + 1 >= queue.files.length || stopped.current) break
+        setQueue({ files: queue.files, index: ++index })
+        const read = await send(queue.files[index], undefined, false, true)
+        if (!read || read.needs_mapping || needsLooking(read)) return setAuto(undefined)
+        preview = read
+      }
+      navigate('/import/done', { replace: true, state: tally.current })
+    } catch (error) {
+      // The books changed meanwhile: the preview is shown as it is now.
+      void queries.invalidateQueries({ queryKey: ['import', space.id] })
+      if (!(error instanceof ApiError && error.code === 'preview_changed')) setFailed({ name: preview.file_name!, error })
+      setAuto(undefined)
+    } finally {
+      void queries.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'import' })
+    }
   }
   const next =
     queue.index + 1 < queue.files.length
@@ -78,12 +138,23 @@ export function ImportFlow() {
       : undefined
   const which = queue.files.length > 1 ? t('importFileOf', { n: queue.index + 1, count: queue.files.length }) : undefined
 
+  if (auto !== undefined && !failed) {
+    return (
+      <Page title={t('import')} eyebrow={t('importFileOf', { n: auto + 1, count: queue.files.length })}>
+        <Card className="sending">
+          <p role="status">{t('importWritingFile', { file: queue.files[auto]?.name })}</p>
+          <progress max={queue.files.length} value={auto} aria-label={t('importProgress')} />
+          <Button onPress={() => (stopped.current = true)}>{t('importStopAfter')}</Button>
+        </Card>
+      </Page>
+    )
+  }
   if (sending) {
-    const read = sending.sent >= 1
+    const read = !sending.sorting && sending.sent >= 1
     return (
       <Page title={t('import')} eyebrow={which}>
         <Card className="sending">
-          <p role="status">{t(read ? 'importReading' : 'importSending', { file: sending.name })}</p>
+          <p role="status">{t(sending.sorting ? 'importSorting' : read ? 'importReading' : 'importSending', { file: sending.name })}</p>
           <progress max={1} value={read ? undefined : sending.sent} aria-label={t('importProgress')} />
           <Button onPress={sending.stop}>{t('cancel')}</Button>
         </Card>
@@ -116,14 +187,21 @@ export function ImportFlow() {
   }
   return (
     <Routes>
-      <Route index element={<Choose start={start} forget={() => setUnknown(undefined)} />} />
+      <Route index element={<Choose start={(files) => void start(files)} forget={() => setUnknown(undefined)} />} />
+      <Route path="control" element={<History />} />
       <Route
         path="preview"
         element={
           unknown ? (
             <MappingStep key={unknown.file.name} unknown={unknown} which={which} send={(mapping) => void send(unknown.file, mapping)} />
           ) : (
-            <Review which={which} file={queue.files[queue.index]} remap={(file) => void send(file, undefined, true)} />
+            <Review
+              which={which}
+              file={queue.files[queue.index]}
+              remap={(file) => void send(file, undefined, true)}
+              all={next && ((preview) => void all(preview))}
+              more={queue.files.length - queue.index}
+            />
           )
         }
       />

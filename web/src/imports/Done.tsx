@@ -1,10 +1,10 @@
 // What an import did, whether the balances agree, and what is left to do.
 import { ChevronRight, CircleCheck, Undo2 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { useBooks } from '../api/queries'
-import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText } from '../lib/dateInput'
 import { add, formatMoney } from '../money/money'
@@ -13,14 +13,10 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import type { Queue } from './ImportFlow'
+import { reasonKeys, type Outcome, type Reason } from './model'
+import { historyQuery } from './queries'
 import { StatementLink } from '../statements/StatementLink'
 import { UndoImport } from './UndoImport'
-
-type Result = components['schemas']['ImportResult']
-type State = {
-  result?: Result
-  taken: { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number }
-}
 
 export function Done({ next, which }: { next?: () => void; which: Queue }) {
   const { t, i18n } = useTranslation()
@@ -28,10 +24,11 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
   const navigate = useNavigate()
   const { books } = useBooks(space.id)
   const [undoing, setUndoing] = useState(false)
+  const history = useQuery(historyQuery(space.id))
   // In the history entry, which a reload keeps: counts and balances, no text of a row.
-  const state = useLocation().state as State | null
+  const state = useLocation().state as Outcome | null
   if (!state) return <Navigate to="/import" replace />
-  const { result, taken } = state
+  const { result, taken, files, reasons } = state
   const done = taken.added + taken.linked
 
   return (
@@ -44,7 +41,12 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
           {taken.known > 0 && ` ${t('importKnown', { count: taken.known })}`}
           {taken.ignored + taken.rejected > 0 && ` ${t('importOut', { count: taken.ignored + taken.rejected })}`}
         </p>
-        <p className="hint">{taken.file_name}</p>
+        {Object.entries(reasons ?? {}).map(([reason, n]) => (
+          <p key={reason} className="hint">
+            {t('importBecause', { count: n, reason: t(reasonKeys[reason as Reason]) })}
+          </p>
+        ))}
+        <p className="hint">{files ? t('importManyFiles', { count: files }) : taken.file_name}</p>
       </div>
       {result?.accounts.map((a) => {
         const gap = add(a.talent, { ...a.bank, amount: a.bank.amount.startsWith('-') ? a.bank.amount.slice(1) : `-${a.bank.amount}` })
@@ -99,10 +101,19 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
           )}
         </ul>
       )}
-      <Button variant="link" onPress={() => setUndoing(true)}>
-        <Undo2 aria-hidden="true" />
-        {t('importUndoThis')}
-      </Button>
+      {!!history.data?.length && (
+        <Link to="/import/control" className="button plain">
+          {t('importControl')}
+        </Link>
+      )}
+      {files ? (
+        <p className="hint">{t('importUndoEach')}</p>
+      ) : (
+        <Button variant="link" onPress={() => setUndoing(true)}>
+          <Undo2 aria-hidden="true" />
+          {t('importUndoThis')}
+        </Button>
+      )}
       {next ? (
         <Button variant="primary" onPress={next}>
           {t('importNext', { n: which.index + 2, count: which.files.length })}
