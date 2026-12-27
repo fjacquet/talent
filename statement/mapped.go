@@ -1,0 +1,157 @@
+package statement
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/shopspring/decimal"
+	"golang.org/x/text/encoding/charmap"
+)
+
+// Mapping says how to read a CSV.
+type Mapping struct {
+	Encoding  string // "utf-8", "windows-1252"
+	Separator string // one character
+	Skip      int    // lines before the header
+	Header    bool
+
+	Date, Amount, Debit, Credit, Currency, Payee, Text, Category, Ref, Account int // column from 1; 0 = none
+
+	DateFormat string // one of dateFormats
+	Decimal    string // "." or ","
+	Money      string // currency of every row when Currency is 0
+}
+
+// In the order Guess tries them: day before month.
+var dateFormats = []string{"2006-01-02", "02.01.2006", "02/01/2006", "01/02/2006", "2006/01/02", "02.01.06", "02/01/06"}
+
+func decode(data []byte, encoding string) ([]byte, error) {
+	switch encoding {
+	case "utf-8":
+		if !utf8.Valid(data) {
+			return nil, errors.New("statement: the file is not utf-8")
+		}
+		return data, nil
+	case "windows-1252":
+		return charmap.Windows1252.NewDecoder().Bytes(data)
+	}
+	return nil, errors.New("statement: unknown encoding")
+}
+
+func (m *Mapping) validate() error {
+	sep, size := utf8.DecodeRuneInString(m.Separator)
+	bad := func(what string) error { return errors.New("statement: invalid mapping: " + what) }
+	switch {
+	case size == 0 || size != len(m.Separator) || sep == '"' || sep == '\r' || sep == '\n' || sep == utf8.RuneError:
+		return bad("separator")
+	case m.Date <= 0 || (m.Amount <= 0 && m.Debit <= 0 && m.Credit <= 0):
+		return bad("date and amount columns are required")
+	case min(m.Skip, m.Amount, m.Debit, m.Credit, m.Currency, m.Payee, m.Text, m.Category, m.Ref, m.Account) < 0:
+		return bad("negative number")
+	case !slices.Contains(dateFormats, m.DateFormat):
+		return bad("date format")
+	case m.Decimal != "." && m.Decimal != ",":
+		return bad("decimal sign")
+	}
+	if _, ok := parseCurrency(m.Money); m.Currency == 0 && !ok {
+		return bad("currency")
+	}
+	return nil
+}
+
+// amount reads the signed amount of a row, from one column or from debit and credit.
+func (m *Mapping) amount(cell func(int) string) (decimal.Decimal, bool) {
+	if m.Amount > 0 {
+		return parseAmount(cell(m.Amount), m.Decimal)
+	}
+	var sum decimal.Decimal
+	filled, moving := false, 0
+	for i, column := range []int{m.Debit, m.Credit} {
+		s := cell(column)
+		if s == "" {
+			continue
+		}
+		v, ok := parseAmount(s, m.Decimal)
+		if !ok {
+			return sum, false
+		}
+		filled = true
+		if !v.IsZero() {
+			moving++
+		}
+		if i == 0 {
+			v = v.Abs().Neg() // debit always leaves
+		}
+		sum = sum.Add(v)
+	}
+	return sum, filled && moving < 2
+}
+
+func parseMapped(b *builder, data []byte, m *Mapping) error {
+	if m == nil {
+		return errors.New("statement: a CSV needs a mapping")
+	}
+	if err := m.validate(); err != nil {
+		return err
+	}
+	data, err := decode(data, m.Encoding)
+	if err != nil {
+		return err
+	}
+	sep, _ := utf8.DecodeRuneInString(m.Separator)
+	header := m.Header
+	return readCSV(b, data, sep, m.Skip, func(rec record) error {
+		if header {
+			header = false
+			return nil
+		}
+		if err := b.next(); err != nil {
+			return err
+		}
+		if max(m.Date, m.Amount, m.Currency, m.Payee, m.Text, m.Category, m.Ref, m.Account) > len(rec.fields) {
+			b.reject(rec.line, rec.raw, "row")
+			return nil
+		}
+		cell := func(column int) string {
+			if column <= 0 || column > len(rec.fields) {
+				return ""
+			}
+			return strings.TrimSpace(rec.fields[column-1])
+		}
+		amount, ok := m.amount(cell)
+		if !ok {
+			b.reject(rec.line, rec.raw, "amount")
+			return nil
+		}
+		date, err := time.Parse(m.DateFormat, cell(m.Date))
+		if err != nil {
+			b.reject(rec.line, rec.raw, "date")
+			return nil
+		}
+		money := m.Money
+		if m.Currency > 0 {
+			money = cell(m.Currency)
+		}
+		cur, ok := parseCurrency(money)
+		if !ok {
+			b.reject(rec.line, rec.raw, "currency")
+			return nil
+		}
+		payee, text := cell(m.Payee), cell(m.Text)
+		if payee == "" {
+			payee = text
+		}
+		if text == "" {
+			text = payee
+		}
+		day := date.Format(time.DateOnly)
+		b.add(cell(m.Account), cur, Row{
+			Line: rec.line, Ref: cell(m.Ref), OperatedOn: day, BookedOn: day,
+			Amount: amount, Currency: cur, Payee: CleanPayee(payee), Text: text, Category: cell(m.Category),
+		})
+		return nil
+	})
+}

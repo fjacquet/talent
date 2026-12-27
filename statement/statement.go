@@ -1,0 +1,285 @@
+// Package statement reads bank statement files: CAMT.053, Viseca and Revolut
+// exports, and any other CSV through a column mapping. It never guesses a value:
+// what it cannot read is returned as a Rejection.
+package statement
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/csv"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/shopspring/decimal"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/currency"
+	"golang.org/x/text/language"
+)
+
+const (
+	maxBytes = 10 << 20
+	maxRows  = 50_000
+)
+
+// ErrTooLarge means a file is beyond 10 MB or 50,000 rows.
+var ErrTooLarge = errors.New("statement: file too large")
+
+// Rejection is a row that could not be read. Reason is "amount", "date",
+// "currency" or "row". Raw is the only place file content appears.
+type Rejection struct {
+	Line        int
+	Raw, Reason string
+}
+
+// Part is one payment of a grouped entry.
+type Part struct {
+	Amount      decimal.Decimal
+	Payee, Text string
+}
+
+// Row is one movement on an account.
+type Row struct {
+	Line                          int    // in the file, from 1
+	Ref                           string // stable reference of the bank, else ""
+	Key                           string // what identifies the row without Ref; "" for a mapped CSV
+	OperatedOn, BookedOn, ValueOn string // YYYY-MM-DD, or ""
+	Amount                        decimal.Decimal
+	Fee                           decimal.Decimal // >= 0, already included in Amount
+	Currency                      string
+	OriginalAmount                *decimal.Decimal // signed like Amount
+	OriginalCurrency              string
+	Rate                          *decimal.Decimal // only as printed by the bank
+	Balance                       *decimal.Decimal // after the row, when the file gives it
+	Payee, Text                   string           // cleaned party name; full original text
+	Category                      string           // mapped CSV only
+	Kind                          string           // "", "exchange", "transfer"
+	At                            string           // RFC 3339 without zone, when the file gives a time
+	Pending                       string           // not empty: not booked, with why
+	Parts                         []Part           // a grouped entry: at least two, their sum is Amount
+}
+
+// Statement is the rows of one account.
+type Statement struct {
+	Account          string // IBAN, card or pocket as the file names it
+	Name             string
+	Currency         string
+	From, To         string           // YYYY-MM-DD, or ""
+	Opening, Closing *decimal.Decimal // nil when the file gives none
+	Rows             []Row
+}
+
+// Result is what a file holds.
+type Result struct {
+	Format     string
+	Statements []Statement
+	Rejected   []Rejection
+}
+
+// Detect names the format from the first bytes of a file.
+func Detect(head []byte) (string, bool) {
+	head = bytes.TrimPrefix(head, []byte("\ufeff"))
+	for _, b := range head {
+		if b < 0x20 && b != '\t' && b != '\r' && b != '\n' {
+			return "", false
+		}
+	}
+	text := strings.TrimSpace(string(head))
+	switch {
+	case strings.HasPrefix(text, "<"):
+		if strings.Contains(text, "camt.053") || strings.Contains(text, "BkToCstmrStmt") {
+			return "camt053", true
+		}
+		return "", false
+	case text == "", strings.HasPrefix(text, "%PDF"), strings.HasPrefix(text, "{"), strings.HasPrefix(text, "["):
+		return "", false
+	}
+	first, _, _ := strings.Cut(text, "\n")
+	r := csv.NewReader(strings.NewReader(first))
+	if header, err := r.Read(); err == nil {
+		cols := columns(header)
+		if cols.has(visecaHeaders...) {
+			return "viseca", true
+		}
+		if revolutColumns(header).has(revolutHeaders...) {
+			return "revolut", true
+		}
+	}
+	// A mapped CSV may start with title lines.
+	for _, line := range strings.SplitN(text, "\n", 11) {
+		if strings.ContainsAny(line, ";,\t|") {
+			return "csv", true
+		}
+	}
+	return "", false
+}
+
+// Parse reads all of r. Mapping is only for "csv".
+func Parse(ctx context.Context, format string, r io.Reader, m *Mapping) (Result, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
+	if err != nil {
+		return Result{}, fmt.Errorf("statement: read: %w", err)
+	}
+	if len(data) > maxBytes {
+		return Result{}, ErrTooLarge
+	}
+	b := &builder{ctx: ctx, res: Result{Format: format}, index: map[string]int{}}
+	switch format {
+	case "camt053":
+		err = parseCamt(b, data)
+	case "viseca":
+		err = parseViseca(b, data)
+	case "revolut":
+		err = parseRevolut(b, data)
+	case "csv":
+		err = parseMapped(b, data, m)
+	default:
+		err = errors.New("statement: unknown format")
+	}
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	return b.res, nil
+}
+
+// builder collects the result and enforces the row limit and cancellation.
+type builder struct {
+	ctx   context.Context
+	res   Result
+	index map[string]int // account key to position in res.Statements
+	rows  int
+}
+
+// next is called once for each row of the file, readable or not.
+func (b *builder) next() error {
+	if b.rows++; b.rows > maxRows {
+		return ErrTooLarge
+	}
+	return b.ctx.Err()
+}
+
+func (b *builder) reject(line int, raw, reason string) {
+	b.res.Rejected = append(b.res.Rejected, Rejection{Line: line, Raw: raw, Reason: reason})
+}
+
+func (b *builder) add(account, cur string, row Row) {
+	key := account + "\x00" + cur
+	i, ok := b.index[key]
+	if !ok {
+		i = len(b.res.Statements)
+		b.index[key] = i
+		b.res.Statements = append(b.res.Statements, Statement{Account: account, Currency: cur})
+	}
+	b.res.Statements[i].Rows = append(b.res.Statements[i].Rows, row)
+}
+
+var (
+	// thousands separators: apostrophes, spaces, and the sign not used for decimals.
+	dotAmount   = regexp.MustCompile(`^[+-]?(\d+|\d{1,3}([,'’ \x{a0}\x{2009}\x{202f}]\d{3})+)(\.\d+)?$`)
+	commaAmount = regexp.MustCompile(`^[+-]?(\d+|\d{1,3}([.'’ \x{a0}\x{2009}\x{202f}]\d{3})+)(,\d+)?$`)
+)
+
+func parseAmount(s, dec string) (decimal.Decimal, bool) {
+	s = strings.TrimSpace(s)
+	re, drop := dotAmount, ","
+	if dec == "," {
+		re, drop = commaAmount, "."
+	}
+	if len(s) > 40 || !re.MatchString(s) {
+		return decimal.Zero, false
+	}
+	s = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(drop, r) || r == '\'' || r == '’' || unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
+	d, err := decimal.NewFromString(strings.Replace(s, ",", ".", 1))
+	return d, err == nil
+}
+
+func parseCurrency(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	unit, err := currency.ParseISO(s)
+	if err != nil {
+		return "", false
+	}
+	return unit.String(), true
+}
+
+// parseTime reads "2006-01-02 15:04:05" or a date alone, and gives the date and,
+// when there is a time of day, the timestamp.
+func parseTime(s string) (date, at string, ok bool) {
+	s = strings.TrimSpace(s)
+	if t, err := time.Parse(time.DateTime, s); err == nil {
+		if t.Hour()+t.Minute()+t.Second() != 0 {
+			at = t.Format("2006-01-02T15:04:05")
+		}
+		return t.Format(time.DateOnly), at, true
+	}
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		return "", "", false
+	}
+	return t.Format(time.DateOnly), "", true
+}
+
+func key(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x1f")))
+	return hex.EncodeToString(sum[:])
+}
+
+// header maps a column name to its position.
+type header map[string]int
+
+func columns(names []string) header {
+	h := header{}
+	for i, n := range names {
+		h[strings.TrimSpace(strings.TrimPrefix(n, "\ufeff"))] = i
+	}
+	return h
+}
+
+func (h header) has(names ...string) bool {
+	return !slices.ContainsFunc(names, func(n string) bool { _, ok := h[n]; return !ok })
+}
+
+func (h header) get(record []string, name string) string {
+	if i, ok := h[name]; ok && i < len(record) {
+		return record[i]
+	}
+	return ""
+}
+
+var (
+	paymentPrefix = regexp.MustCompile(`(?i)^(PMT CARTE|PMT TWINT|BCV-NET|VIRT BANC)\s+`)
+	cardMask      = regexp.MustCompile(`(?i)\s*(\d{4,6})?(X{4,}|\*{4,})[\s-]*\d{0,4}\b`)
+	// a shop or terminal number after a name, with the town that may follow it
+	shopNumber = regexp.MustCompile(`^(.*\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})(?:[\s,]+[\p{L}. -]+)?$`)
+)
+
+// CleanPayee turns a bank's text into a name to read. When unsure it keeps the text.
+func CleanPayee(text string) string {
+	s := strings.Join(strings.Fields(text), " ")
+	s = paymentPrefix.ReplaceAllString(s, "")
+	if t := strings.TrimSpace(cardMask.ReplaceAllString(s, "")); t != "" {
+		s = t
+	}
+	if m := shopNumber.FindStringSubmatch(s); m != nil {
+		s = strings.TrimSpace(m[1])
+	}
+	if strings.ContainsFunc(s, unicode.IsUpper) && !strings.ContainsFunc(s, unicode.IsLower) {
+		s = cases.Title(language.Und).String(s)
+	}
+	return s
+}

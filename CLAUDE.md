@@ -52,6 +52,8 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Migrations** (`migrations/`, goose, embedded): business objects go in schema `talent`, goose's own table in `public`. `search_path` is set per role, because the test databases are template copies and those drop per-database settings.
 
+**Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
+
 **Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`.
 
 **HTTP** (`internal/httpapi`): standard `net/http` routing. Errors go through `WriteProblem` (RFC 9457) with a stable `code` that the interface translates. The CSP is `default-src 'self'`, so no inline script and no third-party asset. The server starts and keeps running with the database down; only `/healthz` reports it.

@@ -1,0 +1,9 @@
+TransactionId,CardId,Date,ValutaDate,Amount,Currency,OriginalAmount,OriginalCurrency,MerchantName,MerchantPlace,MerchantCountry,StateType,Details,Type,Exchange Rate
+T1,CARD-A,2026-01-02 10:30:00,2026-01-03 00:00:00,12.50,CHF,,,COOP-2231 MONTREUX,,,BOOKED,COOP-2231 MONTREUX,merchant,
+T2,CARD-A,2026-01-04 00:00:00,2026-01-05 00:00:00,-200.00,CHF,,,,,,BOOKED,Votre paiement - Merci,merchant,
+T3,CARD-B,2026-01-06 09:00:00,2026-01-07 00:00:00,9.50,CHF,10.00,EUR,Cafe Test,,,PENDING,Cafe Test,merchant,0.95
+T4,CARD-A,2026-01-06 09:00:00,2026-01-07 00:00:00,x,CHF,,,Bad,,,BOOKED,Bad,merchant,
+T5,CARD-A,31.01.2026,2026-01-07 00:00:00,1.00,CHF,,,Bad,,,BOOKED,Bad,merchant,
+T6,CARD-A,2026-01-06 09:00:00,2026-01-07 00:00:00,1.00,,,,Bad,,,BOOKED,Bad,merchant,
+T7,CARD-A
+T8,,2026-01-08 00:00:00,2026-01-08 00:00:00,-50.00,CHF,,,,,,BOOKED,Your payment - Thank you,merchant,

@@ -5,6 +5,7 @@
 !cmd
 !internal
 !migrations
+!statement
 !web
 web/node_modules
 web/dist
