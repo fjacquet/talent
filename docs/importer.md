@@ -34,14 +34,19 @@ logo.
 ## Titres et crypto
 
 Talent reconnaît à leurs titres de colonnes les exports de Selma (en anglais ou en français), de Revolut
-pour les actions et de Revolut pour la crypto. Ils vont dans un compte **Titres et crypto**, un par
+pour les actions et de Revolut pour la crypto (l'export en français : en anglais, ses lignes ne sont pas
+reconnues). Ils vont dans un compte **Titres et crypto**, un par
 devise, et suivent les mêmes étapes : aperçu, validation, annulation.
 
 - Un achat, une vente ou un dividende devient un [mouvement](titres.md) et son opération ; une récompense
   de crypto, un mouvement sans argent. Les versements, retraits et frais sont des opérations ordinaires ;
   un versement ou un retrait est un virement qui attend son autre côté.
-- Un droit de timbre ou un impôt retenu s'ajoute à son achat, sa vente ou son dividende quand il n'y a
-  aucun doute (même jour, même titre et, pour le timbre, même quantité). Sinon c'est une opération à part.
+- Un droit de timbre s'ajoute aux frais de l'achat ou de la vente quand il n'y a qu'un mouvement de ce
+  titre ce jour-là ; avec plusieurs, seulement si une seule quantité correspond. Il entre ainsi dans le coût
+  moyen. Un impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là. Sinon c'est une
+  opération à part.
+- Une ligne déjà importée sans son droit de timbre ou son impôt, qu'un fichier plus complet apporte, est
+  montrée comme refusée : saisissez la somme qui manque.
 - Les titres sont retrouvés par leur ISIN, sinon leur symbole, dans le même compte. Ceux que l'import va
   créer sont annoncés avant la validation. Un export Selma en anglais ne donne pas de nom : le titre porte
   son ISIN jusqu'à un export en français, ou jusqu'à ce que vous le nommiez. Un nom que vous avez saisi
@@ -49,8 +54,14 @@ devise, et suivent les mêmes étapes : aperçu, validation, annulation.
 - Le même mouvement n'est pas écrit deux fois : même fichier, fichiers qui se recouvrent, export en
   anglais puis en français, ou saisie à la main. En cas de doute, Talent demande.
 - Une vente de plus que ce que Talent détient à cette date est mise de côté, avec sa raison : le fichier
-  commence au milieu de l'histoire. Importez les fichiers plus anciens, ou saisissez une « Entrée de
-  titres », puis redonnez le même fichier.
+  commence au milieu de l'histoire. Son argent n'est pas dans le solde, et l'aperçu le dit. Importez les
+  fichiers plus anciens, ou saisissez une « Entrée de titres », puis redonnez le même fichier.
+- Un fichier qui commence avant le départ du compte propose **Reculer le départ du compte**, avec le solde
+  à ce jour-là : zéro reste zéro, un solde que vous aviez saisi reste vrai à sa date. Annuler l'import remet
+  le départ où il était. La proposition n'est pas faite si un relevé du compte est validé.
+- Si la banque est déjà importée, chaque versement demande s'il est le même virement : **Accepter les
+  virements** répond d'un coup à ceux qui n'ont qu'une opération possible. Pour plusieurs années, importer
+  d'abord les titres est le plus court : les lignes de la banque les rejoignent ensuite.
 - Une ligne d'un type que Talent ne connaît pas, ou un achat sans quantité, est montré et n'est pas écrit.
 
 Annuler l'import retire les mouvements, les opérations et les titres qu'il a créés. Un titre qui a reçu
