@@ -42,6 +42,19 @@ func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 	if f.Account, ok = queryID(w, r, "account"); !ok {
 		return
 	}
+	if f.Budget, ok = queryID(w, r, "budget"); !ok {
+		return
+	}
+	var outside bool
+	if f.Line, outside, ok = queryIDOrNone(w, r, "line"); !ok {
+		return
+	}
+	// A line of a budget, or "none" for what no line takes: never a budget alone.
+	if (f.Budget != nil) != (f.Line != nil || outside) {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "line")
+		return
+	}
+	f.Date = ledger.Date(q.Get("date"))
 	if f.Category, f.Uncategorized, ok = queryIDOrNone(w, r, "category"); !ok {
 		return
 	}

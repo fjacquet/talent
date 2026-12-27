@@ -34,17 +34,17 @@ type Document struct {
 	Family     ExportFamily `json:"family"`
 	Members    []Member     `json:"members"`
 	// Former are those who left and whose names the history still shows.
-	Former     []ExportPerson     `json:"former_members"`
-	Categories []ExportCategory   `json:"categories"`
-	Known      []ExportKnownRow   `json:"known_labels"`
-	Sites      []ExportSite       `json:"known_sites"`
-	Payees     []ExportPayee      `json:"payees"`
-	Accounts   []ExportAccount    `json:"accounts"`
-	Imports    []ExportImport     `json:"imports"`
-	Statements []ExportStatement  `json:"statements"`
+	Former     []ExportPerson    `json:"former_members"`
+	Categories []ExportCategory  `json:"categories"`
+	Known      []ExportKnownRow  `json:"known_labels"`
+	Sites      []ExportSite      `json:"known_sites"`
+	Payees     []ExportPayee     `json:"payees"`
+	Accounts   []ExportAccount   `json:"accounts"`
+	Imports    []ExportImport    `json:"imports"`
+	Statements []ExportStatement `json:"statements"`
 	// Budgets are those the person sees, and Goals their own.
-	Budgets    []ExportBudget   `json:"budgets"`
-	Goals      []ExportGoal     `json:"goals"`
+	Budgets    []ExportBudget     `json:"budgets"`
+	Goals      []ExportGoal       `json:"goals"`
 	Operations []Operation        `json:"operations,omitempty"`
 	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
 	Links      []ExportAllocation `json:"allocations,omitempty"`

@@ -231,6 +231,22 @@ var matrix = []row{
 	{"PATCH /api/v1/spaces/{space}/payees/{id}", "/spaces/{space}/payees/{privatePayee}", `{"name":"Renamed"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/payees/{id}/merge", "/spaces/{space}/payees/{privatePayee}/merge?into={sharedPayee}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/payees/{id}/merge", "/spaces/{space}/payees/{privatePayee}/merge", `{"into":"{sharedPayee}"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// Budgets: seen by who it is shared with while they read its accounts, written by the owner. Goals are
+	// their owner's alone. Without the Go checks a proposal holds no operation that one does not read.
+	{"GET /api/v1/spaces/{space}/budgets", "/spaces/{space}/budgets", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/budgets", "/spaces/{space}/budgets", `{"name":"New","currency":"CHF","account_ids":["{joint}"]}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/budgets/proposal", "/spaces/{space}/budgets/proposal?currency=CHF&account={joint}", ``, [people]int{200, 200, 200, 403 + empty, 404 + empty, 404 + empty, 404 + empty, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/budgets/{id}", "/spaces/{space}/budgets/{budget}", `{"name":"Other"}`, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/budgets/{id}", "/spaces/{space}/budgets/{budget}", ``, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/budgets/{id}/lines", "/spaces/{space}/budgets/{budget}/lines", `{"category_id":"{fees}","side":"spent","amount":{"amount":"100.00","currency":"CHF"},"every":1,"unit":"month","starts_on":"2026-01-01"}`, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/budgets/{id}/lines/{line}", "/spaces/{space}/budgets/{budget}/lines/{budgetLine}", `{"amount":{"amount":"100.00","currency":"CHF"}}`, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/budgets/{id}/lines/{line}", "/spaces/{space}/budgets/{budget}/lines/{budgetLine}", ``, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/budgets/{id}/shares", "/spaces/{space}/budgets/{budget}/shares", `{"user_ids":["{chloe}"]}`, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations", "/spaces/{space}/operations?budget={budget}&line={budgetLine}", ``, [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 }
 
 func TestEveryRouteIsInMatrix(t *testing.T) {

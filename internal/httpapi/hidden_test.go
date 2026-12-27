@@ -85,7 +85,8 @@ func answers(t *testing.T, person, hidden int) string {
 		"/payees?prefix=a", "/summary?from=2026-01-01", "/reports/spending?by=category", "/reports/spending?by=payee",
 		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01",
 		"/operations?category=none&side=spent", "/operations?payee=none&side=received",
-		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy"} {
+		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy",
+		"/budgets", "/goals", "/budgets/proposal?currency=CHF&account=" + account} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	preview := call("GET", "/spaces/{space}/undo", "")

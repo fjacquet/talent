@@ -65,7 +65,7 @@ type ListFilter struct {
 	Date         Date
 	splits       []uuid.UUID
 	From, To     Date
-	State    string
+	State        string
 	// Only is "uncategorised" or "awaiting", what an import leaves to do, or "unmatched": an entry of a
 	// history that no statement holds.
 	Only string

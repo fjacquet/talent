@@ -23,9 +23,9 @@ const (
 
 // BudgetInput creates a budget.
 type BudgetInput struct {
-	Name     string        `json:"name"`
-	Currency string        `json:"currency"`
-	Accounts []uuid.UUID   `json:"account_ids"`
+	Name     string      `json:"name"`
+	Currency string      `json:"currency"`
+	Accounts []uuid.UUID `json:"account_ids"`
 	Lines    []LineInput `json:"lines"`
 }
 
