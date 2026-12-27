@@ -63,13 +63,13 @@ type Account struct {
 	Hidden   bool   `json:"hidden"`
 	InTotal  bool   `json:"in_total"`
 	// Of the balance or of the cleared balance.
-	BalanceOutOfRange bool       `json:"balance_out_of_range,omitempty"`
+	BalanceOutOfRange bool `json:"balance_out_of_range,omitempty"`
 	// Minimum is the caller's own floor for the account. Below says it is crossed: "now", or "ahead"
 	// by what is planned, which the balance level does not read.
-	Minimum *money.Money `json:"minimum,omitempty"`
-	Below   string       `json:"below,omitempty"`
-	Logo              *uuid.UUID `json:"logo,omitempty"`
-	LogoSite          string     `json:"logo_site,omitempty"`
+	Minimum  *money.Money `json:"minimum,omitempty"`
+	Below    string       `json:"below,omitempty"`
+	Logo     *uuid.UUID   `json:"logo,omitempty"`
+	LogoSite string       `json:"logo_site,omitempty"`
 }
 
 // Accounts is the list of a person, with one total per currency of the open accounts in the total.

@@ -443,6 +443,29 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			exec("UPDATE statement SET state = 'done', done_at = $2, author_done = $3 WHERE space_id = "+curSpace+" AND id = $1",
 				x.ID, x.DoneAt, x.AuthorDone)
 		}
+		// Every series is written under who restores, who alone has a key yet: one of somebody else waits
+		// to be taken up.
+		for _, x := range d.Schedules {
+			se := x.series
+			if se.Author != who.User && se.Stopped == nil {
+				se.Stopped = &d.ExportedAt
+			}
+			var until *string
+			if se.Rule.Until != nil {
+				text := string(*se.Rule.Until)
+				until = &text
+			}
+			exec(`INSERT INTO schedule (space_id, id, account_id, to_account_id, author, template, every_n, unit, starts_on,
+				ends_on, times, tolerance, auto_confirm, remind_days, write_from, auto_from, stopped_at, version)
+				VALUES (`+curSpace+`, $1, $2, $3, `+curUser+`, $4, $5, $6, $7::text::date, $8::text::date, nullif($9::integer, 0),
+				$10::text::numeric, $11, $12, $13::text::date, $14::text::date, $15, $16)`,
+				se.ID, se.Account, se.To, se.Template, se.Rule.Every, se.Rule.Unit, string(se.Rule.Start), until, se.Rule.Count,
+				se.Tolerance, se.Auto, se.Remind, string(se.WriteFrom), string(se.AutoFrom), se.Stopped, se.Version)
+			for _, m := range x.Occurrences {
+				exec("INSERT INTO schedule_occurrence (space_id, schedule_id, day, account_id, operation_id) VALUES ("+curSpace+
+					", $1, $2::text::date, $3, $4)", se.ID, string(m.Day), m.Account, m.Operation)
+			}
+		}
 		// Closed once all is written.
 		for _, x := range d.Accounts {
 			if x.Closed {

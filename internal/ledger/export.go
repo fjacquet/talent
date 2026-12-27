@@ -42,6 +42,7 @@ type Document struct {
 	Accounts   []ExportAccount    `json:"accounts"`
 	Imports    []ExportImport     `json:"imports"`
 	Statements []ExportStatement  `json:"statements"`
+	Schedules  []ExportSchedule   `json:"schedules"`
 	Operations []Operation        `json:"operations,omitempty"`
 	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
 	Links      []ExportAllocation `json:"allocations,omitempty"`
@@ -66,6 +67,12 @@ type ExportSite struct {
 	Label string `json:"label"`
 	Site  string `json:"site,omitempty"`
 	File  string `json:"file,omitempty"`
+}
+
+// ExportSchedule is a repeating operation with the days that it has written.
+type ExportSchedule struct {
+	series
+	Occurrences []mark `json:"occurrences,omitempty"`
 }
 
 // ExportStatement is one check of an account against its bank, draft or validated.
@@ -453,6 +460,24 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 			out.IBAN, out.ClosedAt = iban[a.ID], closed[a.ID]
 		}
 		doc.Accounts = append(doc.Accounts, out)
+	}
+
+	doc.Schedules = []ExportSchedule{}
+	if err == nil {
+		var all []series
+		if all, err = s.loadSeries(ctx, tx, uuid.Nil()); err == nil {
+			for _, se := range all {
+				x := ExportSchedule{series: se}
+				if x.Occurrences, err = marksOf(ctx, tx, se.ID); err != nil {
+					break
+				}
+				if x.Stopped != nil {
+					utc := x.Stopped.UTC()
+					x.Stopped = &utc
+				}
+				doc.Schedules = append(doc.Schedules, x)
+			}
+		}
 	}
 
 	statementAt := map[uuid.UUID]int{}
