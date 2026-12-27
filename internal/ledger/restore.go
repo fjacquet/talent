@@ -335,8 +335,9 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				original, originalCurrency, o.PrintedRate, o.State, o.ClearedBy, o.ClearedAt, o.PayeeID, o.Note, o.Version, o.CreatedBy)
 			for i, l := range o.Splits {
 				exec(`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id,
-					refund, position, note) VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''))`,
-					l.ID, o.ID, o.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note)
+					refund, position, note, excluded, budget_shift) VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10,
+					nullif($11, ''), $12, $13)`, l.ID, o.ID, o.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer,
+					l.Refund, i, l.Note, l.Excluded, l.BudgetShift)
 			}
 			// An operation and its lines go together: they balance at the end of the transaction.
 			if batch.Len() >= exportBatch {

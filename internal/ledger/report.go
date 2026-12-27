@@ -100,7 +100,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `WITH l AS (SELECT o.currency, x.spent, `+columns+`, o.id, s.amount
 			FROM operation o
-			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category'
+			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
 			CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
 			WHERE o.state = 'posted' AND `+w.sql.String()+`),

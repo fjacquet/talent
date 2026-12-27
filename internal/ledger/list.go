@@ -290,6 +290,10 @@ func (f *ListFilter) lines(category string) string {
 	if f.Uncategorized {
 		q += " AND s.category_id IS NULL"
 	}
+	// The list behind a figure of the reports leaves out what they leave out.
+	if f.Side != "" {
+		q += " AND NOT s.excluded"
+	}
 	switch f.Side {
 	case "spent":
 		q += " AND " + spentSide
@@ -381,7 +385,7 @@ func (s *Service) Summary(ctx context.Context, who store.Who, from, to Date) (ou
 		rows, err := tx.Query(ctx, `SELECT o.currency,
 			coalesce(-sum(s.amount) FILTER (WHERE x.spent), 0)::text, coalesce(sum(s.amount) FILTER (WHERE NOT x.spent), 0)::text
 			FROM operation o
-			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category'
+			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
 			CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
 			WHERE o.state = 'posted' AND `+w.sql.String()+` GROUP BY o.currency ORDER BY o.currency`, w.args...)

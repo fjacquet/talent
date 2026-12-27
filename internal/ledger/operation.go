@@ -60,6 +60,10 @@ type Split struct {
 	Amount   money.Money `json:"amount"`
 	Refund   bool        `json:"refund"`
 	Note     string      `json:"note,omitempty"`
+	// Excluded keeps the line out of reports and budgets; BudgetShift counts it in the period before (-1)
+	// or after (1). Balances hold it either way.
+	Excluded    bool `json:"excluded,omitempty"`
+	BudgetShift int  `json:"budget_shift,omitempty"`
 }
 
 // SplitInput is one line as a person gives it; Kind defaults to category.
@@ -69,6 +73,9 @@ type SplitInput struct {
 	Amount   money.Money `json:"amount"`
 	Refund   bool        `json:"refund"`
 	Note     string      `json:"note"`
+	// As in Split, of category lines only.
+	Excluded    bool `json:"excluded"`
+	BudgetShift int  `json:"budget_shift"`
 }
 
 // OperationInput creates an operation. Without splits it has one line without category.
@@ -114,13 +121,17 @@ func lines(in []SplitInput, patch bool) ([]Split, error) {
 			l.Kind != "category" && l.Category != nil || l.Kind == "transfer" && l.Refund {
 			return nil, invalid("splits")
 		}
+		if l.Kind != "category" && (l.Excluded || l.BudgetShift != 0) || l.BudgetShift < -1 || l.BudgetShift > 1 {
+			return nil, invalid("splits")
+		}
 		if l.Amount.Currency == "" {
 			return nil, invalid("splits")
 		}
 		if err := checkNote(l.Note); err != nil {
 			return nil, err
 		}
-		out[i] = Split{ID: uuid.NewV7(), Kind: l.Kind, Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note}
+		out[i] = Split{ID: uuid.NewV7(), Kind: l.Kind, Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note,
+			Excluded: l.Excluded, BudgetShift: l.BudgetShift}
 	}
 	return out, nil
 }
@@ -136,7 +147,8 @@ func unchanged(a, b *Operation) bool {
 func sameLines(a, b []Split) bool {
 	return slices.EqualFunc(a, b, func(x, y Split) bool {
 		return x.Kind == y.Kind && same(x.Category, y.Category) && same(x.Transfer, y.Transfer) &&
-			sameMoney(&x.Amount, &y.Amount) && x.Refund == y.Refund && x.Note == y.Note
+			sameMoney(&x.Amount, &y.Amount) && x.Refund == y.Refund && x.Note == y.Note &&
+			x.Excluded == y.Excluded && x.BudgetShift == y.BudgetShift
 	})
 }
 
