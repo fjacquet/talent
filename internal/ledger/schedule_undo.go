@@ -87,17 +87,48 @@ func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, c *scheduleChange
 	if len(list) != 1 {
 		return false, nil
 	}
+	// A category that is gone was replaced, by a deletion that rewrote the series: that is no change of
+	// this one to stand in the way.
+	was, now := *c.after.Series, list[0]
+	followed, err := current(ctx, tx, was.Template)
+	if err != nil {
+		return false, err
+	}
+	if was.Template.FeeCategory != nil && followed.FeeCategory == nil {
+		now.Template.FeeCategory = was.Template.FeeCategory
+	}
+	now.Template.Splits = slices.Clone(now.Template.Splits)
+	for i, l := range was.Template.Splits {
+		if i < len(now.Template.Splits) && l.Category != nil && followed.Splits[i].Category == nil {
+			now.Template.Splits[i].Category = l.Category
+		}
+	}
 	says := func(se series) (string, error) {
 		se.Version, se.Author, se.Stopped, se.WriteFrom, se.AutoFrom = 0, uuid.Nil(), nil, "", ""
 		b, err := json.Marshal(se, json.Deterministic(true))
 		return string(b), err
 	}
-	now, err := says(list[0])
+	is, err := says(now)
 	if err != nil {
 		return false, err
 	}
-	left, err := says(*c.after.Series)
-	return now == left, err
+	left, err := says(was)
+	return is == left, err
+}
+
+// namesGone reports that the side "before" or "after" of the action seq on a series names a category
+// that nothing is left of: of an operation the category itself, of a series what follows it.
+func namesGone(ctx context.Context, tx pgx.Tx, seq int64, side string) (yes bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log l
+		CROSS JOIN LATERAL (SELECT CASE WHEN $2::text = 'before' THEN l.before ELSE l.after END AS data) x
+		CROSS JOIN LATERAL jsonb_array_elements(coalesce(CASE l.object WHEN 'operation' THEN x.data -> 'splits'
+		  ELSE x.data #> '{schedule,template,splits}' END, '[]')) line
+		WHERE l.space_id = `+curSpace+` AND l.seq = $1 AND l.object IN ('operation', 'schedule')
+		  AND line ->> 'category_id' IS NOT NULL
+		  AND CASE l.object WHEN 'operation' THEN NOT EXISTS (SELECT FROM category g
+		      WHERE g.space_id = l.space_id AND g.id = (line ->> 'category_id')::uuid)
+		    ELSE follow_category((line ->> 'category_id')::uuid) IS NULL END)`, seq, side).Scan(&yes)
+	return yes, err
 }
 
 // writtenSince are the occurrences still planned of a series that the change c made and that are not

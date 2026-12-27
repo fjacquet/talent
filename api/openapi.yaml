@@ -2713,6 +2713,8 @@ components:
         received: { $ref: "#/components/schemas/Money", description: "On transfers: what arrives" }
         fee: { $ref: "#/components/schemas/Money" }
         fee_category_id: { type: string, format: uuid }
+        fee_excluded: { type: boolean }
+        fee_budget_shift: { type: integer, enum: [-1, 0, 1] }
         payee: { type: string }
         payee_id: { type: string, format: uuid, description: "Set by the server, ignored in a request" }
         note: { type: string, maxLength: 2000 }
@@ -2747,6 +2749,8 @@ components:
         received: { $ref: "#/components/schemas/Money", description: "On transfers: what arrives" }
         fee: { $ref: "#/components/schemas/Money" }
         fee_category_id: { type: string, format: uuid }
+        fee_excluded: { type: boolean }
+        fee_budget_shift: { type: integer, enum: [-1, 0, 1] }
         payee: { type: string }
         payee_id: { type: string, format: uuid, description: "Set by the server, ignored in a request" }
         note: { type: string, maxLength: 2000 }
@@ -2787,6 +2791,8 @@ components:
         received: { $ref: "#/components/schemas/Money", description: "On transfers: what arrives" }
         fee: { $ref: "#/components/schemas/Money" }
         fee_category_id: { type: string, format: uuid }
+        fee_excluded: { type: boolean }
+        fee_budget_shift: { type: integer, enum: [-1, 0, 1] }
         payee: { type: string }
         payee_id: { type: string, format: uuid, description: "Set by the server, ignored in a request" }
         note: { type: string, maxLength: 2000 }

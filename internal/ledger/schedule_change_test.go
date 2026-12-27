@@ -154,8 +154,8 @@ func TestSeriesOfAMergeTakenBack(t *testing.T) {
 	}
 }
 
-// historyOf is what who is told of the changes of series: by the export and by the database.
-func (b book) historyOf(who store.Who) string {
+// exported is talent.json of the export of who.
+func (b book) exported(who store.Who) string {
 	b.t.Helper()
 	var out bytes.Buffer
 	b.must(b.Export(ctx, who, "fr", &out))
@@ -165,11 +165,17 @@ func (b book) historyOf(who store.Who) string {
 	b.must(err)
 	text, err := io.ReadAll(f)
 	b.must(err)
+	return string(text)
+}
+
+// historyOf is what who is told of the changes of series: by the export and by the database.
+func (b book) historyOf(who store.Who) string {
+	b.t.Helper()
 	var rows string
 	b.must(b.db.App.Read(ctx, who, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, "SELECT coalesce(string_agg(c::text, ' '), '') FROM change_log c WHERE object = 'schedule'").Scan(&rows)
 	}))
-	return string(text) + rows
+	return b.exported(who) + rows
 }
 
 // I4: a right that is withdrawn takes the history of a series with it, the person's own changes too.
