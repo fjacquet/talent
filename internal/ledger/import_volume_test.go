@@ -1,0 +1,47 @@
+//go:build volume
+
+// go test -tags volume -count=1 -v -run TestImportVolume ./internal/ledger/
+package ledger_test
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/fjacquet/talent/internal/ledger"
+)
+
+// A file of 1,000 rows is previewed and written in less than 5 s, one of 5,000 in less than 20 s.
+func TestImportVolume(t *testing.T) {
+	for rows, budget := range map[int]time.Duration{1000: 5 * time.Second, 5000: 20 * time.Second} {
+		t.Run(fmt.Sprint(rows), func(t *testing.T) {
+			b := newBook(t)
+			b.must(b.SetKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "word", Sense: "both", Label: "shop", Category: b.Food}))
+			list := make([]bankEntry, rows)
+			for i := range list {
+				list[i] = bankEntry{1 + i%28, -100 - i%700, fmt.Sprintf("R%d", i), fmt.Sprintf("PMT CARTE SHOP %c%c", 'A'+i%26, 'A'+i/26%26)}
+			}
+			file := camt(ibanJoint, 100_000_000, 1, 31, list)
+			timed := func(what string, f func()) {
+				start := time.Now()
+				f()
+				d := time.Since(start)
+				t.Logf("%s: %v", what, d.Round(time.Millisecond))
+				if d > budget {
+					t.Errorf("%s took %v, budget %v", what, d, budget)
+				}
+			}
+			var p ledger.Preview
+			timed("preview", func() { p = b.preview(b.Alice, file) })
+			p = b.makeAccounts(b.Alice, p)
+			var r ledger.ImportResult
+			timed("commit", func() { r = b.commit(b.Alice, p) })
+			golden(t, r)
+			timed("same file again", func() { p = b.preview(b.Alice, file) })
+			if p.Counts["known"] != rows {
+				t.Fatalf("counts = %v", p.Counts)
+			}
+			timed("undo", func() { b.must(b.UndoImport(ctx, b.Alice, r.ID)) })
+		})
+	}
+}
