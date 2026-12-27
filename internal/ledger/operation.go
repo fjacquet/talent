@@ -40,6 +40,8 @@ type Operation struct {
 	Splits      []Split    `json:"splits"`
 	// Transfer is computed for who asks; the history does not keep it.
 	Transfer *TransferRef `json:"transfer,omitempty"`
+	// Bank is given when one operation is asked for; the history does not keep it.
+	Bank *BankText `json:"bank,omitempty"`
 	// MatchingAmount is what the lines of the category that a list is filtered on add up to.
 	MatchingAmount *money.Money `json:"matching_amount,omitempty"`
 
@@ -271,9 +273,11 @@ func (s *Service) replay(ctx context.Context, tx pgx.Tx, want Operation) (*Opera
 func (s *Service) GetOperation(ctx context.Context, who store.Who, id uuid.UUID) (out Operation, err error) {
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
 		o, err := s.visible(ctx, tx, id, LevelRead)
-		if err == nil {
-			out = *o
+		if err != nil {
+			return err
 		}
+		out = *o
+		out.Bank, err = bankText(ctx, tx, id)
 		return err
 	})
 	return out, err

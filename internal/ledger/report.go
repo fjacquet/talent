@@ -1,0 +1,353 @@
+package ledger
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strconv"
+	"time"
+	"uuid"
+
+	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// The reports: what was spent and received, by what, and what the accounts were worth over time.
+
+// spentSide says on which side a category line s is, c being its category (grand-livre.md). A category
+// of one sense keeps its lines on its side; for "both" and no category the sign decides, and refund
+// reverses it.
+const spentSide = "CASE c.sense WHEN 'expense' THEN true WHEN 'income' THEN false ELSE (s.amount < 0) <> s.refund END"
+
+// SpendingQuery selects the posted lines of a report and says how to group them.
+type SpendingQuery struct {
+	From, To Date
+	// By is "category", "payee" or "account".
+	By string
+	// Category takes its subcategories with it.
+	Account, Category *uuid.UUID
+}
+
+// ReportRow is one category, payee or account; without an id, what has none.
+type ReportRow struct {
+	ID    *uuid.UUID  `json:"id"`
+	Name  string      `json:"name"`
+	Total money.Money `json:"total"`
+	// Count is of the operations with a line in the row.
+	Count int `json:"count"`
+	// Children of a category whose subcategories have lines; Direct is the one of its own lines.
+	Children []ReportRow `json:"children,omitempty"`
+	Direct   bool        `json:"direct,omitempty"`
+}
+
+// Section is what was spent, or received: the rows by size and their sum.
+type Section struct {
+	Total money.Money `json:"total"`
+	Rows  []ReportRow `json:"rows"`
+}
+
+// CurrencyReport holds the two sections of one currency.
+type CurrencyReport struct {
+	Currency string  `json:"currency"`
+	Spent    Section `json:"spent"`
+	Received Section `json:"received"`
+}
+
+// SpendingReport is per currency; one with a figure that no amount can hold is only named.
+type SpendingReport struct {
+	Currencies []CurrencyReport `json:"currencies"`
+	OutOfRange []string         `json:"out_of_range,omitempty"`
+}
+
+// Spending reports the posted category lines of the accounts the caller reads. Its totals are those of
+// Summary for the same dates.
+func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) (out SpendingReport, err error) {
+	var top, sub, table string
+	switch q.By {
+	case "category":
+		top, sub, table = "coalesce(c.parent_id, c.id)", "c.id", "category"
+	case "payee":
+		top, table = "o.payee_id", "payee"
+	case "account":
+		top, table = "o.account_id", "account"
+	default:
+		return out, invalid("by")
+	}
+	w, err := s.selection(q.From, q.To)
+	if err != nil {
+		return out, err
+	}
+	if q.Account != nil {
+		w.add("o.account_id = ?", *q.Account)
+	}
+	if q.Category != nil {
+		w.add("(c.id = ? OR c.parent_id = ?)", *q.Category)
+	}
+	// With two levels, the database adds up each parent too: an operation split between two of its
+	// children counts once.
+	columns, groups := top+" AS top, NULL::uuid AS sub", "currency, spent, top"
+	whole := "1"
+	if sub != "" {
+		columns, groups = top+" AS top, "+sub+" AS sub", "GROUPING SETS ((currency, spent, top), (currency, spent, top, sub))"
+		whole = "grouping(sub)"
+	}
+
+	out.Currencies = []CurrencyReport{}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `WITH l AS (SELECT o.currency, x.spent, `+columns+`, o.id, s.amount
+			FROM operation o
+			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category'
+			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
+			CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
+			WHERE o.state = 'posted' AND `+w.sql.String()+`),
+			g AS (SELECT currency, spent, top, `+map[bool]string{true: "NULL::uuid", false: "sub"}[sub == ""]+` AS sub, `+whole+` = 1 AS whole,
+			  count(DISTINCT id) AS n, CASE WHEN spent THEN -sum(amount) ELSE sum(amount) END AS total
+			  FROM l GROUP BY `+groups+`)
+			SELECT g.currency, g.spent, g.top, g.sub, g.whole, coalesce(t.name, ''), g.n, g.total::text
+			FROM g LEFT JOIN `+table+` t ON t.space_id = `+curSpace+` AND t.id = CASE WHEN g.whole THEN g.top ELSE g.sub END`, w.args...)
+		if err != nil {
+			return err
+		}
+		type key struct {
+			currency string
+			spent    bool
+			top      uuid.UUID
+		}
+		parents, children := map[key]ReportRow{}, map[key][]ReportRow{}
+		bad := map[string]bool{}
+		var currency, name, total string
+		var spent, isWhole bool
+		var topID, subID *uuid.UUID
+		var n int
+		_, err = pgx.ForEachRow(rows, []any{&currency, &spent, &topID, &subID, &isWhole, &name, &n, &total}, func() error {
+			m, err := money.Parse(total, currency)
+			if errors.Is(err, money.ErrAmount) {
+				bad[currency] = true
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			k := key{currency: currency, spent: spent}
+			if topID != nil {
+				k.top = *topID
+			}
+			if isWhole {
+				parents[k] = ReportRow{ID: clone(topID), Name: name, Total: m, Count: n}
+			} else if subID != nil {
+				children[k] = append(children[k], ReportRow{ID: clone(subID), Name: name, Total: m, Count: n, Direct: *subID == k.top})
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		sections := map[string]*[2][]ReportRow{}
+		for k, row := range parents {
+			// A parent with lines of its own alone needs no breakdown.
+			if c := children[k]; len(c) > 1 || len(c) == 1 && !c[0].Direct {
+				slices.SortFunc(c, bySize)
+				row.Children = c
+			}
+			if sections[k.currency] == nil {
+				sections[k.currency] = &[2][]ReportRow{{}, {}}
+			}
+			side := 1
+			if k.spent {
+				side = 0
+			}
+			sections[k.currency][side] = append(sections[k.currency][side], row)
+		}
+		for _, currency := range slices.Sorted(maps.Keys(sections)) {
+			report := CurrencyReport{Currency: currency}
+			for side, section := range []*Section{&report.Spent, &report.Received} {
+				section.Rows = sections[currency][side]
+				slices.SortFunc(section.Rows, bySize)
+				sum := new(apd.Decimal)
+				for _, row := range section.Rows {
+					if _, err := apd.BaseContext.WithPrecision(38).Add(sum, sum, &row.Total.Amount); err != nil {
+						return err
+					}
+				}
+				section.Total, err = money.Parse(sum.Text('f'), currency)
+				if errors.Is(err, money.ErrAmount) {
+					bad[currency] = true
+				} else if err != nil {
+					return err
+				}
+			}
+			if !bad[currency] {
+				out.Currencies = append(out.Currencies, report)
+			}
+		}
+		out.OutOfRange = slices.Sorted(maps.Keys(bad))
+		return nil
+	})
+	return out, err
+}
+
+// clone keeps an id that the next row would overwrite.
+func clone(id *uuid.UUID) *uuid.UUID {
+	if id == nil {
+		return nil
+	}
+	c := *id
+	return &c
+}
+
+// bySize puts the largest first, then by name.
+func bySize(a, b ReportRow) int {
+	return cmp.Or(b.Total.Amount.Cmp(&a.Total.Amount), cmp.Compare(a.Name, b.Name),
+		cmp.Compare(strconv.FormatBool(a.Direct), strconv.FormatBool(b.Direct)))
+}
+
+// NetWorthPoint is the balance at the end of a day.
+type NetWorthPoint struct {
+	Date    Date        `json:"date"`
+	Balance money.Money `json:"balance"`
+}
+
+// NetWorthLine is the history of one currency.
+type NetWorthLine struct {
+	Currency string          `json:"currency"`
+	Points   []NetWorthPoint `json:"points"`
+}
+
+// NetWorthReport says in LeftOut how many of the accounts the caller sees have no history for them.
+type NetWorthReport struct {
+	Currencies []NetWorthLine `json:"currencies"`
+	OutOfRange []string       `json:"out_of_range,omitempty"`
+	LeftOut    int            `json:"left_out"`
+}
+
+// today is the day it is in the time zone of the space.
+func (s *Service) today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
+	var zone string
+	if err := tx.QueryRow(ctx, "SELECT timezone FROM space WHERE id = "+curSpace).Scan(&zone); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) { // not a member
+			err = ErrNotFound
+		}
+		return time.Time{}, err
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return time.Time{}, err
+	}
+	y, m, d := s.now().In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC), nil
+}
+
+var stepMonths = map[string]int{"month": 1, "quarter": 3, "year": 12}
+
+// ends are the last days of the steps from the one that holds from, the last being to itself.
+func ends(from, to time.Time, months int) (days []time.Time) {
+	first := time.Date(from.Year(), from.Month()-time.Month((int(from.Month())-1)%months), 1, 0, 0, 0, 0, time.UTC)
+	for {
+		first = first.AddDate(0, months, 0)
+		end := first.AddDate(0, 0, -1)
+		if !end.Before(to) {
+			return append(days, to)
+		}
+		days = append(days, end)
+	}
+}
+
+// NetWorth gives, per currency, the balance at the end of each step of the accounts the caller reads
+// and counts in the total, a closed one while it was open. The last point is To, at most today; To
+// absent is today, and From absent the twelve steps that end there.
+func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, step string) (out NetWorthReport, err error) {
+	months, ok := stepMonths[step]
+	if !ok {
+		return out, invalid("step")
+	}
+	for _, d := range []struct {
+		day   Date
+		field string
+	}{{from, "from"}, {to, "to"}} {
+		if d.day != "" {
+			if err := checkDate(string(d.day), d.field); err != nil {
+				return out, err
+			}
+		}
+	}
+	out.Currencies = []NetWorthLine{}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		last, err := s.today(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if to != "" {
+			if day, _ := time.Parse(time.DateOnly, string(to)); day.Before(last) {
+				last = day
+			}
+		}
+		first := time.Date(last.Year(), last.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -11*months, 0)
+		if from != "" {
+			first, _ = time.Parse(time.DateOnly, string(from))
+			if first.After(last) {
+				return invalid("from")
+			}
+		}
+		days := ends(first, last, months)
+
+		// The day an account was closed, in the space's time zone.
+		const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + curSpace + "))::date"
+		const counted = ` FROM account a
+			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + curUser + `
+			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + curUser
+		const inTotal = " WHERE a.space_id = " + curSpace + " AND coalesce(v.in_total, true)"
+		err = tx.QueryRow(ctx, "SELECT count(*)"+counted+inTotal+" AND x.level = 1 AND (a.closed_at IS NULL OR "+
+			closedOn+" > $1::date)", days[0]).Scan(&out.LeftOut)
+		if err != nil {
+			return err
+		}
+		level := ""
+		if !s.SkipAccessChecks {
+			level = " AND x.level >= 2"
+		}
+		// Each operation is added once, to the first step that ends on or after its day. The days go as
+		// dates: text would be parsed again for each operation. account_private answers only to who reads
+		// the account.
+		rows, err := tx.Query(ctx, `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, `+closedOn+` AS closed_on`+
+			counted+` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id`+inTotal+level+`),
+			m AS MATERIALIZED (SELECT o.account_id, width_bucket(o.op_date - 1, $1::date[]) + 1 AS k, sum(o.amount) AS amount
+			  FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.state = 'posted'
+			  AND o.op_date <= $2::date GROUP BY 1, 2),
+			b AS (SELECT a.currency, a.opening_date, a.closed_on, d.day,
+			  a.opening_balance + coalesce(sum(m.amount) OVER (PARTITION BY a.id ORDER BY d.k), 0) AS balance
+			  FROM a CROSS JOIN unnest($1::date[]) WITH ORDINALITY d(day, k)
+			  LEFT JOIN m ON m.account_id = a.id AND m.k = d.k)
+			SELECT currency, day::text, sum(balance)::text FROM b
+			WHERE day >= opening_date AND (closed_on IS NULL OR closed_on > day)
+			GROUP BY currency, day ORDER BY currency, day`, days, days[len(days)-1])
+		if err != nil {
+			return err
+		}
+		lines, bad := map[string][]NetWorthPoint{}, map[string]bool{}
+		var currency, day, sum string
+		_, err = pgx.ForEachRow(rows, []any{&currency, &day, &sum}, func() error {
+			m, err := money.Parse(sum, currency)
+			if errors.Is(err, money.ErrAmount) {
+				bad[currency] = true
+				return nil
+			}
+			lines[currency] = append(lines[currency], NetWorthPoint{Date(day), m})
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		for _, currency := range slices.Sorted(maps.Keys(lines)) {
+			if !bad[currency] {
+				out.Currencies = append(out.Currencies, NetWorthLine{currency, lines[currency]})
+			}
+		}
+		out.OutOfRange = slices.Sorted(maps.Keys(bad))
+		return nil
+	})
+	return out, err
+}

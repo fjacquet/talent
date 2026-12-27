@@ -21,7 +21,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        globPatterns: ['**/*.{js,css,html,svg,png}', 'banks.csv'],
         navigateFallbackDenylist: [/^\/api\//, /^\/healthz/, /^\/third-party-licences\.txt$/],
       },
     }),

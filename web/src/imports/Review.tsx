@@ -1,0 +1,350 @@
+// The preview: what the file would do, the doubts first, then the button that writes it.
+import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, Navigate, useNavigate } from 'react-router'
+import { AccountMark } from '../accounts/AccountMark'
+import { api, ApiError } from '../api/client'
+import { useBooks } from '../api/queries'
+import type { components } from '../api/schema'
+import { useSession } from '../auth/session'
+import { dateText } from '../lib/dateInput'
+import { chunkSize } from '../operations/OperationList'
+import { Page } from '../shell/Page'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { ErrorMessage } from '../ui/ErrorMessage'
+import { Pending } from '../ui/Pending'
+import { useAction } from '../ui/useAction'
+import { AccountStep } from './AccountStep'
+import { answered, toImport, type Choice, type Preview, type PreviewAccount, type Row } from './model'
+import { importsQuery, previewQuery, useRows } from './queries'
+import { Doubts, Rows, type Books } from './Rows'
+
+type Choices = components['schemas']['ImportChoices']
+type RowsPage = { rows: Row[]; next_cursor?: string }
+
+export function Review({ which, file }: { which?: string; file?: File }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const preview = useQuery(previewQuery(space.id))
+  const { books, queries } = useBooks(space.id)
+  // Held while it is written: the preview is gone then, and that is no reason to leave.
+  const [writing, setWriting] = useState<Preview>()
+  const p = writing ?? preview.data
+  if (p === null) return <Navigate to="/import" replace />
+  if (!p || !books) {
+    return (
+      <Page title={t('importCheck')} eyebrow={which}>
+        <Pending queries={[preview, ...queries]} />
+      </Page>
+    )
+  }
+  return <Content key={p.id} preview={p} books={books} which={which} file={file?.name === p.file_name ? file : undefined} hold={setWriting} />
+}
+
+function Content({ preview, books, which, file, hold }: { preview: Preview; books: Books; which?: string; file?: File; hold: (p?: Preview) => void }) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const navigate = useNavigate()
+  const queries = useQueryClient()
+  const [changing, setChanging] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const { busy, error, run } = useAction()
+  const rowsKey = ['import', space.id, 'rows']
+  const params = { path: { space: space.id } }
+
+  const renew = (p: Preview) => {
+    queries.setQueryData(previewQuery(space.id).queryKey, p)
+    void queries.resetQueries({ queryKey: rowsKey })
+    setChanged(true)
+  }
+
+  // One after the other, so that the digest shown is that of the last answer.
+  const choose = useMutation({
+    scope: { id: 'import-choices' },
+    mutationFn: async (body: Choices) => {
+      try {
+        return (await api.PATCH('/spaces/{space}/imports/preview', { params, body })).data!
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.code === 'preview_changed') renew(failure.current as unknown as Preview)
+        // Shown as chosen already: what the server holds is asked for again.
+        else void queries.invalidateQueries({ queryKey: ['import', space.id] })
+        throw failure
+      }
+    },
+    onSuccess: (p) => queries.setQueryData(previewQuery(space.id).queryKey, p),
+  })
+
+  const onChoice = (row: Row, choice: Choice) => {
+    queries.setQueriesData<InfiniteData<RowsPage>>({ queryKey: rowsKey }, (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          rows: page.rows.map((r) =>
+            r.position === row.position ? { ...r, choice, category_id: choice.category_id !== undefined ? (choice.category_id ?? undefined) : r.category_id } : r,
+          ),
+        })),
+      },
+    )
+    choose.mutate({ rows: [{ position: row.position, choice }] })
+  }
+
+  const unknown = preview.accounts?.some((a) => !a.account_id)
+  if (unknown || changing) {
+    return (
+      <AccountStep
+        key={String(changing)}
+        accounts={preview.accounts ?? []}
+        changing={!unknown}
+        which={which}
+        file={file}
+        onClose={changing ? () => setChanging(false) : undefined}
+        choose={async (accounts) => {
+          const next = await choose.mutateAsync({ accounts })
+          await queries.resetQueries({ queryKey: rowsKey })
+          await queries.invalidateQueries({ queryKey: ['accounts'] })
+          return next
+        }}
+      />
+    )
+  }
+
+  const count = preview.counts ?? {}
+  async function commit() {
+    hold(preview)
+    setChanged(false)
+    let state: { result?: components['schemas']['ImportResult']; taken: { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number } }
+    try {
+      const { data } = await api.POST('/spaces/{space}/imports/preview/commit', { params, body: { digest: preview.digest! } })
+      state = { result: data!, taken: { ...data!, file_name: preview.file_name! } }
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.code === 'preview_changed') {
+        hold(undefined)
+        return renew(failure.current as unknown as Preview)
+      }
+      // A lost answer says nothing: the list of imports does.
+      const list = await queries.fetchQuery({ ...importsQuery(space.id), staleTime: 0 }).catch(() => undefined)
+      const found = list?.find((i) => i.id === preview.id)
+      if (!found) {
+        hold(undefined)
+        throw failure
+      }
+      state = { taken: found }
+    }
+    // Everything but the preview, which is gone.
+    await queries.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'import' })
+    // Gone: a later visit must not offer it for a moment.
+    queries.setQueryData(previewQuery(space.id).queryKey, null)
+    navigate('/import/done', { replace: true, state })
+  }
+
+  return (
+    <Page title={t('importCheck')} eyebrow={which}>
+      <Link to="/import" className="back">
+        {t('import')}
+      </Link>
+      {changed && (
+        <p role="alert" className="card notice-changed">
+          {t('importChanged')}
+        </p>
+      )}
+      <div className="review">
+        <div className="review-side">
+          {preview.accounts?.map((a) => (
+            <AccountCard key={`${a.key} ${a.currency}`} account={a} books={books} rows={preview.accounts!.length === 1 ? Object.entries(count).reduce((sum, [k, n]) => (k === 'left_out' ? sum : sum + n), 0) : undefined} onChange={() => setChanging(true)} />
+          ))}
+          <dl className="tiles">
+            {(['new', 'link', 'known'] as const).map((k) => (
+              <div key={k} className={k === 'known' ? 'card quiet' : 'card'}>
+                <dt>{t(`importCount_${k}`, { count: count[k] ?? 0 })}</dt>
+                <dd>{new Intl.NumberFormat(i18n.language).format(count[k] ?? 0)}</dd>
+              </div>
+            ))}
+          </dl>
+          {(count.rejected || count.ignored) && (
+            <p className="hint">
+              {[count.rejected && t('importCount_rejected', { count: count.rejected }), count.ignored && t('importCount_ignored', { count: count.ignored })]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+          <Check
+            preview={preview}
+            books={books}
+            onChoice={onChoice}
+            busy={busy}
+            saving={choose.isPending}
+            commit={() => void run(commit)}
+          >
+            <ErrorMessage error={choose.error} />
+            <ErrorMessage error={error} />
+            {busy && (
+              <p role="status" className="hint">
+                {t('importWriting')}
+              </p>
+            )}
+          </Check>
+        </div>
+        <Rest preview={preview} books={books} onChoice={onChoice} />
+      </div>
+    </Page>
+  )
+}
+
+function AccountCard({ account: a, books, rows, onChange }: { account: PreviewAccount; books: Books; rows?: number; onChange: () => void }) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const known = books.accounts.get(a.account_id!)
+  const format = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long', timeZone: 'UTC' })
+  const day = (d: string) => new Date(`${d}T00:00:00Z`)
+  const period = a.from && a.to ? format.formatRange(day(a.from), day(a.to)) : a.from && dateText(a.from, i18n.language, { day: 'numeric', month: 'long' })
+  return (
+    <Card className="row import-account">
+      {known && <AccountMark account={known} space={space.id} />}
+      <div>
+        <h2>{known?.name}</h2>
+        <p className="hint">{[period, rows !== undefined && t('importRows', { count: rows })].filter(Boolean).join(' · ')}</p>
+      </div>
+      <Button variant="link" aria-label={t('importChangeAccount', { name: known?.name })} onPress={onChange}>
+        {t('importChange')}
+      </Button>
+    </Card>
+  )
+}
+
+/** The doubts, and the button that counts what is left of them. */
+function Check({
+  preview,
+  books,
+  onChoice,
+  busy,
+  saving,
+  commit,
+  children,
+}: {
+  preview: Preview
+  books: Books
+  onChoice: (row: Row, choice: Choice) => void
+  busy: boolean
+  saving: boolean
+  commit: () => void
+  children: ReactNode
+}) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const list = useRows(space.id, preview.id!, 'check')
+  const total = preview.counts?.check ?? 0
+  const rows = list.data?.pages.flatMap((p) => p.rows) ?? []
+  const complete = total === 0 || (!!list.data && !list.hasNextPage)
+  // The button counts every doubt: all of them are asked for.
+  useEffect(() => {
+    if (list.hasNextPage && !list.isFetchingNextPage && !list.error) void list.fetchNextPage()
+  })
+  const open = rows.filter((r) => !answered(r.choice))
+  const left = complete ? open.length : total
+  const taken = new Set(rows.flatMap((r) => [r.choice?.link, r.choice?.transfer]).filter((id): id is string => !!id))
+  const button = useRef<HTMLButtonElement>(null)
+
+  const focusDoubt = (position: number) => {
+    const field = () => document.querySelector<HTMLElement>(`#doubt-${position} input:not(:disabled)`)
+    const found = field()
+    if (found) return found.focus()
+    // Far away, and so not in the page yet.
+    const chunk = Math.floor(rows.findIndex((r) => r.position === position) / chunkSize)
+    document.querySelector(`.doubts [data-chunk="${chunk}"]`)?.scrollIntoView()
+    setTimeout(() => field()?.focus(), 100)
+  }
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || !complete) return
+    started.current = true
+    if (open.length) focusDoubt(open[0].position)
+  }, [complete])
+  const [goTo, setGoTo] = useState<number | 'button'>()
+  useEffect(() => {
+    if (goTo === undefined || saving) return
+    setGoTo(undefined)
+    if (goTo === 'button') button.current?.focus()
+    else focusDoubt(goTo)
+  }, [goTo, saving])
+
+  const n = toImport(preview.counts)
+  const number = new Intl.NumberFormat(i18n.language).format(n)
+  return (
+    <>
+      {total > 0 && (
+        <section aria-labelledby="doubts-title">
+          <h2 id="doubts-title">{t('importToCheck', { count: total })}</h2>
+          {!list.data ? (
+            <Pending queries={[{ data: list.data, error: list.error, refetch: list.refetch }]} />
+          ) : (
+            <Doubts
+              rows={rows}
+              books={books}
+              taken={taken}
+              onChoice={(row, choice, byArrow) => {
+                onChoice(row, choice)
+                // By the arrows one is still choosing: the focus stays.
+                if (!byArrow) setGoTo(open.find((r) => r.position !== row.position)?.position ?? 'button')
+              }}
+            />
+          )}
+        </section>
+      )}
+      {children}
+      <div className="commit">
+        {/* Not disabled: pressed while something is left, it goes there. */}
+        <button
+          ref={button}
+          type="button"
+          className="button primary"
+          aria-disabled={left > 0 || saving || busy || !complete}
+          onClick={() => {
+            if (open.length) focusDoubt(open[0].position)
+            else if (!saving && !busy && complete) commit()
+          }}
+        >
+          {left > 0 ? t('importLeft', { count: left }) : t('importCommit', { count: n, formatted: number })}
+        </button>
+      </div>
+    </>
+  )
+}
+
+const shown = ['all', 'new', 'link', 'known', 'ignored', 'rejected'] as const
+
+function Rest({ preview, books, onChoice }: { preview: Preview; books: Books; onChoice: (row: Row, choice: Choice) => void }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const [kind, setKind] = useState<(typeof shown)[number]>('all')
+  const list = useRows(space.id, preview.id!, kind === 'all' ? undefined : kind)
+  // The doubts are above.
+  const rows = (list.data?.pages.flatMap((p) => p.rows) ?? []).filter((r) => r.decision !== 'check')
+  // A page of doubts alone shows nothing to scroll: the next one is asked for.
+  useEffect(() => {
+    if (rows.length === 0 && list.hasNextPage && !list.isFetchingNextPage && !list.error) void list.fetchNextPage()
+  })
+  return (
+    <section className="review-rows" aria-labelledby="rest-title">
+      <div className="section-head">
+        <h2 id="rest-title">{t('importRest')}</h2>
+        <select aria-label={t('importShow')} value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
+          {shown.map((k) => (
+            <option key={k} value={k}>
+              {t(`importShow_${k}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {!list.data ? (
+        <Pending queries={[{ data: list.data, error: list.error, refetch: list.refetch }]} />
+      ) : rows.length === 0 && !list.hasNextPage ? (
+        <p className="hint">{t('importNoRows')}</p>
+      ) : (
+        <Rows key={kind} list={list} rows={rows} books={books} onChoice={onChoice} />
+      )}
+    </section>
+  )
+}

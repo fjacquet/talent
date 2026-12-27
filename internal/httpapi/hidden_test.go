@@ -80,7 +80,9 @@ func answers(t *testing.T, person, hidden int) string {
 	call("POST", "/spaces/{space}/operations", `{"id":"`+id+`","account_id":"`+account+`","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-02-01"}`)
 	call("PATCH", "/spaces/{space}/operations/"+id, `{"version":1,"note":"n"}`)
 	for _, path := range []string{"/members", "/accounts", "/categories", "/operations", "/operations/" + id, "/operations/" + id + "/history",
-		"/payees?prefix=a", "/summary?from=2026-01-01"} {
+		"/payees?prefix=a", "/summary?from=2026-01-01", "/reports/spending?by=category", "/reports/spending?by=payee",
+		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01",
+		"/operations?category=none&side=spent", "/operations?payee=none&side=received"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	preview := call("GET", "/spaces/{space}/undo", "")

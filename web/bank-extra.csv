@@ -1,0 +1,27 @@
+# country;codes;name;site
+# Revolut, France: CIB 17988 and 28233 in the ECB list of monetary financial institutions (RIAD codes FR17988, FR28233), December 2026.
+FR;17988;Revolut Bank S.A.;revolut.com
+FR;28233;Revolut Bank UAB;revolut.com
+# Revolut, Lithuania: list of financial institution codes of the Bank of Lithuania (lb.lt), November 2026.
+LT;32500 70700 70701;Revolut Bank UAB;revolut.com
+# United States, no IBAN: twenty large retail banks, chosen by name.
+US;;Ally Bank;ally.com
+US;;Bank of America;bankofamerica.com
+US;;BMO;bmo.com
+US;;Capital One;capitalone.com
+US;;Charles Schwab Bank;schwab.com
+US;;Chase;chase.com
+US;;Citibank;citi.com
+US;;Citizens Bank;citizensbank.com
+US;;Fifth Third Bank;53.com
+US;;First Citizens Bank;firstcitizens.com
+US;;Huntington Bank;huntington.com
+US;;KeyBank;www.key.com
+US;;M&T Bank;mtb.com
+US;;PNC Bank;www.pnc.com
+US;;Regions Bank;regions.com
+US;;Santander Bank;santanderbank.com
+US;;TD Bank;td.com
+US;;Truist;truist.com
+US;;U.S. Bank;usbank.com
+US;;Wells Fargo;wellsfargo.com

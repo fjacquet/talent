@@ -1,4 +1,5 @@
 // The fields an account is made of, for creating one and for changing it.
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
 import { parseBalanceInput, type AmountError } from '../lib/amountInput'
@@ -40,18 +41,38 @@ export function AccountFields({
   change,
   invalid,
   ibanLast4,
+  underIban,
 }: {
   draft: Draft
   change: (part: Partial<Draft>) => void
   /** The field the server refused. */
   invalid?: string
   ibanLast4?: string
+  /** For a new account: the IBAN comes first, with this under it, as it fills the rest. */
+  underIban?: ReactNode
 }) {
   const { t } = useTranslation()
   const parsed = parseBalanceInput(draft.balance, draft.currency)
   const refused = (field: string) => (invalid === field ? t('error_invalid_request') : undefined)
+  const iban = (
+    <Field
+      label={t('iban')}
+      hint={ibanLast4 ? t('ibanKept', { last4: ibanLast4 }) : underIban ? t('ibanHint') : t('optional')}
+      value={draft.iban}
+      onChange={(iban) => change({ iban })}
+      maxLength={42}
+      autoComplete="off"
+      error={refused('iban')}
+    />
+  )
   return (
     <>
+      {underIban && (
+        <>
+          {iban}
+          {underIban}
+        </>
+      )}
       <Field label={t('name')} value={draft.name} onChange={(name) => change({ name })} isRequired maxLength={100} autoComplete="off" error={refused('name')} />
       <label className="field">
         <span>{t('type')}</span>
@@ -92,15 +113,7 @@ export function AccountFields({
         </p>
       )}
       <Field label={t('openingDate')} hint={t('openingDateHint')} value={draft.date} onChange={(date) => change({ date })} isRequired inputProps={{ type: 'date' }} error={refused('opening_date')} />
-      <Field
-        label={t('iban')}
-        hint={ibanLast4 ? t('ibanKept', { last4: ibanLast4 }) : t('optional')}
-        value={draft.iban}
-        onChange={(iban) => change({ iban })}
-        maxLength={42}
-        autoComplete="off"
-        error={refused('iban')}
-      />
+      {!underIban && iban}
       <Field label={t('note')} hint={t('optional')} value={draft.note} onChange={(note) => change({ note })} maxLength={2000} autoComplete="off" error={refused('note')} />
     </>
   )

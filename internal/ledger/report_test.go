@@ -1,0 +1,269 @@
+package ledger_test
+
+import (
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+// report is a family with a parent category, refunds, a fee, an exchange, no category, a closed
+// account, one that Bruno does not see and one of which he sees the balance alone.
+func report(t *testing.T) (b book, veg, market uuid.UUID) {
+	b = newBook(t).at("2026-04-15T10:00:00Z")
+	cat, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Vegetables", Sense: "expense", Parent: &b.Food})
+	b.must(err)
+	veg = cat.ID
+	add := func(account uuid.UUID, day, total, payee string, lines ...ledger.SplitInput) ledger.Operation {
+		in := b.spend(account, total)
+		in.OperatedOn, in.Payee, in.Splits = date(day), payee, lines
+		return b.create(b.Alice, in)
+	}
+	line := func(category *uuid.UUID, a string) ledger.SplitInput {
+		return ledger.SplitInput{Category: category, Amount: amount("CHF", a)}
+	}
+	first := add(b.Joint, "2026-02-03", "-100.00", "Market", line(&b.Food, "-60.00"), line(&veg, "-40.00"))
+	market = *first.PayeeID
+	add(b.Joint, "2026-02-10", "10.00", "Market", line(&veg, "10.00")) // refund
+	add(b.Joint, "2026-02-11", "-7.00", "")                            // no category, spent
+	add(b.Joint, "2026-02-12", "20.00", "")                            // no category, received
+	add(b.Joint, "2026-03-05", "-5.00", "", ledger.SplitInput{Kind: "adjustment", Amount: amount("CHF", "-5.00")})
+	b.move(b.Alice, add(b.Joint, "2026-03-06", "-999.00", "Market", line(&b.Food, "-999.00")), "cancel")
+	add(b.Joint, "2150-01-01", "-888.00", "Market", line(&b.Food, "-888.00")) // planned
+	add(b.Private, "2026-03-07", "-300.00", "Secret", line(&b.Food, "-300.00"))
+	fee := amount("CHF", "2.00")
+	in := chf(b.Joint, b.Euros, "50.00")
+	in.Received, in.Fee, in.FeeCategory, in.Date = amount("EUR", "53.00"), &fee, &b.Fees, "2026-03-09"
+	b.transfer(b.Alice, in)
+	return b, veg, market
+}
+
+func rows(list []ledger.ReportRow) (s []string) {
+	for _, r := range list {
+		name := r.Name
+		if r.Direct {
+			name += " (direct)"
+		}
+		s = append(s, name+" "+r.Total.String()+" "+strconv.Itoa(r.Count))
+		for _, c := range rows(r.Children) {
+			s = append(s, "  "+c)
+		}
+	}
+	return s
+}
+
+func (b book) spending(who store.Who, q ledger.SpendingQuery) ledger.SpendingReport {
+	b.t.Helper()
+	out, err := b.Spending(ctx, who, q)
+	b.must(err)
+	return out
+}
+
+func TestSpendingReport(t *testing.T) {
+	b, veg, market := report(t)
+	query := func(by string) ledger.SpendingQuery {
+		return ledger.SpendingQuery{From: "2026-01-01", To: "2026-12-31", By: by}
+	}
+	for _, test := range []struct {
+		name            string
+		who             store.Who
+		query           ledger.SpendingQuery
+		spent, received []string
+		total           string
+	}{
+		{"by category", b.Bruno, query("category"),
+			[]string{"Food 90.00 2", "  Food (direct) 60.00 1", "  Vegetables 30.00 2", " 7.00 1", "Fees 2.00 1"},
+			[]string{" 20.00 1"}, "99.00"},
+		{"by payee", b.Bruno, query("payee"), []string{"Market 90.00 2", " 9.00 2"}, []string{" 20.00 1"}, "99.00"},
+		{"by account", b.Bruno, query("account"), []string{"Joint 99.00 4"}, []string{"Joint 20.00 1"}, "99.00"},
+		{"Alice sees hers", b.Alice, query("account"), []string{"Private 300.00 1", "Joint 99.00 4"}, []string{"Joint 20.00 1"}, "399.00"},
+		{"a category and its children", b.Bruno, ledger.SpendingQuery{By: "category", Category: &b.Food},
+			[]string{"Food 90.00 2", "  Food (direct) 60.00 1", "  Vegetables 30.00 2"}, nil, "90.00"},
+		{"an account out of sight", b.Bruno, ledger.SpendingQuery{By: "category", Account: &b.Private}, nil, nil, ""},
+	} {
+		out := b.spending(test.who, test.query)
+		var spent, received []string
+		total := ""
+		for _, c := range out.Currencies {
+			if c.Currency != "CHF" {
+				t.Fatalf("%s: %s", test.name, c.Currency)
+			}
+			spent, received, total = rows(c.Spent.Rows), rows(c.Received.Rows), c.Spent.Total.String()
+		}
+		if !slices.Equal(spent, test.spent) || !slices.Equal(received, test.received) || total != test.total {
+			t.Errorf("%s: %q %q %s", test.name, spent, received, total)
+		}
+	}
+	// The totals are those of the summary.
+	sum := b.summary(b.Bruno)
+	if !slices.Equal(sum, []string{"CHF 99.00 20.00"}) {
+		t.Fatalf("summary = %v", sum)
+	}
+	_, err := b.Spending(ctx, b.Bruno, ledger.SpendingQuery{By: "color"})
+	code(t, err, "invalid_request")
+
+	// Each row opens the list, whose count and total are those of the row.
+	none, spent := true, "spent"
+	for _, test := range []struct {
+		name   string
+		filter ledger.ListFilter
+		count  int
+		total  string
+	}{
+		{"parent with children", ledger.ListFilter{Category: &b.Food, Subcategories: true, Side: spent}, 2, "-90.00"},
+		{"parent alone", ledger.ListFilter{Category: &b.Food, Side: spent}, 1, "-60.00"},
+		{"child", ledger.ListFilter{Category: &veg, Side: spent}, 2, "-30.00"},
+		{"without category", ledger.ListFilter{Uncategorized: none, Side: spent}, 1, "-7.00"},
+		{"without category, received", ledger.ListFilter{Uncategorized: none, Side: "received"}, 1, "20.00"},
+		{"payee", ledger.ListFilter{Payee: &market, Side: spent}, 2, "-90.00"},
+		{"without payee", ledger.ListFilter{NoPayee: none, Side: spent}, 2, "-9.00"},
+		{"account", ledger.ListFilter{Account: &b.Joint, Side: spent}, 4, "-99.00"},
+	} {
+		test.filter.State, test.filter.Currency = "posted", "CHF"
+		page, err := b.ListOperations(ctx, b.Bruno, test.filter)
+		b.must(err)
+		var got []string
+		for _, m := range page.Totals {
+			if m.Currency == "CHF" {
+				got = append(got, m.String())
+			}
+		}
+		if page.Count != test.count || !slices.Equal(got, []string{test.total}) {
+			t.Errorf("%s: %d %v", test.name, page.Count, got)
+		}
+		if test.name == "parent with children" && page.Operations[len(page.Operations)-1].MatchingAmount.String() != "-100.00" {
+			t.Errorf("matching = %v", page.Operations[len(page.Operations)-1].MatchingAmount)
+		}
+	}
+	_, err = b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Side: "lost"})
+	code(t, err, "invalid_request")
+}
+
+func worth(out ledger.NetWorthReport) (s []string) {
+	for _, c := range out.Currencies {
+		for _, p := range c.Points {
+			s = append(s, c.Currency+" "+string(p.Date)+" "+p.Balance.String())
+		}
+	}
+	return s
+}
+
+func TestNetWorth(t *testing.T) {
+	b, _, _ := report(t)
+	out, err := b.NetWorth(ctx, b.Bruno, "2025-12-01", "", "month")
+	b.must(err)
+	// Joint alone, from its opening; today's balance last. Savings is a balance only: left out.
+	want := []string{"CHF 2026-01-31 500.00", "CHF 2026-02-28 423.00", "CHF 2026-03-31 368.00", "CHF 2026-04-15 368.00"}
+	if got := worth(out); !slices.Equal(got, want) || out.LeftOut != 1 {
+		t.Fatalf("Bruno = %v, %d", got, out.LeftOut)
+	}
+	// Hidden accounts are neither counted nor announced.
+	if chloe, err := b.NetWorth(ctx, b.Chloe, "2026-04-01", "", "year"); err != nil || chloe.LeftOut != 0 ||
+		!slices.Equal(worth(chloe), []string{"CHF 2026-04-15 368.00"}) {
+		t.Fatalf("Chloe = %v %d %v", worth(chloe), chloe.LeftOut, err)
+	}
+	// A closed account counts while it was open; one that is out of the total does not.
+	old, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "40.00"))
+	b.must(err)
+	in := chf(old.ID, b.Private, "40.00")
+	in.Date = "2026-03-20"
+	b.transfer(b.Alice, in)
+	b.must(b.CloseAccount(ctx, b.Alice, old.ID))
+	out, err = b.NetWorth(ctx, b.Alice, "2026-02-01", "2026-03-31", "month")
+	b.must(err)
+	var francs []string
+	for _, p := range worth(out) {
+		if p[:3] == "CHF" {
+			francs = append(francs, p)
+		}
+	}
+	// 423 + 1000 + 2000 + 40, then 368 + 740 + 2000 + 0 still open at the end of March.
+	want = []string{"CHF 2026-02-28 3463.00", "CHF 2026-03-31 3108.00"}
+	if !slices.Equal(francs, want) || out.LeftOut != 0 {
+		t.Fatalf("Alice = %v %d", francs, out.LeftOut)
+	}
+	no := false
+	b.must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Private, InTotal: &no}, {Account: b.Savings, InTotal: &no}}))
+	out, err = b.NetWorth(ctx, b.Alice, "2026-03-01", "2026-03-31", "quarter")
+	b.must(err)
+	if got := worth(out); !slices.Equal(got, []string{"CHF 2026-03-31 368.00", "EUR 2026-03-31 3053.00", "USD 2026-03-31 0.00"}) {
+		t.Fatalf("quarter = %v", got)
+	}
+	_, err = b.NetWorth(ctx, b.Alice, "", "", "week")
+	code(t, err, "invalid_request")
+	_, err = b.NetWorth(ctx, b.Alice, "2026-03-02", "2026-03-01", "month")
+	code(t, err, "invalid_request")
+}
+
+// grand-livre.md: the change of net worth is the category, adjustment and transfer lines of the
+// period, in each currency, on what one sees, over a period in which no account opens.
+func TestNetWorthCrossCheck(t *testing.T) {
+	seed := rand.Uint64()
+	t.Logf("seed %d", seed)
+	r := rand.New(rand.NewPCG(seed, 0))
+	b := newBook(t).at("2026-12-20T10:00:00Z")
+	accounts := []uuid.UUID{b.Joint, b.Private, b.Savings, b.Euros, b.Dollars}
+	currency := []string{"CHF", "CHF", "CHF", "EUR", "USD"}
+	money := func(c string) string { return strconv.Itoa(2+r.IntN(500)) + "." + strconv.Itoa(10+r.IntN(90)) }
+	day := func() string {
+		return time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC).AddDate(0, 0, r.IntN(330)).Format(time.DateOnly)
+	}
+	for range 120 {
+		from, to := r.IntN(len(accounts)), r.IntN(len(accounts))
+		a, d := money(currency[from]), day()
+		sign := []string{"", "-"}[r.IntN(2)]
+		switch kind := r.IntN(4); {
+		case kind == 0 && from != to:
+			in := chf(accounts[from], accounts[to], a)
+			in.Sent, in.Received, in.Date = amount(currency[from], a), amount(currency[to], money(currency[to])), ledger.Date(d)
+			if currency[from] == currency[to] {
+				in.Received = in.Sent
+			}
+			if r.IntN(2) == 0 {
+				fee := amount(currency[from], "1.25")
+				in.Fee, in.FeeCategory = &fee, &b.Fees
+				if currency[from] == currency[to] {
+					var err error
+					in.Received, err = in.Sent.Add(fee.Neg())
+					b.must(err)
+				}
+			}
+			b.transfer(b.Alice, in)
+		default:
+			in := b.spend(accounts[from], "1")
+			in.Amount, in.OperatedOn = amount(currency[from], sign+a), date(d)
+			in.Splits = []ledger.SplitInput{{Amount: in.Amount}}
+			if kind == 1 {
+				in.Splits[0].Kind = "adjustment"
+			}
+			op := b.create(b.Alice, in)
+			if r.IntN(8) == 0 {
+				b.move(b.Alice, op, "cancel")
+			}
+		}
+	}
+	for _, who := range []store.Who{b.Alice, b.Bruno, b.Chloe} {
+		out, err := b.NetWorth(ctx, who, "2026-01-01", "2026-12-20", "month")
+		b.must(err)
+		for _, c := range out.Currencies {
+			for i := 1; i < len(c.Points); i++ {
+				var lines string
+				b.must(b.db.Super.QueryRow(ctx, `SELECT coalesce(sum(s.amount), 0)::numeric(38,2)::text FROM talent.split s
+					JOIN talent.operation o ON o.id = s.operation_id
+					JOIN talent.account_access x ON x.account_id = o.account_id AND x.user_id = $1 AND x.level >= 2
+					WHERE o.state = 'posted' AND o.currency = $2 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`,
+					who.User, c.Currency, string(c.Points[i-1].Date), string(c.Points[i].Date)).Scan(&lines))
+				change, err := c.Points[i].Balance.Add(c.Points[i-1].Balance.Neg())
+				b.must(err)
+				if change.String() != lines {
+					t.Fatalf("%s %s: net worth moved by %s, lines add up to %s", c.Currency, c.Points[i].Date, change, lines)
+				}
+			}
+		}
+	}
+}

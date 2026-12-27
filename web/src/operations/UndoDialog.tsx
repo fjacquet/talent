@@ -86,7 +86,17 @@ function UndoDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title={t('undoTitle')} onClose={close}>
       {!p || !books ? (
-        <Pending queries={[preview, ...queries]} />
+        <>
+          {/* Trying the undo of a large import takes the server a while. */}
+          <p className="hint">{t('undoLooking')}</p>
+          <Pending queries={[preview, ...queries]} />
+        </>
+      ) : p.import ? (
+        // The whole file goes, whatever one operation of it looks like.
+        <>
+          <p>{t('undoImport', { file: p.import.file_name, count: p.import.operations })}</p>
+          {!p.possible && <p className="error">{t([`undo_${p.reason}`, 'error_undo_blocked'])}</p>}
+        </>
       ) : !p.operation ? (
         <p>{t('undo_nothing')}</p>
       ) : (

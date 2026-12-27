@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
+import { accessible, account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
@@ -387,5 +387,100 @@ test.use({ serviceWorkers: 'block' })
     await expect(page.getByLabel('Choisir une image')).toBeDisabled()
     await expect(button(page, 'Retirer le logo')).toBeDisabled()
     answer()
+  })
+})
+
+/** An invented IBAN with its check digits right. */
+function iban(country: string, rest: string) {
+  const digits = [...`${rest}${country}00`].map((c) => parseInt(c, 36)).join('')
+  return country + String(98n - (BigInt(digits) % 97n)).padStart(2, '0') + rest
+}
+const postFinance = iban('CH', '09000000000000001')
+
+test.describe(() => {
+  // So that the test answers the logo search itself, and nothing goes out.
+  test.use({ serviceWorkers: 'block' })
+
+  async function openForm(page: Page, server: Parameters<typeof start>[1]) {
+    const asked: string[] = []
+    await page.route('**/api/v1/spaces/*/accounts/*/logo', (route) => {
+      asked.push(route.request().postData() ?? '')
+      return route.fulfill({ status: 422, contentType: 'application/problem+json', json: { code: 'logo_not_found' } })
+    })
+    await start(page, server)
+    await nav(page, 'Comptes').click()
+    await page.getByRole('link', { name: 'Nouveau compte' }).click()
+    return asked
+  }
+  const name = (page: Page) => page.getByLabel('Nom', { exact: true })
+  const currency = (page: Page) => page.getByLabel('Devise')
+  const site = (page: Page) => page.getByLabel('Site de la banque')
+  const choose = (page: Page) => button(page, 'Pas d’IBAN : choisir la banque')
+
+  test('a pasted IBAN fills the rest, and a logo not found blocks nothing', async ({ page, server, authenticator: _ }) => {
+    const asked = await openForm(page, server)
+    await page.getByLabel('IBAN').fill(postFinance.replace(/(.{4})/g, '$1 '))
+    await expect(name(page)).toHaveValue('PostFinance AG')
+    await expect(currency(page)).toHaveValue('CHF')
+    await expect(site(page)).toHaveValue('postfinance.ch')
+    await accessible(page, 'new account, recognised')
+    // Another one takes the proposal with it, as long as nothing was typed.
+    await page.getByLabel('IBAN').fill(iban('FR', '28233000000000000000001'))
+    await expect(name(page)).toHaveValue('Revolut Bank UAB')
+    await expect(currency(page)).toHaveValue('EUR')
+    await page.getByLabel('Solde au départ').fill('12')
+    await button(page, 'Créer le compte').click()
+    await expect(card(page, 'Revolut Bank UAB')).toContainText(amount('12,00 EUR'))
+    await expect(page.getByText('Aucun logo n’a été trouvé')).toBeVisible()
+    expect(asked).toHaveLength(1)
+  })
+
+  test('what was typed stays', async ({ page, server, authenticator: _ }) => {
+    const asked = await openForm(page, server)
+    await name(page).fill('Mon compte')
+    await currency(page).selectOption('GBP')
+    await page.getByLabel('IBAN').fill(postFinance)
+    await expect(site(page)).toHaveValue('postfinance.ch')
+    await expect(name(page)).toHaveValue('Mon compte')
+    await expect(currency(page)).toHaveValue('GBP')
+    // Without a site, no logo is asked for.
+    await site(page).fill('')
+    await page.getByLabel('Solde au départ').fill('0')
+    await button(page, 'Créer le compte').click()
+    await expect(card(page, 'Mon compte')).toBeVisible()
+    expect(asked).toEqual([])
+  })
+
+  test('an unknown bank, then no IBAN', async ({ page, server, authenticator: _ }) => {
+    await openForm(page, server)
+    await page.getByLabel('IBAN').fill(iban('CH', '00001000000000001'))
+    await expect(page.getByText('Banque non reconnue')).toBeVisible()
+    await expect(name(page)).toHaveValue('')
+    await expect(currency(page)).toHaveValue('CHF')
+    await page.getByLabel('IBAN').fill('')
+
+    await choose(page).click()
+    const dialog = page.getByRole('dialog', { name: 'Choisir la banque' })
+    await dialog.getByLabel('Chercher').fill('societe generale s.a')
+    await expect(dialog.getByRole('listitem')).toHaveCount(1)
+    await dialog.getByLabel('Chercher').fill('zzzz')
+    await expect(dialog).toContainText('Aucune banque ne correspond')
+    await dialog.getByLabel('Chercher').fill('wells')
+    await accessible(page, 'choosing a bank')
+    await dialog.getByRole('button', { name: /Wells Fargo/ }).press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect(name(page)).toHaveValue('Wells Fargo')
+    await expect(currency(page)).toHaveValue('USD')
+    await expect(site(page)).toHaveValue('wellsfargo.com')
+  })
+
+  test('without the list of banks the form works as before', async ({ page, server, authenticator: _ }) => {
+    await page.route('**/banks.csv', (route) => route.abort())
+    await openForm(page, server)
+    await page.getByLabel('IBAN').fill(postFinance)
+    await expect(currency(page)).toHaveValue('CHF')
+    await expect(choose(page)).toHaveCount(0)
+    await fillAccount(page, 'Courant', '5')
+    await expect(card(page, 'Courant')).toContainText(amount('5,00 CHF'))
   })
 })

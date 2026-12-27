@@ -138,6 +138,10 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 		if err != nil || !p.Possible {
 			return p, *found, nil, err
 		}
+		// An import is not tried: what it would cost is the undo itself.
+		if p.Import != nil {
+			return p, *found, steps, nil
+		}
 		trial, err := tx.Begin(ctx)
 		if err != nil {
 			return p, 0, nil, err
@@ -169,18 +173,21 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 // takeBack writes the undo of the action seq under the number next, and runs at once the checks that
 // otherwise wait for the commit.
 func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, steps []reversal) error {
-	// An import also leaves bank lines, which hold their operations, and may have moved an opening.
-	rest, err := s.unimport(ctx, tx, next, seq)
+	// An import is taken back in sets: it also leaves bank lines, and may have moved an opening.
+	id, moved, err := importOf(ctx, tx, seq)
 	if err != nil {
 		return err
+	}
+	if id != nil {
+		if err := patient(ctx, tx); err != nil {
+			return err
+		}
+		return s.takeBackImport(ctx, tx, next, seq, *id, moved, steps)
 	}
 	for _, step := range steps {
 		if err := s.apply(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
 			return err
 		}
-	}
-	if err := rest(); err != nil {
-		return err
 	}
 	_, err = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE")
 	return err
@@ -188,6 +195,11 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 
 // check reads the action seq and checks all of it: one failure blocks the whole.
 func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, steps []reversal, err error) {
+	if id, _, err := importOf(ctx, tx, seq); err != nil {
+		return p, nil, err
+	} else if id != nil {
+		return s.checkImport(ctx, tx, seq, *id)
+	}
 	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after, action_ref FROM change_log
 		WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = 'operation'
 		ORDER BY object_id`, seq)
@@ -222,37 +234,11 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		p.Reason = reason
 		return p, nil, nil
 	}
-	stands, err := s.openingStands(ctx, tx, seq)
-	if err != nil {
-		return p, nil, err
-	}
-	imported, _, err := importOf(ctx, tx, seq)
-	if err != nil {
-		return p, nil, err
-	}
-	if imported != nil {
-		p.Import = &UndoneImport{ID: *imported, Operations: len(ids)}
-		if err := tx.QueryRow(ctx, "SELECT file_name FROM import WHERE space_id = "+curSpace+" AND id = $1", *imported).
-			Scan(&p.Import.FileName); err != nil {
-			return p, nil, err
-		}
-	}
-	// An import that only met rows it knew touched no operation.
-	if len(ids) == 0 {
-		if !stands {
-			return block("changed")
-		}
-		p.Possible = true
-		return p, nil, nil
-	}
 	o := after[ids[0]]
 	if o == nil {
 		o = before[ids[0]]
 	}
 	p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.effective()}
-	if !stands {
-		return block("changed")
-	}
 	// last_undoable answers only what the caller may still edit: this says it again.
 	for _, account := range accounts {
 		if err := s.require(ctx, tx, account, LevelEdit); err != nil {
@@ -384,6 +370,13 @@ var errDiscard = errors.New("discard")
 
 // NextUndo describes what Undo would take back. It writes nothing.
 func (s *Service) NextUndo(ctx context.Context, who store.Who) (p UndoPreview, err error) {
+	// For an import, without the lock of the space.
+	if found, err := s.nextImport(ctx, who); err != nil || found != nil {
+		if found == nil {
+			return p, err
+		}
+		return *found, err
+	}
 	err = s.write(ctx, who, func(tx pgx.Tx, next int64) (err error) {
 		if p, _, _, err = s.plan(ctx, tx, next); err != nil {
 			return err
@@ -435,12 +428,11 @@ func (s *Service) Undo(ctx context.Context, who store.Who, ref uuid.UUID) (out U
 				out.Operations = append(out.Operations, *step.target)
 			}
 		}
+		ops := make([]*Operation, len(out.Operations))
 		for i := range out.Operations {
-			if err := s.decorate(ctx, tx, &out.Operations[i]); err != nil {
-				return err
-			}
+			ops[i] = &out.Operations[i]
 		}
-		return nil
+		return s.decorate(ctx, tx, ops...)
 	})
 	return out, err
 }

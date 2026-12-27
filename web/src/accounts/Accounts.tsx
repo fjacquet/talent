@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, Plus } from 'lucide-react'
+import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, FileUp, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -45,6 +45,10 @@ export function Accounts() {
           <Link to="/accounts/new" className="button primary">
             <Plus aria-hidden="true" />
             {t('newAccount')}
+          </Link>
+          <Link to="/import" className="button plain">
+            <FileUp aria-hidden="true" />
+            {t('import')}
           </Link>
           {list.length === 0 && (
             <Card className="empty">
