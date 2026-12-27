@@ -295,6 +295,15 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 
+		for _, h := range d.Holdings {
+			name, err := cleanName(h.Name, "name")
+			if err != nil {
+				return err
+			}
+			exec("INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency) VALUES ("+curSpace+
+				", $1, $2, $3, $4, nullif($5, ''), $6, $7)", h.ID, h.Account, name, h.Symbol, h.ISIN, h.Nature, h.Currency)
+		}
+
 		// Merged names after those they lead to.
 		merged := func(p ExportPayee) int {
 			if p.MergedInto == nil {
@@ -351,6 +360,22 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 		exec("SELECT restore_analyze()")
+
+		for _, t := range d.Trades {
+			if err := checkDate(string(t.Day), "day"); err != nil {
+				return fmt.Errorf("trade %s: %w", t.ID, err)
+			}
+			exec(`INSERT INTO trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, per, amount, fee,
+				operation_id, swap_id, cancelled, version, entered) VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::date, $6,
+				$7::text::numeric, $8::text::numeric, $9::text::numeric, $10::text::numeric, $11, $12, $13, $14, $15)`,
+				t.ID, t.Holding, t.Account, t.Amount.Currency, string(t.Day), t.Kind, t.Quantity, cmp.Or(t.Per, "1"), t.Amount.String(),
+				t.Fee.String(), t.Operation, t.Swap, t.Cancelled, t.Version, t.Entered)
+		}
+		for _, p := range d.Prices {
+			exec("INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source) SELECT space_id, id, account_id,"+
+				" currency, $3::text::date, $4::text::numeric, $5 FROM holding WHERE space_id = "+curSpace+" AND id = $1 AND account_id = $2",
+				p.Holding, p.Account, string(p.Day), p.Price, p.Source)
+		}
 
 		// Lines of others' imports hang on one that stands for them, which no list shows.
 		elsewhere := uuid.NewV7()

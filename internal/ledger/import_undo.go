@@ -111,7 +111,7 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 		c := &current[i]
 		if c.Version != versions[c.ID] {
 			// Changed and changed back counts as not changed.
-			now, err := effectiveVersion(ctx, tx, c.ID, c.Version)
+			now, err := effectiveVersion(ctx, tx, "operation", c.ID, c.Version)
 			if err != nil {
 				return p, nil, err
 			}

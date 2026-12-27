@@ -68,6 +68,9 @@ func departs(o *Operation) bool {
 
 // decorate sets the Transfer and the payee logo of each operation as the caller may see them now.
 func (s *Service) decorate(ctx context.Context, tx pgx.Tx, ops ...*Operation) error {
+	if err := s.decorateTrades(ctx, tx, ops); err != nil {
+		return err
+	}
 	var ids []uuid.UUID
 	for _, o := range ops {
 		o.Transfer = nil

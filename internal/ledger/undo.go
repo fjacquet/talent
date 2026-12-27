@@ -97,6 +97,8 @@ type UndoPreview struct {
 	Import *UndoneImport `json:"import,omitempty"`
 	// Merge is set when the action is a merge.
 	Merge *UndoneMerge `json:"merge,omitempty"`
+	// Trade is set when the action is on a movement of securities.
+	Trade *UndoneTrade `json:"trade,omitempty"`
 	// Restores is what will be there after the undo, one per operation; an operation that will
 	// disappear is not in it.
 	Restores []Operation `json:"restores,omitempty"`
@@ -141,6 +143,11 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 			break
 		}
 		p, steps, err = s.check(ctx, tx, *found)
+		// What an undo cannot bring back to a holding that is gone never will be.
+		if err == nil && p.Reason == "gone" {
+			before = found
+			continue
+		}
 		if err == nil && p.Merge != nil && !p.Possible {
 			if refused == nil {
 				first := p
@@ -191,6 +198,11 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 		return err
 	} else if merge != nil {
 		return s.takeBackMerge(ctx, tx, next, seq, *merge)
+	}
+	if yes, err := isTradeAction(ctx, tx, seq); err != nil {
+		return err
+	} else if yes {
+		return s.takeBackTrade(ctx, tx, next, seq)
 	}
 	// An import is taken back in sets: it also leaves bank lines, and may have moved an opening.
 	id, moved, err := importOf(ctx, tx, seq)
@@ -256,6 +268,12 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 	} else if merge != nil {
 		p, err = checkMerge(ctx, tx, seq, *merge)
 		return p, nil, err
+	}
+	if yes, err := isTradeAction(ctx, tx, seq); err != nil {
+		return p, nil, err
+	} else if yes {
+		p, u, err := s.checkTrade(ctx, tx, seq)
+		return p, u.operations, err
 	}
 	if id, _, err := importOf(ctx, tx, seq); err != nil {
 		return p, nil, err
@@ -329,7 +347,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 			return p, nil, err
 		}
 		if now != 0 {
-			if now, err = effectiveVersion(ctx, tx, id, now); err != nil {
+			if now, err = effectiveVersion(ctx, tx, "operation", id, now); err != nil {
 				return p, nil, err
 			}
 		}
@@ -424,9 +442,9 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 
 // effectiveVersion follows the undos back: what an undo left is what the action it undid had found, so
 // an operation that was changed and changed back counts as not changed. 0 when the history is out of sight.
-func effectiveVersion(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int) (int, error) {
+func effectiveVersion(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, version int) (int, error) {
 	rows, err := tx.Query(ctx, `SELECT seq, version, coalesce(undoes, 0), coalesce((before->>'version')::int, 0)
-		FROM change_log WHERE space_id = `+curSpace+` AND object = 'operation' AND object_id = $1`, id)
+		FROM change_log WHERE space_id = `+curSpace+` AND object = $2 AND object_id = $1`, id, object)
 	if err != nil {
 		return 0, err
 	}

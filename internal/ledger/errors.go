@@ -69,7 +69,7 @@ func translate(err error) error {
 	case "split_space_id_category_id_fkey":
 		return invalid("category_id")
 	// An id that exists, seen or not.
-	case "operation_pkey":
+	case "operation_pkey", "trade_pkey", "holding_pkey":
 		return conflict("id_reused")
 	case "statement_one_draft":
 		return conflict("statement_draft")
@@ -87,5 +87,6 @@ func hasOperations(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && (pg.ConstraintName == "operation_space_id_account_id_currency_fkey" ||
 		pg.ConstraintName == "bank_line_space_id_account_id_currency_fkey" ||
-		pg.ConstraintName == "statement_space_id_account_id_currency_fkey")
+		pg.ConstraintName == "statement_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "trade_space_id_holding_id_account_id_currency_fkey")
 }

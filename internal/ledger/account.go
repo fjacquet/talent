@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-var accountTypes = []string{"current", "savings", "cash", "card", "asset"}
+var accountTypes = []string{"current", "savings", "cash", "card", "asset", "invest"}
 
 // AccountInput creates an account.
 type AccountInput struct {
@@ -343,6 +343,9 @@ func (s *Service) UpdateAccount(ctx context.Context, who store.Who, id uuid.UUID
 		// A closed account keeps its zero balance.
 		if before.Closed && (opening != nil || currency != before.Currency) {
 			return conflict("account_closed")
+		}
+		if err := positionsAllow(ctx, tx, id, p); err != nil {
+			return err
 		}
 		if currency != before.Currency {
 			// The amount trigger checks the opening balance against each currency in turn.

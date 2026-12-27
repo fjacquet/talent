@@ -42,6 +42,9 @@ type Document struct {
 	Accounts   []ExportAccount    `json:"accounts"`
 	Imports    []ExportImport     `json:"imports"`
 	Statements []ExportStatement  `json:"statements"`
+	Holdings   []Holding          `json:"holdings,omitempty"`
+	Trades     []Trade            `json:"trades,omitempty"`
+	Prices     []ExportPrice      `json:"prices,omitempty"`
 	Operations []Operation        `json:"operations,omitempty"`
 	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
 	Links      []ExportAllocation `json:"allocations,omitempty"`
@@ -192,6 +195,15 @@ type ExportEntry struct {
 	// Import is named only when it is one of the person's own.
 	Import      *uuid.UUID `json:"import_id,omitempty"`
 	Fingerprint string     `json:"fingerprint"`
+}
+
+// ExportPrice is the price of one holding on one day, given by hand or by a file.
+type ExportPrice struct {
+	Holding uuid.UUID `json:"holding_id"`
+	Account uuid.UUID `json:"account_id"`
+	Day     Date      `json:"day"`
+	Price   string    `json:"price"`
+	Source  string    `json:"source"`
 }
 
 // ExportChange is one line of the history. The numbers of the space stay out: they count what others do.
@@ -453,6 +465,22 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		}
 		doc.Accounts = append(doc.Accounts, out)
 	}
+
+	if err == nil {
+		doc.Holdings, err = s.holdings(ctx, tx, "true")
+	}
+	if err == nil {
+		doc.Trades, err = s.trades(ctx, tx, "true")
+		// The operation says what the account paid.
+		for i := range doc.Trades {
+			doc.Trades[i].Money = nil
+		}
+	}
+	query(func(rows pgx.Rows) (err error) {
+		doc.Prices, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportPrice])
+		return err
+	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.price)::text, p.source FROM price p WHERE p.space_id = "+
+		curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
 
 	statementAt := map[uuid.UUID]int{}
 	query(func(rows pgx.Rows) error {

@@ -40,6 +40,8 @@ type Operation struct {
 	Splits      []Split    `json:"splits"`
 	// Transfer is computed for who asks; the history does not keep it.
 	Transfer *TransferRef `json:"transfer,omitempty"`
+	// Trade is the movement of securities whose money this is; computed like Transfer.
+	Trade *TradeRef `json:"trade,omitempty"`
 	// Bank is given when one operation is asked for; the history does not keep it.
 	Bank *BankText `json:"bank,omitempty"`
 	// MatchingAmount is what the lines of the category that a list is filtered on add up to.

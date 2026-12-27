@@ -1,0 +1,356 @@
+package ledger_test
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+// investBook is the family with the joint account turned into one of securities, which Bruno edits and
+// Chloe reads, and one holding in it.
+func investBook(t *testing.T) (book, ledger.Holding) {
+	b := newBook(t).at("2026-04-15T10:00:00Z")
+	kind := "invest"
+	_, err := b.UpdateAccount(ctx, b.Alice, b.Joint, ledger.AccountPatch{Type: &kind})
+	b.must(err)
+	return b, b.holding(b.Alice, b.Joint, "Sample Fund", "SMPL", "CHF")
+}
+
+func (b book) holding(who store.Who, account uuid.UUID, name, symbol, currency string) ledger.Holding {
+	b.t.Helper()
+	h, err := b.CreateHolding(ctx, who, ledger.Holding{ID: uuid.NewV7(), Account: account, Name: name, Symbol: symbol,
+		Nature: "security", Currency: currency})
+	b.must(err)
+	return h
+}
+
+// deal is a movement in CHF; amount and fee "" are absent.
+func deal(h ledger.Holding, day, kind, quantity, total, fee string) ledger.TradeInput {
+	in := ledger.TradeInput{ID: uuid.NewV7(), Holding: h.ID, Day: ledger.Date(day), Kind: kind, Quantity: quantity}
+	if total != "" {
+		m := amount(h.Currency, total)
+		in.Amount = &m
+	}
+	if fee != "" {
+		m := amount(h.Currency, fee)
+		in.Fee = &m
+	}
+	return in
+}
+
+func (b book) trade(who store.Who, in ledger.TradeInput) ledger.Trade {
+	b.t.Helper()
+	out, err := b.CreateTrade(ctx, who, in)
+	b.must(err)
+	return out.Trades[0]
+}
+
+func (b book) takeBack(who store.Who) ledger.UndoPreview {
+	b.t.Helper()
+	p, err := b.NextUndo(ctx, who)
+	b.must(err)
+	if !p.Possible {
+		b.t.Fatalf("undo not possible: %+v", p)
+	}
+	_, err = b.Undo(ctx, who, p.ActionRef)
+	b.must(err)
+	return p
+}
+
+func (b book) rowCount(sql string, args ...any) (n int) {
+	b.t.Helper()
+	b.must(b.db.Super.QueryRow(ctx, sql, args...).Scan(&n))
+	return n
+}
+
+func TestTradeAndItsMoneyLiveTogether(t *testing.T) {
+	b, h := investBook(t)
+	start := b.balance(b.Alice, b.Joint) // 500.00
+	buy := b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
+	op := b.get(b.Alice, *buy.Operation)
+	if op.Amount.String() != "-105.00" || len(op.Splits) != 1 || op.Splits[0].Kind != "trade" || op.Trade.Name != "Sample Fund" {
+		t.Fatalf("operation = %+v", op)
+	}
+	if got := b.balance(b.Alice, b.Joint); got != "395.00" || start != "500.00" {
+		t.Fatalf("balance = %s from %s", got, start)
+	}
+	// Neither spending nor income.
+	sum, err := b.Summary(ctx, b.Alice, "2026-01-01", "2026-12-31")
+	b.must(err)
+	report, err := b.Spending(ctx, b.Alice, ledger.SpendingQuery{From: "2026-01-01", To: "2026-12-31", By: "category"})
+	b.must(err)
+	if len(sum.Currencies) != 0 || len(report.Currencies) != 0 {
+		t.Fatalf("summary = %+v, report = %+v", sum, report)
+	}
+
+	// The operation is changed only through the movement.
+	m := amount("CHF", "-1.00")
+	_, err = b.UpdateOperation(ctx, b.Alice, op.ID, 1, ledger.OperationPatch{Amount: &m})
+	code(t, err, "operation_of_trade")
+	_, err = b.UpdateOperation(ctx, b.Alice, op.ID, 1, ledger.OperationPatch{OperatedOn: ledger.Set(date("2026-02-03"))})
+	code(t, err, "operation_of_trade")
+	_, err = b.DeleteOperation(ctx, b.Alice, op.ID, 1)
+	code(t, err, "operation_of_trade")
+	_, err = b.Transition(ctx, b.Alice, op.ID, 1, "cancel")
+	code(t, err, "operation_of_trade")
+	// What says nothing about the movement is free, and its undo too.
+	note := "from the broker"
+	b.patch(b.Alice, op.ID, 1, ledger.OperationPatch{Note: &note})
+	b.takeBack(b.Alice)
+	b.move(b.Alice, b.get(b.Alice, op.ID), "clear")
+	b.takeBack(b.Alice)
+
+	// Edit: the operation follows.
+	out, err := b.UpdateTrade(ctx, b.Alice, buy.ID, 1, deal(h, "2026-02-03", "buy", "10", "200.00", ""))
+	b.must(err)
+	edited := out.Trades[0]
+	if got := b.balance(b.Alice, b.Joint); got != "300.00" || edited.Version != 2 {
+		t.Fatalf("balance = %s after the edit, %+v", got, edited)
+	}
+	if o := b.get(b.Alice, op.ID); *o.OperatedOn != "2026-02-03" || o.Amount.String() != "-200.00" {
+		t.Fatalf("operation = %+v", o)
+	}
+	_, err = b.UpdateTrade(ctx, b.Alice, buy.ID, 1, deal(h, "2026-02-03", "buy", "10", "1.00", ""))
+	code(t, err, "version_conflict")
+	b.takeBack(b.Alice)
+	if got := b.balance(b.Alice, b.Joint); got != "395.00" {
+		t.Fatalf("balance = %s after the undo of the edit", got)
+	}
+
+	// Cancel and restore.
+	version := b.tradeOf(buy.ID).Version
+	out, err = b.TransitionTrade(ctx, b.Alice, buy.ID, version, "cancel")
+	b.must(err)
+	if got := b.balance(b.Alice, b.Joint); got != "500.00" || b.get(b.Alice, op.ID).State != "cancelled" {
+		t.Fatalf("balance = %s when cancelled", got)
+	}
+	_, err = b.TransitionTrade(ctx, b.Alice, buy.ID, out.Trades[0].Version, "restore")
+	b.must(err)
+	if got := b.balance(b.Alice, b.Joint); got != "395.00" {
+		t.Fatalf("balance = %s when restored", got)
+	}
+
+	// Delete, undo the delete, undo back to the entry.
+	b.must(b.DeleteTrade(ctx, b.Alice, buy.ID, b.tradeOf(buy.ID).Version))
+	if n := b.rowCount("SELECT count(*) FROM talent.operation"); n != 0 || b.balance(b.Alice, b.Joint) != "500.00" {
+		t.Fatalf("%d operations after the delete", n)
+	}
+	b.takeBack(b.Alice)
+	if got := b.balance(b.Alice, b.Joint); got != "395.00" || b.tradeOf(buy.ID).Quantity != "10" {
+		t.Fatalf("balance = %s after the undo of the delete", got)
+	}
+	b.takeBack(b.Alice) // the restore
+	b.takeBack(b.Alice) // the cancel
+	p := b.takeBack(b.Alice)
+	if p.Action != "create" || p.Trade == nil || p.Trade.Name != "Sample Fund" {
+		t.Fatalf("preview = %+v", p)
+	}
+	if n := b.rowCount("SELECT count(*) FROM talent.trade") + b.rowCount("SELECT count(*) FROM talent.operation"); n != 0 {
+		t.Fatalf("%d left after the undo of the entry", n)
+	}
+}
+
+func (b book) tradeOf(id uuid.UUID) ledger.Trade {
+	b.t.Helper()
+	p, err := b.Portfolio(ctx, b.Alice, b.Joint)
+	b.must(err)
+	for _, x := range p.Positions {
+		h, err := b.HoldingDetail(ctx, b.Alice, x.ID)
+		b.must(err)
+		if i := slices.IndexFunc(h.Trades, func(t ledger.Trade) bool { return t.ID == id }); i >= 0 {
+			return h.Trades[i]
+		}
+	}
+	b.t.Fatal("no trade")
+	return ledger.Trade{}
+}
+
+func TestSellingMoreThanHeldIsRefusedByTheBooks(t *testing.T) {
+	b, h := investBook(t)
+	buy := b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	sell := b.trade(b.Alice, deal(h, "2026-03-02", "sell", "8", "90.00", ""))
+	// An older sale that makes a later one impossible.
+	_, err := b.CreateTrade(ctx, b.Alice, deal(h, "2026-02-10", "sell", "3", "30.00", ""))
+	code(t, err, "oversold")
+	_, err = b.UpdateTrade(ctx, b.Alice, buy.ID, 1, deal(h, "2026-02-02", "buy", "7", "70.00", ""))
+	code(t, err, "oversold")
+	code(t, b.DeleteTrade(ctx, b.Alice, buy.ID, 1), "oversold")
+	_, err = b.TransitionTrade(ctx, b.Alice, buy.ID, 1, "cancel")
+	code(t, err, "oversold")
+	// The undo of the buy would do the same: it waits behind the sale, which is undone first.
+	if p := b.takeBack(b.Alice); p.Trade.Kind != "sell" {
+		t.Fatalf("undone = %+v", p.Trade)
+	}
+	_ = sell
+	if n := b.rowCount("SELECT count(*) FROM talent.trade"); n != 1 {
+		t.Fatalf("%d trades", n)
+	}
+	// A split in the middle of the history.
+	b.trade(b.Alice, deal(h, "2026-02-20", "split", "2", "", ""))
+	b.trade(b.Alice, deal(h, "2026-03-02", "sell", "20", "90.00", ""))
+}
+
+func TestSwapAndOpeningMovements(t *testing.T) {
+	b, h := investBook(t)
+	other := b.holding(b.Alice, b.Joint, "Sample Coin", "COIN", "CHF")
+	b.trade(b.Alice, deal(h, "2026-02-02", "in", "1.000000000000000001", "50.00", ""))
+	swap := deal(h, "2026-02-03", "swap", "1", "80.00", "")
+	swap.To, swap.ToQuantity = &other.ID, "0.00012345"
+	out, err := b.CreateTrade(ctx, b.Alice, swap)
+	b.must(err)
+	again, err := b.CreateTrade(ctx, b.Alice, swap)
+	b.must(err)
+	if len(out.Trades) != 2 || !again.Replayed() || out.Trades[0].Operation != nil || b.rowCount("SELECT count(*) FROM talent.operation") != 0 {
+		t.Fatalf("swap = %+v, again %+v", out, again)
+	}
+	p, err := b.Portfolio(ctx, b.Alice, b.Joint)
+	b.must(err)
+	var got []string
+	for _, x := range p.Positions {
+		got = append(got, x.Name+" "+x.Quantity+" "+x.Cost.String())
+	}
+	if want := []string{"Sample Coin 0.00012345 80.00", "Sample Fund 0.000000000000000001 0.00"}; !slices.Equal(got, want) {
+		t.Fatalf("positions = %v", got)
+	}
+	// Both sides go together, from either of them, and come back together.
+	b.must(b.DeleteTrade(ctx, b.Alice, out.Trades[1].ID, 1))
+	if n := b.rowCount("SELECT count(*) FROM talent.trade"); n != 1 {
+		t.Fatalf("%d trades", n)
+	}
+	b.takeBack(b.Alice)
+	if n := b.rowCount("SELECT count(*) FROM talent.trade"); n != 3 {
+		t.Fatalf("%d trades", n)
+	}
+	code(t, b.DeleteHolding(ctx, b.Alice, h.ID), "holding_in_use")
+	code(t, b.DeleteAccount(ctx, b.Alice, b.Joint), "account_in_use")
+	code(t, b.CloseAccount(ctx, b.Alice, b.Joint), "has_positions")
+	kind := "current"
+	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, ledger.AccountPatch{Type: &kind})
+	code(t, err, "has_positions")
+}
+
+func TestTradeInAnotherCurrencyAndDividend(t *testing.T) {
+	b, _ := investBook(t)
+	usd := b.holding(b.Alice, b.Joint, "Sample Inc", "SINC", "USD")
+	in := deal(usd, "2026-02-02", "buy", "2", "100.00", "1.00")
+	_, err := b.CreateTrade(ctx, b.Alice, in)
+	code(t, err, "invalid_request")
+	paid := amount("CHF", "93.40")
+	in.Money = &paid
+	buy := b.trade(b.Alice, in)
+	op := b.get(b.Alice, *buy.Operation)
+	if op.Amount.String() != "-93.40" || op.Original.String() != "-101.00" || op.Original.Currency != "USD" {
+		t.Fatalf("operation = %+v", op)
+	}
+	category, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Revenus Financiers", Sense: "income"})
+	b.must(err)
+	div := deal(usd, "2026-02-09", "dividend", "", "3.00", "0.45")
+	got := amount("CHF", "2.30")
+	div.Money = &got
+	d := b.trade(b.Alice, div)
+	o := b.get(b.Alice, *d.Operation)
+	if o.Amount.String() != "2.30" || o.Splits[0].Kind != "category" || *o.Splits[0].Category != category.ID {
+		t.Fatalf("dividend = %+v", o)
+	}
+	sum, err := b.Summary(ctx, b.Alice, "2026-01-01", "2026-12-31")
+	b.must(err)
+	if len(sum.Currencies) != 1 || sum.Currencies[0].Received.String() != "2.30" || sum.Currencies[0].Spent.String() != "0.00" {
+		t.Fatalf("summary = %+v", sum)
+	}
+	// Its money does not become a transfer.
+	other := b.create(b.Alice, b.spend(b.Private, "-2.30"))
+	_, err = b.LinkTransfer(ctx, b.Alice, other.ID, o.ID)
+	code(t, err, "operation_of_trade")
+}
+
+func TestPricesGoToTheHoldingsOneMayChange(t *testing.T) {
+	b, h := investBook(t)
+	kind := "invest"
+	_, err := b.UpdateAccount(ctx, b.Alice, b.Private, ledger.AccountPatch{Type: &kind})
+	b.must(err)
+	hidden := b.holding(b.Alice, b.Private, "Sample Fund", "SMPL", "CHF")
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	// Bruno edits the joint account and knows nothing of the private one.
+	b.must(b.SetPrice(ctx, b.Bruno, h.ID, "2026-04-14", "12.5"))
+	if n := b.rowCount("SELECT count(*) FROM talent.price WHERE holding_id = $1", hidden.ID); n != 0 {
+		t.Fatal("priced out of sight")
+	}
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", "13"))
+	if n := b.rowCount("SELECT count(*) FROM talent.price WHERE price = 13"); n != 2 {
+		t.Fatalf("%d priced", n)
+	}
+	out, err := b.ImportPrices(ctx, b.Bruno, "symbol;day;price;currency\nSMPL;2026-04-13;12;CHF\nSMPL;2026-04-13;12;USD\nNONE;2026-04-13;1;CHF\nSMPL;2027-01-01;1;CHF\n")
+	b.must(err)
+	if out.Prices != 1 || !slices.Equal(out.Unmatched, []int{3, 4}) || len(out.Rejected) != 1 || out.Rejected[0].Line != 5 {
+		t.Fatalf("import = %+v", out)
+	}
+	for _, err := range []error{
+		b.SetPrice(ctx, b.Bruno, hidden.ID, "2026-04-14", "1"),
+		b.SetPrice(ctx, b.Bruno, uuid.NewV7(), "2026-04-14", "1"),
+	} {
+		if !errors.Is(err, ledger.ErrNotFound) {
+			t.Fatalf("refusal = %v", err)
+		}
+	}
+	if err := b.SetPrice(ctx, b.Chloe, h.ID, "2026-04-14", "1"); !errors.Is(err, ledger.ErrForbidden) {
+		t.Fatalf("refusal = %v", err)
+	}
+}
+
+func TestPositionsAreExportedAsSeen(t *testing.T) {
+	b, h := investBook(t)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-02-03", "11"))
+	for _, x := range []struct {
+		who  store.Who
+		want int
+	}{{b.Alice, 1}, {b.Chloe, 1}, {b.David, 0}} {
+		var zip bytes.Buffer
+		b.must(b.Export(ctx, x.who, "en", &zip))
+		a, err := ledger.ReadExport(bytes.NewReader(zip.Bytes()), int64(zip.Len()))
+		b.must(err)
+		d := a.Document
+		if len(d.Holdings) != x.want || len(d.Trades) != x.want || len(d.Prices) != x.want {
+			t.Fatalf("exported %d %d %d, want %d", len(d.Holdings), len(d.Trades), len(d.Prices), x.want)
+		}
+	}
+}
+
+func TestStatementsAndBankLinesWorkOnTheMoneyOfAMovement(t *testing.T) {
+	b, h := investBook(t)
+	buy := b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	bankImport, line := uuid.NewV7(), uuid.NewV7()
+	for _, sql := range []string{
+		`INSERT INTO talent.import (space_id, id, author, state, format, file_name, file_hash, seq, done_at)
+			VALUES ($1, $2, $3, 'done', 'csv', 'f', repeat('0', 64), 0, now()) RETURNING $4::uuid, $5::uuid`,
+		`INSERT INTO talent.bank_line (space_id, id, account_id, import_id, currency, amount, operated_on, booked_on, text, fingerprint)
+			VALUES ($1, $5, $4, $2, 'CHF', -100, '2026-02-04', '2026-02-05', 'line', 'row:1:' || $3::text)`,
+	} {
+		_, err := b.db.Super.Exec(ctx, sql, b.Alice.Space, bankImport, b.Alice.User, b.Joint, line)
+		b.must(err)
+	}
+	_, err := b.Match(ctx, b.Alice, line, []ledger.LineLink{{Operation: *buy.Operation, Version: 1, Amount: amount("CHF", "-100.00")}})
+	b.must(err)
+	// The day of the movement stays; that of the bank is the booking.
+	op := b.get(b.Alice, *buy.Operation)
+	if *op.OperatedOn != "2026-02-02" || *op.BookedOn != "2026-02-05" || op.Status != "cleared" {
+		t.Fatalf("linked = %+v", op)
+	}
+	code(t, b.DeleteTrade(ctx, b.Alice, buy.ID, 1), "operation_linked")
+	_, err = b.UpdateTrade(ctx, b.Alice, buy.ID, 1, deal(h, "2026-02-02", "buy", "10", "90.00", ""))
+	code(t, err, "operation_linked")
+	v, err := b.OpenStatement(ctx, b.Alice, b.Joint, ledger.StatementInput{To: "2026-02-28", Closing: amount("CHF", "400.00")})
+	b.must(err)
+	_, err = b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{op.ID}, true)
+	b.must(err)
+	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	b.must(err)
+	code(t, b.DeleteTrade(ctx, b.Alice, buy.ID, 1), "operation_linked")
+	_, err = b.TransitionTrade(ctx, b.Alice, buy.ID, 1, "cancel")
+	code(t, err, "operation_locked")
+}

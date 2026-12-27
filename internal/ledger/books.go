@@ -131,19 +131,30 @@ func (s *Service) editable(ctx context.Context, tx pgx.Tx, id uuid.UUID, version
 	return cur, nil
 }
 
-// apply is the one way an operation and its history are written: nil old enters it, nil next removes
-// it. next holds its new version. A row that row-level security leaves untouched is a refusal.
+// apply writes an operation as applyOwned does, and refuses to move the money of a movement.
 func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
+	if old != nil {
+		if err := guardTrade(ctx, tx, action, old, next); err != nil {
+			return err
+		}
+	}
+	return s.applyOwned(ctx, tx, seq, action, old, next, undoes)
+}
+
+// applyOwned is the one way an operation and its history are written: nil old enters it, nil next removes
+// it. next holds its new version. A row that row-level security leaves untouched is a refusal. Only the
+// movements and their undo call it for the operation of a movement.
+func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
 	// The history keeps what the books hold, never what one person saw of a transfer or of a logo.
 	if old != nil {
 		o := *old
-		o.Transfer, o.Logo = nil, nil
+		o.Transfer, o.Logo, o.Trade = nil, nil, nil
 		old = &o
 	}
 	if next != nil {
 		next.Status = next.label()
 		o := *next
-		o.Transfer, o.Logo = nil, nil
+		o.Transfer, o.Logo, o.Trade = nil, nil, nil
 		next = &o
 	}
 	one := func(sql string, args ...any) error {
