@@ -1747,6 +1747,8 @@ export interface paths {
                     state?: components["schemas"]["State"];
                     /** @description In the payee name or the note, without case nor accents */
                     text?: string;
+                    /** @description Those with a line without a category, or a transfer whose other side is awaited */
+                    only?: "uncategorised" | "awaiting";
                     /** @description The next_cursor of the previous page */
                     cursor?: string;
                     limit?: number;
@@ -2796,6 +2798,8 @@ export interface paths {
             parameters: {
                 query?: {
                     decision?: components["schemas"]["Decision"];
+                    /** @description The latest day first, rows without a date last; else the order of the file */
+                    order?: "date";
                     cursor?: string;
                 };
                 header?: never;
@@ -3079,6 +3083,13 @@ export interface components {
             matching_amount?: components["schemas"]["Money"];
             /** @description On a side of a transfer, as the caller sees it now */
             transfer?: components["schemas"]["TransferRef"];
+            /** @description On the answer of one operation that a bank line is linked to; the file and its day are for who imported it */
+            bank?: {
+                text: string;
+                file_name?: string;
+                /** Format: date */
+                date?: string;
+            };
         };
         /** @enum {string} */
         TransferState: "complete" | "awaiting";
@@ -3268,7 +3279,7 @@ export interface components {
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];
-            /** @description Rows per decision */
+            /** @description Rows per decision; left_out counts those the person chose not to import */
             counts?: {
                 [key: string]: number;
             };

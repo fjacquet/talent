@@ -25,7 +25,7 @@ func queryID(w http.ResponseWriter, r *http.Request, name string) (*uuid.UUID, b
 func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := ledger.ListFilter{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), State: q.Get("state"),
-		Text: q.Get("text"), Cursor: q.Get("cursor")}
+		Text: q.Get("text"), Only: q.Get("only"), Cursor: q.Get("cursor")}
 	account, ok := queryID(w, r, "account")
 	if !ok {
 		return
