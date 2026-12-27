@@ -168,8 +168,9 @@ func TestReferenceAtAnotherDateIsNotLost(t *testing.T) {
 	b := newBook(t)
 	b.load(b.Alice, camt(ibanJoint, 100000, 1, 31, january[:1]))
 	monthly := []bankEntry{january[0], {28, -5000, "R1", "PMT CARTE SHOP ONE"}}
-	p, r := b.load(b.Alice, camt(ibanJoint, 100000, 1, 31, monthly))
-	want(t, decisions(p), "known", "new")
+	// The next file holds the second debit alone, under the reference of the first.
+	p, r := b.load(b.Alice, camt(ibanJoint, 100000, 20, 31, monthly))
+	want(t, decisions(p), "new")
 	golden(t, r)
 	want(t, decisions(b.preview(b.Alice, camt(ibanJoint, 100000, 1, 31, monthly))), "known", "known")
 }
