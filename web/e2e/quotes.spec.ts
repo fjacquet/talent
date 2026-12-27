@@ -57,8 +57,10 @@ test('quotes: the listing is chosen once, the source is named, another currency 
     const body = await response.json()
     await route.fulfill({ response, json: { positions: body.positions.map(added) } })
   })
-  await page.route(/\/quote-search$/, (route) =>
-    route.fulfill({
+  let searches = 0
+  await page.route(/\/quote-search$/, (route) => {
+    searches++
+    return route.fulfill({
       json: {
         trade_price: '100',
         trade_day: '2026-02-02',
@@ -67,8 +69,8 @@ test('quotes: the listing is chosen once, the source is named, another currency 
           { symbol: 'SEXA.DE', name: 'Société Exemple SA', exchange: 'XETRA', currency: 'EUR', price: '119.2', day: '2026-04-14' },
         ],
       },
-    }),
-  )
+    })
+  })
 
   await page.goto(`/holdings/${holding}`)
   await expect(title(page, 'Société Exemple')).toBeVisible()
@@ -78,6 +80,8 @@ test('quotes: the listing is chosen once, the source is named, another currency 
   await expect(dialog.getByText('Cours fournis par Yahoo Finance')).toBeVisible()
   await expect(dialog.getByText('Votre dernier mouvement')).toContainText(amount('100,00 CHF'))
   await expect(dialog.getByRole('button', { name: /SEXA\.SW/ })).toBeVisible()
+  // The keyboard of a phone does not cover the listings found.
+  await expect(dialog.getByLabel('Autre symbole')).not.toBeFocused()
   await check(page, 'quote-choice')
 
   await dialog.getByRole('button', { name: /SEXA\.SW/ }).click()
@@ -85,14 +89,83 @@ test('quotes: the listing is chosen once, the source is named, another currency 
   await expect(page.getByRole('link', { name: 'Cours fournis par Yahoo Finance' })).toBeVisible()
   await check(page, 'quoted-position')
 
+  // The closes are read again 2 and 6 seconds after a choice: no search goes out again.
+  await page.waitForTimeout(7000)
+  expect(searches).toBe(1)
   await button(page, 'Changer').click()
   await dialog.getByRole('button', { name: /SEXA\.DE/ }).click()
   await expect(page.locator('.hero-figure')).toContainText(/1.192,00\sEUR/)
   await expect(page.getByText('aucun gain n’est calculé')).toBeVisible()
   await check(page, 'quoted-other-currency')
+  expect(searches).toBe(2)
 
   await page.goto(`/accounts/${id}`)
   await expect(page.getByRole('link', { name: 'Cours fournis par Yahoo Finance' })).toBeVisible()
   // No picture here: the totals above come from the server of the test, which has no quote.
   await accessible(page, 'quoted-account')
+})
+
+test('quotes: the listings of several positions are chosen in turn, and an announced split is said', async ({ page, server, authenticator: _ }) => {
+  test.setTimeout(240_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courtage', 'CHF', '5000', 'invest')).id
+  const holdings: string[] = []
+  for (const name of ['Alpha', 'Beta', 'Gamma']) {
+    const holding = crypto.randomUUID()
+    holdings.push(holding)
+    await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: id, name, symbol: name.toUpperCase(), nature: 'security', currency: 'CHF' })
+    await call(page, 'POST', `/spaces/${space}/trades`, {
+      id: crypto.randomUUID(), holding_id: holding, day: '2026-02-02', kind: 'buy', quantity: '10', amount: { amount: '1000', currency: 'CHF' },
+    })
+  }
+  // What the server would add with quotes on: Alpha's listing has split since the purchase.
+  let split: object | undefined = { day: '2026-03-05', numerator: '4', denominator: '1' }
+  const added = (position: { id: string }) => ({ ...position, quotes_on: true, ...(position.id === holdings[0] && split ? { announced_split: split } : {}) })
+  await page.route(/\/api\/v1\/.*\/holdings\/[^/]+$/, async (route) => {
+    if (route.request().method() === 'PATCH' && route.request().postDataJSON().dismiss_split) {
+      expect(route.request().postDataJSON()).toEqual({ dismiss_split: '2026-03-05' })
+      split = undefined
+      return route.fulfill({ json: {} })
+    }
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    await route.fulfill({ response, json: added(await response.json()) })
+  })
+  await page.route(/\/api\/v1\/.*\/portfolio$/, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { positions: (await response.json()).positions.map(added) } })
+  })
+  await page.route(/\/quote-search$/, (route) =>
+    route.fulfill({ json: { candidates: [{ symbol: 'SEXA.SW', name: 'Société Exemple SA', exchange: 'Swiss', currency: 'CHF', price: '112.4', day: '2026-04-14' }] } }),
+  )
+
+  await page.goto(`/accounts/${id}`)
+  await expect(page.getByText('Yahoo Finance annonce une division 4 pour 1 le 5 mars')).toBeVisible()
+  await expect(page.getByText('La valeur peut être fausse')).toBeVisible()
+  await check(page, 'split-account')
+
+  await button(page, 'Choisir les cours (3)').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading')).toContainText('Alpha')
+  await dialog.getByRole('button', { name: /SEXA\.SW/ }).click()
+  await expect(dialog.getByRole('heading')).toContainText('Beta')
+  await button(page, 'Passer').click()
+  await expect(dialog.getByRole('heading')).toContainText('Gamma')
+  await button(page, 'Arrêter').click()
+  await expect(dialog).toBeHidden()
+  await expect(button(page, 'Choisir les cours (2)')).toBeVisible()
+
+  await page.goto(`/holdings/${holdings[0]}`)
+  await check(page, 'split-position')
+  await page.getByRole('link', { name: 'Saisir la division' }).click()
+  await expect(page.getByLabel('Mouvement')).toHaveValue('split')
+  await expect(page.locator('form select').first()).toHaveValue(holdings[0])
+  await expect(page.getByLabel('Date')).toHaveValue('2026-03-05')
+  await expect(page.getByLabel('Nouvelles unités')).toHaveValue('4')
+  await expect(page.getByLabel('Pour anciennes unités')).toHaveValue('1')
+  await page.goBack()
+  await button(page, 'Ce n’est pas le cas').click()
+  await expect(page.getByText('annonce une division')).toBeHidden()
 })

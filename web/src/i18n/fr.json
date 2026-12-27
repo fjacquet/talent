@@ -1413,5 +1413,11 @@
   "printTitle": "{{side}}, par {{grouping}}",
   "printAccounts": "Comptes : {{names}}",
   "printedOn": "Imprimé le {{date}}",
-  "everyAccount": "Tous les comptes"
+  "everyAccount": "Tous les comptes",
+  "quoteChooseAll": "Choisir les cours ({{n}})",
+  "quoteSkip": "Passer",
+  "quoteStop": "Arrêter",
+  "splitAnnounced": "Yahoo Finance annonce une division {{new}} pour {{old}} le {{day}}. La valeur peut être fausse.",
+  "splitEnter": "Saisir la division",
+  "splitNot": "Ce n’est pas le cas"
 }

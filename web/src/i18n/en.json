@@ -1413,5 +1413,11 @@
   "printTitle": "{{side}}, by {{grouping}}",
   "printAccounts": "Accounts: {{names}}",
   "printedOn": "Printed on {{date}}",
-  "everyAccount": "All accounts"
+  "everyAccount": "All accounts",
+  "quoteChooseAll": "Choose the quotes ({{n}})",
+  "quoteSkip": "Skip",
+  "quoteStop": "Stop",
+  "splitAnnounced": "Yahoo Finance announces a {{new}} for {{old}} split on {{day}}. The value may be wrong.",
+  "splitEnter": "Enter the split",
+  "splitNot": "It is not so"
 }

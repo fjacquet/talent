@@ -20,7 +20,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { decimalText, parseDecimal, readAs } from './format'
-import { QuoteCard, QuoteSource } from './Quotes'
+import { QuoteCard, QuoteSource, SplitWarning } from './Quotes'
 import { holdingQuery, type Holding } from './queries'
 
 export function HoldingPage() {
@@ -98,6 +98,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
         </div>
       )}
       <ErrorMessage error={error} />
+      <SplitWarning position={h} editable={editable} />
       <Card>
         <dl className="facts">
           {facts.map(([name, value]) => (

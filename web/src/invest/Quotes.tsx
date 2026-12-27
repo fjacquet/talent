@@ -1,10 +1,12 @@
 // The automatic quotes of a position: their source, always named, and the listing that they follow.
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { api } from '../api/client'
+import type { components } from '../api/schema'
 import { useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
+import { dateText } from '../lib/dateInput'
 import { writtenDate } from '../operations/fields'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -13,7 +15,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
 import { useAction } from '../ui/useAction'
 import { decimalText } from './format'
-import type { Holding } from './queries'
+import type { Holding, Position } from './queries'
 
 /** Said under every price that comes from there, with the day of the price. */
 export function QuoteSource({ symbol, day }: { symbol?: string; day: string }) {
@@ -38,69 +40,125 @@ export function QuoteCard({ holding: h }: { holding: Holding }) {
         {t('quotes')} : <strong>{chosen}</strong>
       </p>
       <Button onPress={() => setOpen(true)}>{t(h.quote_symbol ? 'quoteChange' : 'quoteChoose')}</Button>
-      {open && <QuoteDialog holding={h} onClose={() => setOpen(false)} />}
+      {open && <QuoteDialog holding={h} onClose={() => setOpen(false)} onDone={() => setOpen(false)} />}
     </Card>
   )
 }
 
-function QuoteDialog({ holding: h, onClose }: { holding: Holding; onClose: () => void }) {
+/** A split that the source announces and no movement says: entered in one step, or dismissed for good. */
+export function SplitWarning({ position: p, editable }: { position: Position; editable: boolean }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
+  const split = p.announced_split
+  if (!split) return null
+  const number = (value: string) => decimalText(value, i18n.language)
+  const form = new URLSearchParams({ holding: p.id, kind: 'split', day: split.day, quantity: split.numerator, per: split.denominator })
+  return (
+    <div className="split-warning">
+      <p className="out-of-range">
+        {t('splitAnnounced', {
+          new: number(split.numerator),
+          old: number(split.denominator),
+          day: dateText(split.day, i18n.language, { day: 'numeric', month: 'long' }),
+        })}
+      </p>
+      {editable && (
+        <div className="actions">
+          <Link to={`/accounts/${p.account_id}/trade?${form}`} className="button">
+            {t('splitEnter')}
+          </Link>
+          <Button
+            variant="link"
+            isPending={busy}
+            onPress={() =>
+              void run(async () => {
+                await api.PATCH('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id: p.id } }, body: { dismiss_split: split.day } })
+                await refresh()
+              })
+            }
+          >
+            {t('splitNot')}
+          </Button>
+        </div>
+      )}
+      <ErrorMessage error={error} />
+    </div>
+  )
+}
+
+type Listed = Pick<Position, 'id' | 'name' | 'currency' | 'quote_symbol'>
+
+/** The choice for each of several positions in turn: one tap each, skipped or stopped at will. */
+export function QuoteQueue({ positions, onClose }: { positions: Listed[]; onClose: () => void }) {
+  const [at, setAt] = useState(0)
+  const next = () => (at + 1 < positions.length ? setAt(at + 1) : onClose())
+  return <QuoteDialog key={positions[at].id} holding={positions[at]} onClose={onClose} onDone={next} onSkip={next} />
+}
+
+function QuoteDialog({ holding: h, onClose, onDone, onSkip }: { holding: Listed; onClose: () => void; onDone: () => void; onSkip?: () => void }) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const refresh = useRefresh()
+  const { busy, error, run } = useAction()
+  const search = useAction()
   const [typed, setTyped] = useState('')
-  const [asked, setAsked] = useState('')
-  const found = useQuery({
-    queryKey: ['quoteSearch', space.id, h.id, asked],
-    queryFn: async () =>
-      (await api.POST('/spaces/{space}/holdings/{id}/quote-search', { params: { path: { space: space.id, id: h.id } }, body: { symbol: asked } })).data!,
-    // Each search goes to the source: none is made again on its own.
-    retry: false,
-    staleTime: Infinity,
-    refetchOnReconnect: false,
-    gcTime: 0,
+  const [found, setFound] = useState<components['schemas']['QuoteSuggestions']>()
+  // Each search goes to the source: asked when the person asks, never by a reading made again.
+  const look = (symbol: string) =>
+    void search.run(async () => {
+      setFound(undefined)
+      setFound((await api.POST('/spaces/{space}/holdings/{id}/quote-search', { params: { path: { space: space.id, id: h.id } }, body: { symbol } })).data)
+    })
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    look('')
   })
   const choose = (quote_symbol: string) =>
     void run(async () => {
       await api.PATCH('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id: h.id } }, body: { quote_symbol } })
-      onClose()
+      onDone()
       await refresh()
       // The server asks for the closes on its own, after it has answered.
       if (quote_symbol !== '-') for (const wait of [2000, 6000]) setTimeout(() => void refresh(), wait)
     })
   const price = (value: string, currency: string) => `${decimalText(value, i18n.language, 2)} ${currency}`
   return (
-    <Dialog title={t('quoteChoose')} onClose={onClose}>
-      <p className="hint">{t('quotesSource')}</p>
-      {found.data?.trade_price && <p>{t('quoteTrade', { price: price(found.data.trade_price, h.currency), day: writtenDate(found.data.trade_day!) })}</p>}
+    <Dialog title={`${t('quoteChoose')} · ${h.name}`} onClose={onClose}>
+      {/* The focus starts here: in the field, the keyboard of a phone would cover what was found. */}
+      <p className="hint" tabIndex={-1} ref={(element) => element?.setAttribute('autofocus', '')}>
+        {t('quotesSource')}
+      </p>
+      {found?.trade_price && <p>{t('quoteTrade', { price: price(found.trade_price, h.currency), day: writtenDate(found.trade_day!) })}</p>}
       <div role="status">
-        {found.isFetching && <p className="hint">{t('quoteSearching')}</p>}
-        {found.data && !found.data.candidates.length && <p>{t('quoteNotFound')}</p>}
+        {search.busy && <p className="hint">{t('quoteSearching')}</p>}
+        {found && !found.candidates.length && <p>{t('quoteNotFound')}</p>}
       </div>
-      {!!found.data?.candidates.length && (
+      {!!found?.candidates.length && (
         <ul className="card list">
-          {found.data.candidates.map((c) => (
+          {found.candidates.map((c) => (
             <li key={c.symbol}>
               <button type="button" className="position" disabled={busy} onClick={() => choose(c.symbol)}>
                 <span className="name">{c.name || c.symbol}</span>
                 <span className="value">{c.price && price(c.price, c.currency)}</span>
-                <span className="sub">
-                  {[c.symbol, c.exchange, c.currency, c.day && writtenDate(c.day)].filter(Boolean).join(' · ')}
-                </span>
+                <span className="sub">{[c.symbol, c.exchange, c.currency, c.day && writtenDate(c.day)].filter(Boolean).join(' · ')}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      <ErrorMessage error={error ?? found.error} />
+      <ErrorMessage error={error ?? search.error} />
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          setAsked(typed.trim().toUpperCase())
+          look(typed.trim().toUpperCase())
         }}
       >
         <Field label={t('quoteTyped')} value={typed} onChange={setTyped} isRequired maxLength={31} autoComplete="off" inputProps={{ autoCapitalize: 'characters', spellCheck: false }} />
-        <Button type="submit" isPending={found.isFetching}>
+        <Button type="submit" isPending={search.busy}>
           {t('quoteSearch')}
         </Button>
       </form>
@@ -109,8 +167,13 @@ function QuoteDialog({ holding: h, onClose }: { holding: Holding; onClose: () =>
           {t('quoteOff')}
         </Button>
       )}
+      {onSkip && (
+        <Button variant="link" onPress={onSkip}>
+          {t('quoteSkip')}
+        </Button>
+      )}
       <Button variant="link" onPress={onClose}>
-        {t('cancel')}
+        {t(onSkip ? 'quoteStop' : 'cancel')}
       </Button>
     </Dialog>
   )

@@ -5833,7 +5833,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change the name, symbol, ISIN, or the symbol of the quotes */
+        /** Change the name, symbol, ISIN or the symbol of the quotes, or dismiss an announced split */
         patch: {
             parameters: {
                 query?: never;
@@ -5851,6 +5851,11 @@ export interface paths {
                         symbol?: string;
                         isin?: string;
                         quote_symbol?: string;
+                        /**
+                         * Format: date
+                         * @description Hides for good the split announced for that day
+                         */
+                        dismiss_split?: string;
                     };
                 };
             };
@@ -5869,6 +5874,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
+                429: components["responses"]["RateLimited"];
             };
         };
         trace?: never;
@@ -7395,6 +7401,12 @@ export interface components {
             quoted?: boolean;
             price_currency?: string;
             quotes_on?: boolean;
+            announced_split?: {
+                /** Format: date */
+                day: string;
+                numerator: string;
+                denominator: string;
+            };
         };
         Portfolio: {
             positions: components["schemas"]["Position"][];
@@ -7430,6 +7442,12 @@ export interface components {
             quoted?: boolean;
             price_currency?: string;
             quotes_on?: boolean;
+            announced_split?: {
+                /** Format: date */
+                day: string;
+                numerator: string;
+                denominator: string;
+            };
             trades: components["schemas"]["Trade"][];
             prices: {
                 /** Format: date */
