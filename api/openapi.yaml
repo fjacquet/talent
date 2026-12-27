@@ -3370,10 +3370,35 @@ components:
             months: { type: integer }
         end: { $ref: "#/components/schemas/Money" }
         without_habits: { type: integer }
+        estimated:
+          type: boolean
+          description: >
+            Habits move the line: they, the end, the lowest point and the points after today are
+            rounded to the ten, to the hundred from 10 000
         points: { type: array, items: { $ref: "#/components/schemas/ForecastPoint" } }
         lowest: { $ref: "#/components/schemas/ForecastPoint" }
         minimum: { $ref: "#/components/schemas/Money" }
         below: { type: string, format: date }
+        below_about: { type: boolean, description: "The habits decide the day of below" }
+        stopped: { type: integer, description: "Series that are stopped: their days to come are not counted" }
+        left_out:
+          type: object
+          additionalProperties: false
+          required: [spent, received, operations]
+          description: What the habits leave out as exceptional
+          properties:
+            spent: { $ref: "#/components/schemas/Money" }
+            received: { $ref: "#/components/schemas/Money" }
+            operations:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, date, amount]
+                properties:
+                  id: { type: string, format: uuid }
+                  date: { type: string, format: date }
+                  amount: { $ref: "#/components/schemas/Money" }
     ForecastPoint:
       type: object
       additionalProperties: false

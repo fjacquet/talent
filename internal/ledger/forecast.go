@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -35,6 +36,20 @@ type ForecastPoint struct {
 	Balance money.Money `json:"balance"`
 }
 
+// Exceptional is what was left out of the habits as one-offs, with its exact amounts.
+type Exceptional struct {
+	Spent      money.Money   `json:"spent"`
+	Received   money.Money   `json:"received"`
+	Operations []ExceptionOp `json:"operations"`
+}
+
+// ExceptionOp is one operation left out, as far as one side of it counts.
+type ExceptionOp struct {
+	ID     uuid.UUID   `json:"id"`
+	Date   Date        `json:"date"`
+	Amount money.Money `json:"amount"`
+}
+
 // ForecastLine is the forecast of one account, or of the accounts of a currency counted in the total.
 type ForecastLine struct {
 	Currency string     `json:"currency"`
@@ -45,14 +60,21 @@ type ForecastLine struct {
 	Planned money.Money `json:"planned"`
 	Habits  *Habits     `json:"habits,omitempty"`
 	End     money.Money `json:"end"`
+	// Estimated: habits move the line, so what depends on them is rounded (about).
+	Estimated bool `json:"estimated,omitempty"`
 	// WithoutHabits counts the accounts of the line with too little history for habits.
 	WithoutHabits int `json:"without_habits,omitempty"`
 	// Points are today, each day before and of a planned change, and the last day: straight between them.
 	Points  []ForecastPoint `json:"points"`
 	Lowest  ForecastPoint   `json:"lowest"`
 	Minimum *money.Money    `json:"minimum,omitempty"`
-	// Below is the first day under the minimum, today when the balance already is.
-	Below Date `json:"below,omitempty"`
+	// Below is the first day under the minimum, today when the balance already is. BelowAbout: the habits
+	// decide that day, which is then about.
+	Below      Date         `json:"below,omitempty"`
+	BelowAbout bool         `json:"below_about,omitempty"`
+	LeftOut    *Exceptional `json:"left_out,omitempty"`
+	// Stopped counts the series of these accounts that are stopped: their days to come are not counted.
+	Stopped int `json:"stopped,omitempty"`
 }
 
 // ForecastReport has, per currency, the line of the currency when it has several accounts, then theirs.
@@ -73,6 +95,8 @@ type flow struct {
 	spent, received *apd.Decimal
 	months          int
 	minimum         *money.Money
+	leftOut         []past
+	stopped         []uuid.UUID
 }
 
 var exact = apd.BaseContext.WithPrecision(38)
@@ -109,7 +133,7 @@ func (s *Service) Forecast(ctx context.Context, who store.Who, months int) (out 
 		if err := s.planned(ctx, tx, accounts, series, today, out.Until); err != nil {
 			return err
 		}
-		if err := s.habits(ctx, tx, accounts, series, today); err != nil {
+		if err := s.habits(ctx, tx, accounts, series, today, out.Until); err != nil {
 			return err
 		}
 
@@ -235,6 +259,14 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 	for i := range list {
 		se := &list[i]
 		if se.Stopped != nil {
+			// Counted, so that the screen can say that something is missing.
+			if !se.Rule.ended(day) {
+				for _, account := range se.accounts() {
+					if f := of[account]; f != nil {
+						f.stopped = append(f.stopped, se.ID)
+					}
+				}
+			}
 			continue
 		}
 		marks, err := marksOf(ctx, tx, se.ID)
@@ -265,6 +297,8 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 
 // past is one operation of the months that habits are read from, as far as one side of it counts.
 type past struct {
+	id         uuid.UUID
+	day        Date
 	account    uuid.UUID
 	amount     apd.Decimal
 	payee      *uuid.UUID
@@ -274,7 +308,8 @@ type past struct {
 }
 
 // habits sets what an average day spends and receives on each account with enough history.
-func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list []series, today time.Time) error {
+func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list []series, today time.Time,
+	until Date) error {
 	end := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
 	ids := make([]uuid.UUID, len(accounts))
 	for i, f := range accounts {
@@ -301,11 +336,11 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 		return err
 	}
 
-	running, err := s.running(ctx, tx, list, today)
+	running, err := s.running(ctx, tx, list, today, until)
 	if err != nil {
 		return err
 	}
-	rows, err = tx.Query(ctx, `SELECT o.account_id, o.amount::text, o.payee_id,
+	rows, err = tx.Query(ctx, `SELECT o.id, o.account_id, o.amount::text, o.payee_id,
 		coalesce(array_agg(DISTINCT s.category_id) FILTER (WHERE s.category_id IS NOT NULL), '{}'),
 		x.spent, o.op_date::text, sum(s.amount)::text
 		FROM operation o
@@ -325,12 +360,12 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 	var p past
 	var amount, sum string
 	var on Date
-	if _, err := pgx.ForEachRow(rows, []any{&p.account, &amount, &p.payee, &p.categories, &p.spent, &on, &sum}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&p.id, &p.account, &amount, &p.payee, &p.categories, &p.spent, &on, &sum}, func() error {
 		day, err := time.Parse(time.DateOnly, string(on))
 		if err != nil || day.Before(since[p.account]) {
 			return err
 		}
-		x := past{account: p.account, payee: clone(p.payee), categories: slices.Clone(p.categories), spent: p.spent}
+		x := past{id: p.id, day: on, account: p.account, payee: clone(p.payee), categories: slices.Clone(p.categories), spent: p.spent}
 		if _, _, err := exact.SetString(&x.amount, amount); err != nil {
 			return err
 		}
@@ -364,7 +399,8 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 			spent bool
 			rate  *apd.Decimal
 		}{{true, f.spent}, {false, f.received}} {
-			sum, err := usual(lines[f.id], side.spent, months)
+			sum, out, err := usual(lines[f.id], side.spent, months)
+			f.leftOut = append(f.leftOut, out...)
 			if err != nil {
 				return err
 			}
@@ -376,50 +412,54 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 	return nil
 }
 
-// usual adds up one side without its one-offs: an operation larger than an average month of all the
-// others, unless three of them (itself included) reach half its size.
-func usual(lines []past, spent bool, months int) (*apd.Decimal, error) {
-	var side []*apd.Decimal
+// usual adds up one side without its one-offs, which it also answers: an operation larger than an
+// average month of all the others, unless three of them (itself included) reach half its size. What is
+// left out counts for nothing in the judgement of the next one.
+func usual(lines []past, spent bool, months int) (total *apd.Decimal, out []past, err error) {
+	var side []past
 	total, size := new(apd.Decimal), new(apd.Decimal)
-	for i := range lines {
-		if lines[i].spent != spent {
+	abs := func(p past) *apd.Decimal { return new(apd.Decimal).Abs(&p.sum) }
+	for _, p := range lines {
+		if p.spent != spent {
 			continue
 		}
-		side = append(side, &lines[i].sum)
-		if _, err := exact.Add(total, total, &lines[i].sum); err != nil {
-			return nil, err
+		side = append(side, p)
+		if _, err := exact.Add(total, total, &p.sum); err != nil {
+			return nil, nil, err
 		}
-		if _, err := exact.Add(size, size, new(apd.Decimal).Abs(&lines[i].sum)); err != nil {
-			return nil, err
+		if _, err := exact.Add(size, size, abs(p)); err != nil {
+			return nil, nil, err
 		}
 	}
-	slices.SortFunc(side, func(a, b *apd.Decimal) int { return new(apd.Decimal).Abs(b).Cmp(new(apd.Decimal).Abs(a)) })
+	slices.SortStableFunc(side, func(a, b past) int { return abs(b).Cmp(abs(a)) })
 	two, n := apd.New(2, 0), apd.New(int64(months), 0)
 	// Only the two largest can have fewer than three at half their size.
 	for i := range min(2, len(side)) {
-		big := new(apd.Decimal).Abs(side[i])
+		big := abs(side[i])
 		var often bool
 		if len(side) > 2 {
 			twice := new(apd.Decimal)
-			if _, err := exact.Mul(twice, new(apd.Decimal).Abs(side[2]), two); err != nil {
-				return nil, err
+			if _, err := exact.Mul(twice, abs(side[2]), two); err != nil {
+				return nil, nil, err
 			}
 			often = twice.Cmp(big) >= 0
 		}
 		rest, month := new(apd.Decimal), new(apd.Decimal)
 		if _, err := exact.Sub(rest, size, big); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if _, err := exact.Mul(month, big, n); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !often && month.Cmp(rest) > 0 {
-			if _, err := exact.Sub(total, total, side[i]); err != nil {
-				return nil, err
+			if _, err := exact.Sub(total, total, &side[i].sum); err != nil {
+				return nil, nil, err
 			}
+			size = rest
+			out = append(out, side[i])
 		}
 	}
-	return total, nil
+	return total, out, nil
 }
 
 // payment is what a series now running writes on an account: an operation that looks like it is that
@@ -434,12 +474,14 @@ type payment struct {
 
 // running reads what the series now running write, as the books name it today: a payee merged, a
 // category replaced. One query for all: asking series by series costs too much.
-func (s *Service) running(ctx context.Context, tx pgx.Tx, list []series, today time.Time) (out []payment, err error) {
+func (s *Service) running(ctx context.Context, tx pgx.Tx, list []series, today time.Time,
+	until Date) (out []payment, err error) {
 	day := Date(today.Format(time.DateOnly))
 	var payees, categories []uuid.UUID
 	for i := range list {
 		se := &list[i]
-		if se.Stopped != nil || se.Rule.ended(day) {
+		// One that starts after the forecast leaves the present as it is: nothing of it is counted.
+		if se.Stopped != nil || se.Rule.ended(day) || se.Rule.Start > until {
 			continue
 		}
 		ops, err := drafts(se, day)
@@ -526,7 +568,13 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 	balance, spent, received := new(apd.Decimal), new(apd.Decimal), new(apd.Decimal)
 	habits := false
 	planned := map[Date]*apdSum{}
+	stopped := map[uuid.UUID]bool{}
+	var leftOut []past
 	for _, f := range group {
+		leftOut = append(leftOut, f.leftOut...)
+		for _, id := range f.stopped {
+			stopped[id] = true
+		}
 		if _, err := exact.Add(balance, balance, &f.today); err != nil {
 			return line, err
 		}
@@ -551,8 +599,24 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 	if line.Today, err = money.Round(*balance, currency); err != nil {
 		return line, err
 	}
+	line.Stopped = len(stopped)
+	if line.LeftOut, err = exceptional(currency, leftOut); err != nil {
+		return line, err
+	}
+	line.Estimated = !spent.IsZero() || !received.IsZero()
+	// said rounds what habits are part of; what is real or planned stays exact.
+	said := func(m money.Money, k int) (money.Money, error) {
+		if !line.Estimated || k == 0 {
+			return m, nil
+		}
+		return roundEstimate(m)
+	}
 	ahead := &apdSum{}
 	var habit Habits
+	var lowest money.Money
+	// The first day that what is planned alone would be under the minimum.
+	var plannedBelow Date
+	days := 0
 	for k, day := 0, today; !day.After(until); k, day = k+1, day.AddDate(0, 0, 1) {
 		date := Date(day.Format(time.DateOnly))
 		if p := planned[date]; p != nil {
@@ -579,9 +643,23 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 		if err != nil {
 			return line, err
 		}
-		point := ForecastPoint{date, at}
-		if k == 0 || at.Amount.Cmp(&line.Lowest.Balance.Amount) < 0 {
-			line.Lowest = point
+		days = k
+		shown, err := said(at, k)
+		if err != nil {
+			return line, err
+		}
+		point := ForecastPoint{date, shown}
+		// The exact balances are compared, the rounded ones said.
+		if k == 0 || at.Amount.Cmp(&lowest.Amount) < 0 {
+			lowest, line.Lowest = at, point
+		}
+		if minimum != nil && plannedBelow == "" {
+			without := apdSum{}
+			without.add(line.Today)
+			without.add(money.Money{Amount: ahead.sum})
+			if without.sum.Cmp(&minimum.Amount) < 0 {
+				plannedBelow = date
+			}
 		}
 		if minimum != nil && line.Below == "" && at.Amount.Cmp(&minimum.Amount) < 0 {
 			line.Below = date
@@ -589,13 +667,61 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 		if k == 0 || !day.Before(until) || planned[date] != nil || planned[addDays(date, 1)] != nil {
 			line.Points = append(line.Points, point)
 		}
-		line.End = at
+		line.End = shown
 	}
+	line.BelowAbout = line.Below != "" && line.Below != plannedBelow
 	if line.Planned, err = money.Round(ahead.sum, currency); err != nil {
 		return line, err
 	}
 	if habits {
+		if habit.Spent, err = said(habit.Spent, days); err != nil {
+			return line, err
+		}
+		if habit.Received, err = said(habit.Received, days); err != nil {
+			return line, err
+		}
 		line.Habits = &habit
 	}
 	return line, nil
+}
+
+// roundEstimate rounds an estimate to the ten of the currency, to the hundred from 10 000.
+func roundEstimate(m money.Money) (money.Money, error) {
+	step := int32(1)
+	if new(apd.Decimal).Abs(&m.Amount).Cmp(apd.New(1, 4)) >= 0 {
+		step = 2
+	}
+	var x apd.Decimal
+	if _, err := exact.Quantize(&x, &m.Amount, step); err != nil {
+		return money.Money{}, err
+	}
+	return money.Round(x, m.Currency)
+}
+
+// exceptional says what was left out, by day; nil when nothing was.
+func exceptional(currency string, list []past) (*Exceptional, error) {
+	if len(list) == 0 {
+		return nil, nil
+	}
+	slices.SortStableFunc(list, func(a, b past) int { return cmp.Compare(a.day, b.day) })
+	out := &Exceptional{}
+	var spent, received apdSum
+	for _, p := range list {
+		m, err := money.Round(p.sum, currency)
+		if err != nil {
+			return nil, err
+		}
+		if p.spent {
+			spent.add(m)
+		} else {
+			received.add(m)
+		}
+		out.Operations = append(out.Operations, ExceptionOp{p.id, p.day, m})
+	}
+	var err error
+	if out.Spent, err = money.Round(spent.sum, currency); err != nil {
+		return nil, err
+	}
+	out.Received, err = money.Round(received.sum, currency)
+	return out, err
 }

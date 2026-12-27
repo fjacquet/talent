@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -84,16 +86,22 @@ func TestForecastPlannedAndHabits(t *testing.T) {
 		t.Fatalf("until = %s", r.Until)
 	}
 	l := lineOf(t, r, "CHF", b.Joint)
-	// Planned: 31 January (written), 28 February and 31 March (later). Spent: 1780 × 90 / 184; received: 600 × 90 / 184.
-	wantFigures(t, l, "-15779.00", "-3150.00", "-870.65", "293.48", "-19506.17")
+	// Planned: 31 January (written), 28 February and 31 March (later). Spent: 1780 × 90 / 184 = 870.65; received:
+	// 600 × 90 / 184 = 293.48. Estimates are round: tens, and hundreds from 10 000 (end: -19506.17).
+	wantFigures(t, l, "-15779.00", "-3150.00", "-870.00", "290.00", "-19500.00")
+	// The car alone is exceptional, and it is named.
+	if x := l.LeftOut; x == nil || x.Spent.String() != "-8000.00" || !x.Received.IsZero() || len(x.Operations) != 1 ||
+		x.Operations[0].Date != "2026-09-15" || x.Operations[0].Amount.String() != "-8000.00" {
+		t.Fatalf("left out = %+v", x)
+	}
 	if l.Habits.Months != 6 {
 		t.Fatalf("months = %d", l.Habits.Months)
 	}
-	if l.Lowest.Date != "2027-04-10" || l.Lowest.Balance.String() != "-19506.17" {
+	if l.Lowest.Date != "2027-04-10" || l.Lowest.Balance.String() != "-19500.00" {
 		t.Fatalf("lowest = %+v", l.Lowest)
 	}
 	first, last := l.Points[0], l.Points[len(l.Points)-1]
-	if first.Date != "2027-01-10" || first.Balance.String() != "-15779.00" || last.Date != "2027-04-10" || last.Balance.String() != "-19506.17" {
+	if first.Date != "2027-01-10" || first.Balance.String() != "-15779.00" || last.Date != "2027-04-10" || last.Balance.String() != "-19500.00" {
 		t.Fatalf("points = %+v", l.Points)
 	}
 }
@@ -214,9 +222,143 @@ func TestForecastLookAlikeAndLate(t *testing.T) {
 	b.series(b.Alice, rent)
 	at("2027-01-20") // the 15th was not confirmed
 	l := lineOf(t, b.forecast(b.Alice, 3), "CHF", b.Joint)
-	// Habits are the 40 alone: 240 × 90 / 184.
-	wantFigures(t, l, "-340.00", "-400.00", "-117.39", "0.00", "-857.39")
+	// Habits are the 40 alone: 240 × 90 / 184 = 117.39, said 120.
+	wantFigures(t, l, "-340.00", "-400.00", "-120.00", "0.00", "-860.00")
 	if p := l.Points; p[1].Date != "2027-01-21" {
 		t.Fatalf("points = %+v", p)
+	}
+}
+
+// monthly writes the same spending on the 1st of each month from July to December 2026.
+func (b book) monthly(account uuid.UUID, total, payee string) {
+	b.t.Helper()
+	for _, m := range []string{"07", "08", "09", "10", "11", "12"} {
+		b.spent(account, "2026-"+m+"-01", total, payee)
+	}
+}
+
+func (b book) habitual(months int) string {
+	b.t.Helper()
+	l := lineOf(b.t, b.forecast(b.Alice, months), "CHF", b.Joint)
+	if l.Habits == nil {
+		return "none"
+	}
+	return l.Habits.Spent.String()
+}
+
+// A one-off left out no longer hides the next one.
+func TestForecastOneOffBehindAnother(t *testing.T) {
+	b, _ := clocked(t, "2027-01-10")
+	b.monthly(b.Joint, "-500.00", "Grocer")
+	b.spent(b.Joint, "2026-08-10", "-3000.00", "Travel")
+	b.spent(b.Joint, "2026-10-10", "-20000.00", "Garage")
+	if got := b.habitual(3); got != "-1470.00" { // 3000 × 90 / 184
+		t.Fatalf("spent = %s", got)
+	}
+}
+
+// What was paid back of a purchase left out is left out with it.
+func TestForecastRefundOfAOneOff(t *testing.T) {
+	b, _ := clocked(t, "2027-01-10")
+	b.monthly(b.Joint, "-300.00", "Grocer")
+	b.spent(b.Joint, "2026-08-10", "-13000.00", "Garage")
+	b.spent(b.Joint, "2026-09-10", "2400.00", "Garage")
+	if got := b.habitual(3); got != "-880.00" {
+		t.Fatalf("spent = %s", got)
+	}
+}
+
+// What a series wrote is no habit, however far from the series' amount it was confirmed.
+func TestForecastWrittenBySeries(t *testing.T) {
+	b, at := clocked(t, "2026-07-01")
+	s := b.series(b.Alice, b.rent(b.Joint, "2026-07-01"))
+	for _, m := range []string{"07", "08", "09", "10", "11", "12"} {
+		at("2026-" + m + "-02")
+		b.run(b.Alice, s.ID)
+		list, _ := b.occurrences(b.Alice, b.Joint)
+		for _, o := range list {
+			if o.State == "planned" && string(*o.OperatedOn) <= "2026-"+m+"-02" {
+				paid := amount("CHF", "-160.00")
+				_, err := b.Confirm(ctx, b.Alice, o.ID, o.Version, &paid)
+				b.must(err)
+			}
+		}
+	}
+	at("2027-01-10")
+	if got := b.habitual(3); got != "0.00" {
+		t.Fatalf("spent = %s", got)
+	}
+}
+
+// Rent paid by hand whose series starts after the forecast ends is still a habit.
+func TestForecastSeriesStartingLater(t *testing.T) {
+	b, _ := clocked(t, "2027-01-10")
+	b.monthly(b.Joint, "-100.00", "Landlord")
+	b.series(b.Alice, b.rent(b.Joint, "2027-06-05"))
+	if got := b.habitual(3); got != "-290.00" { // 600 × 90 / 184
+		t.Fatalf("3 months: %s", got)
+	}
+	if got := b.habitual(6); got != "0.00" {
+		t.Fatalf("6 months: %s", got)
+	}
+}
+
+func TestForecastStoppedSeries(t *testing.T) {
+	b, _ := clocked(t, "2027-01-01")
+	b.series(b.Bruno, b.rent(b.Joint, "2027-01-02"))
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	signer, err := auth.New(b.db.Auth, "http://localhost", time.Now)
+	b.must(err)
+	_, _, _ = b.RunSchedules(ctx, signer)
+	r := b.forecast(b.Alice, 12)
+	l := lineOf(t, r, "CHF", b.Joint)
+	// The two already written stay planned; no later day is counted.
+	if l.Stopped != 1 || l.Planned.String() != "-200.00" {
+		t.Fatalf("stopped = %d, planned = %s", l.Stopped, l.Planned)
+	}
+	if n := lineOf(t, r, "CHF", uuid.Nil()).Stopped; n != 1 {
+		t.Fatalf("total: %d", n)
+	}
+	if n := lineOf(t, r, "CHF", b.Private).Stopped; n != 0 {
+		t.Fatalf("private: %d", n)
+	}
+}
+
+// The day under the minimum is exact when what is planned reaches it, and only about when habits do.
+func TestForecastBelowDecidedByHabits(t *testing.T) {
+	b, _ := clocked(t, "2027-01-10")
+	b.monthly(b.Joint, "-10.00", "Grocer") // 440 left
+	floor := amount("CHF", "400.00")
+	b.must(b.SetMinimum(ctx, b.Alice, b.Joint, &floor))
+	l := lineOf(t, b.forecast(b.Alice, 12), "CHF", b.Joint)
+	if l.Below == "" || !l.BelowAbout {
+		t.Fatalf("habits: %s %v", l.Below, l.BelowAbout)
+	}
+	b.series(b.Alice, b.rent(b.Joint, "2027-01-15"))
+	l = lineOf(t, b.forecast(b.Alice, 12), "CHF", b.Joint)
+	if l.Below != "2027-01-15" || l.BelowAbout {
+		t.Fatalf("planned: %s %v", l.Below, l.BelowAbout)
+	}
+}
+
+// Operations of securities are no habit, and an account out of the total is not in its line.
+func TestForecastTradesAndTotal(t *testing.T) {
+	b, _ := clocked(t, "2027-01-10")
+	kind := "invest"
+	_, err := b.UpdateAccount(ctx, b.Alice, b.Joint, ledger.AccountPatch{Type: &kind})
+	b.must(err)
+	h := b.holding(b.Alice, b.Joint, "Sample Fund", "SMPL", "CHF")
+	for _, m := range []string{"07", "08", "09", "10", "11", "12"} {
+		b.trade(b.Alice, deal(h, "2026-"+m+"-01", "dividend", "", "50.00", "1.00"))
+	}
+	l := lineOf(t, b.forecast(b.Alice, 3), "CHF", b.Joint)
+	if l.Habits == nil || !l.Habits.Spent.IsZero() || !l.Habits.Received.IsZero() {
+		t.Fatalf("habits = %+v", l.Habits)
+	}
+	before := lineOf(t, b.forecast(b.Alice, 3), "CHF", uuid.Nil()).Today
+	b.must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Private, InTotal: new(false)}}))
+	after := lineOf(t, b.forecast(b.Alice, 3), "CHF", uuid.Nil()).Today
+	if before.String() == after.String() {
+		t.Fatalf("total still %s", after)
 	}
 }

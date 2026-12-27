@@ -6885,11 +6885,29 @@ export interface components {
             };
             end: components["schemas"]["Money"];
             without_habits?: number;
+            /** @description Habits move the line: they, the end, the lowest point and the points after today are rounded to the ten, to the hundred from 10 000 */
+            estimated?: boolean;
             points: components["schemas"]["ForecastPoint"][];
             lowest: components["schemas"]["ForecastPoint"];
             minimum?: components["schemas"]["Money"];
             /** Format: date */
             below?: string;
+            /** @description The habits decide the day of below */
+            below_about?: boolean;
+            /** @description Series that are stopped: their days to come are not counted */
+            stopped?: number;
+            /** @description What the habits leave out as exceptional */
+            left_out?: {
+                spent: components["schemas"]["Money"];
+                received: components["schemas"]["Money"];
+                operations: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: date */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                }[];
+            };
         };
         ForecastPoint: {
             /** Format: date */
