@@ -22,6 +22,8 @@ cd web && npx playwright install chromium                  # once, before the fi
 # e2e/auth.spec.ts needs Docker too: it runs the binary against a throwaway PostgreSQL (e2e/fixtures.ts)
 ```
 
+Try it by hand: `docker compose up --build --wait` runs the working tree and a PostgreSQL of its own on http://localhost:8080 (`compose.yaml` at the root; `deploy/compose.yaml` is the one for servers).
+
 Run the server: `TALENT_ORIGIN=http://localhost:8080 TALENT_DATABASE_URL=... TALENT_AUTH_DATABASE_URL=... go run ./cmd/talent serve`. The other subcommands are `migrate` (needs `TALENT_MIGRATE_URL`), `healthcheck`, `invite-space` (needs `TALENT_OPERATOR`) and `invite-recovery <user id>`. Every URL also has a `_FILE` variant for secrets. `TALENT_CATEGORIES_FILE` replaces the starting categories (`internal/ledger/categories.yaml`, same format and French names as in camt-csv).
 
 The binary embeds `web/dist`: rebuild the web part before running Go if the interface changed. `e2e/shell.spec.ts` drives the real binary with an unreachable database, on purpose.

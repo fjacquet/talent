@@ -61,18 +61,18 @@ cd web && npm ci && npx playwright install chromium && cd ..   # une seule fois
 make check                                                      # toutes les vérifications
 ```
 
-Pour voir l'interface sur <http://localhost:8080> :
+Pour construire Talent depuis ce dossier et l'essayer sur <http://localhost:8080>, avec sa propre
+base PostgreSQL, Docker suffit ([compose.yaml](compose.yaml)) :
 
 ```sh
-make web
-TALENT_ORIGIN=http://localhost:8080 \
-TALENT_DATABASE_URL=postgres://localhost/talent \
-TALENT_AUTH_DATABASE_URL=postgres://localhost/talent \
-  go run ./cmd/talent serve
+docker compose up --build --wait
+docker compose exec talent /talent invite-space   # affiche le lien d'inscription
+docker compose down                               # arrête ; ajoutez --volumes pour effacer les données
 ```
 
-Le serveur démarre même sans base : l'interface s'affiche, et seul `/healthz` signale l'absence de
-PostgreSQL.
+C'est un bac à sable : ses mots de passe sont publics et rien n'y est sauvegardé. Pour de vrais
+comptes, suivez le guide d'installation. Les tests de `make check` n'y touchent pas : ils lancent
+leurs propres bases jetables dans Docker.
 
 Un binaire Go sert l'API et l'interface. Les autres choix d'architecture et les commandes utiles
 sont dans [CLAUDE.md](CLAUDE.md).

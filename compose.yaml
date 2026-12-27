@@ -1,0 +1,58 @@
+# Talent on this machine, built from this folder, with a PostgreSQL of its own:
+#   docker compose up --build --wait
+#   docker compose exec talent /talent invite-space    # prints the link to register
+# Open it on http://localhost:8080. To start again from nothing: docker compose down --volumes
+#
+# For trying only: the passwords are written here and nothing is backed up. To install Talent on a
+# server, see deploy/README.md.
+name: talent-local
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_PASSWORD: local
+    volumes:
+      - db:/var/lib/postgresql
+      - ./deploy/sql/roles.sql:/roles.sql:ro
+    configs:
+      - source: roles
+        target: /docker-entrypoint-initdb.d/roles.sh
+    healthcheck:
+      # Over TCP: the server that runs the scripts above does not listen there yet.
+      test: [CMD, pg_isready, -q, -h, 127.0.0.1, -U, postgres]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    build: .
+    command: [migrate]
+    environment:
+      TALENT_ORIGIN: http://localhost:8080
+      TALENT_MIGRATE_URL: postgres://talent_owner:local@db:5432/talent
+    depends_on:
+      db: { condition: service_healthy }
+
+  talent:
+    build: .
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      TALENT_ORIGIN: http://localhost:8080
+      TALENT_OPERATOR: Local
+      TALENT_DATABASE_URL: postgres://talent_app:local@db:5432/talent
+      TALENT_AUTH_DATABASE_URL: postgres://talent_auth:local@db:5432/talent
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, /talent, healthcheck]
+      interval: 5s
+      start_period: 10s
+
+volumes:
+  db:
+
+configs:
+  roles:
+    content: |
+      for role in owner app auth backup; do echo "\set $${role}_password local"; done |
+        cat - /roles.sql | psql -q -U postgres -d postgres
