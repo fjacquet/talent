@@ -186,7 +186,7 @@ export function AccountStep({
                       </Select>
                     <Field
                       label={t('openingBalance')}
-                      hint={t('importOpeningHint')}
+                      hint={t(named ? 'importOpeningHistory' : 'importOpeningHint')}
                       value={d.balance}
                       onChange={(balance) => set({ balance })}
                       isRequired

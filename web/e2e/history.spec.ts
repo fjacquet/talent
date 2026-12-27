@@ -5,8 +5,6 @@ import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
-const shots = process.env.TALENT_SHOTS
-
 type Line = [date: string, amount: string, label: string, category: string]
 
 const lines: Line[] = [
@@ -55,7 +53,6 @@ test('a history, then its statements in one press, then the control', async ({ p
     opening_balance: { amount: '1000', currency: 'CHF' }, opening_date: '2024-12-01',
   })
   const choose = (...files: (typeof history)[]) => page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles(files)
-  const shot = async (name: string) => shots && (await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }))
 
   await page.goto('/import')
   await choose(history)
@@ -63,7 +60,6 @@ test('a history, then its statements in one press, then the control', async ({ p
   await expect(page.getByLabel('Historique d’une autre application')).toBeChecked()
   const currency = page.getByLabel('Devise du fichier')
   if (await currency.count()) await currency.selectOption('CHF')
-  await shot('01-colonnes')
   await accessible(page, 'columns of a history')
   await button(page, 'C’est juste, continuer').click()
 
@@ -75,7 +71,6 @@ test('a history, then its statements in one press, then the control', async ({ p
   await expect(title(page, 'Vérifier')).toBeVisible()
   await page.getByText(/catégories du fichier/).click()
   await expect(page.getByLabel('Journaux')).toHaveValue('new')
-  await shot('02-verifier')
   await accessible(page, 'preview of a history')
   await page.locator('.commit button').first().click()
   await expect(title(page, 'Importé')).toBeVisible()
@@ -88,26 +83,21 @@ test('a history, then its statements in one press, then the control', async ({ p
   await expect(title(page, 'Vérifier')).toBeVisible()
   await expect(page.getByText('Fichier 1 sur 3')).toBeVisible()
   await expect(page.locator('.commit button').first()).toHaveText('Importer 3 opérations')
-  await shot('03-fichiers')
   await button(page, 'Importer les 3 fichiers sans doute').click()
   await expect(title(page, 'Importé')).toBeVisible()
   await expect(page.getByText('0 ajoutée, 5 reliées à vos saisies.')).toBeVisible()
   await expect(page.getByText('3 fichiers')).toBeVisible()
-  await shot('04-importe')
 
   await page.getByRole('link', { name: 'Contrôle de l’historique' }).click()
   await expect(title(page, 'Contrôle de l’historique')).toBeVisible()
   const january = page.locator('[data-month="2025-01"]')
   await expect(january).toContainText('écart')
   await expect(page.locator('[data-month="2025-02"]')).toContainText('écart')
-  await shot('05-controle')
   await accessible(page, 'control of the history')
   await january.getByRole('link', { name: '1 opération dans aucun relevé' }).click()
   await expect(page.getByText('Seulement ici')).toBeVisible()
   await expect(page.getByText('Kiosque')).toHaveCount(0)
-  await shot('06-liste')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/import/control')
   await expect(january).toBeVisible()
-  await shot('07-controle-telephone')
 })

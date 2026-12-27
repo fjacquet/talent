@@ -14,7 +14,7 @@ import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { importsQuery, previewQuery } from './queries'
+import { historyQuery, importsQuery, previewQuery } from './queries'
 import { UndoImport } from './UndoImport'
 
 export function Choose({ start, forget }: { start: (files: File[]) => void; forget: () => void }) {
@@ -24,6 +24,7 @@ export function Choose({ start, forget }: { start: (files: File[]) => void; forg
   const { busy, error, run } = useAction()
   const preview = useQuery(previewQuery(space.id))
   const past = useQuery(importsQuery(space.id))
+  const history = useQuery(historyQuery(space.id))
   const [over, setOver] = useState(false)
   const [undoing, setUndoing] = useState<components['schemas']['ImportSummary']>()
 
@@ -78,7 +79,7 @@ export function Choose({ start, forget }: { start: (files: File[]) => void; forg
       </label>
       <p className="hint">{t('importFormats')}</p>
       <h2>{t('importPast')}</h2>
-      {!!past.data?.length && (
+      {!!history.data?.length && (
         <Link to="/import/control" className="button plain">
           {t('importControl')}
         </Link>

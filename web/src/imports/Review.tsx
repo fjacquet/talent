@@ -351,10 +351,8 @@ function Check({
         >
           {left > 0 ? t('importLeft', { count: left }) : t('importCommit', { count: n, formatted: number })}
         </button>
-        {all && left === 0 && !saving && !busy && complete && (
-          <Button onPress={all}>{t('importAll', { count: more })}</Button>
-        )}
       </div>
+      {all && left === 0 && !saving && !busy && complete && <Button onPress={all}>{t('importAll', { count: more })}</Button>}
     </>
   )
 }

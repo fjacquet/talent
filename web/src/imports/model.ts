@@ -18,9 +18,9 @@ export type Reason = components['schemas']['ImportReason']
 export const needsLooking = (p: Preview) =>
   !!(p.accounts?.some((a) => !a.account_id) || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
 
-/** Oldest first; a file whose period is not known goes last, by name. */
+/** Oldest first, by name when two begin the same day. One with no period goes first: it says why at once. */
 export const byPeriod = <T extends { name: string; from?: string }>(files: T[]) =>
-  inOrder(files).sort((a, b) => (a.from ?? '9999').localeCompare(b.from ?? '9999'))
+  inOrder(files).sort((a, b) => (a.from ?? '').localeCompare(b.from ?? ''))
 
 /** Two imports of a batch, told as one. The balances are the latest of each account. */
 export function together(before: Outcome | undefined, next: Outcome): Outcome {

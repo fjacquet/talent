@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { byPeriod, needsLooking, together, type Outcome, type Preview } from './model'
 
 describe('several files', () => {
-  it('are taken oldest first, those with no period last, by name', () => {
+  it('are taken oldest first, those with no period first, by name', () => {
     const files = [{ name: 'c.xml' }, { name: 'a.xml', from: '2026-03-01' }, { name: 'z.xml', from: '2021-01-01' }, { name: 'b.csv' }]
-    expect(byPeriod(files).map((f) => f.name)).toEqual(['z.xml', 'a.xml', 'b.csv', 'c.xml'])
+    expect(byPeriod(files).map((f) => f.name)).toEqual(['b.csv', 'c.xml', 'z.xml', 'a.xml'])
   })
 
   it('stop at the first doubt, and only there', () => {

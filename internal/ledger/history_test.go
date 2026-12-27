@@ -467,3 +467,28 @@ func TestPeekGivesThePeriodAndWritesNothing(t *testing.T) {
 		t.Fatal("a preview was kept")
 	}
 }
+
+// The account made from the history, with the balance typed for its first day, then found again by its
+// name's account at the first statement: the balances are those of the bank.
+func TestHistoryMakesItsAccount(t *testing.T) {
+	b := newBook(t)
+	entries := []past{{date: "2026-01-05", cents: -100, label: "a"}, {date: "2026-02-05", cents: -200, label: "b"}}
+	p := b.historyPreview(b.Alice, history(entries))
+	a := p.Accounts[0]
+	if a.Key != "Courant" || a.Suggested.Name != "Courant" || a.Suggested.OpeningDate != "2026-01-02" {
+		t.Fatalf("account = %+v %+v", a, a.Suggested)
+	}
+	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Key: a.Key, Currency: a.Currency,
+		Create: &ledger.NewAccount{Name: "Courant", Type: "current", OpeningBalance: ptr(amount("CHF", "1000"))}}}})
+	b.must(err)
+	b.commit(b.Alice, p)
+	id := *p.Accounts[0].Account
+	for _, month := range []string{"2026-01", "2026-02"} {
+		p := b.preview(b.Alice, monthly(ibanJoint, month, 100_000, entries))
+		p = b.into(b.Alice, p, map[string]uuid.UUID{p.Accounts[0].Key: id})
+		want(t, decisions(p), "link:match")
+		golden(t, b.commit(b.Alice, p))
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
