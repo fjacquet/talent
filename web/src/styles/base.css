@@ -125,6 +125,7 @@ svg {
   filter: brightness(0.93);
 }
 
+.button[aria-disabled='true'],
 .button[data-disabled] {
   color: var(--muted);
   background: var(--line);
@@ -161,7 +162,9 @@ form {
   gap: 0.3rem;
 }
 
-.field label {
+/* The second is the label of a native field; React Aria's hints and errors are spans too. */
+.field > label,
+label.field > span {
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--muted);
@@ -365,7 +368,7 @@ legend {
 .disc img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .disc-slate { --disc: #5b6b66; }
@@ -381,6 +384,8 @@ legend {
 
 /* Dialog */
 .dialog {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   width: min(100% - 2rem, 26rem);
   padding: 1.5rem 1.25rem;
   border: 0;
@@ -394,6 +399,11 @@ legend {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
+}
+
+/* A long dialog scrolls: its parts keep their height. */
+.dialog[open] > * {
+  flex: none;
 }
 
 .dialog::backdrop {

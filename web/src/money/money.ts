@@ -29,6 +29,8 @@ const decimals = new Map(
     }),
 )
 
+export const currencies = [...decimals.keys()]
+
 export function scaleOf(currency: string): number {
   const d = decimals.get(currency)
   if (d === undefined) throw new MoneyError('currency')

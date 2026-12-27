@@ -132,3 +132,32 @@ export const test = base.extend<Fixtures, { server: Server }>({
 })
 
 export { expect }
+
+export const title = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name })
+export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+/** Opens a new family invitation and registers. Returns the recovery codes. */
+export async function register(page: Page, server: Server, name = 'Alix', family = 'Famille Exemple'): Promise<string[]> {
+  await page.goto(server.talent('invite-space'))
+  await page.getByLabel('Votre prénom').fill(name)
+  await page.getByLabel('Nom de votre famille').fill(family)
+  await button(page, 'Créer ma clé d’accès').click()
+  await expect(title(page, 'Vos dix codes de secours')).toBeVisible()
+  return page.locator('.codes li').allInnerTexts()
+}
+
+export async function openApp(page: Page, family = 'Famille Exemple') {
+  await page.getByLabel('J’ai mis ces codes en lieu sûr').check({ force: true })
+  await button(page, 'Ouvrir Talent').click()
+  await expect(title(page, family)).toBeVisible()
+}
+
+export async function signOut(page: Page) {
+  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await button(page, 'Se déconnecter').click()
+  await expect(title(page, 'Budget familial')).toBeVisible()
+}
+
+export async function signIn(page: Page) {
+  await button(page, 'Se connecter avec ma clé d’accès').click()
+}

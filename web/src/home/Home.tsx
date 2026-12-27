@@ -1,0 +1,135 @@
+import { useQuery } from '@tanstack/react-query'
+import { ArrowDownLeft, Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { AccountMark } from '../accounts/AccountMark'
+import { Balance, Totals } from '../accounts/Balance'
+import { api } from '../api/client'
+import { accountsQuery, categoriesQuery } from '../api/queries'
+import { useSession } from '../auth/session'
+import { dateText, monthOf, today } from '../lib/dateInput'
+import { OperationDays } from '../operations/OperationRow'
+import { Page, useTitle } from '../shell/Page'
+import { Card } from '../ui/Card'
+import { Disc } from '../ui/Disc'
+import { Pending } from '../ui/Pending'
+import { monthFigures } from './month'
+
+const lastOperations = 8
+
+export function Home() {
+  const { t, i18n } = useTranslation()
+  const { me, space } = useSession()
+  const now = today()
+  const month = monthOf(now)
+  const path = { space: space.id }
+  const accounts = useQuery(accountsQuery(space.id))
+  const categories = useQuery(categoriesQuery(space.id))
+  const summary = useQuery({
+    queryKey: ['summary', space.id, month.from],
+    queryFn: async () => (await api.GET('/spaces/{space}/summary', { params: { path, query: month } })).data!,
+  })
+  const operations = useQuery({
+    queryKey: ['operations', space.id, 'last', now],
+    // Up to today: what is planned for later has not happened.
+    queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path, query: { to: now, limit: lastOperations } } })).data!,
+  })
+  useTitle(space.name)
+
+  if (accounts.data?.accounts.length === 0) {
+    return (
+      <Page title={space.name} eyebrow={t('hello', { name: me.name })}>
+        <Card className="empty">
+          <Disc icon="piggy-bank" color="green" name={space.name} />
+          <h2>{t('emptyTitle')}</h2>
+          <p>{t('emptyText')}</p>
+          <Link to="/accounts/new" className="button primary">
+            <Plus aria-hidden="true" />
+            {t('createAnAccount')}
+          </Link>
+        </Card>
+      </Page>
+    )
+  }
+
+  const queries = [accounts, categories, summary, operations]
+  if (!accounts.data || !categories.data || !summary.data || !operations.data) {
+    return (
+      <Page title={space.name} eyebrow={t('hello', { name: me.name })}>
+        <Pending queries={queries} />
+      </Page>
+    )
+  }
+
+  const { spent, received } = monthFigures(summary.data, accounts.data.accounts)
+  const name = dateText(month.from, i18n.language, { month: 'long' })
+  const shown = accounts.data.accounts.filter((a) => !a.hidden && !a.closed)
+  return (
+    <div className="home">
+      <div className="home-side">
+        <div className="hero home-head">
+          <h1 className="sr-only">{space.name}</h1>
+          <p className="eyebrow">{t('spentIn', { month: name })}</p>
+          {spent.map((figure, i) => (
+            <p key={figure.currency} className={i ? 'spent second' : 'spent'}>
+              {i > 0 && `${t('and')} `}
+              <Balance {...figure} emphasis={!i} />
+            </p>
+          ))}
+          <p className="recv">
+            <ArrowDownLeft aria-hidden="true" />
+            {t('receivedLabel')}
+            {received.map((figure) => (
+              <Balance key={figure.currency} {...figure} />
+            ))}
+          </p>
+        </div>
+        <div className="home-body">
+          <div className="section-head">
+            <h2>{t('navAccounts')}</h2>
+            <Link to="/accounts" aria-label={t('allAccounts')}>
+              {t('seeAll')}
+            </Link>
+          </div>
+          <ul className="account-grid">
+            {shown.map((account) => (
+              <li key={account.id} className="account">
+                <Link to={`/accounts/${account.id}`} className="card">
+                  <span className="head">
+                    <AccountMark account={account} space={space.id} />
+                    <span className="name">{account.name}</span>
+                  </span>
+                  <Balance currency={account.currency} amount={account.balance?.amount} />
+                  {!account.in_total && <span className="hint">{t('excluded')}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} />
+        </div>
+      </div>
+      <div className="home-main">
+        <div className="section-head">
+          <h2>{t('lastOperations')}</h2>
+          <Link to="/operations" aria-label={t('allOperations')}>
+            {t('seeAll')}
+          </Link>
+        </div>
+        {operations.data.operations.length === 0 ? (
+          <Card className="empty">
+            <h3>{t('noOperation')}</h3>
+            <p>{t('noOperationText')}</p>
+          </Card>
+        ) : (
+          <OperationDays
+            operations={operations.data.operations}
+            today={now}
+            space={space.id}
+            accounts={new Map(accounts.data.accounts.map((a) => [a.id, a]))}
+            categories={new Map(categories.data.map((c) => [c.id, c]))}
+          />
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,37 +1,8 @@
-import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, test, type Authenticator, type Server } from './fixtures'
+import { accessible } from './app'
+import { button, expect, openApp, register, signIn, signOut, test, title, type Authenticator, type Server } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
-
-const title = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name })
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-
-/** Opens a new family invitation and registers. Returns the recovery codes. */
-async function register(page: Page, server: Server, name = 'Alix', family = 'Famille Exemple'): Promise<string[]> {
-  await page.goto(server.talent('invite-space'))
-  await page.getByLabel('Votre prénom').fill(name)
-  await page.getByLabel('Nom de votre famille').fill(family)
-  await button(page, 'Créer ma clé d’accès').click()
-  await expect(title(page, 'Vos dix codes de secours')).toBeVisible()
-  return page.locator('.codes li').allInnerTexts()
-}
-
-async function openApp(page: Page, family = 'Famille Exemple') {
-  await page.getByLabel('J’ai mis ces codes en lieu sûr').check({ force: true })
-  await button(page, 'Ouvrir Talent').click()
-  await expect(title(page, family)).toBeVisible()
-}
-
-async function signOut(page: Page) {
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
-  await button(page, 'Se déconnecter').click()
-  await expect(title(page, 'Budget familial')).toBeVisible()
-}
-
-async function signIn(page: Page) {
-  await button(page, 'Se connecter avec ma clé d’accès').click()
-}
 
 const myID = async (page: Page): Promise<string> => (await (await page.request.get('/api/v1/me')).json()).id
 
@@ -266,19 +237,7 @@ for (const [language, en] of [['fr', false], ['en', true]] as const) {
     test(`accessibility (${language})`, async ({ page, server, authenticator }) => {
       test.slow()
       await tour(page, server, authenticator, en, async (screen) => {
-        for (const colorScheme of ['light', 'dark'] as const) {
-          for (const width of [390, 1280]) {
-            await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-            await page.setViewportSize({ width, height: 844 })
-            // React Aria's announcer keeps an unnamed image for a few seconds after a pending button.
-            const { violations } = await new AxeBuilder({ page }).exclude('[data-live-announcer]').analyze()
-            const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
-            expect(found, `${screen} ${colorScheme} ${width}`).toEqual([])
-            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-            expect(overflow, `${screen} ${width} scrolls sideways`).toBeLessThanOrEqual(0)
-          }
-        }
-        await page.emulateMedia({ colorScheme: 'light' })
+        await accessible(page, screen)
       })
     })
   })

@@ -7,7 +7,7 @@ import type { components } from '../api/schema'
 type Icon = components['schemas']['Icon']
 export type Color = components['schemas']['Color']
 
-const icons: Record<Icon, LucideIcon> = {
+export const icons: Record<Icon, LucideIcon> = {
   tag: Tag, 'shopping-basket': ShoppingBasket, utensils: Utensils, house: House, 'key-round': KeyRound, zap: Zap,
   'train-front': TrainFront, car: Car, 'heart-pulse': HeartPulse, shield: Shield, clapperboard: Clapperboard,
   plane: Plane, landmark: Landmark, receipt: Receipt, gift: Gift, briefcase: Briefcase, coins: Coins,

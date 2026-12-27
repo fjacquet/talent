@@ -1,0 +1,96 @@
+// The fields an account is made of, for creating one and for changing it.
+import { useTranslation } from 'react-i18next'
+import type { components } from '../api/schema'
+import { parseBalanceInput, type AmountInput } from '../lib/amountInput'
+import { currencies, scaleOf } from '../money/money'
+import { Field } from '../ui/Field'
+import { Money } from '../ui/Money'
+import { typeIcons } from './AccountMark'
+
+export type AccountType = components['schemas']['AccountType']
+
+export type Draft = {
+  name: string
+  type: AccountType
+  currency: string
+  balance: string
+  date: string
+  iban: string
+  note: string
+}
+
+const amountErrors = { scale: 'amountScale', minus: 'amountNumber', negative: 'amountNumber' } as Record<string, string>
+
+export function amountError(t: ReturnType<typeof useTranslation>['t'], parsed: AmountInput, currency: string) {
+  if (!('error' in parsed)) return undefined
+  const key = amountErrors[parsed.error] ?? 'amountNumber'
+  return t(key === 'amountScale' && scaleOf(currency) === 0 ? 'amountWhole' : key, { currency, count: scaleOf(currency) })
+}
+
+export function AccountFields({
+  draft,
+  change,
+  invalid,
+  ibanLast4,
+}: {
+  draft: Draft
+  change: (part: Partial<Draft>) => void
+  /** The field the server refused. */
+  invalid?: string
+  ibanLast4?: string
+}) {
+  const { t } = useTranslation()
+  const parsed = parseBalanceInput(draft.balance, draft.currency)
+  const refused = (field: string) => (invalid === field ? t('error_invalid_request') : undefined)
+  return (
+    <>
+      <Field label={t('name')} value={draft.name} onChange={(name) => change({ name })} isRequired maxLength={100} autoComplete="off" error={refused('name')} />
+      <label className="field">
+        <span>{t('type')}</span>
+        <select value={draft.type} onChange={(event) => change({ type: event.target.value as AccountType })}>
+          {(Object.keys(typeIcons) as AccountType[]).map((type) => (
+            <option key={type} value={type}>
+              {t(`type_${type}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>{t('currency')}</span>
+        <select value={draft.currency} onChange={(event) => change({ currency: event.target.value })}>
+          {currencies.map((currency) => (
+            <option key={currency}>{currency}</option>
+          ))}
+        </select>
+      </label>
+      {/* The browser checks the text too, so that a refused amount never leaves and stays as typed. */}
+      <Field
+        label={t('openingBalance')}
+        hint={t('openingHint')}
+        value={draft.balance}
+        onChange={(balance) => change({ balance })}
+        isRequired
+        validate={(text) => amountError(t, parseBalanceInput(text, draft.currency), draft.currency) ?? true}
+        // Not "decimal": the iPhone keyboard of that kind has no minus sign.
+        inputProps={{ autoComplete: 'off' }}
+        error={refused('opening_balance')}
+      />
+      {'calculated' in parsed && parsed.calculated && (
+        <p className="hint">
+          = <Money value={parsed.amount.amount} currency={draft.currency} />
+        </p>
+      )}
+      <Field label={t('openingDate')} value={draft.date} onChange={(date) => change({ date })} isRequired inputProps={{ type: 'date' }} error={refused('opening_date')} />
+      <Field
+        label={t('iban')}
+        hint={ibanLast4 ? t('ibanKept', { last4: ibanLast4 }) : t('optional')}
+        value={draft.iban}
+        onChange={(iban) => change({ iban })}
+        maxLength={42}
+        autoComplete="off"
+        error={refused('iban')}
+      />
+      <Field label={t('note')} hint={t('optional')} value={draft.note} onChange={(note) => change({ note })} maxLength={2000} autoComplete="off" error={refused('note')} />
+    </>
+  )
+}

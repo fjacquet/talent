@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { parseAmountInput } from './amountInput'
+import { parseAmountInput, parseBalanceInput } from './amountInput'
 
 describe('accepted', () => {
   test.each([
@@ -35,4 +35,13 @@ describe('refused', () => {
   ] as const)('%j %s is %s', (text, currency, error) => {
     expect(parseAmountInput(text, currency, 'expense')).toEqual({ error })
   })
+})
+
+test('a balance may be negative, and keeps its sign', () => {
+  expect(parseBalanceInput('1’234,50', 'CHF')).toMatchObject({ amount: { amount: '1234.50' } })
+  expect(parseBalanceInput("1'234,50", 'CHF')).toMatchObject({ amount: { amount: '1234.50' } })
+  expect(parseBalanceInput('−386,20', 'CHF')).toMatchObject({ amount: { amount: '-386.20' } })
+  expect(parseBalanceInput('12 EUR', 'CHF')).toHaveProperty('error')
+  expect(parseBalanceInput('1200,5', 'JPY')).toEqual({ error: 'scale' })
+  expect(parseBalanceInput('', 'CHF')).toHaveProperty('error')
 })

@@ -6,7 +6,7 @@ import { Card } from '../ui/Card'
 import { useToast } from '../ui/Toast'
 
 /** The codes, shown this once: keeping them is up to the person, who says so before going on. */
-export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+export function RecoveryCodes({ codes, done, onDone }: { codes: string[]; done?: string; onDone: () => void }) {
   const { t } = useTranslation()
   const toast = useToast()
   const [kept, setKept] = useState(false)
@@ -58,7 +58,7 @@ export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () =
         {t('codesKept')}
       </label>
       <Button variant="primary" isDisabled={!kept} onPress={onDone}>
-        {t('openApp')}
+        {done ?? t('openApp')}
       </Button>
     </>
   )

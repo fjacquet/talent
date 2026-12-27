@@ -1,7 +1,7 @@
 import { House, List, Plus, Settings, Wallet } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import { Brand } from './Brand'
 
 const newOperation = '/operations/new'
@@ -9,6 +9,11 @@ const newOperation = '/operations/new'
 /** The frame of the app: a bottom bar with + on a phone, a top bar from 900 px. */
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
+  const { pathname } = useLocation()
+  // Braces: scrollTo may answer a promise, which React would take for a clean-up.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
   return (
     <div className="shell">
       <header className="topbar">

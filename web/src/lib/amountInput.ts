@@ -7,6 +7,12 @@ export type Direction = 'expense' | 'income'
 export type AmountError = MoneyErrorCode | 'minus' | 'negative'
 export type AmountInput = { amount: Money; calculated: boolean; rounded: boolean } | { error: AmountError }
 
+/** The balance an account starts with: unlike an operation, its sign is typed. */
+export function parseBalanceInput(text: string, currency: string): AmountInput {
+  const minus = /^\s*[-−]/
+  return parseAmountInput(text.replace(minus, ''), currency, minus.test(text) ? 'expense' : 'income')
+}
+
 export function parseAmountInput(text: string, currency: string, direction: Direction): AmountInput {
   // The sign comes from the direction, never from the text.
   if (/^\s*[-−]/.test(text)) return { error: 'minus' }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { parseDateInput, shiftDate, shiftMonth } from './dateInput'
+import { parseDateInput, shiftDate, shiftMonth, monthOf, today } from './dateInput'
 
 const zone = process.env.TZ
 afterEach(() => {
@@ -66,4 +66,10 @@ describe.each(['UTC', 'Pacific/Kiritimati', 'America/Adak', 'Pacific/Apia'])('in
     at()
     expect(shiftMonth(date, months)).toBe(want)
   })
+})
+
+test('the month of the day in the person’s own zone', () => {
+  expect(today(new Date(2026, 11, 1, 0, 30))).toBe('2026-12-01')
+  expect(monthOf('2026-02-14')).toEqual({ from: '2026-02-01', to: '2026-02-28' })
+  expect(monthOf('2026-12-31')).toEqual({ from: '2026-12-01', to: '2026-12-31' })
 })

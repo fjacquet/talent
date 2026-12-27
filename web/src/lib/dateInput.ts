@@ -44,3 +44,16 @@ export function shiftMonth(date: string, months: number): string {
   const [y, m] = [first.getUTCFullYear(), first.getUTCMonth() + 1]
   return format(y, m, Math.min(day, daysIn(y, m)))
 }
+
+/** Today in the person's own time zone. */
+export const today = (now = new Date()) => format(now.getFullYear(), now.getMonth() + 1, now.getDate())
+
+/** The first and last day of the month of a date. */
+export function monthOf(date: string) {
+  const from = `${date.slice(0, 8)}01`
+  return { from, to: shiftDate(shiftMonth(from, 1), -1) }
+}
+
+/** A civil date in words, such as "Friday 25 December". */
+export const dateText = (date: string, language: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))

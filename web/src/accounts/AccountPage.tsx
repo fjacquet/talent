@@ -1,0 +1,284 @@
+import { useQuery } from '@tanstack/react-query'
+import { ChevronLeft } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { api, ApiError } from '../api/client'
+import { accountsQuery, useRefresh, type Account } from '../api/queries'
+import { useSession } from '../auth/session'
+import { parseBalanceInput } from '../lib/amountInput'
+import { Page } from '../shell/Page'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { Confirm } from '../ui/Confirm'
+import { Dialog } from '../ui/Dialog'
+import { ErrorMessage } from '../ui/ErrorMessage'
+import { Field } from '../ui/Field'
+import { LogoPicker } from '../ui/LogoPicker'
+import { Pending } from '../ui/Pending'
+import { useToast } from '../ui/Toast'
+import { useAction } from '../ui/useAction'
+import { arrangement } from './arrange'
+import { Balance } from './Balance'
+import { AccountFields, type Draft } from './fields'
+
+export function AccountPage() {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const { id } = useParams()
+  const query = useQuery(accountsQuery(space.id))
+  if (!query.data) {
+    return (
+      <Page title={t('navAccounts')}>
+        <Pending queries={[query]} />
+      </Page>
+    )
+  }
+  const account = query.data.accounts.find((a) => a.id === id)
+  if (!account) return <Navigate to="/accounts" replace />
+  return <Details key={account.id} account={account} accounts={query.data.accounts} />
+}
+
+function Details({ account, accounts }: { account: Account; accounts: Account[] }) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const navigate = useNavigate()
+  const refresh = useRefresh()
+  const [asking, setAsking] = useState<'close' | 'delete'>()
+  const { busy, error, run } = useAction()
+  const params = { path: { space: space.id, id: account.id } }
+  const holder = account.level === 'holder'
+  const { balance, cleared_balance: cleared } = account
+  const notEmpty = balance && /[1-9]/.test(balance.amount)
+
+  const head = (
+    <>
+      <p className="hero-figure">
+        <Balance currency={account.currency} amount={balance?.amount} emphasis />
+      </p>
+      {cleared && cleared.amount !== balance?.amount && (
+        <p>
+          {t('cleared')} <Balance currency={account.currency} amount={cleared.amount} />
+        </p>
+      )}
+    </>
+  )
+
+  return (
+    <Page title={account.name} eyebrow={t(`type_${account.type}`)} head={head}>
+      <Link to="/accounts" className="back">
+        <ChevronLeft aria-hidden="true" />
+        {t('navAccounts')}
+      </Link>
+      {account.closed && (
+        <Card>
+          <p>{t('closedText')}</p>
+          {holder && (
+            <Button
+              variant="primary"
+              isPending={busy}
+              onPress={() =>
+                run(async () => {
+                  await api.POST('/spaces/{space}/accounts/{id}/reopen', { params })
+                  await refresh()
+                })
+              }
+            >
+              {t('reopen')}
+            </Button>
+          )}
+          <ErrorMessage error={error} />
+        </Card>
+      )}
+      {holder && !account.closed && (
+        <>
+          <h2>{t('logo')}</h2>
+          <Card>
+            <LogoPicker
+              of="accounts"
+              id={account.id}
+              name={account.name}
+              label={t('bankSite')}
+              logo={account.logo}
+              site={account.logo_site}
+              onChange={refresh}
+            />
+          </Card>
+          <h2>{t('account')}</h2>
+          <Edit account={account} language={i18n.language} />
+        </>
+      )}
+      <h2>{t('arrangement')}</h2>
+      <Arrange account={account} accounts={accounts} />
+      {holder && (
+        <div className="danger-zone">
+          {!account.closed && <Button onPress={() => setAsking('close')}>{t('closeAccount')}</Button>}
+          <Button variant="link" className="danger" onPress={() => setAsking('delete')}>
+            {t('delete')}
+          </Button>
+        </div>
+      )}
+      {asking === 'close' &&
+        (notEmpty ? (
+          <Dialog title={t('closeTitle', { name: account.name })} onClose={() => setAsking(undefined)}>
+            <p>
+              {t('stillHolds')} <Balance currency={account.currency} amount={balance.amount} />. {t('emptyFirst')}
+            </p>
+            <Link to="/operations/new" className="button primary">
+              {t('makeTransfer')}
+            </Link>
+            <Button variant="link" onPress={() => setAsking(undefined)}>
+              {t('keepAccount')}
+            </Button>
+          </Dialog>
+        ) : (
+          <Confirm
+            title={t('closeTitle', { name: account.name })}
+            confirm={t('closeConfirm')}
+            onClose={() => setAsking(undefined)}
+            onConfirm={async () => {
+              await api.POST('/spaces/{space}/accounts/{id}/close', { params })
+              await refresh()
+              setAsking(undefined)
+            }}
+          >
+            <p>{t('closeText')}</p>
+          </Confirm>
+        ))}
+      {asking === 'delete' && (
+        <Confirm
+          title={t('deleteTitle', { name: account.name })}
+          confirm={t('deleteAccount')}
+          onClose={() => setAsking(undefined)}
+          onConfirm={async () => {
+            await api.DELETE('/spaces/{space}/accounts/{id}', { params })
+            navigate('/accounts')
+            await refresh()
+          }}
+        >
+          <p>{t('deleteAccountText')}</p>
+        </Confirm>
+      )}
+    </Page>
+  )
+}
+
+function draftOf(account: Account, language: string): Draft {
+  const amount = account.opening_balance?.amount ?? '0'
+  return {
+    name: account.name,
+    type: account.type,
+    currency: account.currency,
+    balance: language === 'fr' ? amount.replace('.', ',') : amount,
+    date: account.opening_date ?? '',
+    iban: '',
+    note: account.note ?? '',
+  }
+}
+
+function Edit({ account, language }: { account: Account; language: string }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const refresh = useRefresh()
+  const toast = useToast()
+  const { busy, error, run } = useAction()
+  const [before, setBefore] = useState(() => draftOf(account, language))
+  const [draft, setDraft] = useState(before)
+
+  async function save() {
+    const parsed = parseBalanceInput(draft.balance, draft.currency)
+    if ('error' in parsed) return
+    const changed = (key: keyof Draft) => draft[key] !== before[key]
+    // Only what changed: the server refuses some fields by their presence alone.
+    const { data } = await api.PATCH('/spaces/{space}/accounts/{id}', {
+      params: { path: { space: space.id, id: account.id } },
+      body: {
+        ...(changed('name') && { name: draft.name }),
+        ...(changed('type') && { type: draft.type }),
+        ...(changed('currency') && { currency: draft.currency }),
+        ...((changed('balance') || changed('currency')) && { opening_balance: parsed.amount }),
+        ...(changed('date') && { opening_date: draft.date }),
+        ...(changed('iban') && { iban: draft.iban }),
+        ...(changed('note') && { note: draft.note }),
+      },
+    })
+    const saved = draftOf(data!, language)
+    setBefore(saved)
+    setDraft(saved)
+    await refresh()
+    toast({ message: t('saved') })
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        void run(save)
+      }}
+    >
+      <Card>
+        <AccountFields
+          draft={draft}
+          change={(part) => setDraft({ ...draft, ...part })}
+          invalid={error instanceof ApiError ? error.field : undefined}
+          ibanLast4={account.iban_last4}
+        />
+        <ErrorMessage error={error} />
+        <Button variant="primary" type="submit" isPending={busy}>
+          {t('save')}
+        </Button>
+      </Card>
+    </form>
+  )
+}
+
+/** One's own arrangement: it changes nothing for the others. */
+function Arrange({ account, accounts }: { account: Account; accounts: Account[] }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const refresh = useRefresh()
+  const toast = useToast()
+  const { busy, error, run } = useAction()
+  const [group, setGroup] = useState(account.group ?? '')
+  const [counted, setCounted] = useState(account.in_total)
+  const [hidden, setHidden] = useState(account.hidden)
+
+  async function save() {
+    const next = accounts.map((a) => (a.id === account.id ? { ...a, group: group.trim(), in_total: counted, hidden } : a))
+    await api.PUT('/spaces/{space}/accounts/view', { params: { path: { space: space.id } }, body: { accounts: arrangement(next) } })
+    await refresh()
+    toast({ message: t('saved') })
+  }
+
+  const groups = [...new Set(accounts.map((a) => a.group).filter(Boolean))]
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        void run(save)
+      }}
+    >
+      <Card>
+        <Field label={t('group')} hint={t('optional')} value={group} onChange={setGroup} maxLength={100} inputProps={{ list: 'groups', autoComplete: 'off' }} />
+        <datalist id="groups">
+          {groups.map((g) => (
+            <option key={g} value={g} />
+          ))}
+        </datalist>
+        <label className="check">
+          <input type="checkbox" checked={counted} onChange={(event) => setCounted(event.target.checked)} />
+          {t('countInTotal')}
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />
+          {t('hideFromHome')}
+        </label>
+        <p className="hint">{t('arrangementHint')}</p>
+        <ErrorMessage error={error} />
+        <Button type="submit" isPending={busy}>
+          {t('saveArrangement')}
+        </Button>
+      </Card>
+    </form>
+  )
+}

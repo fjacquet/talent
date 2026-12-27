@@ -1,0 +1,296 @@
+import type { Page } from '@playwright/test'
+import { accessible, account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
+import { button, expect, test, title } from './fixtures'
+
+test.use({ locale: 'fr-CH' })
+
+const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
+/** Amounts as read: any kind of space is a space. */
+const amount = (text: string) => new RegExp(text.replace(/[+]/g, '\\$&').replace(/ /g, '\\s'))
+const card = (page: Page, name: string) => page.locator('.account').filter({ hasText: name })
+const totals = (page: Page) => page.locator('.totals .money')
+
+async function fillAccount(page: Page, name: string, balance: string, currency = 'CHF') {
+  await page.getByLabel('Nom', { exact: true }).fill(name)
+  await page.getByLabel('Devise').selectOption(currency)
+  await page.getByLabel('Solde au départ').fill(balance)
+  await button(page, 'Créer le compte').click()
+}
+
+test('first account', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await expect(page.getByText('Votre famille est créée')).toBeVisible()
+  await page.getByRole('link', { name: 'Créer un compte' }).click()
+  await expect(title(page, 'Nouveau compte')).toBeVisible()
+  await expect(page.getByLabel('Devise')).toHaveValue('CHF')
+  await fillAccount(page, 'Compte courant', '250')
+  await expect(title(page, 'Comptes')).toBeVisible()
+  await expect(card(page, 'Compte courant')).toContainText(amount('250,00 CHF'))
+  await nav(page, 'Accueil').click()
+  await expect(card(page, 'Compte courant')).toContainText(amount('250,00 CHF'))
+  await expect(page.getByText('Aucune opération pour l’instant')).toBeVisible()
+})
+
+test('totals per currency', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  await account(page, space, 'Espèces', 'CHF', '50.5', 'cash')
+  await account(page, space, 'Euros', 'EUR', '300')
+  const car = await account(page, space, 'Voiture', 'CHF', '14000', 'asset')
+  await call(page, 'PUT', `/spaces/${space}/accounts/view`, { accounts: [{ account_id: car.id, in_total: false }] })
+  await page.reload()
+
+  await expect(totals(page)).toHaveText([amount('1 050,50 CHF'), amount('300,00 EUR')])
+  await expect(card(page, 'Voiture')).toContainText('hors total')
+  await nav(page, 'Comptes').click()
+  await expect(totals(page)).toHaveText([amount('1 050,50 CHF'), amount('300,00 EUR')])
+  await expect(card(page, 'Voiture')).toContainText('hors total')
+})
+
+test('month summary', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const chf = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const eur = (await account(page, space, 'Euros', 'EUR', '300')).id
+  const c = await categories(page, space)
+  await operation(page, space, chf, '-40.20', 'CHF', { payee: 'Marché du Pont', category: c['Alimentation'] })
+  await operation(page, space, chf, '-1.80', 'CHF', { payee: 'Boulangerie', category: c['Alimentation'] })
+  await operation(page, space, eur, '-9.60', 'EUR', { payee: 'Café des Tilleuls', category: c['Loisirs'] })
+  await operation(page, space, chf, '6200', 'CHF', { payee: 'Atelier Nord', category: c['Salaire'] })
+  await operation(page, space, chf, '-999', 'CHF', { payee: 'Avant', date: day(-40) })
+  await operation(page, space, chf, '-777', 'CHF', { payee: 'Plus tard', date: day(40) })
+  await page.reload()
+
+  const month = new Intl.DateTimeFormat('fr', { month: 'long' }).format(new Date())
+  const hero = page.locator('.home-head')
+  await expect(hero).toContainText(`Dépensé en ${month}`)
+  await expect(hero.locator('.spent .money')).toHaveText([amount('42,00 CHF'), amount('9,60 EUR')])
+  await expect(hero.locator('.recv .money')).toHaveText([amount('6 200,00 CHF')])
+  // The last operations: the newest first, none planned for later.
+  const rows = page.locator('.op')
+  await expect(rows).toHaveCount(5)
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible()
+  await expect(rows.filter({ hasText: 'Marché du Pont' })).toContainText('Alimentation · Courant')
+  await expect(page.getByText('Plus tard')).toHaveCount(0)
+})
+
+test('opening balance', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await nav(page, 'Comptes').click()
+  await page.getByRole('link', { name: 'Nouveau compte' }).click()
+  await fillAccount(page, 'Courant', '12 EUR')
+  const refusal = page.getByText('Saisissez seulement un montant, sans la devise.')
+  await expect(refusal).toBeVisible()
+  // Said in the colour of errors, like every other.
+  expect(await refusal.evaluate((e) => getComputedStyle(e).color)).toBe('rgb(157, 35, 24)')
+  await expect(page.getByLabel('Solde au départ')).toHaveValue('12 EUR')
+  await page.getByLabel('Solde au départ').fill('1’234,50')
+  await button(page, 'Créer le compte').click()
+  await expect(card(page, 'Courant')).toContainText(amount('1 234,50 CHF'))
+
+  await page.getByRole('link', { name: 'Nouveau compte' }).click()
+  await fillAccount(page, 'Yens', '1200,5', 'JPY')
+  await expect(page.getByText('JPY n’a pas de décimales.')).toBeVisible()
+  await page.getByLabel('Solde au départ').fill('1200')
+  await button(page, 'Créer le compte').click()
+  await expect(card(page, 'Yens')).toContainText(amount('1 200 JPY'))
+
+  await page.getByRole('link', { name: 'Nouveau compte' }).click()
+  await page.getByLabel('Type').selectOption('card')
+  await fillAccount(page, 'Carte', "-386,20")
+  await expect(card(page, 'Carte')).toContainText(amount('−386,20 CHF'))
+})
+
+test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Alpha', 'CHF', '10')
+  await account(page, space, 'Beta', 'CHF', '20')
+  await page.reload()
+  await nav(page, 'Comptes').click()
+
+  const names = page.locator('.account .name')
+  await expect(names).toHaveText(['Alpha', 'Beta'])
+  await button(page, 'Changer l’ordre').click()
+  // By keyboard, and the focus stays on the button even once it has nowhere left to go.
+  await button(page, 'Monter Beta').focus()
+  await page.keyboard.press('Enter')
+  await expect(names).toHaveText(['Beta', 'Alpha'])
+  await expect(button(page, 'Monter Beta')).toBeFocused()
+  await page.reload()
+  await expect(names).toHaveText(['Beta', 'Alpha'])
+
+  await card(page, 'Alpha').getByRole('link').click()
+  await page.getByLabel('Nom', { exact: true }).fill('Commun')
+  await button(page, 'Enregistrer').click()
+  await expect(title(page, 'Commun')).toBeVisible()
+  await page.getByLabel('Groupe').fill('Au quotidien')
+  await page.getByLabel('Compter dans le total').uncheck()
+  await button(page, 'Enregistrer mon classement').click()
+  await expect(page.getByRole('status').filter({ hasText: 'Enregistré' })).toBeVisible()
+  await nav(page, 'Comptes').click()
+  await expect(page.getByRole('heading', { name: 'Au quotidien' })).toBeVisible()
+  await expect(card(page, 'Commun')).toContainText('hors total')
+  await expect(totals(page)).toHaveText([amount('20,00 CHF')])
+
+  await card(page, 'Commun').getByRole('link').click()
+  await page.getByLabel('Masquer de l’accueil').check()
+  await button(page, 'Enregistrer mon classement').click()
+  await expect(page.getByRole('status').filter({ hasText: 'Enregistré' })).toBeVisible()
+  await nav(page, 'Accueil').click()
+  await expect(card(page, 'Beta')).toBeVisible()
+  await expect(card(page, 'Commun')).toHaveCount(0)
+  await nav(page, 'Comptes').click()
+  await expect(page.getByRole('heading', { name: 'Masqués' })).toBeVisible()
+  await expect(card(page, 'Commun')).toBeVisible()
+})
+
+test('close and reopen', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Livret', 'CHF', '35')
+  await page.reload()
+  await nav(page, 'Comptes').click()
+  await card(page, 'Livret').getByRole('link').click()
+
+  await button(page, 'Clôturer').click()
+  const dialog = page.getByRole('dialog', { name: 'Clôturer « Livret » ?' })
+  await expect(dialog).toContainText(amount('Ce compte a encore 35,00 CHF'))
+  await expect(dialog.getByRole('link', { name: 'Faire un virement' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Garder le compte' }).click()
+
+  await page.getByLabel('Solde au départ').fill('0')
+  await button(page, 'Enregistrer').click()
+  await expect(page.locator('.hero')).toContainText(amount('0,00 CHF'))
+  await button(page, 'Clôturer').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Clôturer le compte' }).click()
+  await expect(page.getByText('Ce compte est clôturé. Son historique reste.')).toBeVisible()
+  await nav(page, 'Comptes').click()
+  await expect(page.getByRole('heading', { name: 'Clôturés' })).toBeVisible()
+
+  await card(page, 'Livret').getByRole('link').click()
+  await button(page, 'Rouvrir').click()
+  await expect(button(page, 'Clôturer')).toBeVisible()
+  await nav(page, 'Comptes').click()
+  await expect(page.getByRole('heading', { name: 'Clôturés' })).toHaveCount(0)
+})
+
+test('delete', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const used = await account(page, space, 'Utilisé')
+  await account(page, space, 'Vide')
+  await operation(page, space, used.id, '-5', 'CHF')
+  await page.reload()
+  await nav(page, 'Comptes').click()
+
+  await card(page, 'Utilisé').getByRole('link').click()
+  await button(page, 'Supprimer').click()
+  const confirm = page.getByRole('dialog').getByRole('button', { name: 'Supprimer le compte' })
+  await confirm.click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Clôturez-le plutôt')
+  await page.keyboard.press('Escape')
+
+  await nav(page, 'Comptes').click()
+  await card(page, 'Vide').getByRole('link').click()
+  await button(page, 'Supprimer').click()
+  await expect(page.getByRole('dialog', { name: 'Supprimer « Vide » ?' })).toBeVisible()
+  await confirm.click()
+  await expect(title(page, 'Comptes')).toBeVisible()
+  await expect(card(page, 'Vide')).toHaveCount(0)
+  await expect(card(page, 'Utilisé')).toBeVisible()
+})
+
+// Without a service worker, so that the test sees and answers every request.
+test.describe(() => {
+test.use({ serviceWorkers: 'block' })
+  test('bank logo', async ({ page, server, authenticator: _ }) => {
+    const violations: string[] = []
+    page.on('console', (message) => /Content Security Policy|violates the following/i.test(message.text()) && violations.push(message.text()))
+    // The browser does not show a test the body of these requests: it is read in the page.
+    await page.addInitScript(() => {
+      const send = window.fetch
+      window.fetch = (input, init) => {
+        if (input instanceof Request && input.method === 'PUT') {
+          void input.clone().text().then((body) => Object.assign(window, { sent: body }))
+        }
+        return send(input, init)
+      }
+    })
+    await start(page, server)
+    const space = await spaceId(page)
+    const id = (await account(page, space, 'Courant')).id
+    await page.reload()
+    await nav(page, 'Comptes').click()
+    await card(page, 'Courant').getByRole('link').click()
+    const shown = page.locator('.logo-picker img')
+    const width = () => shown.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])
+
+    // Nothing is found on a name that never resolves: one's own picture then, reduced here.
+    await expect(page.getByLabel('Choisir une image')).toHaveCount(0)
+    await page.getByLabel('Site de la banque').fill('banque.invalid')
+    await button(page, 'Chercher le logo').click()
+    await expect(page.getByRole('alert')).toContainText('Aucun logo n’a été trouvé')
+    await page.getByLabel('Choisir une image').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: drawnPng(900, 600, [20, 90, 200]) })
+    await expect(shown).toHaveAttribute('src', new RegExp(`^/api/v1/spaces/${space}/logos/`))
+    const body = await page.evaluate(() => (window as unknown as { sent: string }).sent)
+    const png = Buffer.from(JSON.parse(body).image, 'base64')
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([192, 128])
+    await expect.poll(width).toEqual([192, 128])
+
+    await button(page, 'Retirer le logo').click()
+    await expect(shown).toHaveCount(0)
+
+    // A found logo: the search is answered here, with a picture that the server really holds.
+    const path = `/spaces/${space}/accounts/${id}/logo`
+    await page.route(`**/api/v1${path}`, async (route) => {
+      const stored = await call<{ logo: string }>(page, 'PUT', path, { image: drawnPng(64, 64, [200, 40, 40]).toString('base64') })
+      await route.fulfill({ json: { ...stored, site: 'banque.invalid' } })
+    })
+    await page.getByLabel('Site de la banque').fill('banque.invalid')
+    await button(page, 'Chercher le logo').click()
+    await expect.poll(width).toEqual([64, 64])
+    expect(await page.evaluate(() => (window as unknown as { sent: string }).sent)).toBe('{"site":"banque.invalid"}')
+    await nav(page, 'Accueil').click()
+    await expect(card(page, 'Courant').locator('img')).toBeVisible()
+    expect(violations).toEqual([])
+  })
+})
+
+for (const [language, en] of [['fr', false], ['en', true]] as const) {
+  test.describe(language, () => {
+    test.use({ locale: en ? 'en-GB' : 'fr-CH' })
+
+    test(`accessibility (${language})`, async ({ page, server, authenticator: _ }) => {
+      test.slow()
+      const t = (fr: string, english: string) => (en ? english : fr)
+      await page.goto(server.talent('invite-space'))
+      await page.getByLabel(t('Votre prénom', 'Your first name')).fill('Alix')
+      await page.getByLabel(t('Nom de votre famille', 'Your family’s name')).fill('Famille Exemple')
+      await button(page, t('Créer ma clé d’accès', 'Create my passkey')).click()
+      await page.getByLabel(t('J’ai mis ces codes en lieu sûr', 'I have put these codes somewhere safe')).check({ force: true })
+      await button(page, t('Ouvrir Talent', 'Open Talent')).click()
+      await expect(title(page, 'Famille Exemple')).toBeVisible()
+      const space = await spaceId(page)
+      const id = (await account(page, space, 'Courant', 'CHF', '12')).id
+      await account(page, space, 'Euros', 'EUR', '3', 'savings')
+      await operation(page, space, id, '-5', 'CHF', { payee: 'Marché' })
+      await page.reload()
+      await expect(card(page, 'Courant')).toBeVisible()
+      await accessible(page, 'home')
+      await nav(page, t('Comptes', 'Accounts')).click()
+      await button(page, t('Changer l’ordre', 'Change the order')).click()
+      await accessible(page, 'accounts')
+      await page.getByRole('link', { name: t('Nouveau compte', 'New account') }).click()
+      await button(page, t('Créer le compte', 'Create the account')).click()
+      await accessible(page, 'new account')
+      await nav(page, t('Comptes', 'Accounts')).click()
+      await card(page, 'Courant').getByRole('link').click()
+      await expect(title(page, 'Courant')).toBeVisible()
+      await accessible(page, 'account')
+      await button(page, t('Clôturer', 'Close the account')).first().click()
+      await accessible(page, 'close')
+    })
+  })
+}
