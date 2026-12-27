@@ -1371,6 +1371,7 @@ paths:
                 name: { type: string }
                 data: { type: string, contentEncoding: base64 }
                 mapping: { $ref: "#/components/schemas/Mapping" }
+                remap: { type: boolean, description: "For a CSV, ask for its columns again; nothing is stored" }
       responses:
         "200": { $ref: "#/components/responses/Preview" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1429,7 +1430,7 @@ paths:
       summary: The rows of one's preview in the order of the file, 100 at a time
       parameters:
         - { $ref: "#/components/parameters/Space" }
-        - { name: decision, in: query, schema: { $ref: "#/components/schemas/Decision" } }
+        - { name: decision, in: query, schema: { type: string, enum: [new, link, check, known, ignored, rejected, doubt] }, description: "doubt: known rows that may be another movement" }
         - { name: order, in: query, schema: { type: string, enum: [date] }, description: "The latest day first, rows without a date last; else the order of the file" }
         - { name: cursor, in: query, schema: { type: string } }
       responses:
@@ -2120,6 +2121,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
+    ImportReason: { type: string, enum: [unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -2152,6 +2154,8 @@ components:
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
+        edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
+        unlinked: { type: integer, description: Known rows that no operation holds }
         needs_mapping:
           type: object
           additionalProperties: false
@@ -2198,7 +2202,9 @@ components:
         logo: { type: string, format: uuid, description: "That of the payee there already is" }
         text: { type: string, description: "The text of the bank; for a rejected row, the row as read" }
         decision: { $ref: "#/components/schemas/Decision" }
-        reason: { type: string }
+        reason: { $ref: "#/components/schemas/ImportReason" }
+        kind: { type: string, enum: [transfer, exchange], description: Booked as one side of a transfer unless an answer says not }
+        parts: { type: integer, description: "Lines of a grouped entry, each with its own category" }
         category_id: { type: string, format: uuid }
         targets: { type: array, items: { $ref: "#/components/schemas/ImportTarget" } }
         choice: { $ref: "#/components/schemas/Choice" }

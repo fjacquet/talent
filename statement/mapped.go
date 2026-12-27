@@ -1,6 +1,8 @@
 package statement
 
 import (
+	"context"
+	"encoding/csv"
 	"errors"
 	"slices"
 	"strings"
@@ -98,6 +100,50 @@ func (m *Mapping) amount(cell func(int) string) (decimal.Decimal, bool) {
 		sum = sum.Add(v)
 	}
 	return sum, filled && moving < 2
+}
+
+// DataLines counts what a CSV holds that a reading must account for, whatever its mapping says to
+// pass over: every record under the header, which skip lines of this very file precede, and above it
+// any line that reads as a movement.
+func DataLines(data []byte, m *Mapping, skip int) (int, error) {
+	if err := m.validate(); err != nil {
+		return 0, err
+	}
+	data, err := decode(data, m.Encoding)
+	if err != nil {
+		return 0, err
+	}
+	sep, _ := utf8.DecodeRuneInString(m.Separator)
+	b := &builder{ctx: context.Background()}
+	n := 0
+	if err := readCSV(b, data, sep, skip, func(record) error { n++; return nil }); err != nil {
+		return 0, err
+	}
+	n += len(b.res.Rejected)
+	if m.Header && n > 0 {
+		n--
+	}
+	lines := strings.SplitN(strings.TrimPrefix(string(data), "\ufeff"), "\n", skip+1)
+	for _, line := range lines[:min(skip, len(lines))] {
+		r := csv.NewReader(strings.NewReader(line))
+		r.Comma, r.LazyQuotes = sep, true
+		fields, err := r.Read()
+		if err != nil {
+			continue
+		}
+		cell := func(column int) string {
+			if column <= 0 || column > len(fields) {
+				return ""
+			}
+			return strings.TrimSpace(fields[column-1])
+		}
+		if _, err := time.Parse(m.DateFormat, cell(m.Date)); err == nil {
+			if _, ok := m.amount(cell); ok {
+				n++
+			}
+		}
+	}
+	return n, nil
 }
 
 func parseMapped(b *builder, data []byte, m *Mapping) error {

@@ -17,6 +17,9 @@ gardé, seulement les lignes lues.
 La première fois, indiquez la colonne de chaque champ, l'écriture de la date, le signe des décimales
 et, s'il n'y a pas de colonne pour elle, la devise. Les premières lignes montrent ce que Talent lira.
 Le choix est retenu au premier import écrit, pour les fichiers qui ont les mêmes titres de colonnes.
+Si le fichier ne nomme pas de devise et que vous avez des comptes en plusieurs devises, Talent la fait
+confirmer à chaque fois. **Corriger les colonnes**, dans l'aperçu, les redemande ; après un rechargement
+de la page, choisissez à nouveau le fichier.
 
 ## Un compte inconnu
 
@@ -31,6 +34,10 @@ Seuls les doutes demandent une réponse : deux saisies possibles pour la même l
 vos comptes, une opération peut-être déjà venue d'un autre fichier. Le reste est listé par jour. Sur
 une ligne nouvelle, vous pouvez changer la catégorie, refuser une liaison ou un virement proposé, ou ne
 pas l'importer. Une ligne illisible est montrée avec sa raison et son texte.
+
+Dans un CSV, une ligne du premier ou du dernier jour peut passer à tort pour déjà importée, quand un
+autre fichier a coupé cette journée en deux. Talent l'annonce au-dessus de la liste, et **L'ajouter
+quand même** la reprend.
 
 Si les comptes changent pendant que vous vérifiez, Talent n'écrit rien : il montre l'aperçu à jour et
 garde vos réponses.

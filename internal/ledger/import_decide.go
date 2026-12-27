@@ -59,20 +59,25 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 	return out, err
 }
 
-// lastChosen is the account the caller gave last to each key and currency of a format.
-func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format string) (map[[2]string]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (a.key, a.currency) a.key, a.currency, a.account_id
+// lastChosen is the account the caller gave last to each key and currency of a format. A CSV often
+// names no account: then only a file of the same layout says which it is.
+func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source string) (map[[2]string]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping
 		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
 		WHERE a.space_id = `+curSpace+` AND i.author = `+curUser+` AND i.format = $1 AND a.account_id IS NOT NULL
-		ORDER BY a.key, a.currency, i.created_at DESC, i.id DESC`, format)
+		ORDER BY i.created_at DESC, i.id DESC`, format)
 	if err != nil {
 		return nil, err
 	}
 	out := map[[2]string]uuid.UUID{}
 	var key, currency string
 	var id uuid.UUID
-	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id}, func() error {
-		out[[2]string{key, currency}] = id
+	var mapping []byte
+	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id, &mapping}, func() error {
+		k := [2]string{key, currency}
+		if _, later := out[k]; !later && sourceOf(format, mapping) == source {
+			out[k] = id
+		}
 		return nil
 	})
 	return out, err
@@ -120,9 +125,26 @@ type importRow struct {
 	category, known    *uuid.UUID // proposed; known is what a known name or word says
 	refund             bool
 	fingerprint        string
+	spare              string // for a row held already that may be added all the same
 	decision, reason   string
 	targets            []ImportTarget
 	pair               *importRow
+}
+
+// transfers reports a row that the bank marks as one side of a transfer, with money to move.
+func (r *importRow) transfers() bool {
+	return r.data.Row != nil && r.data.Row.Kind != "" && r.moved != nil && !r.moved.Amount.IsZero() && len(r.data.Row.Parts) == 0
+}
+
+// saysNew reports an answer that the row is a movement of its own: joined to nothing, no transfer.
+func (r *importRow) saysNew() bool { return r.choice != nil && r.choice.New }
+
+// parted is the number of lines of a grouped entry that is booked line by line.
+func (r *importRow) parted() int {
+	if n := len(r.data.Row.Parts); n > 1 && n <= maxSplits {
+		return n
+	}
+	return 0
 }
 
 // open reports a row that may still become an operation or a link.
@@ -200,6 +222,10 @@ func sourceOf(format string, mapping []byte) string {
 	}
 	var m savedMapping
 	_ = json.Unmarshal(mapping, &m)
+	// The layout is the columns: what precedes them and how they are written change from file to file.
+	if m.Mapping != nil {
+		m.Mapping.Skip, m.Mapping.Encoding, m.Mapping.Money = 0, "", ""
+	}
 	layout, _ := json.Marshal(m)
 	sum := sha256.Sum256(layout)
 	return "csv:" + hex.EncodeToString(sum[:8])
@@ -220,7 +246,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if d.editable, err = s.editableAccounts(ctx, tx); err != nil {
 		return nil, err
 	}
-	chosen, err := s.lastChosen(ctx, tx, d.format)
+	chosen, err := s.lastChosen(ctx, tx, d.format, d.source)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +386,12 @@ func (r *importRow) read() {
 	case rowDate(row) == "":
 		reject("date")
 	case row.Pending != "":
-		r.decision, r.reason = "ignored", plainText(row.Pending, 40)
+		// A bank has its own words for what it did not book: the screens know these.
+		reason := row.Pending
+		if !slices.Contains([]string{"pending", "reverted", "declined"}, reason) {
+			reason = "other"
+		}
+		r.decision, r.reason = "ignored", reason
 	case r.amount.Amount.IsZero():
 		r.decision, r.reason = "ignored", "zero"
 	default:
@@ -467,6 +498,26 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 			}
 			held[k.account][f] = true
 		}
+		// A row held on a doubt gets a fingerprint of its own, should it be added all the same.
+		spares := func() {
+			used := map[string]bool{}
+			for _, r := range list {
+				used[r.fingerprint] = true
+			}
+			n := 0
+			for _, r := range list {
+				if r.decision != "known" || r.reason == "" {
+					continue
+				}
+				for {
+					n++
+					if _, ok := linked[print{k.account, ranked(n)}]; !ok && !used[ranked(n)] {
+						break
+					}
+				}
+				r.spare = ranked(n)
+			}
+		}
 		var fresh []*importRow
 		if strings.HasPrefix(b, "ref:") {
 			n := 0
@@ -485,6 +536,7 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 					break
 				}
 			}
+			spares()
 			continue
 		}
 		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
@@ -503,6 +555,7 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 			r.fingerprint = ranked(n)
 			n++
 		}
+		spares()
 	}
 	return held, nil
 }
@@ -681,8 +734,11 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 }
 
 func (c *candidate) target(kind string) ImportTarget {
-	return ImportTarget{Kind: kind, Operation: &c.id, Account: &c.account, Amount: c.amount, Date: c.date, Payee: c.payee,
-		Category: c.category}
+	t := ImportTarget{Kind: kind, Operation: &c.id, Account: &c.account, Amount: c.amount, Date: c.date, Payee: c.payee}
+	if c.simple {
+		t.Category = c.category
+	}
+	return t
 }
 
 // shared turns into questions the rows that claim one operation.
@@ -879,6 +935,10 @@ func (r *importRow) fits() {
 			return t.Kind == kind && t.Operation != nil && *t.Operation == *id
 		})
 	}
+	// Such a row may be added, and taken back.
+	if r.spare != "" && n == 0 && !c.Category.Present && c.Payee == nil {
+		return
+	}
 	if !r.open() || n > 1 || !has("link", c.Link) || !has("transfer", c.Transfer) {
 		r.refused = true
 		return
@@ -993,6 +1053,12 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	halves(d, list, link(d, list, held))
+	// Held on a doubt, and added all the same.
+	for _, r := range d.rows {
+		if r.spare != "" && r.given != nil && r.given.New && !d.editable[r.account].closed {
+			r.decision, r.fingerprint = "new", r.spare
+		}
+	}
 	used, err := s.usedFor(ctx, tx, payees)
 	if err != nil {
 		return nil, err
@@ -1001,6 +1067,13 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		r.fits()
 		if r.open() {
 			d.propose(r, used)
+		}
+	}
+	// Halves of the file, one of which is said to be no transfer, are not a pair.
+	for _, r := range d.rows {
+		if p := r.pair; p != nil && (r.refuses() || p.refuses()) {
+			r.pair, r.targets, r.reason = nil, nil, ""
+			p.pair, p.targets, p.reason = nil, nil, ""
 		}
 	}
 	d.validated()
@@ -1074,15 +1147,53 @@ func (d *importDraft) preview() Preview {
 		}
 		if row := r.data.Row; row != nil {
 			out.OperatedOn, out.BookedOn, out.Text = row.OperatedOn, row.BookedOn, plainText(row.Text, 2000)
-			if len(row.Parts) > 0 {
-				out.Category = nil
-			}
+		}
+		if r.open() {
+			d.booked(r, &out)
+		}
+		switch {
+		case r.decision == "known" && r.reason == "edge_day":
+			p.EdgeDay++
+		case r.decision == "known" && r.reason == "unlinked":
+			p.Unlinked++
 		}
 		p.Counts[r.decision]++
 		p.Rows = append(p.Rows, out)
 	}
 	p.Digest = d.digest(p)
 	return p
+}
+
+// booked makes a row of the preview say what the commit would write: a link keeps the category of its
+// operation, a transfer has none.
+func (d *importDraft) booked(r *importRow, out *PreviewRow) {
+	linking := r.choice != nil && r.choice.Link != nil || r.decision == "link" && !r.saysNew()
+	if linking {
+		out.Category = nil
+		for _, t := range r.targets {
+			if t.Kind == "link" && (r.choice == nil || r.choice.Link == nil || *t.Operation == *r.choice.Link) {
+				out.Category = t.Category
+			}
+		}
+		return
+	}
+	if r.decision != "link" && r.transfers() {
+		out.Kind = r.data.Row.Kind
+	}
+	joins := r.choice != nil && r.choice.Transfer != nil ||
+		!r.saysNew() && (out.Kind != "" || r.decision == "new" && len(r.targets) > 0)
+	_, chosen := d.chosenCategory(r.choice)
+	switch {
+	case joins:
+		out.Category = nil
+	case r.parted() > 0:
+		out.Parts = r.parted()
+		if !chosen {
+			out.Category = nil
+		}
+	case r.moved.Amount.IsZero() && !chosen && d.fees != uuid.Nil():
+		out.Category = &d.fees
+	}
 }
 
 // save writes the decisions of the rows, for the list and for the history of the preview.
