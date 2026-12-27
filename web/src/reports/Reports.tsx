@@ -17,6 +17,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { compare } from './compare'
 import { Comparison } from './Comparison'
+import { Forecast } from './Forecast'
 import { NetWorth } from './NetWorth'
 import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
 import { NameDialog, SavedReports, useSavedReports, type ReportSettings, type SavedReport } from './Saved'
@@ -318,6 +319,7 @@ export function Reports() {
         />
       )}
       <NetWorth />
+      <Forecast />
     </Page>
   )
 }

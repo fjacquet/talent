@@ -2506,7 +2506,45 @@ fieldset.card.doubt.answered {
   stroke-dasharray: 4 4;
 }
 
-.history-card .span {
+/* A forecast never looks like a figure of the books: a dashed line, and figures in italics. */
+.expected-line polyline {
+  stroke-dasharray: 6 5;
+}
+
+.line-chart .floor {
+  stroke: var(--danger);
+  stroke-dasharray: 2 3;
+}
+
+.forecast-figures {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+
+.forecast-figures dt:not(:first-of-type),
+.forecast-figures dd:not(:first-of-type) {
+  font-style: italic;
+}
+
+.forecast-figures dd {
+  margin: 0;
+  text-align: right;
+}
+
+.forecast-figures .expected {
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.forecast-below {
+  color: var(--danger);
+}
+
+.history-card .span,
+.forecast-card .span {
   display: flex;
   justify-content: space-between;
 }
