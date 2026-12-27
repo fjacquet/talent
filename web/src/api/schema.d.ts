@@ -5656,6 +5656,9 @@ export interface components {
                 amount: components["schemas"]["Money"];
                 refund?: boolean;
                 note?: string;
+                excluded?: boolean;
+                /** @enum {integer} */
+                budget_shift?: -1 | 0 | 1;
             }[];
             every: number;
             /** @enum {string} */
