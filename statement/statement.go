@@ -29,9 +29,11 @@ const (
 	// An import writes what it reads in one request, and takes it back in one: this bounds both, and
 	// stopping while reading bounds memory too.
 	maxRows = 5000
+	// A history is the years of another application in one file, and writes no bank line.
+	maxHistoryRows = 20000
 )
 
-// ErrTooLarge means a file is beyond 10 MB or 5,000 rows.
+// ErrTooLarge means a file is beyond 10 MB, or 5,000 rows (20,000 for a history).
 var ErrTooLarge = errors.New("statement: file too large")
 
 // Rejection is a row that could not be read. Reason is "amount", "date",
@@ -43,8 +45,9 @@ type Rejection struct {
 
 // Part is one payment of a grouped entry.
 type Part struct {
-	Amount      decimal.Decimal
-	Payee, Text string
+	Amount         decimal.Decimal
+	Payee, Text    string
+	Category, Note string // of a mapped CSV only
 }
 
 // Row is one movement on an account.
@@ -62,6 +65,7 @@ type Row struct {
 	Balance                       *decimal.Decimal // after the row, when the file gives it
 	Payee, Text                   string           // cleaned party name; full original text
 	Category                      string           // mapped CSV only
+	Note                          string           // mapped CSV only
 	Kind                          string           // "", "exchange", "transfer"
 	At                            string           // RFC 3339 without zone, when the file gives a time
 	Pending                       string           // not empty: not booked, with why
@@ -160,11 +164,12 @@ type builder struct {
 	res   Result
 	index map[string]int // account key to position in res.Statements
 	rows  int
+	limit int // 0 is maxRows
 }
 
 // next is called once for each row of the file, readable or not.
 func (b *builder) next() error {
-	if b.rows++; b.rows > maxRows {
+	if b.rows++; b.rows > max(b.limit, maxRows) {
 		return ErrTooLarge
 	}
 	return b.ctx.Err()

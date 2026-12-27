@@ -80,6 +80,8 @@ func Guess(data []byte) (m Mapping, head []string, sample [][]string, err error)
 
 	m.byName(head)
 	m.byContent(rows, width)
+	// A bank does not know the categories of a family.
+	m.History = m.Category > 0
 	return m, head, sample, nil
 }
 
@@ -112,6 +114,7 @@ func (m *Mapping) byName(head []string) {
 		{&m.Category, []string{"catégorie", "category", "kategorie"}},
 		{&m.Ref, []string{"référence", "reference", "referenz"}},
 		{&m.Account, []string{"compte", "account", "konto", "iban"}},
+		{&m.Note, []string{"note", "notiz", "mémo", "memo"}},
 	} {
 		for i, title := range head {
 			title = strings.ToLower(title)

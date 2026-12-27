@@ -32,6 +32,11 @@ type Mapping struct {
 	Ref      int `json:"ref"`
 	Account  int `json:"account"`
 
+	Note int `json:"note"`
+	// History is the export of another application: its rows are entries, not lines of a bank. Those
+	// of one operation number are the parts of a split.
+	History bool `json:"history,omitempty"`
+
 	DateFormat string `json:"date_format"` // one of dateFormats
 	Decimal    string `json:"decimal"`     // "." or ","
 	Money      string `json:"money"`       // currency of every row when Currency is 0
@@ -61,7 +66,7 @@ func (m *Mapping) validate() error {
 		return bad("separator")
 	case m.Date <= 0 || (m.Amount <= 0 && m.Debit <= 0 && m.Credit <= 0):
 		return bad("date and amount columns are required")
-	case min(m.Skip, m.Amount, m.Debit, m.Credit, m.Currency, m.Payee, m.Text, m.Category, m.Ref, m.Account) < 0:
+	case min(m.Skip, m.Amount, m.Debit, m.Credit, m.Currency, m.Payee, m.Text, m.Category, m.Ref, m.Account, m.Note) < 0:
 		return bad("negative number")
 	case !slices.Contains(dateFormats, m.DateFormat):
 		return bad("date format")
@@ -164,11 +169,15 @@ func parseMapped(b *builder, data []byte, m *Mapping) error {
 		return err
 	}
 	sep, _ := utf8.DecodeRuneInString(m.Separator)
-	return readCSV(b, data, sep, m.firstRow(m.Skip), func(rec record) error {
+	if m.History {
+		b.limit = maxHistoryRows
+	}
+	var entries []entry
+	if err := readCSV(b, data, sep, m.firstRow(m.Skip), func(rec record) error {
 		if err := b.next(); err != nil {
 			return err
 		}
-		if max(m.Date, m.Amount, m.Currency, m.Payee, m.Text, m.Category, m.Ref, m.Account) > len(rec.fields) {
+		if max(m.Date, m.Amount, m.Currency, m.Payee, m.Text, m.Category, m.Ref, m.Account, m.Note) > len(rec.fields) {
 			b.reject(rec.line, rec.raw, "row")
 			return nil
 		}
@@ -205,10 +214,66 @@ func parseMapped(b *builder, data []byte, m *Mapping) error {
 			text = payee
 		}
 		day := date.Format(time.DateOnly)
-		b.add(cell(m.Account), cur, Row{
-			Line: rec.line, Ref: cell(m.Ref), OperatedOn: day, BookedOn: day,
-			Amount: amount, Currency: cur, Payee: CleanPayee(payee), Text: text, Category: cell(m.Category),
-		})
+		entries = append(entries, entry{cell(m.Account), Row{
+			Line: rec.line, Ref: cell(m.Ref), OperatedOn: day, BookedOn: day, Amount: amount, Currency: cur,
+			Payee: CleanPayee(payee), Text: text, Category: cell(m.Category), Note: cell(m.Note),
+		}})
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	if m.History {
+		entries = grouped(entries)
+	}
+	for _, e := range entries {
+		b.add(e.account, e.row.Currency, e.row)
+	}
+	return nil
+}
+
+type entry struct {
+	account string
+	row     Row
+}
+
+// maxParts is the most lines an operation of the books holds.
+const maxParts = 100
+
+// grouped makes one row, with its parts, of those of one operation number on one account and day.
+// Rows that make no operation together stay apart: nothing of them is lost.
+func grouped(entries []entry) (out []entry) {
+	type number struct{ account, currency, ref, day string }
+	of := func(e entry) number { return number{e.account, e.row.Currency, e.row.Ref, e.row.OperatedOn} }
+	groups := map[number][]Row{}
+	for _, e := range entries {
+		if e.row.Ref != "" {
+			groups[of(e)] = append(groups[of(e)], e.row)
+		}
+	}
+	whole := func(rows []Row) (sum decimal.Decimal, ok bool) {
+		ok = len(rows) > 1 && len(rows) <= maxParts
+		for _, r := range rows {
+			sum = sum.Add(r.Amount)
+			ok = ok && !r.Amount.IsZero()
+		}
+		return sum, ok && !sum.IsZero()
+	}
+	done := map[number]bool{}
+	for _, e := range entries {
+		k := of(e)
+		sum, ok := whole(groups[k])
+		switch {
+		case !ok:
+			out = append(out, e)
+		case !done[k]:
+			done[k] = true
+			one := e.row
+			one.Amount, one.Category, one.Note = sum, "", ""
+			for _, r := range groups[k] {
+				one.Parts = append(one.Parts, Part{Amount: r.Amount, Payee: r.Payee, Text: r.Text, Category: r.Category, Note: r.Note})
+			}
+			out = append(out, entry{e.account, one})
+		}
+	}
+	return out
 }
