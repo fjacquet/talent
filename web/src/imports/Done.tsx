@@ -46,6 +46,7 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
             {t('importBecause', { count: n, reason: t(reasonKeys[reason as Reason]) })}
           </p>
         ))}
+        {!!result?.missing?.length && <p className="error">{t('importMissing', { amounts: result.missing.map((m) => formatMoney(m, i18n.language)).join(', ') })}</p>}
         {!!files && !!gaps && <p className="error">{t('importGapFiles', { count: gaps })}</p>}
         <p className="hint">{files ? t('importManyFiles', { count: files }) : taken.file_name}</p>
       </div>

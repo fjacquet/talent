@@ -31,7 +31,7 @@ function dayWords(day: string, language: string) {
 }
 
 const titleOf = (r: Row, t: TFunction) =>
-  r.trade ? `${t(`trade_${r.trade.kind}`)} · ${r.trade.name}` : r.payee || r.text || t(r.decision === 'rejected' ? 'importRejectedRow' : 'importNoLabel')
+  r.trade ? `${t(`trade_${r.trade.kind}`)} · ${r.trade.name}` : r.label ? t(`importLabel_${r.label}`) : r.payee || r.text || t(r.decision === 'rejected' ? 'importRejectedRow' : 'importNoLabel')
 
 /** The quantity that a movement moves; a dividend moves none. */
 const quantityOf = (r: Row, t: TFunction) => (r.trade && r.trade.kind !== 'dividend' ? t('importQuantity', { quantity: r.trade.quantity }) : '')
@@ -95,7 +95,7 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
       <div className="doubt-row">
         <span className="who">
           {t('importInFile', { name: titleOf(row, t) })}
-          <small className="hint">{[rowDay(row) && dayWords(rowDay(row), i18n.language), row.trade ? quantityOf(row, t) : row.text !== titleOf(row, t) && row.text].filter(Boolean).join(' · ')}</small>
+          <small className="hint">{[rowDay(row) && dayWords(rowDay(row), i18n.language), row.trade ? quantityOf(row, t) : !row.label && row.text !== titleOf(row, t) && row.text].filter(Boolean).join(' · ')}</small>
         </span>
         {row.amount && <Money value={row.amount.amount} currency={row.amount.currency} signed />}
       </div>
@@ -280,7 +280,7 @@ function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; 
         {rowDay(row) && `${dayWords(rowDay(row), i18n.language)} · `}
         {row.amount && <Money value={row.amount.amount} currency={row.amount.currency} signed />}
       </p>
-      {row.text && row.text !== titleOf(row, t) && <p className="hint bank-text">{row.text}</p>}
+      {row.text && !row.trade && !row.label && row.text !== titleOf(row, t) && <p className="hint bank-text">{row.text}</p>}
       {(made === 'category' || made === 'parts') && (
         <Select
           label={t('category')}

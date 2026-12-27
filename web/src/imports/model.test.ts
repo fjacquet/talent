@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answer, answered, choiceValue, fromValue, ibanIn, inOrder, booked, mappingReady, readAmount, readDate, readRow, toImport } from './model'
+import { answer, answered, choiceValue, fromValue, ibanIn, inOrder, booked, singleTransfers, mappingReady, readAmount, readDate, readRow, toImport } from './model'
 
 describe('import', () => {
   it('reads files in the order of their names, numbers as numbers', () => {
@@ -27,6 +27,18 @@ describe('import', () => {
     expect(booked(row)).toBe('trade')
     expect(booked({ ...row, choice: { ignore: true } })).toBe('none')
     expect(booked({ ...row, decision: 'link' as const })).toBe('link')
+  })
+
+  it('answers at once the transfers that have one candidate each, and no other doubt', () => {
+    const target = { kind: 'transfer' as const, operation_id: 'o', amount: { amount: '1', currency: 'CHF' } }
+    const row = { position: 1, account_key: '', decision: 'check' as const, reason: 'same_amount' as const, targets: [target] }
+    const rows = [
+      row,
+      { ...row, position: 2, choice: { new: true } },
+      { ...row, position: 3, targets: [target, { ...target, operation_id: 'p' }] },
+      { ...row, position: 4, reason: 'shared_target' as const },
+    ]
+    expect(singleTransfers(rows)).toEqual([{ position: 1, choice: { transfer: 'o' } }])
   })
 
   it('counts what will be written', () => {

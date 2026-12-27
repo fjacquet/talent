@@ -2,7 +2,7 @@
 import { readIban } from '../accounts/iban'
 import type { components } from '../api/schema'
 import { parseDateInput } from '../lib/dateInput'
-import { D, parseMoney, type Money } from '../money/money'
+import { add, D, parseMoney, type Money } from '../money/money'
 
 export type Preview = components['schemas']['Preview']
 export type PreviewAccount = components['schemas']['PreviewAccount']
@@ -30,6 +30,11 @@ export function together(before: Outcome | undefined, next: Outcome): Outcome {
   const sum = <K extends 'added' | 'linked' | 'known' | 'ignored' | 'rejected'>(k: K) => before.taken[k] + next.taken[k]
   const reasons = { ...before.reasons }
   for (const [k, n] of Object.entries(next.reasons ?? {}) as [Reason, number][]) reasons[k] = (reasons[k] ?? 0) + n
+  const missing = new Map<string, Money>()
+  for (const m of [...(before.result?.missing ?? []), ...(next.result?.missing ?? [])]) {
+    const had = missing.get(m.currency)
+    missing.set(m.currency, had ? add(had, m) : m)
+  }
   const accounts = new Map([...(before.result?.accounts ?? []), ...(next.result?.accounts ?? [])].map((a) => [a.account_id, a]))
   return {
     taken: { ...next.taken, added: sum('added'), linked: sum('linked'), known: sum('known'), ignored: sum('ignored'), rejected: sum('rejected') },
@@ -38,6 +43,7 @@ export function together(before: Outcome | undefined, next: Outcome): Outcome {
       uncategorised: (before.result?.uncategorised ?? 0) + next.result.uncategorised,
       awaiting: (before.result?.awaiting ?? 0) + next.result.awaiting,
       accounts: [...accounts.values()],
+      missing: [...missing.values()],
     },
     files: (before.files ?? 1) + 1,
     gaps: (before.gaps ?? 0) + gap,
@@ -188,6 +194,7 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   zero: 'importIgnored_zero',
   user: 'importIgnored_user',
   other: 'importIgnored_other',
+  other_amount: 'importRejected_other_amount',
   oversold: 'importRejected_oversold',
   quantity: 'importRejected_quantity',
   kind: 'importRejected_kind',
@@ -205,3 +212,11 @@ export function patched(rows: Row[], changed: Row[], waiting: Set<number>): Row[
     return waiting.has(r.position) ? { ...now, choice: r.choice, category_id: r.category_id } : now
   })
 }
+
+/** The doubts that are a transfer with one operation each: one press answers them all. */
+export const singleTransfers = (rows: Row[]) =>
+  rows.flatMap((r) => {
+    const [first, ...others] = r.targets?.filter((t) => t.kind === 'transfer') ?? []
+    if (answered(r.choice) || r.reason !== 'same_amount' || !first?.operation_id || others.length) return []
+    return [{ position: r.position, choice: answer(r.choice, { transfer: first.operation_id }) }]
+  })

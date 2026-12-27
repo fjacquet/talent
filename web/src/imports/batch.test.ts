@@ -49,3 +49,13 @@ describe('several files', () => {
     expect(together(together(together(undefined, file('9.00')), file('10.00')), file('10.00')).gaps).toBe(1)
   })
 })
+
+it('adds up the money that several files leave out, per currency', () => {
+  const one = (missing: { amount: string; currency: string }[]): Outcome => ({
+    taken: { id: 'x', file_name: 'x', added: 0, linked: 0, known: 0, ignored: 0, rejected: 1 },
+    result: { id: 'x', added: 0, linked: 0, known: 0, ignored: 0, rejected: 1, uncategorised: 0, awaiting: 0, accounts: [], missing },
+  })
+  const chf = (amount: string) => ({ amount, currency: 'CHF' })
+  const usd = { amount: '2', currency: 'USD' }
+  expect(together(one([chf('120')]), one([chf('-4.50'), usd])).result!.missing).toEqual([chf('115.50'), usd])
+})
