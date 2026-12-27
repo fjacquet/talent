@@ -258,6 +258,11 @@ var matrix = []row{
 	{"DELETE /api/v1/spaces/{space}/budgets/{id}/lines/{line}", "/spaces/{space}/budgets/{budget}/lines/{budgetLine}", ``, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/budgets/{id}/shares", "/spaces/{space}/budgets/{budget}/shares", `{"user_ids":["{chloe}"]}`, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/operations", "/spaces/{space}/operations?budget={budget}&line={budgetLine}", ``, [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	// Saved reports are their author's alone.
+	{"GET /api/v1/spaces/{space}/reports/saved", "/spaces/{space}/reports/saved", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"POST /api/v1/spaces/{space}/reports/saved", "/spaces/{space}/reports/saved", `{"name":"New","period":"month","back":1,"side":"spent","by":"category","account_ids":["{joint}"]}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/reports/saved/{id}", "/spaces/{space}/reports/saved/{savedReport}", `{"name":"Other"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/reports/saved/{id}", "/spaces/{space}/reports/saved/{savedReport}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
