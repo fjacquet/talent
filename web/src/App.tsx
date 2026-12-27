@@ -5,6 +5,7 @@ import { AccountPage } from './accounts/AccountPage'
 import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { Home } from './home/Home'
+import { EntryScreen } from './operations/EntryScreen'
 import { Soon } from './pages/Soon'
 import { Categories } from './settings/Categories'
 import { Settings } from './settings/Settings'
@@ -20,19 +21,28 @@ export function App() {
           path="*"
           element={
             <SessionGate>
-              <Shell>
-                <Routes>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/operations" element={<Soon title="navOperations" />} />
-                  <Route path="/operations/new" element={<Soon title="newOperation" />} />
-                  <Route path="/accounts" element={<Accounts />} />
-                  <Route path="/accounts/new" element={<NewAccount />} />
-                  <Route path="/accounts/:id" element={<AccountPage />} />
-                  <Route path="/settings" element={<Settings />} />
-                  <Route path="/settings/categories" element={<Categories />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </Shell>
+              <Routes>
+                {/* On their own: nothing else to reach for while typing. */}
+                <Route path="/operations/new" element={<EntryScreen />} />
+                <Route path="/operations/:id/edit" element={<EntryScreen />} />
+                <Route
+                  path="*"
+                  element={
+                    <Shell>
+                      <Routes>
+                        <Route path="/" element={<Home />} />
+                        <Route path="/operations" element={<Soon title="navOperations" />} />
+                        <Route path="/accounts" element={<Accounts />} />
+                        <Route path="/accounts/new" element={<NewAccount />} />
+                        <Route path="/accounts/:id" element={<AccountPage />} />
+                        <Route path="/settings" element={<Settings />} />
+                        <Route path="/settings/categories" element={<Categories />} />
+                        <Route path="*" element={<Navigate to="/" replace />} />
+                      </Routes>
+                    </Shell>
+                  }
+                />
+              </Routes>
             </SessionGate>
           }
         />

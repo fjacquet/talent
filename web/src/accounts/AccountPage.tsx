@@ -124,7 +124,7 @@ function Details({ account, accounts }: { account: Account; accounts: Account[] 
             <p>
               {t('stillHolds')} <Balance currency={account.currency} amount={balance.amount} />. {t('emptyFirst')}
             </p>
-            <Link to="/operations/new" className="button primary">
+            <Link to={`/operations/new?empty=${account.id}`} className="button primary">
               {t('makeTransfer')}
             </Link>
             <Button variant="link" onPress={() => setAsking(undefined)}>

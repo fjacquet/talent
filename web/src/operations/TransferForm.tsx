@@ -1,0 +1,195 @@
+// Money from one of one's accounts to another, with a fee and, between two currencies, both amounts.
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { api } from '../api/client'
+import type { Account, Category } from '../api/queries'
+import { useSession } from '../auth/session'
+import { parseAmountInput } from '../lib/amountInput'
+import { parseDateInput } from '../lib/dateInput'
+import { newId } from '../lib/newId'
+import { formatMoney, type Money as Amount } from '../money/money'
+import { Money } from '../ui/Money'
+import { amountError } from '../accounts/fields'
+import { tree } from './CategoryPicker'
+import { negate, transferParts } from './entry'
+import { AccountRow, DateRow, Details } from './fields'
+
+/** `empty` is the account that is being emptied: the transfer takes all it holds, or fills its debt. */
+export function useTransfer({
+  accounts,
+  categories,
+  first,
+  empty,
+  amountText,
+  dateText,
+  setDateText,
+  opened,
+  asked,
+}: {
+  accounts: Account[]
+  categories: Category[]
+  /** The account to start from. */
+  first: string
+  empty?: Account
+  amountText: string
+  dateText: string
+  setDateText: (text: string) => void
+  opened: string
+  asked: boolean
+}) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  // The same ids until the server has answered: sent again after a cut, nothing is written twice.
+  const [ids] = useState(() => ({ id: newId(), out_id: newId(), in_id: newId() }))
+  const [pair, setPair] = useState(() => {
+    const start = empty?.id ?? first
+    const currency = accounts.find((a) => a.id === start)?.currency
+    const others = accounts.filter((a) => a.id !== start)
+    const other = (others.find((a) => a.id === first) ?? others.find((a) => a.currency === currency) ?? others[0])?.id ?? ''
+    // A debt is filled, not emptied.
+    return empty?.balance?.amount.startsWith('-') ? { from: other, to: start } : { from: start, to: other }
+  })
+  const [receivedText, setReceived] = useState('')
+  const [feeText, setFee] = useState('')
+  const [chosenFee, setFeeCategory] = useState<string>()
+  const [note, setNote] = useState('')
+
+  const from = accounts.find((a) => a.id === pair.from)
+  const to = accounts.find((a) => a.id === pair.to)
+  const currency = from?.currency ?? 'CHF'
+  const exchange = !!to && to.currency !== currency
+  const feeCategory = chosenFee ?? categories.find((c) => c.icon === 'receipt')?.id ?? ''
+
+  const read = (text: string, into: string): { amount?: Amount; error?: string } => {
+    if (!text.trim()) return { error: t('amountRequired') }
+    const parsed = parseAmountInput(text, into, 'income')
+    if ('error' in parsed) return { error: amountError(t, parsed, into) }
+    return /[1-9]/.test(parsed.amount.amount) ? { amount: parsed.amount } : { error: t('amountRequired') }
+  }
+  const sent = read(amountText, currency)
+  const fee = feeText.trim() ? read(feeText, currency) : {}
+  const received = exchange && receivedText.trim() ? read(receivedText, to!.currency) : {}
+  const parts = sent.amount && to && !fee.error ? transferParts({ sent: sent.amount, fee: fee.amount, to: to.currency, received: received.amount }) : {}
+  const date = parseDateInput(dateText, opened)
+  const tooMuch = !!sent.amount && !!fee.amount && !parts.converted
+
+  /** An account chosen on one side leaves the other. */
+  const choose = (side: 'from' | 'to', id: string) => {
+    const other = side === 'from' ? 'to' : 'from'
+    setPair({ ...pair, [side]: id, ...(pair[other] === id && { [other]: pair[side] }) } as typeof pair)
+  }
+
+  async function save() {
+    if (!from || !to || !sent.amount || !parts.received || !date || fee.error) return
+    const { data } = await api.POST('/spaces/{space}/transfers', {
+      params: { path: { space: space.id } },
+      body: {
+        ...ids,
+        from: from.id,
+        to: to.id,
+        sent: sent.amount,
+        received: parts.received,
+        fee: fee.amount ?? null,
+        fee_category_id: fee.amount ? feeCategory || null : null,
+        date,
+        note,
+      },
+    })
+    return data!.operations.find((o) => o.id === ids.out_id)!
+  }
+
+  const money = (m: Amount) => formatMoney(m, i18n.language)
+  const feeName = categories.find((c) => c.id === feeCategory)?.name ?? t('noCategory')
+  const body = accounts.length < 2 ? (
+    <p className="card">{t('twoAccounts')}</p>
+  ) : (
+    <>
+      <div className="card rows">
+        <AccountRow label={t('from')} accounts={accounts} value={pair.from} onChange={(id) => choose('from', id)} />
+        <AccountRow label={t('to')} accounts={accounts} value={pair.to} onChange={(id) => choose('to', id)} />
+      </div>
+      <div className="card">
+        {exchange && (
+          <>
+            <label className="field">
+              <span>{t('received', { currency: to!.currency })}</span>
+              <input inputMode="decimal" autoComplete="off" value={receivedText} onChange={(event) => setReceived(event.target.value)} />
+            </label>
+            {(received.error || (asked && !received.amount)) && (
+              <p className="error" role="alert">
+                {receivedText.trim() ? received.error : t('receivedRequired')}
+              </p>
+            )}
+          </>
+        )}
+        <label className="field">
+          <span>{t('fee')}</span>
+          <input inputMode="decimal" autoComplete="off" placeholder={t('noFee')} value={feeText} onChange={(event) => setFee(event.target.value)} />
+        </label>
+        {(fee.error || tooMuch) && (
+          <p className="error" role="alert">
+            {fee.error ?? t('feeTooHigh')}
+          </p>
+        )}
+        {feeText.trim() && (
+          <label className="field">
+            <span>{t('feeCategory')}</span>
+            <select value={feeCategory} onChange={(event) => setFeeCategory(event.target.value)}>
+              <option value="">{t('noCategory')}</option>
+              {tree(categories)
+                .filter((c) => c.sense !== 'income')
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.parent_id ? `\u2003${c.name}` : c.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {parts.rate && (
+        <div className="ratebox" aria-live="polite">
+          <span>{t('rate')}</span>
+          <strong>
+            1 {currency} = {new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 12 }).format(parts.rate.toSignificantDigits(5).toFixed() as `${number}`)} {to!.currency}
+          </strong>
+          <small>
+            {t('rateFrom', { received: money(parts.received!), converted: money(parts.converted!) })}
+            {fee.amount && ` ${t('rateFee', { sent: money(sent.amount!), fee: money(fee.amount) })}`}
+          </small>
+        </div>
+      )}
+      {sent.amount && parts.received && (
+        <section aria-label={t('written')}>
+          <h2 className="small">{t('written')}</h2>
+          <ul className="card list written">
+            <li>
+              <span>{from!.name}</span>
+              <Money value={negate(sent.amount).amount} currency={currency} signed />
+              {fee.amount && (
+                <small>
+                  {t('feeIncluded', { fee: money(fee.amount) })} · {feeName}
+                </small>
+              )}
+            </li>
+            <li>
+              <span>{to!.name}</span>
+              <Money value={parts.received.amount} currency={parts.received.currency} signed />
+            </li>
+          </ul>
+        </section>
+      )}
+      <div className="card rows">
+        <DateRow value={dateText} onChange={setDateText} opened={opened} invalid={asked && !date} />
+      </div>
+      <Details>
+        <label className="field">
+          <span>{t('note')}</span>
+          <input value={note} maxLength={2000} autoComplete="off" onChange={(event) => setNote(event.target.value)} />
+        </label>
+      </Details>
+    </>
+  )
+
+  return { currency, amountError: amountText.trim() || asked ? sent.error : undefined, body, save }
+}

@@ -1,0 +1,119 @@
+// The entry screen: a form on its own, without the navigation of the app.
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { api, type Operation } from '../api/client'
+import { useRefresh } from '../api/queries'
+import { useSession } from '../auth/session'
+import { formatMoney } from '../money/money'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { LogoPicker } from '../ui/LogoPicker'
+import { Pending } from '../ui/Pending'
+import { useToast } from '../ui/Toast'
+import { EntryForm } from './EntryForm'
+
+export function EntryScreen() {
+  const { id } = useParams()
+  const { key } = useLocation()
+  // Another visit, another form.
+  return <Screen key={key} id={id} />
+}
+
+function Screen({ id }: { id?: string }) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const navigate = useNavigate()
+  const { key } = useLocation()
+  const [search] = useSearchParams()
+  const toast = useToast()
+  const [logoFor, setLogoFor] = useState<Operation>()
+  const title = t(id ? 'editOperation' : 'newOperation')
+  useEffect(() => {
+    document.title = `${title} · ${t('appName')}`
+  }, [title, t])
+  // Not from the cache: the form starts from what it is given, and keeps it.
+  const operation = useQuery({
+    queryKey: ['operation', space.id, id],
+    queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}', { params: { path: { space: space.id, id: id! } } })).data!,
+    enabled: !!id,
+    gcTime: 0,
+  })
+
+  // Back where one came from; an address opened directly leads home.
+  const back = () => (key === 'default' ? navigate('/') : navigate(-1))
+  const again = () => navigate('/operations/new', { replace: true })
+
+  function saved(o: Operation, newPayee: boolean) {
+    const sign = o.transfer ? '' : o.amount.amount.startsWith('-') ? '−' : '+'
+    const amount = sign + formatMoney({ ...o.amount, amount: o.amount.amount.replace('-', '') }, i18n.language)
+    const message = o.transfer ? t('transferSaved', { amount }) : o.payee ? t('savedWith', { amount, payee: o.payee }) : t('savedAmount', { amount })
+    // Asked after the saving: the entry never waits for a logo.
+    if (newPayee && !id) {
+      setLogoFor(o)
+      toast({ message })
+      return
+    }
+    toast({ message, ...(!id && { action: { label: t('enterAnother'), run: () => navigate('/operations/new') } }) })
+    back()
+  }
+
+  return (
+    <div className="entry">
+      <header className="entry-top">
+        {/* Once saved there is nothing left to cancel. */}
+        {logoFor ? (
+          <span />
+        ) : (
+          <Button variant="link" onPress={back}>
+            {t('cancel')}
+          </Button>
+        )}
+        <h1>{title}</h1>
+        <span />
+      </header>
+      <main>
+        {logoFor ? (
+          <NewLogo operation={logoFor} onAgain={again} onDone={back} />
+        ) : id && !operation.data ? (
+          <div className="entry-body">
+            <Pending queries={[operation]} />
+          </div>
+        ) : (
+          <EntryForm initial={operation.data} empty={search.get('empty') ?? undefined} onSaved={saved} />
+        )}
+      </main>
+    </div>
+  )
+}
+
+function NewLogo({ operation, onAgain, onDone }: { operation: Operation; onAgain: () => void; onDone: () => void }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const refresh = useRefresh()
+  // The form was scrolled down to its button: what follows starts at the top.
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    heading.current?.focus()
+  }, [])
+  const query = useQuery({
+    queryKey: ['operation', space.id, operation.id],
+    queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}', { params: { path: { space: space.id, id: operation.id } } })).data!,
+  })
+  return (
+    <div className="entry-body">
+      <h2 ref={heading} tabIndex={-1}>
+        {t('logoQuestion', { name: operation.payee })}
+      </h2>
+      <Card>
+        <LogoPicker of="payees" id={operation.payee_id!} name={operation.payee!} label={t('payeeSite')} logo={query.data?.logo} onChange={refresh} />
+      </Card>
+      <Button variant="primary" onPress={onDone}>
+        {t('done')}
+      </Button>
+      <Button onPress={onAgain}>{t('enterAnother')}</Button>
+    </div>
+  )
+}
