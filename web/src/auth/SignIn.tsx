@@ -1,4 +1,5 @@
 import { Fingerprint, KeyRound } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
@@ -34,6 +35,37 @@ export function SignInButton({ onDone }: { onDone: () => unknown }) {
   )
 }
 
+/** On a demonstration server only: enter as one of its people, without a key. */
+function Demo({ onDone }: { onDone: () => unknown }) {
+  const { t } = useTranslation()
+  const { busy, error, run } = useAction()
+  const people = useQuery({ queryKey: ['demo'], queryFn: async () => (await api.GET('/auth/demo')).data!.people }).data
+  if (!people?.length) return null
+  return (
+    <Card>
+      <h2>{t('demoTitle')}</h2>
+      <p>{t('demoText')}</p>
+      <ErrorMessage error={error} />
+      {people.map((person) => (
+        <Button
+          key={person.id}
+          variant="primary"
+          isPending={busy}
+          onPress={() =>
+            run(async () => {
+              await api.POST('/auth/demo', { body: { person: person.id } })
+              announceSignIn()
+              await onDone()
+            })
+          }
+        >
+          {t('demoEnter', { name: person.name })}
+        </Button>
+      ))}
+    </Card>
+  )
+}
+
 export function SignIn({ onDone }: { onDone: () => unknown }) {
   const { t } = useTranslation()
   const [withCode, setWithCode] = useState(false)
@@ -41,6 +73,7 @@ export function SignIn({ onDone }: { onDone: () => unknown }) {
   const { busy, error, run } = useAction()
   return (
     <AuthScreen title={t('title')} welcome>
+      <Demo onDone={onDone} />
       {withCode ? (
         <Card>
           <form

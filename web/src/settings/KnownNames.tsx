@@ -179,7 +179,7 @@ function Import() {
 
   async function send(files: File[]) {
     setResult(undefined)
-    const kindOf = (file: File) => (['categories', 'creditors', 'debtors'] as const).find((kind) => file.name.toLowerCase().includes(kind))
+    const kindOf = (file: File) => (['categories', 'creditors', 'debtors', 'sites'] as const).find((kind) => file.name.toLowerCase().includes(kind))
     setStrange(files.filter((file) => !kindOf(file)).map((file) => file.name))
     const known = files.filter(kindOf)
     if (known.length === 0) return
@@ -210,7 +210,7 @@ function Import() {
       </label>
       <p>
         {t('knownNamesExport')}{' '}
-        {(['categories.yaml', 'creditors.yaml', 'debtors.yaml'] as const).map((file, i) => (
+        {(['categories.yaml', 'creditors.yaml', 'debtors.yaml', 'sites.yaml'] as const).map((file, i) => (
           <Fragment key={file}>
             {i > 0 && ', '}
             <a href={`/api/v1/spaces/${space.id}/known-labels/${file}`} download={file}>
@@ -221,6 +221,7 @@ function Import() {
       </p>
       <div role="status">
         {result && <p>{t('knownNamesDone', { names: result.names, words: result.words, categories: result.categories })}</p>}
+        {result && result.sites > 0 && <p>{t('knownNamesSites', { sites: result.sites })}</p>}
         {result && result.unknown.length > 0 && (
           <>
             <p>{t('knownNamesUnknown')}</p>

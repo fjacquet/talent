@@ -453,3 +453,15 @@ func TestBusy(t *testing.T) {
 		t.Fatalf("search: %v after %v", err, time.Since(start))
 	}
 }
+
+func TestVisitSaysWhatThePageCallsItself(t *testing.T) {
+	f, _ := web(t, files(map[string][]byte{
+		"/": []byte(`<html><head><title>Zorblat &amp; fils</title>
+			<meta property="og:site_name" content="Zorblat"><meta name="application-name" content="Shop"></head></html>`),
+		"/favicon.ico": pngOf(t, 8, 8),
+	}))
+	image, titles, err := f.Visit(t.Context(), "shop.example.com")
+	if err != nil || len(image) == 0 || strings.Join(titles, "|") != "Zorblat & fils|Zorblat|Shop" {
+		t.Fatalf("%d %q %v", len(image), titles, err)
+	}
+}

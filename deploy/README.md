@@ -155,9 +155,10 @@ serveur le mot de passe restic, les identifiants du stockage et `.env`
 `TALENT_OPERATOR` (le nom affiché de l'hébergeur) doit être rempli dans `.env` : il est annoncé à
 chaque personne avant son inscription. Sans lui, aucune invitation n'est créée. Après une modification : `docker compose up -d --wait`.
 
-`invite-space` crée une famille **séparée**, avec une seule personne. Aucun écran ne permet encore
-d'inviter une deuxième personne dans la même famille, et deux familles ne pourront pas être réunies
-plus tard : n'utilisez pas cette commande pour des personnes qui doivent partager des comptes.
+`invite-space` crée une famille **séparée**, avec une seule personne. Deux familles ne pourront pas
+être réunies plus tard : pour des personnes qui doivent partager des comptes, n'invitez que la
+première avec cette commande. Elle invite ensuite les autres depuis **Réglages**, sur la page de la
+famille.
 
 Un navigateur ou une application installée qui a déjà ouvert le site garde l'ancienne version tant
 que vous n'avez pas touché « Mettre à jour » : ouvrez d'abord le site, touchez ce bouton, puis
@@ -202,6 +203,10 @@ au service `talent` :
 
 Un fichier faux empêche le démarrage, et le journal dit pourquoi. Le fichier ne sert qu'à la création
 d'une famille : ensuite, chacune modifie ses catégories dans les réglages de l'application.
+
+La liste des marques et de leurs sites, qui sert à chercher les logos, se remplace de la même façon :
+un fichier de lignes `nom;site` (voir [`merchants.csv`](../internal/ledger/merchants.csv)) et
+`TALENT_MERCHANTS_FILE`.
 
 ## Vérifier l'état
 
@@ -249,7 +254,7 @@ l'ancienne version ne fonctionne pas avec, [restaurez la base `talent`](#restaur
 
 ## Sauvegardes
 
-Chaque nuit, `backup.sh` envoie la seule base `talent`, chiffrée par restic, hors du serveur. Il
+Toutes les heures, `backup.sh` envoie la seule base `talent`, chiffrée par restic, hors du serveur. Il
 garde tous les instantanés des 7 derniers jours, puis un par jour sur 14 jours, un par semaine sur
 8 semaines et un par mois sur 12 mois. Les autres bases de l'instance n'y sont pas.
 
@@ -320,15 +325,15 @@ Vérifiez tout de suite que cet instantané se restaure, sans attendre la
 cp systemd/talent-backup.service systemd/talent-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now talent-backup.timer
-systemctl start talent-backup.service          # un essai dans les conditions de la nuit
+systemctl start talent-backup.service          # un essai dans les conditions de la minuterie
 journalctl -u talent-backup -n 30 --no-pager
-systemctl list-timers talent-backup.timer      # prochaine exécution, entre 2 h 30 et 3 h 30
+systemctl list-timers talent-backup.timer      # prochaine exécution, dans l'heure
 ```
 
 ### Alerte
 
-Une sauvegarde de plus de 26 heures doit alerter. Créez chez un service de surveillance externe
-un contrôle qui attend un signal au moins toutes les 26 heures, et mettez son adresse dans
+Une sauvegarde de plus de 3 heures doit alerter. Créez chez un service de surveillance externe
+un contrôle qui attend un signal au moins toutes les 3 heures, et mettez son adresse dans
 `BACKUP_PING_URL` : `backup.sh` l'appelle dès que la sauvegarde a réussi, même si la
 conservation échoue ensuite. Cet échec-là se voit dans le journal et dans
 `systemctl status talent-backup.service`. Âge du dernier instantané, à la main :
@@ -353,7 +358,7 @@ au plus, supprimé ensuite). L'instance réelle n'est pas modifiée.
 ```
 
 Le script vérifie l'espace disque, affiche la date de l'instantané et le nombre de lignes de chaque
-table. Vérifiez que la date est celle de la nuit dernière et que les nombres sont plausibles.
+table. Vérifiez que la date est celle de la dernière heure et que les nombres sont plausibles.
 
 ## Restaurer la base `talent`
 

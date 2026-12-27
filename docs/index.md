@@ -18,18 +18,23 @@ navigateur, sur téléphone comme sur ordinateur.
 - [Lire ses rapports](rapports.md) : dépenses et revenus par catégorie, tiers ou compte, et patrimoine net.
 - [Classer ses dépenses](categories.md) et importer les noms déjà connus de
   [camt-csv](https://fjacquet.github.io/camt-csv/).
+- [Partager](partager.md) : inviter une personne dans sa famille et choisir, compte par compte, ce
+  qu'elle voit.
+
+Des réponses courtes sont dans les [questions fréquentes](faq.md). Le projet est décrit dans le
+[document produit](PRD.md) et les [décisions d'architecture](adr/index.md).
 
 ## Pas encore
 
 - L'export complet des données.
-- L'invitation d'une deuxième personne dans la même famille.
 - La saisie sans réseau.
 
 ## Trois principes
 
 - **Pas de faux chiffres.** 48 EUR restent 48 EUR. Il y a un total par devise, jamais de conversion cachée.
-- **Privé par défaut.** Un compte n'est visible que de vous tant que vous ne le partagez pas.
+- **Privé par défaut.** Un nouveau compte n'est visible que de vous.
 - **Rien ne part ailleurs sans raison.** L'interface ne charge rien d'un autre site. Le serveur visite un
-  site seulement quand vous lui demandez d'y chercher un logo.
+  site seulement pour y chercher un logo : celui que vous saisissez, ou celui de votre banque proposé à la
+  création d'un compte.
 
 La personne qui héberge le serveur peut techniquement lire toute la base, comptes privés compris.

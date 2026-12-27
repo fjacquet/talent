@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Plus, Settings2 } from 'lucide-react'
+import { ChevronLeft, Plus, Settings2, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
@@ -103,6 +103,12 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
               <Settings2 aria-hidden="true" />
               {t('editAccount')}
             </Link>
+            {holder && (
+              <Link to={`/accounts/${account.id}/share`} className="button plain">
+                <UsersRound aria-hidden="true" />
+                {t('sharing')}
+              </Link>
+            )}
             {canEdit(account) && (
               <Link to={`/operations/new?account=${account.id}`} className="button plain">
                 <Plus aria-hidden="true" />

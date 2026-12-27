@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"strings"
 	"time"
 	// The zones a family may name do not depend on the files of the image.
 	_ "time/tzdata"
@@ -59,6 +60,8 @@ const (
 type Service struct {
 	Operator string
 	Log      *slog.Logger
+	// Demo lets anybody enter as the people of the demonstration family. See config.Config.
+	Demo bool
 
 	db     *store.Store
 	origin string
@@ -87,6 +90,9 @@ func New(s *store.Store, origin string, now func() time.Time) (*Service, error) 
 	}
 	return &Service{Log: slog.Default(), db: s, origin: origin, now: now, wa: wa}, nil
 }
+
+// Local reports a server that is only reached from its own machine, without TLS.
+func (s *Service) Local() bool { return strings.HasPrefix(s.origin+":", "http://localhost:") }
 
 // Now is the clock of the service.
 func (s *Service) Now() time.Time { return s.now() }
@@ -156,7 +162,16 @@ func (s *Service) peekInvitation(ctx context.Context, tx pgx.Tx, hash []byte) (i
 }
 
 // consumeInvitation is atomic: of two concurrent calls, the second waits and then finds it used.
-func (s *Service) consumeInvitation(ctx context.Context, tx pgx.Tx, hash []byte) (invitation, error) {
+// joiner is the person joining with their own account, nil for a new one. Someone removed since a
+// member link was made does not come back through it, and leaves it to whom it was meant for.
+func (s *Service) consumeInvitation(ctx context.Context, tx pgx.Tx, hash []byte, joiner *uuid.UUID) (invitation, error) {
+	var removed bool
+	if err := tx.QueryRow(ctx, "SELECT hold_invitation($1, $2)", hash, joiner).Scan(&removed); err != nil {
+		return invitation{}, err
+	}
+	if removed {
+		return invitation{}, ErrInvitationUnusable
+	}
 	return s.findInvitation(ctx, tx, "UPDATE invitation i SET used_at = $2 WHERE"+usable+" RETURNING kind, space_id, user_id", hash)
 }
 
@@ -169,8 +184,8 @@ func (s *Service) invite(ctx context.Context, tx pgx.Tx, kind string, space, by,
 	}
 	token, hash := newToken()
 	expires := now.Add(invitationTTL)
-	_, err := tx.Exec(ctx, `INSERT INTO invitation (token_hash, kind, space_id, created_by, user_id, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6)`, hash, kind, space, by, user, expires)
+	_, err := tx.Exec(ctx, `INSERT INTO invitation (token_hash, kind, space_id, created_by, user_id, expires_at, after_seq)
+		VALUES ($1, $2, $3, $4, $5, $6, (SELECT last_seq FROM space WHERE id = $3))`, hash, kind, space, by, user, expires)
 	return s.origin + "/invitation#" + token, expires, err
 }
 
@@ -202,19 +217,68 @@ func (s *Service) InviteMember(ctx context.Context, space uuid.UUID, sess Sessio
 		if err := holdSession(ctx, tx, sess); err != nil {
 			return err
 		}
-		var admin bool
-		err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM membership WHERE space_id = $1 AND user_id = $2 AND role = $3)",
-			space, sess.User, roleAdmin).Scan(&admin)
-		if err != nil {
+		if err := requireAdmin(ctx, tx, space, sess.User); err != nil {
 			return err
 		}
-		if !admin {
-			return ErrNotAdmin
-		}
+		var err error
 		link, expires, err = s.invite(ctx, tx, "member", &space, &sess.User, nil)
 		return err
 	})
 	return link, expires, err
+}
+
+func requireAdmin(ctx context.Context, tx pgx.Tx, space, user uuid.UUID) error {
+	var admin bool
+	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM membership WHERE space_id = $1 AND user_id = $2 AND role = $3)",
+		space, user, roleAdmin).Scan(&admin)
+	if err == nil && !admin {
+		return ErrNotAdmin
+	}
+	return err
+}
+
+// PendingInvitation is a member invitation still good to use. Its id is the hash of the token, which
+// gives the token back to nobody.
+type PendingInvitation struct {
+	ID      string    `json:"id"`
+	Expires time.Time `json:"expires_at"`
+}
+
+// Invitations lists the pending member invitations of space, for its administrators.
+func (s *Service) Invitations(ctx context.Context, space, admin uuid.UUID) (list []PendingInvitation, err error) {
+	err = s.read(ctx, func(tx pgx.Tx) error {
+		if err := requireAdmin(ctx, tx, space, admin); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT encode(token_hash, 'hex'), expires_at FROM invitation i
+			WHERE kind = 'member' AND space_id = $1 AND used_at IS NULL AND expires_at > $2
+			AND EXISTS (SELECT FROM membership m WHERE m.space_id = i.space_id AND m.user_id = i.created_by AND m.role = 'admin')
+			ORDER BY expires_at, token_hash`, space, s.now())
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[PendingInvitation])
+		return err
+	})
+	return list, err
+}
+
+// Withdraw makes a pending member invitation of space useless.
+func (s *Service) Withdraw(ctx context.Context, space uuid.UUID, sess Session, id string) error {
+	return s.write(ctx, func(tx pgx.Tx) error {
+		if err := holdSession(ctx, tx, sess); err != nil {
+			return err
+		}
+		if err := requireAdmin(ctx, tx, space, sess.User); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM invitation WHERE kind = 'member' AND space_id = $1
+			AND encode(token_hash, 'hex') = $2 AND used_at IS NULL`, space, id)
+		if err == nil && tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		return err
+	})
 }
 
 // Announcement is what a person reads before registering.
@@ -260,12 +324,13 @@ func addMember(ctx context.Context, tx pgx.Tx, space, user uuid.UUID, role strin
 // with no new key (ESP-4: one person, several spaces). created says that the space is new.
 func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, timezone string) (space uuid.UUID, created bool, err error) {
 	user := sess.User
+	already := false
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		if err := holdSession(ctx, tx, sess); err != nil {
 			return err
 		}
 		// Any error below rolls the consumption back.
-		i, err := s.consumeInvitation(ctx, tx, hashOf(token))
+		i, err := s.consumeInvitation(ctx, tx, hashOf(token), &user)
 		if err != nil {
 			return err
 		}
@@ -280,14 +345,16 @@ func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, time
 			return err
 		case "member":
 			space = *i.space
+			// Committed all the same: a link that has been answered must not work after a removal.
 			added, err := addMember(ctx, tx, space, user, roleMember)
-			if err == nil && !added {
-				return ErrAlreadyMember
-			}
+			already = !added
 			return err
 		}
 		return ErrInvitationUnusable
 	})
+	if err == nil && already {
+		err = ErrAlreadyMember
+	}
 	return space, created && err == nil, err
 }
 

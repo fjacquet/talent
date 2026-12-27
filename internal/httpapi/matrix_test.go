@@ -49,6 +49,8 @@ var matrix = []row{
 	{"POST /api/v1/auth/login/begin", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
 	{"POST /api/v1/auth/login/finish", "", `{"credential":{}}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
 	{"POST /api/v1/auth/recovery", "", `{"code":"0000-0000-0000-0000"}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
+	{"GET /api/v1/auth/demo", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 200}},
+	{"POST /api/v1/auth/demo", "", `{"person":"01900000-0000-7000-8000-000000000011"}`, [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 404}},
 	{"POST /api/v1/auth/reauth/begin", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
 	{"POST /api/v1/auth/reauth/finish", "", `{"credential":{}}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
 	{"POST /api/v1/auth/logout", "", "", [people]int{204, 204, 204, 204, 204, 204, 204, 204, 204, 401}},
@@ -65,6 +67,12 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/invitations", "/spaces/{space}/invitations", "", [people]int{201, 403, 403, 403, 403, 201, 201, 404, 404, 401}},
 	// Database only: an outsider gets an empty list.
 	{"GET /api/v1/spaces/{space}/members", "/spaces/{space}/members", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+
+	// {chloe} reads: her own column is her leaving.
+	{"DELETE /api/v1/spaces/{space}/members/{user}", "/spaces/{space}/members/{chloe}", "", [people]int{204, 403, 204, 403, 403, 204, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/members/{user}", "/spaces/{space}/members/{chloe}", `{"role":"admin"}`, [people]int{204, 403, 403, 403, 403, 204, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/invitations", "/spaces/{space}/invitations", "", [people]int{200, 403, 403, 403, 403, 200, 200, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/invitations/{id}", "/spaces/{space}/invitations/{memberInvitation}", "", [people]int{204, 403, 403, 403, 403, 204, 404, 404, 404, 401}},
 
 	// Database only: an outsider gets an empty list.
 	{"GET /api/v1/spaces/{space}/accounts", "/spaces/{space}/accounts", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
@@ -156,6 +164,15 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{privateLogo}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{payeeLogo}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/logos/{logo}", "/spaces/{space}/logos/{sharedLogo}", "", [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+
+	// A search of sites is its starter's alone; none runs in the stage, so no one has an item.
+	// Database only: an outsider reads and stops nothing.
+	{"POST /api/v1/spaces/{space}/logos/search", "/spaces/{space}/logos/search", "", [people]int{202, 202, 202, 202, 202, 202, 202, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/logos/search", "/spaces/{space}/logos/search", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"DELETE /api/v1/spaces/{space}/logos/search", "/spaces/{space}/logos/search", "", [people]int{204, 204, 204, 204, 204, 204, 204, 404 + empty, 404 + empty, 401}},
+	{"PUT /api/v1/spaces/{space}/logos/search/{item}", "/spaces/{space}/logos/search/{newOp}", `{"site":"found.example.org"}`, [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/logos/search/{item}/image", "/spaces/{space}/logos/search/{newOp}/image", "", [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/logos/search/apply", "/spaces/{space}/logos/search/apply", `{"apply":["{newOp}"],"refuse":[]}`, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 
 	// Imports are their author's alone: the preview {digest} and the import {done} are Alice's. Every member
 	// sends files of their own; {camt} names the IBAN of Alice's private account, which matches for her only.

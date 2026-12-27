@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookOpenText, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { BookOpenText, Check, ChevronLeft, ChevronRight, Plus, Images } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -60,6 +60,13 @@ export function Categories() {
                 <BookOpenText />
               </span>
               <span>{t('knownNames')}</span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+            <Link to="/settings/logos" className="link-row">
+              <span className="disc disc-indigo" aria-hidden="true">
+                <Images />
+              </span>
+              <span>{t('logos')}</span>
               <ChevronRight aria-hidden="true" />
             </Link>
           </Card>

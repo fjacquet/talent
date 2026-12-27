@@ -168,16 +168,15 @@ func TestNoLogoForAMergedName(t *testing.T) {
 		return b.create(b.Alice, in)
 	}
 	old, target := pay("Old"), pay("Target")
-	_, err := b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
+	first, err := b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
 	b.must(err)
 	b.must(b.MergePayee(ctx, b.Alice, *old.PayeeID, *target.PayeeID))
 	_, err = b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
 	code(t, err, "not_found")
+	b.must(b.ChooseLogos(ctx, b.Alice, []ledger.LogoChoice{{Key: "old", Payees: []uuid.UUID{*old.PayeeID}, Site: "example.org", Image: []byte("\x89PNG")}}))
 	b.undo(b.Alice)
-	var logos int
-	b.must(b.db.Super.QueryRow(ctx, "SELECT count(*) FROM talent.logo WHERE payee_id = $1", *old.PayeeID).Scan(&logos))
-	if logos != 1 {
-		t.Fatalf("logos = %d", logos)
+	if got := b.get(b.Alice, old.ID); got.Logo == nil || *got.Logo != first || b.get(b.Alice, target.ID).Logo != nil {
+		t.Fatalf("logos = %+v", got)
 	}
 }
 func TestMergingPayees(t *testing.T) {
@@ -250,5 +249,23 @@ func TestMergingPayees(t *testing.T) {
 	b.must(b.RenamePayee(ctx, b.Alice, *common.PayeeID, "Coop City"))
 	if b.get(b.Bruno, common.ID).Payee != "Coop City" {
 		t.Fatal("not renamed")
+	}
+}
+
+// A payee whose logo was refused for good takes none from the one merged into it.
+func TestRefusedLogoStaysRefused(t *testing.T) {
+	b := newBook(t)
+	pay := func(payee string) ledger.Operation {
+		in := b.spend(b.Private, "-5.00")
+		in.Payee = payee
+		return b.create(b.Alice, in)
+	}
+	old, target := pay("Old"), pay("Target")
+	_, err := b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
+	b.must(err)
+	b.must(b.ChooseLogos(ctx, b.Alice, []ledger.LogoChoice{{Key: "target", Payees: []uuid.UUID{*target.PayeeID}}}))
+	b.must(b.MergePayee(ctx, b.Alice, *old.PayeeID, *target.PayeeID))
+	if got := b.get(b.Alice, target.ID); got.Logo != nil {
+		t.Fatalf("a refused logo came back: %+v", got)
 	}
 }

@@ -143,6 +143,48 @@ paths:
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/LoginFailed" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/demo:
+    get:
+      summary: The people anybody may enter as; empty unless this server is a demonstration
+      security: []
+      responses:
+        "200":
+          description: The people of the demonstration
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, role]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        role: { type: string, enum: [admin, member] }
+    post:
+      summary: Enter the demonstration as one of its people, without a key
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [person]
+              properties:
+                person: { type: string, format: uuid }
+      responses:
+        "204": { $ref: "#/components/responses/SessionOpened" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /auth/reauth/begin:
     post:
       summary: Start a new verification of one's own key
@@ -278,6 +320,31 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/invitations:
+    get:
+      summary: The member invitations still usable, for administrators; never their links
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Pending invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, expires_at]
+                      properties:
+                        id: { type: string }
+                        expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       summary: Invite a member, as administrator, after a recent verification
       parameters: [{ $ref: "#/components/parameters/Space" }]
@@ -310,6 +377,45 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/invitations/{id}:
+    delete:
+      summary: Withdraw a pending invitation, as administrator
+      parameters: [{ $ref: "#/components/parameters/Space" }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "204": { description: "Its link no longer works" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/members/{user}:
+    patch:
+      summary: Name an administrator, or stop being one, as administrator, after a recent verification
+      parameters: [{ $ref: "#/components/parameters/Space" }, { name: user, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: { type: string, enum: [admin, member], description: "`member` for oneself only" }
+      responses:
+        "204": { description: "Set" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`last_admin`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    delete:
+      summary: Remove a member, as administrator, or leave; after a recent verification
+      parameters: [{ $ref: "#/components/parameters/Space" }, { name: user, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: "Gone, with all their rights" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`member_holds_accounts`, which says neither which nor how many, or `last_admin`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /spaces/{space}/accounts:
     get:
       summary: The accounts one sees, with one total per currency
@@ -571,6 +677,7 @@ paths:
                 categories: { type: string, description: categories.yaml }
                 creditors: { type: string, description: "creditors.yaml: who pays the family" }
                 debtors: { type: string, description: "debtors.yaml: whom the family pays" }
+                sites: { type: string, description: "sites.yaml: the site of each name, \"name: site\"" }
       responses:
         "200":
           description: What the files gave
@@ -637,7 +744,7 @@ paths:
       summary: One of the files of camt-csv, written from what the space knows
       parameters:
         - { $ref: "#/components/parameters/Space" }
-        - { name: file, in: path, required: true, schema: { type: string, enum: [categories.yaml, creditors.yaml, debtors.yaml] } }
+        - { name: file, in: path, required: true, schema: { type: string, enum: [categories.yaml, creditors.yaml, debtors.yaml, sites.yaml] } }
       responses:
         "200":
           description: The file
@@ -1085,6 +1192,103 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/logos/search:
+    post:
+      summary: Look for the sites and logos of the names without one, in the background
+      description: >
+        The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of
+        a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned
+        into an address. No name is sent anywhere: only the sites found are visited, 300 at most a run, four
+        at once. One run an hour and space (429). It is kept in memory, for its starter alone.
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "202": { $ref: "#/components/responses/LogoSearch" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      summary: How far one's own search is, and what it proposes
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200": { $ref: "#/components/responses/LogoSearch" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Stop one's own search; what it found stays
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "204": { description: "Stopped, or none ran" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/logos/search/{item}:
+    put:
+      summary: Look up another address for a proposal of one's own search
+      description: It counts with the logo searches of the person, 20 an hour.
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: item, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [site], properties: { site: { type: string, maxLength: 253 } } }
+      responses:
+        "200":
+          description: The proposal as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LogoProposal" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/LogoRefused" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /spaces/{space}/logos/search/{item}/image:
+    get:
+      summary: The picture of a proposal of one's own search
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: item, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: PNG
+          content:
+            image/png: {}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/logos/search/apply:
+    post:
+      summary: Apply proposals of one's own search, or refuse them for good
+      description: >
+        What is applied or refused for a known name, or for a payee that all see, holds for the space;
+        for a payee that the caller alone sees, for that payee only. An id that is not there is skipped.
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [apply, refuse]
+              properties:
+                apply: { type: array, items: { type: string, format: uuid } }
+                refuse: { type: array, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: How many names were done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [applied, refused], properties: { applied: { type: integer }, refused: { type: integer } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/summary:
     get:
       summary: Spent and received per currency, over the category lines of the posted operations one reads
@@ -1167,6 +1371,7 @@ paths:
                 name: { type: string }
                 data: { type: string, contentEncoding: base64 }
                 mapping: { $ref: "#/components/schemas/Mapping" }
+                remap: { type: boolean, description: "For a CSV, ask for its columns again; nothing is stored" }
       responses:
         "200": { $ref: "#/components/responses/Preview" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1225,7 +1430,7 @@ paths:
       summary: The rows of one's preview in the order of the file, 100 at a time
       parameters:
         - { $ref: "#/components/parameters/Space" }
-        - { name: decision, in: query, schema: { $ref: "#/components/schemas/Decision" } }
+        - { name: decision, in: query, schema: { type: string, enum: [new, link, check, known, ignored, rejected, doubt] }, description: "doubt: known rows that may be another movement" }
         - { name: order, in: query, schema: { type: string, enum: [date] }, description: "The latest day first, rows without a date last; else the order of the file" }
         - { name: cursor, in: query, schema: { type: string } }
       responses:
@@ -1724,6 +1929,20 @@ components:
             properties:
               logo: { type: string, format: uuid }
               site: { type: string, description: Absent for an image that was sent }
+    LogoSearch:
+      description: The search of the caller in this space
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [state, total, done, skipped, items]
+            properties:
+              state: { type: string, enum: [none, running, done, stopped] }
+              total: { type: integer, description: The names to look up }
+              done: { type: integer }
+              skipped: { type: integer, description: Names left for another run by the limit of sites }
+              items: { type: array, items: { $ref: "#/components/schemas/LogoProposal" } }
     LogoRefused:
       description: "`site_invalid`, `logo_not_found` or `image_invalid`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
@@ -1785,7 +2004,7 @@ components:
       description: "`not_found`: missing or not yours"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     AlreadyMember:
-      description: "`already_member`; the invitation is not consumed"
+      description: "`already_member`; a member link is consumed all the same"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     LastCredential:
       description: "`last_credential`: the only key left stays"
@@ -1928,17 +2147,29 @@ components:
       properties:
         at: { type: string, format: date-time }
         author: { type: string }
+        former: { type: boolean, description: The author is no longer a member }
         action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, link, unlink, undo, match, detach, split] }
         before: { $ref: "#/components/schemas/Operation", description: "Absent when there was none, or on an account one does not read" }
         after: { $ref: "#/components/schemas/Operation" }
+    LogoProposal:
+      type: object
+      additionalProperties: false
+      required: [id, name, site, sure, operations]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        site: { type: string }
+        sure: { type: boolean, description: "False: the site was made from the name, to be checked" }
+        operations: { type: integer, description: Those of the payees of this name that have no logo }
     KnownResult:
       type: object
       additionalProperties: false
-      required: [categories, names, words, unknown]
+      required: [categories, names, words, sites, unknown]
       properties:
         categories: { type: integer, description: The categories made }
         names: { type: integer }
         words: { type: integer }
+        sites: { type: integer }
         unknown:
           description: The names left out, since the space has no such category
           type: array
@@ -2152,6 +2383,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
+    ImportReason: { type: string, enum: [unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -2184,6 +2416,8 @@ components:
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
+        edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
+        unlinked: { type: integer, description: Known rows that no operation holds }
         needs_mapping:
           type: object
           additionalProperties: false
@@ -2227,9 +2461,12 @@ components:
         booked_on: { type: string }
         amount: { $ref: "#/components/schemas/Money" }
         payee: { type: string }
+        logo: { type: string, format: uuid, description: "That of the payee there already is" }
         text: { type: string, description: "The text of the bank; for a rejected row, the row as read" }
         decision: { $ref: "#/components/schemas/Decision" }
-        reason: { type: string }
+        reason: { $ref: "#/components/schemas/ImportReason" }
+        kind: { type: string, enum: [transfer, exchange], description: Booked as one side of a transfer unless an answer says not }
+        parts: { type: integer, description: "Lines of a grouped entry, each with its own category" }
         category_id: { type: string, format: uuid }
         targets: { type: array, items: { $ref: "#/components/schemas/ImportTarget" } }
         choice: { $ref: "#/components/schemas/Choice" }

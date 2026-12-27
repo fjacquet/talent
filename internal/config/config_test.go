@@ -88,3 +88,23 @@ func TestLoadRejectsOriginHostAndDefaultPort(t *testing.T) {
 		}
 	}
 }
+
+func TestDemoStaysOnOneMachine(t *testing.T) {
+	for origin, allowed := range map[string]bool{
+		"http://localhost:8080":         true,
+		"http://localhost":              true,
+		"https://localhost":             false,
+		"https://a.example":             false,
+		"http://a.example":              false,
+		"http://localhost.a.example":    false,
+		"http://localhost@a.example:80": false,
+	} {
+		c, err := Load(env(map[string]string{"TALENT_ORIGIN": origin, "TALENT_DEMO": "1"}))
+		if (err == nil) != allowed || c.Demo != allowed {
+			t.Errorf("%s: demo = %v, err = %v, want allowed = %v", origin, c.Demo, err, allowed)
+		}
+	}
+	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "http://localhost:8080", "TALENT_DEMO": "yes"})); err == nil {
+		t.Error("TALENT_DEMO=yes: want an error")
+	}
+}

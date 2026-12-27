@@ -1,0 +1,88 @@
+package demo
+
+import (
+	"context"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/internal/testdb"
+)
+
+func TestFill(t *testing.T) {
+	ctx := context.Background()
+	// The books stop at today: the ends of a month and of a year are where dates go wrong.
+	for _, today := range []string{"2027-01-01", "2028-02-29", "2027-07-31"} {
+		t.Run(today, func(t *testing.T) {
+			db := testdb.New(t)
+			at, err := time.Parse(time.DateOnly, today)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := func() time.Time { return at.Add(12 * time.Hour) }
+			signer, err := auth.New(db.Auth, "http://localhost:8080", now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			book := ledger.New(db.App, now)
+
+			if _, err := signer.OpenDemo(ctx, uuid.MustParse("01900000-0000-7000-8000-000000000011"), ""); err != auth.ErrNotFound {
+				t.Fatalf("entering while there is no demonstration: %v, want %v", err, auth.ErrNotFound)
+			}
+			signer.Demo = true
+			if err := Fill(ctx, signer, book, now()); err != nil {
+				t.Fatal(err)
+			}
+			count := func(user uuid.UUID) (accounts, operations int) {
+				t.Helper()
+				token, err := signer.OpenDemo(ctx, user, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				sess, err := signer.Authenticate(ctx, token)
+				if err != nil {
+					t.Fatal(err)
+				}
+				me, err := signer.Me(ctx, sess.User)
+				if err != nil {
+					t.Fatal(err)
+				}
+				who := store.Who{User: user, Space: me.Spaces[0].ID}
+				a, err := book.ListAccounts(ctx, who)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p, err := book.ListOperations(ctx, who, ledger.ListFilter{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(a.Accounts), p.Count
+			}
+			people := signer.DemoPeople()
+			alix, first := count(people[0].ID)
+			sacha, _ := count(people[1].ID)
+			if alix != 4 || sacha != 4 || first < 100 {
+				t.Errorf("Alix has %d accounts and %d operations, Sacha %d accounts; want 4, 100 or more, and 4", alix, first, sacha)
+			}
+			// The next start changes nothing.
+			if err := Fill(ctx, signer, book, now()); err != nil {
+				t.Fatal(err)
+			}
+			if _, again := count(people[0].ID); again != first {
+				t.Errorf("%d operations after a second start, want %d", again, first)
+			}
+
+			// Whoever registers on the same server is not part of the demonstration.
+			real := uuid.NewV7()
+			if _, err := db.Super.Exec(ctx, "INSERT INTO talent.app_user (id, name) VALUES ($1, 'Real')", real); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := signer.OpenDemo(ctx, real, ""); err != auth.ErrNotFound {
+				t.Errorf("entering as someone real: %v, want %v", err, auth.ErrNotFound)
+			}
+		})
+	}
+}

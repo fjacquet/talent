@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Account, Category } from '../api/queries'
+import { useSession } from '../auth/session'
 import { dateText, today } from '../lib/dateInput'
 import { formatMoney, type Money as Amount } from '../money/money'
 import { tree } from '../operations/CategoryPicker'
@@ -11,8 +12,9 @@ import { Chunk, chunkSize, More } from '../operations/OperationList'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Disc } from '../ui/Disc'
+import { logoUrl } from '../ui/LogoPicker'
 import { Money } from '../ui/Money'
-import { answer, answered, choiceValue, fromValue, type Choice, type Row, type Target } from './model'
+import { answer, answered, booked, choiceValue, doubtful, fromValue, reasonKeys, type Choice, type Row, type Target } from './model'
 import { Select } from './Select'
 
 export type Books = { accounts: Map<string, Account>; categories: Map<string, Category> }
@@ -46,7 +48,7 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
   const { t, i18n } = useTranslation()
   const [arrow, setArrow] = useState(false)
   const targets = row.targets ?? []
-  const transfer = row.reason === 'same_amount' || row.reason === 'several_halves'
+  const transfer = targets.some((target) => target.kind === 'transfer')
   const chosen = choiceValue(row.choice)
   const options = [
     ...targets.map((target) => [`${target.kind}:${target.operation_id}`, said(target, books, t, i18n.language), target.operation_id!] as const),
@@ -65,7 +67,7 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
     ] as const,
     ['ignore', t('importLeaveOut'), ''] as const,
   ]
-  const question = transfer ? 'importAskTransfer' : row.reason === 'other_source' ? 'importAskOther' : 'importAskSame'
+  const question = row.reason === 'other_source' ? 'importAskOther' : transfer ? 'importAskTransfer' : 'importAskSame'
   return (
     <fieldset
       id={`doubt-${row.position}`}
@@ -99,6 +101,8 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
             <span>
               {text}
               {gone && <small className="hint">{t('importTaken')}</small>}
+              {/* The bank marks it as a transfer, and this answer books it as none. */}
+              {value === 'new' && row.kind && !transfer && <small className="hint">{t('importNewPlain')}</small>}
             </span>
           </label>
         )
@@ -122,38 +126,43 @@ export function Doubts({ rows, ...rest }: { rows: Row[]; books: Books; taken: Se
   )
 }
 
-function RowItem({ row, books, onOpen }: { row: Row; books: Books; onOpen: (row: Row) => void }) {
+function RowItem({ row, books, onOpen, onChoice }: { row: Row; books: Books; onOpen: (row: Row) => void; onChoice: (row: Row, choice: Choice) => void }) {
   const { t, i18n } = useTranslation()
+  const { space } = useSession()
   const { choice, decision } = row
   const open = decision === 'new' || decision === 'link' || decision === 'check'
   const category = books.categories.get(row.category_id ?? '')
-  const target = decision === 'new' && !choice?.new ? row.targets?.find((x) => x.kind === 'transfer') : undefined
+  const made = booked(row)
   const leftOut = !!choice?.ignore
+  const added = open && doubtful(row)
   let tag = ''
   if (leftOut) tag = t('importTagLeftOut')
-  else if (choice?.link || (decision === 'link' && !choice?.new)) tag = t('importTagLinked')
-  else if (choice?.transfer || target) {
-    const other = choice?.transfer ? row.targets?.find((x) => x.operation_id === choice.transfer) : target
-    tag = t('importTagTransfer', { account: books.accounts.get(other?.account_id ?? '')?.name ?? t('notShared') })
-  } else if (decision === 'known') tag = t('importTagKnown')
-  else if (decision === 'ignored') tag = t([`importIgnored_${row.reason}`, 'importIgnored_other'])
-  else if (decision === 'rejected') tag = t([`importRejected_${row.reason}`, 'importRejected_row'])
+  else if (made === 'link') tag = t('importTagLinked')
+  else if (made === 'transfer') {
+    const other = row.targets?.find((x) => x.kind === 'transfer' && (!choice?.transfer || x.operation_id === choice.transfer))
+    tag = other ? t('importTagTransfer', { account: books.accounts.get(other.account_id ?? '')?.name ?? t('notShared') }) : t('importTagAwaiting')
+  } else if (added) tag = t('importTagAdded')
+  else if (decision === 'known') tag = t('importTagKnown')
+  else if (decision === 'ignored' || decision === 'rejected') tag = t(row.reason ? reasonKeys[row.reason] : 'importRejected_row')
 
   const content = (
     <>
-      {target || choice?.transfer ? (
+      {made === 'transfer' ? (
         <span className="disc disc-slate" aria-hidden="true">
           <ArrowLeftRight />
         </span>
       ) : (
-        <Disc name={titleOf(row, t)} icon={category?.icon ?? (open && !row.payee ? 'tag' : undefined)} color={category?.color} />
+        <Disc name={titleOf(row, t)} logo={logoUrl(space.id, row.logo)} icon={category?.icon ?? (open && !row.payee ? 'tag' : undefined)} color={category?.color} />
       )}
       <span className="who">{titleOf(row, t)}</span>
       <span className="amount">
         {row.amount && (leftOut ? <s><Money value={row.amount.amount} currency={row.amount.currency} signed /></s> : <Money value={row.amount.amount} currency={row.amount.currency} signed />)}
       </span>
       <span className="sub">
-        {open && !target && !choice?.transfer && <span>{category?.name ?? t('noCategory')}</span>}
+        {made === 'category' && <span>{category?.name ?? t('noCategory')}</span>}
+        {/* A link keeps what its entry has: nothing is said when that is not one category. */}
+        {made === 'link' && category && <span>{category.name}</span>}
+        {made === 'parts' && <span>{t('importParts', { count: row.parts })}</span>}
         {tag && <span className="tag">{tag}</span>}
       </span>
       {/* Said with its reason and the line as read, so that it can be found in the file. */}
@@ -168,6 +177,14 @@ function RowItem({ row, books, onOpen }: { row: Row; books: Books; onOpen: (row:
         </button>
       ) : (
         <div className="plain">{content}</div>
+      )}
+      {decision === 'known' && doubtful(row) && (
+        <p className="hint doubtful">
+          {t(reasonKeys[row.reason!])}{' '}
+          <Button variant="link" onPress={() => onChoice(row, { new: true })}>
+            {t('importAddKnown')}
+          </Button>
+        </p>
       )}
     </li>
   )
@@ -196,7 +213,7 @@ export function Rows({ list, rows, books, onChoice }: { list: Pages; rows: Row[]
                   {!continued && <h3 className="day">{day ? dayWords(day, i18n.language) : t('importNoDate')}</h3>}
                   <ul className={['card ops', continued && 'continued', continues && 'continues'].filter(Boolean).join(' ')}>
                     {list.map((r) => (
-                      <RowItem key={r.position} row={r} books={books} onOpen={(r) => setOpened(r.position)} />
+                      <RowItem key={r.position} row={r} books={books} onOpen={(r) => setOpened(r.position)} onChoice={onChoice} />
                     ))}
                   </ul>
                 </section>
@@ -214,15 +231,20 @@ export function Rows({ list, rows, books, onChoice }: { list: Pages; rows: Row[]
 /** What may be changed on a row that will be written: its category, what it joins, or leaving it out. */
 function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; onChoice: (row: Row, choice: Choice) => void; onClose: () => void }) {
   const { t, i18n } = useTranslation()
-  const [category, setCategory] = useState(row.category_id ?? '')
   const { choice } = row
+  // Of a grouped entry, each line keeps its own category until one is chosen for all.
+  const each = !!row.parts && choice?.category_id === undefined
+  const [category, setCategory] = useState(each ? 'each' : (row.category_id ?? ''))
+  const made = booked(row)
   const leftOut = !!choice?.ignore
-  const joins = row.decision === 'link' || (row.decision === 'new' && !!row.targets?.some((x) => x.kind === 'transfer'))
+  const linking = row.decision === 'link'
+  // Held by a transfer of the file or of the books, or said not to be one.
+  const moves = row.decision === 'new' && (!!row.kind || !!row.targets?.some((x) => x.kind === 'transfer'))
   const give = (next: Choice) => {
     onChoice(row, next)
     onClose()
   }
-  useEffect(() => setCategory(row.category_id ?? ''), [row.category_id])
+  useEffect(() => setCategory(each ? 'each' : (row.category_id ?? '')), [each, row.category_id])
   return (
     <Dialog title={titleOf(row, t)} onClose={onClose}>
       <p>
@@ -230,15 +252,18 @@ function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; 
         {row.amount && <Money value={row.amount.amount} currency={row.amount.currency} signed />}
       </p>
       {row.text && row.text !== titleOf(row, t) && <p className="hint bank-text">{row.text}</p>}
-      {!leftOut && (
+      {(made === 'category' || made === 'parts') && (
         <Select
           label={t('category')}
             value={category}
             onChange={(event) => {
-              setCategory(event.target.value)
-              onChoice(row, { ...choice, category_id: event.target.value || null })
+              const value = event.target.value
+              setCategory(value)
+              const { category_id: _, ...rest } = choice ?? {}
+              onChoice(row, value === 'each' ? rest : { ...rest, category_id: value || null })
             }}
           >
+            {!!row.parts && <option value="each">{t('importEachLine')}</option>}
             <option value="">{t('noCategory')}</option>
             {tree([...books.categories.values()]).map((c) => (
               <option key={c.id} value={c.id}>
@@ -247,7 +272,7 @@ function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; 
             ))}
         </Select>
       )}
-      {joins && !leftOut && (
+      {(linking || moves) && !leftOut && (
         <>
           {row.targets?.map((target) => (
             <p key={target.operation_id ?? target.position} className="hint">
@@ -255,13 +280,17 @@ function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; 
             </p>
           ))}
           {choice?.new ? (
-            <Button onPress={() => give(answer(choice, {}))}>{t(row.decision === 'link' ? 'importLinkAgain' : 'importTransferAgain')}</Button>
+            <Button onPress={() => give(answer(choice, {}))}>{t(linking ? 'importLinkAgain' : 'importTransferAgain')}</Button>
           ) : (
-            <Button onPress={() => give(answer(choice, { new: true }))}>{t(row.decision === 'link' ? 'importDoNotLink' : 'importNotTransfer')}</Button>
+            <Button onPress={() => give(answer(choice, { new: true }))}>{t(linking ? 'importDoNotLink' : 'importNotTransfer')}</Button>
           )}
         </>
       )}
-      <Button onPress={() => give(answer(choice, leftOut ? {} : { ignore: true }))}>{t(leftOut ? 'importTakeBack' : 'importLeaveOut')}</Button>
+      {doubtful(row) && !leftOut ? (
+        <Button onPress={() => give({})}>{t('importDontAdd')}</Button>
+      ) : (
+        <Button onPress={() => give(answer(choice, leftOut ? {} : { ignore: true }))}>{t(leftOut ? 'importTakeBack' : 'importLeaveOut')}</Button>
+      )}
       <Button variant="primary" onPress={onClose}>
         {t('done')}
       </Button>

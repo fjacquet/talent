@@ -28,8 +28,11 @@ type Session struct {
 	Renewed bool
 }
 
-// Recent reports whether a key was verified in the last ten minutes.
-func (s *Service) Recent(sess Session) bool { return s.now().Sub(sess.VerifiedAt) <= recentFor }
+// Recent reports whether a key was verified in the last ten minutes. The people of the demonstration
+// have no key to verify.
+func (s *Service) Recent(sess Session) bool {
+	return s.now().Sub(sess.VerifiedAt) <= recentFor || s.isDemo(sess.User)
+}
 
 // lockUser makes the changes to one person's ways in happen one at a time, until the transaction ends.
 func lockUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {

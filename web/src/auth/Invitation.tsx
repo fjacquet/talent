@@ -14,7 +14,8 @@ import { AuthScreen } from './AuthScreen'
 import { useInviteToken } from './inviteToken'
 import { register } from './passkey'
 import { RecoveryCodes } from './RecoveryCodes'
-import { meQuery } from './session'
+import { chooseSpace, meQuery } from './session'
+import { SignInButton } from './SignIn'
 import { announceSignIn } from './tabs'
 
 type Announcement = components['schemas']['Announcement']
@@ -92,6 +93,15 @@ function Offer({ token }: { token: string }) {
   if (!offer.data || me.isPending) return <div className="splash" />
 
   const { kind, space_name: space } = offer.data
+  // ESP-4: someone who has an account joins this family too, with no new key.
+  if (me.data && kind === 'member') {
+    return (
+      <AuthScreen title={t('memberTitle', { space })}>
+        <Notice offer={offer.data} />
+        <Join token={token} name={me.data.name} dead={() => setDead(true)} />
+      </AuthScreen>
+    )
+  }
   // A signed-in person who accepted would get a second account.
   if (me.data && kind !== 'recovery') {
     return (
@@ -164,7 +174,39 @@ function Offer({ token }: { token: string }) {
         <Notice offer={offer.data} />
       )}
       <Accept kind={kind} accept={accept} />
+      {kind === 'member' && (
+        <Card>
+          <p>{t('haveAccount')}</p>
+          <SignInButton onDone={() => me.refetch()} />
+        </Card>
+      )}
     </AuthScreen>
+  )
+}
+
+function Join({ token, name, dead }: { token: string; name: string; dead: () => void }) {
+  const { t, i18n } = useTranslation()
+  const { busy, error, run } = useAction()
+  async function join() {
+    try {
+      const { data } = await api.POST('/invitations/join', { body: { token, language: i18n.language as 'fr' | 'en' } })
+      chooseSpace(data!.space_id)
+    } catch (failure) {
+      if (!unusable(failure)) throw failure
+      dead()
+    }
+  }
+  return (
+    <Card>
+      <p>{t('joinText', { name })}</p>
+      <ErrorMessage error={error} />
+      <Button variant="primary" isPending={busy} onPress={() => run(join)}>
+        {t('join')}
+      </Button>
+      <Button variant="link" onPress={leave}>
+        {t('cancel')}
+      </Button>
+    </Card>
   )
 }
 

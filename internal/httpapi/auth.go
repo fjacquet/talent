@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
@@ -34,6 +35,9 @@ type api struct {
 	imports *limiter
 	reading chan struct{}
 	find    func(context.Context, string) ([]byte, error)
+	visit   func(context.Context, string) ([]byte, []string, error)
+	// runs are the searches for the sites of many names, one per space.
+	runs logoRuns
 }
 
 type route struct {
@@ -51,6 +55,8 @@ func (a *api) routes() []route {
 		{"POST /api/v1/auth/login/begin", a.limit(a.loginBegin)},
 		{"POST /api/v1/auth/login/finish", a.limit(a.loginFinish)},
 		{"POST /api/v1/auth/recovery", a.limit(a.recover)},
+		{"GET /api/v1/auth/demo", a.demoPeople},
+		{"POST /api/v1/auth/demo", a.limit(a.demoEnter)},
 		{"POST /api/v1/auth/reauth/begin", a.requireUser(a.reauthBegin)},
 		{"POST /api/v1/auth/reauth/finish", a.requireUser(a.reauthFinish)},
 		{"POST /api/v1/auth/logout", a.requireSession(a.logout)},
@@ -66,6 +72,10 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}", a.requireSpace(a.space)},
 		{"POST /api/v1/spaces/{space}/invitations", a.requireSpace(a.requireAdmin(a.requireRecent(a.inviteMember)))},
 		{"GET /api/v1/spaces/{space}/members", a.requireSpace(a.members)},
+		{"PATCH /api/v1/spaces/{space}/members/{user}", a.requireSpace(a.requireAdmin(a.requireRecent(a.setRole)))},
+		{"DELETE /api/v1/spaces/{space}/members/{user}", a.requireSpace(a.requireRecent(a.removeMember))},
+		{"GET /api/v1/spaces/{space}/invitations", a.requireSpace(a.requireAdmin(a.invitations))},
+		{"DELETE /api/v1/spaces/{space}/invitations/{id}", a.requireSpace(a.requireAdmin(a.withdrawInvitation))},
 		{"GET /api/v1/spaces/{space}/accounts", a.requireSpace(a.accounts)},
 		{"POST /api/v1/spaces/{space}/accounts", a.requireSpace(a.createAccount)},
 		{"PATCH /api/v1/spaces/{space}/accounts/{id}", a.requireSpace(a.updateAccount)},
@@ -104,6 +114,12 @@ func (a *api) routes() []route {
 		{"PUT /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.putLogo(ledger.PayeeLogo))},
 		{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.deleteLogo(ledger.PayeeLogo))},
 		{"GET /api/v1/spaces/{space}/logos/{logo}", a.requireSpace(a.logo)},
+		{"POST /api/v1/spaces/{space}/logos/search", a.requireSpace(a.startLogoSearch)},
+		{"GET /api/v1/spaces/{space}/logos/search", a.requireSpace(a.logoSearch)},
+		{"DELETE /api/v1/spaces/{space}/logos/search", a.requireSpace(a.stopLogoSearch)},
+		{"PUT /api/v1/spaces/{space}/logos/search/{item}", a.requireSpace(a.changeProposal)},
+		{"GET /api/v1/spaces/{space}/logos/search/{item}/image", a.requireSpace(a.proposalImage)},
+		{"POST /api/v1/spaces/{space}/logos/search/apply", a.requireSpace(a.chooseLogos)},
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
 		{"GET /api/v1/spaces/{space}/reports/spending", a.requireSpace(a.spending)},
 		{"GET /api/v1/spaces/{space}/reports/net-worth", a.requireSpace(a.netWorth)},
@@ -152,6 +168,8 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 	case errors.Is(err, ledger.ErrForbidden):
 		WriteProblem(w, http.StatusForbidden, "forbidden", "")
+	case errors.Is(err, ledger.ErrNotAdmin):
+		a.fail(w, auth.ErrNotAdmin)
 	case errors.Is(err, ledger.ErrGone):
 		WriteProblem(w, http.StatusGone, "gone", "")
 	case errors.As(err, &conflict):
@@ -179,17 +197,26 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func setCookie(w http.ResponseWriter, name, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge,
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+// cookieName is name as this server writes it. Browsers want TLS for the __Host- prefix and for Secure;
+// on http://localhost some make an exception and Safari does not.
+func (a *api) cookieName(name string) string {
+	if a.auth.Local() {
+		return strings.TrimPrefix(name, "__Host-")
+	}
+	return name
 }
 
-func setSession(w http.ResponseWriter, token string) {
-	setCookie(w, sessionCookie, token, int(auth.SessionTTL.Seconds()))
+func (a *api) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: a.cookieName(name), Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: !a.auth.Local(), SameSite: http.SameSiteLaxMode})
 }
 
-func cookie(r *http.Request, name string) string {
-	c, err := r.Cookie(name)
+func (a *api) setSession(w http.ResponseWriter, token string) {
+	a.setCookie(w, sessionCookie, token, int(auth.SessionTTL.Seconds()))
+}
+
+func (a *api) cookie(r *http.Request, name string) string {
+	c, err := r.Cookie(a.cookieName(name))
 	if err != nil {
 		return ""
 	}
@@ -202,20 +229,20 @@ func (a *api) begun(w http.ResponseWriter, options any, token string, err error)
 		a.fail(w, err)
 		return
 	}
-	setCookie(w, ceremonyCookie, token, int(auth.CeremonyTTL.Seconds()))
+	a.setCookie(w, ceremonyCookie, token, int(auth.CeremonyTTL.Seconds()))
 	writeJSON(w, http.StatusOK, options)
 }
 
 // answer reads the body of a finish step: the response of the authenticator, and the ceremony it answers.
-func answer(w http.ResponseWriter, r *http.Request) (token string, response []byte, ok bool) {
+func (a *api) answer(w http.ResponseWriter, r *http.Request) (token string, response []byte, ok bool) {
 	var body struct {
 		Credential jsontext.Value `json:"credential"`
 	}
 	if !decode(w, r, &body) {
 		return "", nil, false
 	}
-	setCookie(w, ceremonyCookie, "", -1)
-	return cookie(r, ceremonyCookie), body.Credential, true
+	a.setCookie(w, ceremonyCookie, "", -1)
+	return a.cookie(r, ceremonyCookie), body.Credential, true
 }
 
 func (a *api) inspect(w http.ResponseWriter, r *http.Request) {
@@ -261,8 +288,8 @@ func (a *api) acceptFinish(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "language")
 		return
 	}
-	setCookie(w, ceremonyCookie, "", -1)
-	token, codes, created, err := a.auth.FinishAccept(r.Context(), cookie(r, ceremonyCookie), body.Credential, r.UserAgent())
+	a.setCookie(w, ceremonyCookie, "", -1)
+	token, codes, created, err := a.auth.FinishAccept(r.Context(), a.cookie(r, ceremonyCookie), body.Credential, r.UserAgent())
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -270,7 +297,7 @@ func (a *api) acceptFinish(w http.ResponseWriter, r *http.Request) {
 	if created != (store.Who{}) {
 		a.seed(r.Context(), created, lang)
 	}
-	setSession(w, token)
+	a.setSession(w, token)
 	writeJSON(w, http.StatusCreated, map[string]any{"recovery_codes": codes})
 }
 
@@ -311,12 +338,12 @@ func (a *api) opened(w http.ResponseWriter, token string, err error) {
 		a.fail(w, err)
 		return
 	}
-	setSession(w, token)
+	a.setSession(w, token)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *api) loginFinish(w http.ResponseWriter, r *http.Request) {
-	ceremony, response, ok := answer(w, r)
+	ceremony, response, ok := a.answer(w, r)
 	if !ok {
 		return
 	}
@@ -335,13 +362,28 @@ func (a *api) recover(w http.ResponseWriter, r *http.Request) {
 	a.opened(w, token, err)
 }
 
+func (a *api) demoPeople(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"people": a.auth.DemoPeople()})
+}
+
+func (a *api) demoEnter(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Person uuid.UUID `json:"person"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	token, err := a.auth.OpenDemo(r.Context(), body.Person, r.UserAgent())
+	a.opened(w, token, err)
+}
+
 func (a *api) reauthBegin(w http.ResponseWriter, r *http.Request) {
 	options, token, err := a.auth.BeginReauth(r.Context(), session(r))
 	a.begun(w, options, token, err)
 }
 
 func (a *api) reauthFinish(w http.ResponseWriter, r *http.Request) {
-	ceremony, response, ok := answer(w, r)
+	ceremony, response, ok := a.answer(w, r)
 	if !ok {
 		return
 	}
@@ -354,7 +396,7 @@ func (a *api) credentialBegin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) credentialFinish(w http.ResponseWriter, r *http.Request) {
-	ceremony, response, ok := answer(w, r)
+	ceremony, response, ok := a.answer(w, r)
 	if !ok {
 		return
 	}
@@ -375,7 +417,7 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	setCookie(w, sessionCookie, "", -1)
+	a.setCookie(w, sessionCookie, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -415,7 +457,7 @@ func (a *api) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == sess.ID {
-		setCookie(w, sessionCookie, "", -1)
+		a.setCookie(w, sessionCookie, "", -1)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -459,4 +501,18 @@ func (a *api) inviteMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"url": link, "expires_at": expires})
+}
+
+func (a *api) invitations(w http.ResponseWriter, r *http.Request) {
+	m := membership(r)
+	list, err := a.auth.Invitations(r.Context(), m.who.Space, m.who.User)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"invitations": list})
+}
+
+func (a *api) withdrawInvitation(w http.ResponseWriter, r *http.Request) {
+	a.done(w, a.auth.Withdraw(r.Context(), membership(r).who.Space, session(r), r.PathValue("id")))
 }

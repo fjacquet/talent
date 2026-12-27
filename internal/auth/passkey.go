@@ -181,7 +181,7 @@ func (s *Service) FinishAccept(ctx context.Context, ceremonyToken string, respon
 		return "", nil, created, err
 	}
 	err = s.write(ctx, func(tx pgx.Tx) error {
-		i, err := s.consumeInvitation(ctx, tx, c.Invitation)
+		i, err := s.consumeInvitation(ctx, tx, c.Invitation, nil)
 		if err != nil {
 			return err
 		}

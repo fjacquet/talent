@@ -129,8 +129,8 @@ BEGIN
   UPDATE payee SET merged_into = p_into, shared = shared OR t.shared WHERE space_id = sid AND (id = p_from OR id = ANY(aliases));
   WITH moved AS (UPDATE operation SET payee_id = p_into WHERE space_id = sid AND payee_id = p_from RETURNING id)
     SELECT coalesce(array_agg(id), '{}') INTO ops FROM moved;
-  -- The logo of the target stays; else that of the other goes to it.
-  IF NOT EXISTS (SELECT FROM logo WHERE space_id = sid AND payee_id = p_into) THEN
+  -- The logo of the target stays, and its refusal of any; else that of the other goes to it.
+  IF NOT t.site_refused AND NOT EXISTS (SELECT FROM logo WHERE space_id = sid AND payee_id = p_into) THEN
     UPDATE logo SET payee_id = p_into WHERE space_id = sid AND payee_id = p_from RETURNING id INTO logo_moved;
   END IF;
   INSERT INTO merge SELECT sid, s.last_seq, uid, 'payee', p_from, p_into,

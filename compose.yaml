@@ -1,7 +1,9 @@
 # Talent on this machine, built from this folder, with a PostgreSQL of its own:
 #   docker compose up --build --wait
+# Open it on http://localhost:8080 and enter as one of the demonstration family. To register for real,
+# next to that family, on the same database:
 #   docker compose exec talent /talent invite-space    # prints the link to register
-# Open it on http://localhost:8080. To start again from nothing: docker compose down --volumes
+# To start again from nothing: docker compose down --volumes
 #
 # For trying only: the passwords are written here and nothing is backed up. To install Talent on a
 # server, see deploy/README.md.
@@ -39,6 +41,7 @@ services:
     environment:
       TALENT_ORIGIN: http://localhost:8080
       TALENT_OPERATOR: Local
+      TALENT_DEMO: 1 # a fictitious family that anybody enters without a key; refused outside localhost
       TALENT_DATABASE_URL: postgres://talent_app:local@db:5432/talent
       TALENT_AUTH_DATABASE_URL: postgres://talent_auth:local@db:5432/talent
     depends_on:
