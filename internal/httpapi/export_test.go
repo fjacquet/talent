@@ -270,6 +270,21 @@ func TestExportReadBack(t *testing.T) {
 
 	first := s.export(t, holder, "fr")
 	other := newWorld(t)
+	// A try that fails in the middle writes nothing of the books, and can be run again.
+	grant := func(sql string) {
+		t.Helper()
+		if _, err := other.db.Super.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grant("REVOKE INSERT ON talent.split FROM talent_app")
+	if _, err := ledger.ImportExport(ctx, other.svc, other.ledger, bytes.NewReader(first), int64(len(first))); err == nil {
+		t.Fatal("a restore that could not write succeeded")
+	}
+	if n := other.count("SELECT count(*) FROM talent.account"); n != 0 {
+		t.Fatalf("%d accounts left by a failed restore", n)
+	}
+	grant("GRANT INSERT ON talent.split TO talent_app")
 	link, err := ledger.ImportExport(ctx, other.svc, other.ledger, bytes.NewReader(first), int64(len(first)))
 	if err != nil {
 		t.Fatal(err)

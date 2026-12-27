@@ -362,7 +362,7 @@ func ImportExport(ctx context.Context, signer *auth.Service, book *Service, r io
 	}
 	last, err := book.Restore(ctx, who, a)
 	if err != nil {
-		return "", fmt.Errorf("nothing of the books was written, and the empty family left behind has no key: %w", err)
+		return "", fmt.Errorf("the books were not written; nobody can sign in to what was made, and the command can be run again: %w", err)
 	}
 	return signer.EndRestore(ctx, who.Space, who.User, last)
 }

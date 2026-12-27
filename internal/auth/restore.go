@@ -32,6 +32,11 @@ func (s *Service) BeginRestore(ctx context.Context, space uuid.UUID, name, timez
 		}
 	}
 	err = s.write(ctx, func(tx pgx.Tx) error {
+		// A try that failed left the family and its people, with nothing in its books: it goes on from there.
+		var begun bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM space WHERE id = $1 AND restoring)", space).Scan(&begun); err != nil || begun {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "INSERT INTO space (id, name, timezone) VALUES ($1, $2, $3)", space, name, timezone); err != nil {
 			return err
 		}
