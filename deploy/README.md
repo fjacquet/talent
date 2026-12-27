@@ -248,7 +248,9 @@ Talent. Regardez alors `docker compose ps` et l'état de PostgreSQL.
    installation, étape 1) : `.env` et `secrets/` ne sont pas écrasés. Ajoutez à `.env` les nouveaux
    réglages de `env.example`. Si `systemd/` a changé, recopiez les unités (Sauvegardes, point 5).
 2. Sauvegardez (première installation, étape 3), puis lancez `./backup.sh` : c'est cet instantané
-   qui sert en cas de retour arrière. Notez son identifiant (ligne `snapshot … saved`). Si
+   qui sert en cas de retour arrière. Notez son identifiant (ligne `snapshot … saved`). Un
+   avertissement « n'est pas notée dans la base » est attendu si la version en place ne connaît pas
+   encore la ligne « Dernière sauvegarde ». Si
    `sql/roles.sql` a changé, relancez ensuite la commande de l'étape 5 (sans le `chown`).
 3. Notez la valeur actuelle de `TALENT_IMAGE` (`grep TALENT_IMAGE .env`), puis mettez la nouvelle.
 4. Appliquez (la nouvelle image est téléchargée au passage ; si la migration échoue, l'application
@@ -358,7 +360,17 @@ Une sauvegarde de plus de 3 heures doit alerter. Créez chez un service de surve
 un contrôle qui attend un signal au moins toutes les 3 heures, et mettez son adresse dans
 `BACKUP_PING_URL` : `backup.sh` l'appelle dès que la sauvegarde a réussi, même si la
 conservation échoue ensuite. Cet échec-là se voit dans le journal et dans
-`systemctl status talent-backup.service`. Âge du dernier instantané, à la main :
+`systemctl status talent-backup.service`.
+
+L'application le dit aussi : `backup.sh` note dans la base l'heure de la dernière sauvegarde
+envoyée, et les Réglages affichent « Dernière sauvegarde : il y a 40 min ». Au-delà de 3 heures,
+un avertissement s'y affiche, et sur l'accueil. Rien n'apparaît tant qu'aucune sauvegarde n'a été
+notée. Cela ne remplace pas la surveillance externe : la ligne ne se voit qu'en ouvrant
+l'application, et pas quand le serveur est arrêté. Une base restaurée donne l'heure de la
+sauvegarde précédant la copie (à la comparaison des lignes, `talent.last_backup` peut donc en
+avoir une de moins après la toute première sauvegarde).
+
+Âge du dernier instantané, à la main :
 
 <!-- test: age -->
 ```sh

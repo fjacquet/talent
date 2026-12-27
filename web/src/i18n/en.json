@@ -1347,5 +1347,7 @@
   "readAs": "Read as {{value}}.",
   "andMore_one": "and {{count}} other",
   "andMore_other": "and {{count}} others",
-  "valueUnknown": "Value unknown"
+  "valueUnknown": "Value unknown",
+  "backupLast": "Last backup: {{ago}}",
+  "backupLate": "Last backup: {{ago}}. Check the server."
 }

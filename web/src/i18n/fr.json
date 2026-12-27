@@ -1347,5 +1347,7 @@
   "readAs": "Lu : {{value}}.",
   "andMore_one": "et {{count}} autre",
   "andMore_other": "et {{count}} autres",
-  "valueUnknown": "Valeur inconnue"
+  "valueUnknown": "Valeur inconnue",
+  "backupLast": "Dernière sauvegarde : {{ago}}",
+  "backupLate": "Dernière sauvegarde : {{ago}}. À vérifier sur le serveur."
 }

@@ -55,6 +55,12 @@ Oui, avec l'application installée sur l'écran d'accueil (pas dans un onglet du
 dépense ou un revenu : l'ajout est gardé sur l'appareil et part à la prochaine ouverture avec du réseau. Les virements, les modifications, les imports et le partage demandent le réseau.
 Voir [Sans réseau](hors-ligne.md).
 
+## Que veut dire « Dernière sauvegarde » ?
+
+Les réglages disent quand le serveur a envoyé sa dernière copie de sauvegarde ailleurs. Après plus de
+3 heures, un avertissement s'affiche aussi sur l'accueil : prévenez la personne qui héberge. Si la
+ligne n'apparaît pas du tout, soit le serveur n'a jamais noté de sauvegarde, soit vous êtes sans réseau.
+
 ## Comment quitter Talent ?
 
 - [Exportez toutes vos données](export.md) depuis les réglages, en JSON et en CSV.

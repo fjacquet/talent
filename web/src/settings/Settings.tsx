@@ -17,6 +17,7 @@ import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
 import { useShowCodes } from '../shell/Shell'
 import { chooseTheme, theme, type Theme } from '../theme'
+import { LastBackup } from './LastBackup'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Confirm } from '../ui/Confirm'
@@ -103,6 +104,7 @@ export function Settings() {
           <ChevronRight aria-hidden="true" />
         </Link>
       </Card>
+      <LastBackup />
       <h2>{t('onThisDevice')}</h2>
       <DeviceStorage />
       <h2>{t('display')}</h2>
