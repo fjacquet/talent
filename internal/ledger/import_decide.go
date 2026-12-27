@@ -192,6 +192,13 @@ type importDraft struct {
 	categories       map[uuid.UUID]Category
 	ordered          []Category // by id
 	rules            []knownRule
+
+	// Of a history file: what was said of its categories, what they are, and the entries of the books
+	// that rows of the file are known to be.
+	history            bool
+	chosen, remembered map[string]*uuid.UUID
+	plan               map[string]*plannedCategory
+	claimed            map[uuid.UUID]bool
 }
 
 // dayNumber counts the days of a date, so that two are compared without reading them again.
@@ -224,6 +231,7 @@ func sourceOf(format string, mapping []byte) string {
 	var m savedMapping
 	_ = json.Unmarshal(mapping, &m)
 	// The layout is the columns: what precedes them and how they are written change from file to file.
+	m.Categories = nil
 	if m.Mapping != nil {
 		m.Mapping.Skip, m.Mapping.Encoding, m.Mapping.Separator, m.Mapping.Money = 0, "", "", ""
 	}
@@ -244,6 +252,9 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	d.source = sourceOf(d.format, mapping)
+	if err := d.loadCategories(ctx, tx, mapping); err != nil {
+		return nil, err
+	}
 	if d.editable, err = s.editableAccounts(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -262,7 +273,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	used := map[string]bool{}
 	if _, err := pgx.ForEachRow(rows, []any{&a.key, &a.currency, &a.account, &opening, &closing, &a.from, &a.to}, func() error {
 		x := a
-		x.masked = maskKey(d.format, x.key, used, x.currency)
+		x.masked = maskKey(d.shownAs(), x.key, used, x.currency)
 		if m, err := money.Parse(opening, x.currency); err == nil {
 			x.opening = &m
 		}
@@ -410,10 +421,17 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 			accounts = append(accounts, r.account)
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT l.account_id, l.fingerprint, l.amount::text, l.currency,
+	// A history is told apart by the entries it made and that are still there, a bank file by its lines.
+	query := `SELECT l.account_id, l.fingerprint, l.amount::text, l.currency,
 		  coalesce(l.booked_on, l.operated_on, l.value_on)::text, EXISTS (SELECT FROM allocation a
-		  WHERE a.space_id = l.space_id AND a.line_id = l.id), l.source
-		FROM bank_line l WHERE l.space_id = `+curSpace+` AND l.account_id = ANY($1)`, accounts)
+		  WHERE a.space_id = l.space_id AND a.line_id = l.id), l.source, NULL::uuid
+		FROM bank_line l WHERE l.space_id = ` + curSpace + ` AND l.account_id = ANY($1)`
+	if d.history {
+		query = `SELECT h.account_id, h.fingerprint, o.amount::text, o.currency, o.op_date::text, true, '', o.id
+			FROM history_entry h JOIN operation o ON o.space_id = h.space_id AND o.id = h.operation_id
+			WHERE h.space_id = ` + curSpace + ` AND h.account_id = ANY($1)` + s.readable("o")
+	}
+	rows, err := tx.Query(ctx, query, accounts)
 	if err != nil {
 		return nil, err
 	}
@@ -428,18 +446,24 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 	var p print
 	var amount, currency, date, source string
 	var has bool
+	var made *uuid.UUID
+	ops := map[print]uuid.UUID{}
+	d.claimed = map[uuid.UUID]bool{}
 	base := func(f string) string {
 		if strings.HasPrefix(f, "row:") && strings.Count(f, ":") == 3 {
 			return f[:strings.LastIndexByte(f, ':')]
 		}
 		return f
 	}
-	if _, err := pgx.ForEachRow(rows, []any{&p.account, &p.text, &amount, &currency, &date, &has, &source}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&p.account, &p.text, &amount, &currency, &date, &has, &source, &made}, func() error {
 		m, err := money.Parse(amount, currency)
 		if err != nil {
 			return err
 		}
 		linked[p], amounts[p], dates[p] = has, m, date
+		if made != nil {
+			ops[p] = *made
+		}
 		if !has {
 			d.loose = append(d.loose, looseLine{p.account, m.String(), dayNumber(date), source, p.text})
 		}
@@ -490,6 +514,9 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		}
 		mark := func(r *importRow, f string) {
 			r.fingerprint, r.decision = f, "known"
+			if id, ok := ops[print{k.account, f}]; ok {
+				d.claimed[id] = true
+			}
 			switch day := bookDate(r.data.Row); {
 			case !linked[print{k.account, f}]:
 				r.reason = "unlinked"
@@ -562,6 +589,15 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		spares()
 	}
 	return held, nil
+}
+
+// shownAs is the format under which the accounts of the file are shown: a history and a Revolut pocket
+// name them in words that are no secret.
+func (d *importDraft) shownAs() string {
+	if d.history {
+		return "revolut"
+	}
+	return d.format
 }
 
 // writes reports that r will enter a new operation.
@@ -665,6 +701,7 @@ type candidate struct {
 	locked              bool
 	transfer            *uuid.UUID
 	awaiting, simple    bool
+	history             bool // made by a history
 	category            *uuid.UUID
 	// Of the bank lines linked to it: their fingerprints, sources and seconds.
 	fingerprints, sources, seconds []string
@@ -700,6 +737,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.currency, o.amount::text, o.op_date::text, o.state,
 		  o.statement_id IS NOT NULL, coalesce(p.name, ''), s.transfer, coalesce(s.transferred::text, '0'),
 		  coalesce(s.transfer IS NOT NULL AND transfer_state(s.transfer) = 'awaiting', false), s.lines = 1 AND s.plain = 1,
+		  EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id AND h.operation_id = o.id),
 		  s.category, coalesce(b.fingerprints, '{}'), coalesce(b.sources, '{}'), coalesce(b.seconds, '{}')
 		FROM operation o
 		LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
@@ -724,7 +762,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		c := &candidate{}
 		var currency, amount, transferred string
 		err := row.Scan(&c.id, &c.account, &currency, &amount, &c.date, &c.state, &c.locked, &c.payee, &c.transfer,
-			&transferred, &c.awaiting, &c.simple, &c.category, &c.fingerprints, &c.sources, &c.seconds)
+			&transferred, &c.awaiting, &c.simple, &c.history, &c.category, &c.fingerprints, &c.sources, &c.seconds)
 		if err != nil {
 			return nil, err
 		}
@@ -780,8 +818,31 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 		same[k] = append(same[k], c)
 	}
 	claimed = map[uuid.UUID]bool{}
+	// The accounts and amounts that a history made entries of, still unlinked: linked in lots.
+	entries, rows := map[amountKey][]*candidate{}, map[amountKey][]*importRow{}
+	for k, all := range same {
+		var free []*candidate
+		for _, c := range all {
+			if len(c.fingerprints) == 0 && !c.locked {
+				free = append(free, c)
+			}
+		}
+		if slices.ContainsFunc(free, func(c *candidate) bool { return c.history }) {
+			entries[k] = free
+		}
+	}
+	var keys []amountKey
 	for _, r := range d.rows {
 		if r.decision != "new" || r.account == uuid.Nil() {
+			continue
+		}
+		k := amountKey{account: r.account, amount: r.amount.String()}
+		// Never asked as another source: it is one of the entries.
+		if slices.ContainsFunc(entries[k], func(c *candidate) bool { return apart(c.day, r.day) <= 3 }) {
+			if rows[k] == nil {
+				keys = append(keys, k)
+			}
+			rows[k] = append(rows[k], r)
 			continue
 		}
 		other := false
@@ -817,6 +878,9 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 		}
 	}
 	shared(d.rows, "link")
+	for _, k := range keys {
+		lots(rows[k], entries[k], claimed)
+	}
 	return claimed
 }
 
@@ -1076,7 +1140,13 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if err != nil {
 		return nil, err
 	}
-	halves(d, list, link(d, list, held))
+	// A history links to nothing, and its transfers are whole within it.
+	if d.history {
+		inBooks(d, list)
+		historyPairs(d)
+	} else {
+		halves(d, list, link(d, list, held))
+	}
 	// Held on a doubt, and added all the same.
 	for _, r := range d.rows {
 		if r.spare != "" && r.given != nil && r.given.New {
@@ -1103,12 +1173,23 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	d.validated()
 	// Last: whether an opening moves depends on the answers.
 	d.openings()
+	if d.history {
+		d.planCategories()
+	}
 	return d, nil
 }
 
 // suggest is the account to create for a key that nothing matches.
 func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 	out := &AccountSuggestion{Name: a.name, Type: "current", OpeningDate: a.from}
+	// The accounts of a history are named, not numbered. A bank may book an entry a few days before
+	// its date there.
+	if d.history {
+		out.Name = plainText(a.key, 100)
+		if t, err := time.Parse(time.DateOnly, a.from); err == nil {
+			out.OpeningDate = t.AddDate(0, 0, -3).Format(time.DateOnly)
+		}
+	}
 	switch {
 	case d.format == "viseca":
 		out.Type = "card"
@@ -1154,6 +1235,7 @@ func (d *importDraft) digest(shown Preview) string {
 
 func (d *importDraft) preview() Preview {
 	p := Preview{ID: d.id, FileName: d.fileName, Format: d.format, Counts: map[string]int{},
+		History: d.history, Categories: d.previewCategories(),
 		Accounts: []PreviewAccount{}, Rows: []PreviewRow{}}
 	for _, a := range d.accounts {
 		out := PreviewAccount{Key: a.masked, Currency: a.currency, Name: a.name, From: a.from, To: a.to, Opening: a.opening,
@@ -1214,6 +1296,10 @@ func (d *importDraft) booked(r *importRow, out *PreviewRow) {
 		out.Parts = r.parted()
 		if !chosen {
 			out.Category = nil
+		}
+	case d.history && !chosen:
+		if name := plainText(r.data.Row.Category, 100); name != "" && r.category == nil && d.category(name).New {
+			out.CategoryName = name
 		}
 	// The fee alone is the row: what is written is the category of fees, when there is one.
 	case r.moved.Amount.IsZero() && !chosen:

@@ -32,6 +32,8 @@ type ImportFile struct {
 	Data    []byte
 	Mapping *statement.Mapping
 	Remap   bool
+	// Peek reads the period of the file and writes nothing: several files are sorted by it.
+	Peek bool
 }
 
 // Preview is what an import would do. NeedsMapping is set alone, when that is all that is missing.
@@ -50,6 +52,26 @@ type Preview struct {
 	// Of an answer alone: the rows it changed, and whether one of them left its decision.
 	Changed []PreviewRow `json:"changed,omitempty"`
 	Moved   bool         `json:"moved,omitempty"`
+	// Of the history of another application: its categories, and what becomes of each.
+	History    bool              `json:"history,omitempty"`
+	Categories []PreviewCategory `json:"categories,omitempty"`
+	// Of a peek alone.
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+}
+
+// PreviewCategory is one category as a history file names it: an existing one, a new one, or none.
+type PreviewCategory struct {
+	Name     string     `json:"name"`
+	Rows     int        `json:"rows"`
+	Category *uuid.UUID `json:"category_id"`
+	New      bool       `json:"new,omitempty"`
+}
+
+// CategoryChoice says what a category of the file is: an absent one is made, null is none.
+type CategoryChoice struct {
+	Name     string              `json:"name"`
+	Category Nullable[uuid.UUID] `json:"category_id,omitzero"`
 }
 
 // NeedsMapping proposes columns for a CSV that is not known yet.
@@ -82,20 +104,22 @@ type AccountSuggestion struct {
 
 // PreviewRow is one row of the file and what would become of it.
 type PreviewRow struct {
-	Position   int            `json:"position"`
-	Account    string         `json:"account_key"`
-	Currency   string         `json:"currency,omitempty"`
-	OperatedOn string         `json:"operated_on,omitempty"`
-	BookedOn   string         `json:"booked_on,omitempty"`
-	Amount     *money.Money   `json:"amount,omitempty"`
-	Payee      string         `json:"payee,omitempty"`
-	Logo       *uuid.UUID     `json:"logo,omitempty"` // that of the payee there already is
-	Text       string         `json:"text,omitempty"`
-	Decision   string         `json:"decision"`
-	Reason     string         `json:"reason,omitempty"`
-	Category   *uuid.UUID     `json:"category_id,omitempty"`
-	Targets    []ImportTarget `json:"targets,omitempty"`
-	Choice     *Choice        `json:"choice,omitempty"`
+	Position   int          `json:"position"`
+	Account    string       `json:"account_key"`
+	Currency   string       `json:"currency,omitempty"`
+	OperatedOn string       `json:"operated_on,omitempty"`
+	BookedOn   string       `json:"booked_on,omitempty"`
+	Amount     *money.Money `json:"amount,omitempty"`
+	Payee      string       `json:"payee,omitempty"`
+	Logo       *uuid.UUID   `json:"logo,omitempty"` // that of the payee there already is
+	Text       string       `json:"text,omitempty"`
+	Decision   string       `json:"decision"`
+	Reason     string       `json:"reason,omitempty"`
+	Category   *uuid.UUID   `json:"category_id,omitempty"`
+	// CategoryName is that of a category the commit would make.
+	CategoryName string         `json:"category_name,omitempty"`
+	Targets      []ImportTarget `json:"targets,omitempty"`
+	Choice       *Choice        `json:"choice,omitempty"`
 	// Kind is "transfer" or "exchange" for a row that is booked as one unless an answer says not.
 	Kind  string `json:"kind,omitempty"`
 	Parts int    `json:"parts,omitempty"` // of a grouped entry, each in its own category
@@ -128,6 +152,8 @@ type Choice struct {
 type ImportChoices struct {
 	Accounts []AccountChoice `json:"accounts"`
 	Rows     []RowChoice     `json:"rows"`
+	// Of a history file.
+	Categories []CategoryChoice `json:"categories,omitempty"`
 }
 
 // AccountChoice names the account of a key of the preview, or makes it.
@@ -165,6 +191,8 @@ type storedRow struct {
 type savedMapping struct {
 	Mapping *statement.Mapping `json:"mapping"`
 	Header  []string           `json:"header"`
+	// Of a history: what each category of the file stands for, by its name. null is none.
+	Categories map[string]*uuid.UUID `json:"categories,omitempty"`
 }
 
 func importError(err error) error {
@@ -402,6 +430,42 @@ func waitingAccounts(ctx context.Context, tx pgx.Tx, hash string, chosen map[[2]
 	return err
 }
 
+// peek is the period of a file, so that several are imported oldest first. An unknown CSV is read
+// with the guessed columns; a file that cannot be read has no period, and its preview says why.
+func (s *Service) peek(ctx context.Context, who store.Who, format string, file ImportFile) (out Preview, err error) {
+	mapping := file.Mapping
+	if format == "csv" && mapping == nil {
+		guessed, header, _, err := statement.Guess(file.Data)
+		if err != nil {
+			return out, nil
+		}
+		known, _, err := s.knownMapping(ctx, who, header, false)
+		if err != nil {
+			return out, err
+		}
+		if mapping = &guessed; known != nil {
+			known.Skip, known.Encoding, known.Separator = guessed.Skip, guessed.Encoding, guessed.Separator
+			mapping = known
+		}
+		// Any currency: only the days are read here.
+		if mapping.Currency == 0 && mapping.Money == "" {
+			mapping.Money = "CHF"
+		}
+	}
+	res, err := statement.Parse(ctx, format, bytes.NewReader(file.Data), mapping)
+	if err != nil {
+		return out, nil
+	}
+	accounts, _ := readImport(res)
+	for _, a := range accounts {
+		if a.from != "" && (out.From == "" || a.from < out.From) {
+			out.From = a.from
+		}
+		out.To = max(out.To, a.to)
+	}
+	return out, nil
+}
+
 // PreviewImport reads the file and stores the preview of the caller, in the place of the one there
 // was. For an unknown CSV layout it stores nothing and gives NeedsMapping.
 func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportFile) (out Preview, err error) {
@@ -414,6 +478,9 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		return out, &ErrRule{Code: "import_format", Field: "file"}
 	}
 	mapping, saved := file.Mapping, savedMapping{}
+	if file.Peek {
+		return s.peek(ctx, who, format, file)
+	}
 	// Where the header of this very file is, to check that no line under it is passed over.
 	skip := -1
 	if format == "csv" {
@@ -460,7 +527,10 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		}
 		read := len(res.Rejected)
 		for _, st := range res.Statements {
-			read += len(st.Rows)
+			for _, r := range st.Rows {
+				// The row of a split stands for as many lines of the file.
+				read += max(1, len(r.Parts))
+			}
 		}
 		// A row left out without a word is worse than a file refused.
 		if read != lines {
@@ -610,6 +680,14 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 				return err
 			}
 		}
+		if len(in.Categories) > 0 {
+			if err := d.sayCategories(ctx, tx, in.Categories); err != nil {
+				return err
+			}
+			if d, err = s.decide(ctx, tx); err != nil {
+				return err
+			}
+		}
 		given := map[int]bool{}
 		for _, c := range in.Rows {
 			if c.Position < 1 || c.Position > len(d.rows) || given[c.Position] {
@@ -657,8 +735,8 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 		if err := s.previewLogos(ctx, tx, &out); err != nil {
 			return err
 		}
-		// An account named or made concerns every row: the screen asks for them all again.
-		if len(in.Accounts) > 0 {
+		// An account or a category concerns every row: the screen asks for them all again.
+		if len(in.Accounts)+len(in.Categories) > 0 {
 			return d.save(ctx, tx, nil)
 		}
 		changed := map[int]bool{}

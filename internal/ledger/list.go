@@ -61,7 +61,8 @@ type ListFilter struct {
 	Side     string
 	From, To Date
 	State    string
-	// Only is "uncategorised" or "awaiting": what an import leaves to do.
+	// Only is "uncategorised" or "awaiting", what an import leaves to do, or "unmatched": an entry of a
+	// history that no statement holds.
 	Only string
 	// Text is looked for in the payee name and in the note.
 	Text string
@@ -188,6 +189,9 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	case "awaiting":
 		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
 			" AND x.kind = 'transfer' AND transfer_state(x.transfer_id) = 'awaiting')")
+	case "unmatched":
+		w.sql.WriteString(" AND o.state <> 'cancelled' AND EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id" +
+			" AND h.operation_id = o.id) AND NOT EXISTS (SELECT FROM allocation a WHERE a.space_id = o.space_id AND a.operation_id = o.id)")
 	default:
 		return out, invalid("only")
 	}

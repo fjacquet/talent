@@ -95,6 +95,11 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 
 func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int64, d *importDraft) (out ImportResult, err error) {
 	out = ImportResult{ID: d.id, Accounts: []ImportBalance{}}
+	if d.history {
+		if err := d.makeCategories(ctx, tx, seq); err != nil {
+			return out, err
+		}
+	}
 	for _, m := range d.moves {
 		if err := s.moveOpening(ctx, tx, seq, m.account, m.balance, m.date); err != nil {
 			return out, err
@@ -228,6 +233,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	// New operations. The two halves of a pair in the file share a new transfer id.
 	paired := map[*importRow]uuid.UUID{}
 	var ops []*Operation
+	var entries []entry
 	for _, r := range creating {
 		row := r.data.Row
 		o := &Operation{ID: uuid.NewV7(), Account: r.account, Amount: *r.amount, State: "posted", CreatedBy: who.User,
@@ -244,6 +250,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		if o.OperatedOn == nil && o.BookedOn == nil {
 			o.BookedOn = o.ValueOn
 		}
+		o.Note = plainText(row.Note, 500)
 		if p, ok := payees[r]; ok {
 			o.PayeeID, o.Payee = &p.ID, p.Name
 		}
@@ -279,6 +286,12 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		}
 		o.Status = o.label()
 		ops = append(ops, o)
+		// An entry of a history is no line of a bank: the statements link to it later.
+		if d.history {
+			entries = append(entries, entry{o.ID, r.account, r.fingerprint})
+			wrote(r.account)
+			continue
+		}
 		line(r, o.ID)
 	}
 
@@ -301,6 +314,11 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		return out, err
 	}
 
+	if d.history {
+		if err := addEntries(ctx, tx, d.id, entries); err != nil {
+			return out, err
+		}
+	}
 	for _, l := range lines {
 		wrote(l.Account)
 	}
@@ -342,11 +360,17 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 	case r.parted() > 0:
 		for _, p := range row.Parts {
 			m := *amountOf(p.Amount, r.amount.Currency)
-			category := d.guess(p.Text, p.Payee, m)
+			var category *uuid.UUID
+			note := p.Text
+			if d.history {
+				category, note = d.partCategory(p), p.Note
+			} else {
+				category = d.guess(p.Text, p.Payee, m)
+			}
 			if id, ok := d.chosenCategory(r.choice); ok {
 				category = id
 			}
-			add("category", category, m, plainText(p.Text, 2000))
+			add("category", category, m, plainText(note, 500))
 		}
 	case !r.moved.Amount.IsZero():
 		add("category", r.category, *r.moved, "")
@@ -447,11 +471,11 @@ func insertOperations(ctx context.Context, tx pgx.Tx, seq int64, ops []*Operatio
 	}
 	for _, sql := range []string{
 		`INSERT INTO operation (space_id, id, account_id, currency, amount, operated_on, booked_on, value_on,
-		  original_amount, original_currency, state, cleared_by, cleared_at, payee_id, version, created_by)
+		  original_amount, original_currency, state, cleared_by, cleared_at, payee_id, note, version, created_by)
 		SELECT ` + curSpace + `, (o->>'id')::uuid, (o->>'account_id')::uuid, o->'amount'->>'currency',
 		  (o->'amount'->>'amount')::numeric, (o->>'operated_on')::date, (o->>'booked_on')::date, (o->>'value_on')::date,
 		  (o->'original'->>'amount')::numeric, o->'original'->>'currency', o->>'state', (o->>'cleared_by')::uuid,
-		  (o->>'cleared_at')::timestamptz, (o->>'payee_id')::uuid, 1, (o->>'created_by')::uuid
+		  (o->>'cleared_at')::timestamptz, (o->>'payee_id')::uuid, o->>'note', 1, (o->>'created_by')::uuid
 		FROM jsonb_array_elements($1) o`,
 		`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id,
 		  refund, position, note)

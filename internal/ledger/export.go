@@ -45,6 +45,7 @@ type Document struct {
 	Operations []Operation        `json:"operations,omitempty"`
 	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
 	Links      []ExportAllocation `json:"allocations,omitempty"`
+	Entries    []ExportEntry      `json:"history_entries,omitempty"`
 	History    []ExportChange     `json:"history,omitempty"`
 }
 
@@ -182,6 +183,15 @@ type ExportAllocation struct {
 	Method    string      `json:"method"`
 	Author    uuid.UUID   `json:"author"`
 	At        time.Time   `json:"at"`
+}
+
+// ExportEntry marks an operation that the history of another application made.
+type ExportEntry struct {
+	Operation uuid.UUID `json:"operation_id"`
+	Account   uuid.UUID `json:"account_id"`
+	// Import is named only when it is one of the person's own.
+	Import      *uuid.UUID `json:"import_id,omitempty"`
+	Fingerprint string     `json:"fingerprint"`
 }
 
 // ExportChange is one line of the history. The numbers of the space stay out: they count what others do.
@@ -587,6 +597,24 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 						}
 						return item(l)
 					})
+				return n, err
+			})
+	})
+	if err != nil {
+		return err
+	}
+	err = list("history_entries", func() error {
+		return batches(ctx, tx, "export_entries", `SELECT h.operation_id, h.account_id,
+			(SELECT i.id FROM import i WHERE i.space_id = h.space_id AND i.id = h.import_id AND i.author = `+curUser+` AND i.state = 'done'),
+			h.fingerprint FROM history_entry h JOIN operation o ON o.space_id = h.space_id AND o.id = h.operation_id
+			AND o.account_id = h.account_id
+			WHERE h.space_id = `+curSpace+s.readable("h")+` ORDER BY h.account_id, h.operation_id`, nil,
+			func(rows pgx.Rows) (n int, err error) {
+				var e ExportEntry
+				_, err = pgx.ForEachRow(rows, []any{&e.Operation, &e.Account, &e.Import, &e.Fingerprint}, func() error {
+					n++
+					return item(e)
+				})
 				return n, err
 			})
 	})

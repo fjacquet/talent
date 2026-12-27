@@ -19,7 +19,7 @@ const (
 	// reading bounds the files the server reads at once: each holds its body and its rows.
 	reading = 2
 	// Files one person sends.
-	imports      = 60
+	imports      = 300
 	importWindow = time.Hour
 	// uploadTime replaces the ReadTimeout of the server, too short for such a body on a slow line.
 	uploadTime = 2 * time.Minute
@@ -60,11 +60,12 @@ func (a *api) previewImport(w http.ResponseWriter, r *http.Request) {
 		Data    []byte             `json:"data"`
 		Mapping *statement.Mapping `json:"mapping"`
 		Remap   bool               `json:"remap"`
+		Peek    bool               `json:"peek"`
 	}
 	if !decodeUpTo(w, r, &body, maxImportBody) {
 		return
 	}
-	preview, err := a.ledger.PreviewImport(r.Context(), who, ledger.ImportFile{Name: body.Name, Data: body.Data, Mapping: body.Mapping, Remap: body.Remap})
+	preview, err := a.ledger.PreviewImport(r.Context(), who, ledger.ImportFile{Name: body.Name, Data: body.Data, Mapping: body.Mapping, Remap: body.Remap, Peek: body.Peek})
 	a.reply(w, http.StatusOK, bare(preview), err)
 }
 
@@ -161,6 +162,11 @@ func (a *api) dropPreview(w http.ResponseWriter, r *http.Request) {
 func (a *api) pastImports(w http.ResponseWriter, r *http.Request) {
 	list, err := a.ledger.Imports(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"imports": list}, err)
+}
+
+func (a *api) historyCheck(w http.ResponseWriter, r *http.Request) {
+	list, err := a.ledger.HistoryCheck(r.Context(), membership(r).who)
+	a.reply(w, http.StatusOK, map[string]any{"accounts": list}, err)
 }
 
 func (a *api) undoImport(w http.ResponseWriter, r *http.Request) {

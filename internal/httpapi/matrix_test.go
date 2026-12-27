@@ -182,6 +182,7 @@ var matrix = []row{
 
 	// Imports are their author's alone: the preview {digest} and the import {done} are Alice's. Every member
 	// sends files of their own; {camt} names the IBAN of Alice's private account, which matches for her only.
+	{"GET /api/v1/spaces/{space}/history", "/spaces/{space}/history", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"POST /api/v1/spaces/{space}/imports", "/spaces/{space}/imports", `{"name":"own.xml","data":"{camt}"}`, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	// Database only: an outsider gets an empty list, and drops nothing.
 	{"GET /api/v1/spaces/{space}/imports", "/spaces/{space}/imports", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},

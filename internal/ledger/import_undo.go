@@ -176,6 +176,7 @@ func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64
 		"DELETE FROM allocation WHERE space_id = " + curSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +
 			curSpace + " AND import_id = $1)",
 		"DELETE FROM bank_line WHERE space_id = " + curSpace + " AND import_id = $1",
+		"DELETE FROM history_entry WHERE space_id = " + curSpace + " AND import_id = $1",
 	} {
 		if _, err := tx.Exec(ctx, sql, id); err != nil {
 			return err

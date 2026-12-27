@@ -311,6 +311,15 @@ func TestExportReadBack(t *testing.T) {
 		base64Of(camtFile(s.secrets[1].iban, "2026-02-01", "-42.57", "Some shop"))+`"}`, holder)), http.StatusOK)
 	c.want(c.do("POST", s.fill("/spaces/{space}/imports/preview/commit", holder), `{"digest":"`+sent["digest"].(string)+`"}`), http.StatusOK)
 
+	// The history of another application on the shared account.
+	sent = c.want(c.do("POST", s.fill("/spaces/{space}/imports", holder), `{"name":"history.csv","data":"`+
+		base64Of([]byte("Date;Amount\n2026-02-03;-7.00\n"))+`","mapping":{"encoding":"utf-8","separator":";","header":true,`+
+		`"history":true,"date":1,"amount":2,"date_format":"2006-01-02","decimal":".","money":"CHF"}}`), http.StatusOK)
+	c.want(c.do("PATCH", s.fill("/spaces/{space}/imports/preview", holder), s.fill(
+		`{"accounts":[{"key":"","currency":"CHF","account_id":"{joint}"}]}`, holder)), http.StatusOK)
+	sent = c.want(c.do("GET", s.fill("/spaces/{space}/imports/preview", holder), ""), http.StatusOK)
+	c.want(c.do("POST", s.fill("/spaces/{space}/imports/preview/commit", holder), `{"digest":"`+sent["digest"].(string)+`"}`), http.StatusOK)
+
 	first := s.export(t, holder, "fr")
 	other := newWorld(t)
 	// A try that fails in the middle writes nothing of the books, and can be run again.
@@ -345,7 +354,7 @@ func TestExportReadBack(t *testing.T) {
 	a, b := unzip(t, first), unzip(t, res.Body.Bytes())
 	one, two := comparable(t, a["talent.json"]), comparable(t, b["talent.json"])
 	// Nothing is equal for want of being there.
-	for _, key := range []string{"accounts", "payees", "operations", "bank_lines", "allocations", "imports", "history"} {
+	for _, key := range []string{"accounts", "payees", "operations", "bank_lines", "allocations", "history_entries", "imports", "history"} {
 		if list, _ := one[key].([]any); len(list) == 0 {
 			t.Errorf("the export holds no %s", key)
 		}
@@ -368,7 +377,7 @@ func TestExportReadBack(t *testing.T) {
 		t.Errorf("the other files differ: %v\n%v", a, b)
 	}
 	// What the screens say is the same too.
-	for _, path := range []string{"/accounts", "/operations", "/categories", "/reports/spending?by=category", "/imports"} {
+	for _, path := range []string{"/accounts", "/operations", "/categories", "/reports/spending?by=category", "/imports", "/history"} {
 		was := c.do("GET", "/spaces/"+s.spaces[holder]+path, "").Body.String()
 		is := again.do("GET", "/spaces/"+space+path, "").Body.String()
 		if moments.ReplaceAllString(was, "*") != moments.ReplaceAllString(is, "*") {

@@ -33,6 +33,7 @@ est absent.
 | `statements[]` | Contrôles avec la banque des comptes que vous lisez : `id`, `account_id`, `state` (`draft`, `done`), `from`, `to`, `opening`, `closing`, `author`, `done_at`, `author_done`, `ticks[]` (`operation_id`, `ticked`). Les opérations d'un relevé validé portent son `statement_id`. |
 | `operations[]` | Voir ci-dessous. |
 | `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois), `source` (le genre de fichier). |
+| `history_entries[]` | Les opérations reprises d'une autre application, sur les comptes que vous lisez : `operation_id`, `account_id`, `import_id` (seulement pour vos imports), `fingerprint` (évite de reprendre deux fois). |
 | `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
 

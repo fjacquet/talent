@@ -28,7 +28,7 @@ const (
 	// maxDocument bounds talent.json, which is read whole.
 	maxDocument = 1 << 30
 	// maxImportRows is the most rows a bank file may hold, as package statement has it.
-	maxImportRows = 5000
+	maxImportRows = 20000
 )
 
 // Archive is an export that was opened and read.
@@ -389,6 +389,14 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				nullif($8, '')::date, nullif($9, '')::timestamp, $10, nullif($11, ''), $12::text::numeric, $13,
 				nullif($14, '')::numeric, $15::text::numeric, $16, $17)`, l.ID, l.Account, from, l.Amount.Currency, l.Amount.String(),
 				l.OperatedOn, l.BookedOn, l.ValueOn, l.At, l.Text, l.Payee, original, originalCurrency, l.PrintedRate, balance, l.Fingerprint, l.Source)
+		}
+		for _, e := range d.Entries {
+			from := elsewhere
+			if e.Import != nil {
+				from = *e.Import
+			}
+			exec(`INSERT INTO history_entry (space_id, operation_id, account_id, import_id, fingerprint)
+				VALUES (`+curSpace+`, $1, $2, $3, $4)`, e.Operation, e.Account, from, e.Fingerprint)
 		}
 		for _, l := range d.Links {
 			exec(`INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)

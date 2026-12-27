@@ -270,6 +270,11 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		t.Fatal(err)
 	}
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-line", line.String(), linkedOp.String())
+	// An entry of a history on the private account and one on the shared one, for the control screen.
+	for i, account := range []uuid.UUID{f.Private, f.Joint} {
+		super(`INSERT INTO talent.history_entry (space_id, operation_id, account_id, import_id, fingerprint)
+			VALUES ($1, $2, $3, $4, 'row:1:entry-' || $5::text)`, space, ops[account.String()], account, bankImport, fmt.Sprint(i))
+	}
 	super("DELETE FROM talent.membership WHERE user_id = $1", gina)
 	super("UPDATE talent.space SET name = 'Hidden-space' WHERE id = $1", space)
 	super("UPDATE talent.category SET name = 'Hidden-category-' || name WHERE space_id = $1", space)
@@ -349,7 +354,7 @@ func (s *stage) fill(text string, person int) string {
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"account", "account_private", "account_access", "account_view", "category",
-		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "statement", "statement_tick", "merge"} {
+		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

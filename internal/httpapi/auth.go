@@ -128,6 +128,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
 		{"GET /api/v1/spaces/{space}/reports/spending", a.requireSpace(a.spending)},
 		{"GET /api/v1/spaces/{space}/reports/net-worth", a.requireSpace(a.netWorth)},
+		{"GET /api/v1/spaces/{space}/history", a.requireSpace(a.historyCheck)},
 		{"POST /api/v1/spaces/{space}/imports", a.requireSpace(a.previewImport)},
 		{"GET /api/v1/spaces/{space}/imports", a.requireSpace(a.pastImports)},
 		{"GET /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.importPreview)},
