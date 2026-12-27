@@ -15,7 +15,7 @@ navigateur, sur téléphone comme sur ordinateur.
 - [Tenir ses comptes](utiliser.md) en plusieurs devises : dépenses, revenus, virements et changes.
 - [Importer ses relevés](importer.md) de banque, avec un aperçu avant toute écriture.
 - [Contrôler un mois](controler.md) avec la banque, puis le verrouiller.
-- [Lire ses rapports](rapports.md) : dépenses et revenus par catégorie, tiers ou compte, et patrimoine net.
+- [Lire ses rapports](rapports.md) : dépenses et revenus par catégorie, tiers ou compte,, patrimoine net et prévision des soldes.
 - [Exporter toutes ses données](export.md) en JSON et CSV.
 - [Classer ses dépenses](categories.md) et importer les noms déjà connus de
   [camt-csv](https://fjacquet.github.io/camt-csv/).
