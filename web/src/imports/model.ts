@@ -2,7 +2,7 @@
 import { readIban } from '../accounts/iban'
 import type { components } from '../api/schema'
 import { parseDateInput } from '../lib/dateInput'
-import { parseMoney, type Money } from '../money/money'
+import { D, parseMoney, type Money } from '../money/money'
 
 export type Preview = components['schemas']['Preview']
 export type PreviewAccount = components['schemas']['PreviewAccount']
@@ -87,10 +87,12 @@ export function readRow(m: Mapping, cells: string[]): Read {
   if (!m.amount) {
     const debit = cell(m.debit)
     const credit = cell(m.credit)
-    raw = debit || credit
-    const value = readAmount(raw, m.decimal ?? '.')
-    // A debit always leaves.
-    text = value && debit ? `-${value.replace('-', '')}` : value
+    // As the server adds them: a debit always leaves, an empty column counts for nothing, and one that
+    // is written as zero does not hide the other.
+    const read = [debit, credit].map((c) => (c ? readAmount(c, m.decimal ?? '.') : '0'))
+    const [out, into] = read.map((value) => new D(value ?? 0))
+    raw = !debit || (out.isZero() && credit) ? credit : debit
+    text = (debit || credit) && !read.includes(null) && (out.isZero() || into.isZero()) ? into.minus(out.abs()).toFixed() : null
   }
   let amount: Money | null = null
   const currency = m.currency ? cell(m.currency).toUpperCase() : (m.money ?? '')

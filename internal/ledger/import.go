@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -177,6 +178,9 @@ func importError(err error) error {
 	// The reader's message names a line, never what the file holds.
 	return &ErrRule{Code: "unreadable_file", Field: "file"}
 }
+
+// escapes finds what a NUL is written as in JSON, and passes over escaped backslashes.
+var escapes = regexp.MustCompile(`\\\\|\\u0000`)
 
 // plainText drops what neither the database nor a screen takes, and cuts to max characters.
 func plainText(s string, max int) string {
@@ -533,8 +537,13 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 			if err != nil {
 				return err
 			}
-			// jsonb takes no NUL.
-			data[i] = strings.ReplaceAll(string(b), `\u0000`, "")
+			// jsonb takes no NUL. An escaped backslash comes first: what follows it is only text.
+			data[i] = escapes.ReplaceAllStringFunc(string(b), func(e string) string {
+				if e == `\u0000` {
+					return ""
+				}
+				return e
+			})
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO import_row (space_id, import_id, position, data, decision, reason)
 			SELECT `+curSpace+`, $1, n, d::jsonb, 'new', '' FROM unnest($2::text[]) WITH ORDINALITY x(d, n)`, id, data); err != nil {

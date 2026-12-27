@@ -22,7 +22,7 @@ import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { CategorySelect } from './CategorySelect'
-import { isZero, minus, sum } from './queries'
+import { asTyped, isZero, minus, sum } from './queries'
 
 type View = components['schemas']['LineView']
 type Books = NonNullable<ReturnType<typeof useBooks>['books']>
@@ -62,10 +62,7 @@ function Match({ view, books }: { view: View; books: Books }) {
   const { line, candidates } = view
   const currency = line.amount.currency
   const said = (m: Amount) => formatMoney(m, i18n.language).replace('-', '−')
-  const written = (amount: string) => {
-    const text = new D(amount).abs().toFixed(new D(line.amount.amount).decimalPlaces() > 2 ? undefined : 2)
-    return i18n.language === 'fr' ? text.replace('.', ',') : text
-  }
+  const written = (amount: string) => asTyped(amount, currency, i18n.language)
 
   /** The part of the line on each chosen operation, as typed, without its sign. */
   const [parts, setParts] = useState<Record<string, string>>({})

@@ -48,6 +48,10 @@ describe('import', () => {
       label: 'Shop',
     })
     expect(readRow(mapping, ['2026-01-05', '', '7', 'Shop']).amount?.amount).toBe('7.00')
+    // Some banks write a zero in the column that does not move.
+    expect(readRow(mapping, ['2026-01-05', '0.00', '50.00', 'Shop']).amount?.amount).toBe('50.00')
+    expect(readRow(mapping, ['2026-01-05', '-3.00', '0.00', 'Shop']).amount?.amount).toBe('-3.00')
+    expect(readRow(mapping, ['2026-01-05', '3.00', '50.00', 'Shop']).amount).toBeNull()
     expect(mappingReady(mapping)).toBe(true)
     expect(mappingReady({ ...mapping, money: '' })).toBe(false)
   })

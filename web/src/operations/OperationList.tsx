@@ -191,7 +191,7 @@ export function Operations({ account }: { account?: Account }) {
       )}
       <Waiting account={account?.id} />
       {offline && kept && <p className="hint">{t('olderNeedsNetwork', { date: writtenDate(kept.data.from) })}</p>}
-      {books && <FilterBar filters={filters} set={set} books={books} fixedAccount={!!account} payee={operations[0]?.payee} />}
+      {books && <FilterBar filters={filters} set={set} books={books} fixedAccount={!!account} payee={filters.payee && !old ? operations[0]?.payee : undefined} />}
       {!books || !first ? (
         failure ? (
           <Card className="empty">
