@@ -55,6 +55,8 @@ var matrix = []row{
 	{"POST /api/v1/auth/reauth/finish", "", `{"credential":{}}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
 	{"POST /api/v1/auth/logout", "", "", [people]int{204, 204, 204, 204, 204, 204, 204, 204, 204, 401}},
 	{"GET /api/v1/me", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
+	// Only {former} belongs to no family.
+	{"DELETE /api/v1/me", "", "", [people]int{409, 409, 409, 409, 409, 409, 409, 409, 204, 401}},
 	{"GET /api/v1/me/sessions", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
 	{"DELETE /api/v1/me/sessions/{id}", "/me/sessions/{aliceSession}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/me/credentials", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
@@ -64,6 +66,8 @@ var matrix = []row{
 	{"POST /api/v1/me/recovery-codes", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
 	{"GET /api/v1/spaces", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
 	{"GET /api/v1/spaces/{space}", "/spaces/{space}", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	// The name of the first space; David types it for the second too.
+	{"DELETE /api/v1/spaces/{space}", "/spaces/{space}", `{"name":"Hidden-space"}`, [people]int{204, 403, 403, 403, 403, 204, 422, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/invitations", "/spaces/{space}/invitations", "", [people]int{201, 403, 403, 403, 403, 201, 201, 404, 404, 401}},
 	// Database only: an outsider gets an empty list.
 	{"GET /api/v1/spaces/{space}/members", "/spaces/{space}/members", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},

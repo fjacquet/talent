@@ -32,8 +32,8 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: talent serve|migrate|healthcheck|invite-space|invite-recovery <user id>|import-export <file>|drop-restoring <file>")
-	want := map[string]int{"serve": 1, "migrate": 1, "healthcheck": 1, "invite-space": 1, "invite-recovery": 2, "import-export": 2, "drop-restoring": 2}
+	usage := errors.New("usage: talent serve|migrate|healthcheck|invite-space|invite-recovery <user id>|import-export <file>|drop-restoring <file>|restore-space <space id>|purge")
+	want := map[string]int{"serve": 1, "migrate": 1, "healthcheck": 1, "invite-space": 1, "invite-recovery": 2, "import-export": 2, "drop-restoring": 2, "restore-space": 2, "purge": 1}
 	if len(args) == 0 || len(args) != want[args[0]] {
 		return usage
 	}
@@ -53,6 +53,8 @@ func run(args []string) error {
 		return invite(cfg, args)
 	case "import-export", "drop-restoring":
 		return importExport(cfg, args[0], args[1])
+	case "restore-space", "purge":
+		return deletion(cfg, args)
 	}
 	return serve(cfg)
 }
@@ -97,6 +99,47 @@ func invite(cfg config.Config, args []string) error {
 	}
 	fmt.Println(link)
 	return nil
+}
+
+// deletion takes a deleted family back, or erases those whose 30 days are over.
+func deletion(cfg config.Config, args []string) error {
+	s, db, err := signIn(cfg)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if args[0] == "purge" {
+		n, err := s.Purge(ctx)
+		fmt.Println("families erased:", n)
+		return err
+	}
+	space, err := uuid.Parse(args[1])
+	if err != nil {
+		return fmt.Errorf("space id: %w", err)
+	}
+	return s.RestoreSpace(ctx, space)
+}
+
+// purgeDaily erases, at the start and then once a day, the families deleted 30 days ago. The database
+// lets one copy of the server do it at a time.
+func purgeDaily(ctx context.Context, s *auth.Service, log *slog.Logger) {
+	tick := time.NewTicker(24 * time.Hour)
+	defer tick.Stop()
+	for {
+		n, err := s.Purge(ctx)
+		if n > 0 {
+			log.Info("deleted families erased", "families", n)
+		}
+		if err != nil && ctx.Err() == nil {
+			log.Error("purge of deleted families failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // importExport makes a new family from an export and prints the link for the person who made it, or
@@ -199,6 +242,7 @@ func serve(cfg config.Config) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
+	go purgeDaily(ctx, signer, log)
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/label"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -46,6 +47,38 @@ func (s *Service) RemoveMember(ctx context.Context, who store.Who, user uuid.UUI
 		return conflict("member_holds_accounts")
 	}
 	return err
+}
+
+// DeleteSpace makes the family unreachable for everyone, for an administrator who typed its name. It is
+// erased 30 days later (auth.Service.Purge); until then the operator may take it back.
+// The API asks for a recent verification first.
+func (s *Service) DeleteSpace(ctx context.Context, who store.Who, name string) error {
+	name, _ = label.Clean(name)
+	// write locks the space: what is being written there is finished first.
+	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		if err := s.requireAdmin(ctx, tx); err != nil {
+			return err
+		}
+		var real string
+		err := tx.QueryRow(ctx, "SELECT name FROM space WHERE id = "+curSpace).Scan(&real)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if name != real {
+			return &ErrRule{"name_mismatch", "name"}
+		}
+		var done bool
+		if err := tx.QueryRow(ctx, "SELECT delete_space()").Scan(&done); err != nil {
+			return err
+		}
+		if !done {
+			return ErrNotAdmin
+		}
+		return nil
+	})
 }
 
 // SetRole names an administrator, or lets the caller stop being one.
