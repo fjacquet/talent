@@ -289,3 +289,38 @@ func TestVolumeBudgets(t *testing.T) {
 		return err
 	})
 }
+
+// Twelve months ahead, habits over the last six of 100 000 operations, with a few series.
+func TestVolumeForecast(t *testing.T) {
+	b := newBook(t)
+	accounts, _, _ := seedVolume(t, b)
+	// The history ends last month, as the books of somebody who keeps them.
+	for _, sql := range []string{
+		"SET session_replication_role = replica",
+		"UPDATE talent.operation SET operated_on = current_date - 1 - mod(abs(hashtext(id::text)), 365 * 6)",
+		"SET session_replication_role = origin",
+		"VACUUM ANALYZE",
+	} {
+		_, err := b.db.Super.Exec(ctx, sql)
+		b.must(err)
+	}
+	for _, account := range accounts[:10] {
+		for range 3 {
+			b.series(b.Alice, b.rent(account, time.Now().Format(time.DateOnly)))
+		}
+	}
+	var worst time.Duration
+	for range 8 {
+		begin := time.Now()
+		r, err := b.Forecast(ctx, b.Bruno, 12)
+		b.must(err)
+		worst = max(worst, time.Since(begin))
+		if len(r.Lines) != 16 || r.Lines[0].Habits == nil {
+			t.Fatalf("lines = %d", len(r.Lines))
+		}
+	}
+	t.Logf("%-36s %4d ms", "forecast, twelve months", worst.Milliseconds())
+	if worst > budget {
+		t.Errorf("the forecast takes %v, more than %v", worst, budget)
+	}
+}
