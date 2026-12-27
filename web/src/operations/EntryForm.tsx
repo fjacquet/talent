@@ -166,6 +166,8 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   // Undefined: each line keeps its own.
   const [flagged, setFlagged] = useState<Required<Flags>>()
   const own = (source ?? (entry && { splits: entry.input.splits ?? [] }))?.splits ?? []
+  // What the list of « Plus » shows of them, and so what lines made here take.
+  const marks = flags({ excluded: own.some((s) => s.excluded), budget_shift: own.find((s) => s.budget_shift)?.budget_shift })
   const [mode, setMode] = useState<Mode>('amounts')
   const [lines, setLines] = useState<Line[] | undefined>(() => {
     if (!source || side || source.splits.length < 2) return undefined
@@ -261,7 +263,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
           amount,
           refund: refunds({ category: categoryId, text: '', refund: kept }, direction, senses),
           ...(only?.note && { note: only.note }),
-          ...flags(only ?? own[0] ?? {}),
+          ...flags(only ?? marks),
         },
       ]
     }
@@ -532,8 +534,8 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                     onClick={() => {
                       setMode('amounts')
                       setLines([
-                        { category: categoryId, text: '' },
-                        { category: null, text: '' },
+                        { category: categoryId, text: '', ...marks },
+                        { category: null, text: '', ...marks },
                       ])
                     }}
                   >
@@ -555,8 +557,8 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                 </label>
                 {!adjustment && (
                   <BudgetFlags
-                    excluded={flagged?.excluded ?? own.some((s) => s.excluded)}
-                    shift={flagged?.budget_shift ?? own.find((s) => s.budget_shift)?.budget_shift ?? 0}
+                    excluded={flagged?.excluded ?? !!marks.excluded}
+                    shift={flagged?.budget_shift ?? marks.budget_shift ?? 0}
                     onChange={setFlagged}
                   />
                 )}

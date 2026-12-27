@@ -297,7 +297,10 @@ function Change({ budget, accounts, categories }: { budget: Budget; accounts: Ac
   const members = useQuery(membersQuery(space.id))
   const { busy, error, run } = useAction()
   const [name, setName] = useState(budget.name)
-  const [chosen, setChosen] = useState(budget.account_ids)
+  const [picked, setChosen] = useState(budget.account_ids)
+  const shown = accounts.filter((a) => a.currency === budget.currency)
+  // One that changed currency is not listed, and is let go of when the form is saved.
+  const chosen = picked.filter((id) => shown.some((a) => a.id === id))
   const [adding, setAdding] = useState<Draft>()
   const [deleting, setDeleting] = useState(false)
   const path = { space: space.id, id: budget.id }
@@ -331,7 +334,7 @@ function Change({ budget, accounts, categories }: { budget: Budget; accounts: Ac
       >
         <Card>
           <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" />
-          <AccountChoice accounts={accounts.filter((a) => a.currency === budget.currency)} chosen={chosen} onChange={setChosen} />
+          <AccountChoice accounts={shown} chosen={chosen} onChange={setChosen} />
           <Button type="submit" isPending={busy} isDisabled={!chosen.length}>
             {t('save')}
           </Button>
@@ -422,6 +425,8 @@ function Line({ budget, line, name }: { budget: Budget; line: BudgetLine; name: 
   const [carry, setCarry] = useState(line.carry)
   const [ends, setEnds] = useState(line.ends_on ?? '')
   const path = { space: space.id, id: budget.id, line: line.id }
+  // A new amount applies to periods, and an ended line has none left.
+  const ended = !line.active && line.from <= today()
 
   async function save() {
     const parsed = budgetAmount(amount, budget.currency)
@@ -447,7 +452,11 @@ function Line({ budget, line, name }: { budget: Budget; line: BudgetLine; name: 
     >
       <Card role="group" aria-label={name}>
         <h3>{name}</h3>
-        <AmountField label={t('amount')} value={amount} currency={budget.currency} onChange={setAmount} />
+        {ended ? (
+          <p className="hint">{t('lineInactive')}</p>
+        ) : (
+          <AmountField label={t('amount')} value={amount} currency={budget.currency} onChange={setAmount} />
+        )}
         {amount !== was && (
           <label className="field">
             <span>{t('changeScope')}</span>

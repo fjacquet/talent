@@ -10,6 +10,7 @@ import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
 import { D, formatMoney, type Money as Amount } from '../money/money'
+import { flags } from '../operations/entry'
 import { writtenDate } from '../operations/fields'
 import { dayOf, operationTitle } from '../operations/OperationRow'
 import { useUndo } from '../operations/UndoDialog'
@@ -99,6 +100,7 @@ function Match({ view, books }: { view: View; books: Books }) {
           : amountAfter(only.operation)
         : s.amount,
     id: s.id,
+    ...flags(s),
   }))
   const linesSum = lines && sum(currency, ...lines.map((l) => l.amount))
   const unbalanced = how === 'correct' && several && !isZero(sum(currency, linesSum!, minus(amountAfter(only.operation))))

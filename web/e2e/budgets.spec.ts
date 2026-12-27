@@ -9,7 +9,7 @@ const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').repl
 /** A day of the month `back` months ago. */
 const monthsAgo = (back: number) => {
   const d = new Date()
-  return new Date(d.getFullYear(), d.getMonth() - back, 5).toLocaleDateString('sv')
+  return new Date(d.getFullYear(), d.getMonth() - back, 1).toLocaleDateString('sv')
 }
 const shots = process.env.TALENT_SHOTS
 
@@ -65,7 +65,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   // Out of reports and budgets, from the detail of the operation.
   await page.getByRole('link', { name: /Marché/ }).first().click()
   await page.getByText('Plus de détails').click()
-  await page.getByLabel('Budget et rapports').selectOption({ label: 'Hors des rapports et des budgets' })
+  await page.getByLabel('Période de budget').selectOption({ label: 'Hors des rapports et des budgets' })
   await expect(page.getByRole('list', { name: 'Catégorie' })).toContainText('Hors rapports et budgets')
   await accessible(page, 'operation options')
   await page.goto('/budgets')

@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { useBooks, type Category } from '../api/queries'
+import { useBooks, type Account, type Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, shiftMonth, today } from '../lib/dateInput'
 import { writtenDate } from '../operations/fields'
@@ -72,7 +72,7 @@ export function Budgets() {
       {goals.data.length > 0 && (
         <ul className="card list budget-lines">
           {goals.data.map((goal) => (
-            <GoalRow key={goal.id} goal={goal} account={books.accounts.get(goal.account_id)?.name} />
+            <GoalRow key={goal.id} goal={goal} account={books.accounts.get(goal.account_id)} />
           ))}
         </ul>
       )}
@@ -159,7 +159,7 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
   )
 }
 
-function GoalRow({ goal, account }: { goal: Goal; account?: string }) {
+function GoalRow({ goal, account }: { goal: Goal; account?: Account }) {
   const { t, i18n } = useTranslation()
   const share = goal.saved ? new D(goal.saved.amount).div(goal.target.amount).toNumber() : 0
   const month = (date: string) => dateText(date, i18n.language, { month: 'long', year: 'numeric' })
@@ -174,7 +174,9 @@ function GoalRow({ goal, account }: { goal: Goal; account?: string }) {
         </span>
         <Bar share={Math.max(share, 0)} />
         <span className="left">
-          {goal.reached ? (
+          {account && account.currency !== goal.target.currency ? (
+            t('goalCurrency')
+          ) : goal.reached ? (
             t('goalReached')
           ) : goal.late ? (
             t('goalLate', { date: writtenDate(goal.due_on!) })
@@ -188,7 +190,7 @@ function GoalRow({ goal, account }: { goal: Goal; account?: string }) {
             t('noArrival')
           )}
         </span>
-        <span className="hint">{account}</span>
+        <span className="hint">{account?.name}</span>
       </Link>
     </li>
   )
