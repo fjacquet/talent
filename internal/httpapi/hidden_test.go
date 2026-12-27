@@ -102,6 +102,15 @@ func answers(t *testing.T, person, hidden int) string {
 	call("GET", "/spaces/{space}/undo", "")
 	call("DELETE", "/spaces/{space}/imports/"+done, "")
 	call("GET", "/spaces/{space}/imports", "")
+
+	statements := "/spaces/{space}/accounts/" + account + "/statements"
+	draft := field(t, call("POST", statements, `{"to_on":"2026-02-28","closing":{"amount":"-1.00","currency":"CHF"}}`), "id")
+	call("PUT", "/spaces/{space}/statements/"+draft+"/ticks", `{"operation_ids":["`+id+`"],"ticked":true}`)
+	call("POST", "/spaces/{space}/statements/"+draft+"/close", "")
+	call("GET", statements, "")
+	call("GET", "/spaces/{space}/statements/"+draft, "")
+	call("POST", "/spaces/{space}/statements/"+draft+"/unlock", "")
+	call("DELETE", "/spaces/{space}/statements/"+draft, "")
 	return log.String()
 }
 
