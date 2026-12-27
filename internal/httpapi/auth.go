@@ -30,6 +30,8 @@ type api struct {
 	limiter *limiter
 	// searches and uploads count the logo searches and images of each person.
 	searches, uploads *limiter
+	// quoting counts what a person makes the server ask the source of quotes.
+	quoting *limiter
 	// puts holds one place for each change of logo being handled.
 	puts chan struct{}
 	// imports counts the files of each person; reading holds one place for each being read.

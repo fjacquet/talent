@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -49,4 +50,20 @@ func TestReadingStartsTheQuotes(t *testing.T) {
 			t.Errorf("%s: %d, asked %d times", path, res.Code, source.asked.Load())
 		}
 	}
+}
+
+// Each search and each confirmation can make a request outside: 60 an hour and per person.
+func TestQuotesAreRateLimited(t *testing.T) {
+	s := newStage(t, false)
+	c := s.clients[holder]
+	path := s.fill("/spaces/{space}/holdings/{jointHolding}", holder)
+	for i := range 30 {
+		c.want(c.do("PATCH", path, `{"quote_symbol":"A`+strconv.Itoa(i)+`"}`), http.StatusOK)
+		c.want(c.do("POST", path+"/quote-search", `{}`), http.StatusOK)
+	}
+	c.want(c.do("PATCH", path, `{"quote_symbol":"ONE"}`), http.StatusTooManyRequests)
+	c.want(c.do("POST", path+"/quote-search", `{}`), http.StatusTooManyRequests)
+	// What asks nothing outside is not counted.
+	c.want(c.do("PATCH", path, `{"name":"Renamed"}`), http.StatusOK)
+	s.ledger.WaitQuotes()
 }

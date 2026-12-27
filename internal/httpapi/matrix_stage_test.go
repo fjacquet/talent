@@ -476,7 +476,7 @@ func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
-		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "saved_report", "saved_report_account"} {
+		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "quote_split", "saved_report", "saved_report_account"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

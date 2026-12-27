@@ -10,8 +10,10 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/quotes"
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // fakeSource answers from what it is given, and keeps what it was asked. Nothing leaves.
@@ -464,5 +466,99 @@ func TestQuotesOff(t *testing.T) {
 	}
 	if _, err := b.SuggestQuotes(ctx, b.Alice, h.ID, ""); !errors.Is(err, ledger.ErrNotFound) {
 		t.Fatal(err)
+	}
+}
+
+// A split that the source announces and no movement says is told, until entered or dismissed. Entered on
+// a neighbouring day, the prices are brought back once, on the day of the source.
+func TestAnnouncedSplit(t *testing.T) {
+	base, h := investBook(t)
+	split := listing("AAA", "CHF", "2026-04-10", "400", "2026-04-14", "100")
+	split.Splits = []quotes.Split{{Day: "2026-01-05", Numerator: "2", Denominator: "1"},
+		{Day: "2026-04-13", Numerator: "4", Denominator: "1"}}
+	f := &fakeSource{listings: map[string]quotes.History{"AAA": split}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "4000.00", ""))
+	b.confirm(h.ID, "AAA")
+	b.refresh()
+	// The one before the first movement is of no concern.
+	want := ledger.AnnouncedSplit{Day: "2026-04-13", Numerator: "4", Denominator: "1"}
+	d := b.detail(h.ID)
+	if d.Announced == nil || *d.Announced != want || d.Value.Amount.Text('f') != "1000.00" {
+		t.Fatalf("announced = %+v %+v", d.Announced, d.Position)
+	}
+	list, err := b.Portfolio(ctx, b.Alice, b.Joint)
+	b.must(err)
+	if list.Positions[0].Announced == nil {
+		t.Fatal("not on the account")
+	}
+	// Booked two days later: 40 units, and the price of the 14th is not divided again.
+	entered := b.trade(b.Alice, deal(h, "2026-04-15", "split", "4", "", ""))
+	d = b.detail(h.ID)
+	if d.Announced != nil || d.Price != "100" || d.Value.Amount.Text('f') != "4000.00" || d.Quantity != "40" {
+		t.Fatalf("entered = %+v %+v", d.Announced, d.Position)
+	}
+	// The days between too, for a reader and for the balance level.
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	for _, who := range []store.Who{b.Alice, b.Bruno} {
+		if v := find(t, b.accounts(who), b.Joint).Values; len(v) != 1 || v[0].Amount.Text('f') != "4000.00" {
+			t.Fatalf("values = %v", v)
+		}
+	}
+	at := func(day string) string {
+		worth, err := b.NetWorth(ctx, b.Alice, "2026-04-01", ledger.Date(day), "month")
+		b.must(err)
+		for _, c := range worth.Currencies {
+			if c.Currency == "CHF" {
+				return c.Points[len(c.Points)-1].Balance.Amount.Text('f')
+			}
+		}
+		return ""
+	}
+	before, between := at("2026-04-10"), at("2026-04-14")
+	if before != between {
+		t.Fatalf("net worth %s before the split, %s after it", before, between)
+	}
+
+	// "It is not so": hidden for good.
+	_, err = b.TransitionTrade(ctx, b.Alice, entered.ID, 1, "cancel")
+	b.must(err)
+	if b.detail(h.ID).Announced == nil {
+		t.Fatal("announced again once the movement is cancelled")
+	}
+	_, err = b.UpdateHolding(ctx, b.Chloe, h.ID, ledger.HoldingPatch{DismissSplit: ref(ledger.Date("2026-04-13"))})
+	if !errors.Is(err, ledger.ErrForbidden) {
+		t.Fatal(err)
+	}
+	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{DismissSplit: ref(ledger.Date("2026-04-13"))})
+	b.must(err)
+	b = b.quotesFrom(f, "2026-04-16T10:00:00Z")
+	b.refresh()
+	if d := b.detail(h.ID); d.Announced != nil {
+		t.Fatalf("said again: %+v", d.Announced)
+	}
+	// Another listing and back: still hidden.
+	b.confirm(h.ID, "-")
+	b.confirm(h.ID, "AAA")
+	b.refresh()
+	if d := b.detail(h.ID); d.Announced != nil || !d.Quoted {
+		t.Fatalf("said again: %+v", d.Announced)
+	}
+	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{DismissSplit: ref(ledger.Date("2026-04-09"))})
+	invalidField(t, err, "dismiss_split")
+}
+
+func TestNear(t *testing.T) {
+	db := newBook(t)
+	// Friday the 10th and the Friday after: five working days; the Monday after is a sixth.
+	for b, want := range map[string]bool{"2026-04-17": true, "2026-04-20": false, "2026-04-03": true, "2026-04-02": false, "2026-04-10": true} {
+		if got := invest.Near("2026-04-10", b); got != want {
+			t.Errorf("Go %s = %v", b, got)
+		}
+		var got bool
+		db.must(db.db.Super.QueryRow(ctx, "SELECT talent.near_days('2026-04-10', $1::text::date)", b).Scan(&got))
+		if got != want {
+			t.Errorf("SQL %s = %v", b, got)
+		}
 	}
 }

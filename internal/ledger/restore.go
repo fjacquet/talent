@@ -388,6 +388,11 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				" currency, $3::text::date, $4::text::numeric, $5 FROM holding WHERE space_id = "+curSpace+" AND id = $1 AND account_id = $2",
 				p.Holding, p.Account, string(p.Day), p.Price, p.Source)
 		}
+		for _, x := range d.Splits {
+			exec("INSERT INTO quote_split (space_id, holding_id, account_id, day, numerator, denominator, dismissed) VALUES ("+curSpace+
+				", $1, $2, $3::text::date, $4::text::numeric, $5::text::numeric, $6)", x.Holding, x.Account, string(x.Day), x.Numerator,
+				x.Denominator, x.Dismissed)
+		}
 		for _, q := range d.Quotes {
 			exec("INSERT INTO quote (space_id, holding_id, account_id, currency, day, price) VALUES ("+curSpace+
 				", $1, $2, $3, $4::text::date, $5::text::numeric)", q.Holding, q.Account, q.Currency, string(q.Day), q.Price)

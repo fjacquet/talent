@@ -39,6 +39,11 @@ func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
 	if !ok || !decode(w, r, &body) {
 		return
 	}
+	// A listing that is chosen is asked at once.
+	if body.QuoteSymbol != nil && !a.quoting.allow(membership(r).who.User.String()) {
+		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+		return
+	}
 	out, err := a.ledger.UpdateHolding(r.Context(), membership(r).who, id, body)
 	a.reply(w, http.StatusOK, out, err)
 	a.quotesDue(err)
@@ -63,7 +68,7 @@ func (a *api) searchQuotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := membership(r).who
-	if !a.searches.allow(who.User.String()) {
+	if !a.quoting.allow(who.User.String()) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}

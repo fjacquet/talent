@@ -41,6 +41,8 @@ type HoldingPatch struct {
 	ISIN   *string `json:"isin"`
 	// QuoteSymbol confirms or changes the symbol of the quotes; empty forgets the choice.
 	QuoteSymbol *string `json:"quote_symbol"`
+	// DismissSplit hides for good the split that the source announces for that day.
+	DismissSplit *Date `json:"dismiss_split"`
 }
 
 // Trade is one movement. It is what the history keeps of it.
@@ -883,6 +885,11 @@ func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID
 			next.QuoteSymbol = *p.QuoteSymbol
 		}
 		out = next
+		if p.DismissSplit != nil {
+			if err := dismissSplit(ctx, tx, seq, cur, *p.DismissSplit); err != nil {
+				return err
+			}
+		}
 		if next == cur {
 			return nil
 		}

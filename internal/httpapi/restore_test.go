@@ -493,10 +493,10 @@ func TestRestorePositions(t *testing.T) {
 		if err := json.Unmarshal([]byte(unzip(t, export)["talent.json"]), &d); err != nil {
 			t.Fatal(err)
 		}
-		if len(d["holdings"]) == 0 || len(d["trades"]) == 0 || len(d["prices"]) == 0 || len(d["quotes"]) == 0 {
+		if len(d["holdings"]) == 0 || len(d["trades"]) == 0 || len(d["prices"]) == 0 || len(d["quotes"]) == 0 || len(d["quote_splits"]) == 0 {
 			t.Fatal("no positions in the export")
 		}
-		return string(d["holdings"]) + string(d["trades"]) + string(d["prices"]) + string(d["quotes"])
+		return string(d["holdings"]) + string(d["trades"]) + string(d["prices"]) + string(d["quotes"]) + string(d["quote_splits"])
 	}
 	export := s.export(t, holder, "fr")
 	other := newWorld(t)

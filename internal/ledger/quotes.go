@@ -50,6 +50,89 @@ func changeQuotes(ctx context.Context, tx pgx.Tx, holding uuid.UUID) error {
 	return nil
 }
 
+// AnnouncedSplit turns Denominator units into Numerator new ones from Day on, as the source says.
+type AnnouncedSplit struct {
+	Day         Date   `json:"day"`
+	Numerator   string `json:"numerator"`
+	Denominator string `json:"denominator"`
+}
+
+// splitFact is an announced split as stored.
+type splitFact struct {
+	AnnouncedSplit
+	dismissed bool
+}
+
+// splitFacts reads those the caller reads that match condition, per holding, oldest first.
+func (s *Service) splitFacts(ctx context.Context, tx pgx.Tx, condition string, id uuid.UUID) (map[uuid.UUID][]splitFact, error) {
+	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text, trim_scale(p.numerator)::text, trim_scale(p.denominator)::text,"+
+		" p.dismissed FROM quote_split p WHERE p.space_id = "+curSpace+s.readable("p")+" AND "+condition+" ORDER BY p.day", id)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]splitFact{}
+	var holding uuid.UUID
+	var row splitFact
+	_, err = pgx.ForEachRow(rows, []any{&holding, &row.Day, &row.Numerator, &row.Denominator, &row.dismissed}, func() error {
+		out[holding] = append(out[holding], row)
+		return nil
+	})
+	return out, err
+}
+
+// asSource gives each split movement the day of the source, where it announced one near, as split_day does
+// in the database.
+func asSource(trades []invest.Trade, announced []splitFact) []invest.Trade {
+	out := slices.Clone(trades)
+	for i, t := range out {
+		if t.Kind != "split" {
+			continue
+		}
+		best := time.Duration(-1)
+		for _, a := range announced {
+			from, _ := time.Parse(time.DateOnly, t.Day)
+			to, _ := time.Parse(time.DateOnly, string(a.Day))
+			if apart := to.Sub(from).Abs(); !a.dismissed && invest.Near(t.Day, string(a.Day)) && (best < 0 || apart < best) {
+				out[i].Day, best = string(a.Day), apart
+			}
+		}
+	}
+	return out
+}
+
+// pending is the oldest announced split that is past, that no movement says and nobody dismissed, of a
+// position that held units then.
+func pending(trades []invest.Trade, announced []splitFact, today string) *AnnouncedSplit {
+	for _, a := range announced {
+		day := string(a.Day)
+		said := slices.ContainsFunc(trades, func(t invest.Trade) bool { return t.Kind == "split" && invest.Near(t.Day, day) })
+		if a.dismissed || said || day > today {
+			continue
+		}
+		before, err := time.Parse(time.DateOnly, day)
+		if err == nil && invest.Quantities(trades, []string{before.AddDate(0, 0, -1).Format(time.DateOnly)})[0].Sign() != 0 {
+			return &a.AnnouncedSplit
+		}
+	}
+	return nil
+}
+
+// dismissSplit hides for good the split announced for day. The caller edits the account.
+func dismissSplit(ctx context.Context, tx pgx.Tx, seq int64, h Holding, day Date) error {
+	tag, err := tx.Exec(ctx, "UPDATE quote_split SET dismissed = true WHERE space_id = "+curSpace+
+		" AND holding_id = $1 AND day::text = $2", h.ID, string(day))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return invalid("dismiss_split")
+	}
+	return record(ctx, tx, seq, Change{Object: "holding", ID: h.ID, Account: h.Account, Action: "update", Before: h, After: struct {
+		Holding
+		DismissedSplit Date `json:"dismissed_split"`
+	}{h, day}})
+}
+
 // quoteDay is the day of the server, by which a symbol is asked once.
 func (s *Service) quoteDay() string { return s.now().UTC().Format(time.DateOnly) }
 

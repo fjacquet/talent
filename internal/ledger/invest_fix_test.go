@@ -278,6 +278,19 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 					VALUES ($1, $2, $3, $4, $5::text::date, $6::text::numeric, 'manual') ON CONFLICT DO NOTHING`,
 					b.Alice.Space, id, b.Joint, currency, day, number(300, 1+r.IntN(12)))
 			}
+			// Quotes in any currency, on days that may have a price too, and splits of the source.
+			unit := []string{"CHF", "USD", "EUR"}[r.IntN(3)]
+			for _, table := range []string{"quote (space_id, holding_id, account_id, currency, day, price) VALUES ($1, $2, $3, $4, $5::text::date, $6::text::numeric)",
+				"quote_split (space_id, holding_id, account_id, day, numerator, denominator) VALUES ($1, $2, $3, $5::text::date, $6::text::numeric, $4::text::numeric)"} {
+				for range r.IntN(3) {
+					day := time.Date(2026, 1, 1+r.IntN(100), 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+					first := unit
+					if strings.HasPrefix(table, "quote_split") {
+						first = strconv.Itoa(1 + r.IntN(4))
+					}
+					super("INSERT INTO talent."+table+" ON CONFLICT DO NOTHING", b.Alice.Space, id, b.Joint, first, day, number(300, 2))
+				}
+			}
 		}
 		compare("round " + strconv.Itoa(round))
 	}

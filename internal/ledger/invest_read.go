@@ -43,6 +43,8 @@ type Position struct {
 	PriceCurrency string `json:"price_currency,omitempty"`
 	// QuotesOn: the server asks for quotes.
 	QuotesOn bool `json:"quotes_on,omitempty"`
+	// Announced is a split that the source says and no movement does: the value may be wrong meanwhile.
+	Announced *AnnouncedSplit `json:"announced_split,omitempty"`
 }
 
 // Portfolio is the positions of one account.
@@ -102,7 +104,7 @@ func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string,
 
 // position computes one holding from its movements, in the order of entry, and its prices; day is the
 // last day that counts, today that of the space.
-func position(h Holding, trades []Trade, stored []priced, day, today Date) (out HoldingDetail, err error) {
+func position(h Holding, trades []Trade, stored []priced, announced []splitFact, day, today Date) (out HoldingDetail, err error) {
 	out = HoldingDetail{Position: Position{Holding: h}, Trades: append([]Trade{}, trades...), Prices: []StoredPrice{}}
 	var prices []invest.Price
 	for _, p := range stored {
@@ -136,7 +138,10 @@ func position(h Holding, trades []Trade, stored []priced, day, today Date) (out 
 	out.Cost, out.Realised = rounded(p.Cost, h.Currency), rounded(p.Realised, h.Currency)
 	out.Dividends, out.Rewards = rounded(p.Dividends, h.Currency), rounded(p.Rewards, h.Currency)
 	out.Withheld = rounded(p.Withheld, h.Currency)
-	price, ok := invest.Latest(list, prices, string(day))
+	// The prices are brought back on the day of the source, where it announced the split that was entered.
+	said := asSource(list, announced)
+	out.Announced = pending(list, announced, string(today))
+	price, ok := invest.Latest(said, prices, string(day))
 	if ok {
 		out.Price, out.PriceDay = invest.Text(price.Price), Date(price.Day)
 		out.Quoted, out.PriceCurrency = price.Quoted, price.Currency
@@ -203,8 +208,12 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account uuid.UUI
 		if err != nil {
 			return err
 		}
+		splits, err := s.splitFacts(ctx, tx, "p.account_id = $1", account)
+		if err != nil {
+			return err
+		}
 		for _, h := range list {
-			p, err := position(h, of[h.ID], prices[h.ID], day, today)
+			p, err := position(h, of[h.ID], prices[h.ID], splits[h.ID], day, today)
 			if err != nil {
 				return err
 			}
@@ -235,7 +244,11 @@ func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		out, err = position(h, trades, prices[id], day, today)
+		splits, err := s.splitFacts(ctx, tx, "p.holding_id = $1", id)
+		if err != nil {
+			return err
+		}
+		out, err = position(h, trades, prices[id], splits[id], day, today)
 		out.QuotesOn = s.Quotes != nil
 		return err
 	})
