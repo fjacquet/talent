@@ -2601,7 +2601,7 @@ fieldset.card.doubt.answered {
 h2.late {
   color: var(--danger);
 }
-.dialog form {
+.dialog form.series-form {
   display: grid;
   gap: 0.75rem;
 }

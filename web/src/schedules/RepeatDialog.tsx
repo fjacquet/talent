@@ -40,6 +40,7 @@ export function RepeatDialog({ operation, onClose }: { operation: Operation; onC
   return (
     <Dialog title={t('repeatTitle')} onClose={onClose}>
       <form
+        className="series-form"
         noValidate
         onSubmit={(event) => {
           event.preventDefault()

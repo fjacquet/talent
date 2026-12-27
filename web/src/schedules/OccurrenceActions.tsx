@@ -86,6 +86,7 @@ export function OccurrenceActions({ operation: o }: { operation: Operation }) {
       {asking === 'amount' && (
         <Dialog title={t('confirmOther')} onClose={close}>
           <form
+            className="series-form"
             noValidate
             onSubmit={(event) => {
               event.preventDefault()

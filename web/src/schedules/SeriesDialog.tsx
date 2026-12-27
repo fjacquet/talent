@@ -70,6 +70,7 @@ export function SeriesDialog({ series: s, title, categories, onClose }: { series
   return (
     <Dialog title={title} onClose={onClose}>
       <form
+        className="series-form"
         noValidate
         onSubmit={(event) => {
           event.preventDefault()

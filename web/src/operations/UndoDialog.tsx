@@ -127,6 +127,7 @@ function UndoDialog({ onClose }: { onClose: () => void }) {
             <Money value={p.operation.amount.amount} currency={p.operation.amount.currency} signed />, {writtenDate(p.operation.date)},{' '}
             {account(p.operation.account_id)}
           </p>
+          {p.schedule && <p className="hint">{t('undoSeries')}</p>}
           {!p.possible ? (
             <p className="error">{t([`undo_${p.reason}`, 'error_undo_blocked'])}</p>
           ) : !p.restores?.length ? (

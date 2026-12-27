@@ -901,7 +901,8 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 			}
 			for _, d := range days {
 				for _, op := range d.ops {
-					if op == nil || op.State != "planned" || op.effective() > today || op.effective() < se.AutoFrom {
+					// One given a day of the bank is a person's to confirm.
+					if op == nil || op.State != "planned" || op.BookedOn != nil || op.effective() > today || op.effective() < se.AutoFrom {
 						continue
 					}
 					next := *op

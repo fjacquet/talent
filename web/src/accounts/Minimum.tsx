@@ -70,7 +70,7 @@ export function MinimumForm({ account }: { account: Account }) {
         )}
         <ErrorMessage error={error} />
         <Button type="submit" isPending={busy}>
-          {t('save')}
+          {t('saveMinimum')}
         </Button>
       </Card>
     </form>

@@ -99,6 +99,8 @@ export function Schedules() {
         <p className="hint">{t('needsNetwork')}</p>
       ) : !series.data ? (
         <Pending queries={[series]} />
+      ) : series.data.length === 0 ? (
+        <p className="hint">{t('noSeries')}</p>
       ) : (
         <ul className="card list lines" aria-label={t('series')}>
           {series.data.map((s) => {
