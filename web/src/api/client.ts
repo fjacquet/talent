@@ -72,7 +72,8 @@ function heard(request: Request, asked: number, response: Response, text: string
     const body = JSON.parse(text) as { id?: string; operations?: { id: string }[] }
     for (const o of body.operations ?? [body]) if (o.id) operations.add(o.id)
   }
-  if (request.method !== 'GET' && /\/spaces\//.test(pathname)) {
+  // A tick and an answer of a preview change no book: the copy would be asked for, the same, each time.
+  if (request.method !== 'GET' && /\/spaces\//.test(pathname) && !/\/(ticks|imports\/preview)$/.test(pathname)) {
     wrote = Date.now()
     writings.forEach((listener) => listener())
   }

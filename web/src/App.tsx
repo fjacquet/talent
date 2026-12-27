@@ -61,7 +61,7 @@ export function App() {
                           <Route path="/accounts/:id/lines" element={online(<LinesPage />)} />
                           <Route path="/accounts/:id/lines/:line" element={online(<MatchPage />)} />
                           <Route path="/settings/payees" element={online(<Payees />)} />
-                          <Route path="/reports" element={<Reports />} />
+                          <Route path="/reports" element={online(<Reports />)} />
                           <Route path="/import/*" element={online(<ImportFlow />)} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/family" element={online(<Family />)} />

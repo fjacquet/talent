@@ -107,3 +107,17 @@ test('what the caller gives up is not reported as offline, nor retried', async (
   await expect(api.GET('/me', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
   expect(sent.length).toBeLessThanOrEqual(1)
 })
+
+test('a tick or an answer of a preview changes no book: no new copy is asked for', async () => {
+  const { onWritten } = await import('./client')
+  let written = 0
+  const stop = onWritten(() => written++)
+  const ok = () => json(200, {})
+  server(ok, ok, ok)
+  await api.PUT('/spaces/{space}/statements/{id}/ticks', { params: { path: { space, id: space } }, body: { operation_ids: [], ticked: true } as never })
+  await api.PATCH('/spaces/{space}/imports/preview', { params: { path: { space } }, body: {} })
+  expect(written).toBe(0)
+  await api.POST('/spaces/{space}/imports/preview/commit', { params: { path: { space } }, body: { digest: 'd' } })
+  expect(written).toBe(1)
+  stop()
+})

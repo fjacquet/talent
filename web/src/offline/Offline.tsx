@@ -4,7 +4,7 @@ import { FileUp } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { ApiError, connection, onWritten, seenByServer } from '../api/client'
+import { api, ApiError, connection, onWritten, seenByServer } from '../api/client'
 import { accountsQuery, categoriesQuery, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { signOut } from '../auth/signOut'
@@ -71,6 +71,19 @@ export function Sync() {
       removeEventListener('offline', offline)
     }
   }, [me.id, space.id])
+  // One lost answer says « no network » and switches screens off: asked again until the server is there.
+  const offline = useOffline()
+  useEffect(() => {
+    if (!offline) return
+    const ask = setInterval(() => {
+      void api
+        .GET('/me')
+        .catch(() => {})
+        // What failed meanwhile is asked for again. The installed app may have answered from its copy.
+        .then(() => (connection.down() ? undefined : queries.invalidateQueries()))
+    }, 5_000)
+    return () => clearInterval(ask)
+  }, [offline])
   return null
 }
 

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Navigate, useLocation } from 'react-router'
 import { api, ApiError, onSessionLost } from '../api/client'
 import type { components } from '../api/schema'
 import { Button } from '../ui/Button'
@@ -10,7 +11,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { useAction } from '../ui/useAction'
 import { AddPasskey } from './AddPasskey'
 import { AuthScreen } from './AuthScreen'
-import { keepOnly } from '../offline/copy'
+import { keepOnly, renew } from '../offline/copy'
 import { Sync } from '../offline/Offline'
 import { SignIn, SignInButton } from './SignIn'
 import { endSignOut, signOut } from './signOut'
@@ -104,6 +105,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
     // Someone else signed in: nothing of the other person may stay.
     if (data!.id !== me!.id) return location.assign('/')
     setExpired(false)
+    // The end of the session erased it, and nothing else asks for another before the next return.
+    void renew(data!, space!.id, true)
     await queries.invalidateQueries()
   }
 
@@ -116,7 +119,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
       ) : (
         <Context.Provider value={{ me, space }}>
           <Sync />
-          {children}
+          <OwnHistory who={`${me.id} ${space.id}`}>{children}</OwnHistory>
         </Context.Provider>
       )}
       {expired && (
@@ -130,6 +133,19 @@ export function SessionGate({ children }: { children: ReactNode }) {
       )}
     </>
   )
+}
+
+/**
+ * The browser keeps each screen of this window in its history, with what its address and its state hold.
+ * A screen of another person, or of another family, is not shown again.
+ */
+function OwnHistory({ who, children }: { who: string; children: ReactNode }) {
+  const location = useLocation()
+  const stamp = (history.state as { who?: string } | null)?.who
+  useLayoutEffect(() => {
+    if (!stamp) history.replaceState({ ...history.state, who }, '')
+  }, [location, who, stamp])
+  return stamp && stamp !== who ? <Navigate to="/" replace /> : children
 }
 
 /** Nothing says who this is: the server was not reached, or answered badly. */

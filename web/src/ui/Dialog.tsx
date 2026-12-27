@@ -1,6 +1,7 @@
 // The platform's modal dialog: it keeps the focus in and the page behind out of reach, and injects no style.
 // A popover opened inside must be rendered inside it too, or it lands behind.
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 /** Open while mounted. Without `onClose` it cannot be dismissed. */
 export function Dialog({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) {
@@ -15,7 +16,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose?: 
     show()
     return () => dialog?.close()
   }, [])
-  return (
+  // Outside the page: a part switched off without network must not take the way out of a dialog with it.
+  return createPortal(
     <dialog
       ref={ref}
       className="dialog"
@@ -29,6 +31,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose?: 
     >
       <h2 id={id}>{title}</h2>
       {children}
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }

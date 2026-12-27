@@ -6,7 +6,8 @@ async function base64(file: File): Promise<string> {
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(reader.error)
+    // Moved, or not yet fetched from the cloud, since it was chosen.
+    reader.onerror = () => reject(new ApiError(422, 'unreadable_file'))
     reader.readAsDataURL(file)
   })
   return url.slice(url.indexOf(',') + 1)
