@@ -5,6 +5,7 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -130,7 +131,9 @@ func (s *Service) SetView(ctx context.Context, who store.Who, views []View) erro
 		}
 	}
 	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		_, err := tx.Exec(ctx, "DELETE FROM account_view WHERE space_id = "+curSpace+" AND user_id = "+curUser)
+		// Reset rather than removed: a row also holds the minimum of its account.
+		_, err := tx.Exec(ctx, "UPDATE account_view SET group_name = NULL, position = 0, hidden = false, in_total = true"+
+			" WHERE space_id = "+curSpace+" AND user_id = "+curUser)
 		if err != nil {
 			return err
 		}
@@ -139,13 +142,42 @@ func (s *Service) SetView(ctx context.Context, who store.Who, views []View) erro
 				return err
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
-				VALUES (`+curSpace+`, `+curUser+`, $1, nullif($2, ''), $3, $4, coalesce($5, true))`,
+				VALUES (`+curSpace+`, `+curUser+`, $1, nullif($2, ''), $3, $4, coalesce($5, true))
+				ON CONFLICT (space_id, user_id, account_id) DO UPDATE SET group_name = excluded.group_name,
+				  position = excluded.position, hidden = excluded.hidden, in_total = excluded.in_total`,
 				v.Account, v.Group, v.Position, v.Hidden, v.InTotal)
 			if err != nil {
 				return err
 			}
 		}
 		return nil
+	})
+}
+
+// SetMinimum sets the balance of an account under which who wants to be warned, or removes it with
+// nil (CPT-4). It is personal and leaves no history.
+func (s *Service) SetMinimum(ctx context.Context, who store.Who, account uuid.UUID, minimum *money.Money) error {
+	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		if err := s.require(ctx, tx, account, LevelBalance); err != nil {
+			return err
+		}
+		currency, err := accountCurrency(ctx, tx, account)
+		if err != nil {
+			return err
+		}
+		var amount, code *string
+		if minimum != nil {
+			if minimum.Currency != currency {
+				return &ErrRule{Code: "currency_mismatch"}
+			}
+			text := minimum.String()
+			amount, code = &text, &minimum.Currency
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO account_view (space_id, user_id, account_id, minimum, minimum_currency)
+			VALUES (`+curSpace+`, `+curUser+`, $1, $2::text::numeric, $3)
+			ON CONFLICT (space_id, user_id, account_id) DO UPDATE SET minimum = excluded.minimum,
+			  minimum_currency = excluded.minimum_currency`, account, amount, code)
+		return err
 	})
 }
 

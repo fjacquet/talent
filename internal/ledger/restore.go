@@ -289,6 +289,13 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				exec(`INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
 					VALUES (`+curSpace+`, `+curUser+`, $1, $2, $3, $4, $5)`, x.ID, group, x.Position, x.Hidden, x.InTotal)
 			}
+			if x.Minimum != nil {
+				amount, currency := text(x.Minimum)
+				exec(`INSERT INTO account_view (space_id, user_id, account_id, minimum, minimum_currency)
+					VALUES (`+curSpace+`, `+curUser+`, $1, $2::text::numeric, $3)
+					ON CONFLICT (space_id, user_id, account_id) DO UPDATE SET minimum = excluded.minimum,
+					  minimum_currency = excluded.minimum_currency`, x.ID, amount, currency)
+			}
 			if l := x.Logo; l != nil {
 				exec("INSERT INTO logo (space_id, id, account_id, site, image) VALUES ("+curSpace+", $1, $2, nullif($3, ''), $4)",
 					l.ID, x.ID, l.Site, a.Images[l.File])

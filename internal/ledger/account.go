@@ -64,6 +64,10 @@ type Account struct {
 	InTotal  bool   `json:"in_total"`
 	// Of the balance or of the cleared balance.
 	BalanceOutOfRange bool       `json:"balance_out_of_range,omitempty"`
+	// Minimum is the caller's own floor for the account. Below says it is crossed: "now", or "ahead"
+	// by what is planned, which the balance level does not read.
+	Minimum *money.Money `json:"minimum,omitempty"`
+	Below   string       `json:"below,omitempty"`
 	Logo              *uuid.UUID `json:"logo,omitempty"`
 	LogoSite          string     `json:"logo_site,omitempty"`
 }
@@ -84,7 +88,12 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		(p.opening_balance + coalesce(c.total, 0))::text,
 		coalesce(p.iban, ''), coalesce(p.note, ''), p.opening_balance::text, coalesce(p.opening_date::text, ''),
 		coalesce(v.group_name, ''), coalesce(v.position, 0), coalesce(v.hidden, false), coalesce(v.in_total, true),
-		l.id, coalesce(l.site, '')
+		l.id, coalesce(l.site, ''),
+		CASE WHEN v.minimum_currency = a.currency THEN v.minimum::text END,
+		-- The lowest that the planned operations take the balance, day by day.
+		CASE WHEN v.minimum IS NOT NULL THEN (SELECT min(running)::text FROM (
+		  SELECT sum(sum(o.amount)) OVER (ORDER BY o.op_date) AS running FROM operation o
+		  WHERE o.space_id = a.space_id AND o.account_id = a.id AND o.state = 'planned' GROUP BY o.op_date) days) END
 		FROM account a
 		LEFT JOIN logo l ON l.space_id = a.space_id AND l.account_id = a.id
 		LEFT JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+`
@@ -102,11 +111,11 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (a Account, err error) {
 		var level int
 		var balance string
-		var cleared, opening *string
+		var cleared, opening, minimum, ahead *string
 		var iban string
 		err = row.Scan(&a.ID, &a.Name, &a.Type, &a.Currency, &a.Closed, &level, &balance, &cleared,
 			&iban, &a.Note, &opening, &a.OpeningDate, &a.Group, &a.Position, &a.Hidden, &a.InTotal,
-			&a.Logo, &a.LogoSite)
+			&a.Logo, &a.LogoSite, &minimum, &ahead)
 		if err != nil {
 			return a, err
 		}
@@ -126,6 +135,12 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 				*dst = &m
 			}
 		}
+		if !s.SkipAccessChecks && level < LevelRead {
+			ahead = nil
+		}
+		if err := a.floor(minimum, ahead); err != nil {
+			return a, err
+		}
 		// Said again in Go: the balance level gets the balance and nothing else.
 		if !s.SkipAccessChecks && level < LevelRead {
 			a.ClearedBalance, a.OpeningBalance, a.IBANLast4, a.Note, a.OpeningDate = nil, nil, "", "", ""
@@ -136,6 +151,40 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		err = ErrNotFound
 	}
 	return list, err
+}
+
+// floor sets the minimum of the account and whether it is crossed. A balance that no amount holds is
+// compared with nothing.
+func (a *Account) floor(minimum, ahead *string) error {
+	if minimum == nil {
+		return nil
+	}
+	m, err := money.Parse(*minimum, a.Currency)
+	if err != nil {
+		return err
+	}
+	a.Minimum = &m
+	if a.Balance == nil {
+		return nil
+	}
+	if a.Balance.Amount.Cmp(&m.Amount) < 0 {
+		a.Below = "now"
+		return nil
+	}
+	if ahead == nil {
+		return nil
+	}
+	change, err := money.Parse(*ahead, a.Currency)
+	if errors.Is(err, money.ErrAmount) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if low, err := a.Balance.Add(change); err == nil && low.Amount.Cmp(&m.Amount) < 0 {
+		a.Below = "ahead"
+	}
+	return nil
 }
 
 func (s *Service) account(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Account, error) {

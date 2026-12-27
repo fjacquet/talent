@@ -140,6 +140,7 @@ type ExportAccount struct {
 	Position       int32        `json:"position"`
 	Hidden         bool         `json:"hidden"`
 	InTotal        bool         `json:"in_total"`
+	Minimum        *money.Money `json:"minimum,omitempty"`
 	Logo           *ExportLogo  `json:"logo,omitempty"`
 	Rights         []Right      `json:"rights"`
 }
@@ -447,7 +448,7 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	for _, a := range accounts {
 		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, Closed: a.Closed, Level: a.Level,
 			Balance: a.Balance, Note: a.Note, OpeningBalance: a.OpeningBalance, OpeningDate: a.OpeningDate, Group: a.Group,
-			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID]}
+			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID], Minimum: a.Minimum}
 		if a.Level != levelNames[LevelBalance] {
 			out.IBAN, out.ClosedAt = iban[a.ID], closed[a.ID]
 		}
