@@ -1,7 +1,7 @@
 // One form for every movement, which asks only what its kind needs. Enter saves.
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { amountError } from '../accounts/fields'
@@ -82,6 +82,13 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   const [toQuantity, setToQuantity] = useState('')
   // One id for this form: pressed again after a lost answer, it enters nothing twice.
   const [id] = useState(newId)
+  const form = useRef<HTMLFormElement>(null)
+  // A new movement is typed at once: after the page has given the focus to its title.
+  useEffect(() => {
+    if (trade) return
+    const frame = requestAnimationFrame(() => form.current?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [trade])
 
   const others = positions.filter((p) => p.id !== holding.id && p.nature === 'crypto' && p.currency === currency)
   const kinds = (holding.nature === 'crypto' ? cryptoKinds : securityKinds).filter((k) => k !== 'swap' || (!trade && others.length > 0))
@@ -146,6 +153,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
       </Link>
       {!swapped && !trade?.cancelled && (
         <form
+          ref={form}
           onSubmit={(event) => {
             event.preventDefault()
             void run(save)
@@ -180,7 +188,6 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
                 onChange={setQuantity}
                 isRequired
                 validate={validDecimal}
-                autoFocus
                 inputProps={decimal}
               />
             )}
@@ -207,7 +214,6 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
                   value={amount}
                   onChange={setAmount}
                   isRequired
-                  autoFocus={kind === 'dividend'}
                   validate={validAmount(currency)}
                   inputProps={decimal}
                 />
