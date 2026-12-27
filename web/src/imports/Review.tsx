@@ -24,7 +24,7 @@ import { Doubts, Rows, type Books } from './Rows'
 type Choices = components['schemas']['ImportChoices']
 type RowsPage = { rows: Row[]; next_cursor?: string }
 
-export function Review({ which }: { which?: string }) {
+export function Review({ which, file }: { which?: string; file?: File }) {
   const { t } = useTranslation()
   const { space } = useSession()
   const preview = useQuery(previewQuery(space.id))
@@ -40,10 +40,10 @@ export function Review({ which }: { which?: string }) {
       </Page>
     )
   }
-  return <Content key={p.id} preview={p} books={books} which={which} hold={setWriting} />
+  return <Content key={p.id} preview={p} books={books} which={which} file={file?.name === p.file_name ? file : undefined} hold={setWriting} />
 }
 
-function Content({ preview, books, which, hold }: { preview: Preview; books: Books; which?: string; hold: (p?: Preview) => void }) {
+function Content({ preview, books, which, file, hold }: { preview: Preview; books: Books; which?: string; file?: File; hold: (p?: Preview) => void }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
@@ -99,11 +99,13 @@ function Content({ preview, books, which, hold }: { preview: Preview; books: Boo
         accounts={preview.accounts ?? []}
         changing={!unknown}
         which={which}
+        file={file}
         onClose={changing ? () => setChanging(false) : undefined}
         choose={async (accounts) => {
-          await choose.mutateAsync({ accounts })
+          const next = await choose.mutateAsync({ accounts })
           await queries.resetQueries({ queryKey: rowsKey })
           await queries.invalidateQueries({ queryKey: ['accounts'] })
+          return next
         }}
       />
     )

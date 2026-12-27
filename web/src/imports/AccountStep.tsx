@@ -1,29 +1,34 @@
 // The accounts of the file: an unknown one is created from what the file says, or an existing one
 // chosen. Also the way to change one already recognised.
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { amountError, type AccountType } from '../accounts/fields'
+import { loadBanks, readIban, type Bank } from '../accounts/iban'
 import { typeIcons } from '../accounts/AccountMark'
-import { ApiError } from '../api/client'
-import { accountsQuery } from '../api/queries'
+import { api, ApiError } from '../api/client'
+import { accountsQuery, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
 import { today } from '../lib/dateInput'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
+import { Disc } from '../ui/Disc'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { errorText } from '../ui/errorText'
 import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
+import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import type { components } from '../api/schema'
-import type { PreviewAccount } from './model'
+import { ibanIn, type Preview, type PreviewAccount } from './model'
 import { Select } from './Select'
 
 type Choices = NonNullable<components['schemas']['ImportChoices']['accounts']>
-type Draft = { existing: string; name: string; type: AccountType; balance: string; date: string; create: boolean }
+/** `name` and `site` are only what was typed: else they follow the bank. */
+type Draft = { existing: string; name?: string; site?: string; type: AccountType; balance: string; date: string; create: boolean }
 
 const idOf = (a: PreviewAccount) => `${a.key} ${a.currency}`
 
@@ -31,16 +36,21 @@ export function AccountStep({
   accounts,
   changing,
   which,
+  file,
   choose,
   onClose,
 }: {
   accounts: PreviewAccount[]
   changing: boolean
   which?: string
-  choose: (accounts: Choices) => Promise<unknown>
+  /** The file of the preview, while the app holds it: it says the bank of a new account. */
+  file?: File
+  choose: (accounts: Choices) => Promise<Preview>
   onClose?: () => void
 }) {
   const { t } = useTranslation()
+  const refresh = useRefresh()
+  const toast = useToast()
   const { space } = useSession()
   const query = useQuery(accountsQuery(space.id))
   const { busy, error, run } = useAction()
@@ -52,7 +62,6 @@ export function AccountStep({
         {
           create: !a.account_id,
           existing: a.account_id ?? '',
-          name: a.suggested?.name ?? '',
           type: (a.suggested?.type as AccountType) ?? 'current',
           balance: a.suggested?.opening_balance.amount ?? '0',
           date: a.suggested?.opening_date ?? today(),
@@ -61,6 +70,25 @@ export function AccountStep({
     ),
   )
   const refused = error instanceof ApiError ? error.field : undefined
+
+  const [banks, setBanks] = useState<Record<string, Bank>>({})
+  useEffect(() => {
+    if (!file) return
+    void Promise.all([file.text(), loadBanks()]).then(([text, list]) =>
+      setBanks(
+        Object.fromEntries(
+          shown.flatMap((a) => {
+            const iban = ibanIn(text, a.key)
+            const bank = iban && readIban(iban, list)?.bank
+            return bank ? [[idOf(a), bank]] : []
+          }),
+        ),
+      ),
+    )
+  }, [file])
+  // The name the file gives, else that of the bank, else one made of the number.
+  const nameOf = (a: PreviewAccount) => drafts[idOf(a)].name ?? (a.name || banks[idOf(a)]?.name.slice(0, 100) || a.suggested?.name || '')
+  const siteOf = (a: PreviewAccount) => drafts[idOf(a)].site ?? banks[idOf(a)]?.site ?? ''
 
   async function send() {
     const choices: Choices = []
@@ -73,9 +101,18 @@ export function AccountStep({
       }
       const parsed = parseBalanceInput(d.balance, a.currency)
       if ('error' in parsed) return // the field says why
-      choices.push({ ...who, create: { name: d.name, type: d.type, opening_balance: parsed.amount, opening_date: d.date } })
+      choices.push({ ...who, create: { name: nameOf(a), type: d.type, opening_balance: parsed.amount, opening_date: d.date } })
     }
-    await choose(choices)
+    const preview = await choose(choices)
+    for (const a of shown) {
+      const site = siteOf(a).trim()
+      const id = preview.accounts?.find((x) => idOf(x) === idOf(a))?.account_id
+      if (!drafts[idOf(a)].create || !banks[idOf(a)] || !site || !id) continue
+      // Not waited for: the account is made, and the search of a site can be slow.
+      void api
+        .PUT('/spaces/{space}/accounts/{id}/logo', { params: { path: { space: space.id, id } }, body: { site } })
+        .then(refresh, (failure) => toast({ message: errorText(t, failure) }))
+    }
     onClose?.()
   }
 
@@ -112,7 +149,15 @@ export function AccountStep({
                 </p>
                 {d.create ? (
                   <>
-                    <Field label={t('name')} value={d.name} onChange={(name) => set({ name })} isRequired maxLength={100} autoComplete="off" error={refused === 'name' ? t('error_invalid_request') : undefined} />
+                    {banks[idOf(a)] && (
+                      <p className="bank-found">
+                        <Disc name={banks[idOf(a)].name} />
+                        <span>
+                          <strong>{banks[idOf(a)].name}</strong> {t('bankProposed')}
+                        </span>
+                      </p>
+                    )}
+                    <Field label={t('name')} value={nameOf(a)} onChange={(name) => set({ name })} isRequired maxLength={100} autoComplete="off" error={refused === 'name' ? t('error_invalid_request') : undefined} />
                     <Select label={t('type')} value={d.type} onChange={(event) => set({ type: event.target.value as AccountType })}>
                         {(Object.keys(typeIcons) as AccountType[]).map((type) => (
                           <option key={type} value={type}>
@@ -133,6 +178,17 @@ export function AccountStep({
                       inputProps={{ autoComplete: 'off' }}
                     />
                     <Field label={t('openingDate')} value={d.date} onChange={(date) => set({ date })} isRequired inputProps={{ type: 'date' }} />
+                    {banks[idOf(a)] && (
+                      <Field
+                        label={t('bankSite')}
+                        hint={t('logoHint')}
+                        value={siteOf(a)}
+                        onChange={(site) => set({ site })}
+                        maxLength={253}
+                        autoComplete="off"
+                        inputProps={{ inputMode: 'url', autoCapitalize: 'none', spellCheck: false }}
+                      />
+                    )}
                   </>
                 ) : (
                   <Select label={t('account')} value={d.existing} onChange={(event) => set({ existing: event.target.value })} required>

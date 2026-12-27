@@ -123,7 +123,7 @@ export function ImportFlow() {
           unknown ? (
             <MappingStep key={unknown.file.name} unknown={unknown} which={which} send={(mapping) => void send(unknown.file, mapping)} />
           ) : (
-            <Review which={which} />
+            <Review which={which} file={queue.files[queue.index]} />
           )
         }
       />

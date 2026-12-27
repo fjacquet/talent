@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answer, answered, choiceValue, fromValue, inOrder, mappingReady, readAmount, readDate, readRow, toImport } from './model'
+import { answer, answered, choiceValue, fromValue, ibanIn, inOrder, mappingReady, readAmount, readDate, readRow, toImport } from './model'
 
 describe('import', () => {
   it('reads files in the order of their names, numbers as numbers', () => {
@@ -12,6 +12,14 @@ describe('import', () => {
     expect(answered({ category_id: 'c' })).toBe(false)
     expect(answered(changed)).toBe(true)
     for (const value of ['new', 'ignore', 'link:a', 'transfer:b']) expect(choiceValue(fromValue(value))).toBe(value)
+  })
+
+  it('finds the IBAN of the file that a masked key stands for', () => {
+    const text = '<IBAN>CH9300762011623852957</IBAN> <IBAN>DE89370400440532013000</IBAN> XX00000000000003000'
+    expect(ibanIn(text, '•••• 3000')).toBe('DE89370400440532013000')
+    expect(ibanIn(text, '•••• 2957 (2)')).toBe('CH9300762011623852957')
+    expect(ibanIn(text, '•••• 1111')).toBeUndefined()
+    expect(ibanIn(text, '')).toBeUndefined()
   })
 
   it('counts what will be written', () => {

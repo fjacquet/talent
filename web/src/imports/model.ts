@@ -1,4 +1,5 @@
 // The parts of the import screens that need no screen.
+import { readIban } from '../accounts/iban'
 import type { components } from '../api/schema'
 import { parseDateInput } from '../lib/dateInput'
 import { parseMoney, type Money } from '../money/money'
@@ -18,6 +19,13 @@ export const inOrder = <T extends { name: string }>(files: T[]) =>
   [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
 
 export const answered = (c?: Choice) => !!c && !!(c.new || c.ignore || c.link || c.transfer)
+
+/** The IBAN of the file that the masked key of an account stands for; the server gives only its end. */
+export function ibanIn(text: string, key: string): string | undefined {
+  const end = key.replace(/\s*\(\d+\)$/, '').slice(-4)
+  if (!/^[A-Z0-9]{4}$/.test(end)) return
+  return [...text.matchAll(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g)].map((m) => m[0]).find((iban) => iban.endsWith(end) && readIban(iban))
+}
 
 /** A new answer to a row keeps the category and the payee already chosen. */
 export const answer = (before: Choice | undefined, given: Pick<Choice, 'new' | 'ignore' | 'link' | 'transfer'>): Choice => {
