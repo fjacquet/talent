@@ -2293,7 +2293,11 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        seq: number;
+                        /**
+                         * Format: uuid
+                         * @description As the preview gave it
+                         */
+                        action_ref: string;
                     };
                 };
             };
@@ -2305,7 +2309,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            seq: number;
+                            /** Format: uuid */
+                            action_ref: string;
                             /** @description What the undo left; a removed operation is absent */
                             operations: components["schemas"]["Operation"][];
                         };
@@ -2464,12 +2469,15 @@ export interface components {
             out_of_range?: string[];
         };
         UndoPreview: {
-            /** @description Absent when there is nothing to undo */
-            seq?: number;
+            /**
+             * Format: uuid
+             * @description Names the action, for its author only. Absent when there is nothing to undo
+             */
+            action_ref?: string;
             action?: string;
             possible: boolean;
             /** @enum {string} */
-            reason?: "nothing" | "changed" | "locked" | "account_closed" | "account_changed" | "category_missing";
+            reason?: "nothing" | "changed" | "locked" | "account_closed" | "account_changed";
             operation?: {
                 /** Format: uuid */
                 id: string;

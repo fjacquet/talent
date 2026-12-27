@@ -158,7 +158,7 @@ func TestVolume(t *testing.T) {
 	measure("undo", func() error {
 		p, err := b.NextUndo(ctx, b.Bruno)
 		if err == nil {
-			_, err = b.Undo(ctx, b.Bruno, p.Seq)
+			_, err = b.Undo(ctx, b.Bruno, p.ActionRef)
 		}
 		return err
 	})

@@ -261,15 +261,15 @@ func (m *model) both(transfer uuid.UUID, p ledger.TransferPatch, currency map[uu
 	m.set(in, i)
 }
 
-// check reads the books once and holds them against the model. seq is that of the action that person p
-// just undid, 0 for any other step: what that action had changed must be as it was before it.
-func (m *model) check(at, p int, seq int64) {
+// check reads the books once and holds them against the model. undid says that person p
+// just undid an action: what that action had changed must be as it was before it.
+func (m *model) check(at, p int, undid bool) {
 	t, b := m.t, m.b
 	t.Helper()
 	var last step
-	if seq != 0 {
+	if undid {
 		if len(m.done[p]) == 0 {
-			t.Fatalf("step %d: undone %d, and nothing was done", at, seq)
+			t.Fatalf("step %d: undone, and nothing was done", at)
 		}
 		last = m.done[p][len(m.done[p])-1]
 		m.done[p] = m.done[p][:len(m.done[p])-1]
@@ -367,7 +367,7 @@ func (m *model) check(at, p int, seq int64) {
 			changed.entries[id] = nil
 		}
 	}
-	if seq == 0 && len(changed.facts) > 0 {
+	if !undid && len(changed.facts) > 0 {
 		m.done[p] = append(m.done[p], changed)
 	}
 	m.before, m.beforeFacts = maps.Clone(m.ops), now

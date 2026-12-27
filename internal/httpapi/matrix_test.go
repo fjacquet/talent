@@ -107,8 +107,8 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/payees", "/spaces/{space}/payees?prefix=hidden", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/summary", "/spaces/{space}/summary?from=2026-01-01", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
-	// {seq} is Alice's last action: to anyone else it is not theirs to undo.
-	{"POST /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", `{"seq":{seq}}`, [people]int{200, 409, 409, 409, 409, 409, 409, 404, 404, 401}},
+	// {actionRef} is Alice's last action: to anyone else it is not theirs to undo.
+	{"POST /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", `{"action_ref":"{actionRef}"}`, [people]int{200, 409, 409, 409, 409, 409, 409, 404, 404, 401}},
 
 	// {transferIn} is the arrival, on the shared account, of a transfer from {transferOut}, on an
 	// account of Alice alone: whoever reads the arrival learns nothing of the departure.

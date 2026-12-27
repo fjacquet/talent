@@ -178,7 +178,7 @@ func TestUndoKeepsCompleteTransfer(t *testing.T) {
 	if p.Possible || p.Reason != "changed" {
 		t.Fatalf("preview = %+v", p)
 	}
-	_, err := b.Undo(ctx, b.Bruno, p.Seq)
+	_, err := b.Undo(ctx, b.Bruno, p.ActionRef)
 	code(t, err, "undo_blocked")
 }
 

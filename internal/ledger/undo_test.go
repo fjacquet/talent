@@ -24,7 +24,7 @@ func (b book) undo(who store.Who) ledger.UndoResult {
 	if !p.Possible {
 		b.t.Fatalf("undo not possible: %+v", p)
 	}
-	r, err := b.Undo(ctx, who, p.Seq)
+	r, err := b.Undo(ctx, who, p.ActionRef)
 	b.must(err)
 	return r
 }
@@ -90,7 +90,7 @@ func TestUndoEachAction(t *testing.T) {
 	if !errors.Is(err, ledger.ErrGone) || b.balance(b.Alice, b.Joint) != "500.00" {
 		t.Fatalf("err = %v", err)
 	}
-	if p := b.next(b.Alice); p.Possible || p.Seq != 0 || p.Reason != "nothing" {
+	if p := b.next(b.Alice); p.Possible || p.ActionRef != uuid.Nil() || p.Reason != "nothing" {
 		t.Fatalf("preview = %+v", p)
 	}
 	// A retry of the creation does not bring it back.
@@ -124,14 +124,14 @@ func TestUndoSentTwice(t *testing.T) {
 	b.patch(b.Alice, op.ID, 1, ledger.OperationPatch{Amount: &m})
 	p := b.next(b.Alice)
 	for range 2 {
-		r, err := b.Undo(ctx, b.Alice, p.Seq)
+		r, err := b.Undo(ctx, b.Alice, p.ActionRef)
 		b.must(err)
 		if len(r.Operations) != 1 || r.Operations[0].Version != 3 || r.Operations[0].Amount.String() != "-1.00" {
 			t.Fatalf("result = %+v", r)
 		}
 	}
-	// A seq that is neither the next one nor already undone.
-	_, err := b.Undo(ctx, b.Alice, p.Seq+100)
+	// A reference that is neither the next one nor already undone.
+	_, err := b.Undo(ctx, b.Alice, uuid.New())
 	code(t, err, "undo_outdated")
 }
 
@@ -144,7 +144,7 @@ func TestUndoBlockedByOther(t *testing.T) {
 	if p.Possible || p.Reason != "changed" {
 		t.Fatalf("preview = %+v", p)
 	}
-	_, err := b.Undo(ctx, b.Alice, p.Seq)
+	_, err := b.Undo(ctx, b.Alice, p.ActionRef)
 	code(t, err, "undo_blocked")
 	if got := b.get(b.Alice, op.ID); got.Version != 2 || got.Amount.String() != "-21.00" {
 		t.Fatalf("changed: %+v", got)
@@ -161,11 +161,11 @@ func TestUndoIsOwn(t *testing.T) {
 	if p := b.next(b.Alice); p.Operation.ID != mine.ID {
 		t.Fatalf("preview = %+v", p)
 	}
-	_, err := b.Undo(ctx, b.Alice, b.next(b.Bruno).Seq)
+	_, err := b.Undo(ctx, b.Alice, b.next(b.Bruno).ActionRef)
 	code(t, err, "undo_outdated")
 	b.undo(b.Alice)
 	b.get(b.Alice, theirs.ID)
-	if p := b.next(b.Chloe); p.Possible || p.Seq != 0 {
+	if p := b.next(b.Chloe); p.Possible || p.ActionRef != uuid.Nil() {
 		t.Fatalf("Chloe = %+v", p)
 	}
 }
@@ -176,7 +176,7 @@ func TestUndoAfterAccessLost(t *testing.T) {
 	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelEdit))
 	older := b.create(b.Bruno, b.spend(b.Savings, "-1.00"))
 	newer := b.create(b.Bruno, b.spend(b.Joint, "-20.00"))
-	lost := b.next(b.Bruno).Seq
+	lost := b.next(b.Bruno).ActionRef
 	for _, level := range []int{ledger.LevelRead, ledger.LevelNone} {
 		b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, level))
 		if p := b.next(b.Bruno); !p.Possible || p.Operation.ID != older.ID {
@@ -186,7 +186,7 @@ func TestUndoAfterAccessLost(t *testing.T) {
 		code(t, err, "undo_outdated")
 	}
 	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelNone))
-	if p := b.next(b.Bruno); p.Possible || p.Seq != 0 || p.Reason != "nothing" {
+	if p := b.next(b.Bruno); p.Possible || p.ActionRef != uuid.Nil() || p.Reason != "nothing" {
 		t.Fatalf("nothing left: %+v", p)
 	}
 	b.get(b.Alice, newer.ID)
@@ -199,7 +199,7 @@ func TestUndoBlockedReasons(t *testing.T) {
 		if p.Possible || p.Reason != want {
 			t.Fatalf("preview = %+v, want %s", p, want)
 		}
-		_, err := b.Undo(ctx, b.Alice, p.Seq)
+		_, err := b.Undo(ctx, b.Alice, p.ActionRef)
 		code(t, err, "undo_blocked")
 	}
 	t.Run("locked", func(t *testing.T) {
@@ -214,13 +214,6 @@ func TestUndoBlockedReasons(t *testing.T) {
 		b.create(b.Alice, b.spend(b.Joint, "-500.00"))
 		b.must(b.CloseAccount(ctx, b.Alice, b.Joint))
 		blocked(t, b, "account_closed")
-	})
-	t.Run("category gone", func(t *testing.T) {
-		b := newBook(t)
-		op := b.create(b.Alice, b.spend(b.Joint, "-1.00"))
-		b.patch(b.Alice, op.ID, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &b.Fees, Amount: amount("CHF", "-1.00")}}})
-		b.must(b.DeleteCategory(ctx, b.Alice, b.Food, nil))
-		blocked(t, b, "category_missing")
 	})
 	// Moved out of sight by someone else: the same words as any change.
 	t.Run("moved away", func(t *testing.T) {
@@ -262,7 +255,7 @@ func TestSentTwiceAtOnce(t *testing.T) {
 	}
 	twice(func() error { _, err := b.CreateOperation(ctx, b.Alice, in); return err })
 	p := b.next(b.Alice)
-	twice(func() error { _, err := b.Undo(ctx, b.Alice, p.Seq); return err })
+	twice(func() error { _, err := b.Undo(ctx, b.Alice, p.ActionRef); return err })
 	var operations, rows int
 	b.must(b.db.Super.QueryRow(ctx, `SELECT (SELECT count(*) FROM talent.operation),
 		(SELECT count(*) FROM talent.change_log WHERE object = 'operation')`).Scan(&operations, &rows))
@@ -281,4 +274,104 @@ func (b book) remove(who store.Who, id uuid.UUID, version int) {
 func (b book) drop(who store.Who, id uuid.UUID, version int) error {
 	_, err := b.DeleteOperation(ctx, who, id, version)
 	return err
+}
+
+// sendThenLose: Alice sends 5.00 from her private account to the shared one, Bruno deletes the
+// arrival, and Alice changes her departure, which no restored arrival would match any more.
+func (b book) sendThenLose() (departure uuid.UUID) {
+	b.t.Helper()
+	in := ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: b.Private, To: b.Joint,
+		Sent: amount("CHF", "5.00"), Received: amount("CHF", "5.00"), Date: "2026-02-01"}
+	b.transfer(b.Alice, in)
+	b.remove(b.Bruno, in.InID, 1)
+	m := amount("CHF", "-6.00")
+	b.patch(b.Alice, in.OutID, 1, ledger.OperationPatch{Amount: &m})
+	return in.OutID
+}
+
+// written is what a preview must leave as it was.
+func (b book) written() (state string) {
+	b.t.Helper()
+	b.must(b.db.Super.QueryRow(ctx, `SELECT concat((SELECT sum(last_seq) FROM talent.space),
+		' ', (SELECT count(*) FROM talent.change_log), ' ', (SELECT count(*) FROM talent.operation))`).Scan(&state))
+	return state
+}
+
+// The preview runs what the undo runs, the checks on the side that the caller does not see included.
+func TestUndoPreviewTriesTheUndo(t *testing.T) {
+	b := newBook(t)
+	departure := b.sendThenLose()
+	before := b.written()
+	p := b.next(b.Bruno)
+	if p.Possible || p.Reason != "changed" || p.Action != "delete" || p.Restores != nil {
+		t.Fatalf("preview = %+v", p)
+	}
+	if after := b.written(); after != before {
+		t.Fatalf("the preview wrote: %s, then %s", before, after)
+	}
+	_, err := b.Undo(ctx, b.Bruno, p.ActionRef)
+	code(t, err, "undo_blocked")
+	// Alice takes her change back: the same action can be undone again.
+	b.undo(b.Alice)
+	if again := b.next(b.Bruno); !again.Possible || again.ActionRef != p.ActionRef {
+		t.Fatalf("preview = %+v", again)
+	}
+	b.undo(b.Bruno)
+	if got := b.get(b.Alice, departure); got.Transfer == nil || got.Transfer.State != "complete" {
+		t.Fatalf("departure = %+v", got)
+	}
+}
+
+// What the other side of a transfer refuses does not hold the older actions back.
+func TestUndoPassesOverRefusedTransfer(t *testing.T) {
+	b := newBook(t)
+	older := b.create(b.Bruno, b.spend(b.Joint, "-1.00"))
+	b.sendThenLose()
+	p := b.next(b.Bruno)
+	if !p.Possible || p.Operation.ID != older.ID {
+		t.Fatalf("preview = %+v", p)
+	}
+	b.undo(b.Bruno)
+	// Nothing older is left: the refused one shows, with its reason.
+	if p := b.next(b.Bruno); p.Possible || p.Reason != "changed" || p.Action != "delete" {
+		t.Fatalf("preview = %+v", p)
+	}
+}
+
+// Moved away, deleted there, and that account deleted: nothing brings the operation back.
+func TestUndoPassesOverDeletedElsewhere(t *testing.T) {
+	b := newBook(t)
+	older := b.create(b.Bruno, b.spend(b.Joint, "-1.00"))
+	op := b.create(b.Bruno, b.spend(b.Joint, "-2.00"))
+	account, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "Short lived", Type: "cash", Currency: "CHF",
+		OpeningBalance: amount("CHF", "0"), OpeningDate: "2026-01-01"})
+	b.must(err)
+	b.patch(b.Alice, op.ID, 1, ledger.OperationPatch{Account: &account.ID})
+	b.remove(b.Alice, op.ID, 2)
+	// While the account is there, the deletion can still be undone, and so can the move.
+	if p := b.next(b.Bruno); p.Possible || p.Reason != "changed" || p.Operation.ID != op.ID {
+		t.Fatalf("preview = %+v", p)
+	}
+	b.must(b.DeleteAccount(ctx, b.Alice, account.ID))
+	if p := b.next(b.Bruno); !p.Possible || p.Operation.ID != older.ID {
+		t.Fatalf("preview = %+v", p)
+	}
+}
+
+// No category comes back under its id: an action that would need one is passed over, and so are the
+// older ones on that operation, which only its undo would have freed.
+func TestUndoPassesOverMissingCategory(t *testing.T) {
+	b := newBook(t)
+	older := b.create(b.Alice, b.spend(b.Joint, "-9.00"))
+	b.patch(b.Alice, older.ID, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &b.Fees, Amount: amount("CHF", "-9.00")}}})
+	b.undo(b.Alice)
+	in := b.spend(b.Joint, "-1.00")
+	in.Splits = []ledger.SplitInput{{Category: &b.Fees, Amount: amount("CHF", "-1.00")}}
+	op := b.create(b.Alice, in)
+	b.patch(b.Alice, op.ID, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &b.Food, Amount: amount("CHF", "-1.00")}}})
+	b.patch(b.Alice, op.ID, 2, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &b.Fees, Amount: amount("CHF", "-1.00")}}})
+	b.must(b.DeleteCategory(ctx, b.Alice, b.Food, nil))
+	if p := b.next(b.Alice); !p.Possible || p.Operation.ID != older.ID {
+		t.Fatalf("preview = %+v", p)
+	}
 }

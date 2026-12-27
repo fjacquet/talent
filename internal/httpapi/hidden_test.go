@@ -1,0 +1,114 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+// What is random by nature, or the clock's.
+var random = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT[0-9:.]+Z`)
+
+// Two worlds that differ only by what happens out of Erin's sight, and of Bruno's, give them the same
+// answers: no number tells them what was done there, nor how often.
+func TestHiddenActivityChangesNoAnswer(t *testing.T) {
+	for _, person := range []int{editor, none} {
+		t.Run(personNames[person], func(t *testing.T) {
+			quiet, busy := answers(t, person, 0), answers(t, person, 3)
+			if quiet != busy {
+				q, b := strings.Split(quiet, "\n"), strings.Split(busy, "\n")
+				for i := range min(len(q), len(b)) {
+					if q[i] != b[i] {
+						t.Errorf("answer %d differs:\n%s\n%s", i, q[i], b[i])
+					}
+				}
+			}
+		})
+	}
+}
+
+// answers is what person is told while acting on an account of their own, with hidden writes of Alice
+// on an account of hers between the steps.
+func answers(t *testing.T, person, hidden int) string {
+	t.Helper()
+	s := newStage(t, false)
+	ctx := context.Background()
+	var alice store.Who
+	if err := s.db.Super.QueryRow(ctx, "SELECT space_id, user_id FROM talent.account_access WHERE account_id = $1",
+		s.values["private"]).Scan(&alice.Space, &alice.User); err != nil {
+		t.Fatal(err)
+	}
+	busy := func() {
+		for i := range hidden {
+			m, err := money.Parse("-"+strconv.Itoa(i+1)+".00", "CHF")
+			if err != nil {
+				t.Fatal(err)
+			}
+			day := ledger.Date("2026-02-01")
+			if _, err := s.ledger.CreateOperation(ctx, alice, ledger.OperationInput{ID: uuid.NewV7(),
+				Account: uuid.MustParse(s.values["private"]), Amount: m, OperatedOn: &day}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	var log strings.Builder
+	call := func(method, path, body string) string {
+		busy()
+		res := s.clients[person].do(method, s.fill(path, person), s.fill(body, person))
+		log.WriteString(method + " " + random.ReplaceAllString(path, "*") + " " + strconv.Itoa(res.Code))
+		res.Result().Header.Write(&headerLine{&log})
+		log.WriteString(" " + random.ReplaceAllString(strings.TrimSpace(res.Body.String()), "*") + "\n")
+		if res.Code >= http.StatusBadRequest && res.Code != http.StatusConflict {
+			t.Fatalf("%s %s: %d %s", method, path, res.Code, res.Body)
+		}
+		return res.Body.String()
+	}
+	account := field(t, call("POST", "/spaces/{space}/accounts",
+		`{"name":"Own","type":"cash","currency":"CHF","opening_balance":{"amount":"0","currency":"CHF"},"opening_date":"2026-01-01"}`), "id")
+	id := uuid.NewV7().String()
+	call("POST", "/spaces/{space}/operations", `{"id":"`+id+`","account_id":"`+account+`","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-02-01"}`)
+	call("PATCH", "/spaces/{space}/operations/"+id, `{"version":1,"note":"n"}`)
+	for _, path := range []string{"/accounts", "/categories", "/operations", "/operations/" + id, "/operations/" + id + "/history",
+		"/payees?prefix=a", "/summary?from=2026-01-01"} {
+		call("GET", "/spaces/{space}"+path, "")
+	}
+	preview := call("GET", "/spaces/{space}/undo", "")
+	call("POST", "/spaces/{space}/undo", undoBody(t, preview))
+	call("GET", "/spaces/{space}/undo", "")
+	return log.String()
+}
+
+type headerLine struct{ b *strings.Builder }
+
+func (h *headerLine) Write(p []byte) (int, error) {
+	h.b.WriteString(" " + random.ReplaceAllString(strings.TrimSpace(string(p)), "*"))
+	return len(p), nil
+}
+
+func field(t *testing.T, body, name string) string {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(body), &m); err != nil {
+		t.Fatal(err)
+	}
+	v, ok := m[name].(string)
+	if !ok {
+		t.Fatalf("no %s in %s", name, body)
+	}
+	return v
+}
+
+// undoBody takes back what preview shows.
+func undoBody(t *testing.T, preview string) string {
+	return `{"action_ref":"` + field(t, preview, "action_ref") + `"}`
+}

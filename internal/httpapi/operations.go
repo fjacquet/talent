@@ -142,11 +142,11 @@ func (a *api) nextUndo(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) undo(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Seq int64 `json:"seq"`
+		ActionRef uuid.UUID `json:"action_ref"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	result, err := a.ledger.Undo(r.Context(), membership(r).who, body.Seq)
+	result, err := a.ledger.Undo(r.Context(), membership(r).who, body.ActionRef)
 	a.reply(w, http.StatusOK, result, err)
 }

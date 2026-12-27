@@ -141,7 +141,7 @@ func TestUndoSkipsWhatIsLost(t *testing.T) {
 	mine := b.create(b.Alice, b.spend(b.Joint, "-1.00"))
 	gone := b.create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Dollars, Amount: amount("USD", "-1.00"),
 		OperatedOn: date("2026-02-01")})
-	lost := b.next(b.Alice).Seq
+	lost := b.next(b.Alice).ActionRef
 	b.remove(b.Alice, gone.ID, 1)
 	b.must(b.DeleteAccount(ctx, b.Alice, b.Dollars))
 	if p := b.next(b.Alice); !p.Possible || p.Operation.ID != mine.ID {

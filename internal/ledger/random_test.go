@@ -97,7 +97,7 @@ func TestRandomActions(t *testing.T) {
 		if aimed {
 			p, who, kind = 0, people[0], 8
 		}
-		var seq int64 // of the action undone
+		var undid bool // the step undid an action
 		switch kind {
 		case 0:
 			account := accounts[p][r.IntN(len(accounts[p]))]
@@ -167,27 +167,19 @@ func TestRandomActions(t *testing.T) {
 			preview := b.next(who)
 			if !preview.Possible {
 				// Nothing is left to undo for who has done nothing that stands.
-				if len(m.done[p]) == 0 && preview.Seq != 0 {
+				if len(m.done[p]) == 0 && preview.ActionRef != uuid.Nil() {
 					t.Fatalf("step %d: %+v to undo, and nothing done", step, preview)
 				}
 				continue
 			}
-			seq = preview.Seq
 			told(preview)
 			var undone ledger.UndoResult
-			if undone, err = b.Undo(ctx, who, preview.Seq); err == nil {
+			if undone, err = b.Undo(ctx, who, preview.ActionRef); err == nil {
+				undid = true
 				told(undone)
 			}
-			// What the preview allowed must work, except where the other side of a transfer, which the
-			// preview does not look at, no longer fits.
-			var transfers bool
-			b.must(b.db.Super.QueryRow(ctx, `SELECT EXISTS (SELECT FROM talent.change_log
-				WHERE seq = $1 AND (before::text || coalesce(after::text, '') LIKE '%transfer_id%'
-				OR after::text LIKE '%transfer_id%'))`, preview.Seq).Scan(&transfers))
-			var blocked *ledger.ErrConflict
-			if !(transfers && errors.As(err, &blocked) && blocked.Code == "undo_blocked") {
-				b.must(err)
-			}
+			// What the preview allowed works.
+			b.must(err)
 		case 5:
 			from, to := accounts[p][r.IntN(len(accounts[p]))], accounts[p][r.IntN(len(accounts[p]))]
 			value := strconv.Itoa(r.IntN(50)+2) + ".00"
@@ -228,7 +220,7 @@ func TestRandomActions(t *testing.T) {
 			}
 			ids = append(ids, opposite.ID)
 			m.enter(opposite.ID, account, cents(opposite.Amount), days[0], "", uuid.Nil())
-			m.check(step, p, 0)
+			m.check(step, p, false)
 			var linked ledger.Transfer
 			if linked, err = b.LinkTransfer(ctx, who, op.ID, opposite.ID); err == nil {
 				told(linked)
@@ -350,12 +342,12 @@ func TestRandomActions(t *testing.T) {
 		}
 
 		if err != nil {
-			seq = 0
+			undid = false
 		}
 		if conflict != nil && conflict.Current != nil {
 			told(conflict.Current)
 		}
-		m.check(step, p, seq)
+		m.check(step, p, undid)
 		if p == 1 && hidden() != before {
 			t.Fatalf("step %d: Bruno changed what he does not see (kind %d, err %v)", step, kind, err)
 		}

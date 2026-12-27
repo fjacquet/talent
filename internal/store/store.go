@@ -18,7 +18,8 @@ type Who struct{ User, Space uuid.UUID }
 // Open is OpenSized with a pool of 8 connections.
 func Open(ctx context.Context, url string) (*Store, error) { return OpenSized(ctx, url, 8) }
 
-// OpenSized prepares a pool of at most size connections, unless the URL sets pool_max_conns.
+// OpenSized prepares a pool of at most size connections, unless the URL sets pool_max_conns. Its
+// statements and idle transactions have a time limit, unless the URL sets its own.
 // It does not connect: the database may be down.
 func OpenSized(ctx context.Context, url string, size int32) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
@@ -32,6 +33,13 @@ func OpenSized(ctx context.Context, url string, size int32) (*Store, error) {
 	}
 	if _, set := raw.RuntimeParams["pool_max_conns"]; !set {
 		cfg.MaxConns = size
+	}
+	// The few connections of a pool serve every family: no one request may keep one. Migrations and
+	// backups connect on their own, without these limits.
+	for name, limit := range map[string]string{"statement_timeout": "5s", "idle_in_transaction_session_timeout": "10s"} {
+		if _, set := raw.RuntimeParams[name]; !set {
+			cfg.ConnConfig.RuntimeParams[name] = limit
+		}
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

@@ -398,8 +398,15 @@ func TestInvitationOfAFormerAdmin(t *testing.T) {
 	w := newWorld(t)
 	ann, space := w.founder("Ann")
 	token := ann.invite(space)
-	if _, err := w.db.Super.Exec(context.Background(), "UPDATE talent.membership SET role = 'member'"); err != nil {
-		t.Fatal(err)
+	// Another administrator takes over: a space keeps one.
+	for _, sql := range []string{
+		"INSERT INTO talent.app_user (id, name) VALUES ('018f0000-0000-7000-8000-000000000001', 'Zed')",
+		"INSERT INTO talent.membership (space_id, user_id, role) SELECT space_id, '018f0000-0000-7000-8000-000000000001', 'admin' FROM talent.membership",
+		"UPDATE talent.membership SET role = 'member' WHERE user_id <> '018f0000-0000-7000-8000-000000000001'",
+	} {
+		if _, err := w.db.Super.Exec(context.Background(), sql); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c := w.client()
 	c.problem(c.do("POST", "/invitations/accept/begin", map[string]string{"token": token, "name": "Ben"}), 410, "invitation_unusable")

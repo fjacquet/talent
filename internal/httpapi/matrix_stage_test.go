@@ -170,8 +170,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			t.Fatal(err)
 		}
 	}
-	var seq string
-	if err := w.db.Super.QueryRow(ctx, "SELECT max(seq)::text FROM talent.change_log WHERE object = 'operation'").Scan(&seq); err != nil {
+	var actionRef string
+	if err := w.db.Super.QueryRow(ctx, "SELECT action_ref::text FROM talent.change_log WHERE object = 'operation' ORDER BY seq DESC LIMIT 1").Scan(&actionRef); err != nil {
 		t.Fatal(err)
 	}
 	super("DELETE FROM talent.membership WHERE user_id = $1", gina)
@@ -190,7 +190,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	s.values = map[string]string{"invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
-		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "seq": seq,
+		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String()}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
@@ -284,6 +284,8 @@ func (s *stage) leaks(t *testing.T, person int, body string) {
 			hidden = append(hidden, name)
 		}
 	}
+	// The numbers of the space count what everyone does: no answer holds one.
+	hidden = append(hidden, `"seq"`, `"last_seq"`, `"generation"`, `"undoes"`)
 	for _, h := range hidden {
 		if h != "" && strings.Contains(body, h) {
 			t.Errorf("the answer holds %q: %s", h, body)

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -220,7 +221,10 @@ func TestLastHolder(t *testing.T) {
 	refused(t, l.run(l.Alice, remove, l.Joint, l.Alice.User), "last_holder")
 	refused(t, l.run(l.Alice, level, l.Joint, l.Alice.User, 3), "last_holder")
 	// Leaving the space takes the right with it.
-	_, err := l.db.Super.Exec(t.Context(), "DELETE FROM talent.membership WHERE user_id = $1", l.Alice.User)
+	// Alice is also the only administrator: with a second one, only the accounts stand in the way.
+	_, err := l.db.Super.Exec(t.Context(), "UPDATE talent.membership SET role = 'admin' WHERE user_id = $1", l.Chloe.User)
+	must(t, err)
+	_, err = l.db.Super.Exec(t.Context(), "DELETE FROM talent.membership WHERE user_id = $1", l.Alice.User)
 	refused(t, err, "last_holder")
 
 	// With a second holder, the first may go.
@@ -273,4 +277,56 @@ func TestCreateAccount(t *testing.T) {
 	code(t, l.run(l.Alice, "INSERT INTO account (space_id, id, name, type, currency) VALUES ("+curSpace+", uuidv7(), 'x', 'cash', 'CHF')"), "42501")
 	code(t, l.run(l.Alice, `INSERT INTO account_private (space_id, account_id, opening_balance, opening_date)
 		VALUES (`+curSpace+`, $1, 0, '2026-01-01')`, l.Joint), "42501")
+}
+
+func TestLastAdmin(t *testing.T) {
+	l := newLedger(t)
+	super := func(sql string, args ...any) error {
+		_, err := l.db.Super.Exec(t.Context(), sql, args...)
+		return err
+	}
+	// A person with no account, so that only the role of the space is at stake.
+	frank := uuid.NewV7()
+	must(t, super("INSERT INTO talent.app_user (id, name) VALUES ($1, 'Frank')", frank))
+	must(t, super("INSERT INTO talent.membership (space_id, user_id, role) VALUES ($1, $2, 'member')", l.Alice.Space, frank))
+	remove := "DELETE FROM talent.membership WHERE space_id = $1 AND user_id = $2"
+	role := "UPDATE talent.membership SET role = $3 WHERE space_id = $1 AND user_id = $2"
+
+	refused(t, super(role, l.Alice.Space, l.Alice.User, "member"), "last_admin")
+	// David is the only member of his space, and holds nothing that would stop him first.
+	must(t, super("DELETE FROM talent.account WHERE space_id = $1", l.David.Space))
+	refused(t, super(remove, l.David.Space, l.David.User), "last_admin")
+
+	// With a second one, either may go, not both at once.
+	must(t, super(role, l.Alice.Space, frank, "admin"))
+	ctx := t.Context()
+	tx, err := l.db.Super.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, role, l.Alice.Space, l.Alice.User, "member")
+	must(t, err)
+	_, err = tx.Exec(ctx, role, l.Alice.Space, frank, "member")
+	must(t, err)
+	refused(t, tx.Commit(ctx), "last_admin")
+	must(t, super(role, l.Alice.Space, l.Alice.User, "member"))
+	refused(t, super(remove, l.Alice.Space, frank), "last_admin")
+}
+
+// One person cannot hold a connection that all the families share.
+func TestPoolTimeouts(t *testing.T) {
+	l := newLedger(t)
+	check := func(s *store.Store) {
+		t.Helper()
+		must(t, s.Read(t.Context(), l.Alice, func(tx pgx.Tx) error {
+			var statement, idle string
+			err := tx.QueryRow(t.Context(), "SELECT current_setting('statement_timeout'), current_setting('idle_in_transaction_session_timeout')").
+				Scan(&statement, &idle)
+			if statement != "5s" || idle != "10s" {
+				t.Errorf("statement_timeout %s, idle_in_transaction_session_timeout %s", statement, idle)
+			}
+			return err
+		}))
+	}
+	check(l.db.App)
+	check(l.db.Auth)
 }

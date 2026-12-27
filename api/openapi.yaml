@@ -956,9 +956,9 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [seq]
+              required: [action_ref]
               properties:
-                seq: { type: integer, minimum: 1 }
+                action_ref: { type: string, format: uuid, description: As the preview gave it }
       responses:
         "200":
           description: Undone
@@ -967,9 +967,9 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [seq, operations]
+                required: [action_ref, operations]
                 properties:
-                  seq: { type: integer }
+                  action_ref: { type: string, format: uuid }
                   operations: { type: array, items: { $ref: "#/components/schemas/Operation" }, description: What the undo left; a removed operation is absent }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1226,10 +1226,10 @@ components:
       additionalProperties: false
       required: [possible]
       properties:
-        seq: { type: integer, description: Absent when there is nothing to undo }
+        action_ref: { type: string, format: uuid, description: "Names the action, for its author only. Absent when there is nothing to undo" }
         action: { type: string }
         possible: { type: boolean }
-        reason: { type: string, enum: [nothing, changed, locked, account_closed, account_changed, category_missing] }
+        reason: { type: string, enum: [nothing, changed, locked, account_closed, account_changed] }
         operation:
           type: object
           additionalProperties: false

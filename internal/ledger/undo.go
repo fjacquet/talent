@@ -81,10 +81,10 @@ type UndoOperation struct {
 	Date    Date        `json:"date"`
 }
 
-// UndoPreview is the next action the caller can take back. Without Seq there is none. Reason says in
-// general terms why it is not possible.
+// UndoPreview is the next action the caller can take back. Without ActionRef there is none. Reason says
+// in general terms why it is not possible.
 type UndoPreview struct {
-	Seq       int64          `json:"seq,omitempty"`
+	ActionRef uuid.UUID      `json:"action_ref,omitzero"`
 	Action    string         `json:"action,omitempty"`
 	Possible  bool           `json:"possible"`
 	Reason    string         `json:"reason,omitempty"`
@@ -96,7 +96,7 @@ type UndoPreview struct {
 
 // UndoResult is what an undo left; an operation that it removed is not in it.
 type UndoResult struct {
-	Seq        int64       `json:"seq"`
+	ActionRef  uuid.UUID   `json:"action_ref"`
 	Operations []Operation `json:"operations"`
 }
 
@@ -105,20 +105,75 @@ type reversal struct {
 	current, target *Operation
 }
 
-// plan finds the next action to undo and checks all of it: one failure blocks the whole.
-func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []reversal, err error) {
-	var next *int64
-	if err := tx.QueryRow(ctx, "SELECT last_undoable()").Scan(&next); err != nil {
-		return p, nil, err
+// plan finds the next action to undo, under the number seq. next is the number that write gave: the
+// undo is tried under it and taken back, so that the preview and the undo refuse alike, what the checks
+// of the database find on a side out of sight included.
+//
+// An action that nothing can bring back, or that the books would refuse, is passed over for an older
+// one; "changed" stays next only when somebody could still make it possible again. last_undoable passes
+// over the former. A refusal of the books is for now only, as whoever changed the other side can change
+// it back: with nothing older to offer, that action is shown, as "changed".
+func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPreview, seq int64, steps []reversal, err error) {
+	var refused *UndoPreview
+	var refusedSeq int64
+	var before *int64
+	for {
+		var found *int64
+		if err := tx.QueryRow(ctx, "SELECT last_undoable($1)", before).Scan(&found); err != nil {
+			return p, 0, nil, err
+		}
+		if found == nil {
+			break
+		}
+		p, steps, err = s.check(ctx, tx, *found)
+		if err != nil || !p.Possible {
+			return p, *found, nil, err
+		}
+		trial, err := tx.Begin(ctx)
+		if err != nil {
+			return p, 0, nil, err
+		}
+		err = translate(s.takeBack(ctx, trial, next, *found, steps))
+		if rollback := trial.Rollback(ctx); rollback != nil {
+			return p, 0, nil, rollback
+		}
+		var rule *ErrRule
+		switch {
+		case err == nil:
+			return p, *found, steps, nil
+		case !errors.As(err, &rule) || rule.Field != "":
+			return p, 0, nil, err
+		}
+		if refused == nil {
+			p.Possible, p.Reason, p.Restores = false, "changed", nil
+			first := p
+			refused, refusedSeq = &first, *found
+		}
+		before = found
 	}
-	if next == nil {
-		return UndoPreview{Reason: "nothing"}, nil, nil
+	if refused != nil {
+		return *refused, refusedSeq, nil, nil
 	}
-	p.Seq = *next
+	return UndoPreview{Reason: "nothing"}, 0, nil, nil
+}
 
-	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after FROM change_log
+// takeBack writes the undo of the action seq under the number next, and runs at once the checks that
+// otherwise wait for the commit.
+func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, steps []reversal) error {
+	for _, step := range steps {
+		if err := s.apply(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE")
+	return err
+}
+
+// check reads the action seq and checks all of it: one failure blocks the whole.
+func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, steps []reversal, err error) {
+	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after, action_ref FROM change_log
 		WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = 'operation'
-		ORDER BY object_id`, p.Seq)
+		ORDER BY object_id`, seq)
 	if err != nil {
 		return p, nil, err
 	}
@@ -128,7 +183,7 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []r
 	var id uuid.UUID
 	var version int
 	var b, a *Operation
-	_, err = pgx.ForEachRow(rows, []any{&id, &p.Action, &version, &b, &a}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &p.Action, &version, &b, &a, &p.ActionRef}, func() error {
 		if _, ok := versions[id]; !ok {
 			ids = append(ids, id)
 		}
@@ -239,16 +294,6 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []r
 		if !same {
 			return block("account_changed")
 		}
-		for _, l := range was.Splits {
-			if l.Category == nil {
-				continue
-			}
-			if _, err := category(ctx, tx, *l.Category); errors.Is(err, ErrNotFound) {
-				return block("category_missing")
-			} else if err != nil {
-				return p, nil, err
-			}
-		}
 	}
 	p.Possible = true
 	for i, id := range ids {
@@ -291,25 +336,34 @@ func effectiveVersion(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int)
 	return version, err
 }
 
-// NextUndo describes what Undo would take back.
+// errDiscard rolls a preview back.
+var errDiscard = errors.New("discard")
+
+// NextUndo describes what Undo would take back. It writes nothing.
 func (s *Service) NextUndo(ctx context.Context, who store.Who) (p UndoPreview, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) (err error) {
-		p, _, err = s.plan(ctx, tx)
-		return err
+	err = s.write(ctx, who, func(tx pgx.Tx, next int64) (err error) {
+		if p, _, _, err = s.plan(ctx, tx, next); err != nil {
+			return err
+		}
+		return errDiscard
 	})
+	if errors.Is(err, errDiscard) {
+		err = nil
+	}
 	return p, err
 }
 
-// Undo takes back the caller's action seq, which must be the next one: nobody undoes something other
+// Undo takes back the caller's action ref, which must be the next one: nobody undoes something other
 // than what they saw. Sent again, it answers as done and writes nothing.
-func (s *Service) Undo(ctx context.Context, who store.Who, seq int64) (out UndoResult, err error) {
-	if seq <= 0 {
-		return out, invalid("seq")
+func (s *Service) Undo(ctx context.Context, who store.Who, ref uuid.UUID) (out UndoResult, err error) {
+	if ref == uuid.Nil() {
+		return out, invalid("action_ref")
 	}
-	out = UndoResult{Seq: seq, Operations: []Operation{}}
+	out = UndoResult{ActionRef: ref, Operations: []Operation{}}
 	err = s.write(ctx, who, func(tx pgx.Tx, next int64) error {
 		rows, err := tx.Query(ctx, `SELECT DISTINCT object_id FROM change_log WHERE space_id = `+curSpace+`
-			AND undoes = $1 AND author = `+curUser, seq)
+			AND author = `+curUser+` AND undoes = (SELECT seq FROM change_log WHERE space_id = `+curSpace+`
+			AND action_ref = $1 AND author = `+curUser+` LIMIT 1)`, ref)
 		if err != nil {
 			return err
 		}
@@ -321,19 +375,19 @@ func (s *Service) Undo(ctx context.Context, who store.Who, seq int64) (out UndoR
 			out.Operations, err = s.operations(ctx, tx, done)
 			return err
 		}
-		p, steps, err := s.plan(ctx, tx)
+		p, seq, steps, err := s.plan(ctx, tx, next)
 		switch {
 		case err != nil:
 			return err
-		case p.Seq != seq:
+		case p.ActionRef != ref:
 			return conflict("undo_outdated")
 		case !p.Possible:
 			return conflict("undo_blocked")
 		}
+		if err := s.takeBack(ctx, tx, next, seq, steps); err != nil {
+			return err
+		}
 		for _, step := range steps {
-			if err := s.apply(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
-				return err
-			}
 			if step.target != nil {
 				out.Operations = append(out.Operations, *step.target)
 			}
@@ -345,10 +399,5 @@ func (s *Service) Undo(ctx context.Context, who store.Who, seq int64) (out UndoR
 		}
 		return nil
 	})
-	// What the checks did not foresee and the books refuse is a block like any other.
-	var rule *ErrRule
-	if errors.As(err, &rule) && rule.Field == "" {
-		err = conflict("undo_blocked")
-	}
 	return out, err
 }

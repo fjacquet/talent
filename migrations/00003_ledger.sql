@@ -155,10 +155,15 @@ CREATE TABLE talent.change_log (
   version    integer,
   -- On the rows of an undo, the number of the action it undid.
   undoes     bigint,
+  -- What the API calls an action: random, so that it says nothing of the others, as seq would.
+  -- next_seq draws one per transaction.
+  action_ref uuid        NOT NULL DEFAULT coalesce(nullif(current_setting('app.action_ref', true), '')::uuid, gen_random_uuid()),
   -- A move writes one row per account, each with its own side.
   UNIQUE NULLS NOT DISTINCT (space_id, seq, object_id, account_id),
   CHECK (account_id IS NULL OR owner_id IS NULL)
 );
+CREATE INDEX ON talent.change_log (space_id, object_id, seq);
+CREATE INDEX ON talent.change_log (space_id, action_ref);
 
 CREATE VIEW talent.posting WITH (security_invoker = true) AS
   SELECT space_id, id AS operation_id, account_id AS carrier_id, currency, state,
@@ -228,6 +233,7 @@ END $$;
 -- +goose StatementBegin
 CREATE FUNCTION talent.next_seq() RETURNS bigint
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+  SELECT set_config('app.action_ref', gen_random_uuid()::text, true);
   UPDATE space SET last_seq = last_seq + 1
   WHERE id = nullif(current_setting('app.space_id', true), '')::uuid AND is_member()
   RETURNING last_seq
@@ -256,19 +262,36 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
--- The number of the caller's next action to undo. An action on an account that they may no longer edit,
--- or that is gone, is passed over, so that it does not hold back the older ones.
+-- The number of the caller's next action to undo, older than p_before when given. One that nothing can
+-- ever bring back is passed over, so that it does not hold back the older ones: on an account that they
+-- may no longer edit or that is gone, on an operation deleted with its account, or on an operation where
+-- it, or a later action still standing, would have to restore a category that is gone.
 -- +goose StatementBegin
-CREATE FUNCTION talent.last_undoable() RETURNS bigint
+CREATE FUNCTION talent.last_undoable(p_before bigint) RETURNS bigint
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
   SELECT c.seq FROM change_log c
   WHERE c.space_id = nullif(current_setting('app.space_id', true), '')::uuid AND is_member()
     AND c.author = nullif(current_setting('app.user_id', true), '')::uuid
-    AND c.object = 'operation' AND c.undoes IS NULL
+    AND c.object = 'operation' AND c.undoes IS NULL AND (p_before IS NULL OR c.seq < p_before)
     AND NOT EXISTS (SELECT FROM change_log u
       WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)
     AND NOT EXISTS (SELECT FROM change_log x
       WHERE x.space_id = c.space_id AND x.seq = c.seq AND x.account_id NOT IN (SELECT accounts_at(3::smallint)))
+    AND NOT EXISTS (SELECT FROM change_log x
+      CROSS JOIN LATERAL (SELECT l.account_id, l.after FROM change_log l
+        WHERE l.space_id = x.space_id AND l.object = 'operation' AND l.object_id = x.object_id
+        ORDER BY l.seq DESC, l.after IS NULL LIMIT 1) latest
+      WHERE x.space_id = c.space_id AND x.seq = c.seq AND latest.after IS NULL
+        AND NOT EXISTS (SELECT FROM account a WHERE a.space_id = c.space_id AND a.id = latest.account_id))
+    AND NOT EXISTS (SELECT FROM change_log x
+      JOIN change_log l ON l.space_id = x.space_id AND l.object = 'operation' AND l.object_id = x.object_id
+        AND l.seq >= x.seq AND l.undoes IS NULL
+      CROSS JOIN LATERAL jsonb_array_elements(l.before -> 'splits') line
+      WHERE x.space_id = c.space_id AND x.seq = c.seq AND line ->> 'category_id' IS NOT NULL
+        AND NOT EXISTS (SELECT FROM category g
+          WHERE g.space_id = c.space_id AND g.id = (line ->> 'category_id')::uuid)
+        AND NOT EXISTS (SELECT FROM change_log u
+          WHERE u.space_id = l.space_id AND u.undoes = l.seq AND u.author = l.author))
   ORDER BY c.seq DESC LIMIT 1
 $$;
 -- +goose StatementEnd
@@ -573,6 +596,21 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+-- A space that still exists keeps an administrator.
+-- +goose StatementBegin
+CREATE FUNCTION talent.check_last_admin() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+BEGIN
+  PERFORM require_read_committed();
+  PERFORM pg_advisory_xact_lock(hashtextextended(OLD.space_id::text, 0));
+  IF EXISTS (SELECT FROM space WHERE id = OLD.space_id)
+     AND NOT EXISTS (SELECT FROM membership WHERE space_id = OLD.space_id AND role = 'admin') THEN
+    RAISE EXCEPTION 'last_admin' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END $$;
+-- +goose StatementEnd
+
 -- A payee used on an account that someone else reads becomes common, for good.
 -- +goose StatementBegin
 CREATE FUNCTION talent.share_payees() RETURNS trigger
@@ -641,6 +679,8 @@ CREATE CONSTRAINT TRIGGER transfer_restored AFTER UPDATE ON talent.operation
   EXECUTE FUNCTION talent.check_transfer();
 CREATE CONSTRAINT TRIGGER last_holder AFTER UPDATE OR DELETE ON talent.account_access
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION talent.check_last_holder();
+CREATE CONSTRAINT TRIGGER last_admin AFTER UPDATE OR DELETE ON talent.membership
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.role = 'admin') EXECUTE FUNCTION talent.check_last_admin();
 CREATE CONSTRAINT TRIGGER share_on_use AFTER INSERT OR UPDATE OF payee_id, account_id ON talent.operation
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.payee_id IS NOT NULL)
   EXECUTE FUNCTION talent.share_payees();
@@ -653,14 +693,14 @@ REVOKE ALL ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid),
   talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
   talent.check_amount(), talent.check_payee(), talent.keep_shared(), talent.check_category(),
   talent.check_locked(), talent.check_operation(), talent.check_transfer(), talent.check_last_holder(),
-  talent.share_payees(), talent.delete_category(uuid, uuid), talent.require_read_committed(),
-  talent.operation_id_used(uuid), talent.transfer_id_used(uuid), talent.last_undoable() FROM PUBLIC;
+  talent.check_last_admin(), talent.share_payees(), talent.delete_category(uuid, uuid), talent.require_read_committed(),
+  talent.operation_id_used(uuid), talent.transfer_id_used(uuid), talent.last_undoable(bigint) FROM PUBLIC;
 -- The checks call it as their own role: talent_policy, or the caller for check_category.
 GRANT EXECUTE ON FUNCTION talent.require_read_committed() TO talent_app, talent_policy;
 GRANT EXECUTE ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid), talent.transfer_state(uuid),
   talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
   talent.delete_category(uuid, uuid), talent.operation_id_used(uuid), talent.transfer_id_used(uuid),
-  talent.last_undoable() TO talent_app;
+  talent.last_undoable(bigint) TO talent_app;
 ALTER FUNCTION talent.accounts_at(smallint) OWNER TO talent_policy;
 ALTER FUNCTION talent.balance_today(uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.transfer_state(uuid) OWNER TO talent_policy;
@@ -670,10 +710,11 @@ ALTER FUNCTION talent.check_locked() OWNER TO talent_policy;
 ALTER FUNCTION talent.check_operation() OWNER TO talent_policy;
 ALTER FUNCTION talent.check_transfer() OWNER TO talent_policy;
 ALTER FUNCTION talent.check_last_holder() OWNER TO talent_policy;
+ALTER FUNCTION talent.check_last_admin() OWNER TO talent_policy;
 ALTER FUNCTION talent.share_payees() OWNER TO talent_policy;
 ALTER FUNCTION talent.delete_category(uuid, uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.operation_id_used(uuid) OWNER TO talent_policy;
-ALTER FUNCTION talent.last_undoable() OWNER TO talent_policy;
+ALTER FUNCTION talent.last_undoable(bigint) OWNER TO talent_policy;
 ALTER FUNCTION talent.transfer_id_used(uuid) OWNER TO talent_policy;
 
 -- currency and account: create_account fires check_amount as talent_policy.
