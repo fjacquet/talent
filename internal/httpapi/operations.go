@@ -125,8 +125,14 @@ func (a *api) history(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) payees(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.SuggestPayees(r.Context(), membership(r).who, r.URL.Query().Get("prefix"))
-	a.reply(w, http.StatusOK, map[string]any{"payees": list}, err)
+	who, prefix := membership(r).who, r.URL.Query().Get("prefix")
+	list, err := a.ledger.SuggestPayees(r.Context(), who, prefix)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	guess, err := a.ledger.GuessCategory(r.Context(), who, prefix)
+	a.reply(w, http.StatusOK, map[string]any{"payees": list, "guess": guess}, err)
 }
 
 func (a *api) summary(w http.ResponseWriter, r *http.Request) {

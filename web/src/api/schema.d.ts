@@ -1426,6 +1426,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/categories/known": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take in the names and words that camt-csv has learnt, shared by the whole space
+         * @description Each member is the text of one of its files. A category that the space lacks is made, a label already known takes the category of the file.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description categories.yaml */
+                        categories?: string;
+                        /** @description creditors.yaml: who pays the family */
+                        creditors?: string;
+                        /** @description debtors.yaml: whom the family pays */
+                        debtors?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description What the files gave */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KnownResult"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/categories/{id}": {
         parameters: {
             query?: never;
@@ -2190,6 +2246,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             payees: components["schemas"]["PayeeSuggestion"][];
+                            guess: components["schemas"]["Guess"];
                         };
                     };
                 };
@@ -2630,6 +2687,24 @@ export interface components {
             /** @description Absent when there was none, or on an account one does not read */
             before?: components["schemas"]["Operation"];
             after?: components["schemas"]["Operation"];
+        };
+        KnownResult: {
+            /** @description The categories made */
+            categories: number;
+            names: number;
+            words: number;
+            /** @description The names left out, since the space has no such category */
+            unknown: {
+                label: string;
+                category: string;
+            }[];
+        };
+        /** @description The category that the text calls for by the known names and words, in each direction */
+        Guess: {
+            /** Format: uuid */
+            expense?: string;
+            /** Format: uuid */
+            income?: string;
         };
         PayeeSuggestion: {
             name: string;

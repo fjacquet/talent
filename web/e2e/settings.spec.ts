@@ -169,6 +169,42 @@ test('categories', async ({ page, server, authenticator: _ }) => {
   expect(now.splits[0].category_id).toBeUndefined()
 })
 
+test('known names', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant')
+  await settings(page)
+  await page.getByRole('link', { name: 'Catégories' }).click()
+  const file = (name: string, text: string) => ({ name, mimeType: 'application/yaml', buffer: Buffer.from(text) })
+  const choose = page.getByLabel('Importer mes noms connus')
+  await choose.setInputFiles([
+    file('categories.yaml', 'categories:\n  - name: Jardin\n    keywords: [pépinière]\n'),
+    file('debtors.yaml', 'marché du pont: Courses\nlibrairie du lac: Livres\n'),
+    file('notes.yaml', 'a: b'),
+  ])
+  const status = page.locator('.known-names').getByRole('status')
+  await expect(status).toContainText('Importé. Noms : 1. Mots-clés : 1. Nouvelles catégories : 1.')
+  await expect(status).toContainText('librairie du lac : Livres')
+  await expect(status).toContainText('notes.yaml')
+  await expect(page.getByRole('button', { name: /^Jardin/ })).toBeVisible()
+
+  // Both serve at once in the entry form, and what one chooses is not touched.
+  await page.goto('/operations/new')
+  const payee = page.getByLabel('Chez qui ?')
+  const chosen = (name: string) => page.locator('.cats').getByRole('radio', { name })
+  await payee.fill('MARCHE DU PONT')
+  await expect(chosen('Courses')).toBeChecked()
+  await payee.fill('Pépinière Exemple')
+  await expect(chosen('Jardin')).toBeChecked()
+  await page.locator('.cats label').filter({ hasText: 'Santé' }).click()
+  await payee.fill('Marché du Pont')
+  await expect(chosen('Santé')).toBeChecked()
+
+  await page.goto('/settings/categories')
+  await choose.setInputFiles([file('debtors.yaml', '- faux')])
+  await expect(page.getByRole('alert')).toBeVisible()
+})
+
 test('licence of the icons', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   await settings(page)

@@ -84,6 +84,7 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/categories", "/spaces/{space}/categories", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"POST /api/v1/spaces/{space}/categories", "/spaces/{space}/categories", `{"name":"New","sense":"expense"}`, [people]int{201, 201, 201, 201, 201, 201, 201, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/categories/defaults", "/spaces/{space}/categories/defaults", `{"language":"en"}`, [people]int{204, 204, 204, 204, 204, 204, 204, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/categories/known", "/spaces/{space}/categories/known", `{"debtors":"some shop: Food"}`, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/categories/{id}", "/spaces/{space}/categories/{food}", `{"name":"Meals"}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/categories/{id}", "/spaces/{space}/categories/{food}", `{"replacement":"{fees}"}`, [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
 

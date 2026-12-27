@@ -160,7 +160,7 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
   const [logoFor, setLogoFor] = useState<string>()
 
   const payees = usePayees(space.id, payee)
-  const { known, suggestions } = payees
+  const { known, suggestions, guess } = payees
   const proposed = usable.some((a) => a.id === known?.account_id) ? known!.account_id : undefined
   const stored = remembered()
   const accountId =
@@ -168,16 +168,17 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
   const account = usable.find((a) => a.id === accountId)
   const currency = account?.currency ?? 'CHF'
   const fits = (c?: Category) => !!c && (belongs(c, direction) || (direction === 'income' && !!known?.refund))
-  const proposal = categories.find((c) => c.id === known?.category_id)
+  const guessed = categories.find((c) => c.id === guess?.[direction])
+  // What was last chosen for this payee comes before what the files say of it.
+  const last = categories.find((c) => c.id === known?.category_id)
+  const proposal = fits(last) ? last : guessed && (belongs(guessed, direction) || direction === 'income') ? guessed : undefined
   const picked = categories.find((c) => c.id === chosen?.id)
   // One of the other sense waits for its direction to come back; chosen in this one, it is a refund.
   const categoryId = chosen
     ? !picked || belongs(picked, direction) || chosen.way === direction
       ? chosen.id
       : null
-    : fits(proposal)
-      ? proposal!.id
-      : null
+    : (proposal?.id ?? null)
   const category = categories.find((c) => c.id === categoryId)
 
   /** A conflict settled from its own screen. */

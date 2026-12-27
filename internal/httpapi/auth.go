@@ -75,6 +75,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/categories", a.requireSpace(a.categories)},
 		{"POST /api/v1/spaces/{space}/categories", a.requireSpace(a.createCategory)},
 		{"POST /api/v1/spaces/{space}/categories/defaults", a.requireSpace(a.defaultCategories)},
+		{"POST /api/v1/spaces/{space}/categories/known", a.requireSpace(a.importKnown)},
 		{"PATCH /api/v1/spaces/{space}/categories/{id}", a.requireSpace(a.updateCategory)},
 		{"DELETE /api/v1/spaces/{space}/categories/{id}", a.requireSpace(a.deleteCategory)},
 		{"GET /api/v1/spaces/{space}/operations", a.requireSpace(a.operations)},

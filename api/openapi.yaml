@@ -552,6 +552,35 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/categories/known:
+    post:
+      summary: Take in the names and words that camt-csv has learnt, shared by the whole space
+      description: >
+        Each member is the text of one of its files. A category that the space lacks is made, a label
+        already known takes the category of the file.
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                categories: { type: string, description: categories.yaml }
+                creditors: { type: string, description: "creditors.yaml: who pays the family" }
+                debtors: { type: string, description: "debtors.yaml: whom the family pays" }
+      responses:
+        "200":
+          description: What the files gave
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnownResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/categories/{id}:
     patch:
       summary: Rename or move a category
@@ -915,7 +944,7 @@ paths:
           description: Suggestions
           content:
             application/json:
-              schema: { type: object, additionalProperties: false, required: [payees], properties: { payees: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/PayeeSuggestion" } } } }
+              schema: { type: object, additionalProperties: false, required: [payees, guess], properties: { payees: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/PayeeSuggestion" } }, guess: { $ref: "#/components/schemas/Guess" } } }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1292,6 +1321,31 @@ components:
         action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, link, unlink, undo] }
         before: { $ref: "#/components/schemas/Operation", description: "Absent when there was none, or on an account one does not read" }
         after: { $ref: "#/components/schemas/Operation" }
+    KnownResult:
+      type: object
+      additionalProperties: false
+      required: [categories, names, words, unknown]
+      properties:
+        categories: { type: integer, description: The categories made }
+        names: { type: integer }
+        words: { type: integer }
+        unknown:
+          description: The names left out, since the space has no such category
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, category]
+            properties:
+              label: { type: string }
+              category: { type: string }
+    Guess:
+      description: The category that the text calls for by the known names and words, in each direction
+      type: object
+      additionalProperties: false
+      properties:
+        expense: { type: string, format: uuid }
+        income: { type: string, format: uuid }
     PayeeSuggestion:
       type: object
       additionalProperties: false

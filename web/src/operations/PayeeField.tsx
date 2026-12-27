@@ -13,17 +13,25 @@ export type Suggestion = components['schemas']['PayeeSuggestion']
 // Two writings that the server takes for one payee.
 const key = (name: string) => name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
-/** The payees that start like the text, and the one it names. */
+/** The payees that start like the text, the one it names, and the category that the known names give it. */
 export function usePayees(space: string, text: string) {
   const prefix = text.trim()
-  const { data = [], error, isPending, isPlaceholderData } = useQuery({
+  const { data, error, isPending, isPlaceholderData } = useQuery({
     queryKey: ['payees', space, prefix],
-    queryFn: async () => (await api.GET('/spaces/{space}/payees', { params: { path: { space }, query: { prefix } } })).data!.payees,
+    queryFn: async () => (await api.GET('/spaces/{space}/payees', { params: { path: { space }, query: { prefix } } })).data!,
     // The list of the letters typed before still holds the name while the next one comes.
     placeholderData: keepPreviousData,
   })
-  const known = prefix ? data.find((p) => key(p.name) === key(prefix)) : undefined
-  return { known, suggestions: known ? [] : data.slice(0, 5), error, pending: !!prefix && (isPending || isPlaceholderData) }
+  const payees = data?.payees ?? []
+  const known = prefix ? payees.find((p) => key(p.name) === key(prefix)) : undefined
+  return {
+    known,
+    suggestions: known ? [] : payees.slice(0, 5),
+    // That of the letters typed before would flash another category.
+    guess: prefix && !isPlaceholderData ? data?.guess : undefined,
+    error,
+    pending: !!prefix && (isPending || isPlaceholderData),
+  }
 }
 
 export function PayeeField({

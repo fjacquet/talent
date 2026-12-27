@@ -101,6 +101,15 @@ func (a *api) defaultCategories(w http.ResponseWriter, r *http.Request) {
 	a.reply(w, 0, nil, a.ledger.SeedCategories(r.Context(), membership(r).who, lang))
 }
 
+func (a *api) importKnown(w http.ResponseWriter, r *http.Request) {
+	var body ledger.KnownFiles
+	if !decode(w, r, &body) {
+		return
+	}
+	result, err := a.ledger.ImportKnown(r.Context(), membership(r).who, body)
+	a.reply(w, http.StatusOK, result, err)
+}
+
 // The languages a space may be created in; absent means French.
 func language(l string) (string, bool) {
 	if l == "" {

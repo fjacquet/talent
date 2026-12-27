@@ -155,6 +155,11 @@ func (s *Service) DeleteCategory(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
+		// What names it goes on to the replacement; else it goes with the category.
+		if _, err := tx.Exec(ctx, "UPDATE known_label SET category_id = $2 WHERE space_id = "+curSpace+
+			" AND category_id = $1 AND EXISTS (SELECT FROM category WHERE space_id = "+curSpace+" AND id = $2)", id, replacement); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "SELECT delete_category($1, $2)", id, replacement); err != nil {
 			return err
 		}

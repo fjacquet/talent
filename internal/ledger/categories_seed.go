@@ -24,19 +24,29 @@ type startingCategory struct {
 	Name               string
 	EN                 string
 	Sense, Icon, Color string
+	Keywords           []string
 }
 
-// UseCategories replaces the starting categories by those of a file in the format of
-// categories.yaml. What the file leaves out about a category known there is taken from there, so
-// that the file of camt-csv, which has only names, keeps its icons.
+// UseCategories replaces the starting categories by those of a file.
 func (s *Service) UseCategories(file []byte) error {
+	list, err := completeCategories(file)
+	if err == nil {
+		s.starting = list
+	}
+	return err
+}
+
+// completeCategories reads a file in the format of categories.yaml. What it leaves out about a
+// category known to the program is taken from there, so that the file of camt-csv, which has only
+// names and keywords, gets icons.
+func completeCategories(file []byte) ([]startingCategory, error) {
 	known, err := readCategories(defaultCategories)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	list, err := readCategories(file)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	names := map[string]bool{}
 	for i, c := range list {
@@ -50,23 +60,22 @@ func (s *Service) UseCategories(file []byte) error {
 		c.Color = cmp.Or(c.Color, d.Color, Colors[0])
 		for _, name := range []*string{&c.Name, &c.EN} {
 			if *name, err = cleanName(*name, "name"); err != nil {
-				return fmt.Errorf("category %d: name: %w", i+1, err)
+				return nil, fmt.Errorf("category %d: name: %w", i+1, err)
 			}
 		}
 		if names[c.Name] {
-			return fmt.Errorf("category %q is there twice", c.Name)
+			return nil, fmt.Errorf("category %q is there twice", c.Name)
 		}
 		names[c.Name] = true
 		if !slices.Contains(senses, c.Sense) {
-			return fmt.Errorf("category %q: unknown sense %q", c.Name, c.Sense)
+			return nil, fmt.Errorf("category %q: unknown sense %q", c.Name, c.Sense)
 		}
 		if checkLook(&c.Icon, &c.Color) != nil {
-			return fmt.Errorf("category %q: unknown icon %q or color %q", c.Name, c.Icon, c.Color)
+			return nil, fmt.Errorf("category %q: unknown icon %q or color %q", c.Name, c.Icon, c.Color)
 		}
 		list[i] = c
 	}
-	s.starting = list
-	return nil
+	return list, nil
 }
 
 func readCategories(file []byte) ([]startingCategory, error) {
