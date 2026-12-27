@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -58,6 +59,28 @@ func (s *Service) DeletedFamilies(ctx context.Context) (list []DeletedSpace, err
 			return err
 		}
 		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DeletedSpace])
+		return err
+	})
+	return list, err
+}
+
+// Series is a repeating operation that the daily task goes through, with whom it writes it as.
+type Series struct {
+	Who store.Who
+	ID  uuid.UUID
+}
+
+// Series lists those of every family that nothing stopped.
+func (s *Service) Series(ctx context.Context) (list []Series, err error) {
+	err = s.read(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT space_id, schedule_id, author FROM schedules_to_run()")
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (x Series, err error) {
+			err = row.Scan(&x.Who.Space, &x.ID, &x.Who.User)
+			return x, err
+		})
 		return err
 	})
 	return list, err

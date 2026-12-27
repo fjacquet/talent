@@ -150,6 +150,28 @@ func purgeDaily(ctx context.Context, s *auth.Service, log *slog.Logger) {
 	}
 }
 
+// scheduleDaily writes the occurrences that have come within reach and confirms those that confirm
+// themselves, at the start and then every hour: a day begins at another hour in each family and moves
+// with the change of hour, and a run that has nothing to do writes nothing.
+func scheduleDaily(ctx context.Context, signer *auth.Service, book *ledger.Service, log *slog.Logger) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		written, confirmed, err := book.RunSchedules(ctx, signer)
+		if written+confirmed > 0 {
+			log.Info("repeating operations", "written", written, "confirmed", confirmed)
+		}
+		if err != nil && ctx.Err() == nil {
+			log.Error("repeating operations failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
 // importExport makes a new family from an export and prints the link for the person who made it, or
 // drops what a failed try left.
 func importExport(cfg config.Config, command, path string) error {
@@ -251,6 +273,7 @@ func serve(cfg config.Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
 	go purgeDaily(ctx, signer, log)
+	go scheduleDaily(ctx, signer, book, log)
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()

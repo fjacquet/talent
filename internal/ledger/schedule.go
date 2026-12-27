@@ -6,10 +6,12 @@ package ledger
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -924,6 +926,25 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 		return 0, 0, err
 	}
 	return written, confirmed, nil
+}
+
+// RunSchedules goes through every series that signer lists, each in its own transaction: one that
+// fails stays as it was and does not stop the others.
+func (s *Service) RunSchedules(ctx context.Context, signer *auth.Service) (written, confirmed int, err error) {
+	list, err := signer.Series(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	var failed []error
+	for _, x := range list {
+		w, c, err := s.RunSchedule(ctx, x.Who, x.ID)
+		written, confirmed = written+w, confirmed+c
+		// The id alone: nothing of the books goes to the log.
+		if err != nil {
+			failed = append(failed, fmt.Errorf("series %s: %w", x.ID, err))
+		}
+	}
+	return written, confirmed, errors.Join(failed...)
 }
 
 // decorateSeries sets which occurrence each operation is, for who sees the series.

@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
@@ -337,4 +338,29 @@ func TestConfirmWithAnotherAmount(t *testing.T) {
 	// One « Défaire » takes back both.
 	b.undo(b.Alice)
 	b.wantWritten(b.Joint, "2027-01-01 planned -100.00", "2027-02-01 planned -100.00")
+}
+
+// The daily task finds the series of every family and writes each as its author.
+func TestRunSchedules(t *testing.T) {
+	b, at := clocked(t, "2027-01-01")
+	signer, err := auth.New(b.db.Auth, "http://localhost", time.Now)
+	b.must(err)
+	b.series(b.Alice, b.rent(b.Joint, "2027-01-01"))
+	stopped := b.series(b.Bruno, b.rent(b.Joint, "2027-01-02"))
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	at("2027-03-01")
+	w, c, err := b.RunSchedules(ctx, signer)
+	b.must(err)
+	if w != 2 || c != 0 {
+		t.Fatalf("written = %d, confirmed = %d", w, c)
+	}
+	list, _ := b.occurrences(b.Alice, b.Joint)
+	for _, o := range list {
+		if o.Schedule.ID == stopped.ID && *o.OperatedOn > "2027-02-02" {
+			t.Fatalf("written for who lost the right: %+v", o)
+		}
+		if o.Schedule.ID != stopped.ID && o.CreatedBy != b.Alice.User {
+			t.Fatalf("written by %v", o.CreatedBy)
+		}
+	}
 }
