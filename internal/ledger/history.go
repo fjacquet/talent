@@ -222,9 +222,8 @@ func inBooks(d *importDraft, list []*candidate) {
 		for _, c := range same[amountKey{account: r.account, amount: r.amount.String()}] {
 			if c.day == r.day || len(c.fingerprints) > 0 && apart(c.day, r.day) <= 3 {
 				r.decision, r.reason = "check", "in_books"
-				// Shown with the question, never a choice.
-				r.targets = []ImportTarget{c.target("same")}
-				break
+				// Shown with the question, never a choice: all of them, so that one's own is among them.
+				r.targets = append(r.targets, c.target("same"))
 			}
 		}
 	}

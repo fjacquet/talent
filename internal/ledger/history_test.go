@@ -741,3 +741,16 @@ func TestHistoryEntryWithoutTheFeeIsLinkedOnceCorrected(t *testing.T) {
 	want(t, decisions(p), "link:match")
 	golden(t, b.commit(b.Alice, p))
 }
+
+// A history row near several operations shows them all, so that one's own is among them.
+func TestHistoryRowShowsEveryOperationNear(t *testing.T) {
+	b := newBook(t)
+	account := b.bankAccount("Joint", ibanJoint, 100_000, "2025-12-01")
+	bank := []past{{date: "2026-01-05", cents: -450, label: "a"}, {date: "2026-01-06", cents: -450, label: "b"}}
+	b.commit(b.Alice, b.into(b.Alice, b.preview(b.Alice, monthly(ibanJoint, "2026-01", 100_000, bank)), map[string]uuid.UUID{}))
+	p := b.into(b.Alice, b.historyPreview(b.Alice, history(bank[1:])), map[string]uuid.UUID{"Courant": account})
+	want(t, decisions(p), "check:in_books")
+	if len(p.Rows[0].Targets) != 2 {
+		t.Fatalf("targets = %+v", p.Rows[0].Targets)
+	}
+}
