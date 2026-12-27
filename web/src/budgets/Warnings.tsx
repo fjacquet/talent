@@ -1,4 +1,4 @@
-// On the home screen: the way to the budgets, and the lines that are at 80 % or more.
+// On the home screen: the lines of the budgets that are at 80 % or more.
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -10,19 +10,22 @@ import { lineName } from './lineName'
 import { warning } from './model'
 import { budgetsQuery } from './queries'
 
-export function BudgetWarnings({ today, categories }: { today: string; categories: Category[] }) {
-  const { t } = useTranslation()
+/** The lines to warn of. A comfort of the home screen: without network or an answer, none. */
+export function useWarnings(today: string) {
   const { space } = useSession()
   const offline = useOffline()
-  // A comfort of the home screen: without network or an answer, the link alone.
   const budgets = useQuery({ ...budgetsQuery(space.id, today), enabled: !offline })
-  const byId = new Map(categories.map((c) => [c.id, c]))
-  const warnings = (budgets.data ?? []).flatMap((budget) =>
+  return (budgets.data ?? []).flatMap((budget) =>
     budget.lines.flatMap((line) => {
       const state = warning(line)
       return state ? [{ budget, line, state }] : []
     }),
   )
+}
+
+export function BudgetWarnings({ warnings, today, categories }: { warnings: ReturnType<typeof useWarnings>; today: string; categories: Category[] }) {
+  const { t } = useTranslation()
+  const byId = new Map(categories.map((c) => [c.id, c]))
   return (
     <>
       <div className="section-head">
@@ -31,8 +34,7 @@ export function BudgetWarnings({ today, categories }: { today: string; categorie
           {t('seeAll')}
         </Link>
       </div>
-      {warnings.length > 0 && (
-        <ul className="card list warnings">
+      <ul className="card list warnings">
           {warnings.map(({ budget, line, state }) => (
             <li key={line.id}>
               <Link to={`/operations?${new URLSearchParams({ budget: budget.id, line: line.id, date: today })}`}>
@@ -48,7 +50,6 @@ export function BudgetWarnings({ today, categories }: { today: string; categorie
             </li>
           ))}
         </ul>
-      )}
     </>
   )
 }

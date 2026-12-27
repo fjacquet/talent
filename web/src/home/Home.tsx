@@ -4,7 +4,7 @@ import { ArrowDownLeft, ChevronRight, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
-import { BudgetWarnings } from '../budgets/Warnings'
+import { BudgetWarnings, useWarnings } from '../budgets/Warnings'
 import { Balance, Positions, Totals } from '../accounts/Balance'
 import { Below } from '../accounts/Minimum'
 import { api } from '../api/client'
@@ -13,7 +13,7 @@ import { useSession } from '../auth/session'
 import { dateText, monthOf, today } from '../lib/dateInput'
 import { Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
 import { OperationDays } from '../operations/OperationRow'
-import { Due } from '../schedules/Due'
+import { Due, useDue } from '../schedules/Due'
 import { Page } from '../shell/Page'
 import { useScreenTitle } from '../shell/useScreenTitle'
 import { Card } from '../ui/Card'
@@ -43,6 +43,9 @@ export function Home() {
     // Up to today: what is planned for later has not happened.
     queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path, query: { to: now, limit: lastOperations } } })).data!,
   })
+
+  const due = useDue(space.id, now)
+  const warnings = useWarnings(now)
 
   if (accounts.data?.accounts.length === 0) {
     return (
@@ -129,13 +132,16 @@ export function Home() {
       </div>
       <div className="home-main">
         <Waiting />
-        <Due
-          space={space.id}
-          today={now}
-          accounts={new Map(accounts.data.accounts.map((a) => [a.id, a]))}
-          categories={new Map(categories.data.map((c) => [c.id, c]))}
-        />
-        <BudgetWarnings today={now} categories={categories.data} />
+        {due.length > 0 && (
+          <Due
+            list={due}
+            space={space.id}
+            today={now}
+            accounts={new Map(accounts.data.accounts.map((a) => [a.id, a]))}
+            categories={new Map(categories.data.map((c) => [c.id, c]))}
+          />
+        )}
+        {warnings.length > 0 && <BudgetWarnings warnings={warnings} today={now} categories={categories.data} />}
         <div className="section-head">
           <h2>{t('lastOperations')}</h2>
           <Link to="/operations" aria-label={t('allOperations')}>
@@ -155,6 +161,13 @@ export function Home() {
             accounts={new Map(accounts.data.accounts.map((a) => [a.id, a]))}
             categories={new Map(categories.data.map((c) => [c.id, c]))}
           />
+        )}
+        {/* Nothing to show takes no room: the ways there, on one line. */}
+        {(due.length === 0 || warnings.length === 0) && (
+          <p className="home-links">
+            {due.length === 0 && <Link to="/schedules">{t('schedules')}</Link>}
+            {warnings.length === 0 && <Link to="/budgets">{t('budgets')}</Link>}
+          </p>
         )}
       </div>
     </div>

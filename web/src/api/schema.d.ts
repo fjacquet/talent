@@ -6667,6 +6667,13 @@ export interface components {
                 kind: "category" | "payee";
                 from: string;
                 into: string;
+                /** @description Of a starting category, in each language */
+                from_names?: {
+                    [key: string]: string;
+                };
+                into_names?: {
+                    [key: string]: string;
+                };
             };
             operation?: {
                 /** Format: uuid */

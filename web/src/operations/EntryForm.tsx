@@ -330,7 +330,8 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
         // Not remembered.
       }
       if (!initial && !saved) {
-        toast({ message: t('keptForLater') })
+        // The queue keeps the entry alone: said, or the repetition would be lost without a word.
+        toast({ message: [t('keptForLater'), ...(repeat ? [t('notRepeated')] : [])].join(' ') })
         if (!gone.current) onQueued()
         return
       }

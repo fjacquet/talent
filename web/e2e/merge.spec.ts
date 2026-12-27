@@ -71,3 +71,19 @@ test('payees: search, rename, merge, undo; categories: merge', async ({ page, se
   await expect(dialog).toHaveCount(0)
   expect(await count()).toBe(before - 1)
 })
+
+test('the undo of a merge names a starting category as the screen does', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '0')
+  // As a family made in English holds them.
+  const made = (name: string) => call(page, 'POST', `/spaces/${space}/categories`, { name, sense: 'expense' })
+  const list = await categories(page, space)
+  const from = list['Courses'] ?? (await made('Groceries')).id
+  if (list['Courses']) await call(page, 'PATCH', `/spaces/${space}/categories/${from}`, { name: 'Groceries' })
+  const into = (await made('Divers à part')).id
+  await call(page, 'POST', `/spaces/${space}/categories/${from}/merge`, { into })
+  await page.goto('/settings')
+  await page.locator('body').press('z')
+  await expect(page.getByRole('dialog').getByText('Fusion de la catégorie « Courses » dans « Divers à part ».')).toBeVisible()
+})

@@ -1138,7 +1138,7 @@
   "allSchedules": "Tout voir : les échéances",
   "late": "En retard",
   "laterList": "Plus tard",
-  "nothingDue": "Rien à venir",
+  "notRepeated": "Il ne se répétera pas : ouvrez-le ensuite et choisissez « Répéter… ».",
   "noSchedule": "Aucune échéance",
   "noScheduleText": "Ouvrez une opération et choisissez « Répéter… », ou choisissez un rythme à la saisie.",
   "noSeries": "Rien ne se répète pour l’instant.",

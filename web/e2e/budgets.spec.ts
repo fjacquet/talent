@@ -36,7 +36,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   // From the home screen: the phone has no tab for budgets.
   await page.goto('/')
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Budgets' })).toBeHidden()
-  await page.getByRole('link', { name: 'Tout voir : Budgets' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Budgets' }).click()
   await expect(title(page, 'Budgets')).toBeVisible()
   await page.getByRole('link', { name: 'Nouveau budget' }).click()
   await page.getByLabel('Nom').fill('Ménage')

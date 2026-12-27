@@ -1,18 +1,19 @@
 // On the home screen: what is late, and what comes within its reminder.
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import type { Operation } from '../api/client'
 import type { Account, Category } from '../api/queries'
 import { OperationDays } from '../operations/OperationRow'
 import { due } from './model'
 import { usePlanned } from './queries'
 
-type Props = { space: string; today: string; accounts: Map<string, Account>; categories: Map<string, Category> }
+type Props = { list: Operation[]; space: string; today: string; accounts: Map<string, Account>; categories: Map<string, Category> }
 
-export function Due(props: Props) {
+/** What is due, empty while it is not known. */
+export const useDue = (space: string, today: string) => due(usePlanned(space).data?.operations ?? [], today)
+
+export function Due({ list, ...props }: Props) {
   const { t } = useTranslation()
-  const planned = usePlanned(props.space)
-  // Nothing is said while it is not known.
-  const list = due(planned.data?.operations ?? [], props.today)
   return (
     <>
       <div className="section-head">
@@ -21,7 +22,7 @@ export function Due(props: Props) {
           {t('seeAll')}
         </Link>
       </div>
-      {list.length > 0 ? <OperationDays operations={list} {...props} /> : planned.data && <p className="hint">{t('nothingDue')}</p>}
+      <OperationDays operations={list} {...props} />
     </>
   )
 }

@@ -37,7 +37,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 }
 
 function UndoDialog({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { space } = useSession()
   const { books, queries } = useBooks(space.id)
   const refresh = useRefresh()
@@ -106,7 +106,12 @@ function UndoDialog({ onClose }: { onClose: () => void }) {
         </>
       ) : p.merge ? (
         <>
-          <p>{t(`undoMerge_${p.merge.kind}`, { from: p.merge.from, into: p.merge.into })}</p>
+          <p>
+            {t(`undoMerge_${p.merge.kind}`, {
+              from: p.merge.from_names?.[i18n.language] ?? p.merge.from,
+              into: p.merge.into_names?.[i18n.language] ?? p.merge.into,
+            })}
+          </p>
           {p.possible ? <p className="hint">{t('undoMergeKept')}</p> : <p className="error">{t('undoMergeChanged')}</p>}
         </>
       ) : p.trade ? (

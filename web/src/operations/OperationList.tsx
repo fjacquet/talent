@@ -28,10 +28,12 @@ export function OperationsScreen() {
   const { t } = useTranslation()
   return (
     <Page title={t('allOperationsTitle')}>
-      <ImportLink className="button plain import-link" />
-      <Link to="/schedules" className="button plain import-link">
-        {t('schedules')}
-      </Link>
+      <div className="import-links">
+        <ImportLink className="button plain" />
+        <Link to="/schedules" className="button plain">
+          {t('schedules')}
+        </Link>
+      </div>
       <Operations />
     </Page>
   )

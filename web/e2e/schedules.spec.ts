@@ -154,9 +154,22 @@ test('nothing to come is said, and the screen stands without network', async ({ 
   await start(page, server)
   const space = await spaceId(page)
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  // Nothing to show takes no room: one line with both ways, under the last operations.
   await page.goto('/')
-  await expect(page.getByText('Rien à venir')).toBeVisible()
+  const main = page.getByRole('main')
+  await expect(main.getByRole('link', { name: 'Échéances' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: 'Échéances' })).toHaveCount(0)
+  await expect(main.getByRole('heading', { name: 'Budgets' })).toHaveCount(0)
+  const box = async (name: string) => (await main.getByRole('link', { name, exact: true }).boundingBox())!
+  const [schedules, budgets] = [await box('Échéances'), await box('Budgets')]
+  expect(budgets.y).toBeCloseTo(schedules.y, 0)
+  expect(schedules.y).toBeGreaterThan((await main.getByRole('heading', { name: 'Dernières opérations' }).boundingBox())!.y)
   if (shots) await page.screenshot({ path: `${shots}/home-nothing.png`, fullPage: true })
+
+  // « Échéances » shares the line of « Importer » on a phone.
+  await page.goto('/operations')
+  const [importer, due] = [await page.getByRole('link', { name: 'Importer' }).boundingBox(), await box('Échéances')]
+  expect(due.y).toBeCloseTo(importer!.y, 0)
 
   await call(page, 'POST', `/spaces/${space}/schedules`, {
     id: crypto.randomUUID(),
@@ -224,4 +237,17 @@ test('a change of the amount of a series keeps the budget marks of its line', as
   for (const o of operations) {
     expect(o.splits).toEqual([expect.objectContaining({ amount: { amount: '-40.00', currency: 'CHF' }, excluded: true, budget_shift: -1 })])
   }
+})
+
+test('an entry that waits on the device says that it will not repeat', async ({ page, context, server, authenticator: _ }) => {
+  await installed(context)
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  await page.goto('/operations/new')
+  await page.locator('#amount').fill('12')
+  await page.getByLabel('Répéter').selectOption('month')
+  await context.setOffline(true)
+  await button(page, 'Enregistrer').click()
+  await expect(page.getByText(/Gardé sur cet appareil.*ne se répétera pas/)).toBeVisible()
 })
