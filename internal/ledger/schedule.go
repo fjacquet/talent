@@ -32,7 +32,10 @@ type Template struct {
 	Received    *money.Money `json:"received,omitempty"`
 	Fee         *money.Money `json:"fee,omitempty"`
 	FeeCategory *uuid.UUID   `json:"fee_category_id,omitempty"`
-	Payee       string       `json:"payee,omitempty"`
+	// The budget marks of the fee line, as a split has them.
+	FeeExcluded bool   `json:"fee_excluded,omitempty"`
+	FeeShift    int    `json:"fee_budget_shift,omitempty"`
+	Payee       string `json:"payee,omitempty"`
 	// PayeeID is the server's: a rename or a merge keeps the series on the same payee. The name serves
 	// without it.
 	PayeeID      *uuid.UUID   `json:"payee_id,omitempty"`
@@ -287,9 +290,12 @@ func drafts(se *series, day Date) ([]*Operation, error) {
 		out, in, err := TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: se.Account, To: *se.To,
 			Sent: t.Amount, Received: *t.Received, Fee: t.Fee, FeeCategory: t.FeeCategory, Date: day, Note: t.Note,
 			ReceivedNote: t.ReceivedNote}.drafts()
+		if err == nil && t.Fee != nil {
+			out.Splits[1].Excluded, out.Splits[1].BudgetShift = t.FeeExcluded, t.FeeShift
+		}
 		return []*Operation{&out, &in}, err
 	}
-	if t.Received != nil || t.Fee != nil || t.FeeCategory != nil || t.ReceivedNote != "" {
+	if t.Received != nil || t.Fee != nil || t.FeeCategory != nil || t.ReceivedNote != "" || t.FeeExcluded || t.FeeShift != 0 {
 		return nil, invalid("received")
 	}
 	o, err := OperationInput{ID: uuid.NewV7(), Account: se.Account, Amount: t.Amount, OperatedOn: &day, Payee: t.Payee,
@@ -371,8 +377,8 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date)
 }
 
 // covered reports that day needs nothing: the series wrote it, or an earlier rule wrote the same
-// occurrence under another day, which must not be there twice. Of months and years it is the month or
-// the year that says so, of days and weeks the distance.
+// occurrence under another day, which must not be there twice. Of months and years, one pays for the
+// whole step of the rule, counted in calendar months; of days and weeks the distance says so.
 func covered(rule Rule, marks []mark, day Date) bool {
 	return slices.ContainsFunc(marks, func(m mark) bool {
 		if m.Day == day {
@@ -381,14 +387,21 @@ func covered(rule Rule, marks []mark, day Date) bool {
 		var same bool
 		switch rule.Unit {
 		case "month":
-			same = m.Day[:7] == day[:7]
+			same = monthsApart(m.Day, day) < rule.Every
 		case "year":
-			same = m.Day[:4] == day[:4]
+			same = monthsApart(m.Day, day) < 12*rule.Every
 		default:
 			same = daysApart(m.Day, day)*2 < rule.interval()
 		}
 		return same && len(rule.Days(m.Day, m.Day)) == 0
 	})
+}
+
+// monthsApart is how many calendar months are between the months of two days.
+func monthsApart(a, b Date) int {
+	x, _ := time.Parse(time.DateOnly, string(a))
+	y, _ := time.Parse(time.DateOnly, string(b))
+	return apart(x.Year()*12+int(x.Month()), y.Year()*12+int(y.Month()))
 }
 
 // writeDue writes the occurrences of se that are due within the horizon and not yet written.
@@ -563,6 +576,8 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 		return invalid("unit")
 	case r.Count < 0 || r.Count > 1000:
 		return invalid("count")
+	case se.Template.FeeShift < -1 || se.Template.FeeShift > 1:
+		return invalid("fee_budget_shift")
 	case se.Remind < 0 || se.Remind > 14:
 		return invalid("remind_days")
 	}
@@ -779,6 +794,7 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 		if len(in.Splits) == 1 {
 			fee := in.Splits[0].Amount.Neg()
 			t.Fee, t.FeeCategory = &fee, in.Splits[0].Category
+			t.FeeExcluded, t.FeeShift = in.Splits[0].Excluded, in.Splits[0].BudgetShift
 		}
 		in.Template = t
 	}

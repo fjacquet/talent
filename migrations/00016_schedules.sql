@@ -180,6 +180,32 @@ CREATE POLICY series ON talent.change_log AS RESTRICTIVE FOR SELECT TO talent_ap
     OR coalesce(after ->> 'to_account_id', before ->> 'to_account_id') IS NULL
     OR coalesce(after ->> 'to_account_id', before ->> 'to_account_id')::uuid IN (SELECT talent.accounts_at(2::smallint)));
 
+-- The payee a series names on an account that others read becomes common, as that of an operation
+-- does: they see the name in the series, and what they write of it must be the same payee.
+-- +goose StatementBegin
+CREATE FUNCTION talent.share_series_payees() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+BEGIN
+  PERFORM require_read_committed();
+  -- The lock of share_payees: of a series and a new reader written at once, the second sees the first.
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.space_id::text, 0));
+  UPDATE payee p SET shared = true
+  FROM schedule s
+  JOIN account_access a ON a.space_id = s.space_id AND a.account_id = s.account_id
+  JOIN payee named ON named.space_id = s.space_id AND named.id = (s.template ->> 'payee_id')::uuid
+  WHERE p.space_id = NEW.space_id AND NOT p.shared AND s.space_id = p.space_id AND s.account_id = NEW.account_id
+    AND p.id = coalesce(named.merged_into, named.id) AND a.user_id <> p.owner_id AND a.level >= 2;
+  RETURN NULL;
+END $$;
+-- +goose StatementEnd
+CREATE CONSTRAINT TRIGGER share_series AFTER INSERT OR UPDATE ON talent.schedule
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION talent.share_series_payees();
+CREATE CONSTRAINT TRIGGER share_series_on_access AFTER INSERT OR UPDATE ON talent.account_access
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.level >= 2)
+  EXECUTE FUNCTION talent.share_series_payees();
+REVOKE ALL ON FUNCTION talent.share_series_payees() FROM PUBLIC;
+ALTER FUNCTION talent.share_series_payees() OWNER TO talent_policy;
+
 -- What the daily task has to go through, in every family: ids alone, for the auth pool.
 CREATE FUNCTION talent.schedules_to_run() RETURNS TABLE (space_id uuid, schedule_id uuid, author uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$

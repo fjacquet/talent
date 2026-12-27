@@ -5557,6 +5557,9 @@ export interface components {
             fee?: components["schemas"]["Money"];
             /** Format: uuid */
             fee_category_id?: string;
+            fee_excluded?: boolean;
+            /** @enum {integer} */
+            fee_budget_shift?: -1 | 0 | 1;
             payee?: string;
             /**
              * Format: uuid
@@ -5594,6 +5597,9 @@ export interface components {
             fee?: components["schemas"]["Money"];
             /** Format: uuid */
             fee_category_id?: string;
+            fee_excluded?: boolean;
+            /** @enum {integer} */
+            fee_budget_shift?: -1 | 0 | 1;
             payee?: string;
             /**
              * Format: uuid
@@ -5642,6 +5648,9 @@ export interface components {
             fee?: components["schemas"]["Money"];
             /** Format: uuid */
             fee_category_id?: string;
+            fee_excluded?: boolean;
+            /** @enum {integer} */
+            fee_budget_shift?: -1 | 0 | 1;
             payee?: string;
             /**
              * Format: uuid

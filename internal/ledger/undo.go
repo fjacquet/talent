@@ -157,6 +157,14 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 			if stuck, err = confirmedByServer(ctx, tx, *found); err != nil {
 				return p, 0, nil, err
 			}
+			// Nor can a series come back with a category that is gone.
+			for _, side := range []string{"before", "after"} {
+				if p.Schedule != nil && !stuck {
+					if stuck, err = namesGone(ctx, tx, *found, side); err != nil {
+						return p, 0, nil, err
+					}
+				}
+			}
 		}
 		if err == nil && stuck && !p.Possible {
 			if refused == nil {
@@ -360,6 +368,11 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 			return p, nil, err
 		}
 		if !stands {
+			return block("changed")
+		}
+		if gone, err := namesGone(ctx, tx, seq, "before"); err != nil {
+			return p, nil, err
+		} else if gone {
 			return block("changed")
 		}
 		for _, account := range change.series().accounts() {
