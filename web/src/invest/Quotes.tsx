@@ -81,7 +81,7 @@ function QuoteDialog({ holding: h, onClose }: { holding: Holding; onClose: () =>
         <ul className="card list">
           {found.data.candidates.map((c) => (
             <li key={c.symbol}>
-              <button type="button" className="position button plain" disabled={busy} onClick={() => choose(c.symbol)}>
+              <button type="button" className="position" disabled={busy} onClick={() => choose(c.symbol)}>
                 <span className="name">{c.name || c.symbol}</span>
                 <span className="value">{c.price && price(c.price, c.currency)}</span>
                 <span className="sub">

@@ -1,0 +1,98 @@
+// The automatic quotes on the screens: the choice of the listing and the source, always named. The server
+// of these tests asks nothing outside, so what it would answer with quotes on is put in its place; the Go
+// tests prove what it answers.
+import type { Page } from '@playwright/test'
+import { accessible, account, call, spaceId, start } from './app'
+import { button, expect, test, title } from './fixtures'
+
+test.use({ locale: 'fr-CH', serviceWorkers: 'block' })
+
+// Set to a folder to keep a picture of each screen on a phone, light and dark.
+const shots = process.env.TALENT_SHOTS
+
+async function check(page: Page, screen: string) {
+  await accessible(page, screen)
+  if (!shots) return
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await page.screenshot({ path: `${shots}/${screen}-${colorScheme}.png`, fullPage: screen !== 'quote-choice' })
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+}
+
+const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
+
+test('quotes: the listing is chosen once, the source is named, another currency is not converted', async ({ page, server, authenticator: _ }) => {
+  test.setTimeout(240_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courtage', 'CHF', '5000', 'invest')).id
+  const holding = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/holdings`, {
+    id: holding, account_id: id, name: 'Société Exemple', symbol: 'SEXA', isin: 'CH0000000001', nature: 'security', currency: 'CHF',
+  })
+  await call(page, 'POST', `/spaces/${space}/trades`, {
+    id: crypto.randomUUID(), holding_id: holding, day: '2026-02-02', kind: 'buy', quantity: '10', amount: { amount: '1000', currency: 'CHF' },
+  })
+
+  // What the server would add with quotes on, once the listing is chosen.
+  const quoted: Record<string, object> = {
+    'SEXA.SW': { price: '112.4', price_day: '2026-04-14', quoted: true, value: { amount: '1124.00', currency: 'CHF' }, unrealised: { amount: '124.00', currency: 'CHF' } },
+    'SEXA.DE': { price: '119.2', price_day: '2026-04-14', quoted: true, price_currency: 'EUR', value: { amount: '1192.00', currency: 'EUR' } },
+  }
+  const added = <T extends { quote_symbol?: string }>(position: T) => {
+    const out: Record<string, unknown> = { ...position, quotes_on: true, ...quoted[position.quote_symbol ?? ''] }
+    if (out.price_currency) delete out.unrealised
+    return out
+  }
+  await page.route(/\/api\/v1\/.*\/holdings\/[^/]+$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    await route.fulfill({ response, json: added(await response.json()) })
+  })
+  await page.route(/\/api\/v1\/.*\/portfolio$/, async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    await route.fulfill({ response, json: { positions: body.positions.map(added) } })
+  })
+  await page.route(/\/quote-search$/, (route) =>
+    route.fulfill({
+      json: {
+        trade_price: '100',
+        trade_day: '2026-02-02',
+        candidates: [
+          { symbol: 'SEXA.SW', name: 'Société Exemple SA', exchange: 'Swiss', currency: 'CHF', price: '112.4', day: '2026-04-14' },
+          { symbol: 'SEXA.DE', name: 'Société Exemple SA', exchange: 'XETRA', currency: 'EUR', price: '119.2', day: '2026-04-14' },
+        ],
+      },
+    }),
+  )
+
+  await page.goto(`/holdings/${holding}`)
+  await expect(title(page, 'Société Exemple')).toBeVisible()
+  await expect(page.getByText('Cotation à choisir')).toBeVisible()
+  await button(page, 'Choisir la cotation').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Cours fournis par Yahoo Finance')).toBeVisible()
+  await expect(dialog.getByText('Votre dernier mouvement')).toContainText(amount('100,00 CHF'))
+  await expect(dialog.getByRole('button', { name: /SEXA\.SW/ })).toBeVisible()
+  await check(page, 'quote-choice')
+
+  await dialog.getByRole('button', { name: /SEXA\.SW/ }).click()
+  await expect(page.locator('.hero-figure')).toContainText(/1.124,00\sCHF/)
+  await expect(page.getByRole('link', { name: 'Cours fournis par Yahoo Finance' })).toBeVisible()
+  await check(page, 'quoted-position')
+
+  await button(page, 'Changer').click()
+  await dialog.getByRole('button', { name: /SEXA\.DE/ }).click()
+  await expect(page.locator('.hero-figure')).toContainText(/1.192,00\sEUR/)
+  await expect(page.getByText('aucun gain n’est calculé')).toBeVisible()
+  await check(page, 'quoted-other-currency')
+
+  await page.goto(`/accounts/${id}`)
+  await expect(page.getByRole('link', { name: 'Cours fournis par Yahoo Finance' })).toBeVisible()
+  // No picture here: the totals above come from the server of the test, which has no quote.
+  await accessible(page, 'quoted-account')
+})

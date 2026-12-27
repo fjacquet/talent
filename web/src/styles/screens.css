@@ -2770,3 +2770,17 @@ td small.hint {
 .hero .unpriced {
   color: var(--on-green-soft);
 }
+
+/* Automatic quotes: a listing to choose is a row that is pressed; the source is a link like the others. */
+button.position {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hint a {
+  color: var(--link);
+}
