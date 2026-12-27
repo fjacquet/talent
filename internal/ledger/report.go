@@ -207,8 +207,9 @@ func bySize(a, b ReportRow) int {
 
 // NetWorthPoint is the balance at the end of a day.
 type NetWorthPoint struct {
-	Date    Date        `json:"date"`
-	Balance money.Money `json:"balance"`
+	Date Date `json:"date"`
+	// Balance is absent when nothing of the currency is known: positions without any price, and no money.
+	Balance *money.Money `json:"balance,omitempty"`
 	// Unpriced names the holdings that the figure lacks on that day.
 	Unpriced []string `json:"unpriced,omitempty"`
 }
@@ -332,6 +333,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 		// Money and values per currency and day.
 		type point struct {
 			sum      apdSum
+			known    bool
 			unpriced []string
 		}
 		points := map[string]map[string]*point{}
@@ -353,7 +355,9 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 			if err != nil {
 				return err
 			}
-			at(currency, day).sum.sum.Set(d)
+			x := at(currency, day)
+			x.known = true
+			x.sum.sum.Set(d)
 			return nil
 		})
 		if err != nil {
@@ -395,6 +399,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 						p.unpriced = append(p.unpriced, h.name)
 					} else {
 						p.sum.add(*values[i])
+						p.known = true
 					}
 				}
 			}
@@ -402,13 +407,17 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 		for currency, byDay := range points {
 			for _, day := range sortedKeys(byDay) {
 				p := byDay[day]
-				m, ok := p.sum.money(currency)
-				if !ok {
-					bad[currency] = true
-					continue
+				var balance *money.Money
+				if p.known {
+					m, ok := p.sum.money(currency)
+					if !ok {
+						bad[currency] = true
+						continue
+					}
+					balance = &m
 				}
 				slices.Sort(p.unpriced)
-				lines[currency] = append(lines[currency], NetWorthPoint{Date(day), m, p.unpriced})
+				lines[currency] = append(lines[currency], NetWorthPoint{Date(day), balance, p.unpriced})
 			}
 		}
 		for _, currency := range slices.Sorted(maps.Keys(lines)) {

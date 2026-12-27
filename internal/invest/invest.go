@@ -19,6 +19,7 @@ import (
 const (
 	QuantityDecimals = 18
 	PriceDecimals    = 12
+	costDecimals     = 40
 )
 
 // ErrOversold: at some date the movements take more than what is held.
@@ -94,12 +95,25 @@ func Compute(trades []Trade, prices []Price) (Position, error) {
 		cost := new(big.Rat)
 		if q.Sign() != 0 {
 			cost.Mul(p.Average(), q)
+			// Kept to 40 decimals: an exact fraction grows with every exit, for good.
+			cost.SetString(cost.FloatString(costDecimals))
 		}
 		p.Quantity.Sub(p.Quantity, q)
 		p.Cost.Sub(p.Cost, cost)
 		return cost, nil
 	}
-	for _, t := range order(trades) {
+	sorted := order(trades)
+	// The price of each day that has one, for the rewards: looked up once.
+	of := map[string]*big.Rat{}
+	for _, t := range sorted {
+		if price, says := unit(t); says {
+			of[t.Day] = price
+		}
+	}
+	for _, price := range prices {
+		of[price.Day] = price.Price
+	}
+	for _, t := range sorted {
 		switch t.Kind {
 		case "buy":
 			p.Quantity.Add(p.Quantity, t.Quantity)
@@ -109,8 +123,8 @@ func Compute(trades []Trade, prices []Price) (Position, error) {
 			p.Cost.Add(p.Cost, t.Amount)
 		case "reward":
 			p.Quantity.Add(p.Quantity, t.Quantity)
-			if price, ok := Latest(trades, prices, t.Day); ok && price.Day == t.Day {
-				value := new(big.Rat).Mul(price.Price, t.Quantity)
+			if price := of[t.Day]; price != nil {
+				value := new(big.Rat).Mul(price, t.Quantity)
 				p.Cost.Add(p.Cost, value)
 				p.Rewards.Add(p.Rewards, value)
 			} else {
@@ -168,15 +182,22 @@ func unit(t Trade) (*big.Rat, bool) {
 	if t.Kind != "buy" && t.Kind != "sell" || t.Quantity.Sign() == 0 {
 		return nil, false
 	}
-	r := new(big.Rat).Quo(t.Amount, t.Quantity)
-	out, ok := new(big.Rat).SetString(r.FloatString(PriceDecimals))
-	return out, ok
+	out := places(new(big.Rat).Quo(t.Amount, t.Quantity))
+	return out, out.Sign() > 0
+}
+
+// places rounds a price to the decimals it may have, half away from zero.
+func places(r *big.Rat) *big.Rat {
+	out, _ := new(big.Rat).SetString(r.FloatString(PriceDecimals))
+	return out
 }
 
 // Latest is the last price known at the end of day. A buy or a sale says the price of its day, which
-// one given by hand or by a file replaces.
+// one given by hand or by a file replaces. A price is that of one unit of its day: every split after
+// it changes what it says of one unit held. A price of nothing is none.
 func Latest(trades []Trade, prices []Price, day string) (best Price, ok bool) {
-	for _, t := range order(trades) {
+	sorted := order(trades)
+	for _, t := range sorted {
 		if price, says := unit(t); says && t.Day <= day && t.Day >= best.Day {
 			best, ok = Price{t.Day, price}, true
 		}
@@ -186,7 +207,12 @@ func Latest(trades []Trade, prices []Price, day string) (best Price, ok bool) {
 			best, ok = p, true
 		}
 	}
-	return best, ok
+	for _, t := range sorted {
+		if ok && t.Kind == "split" && t.Day > best.Day && t.Day <= day {
+			best.Price = places(new(big.Rat).Quo(new(big.Rat).Mul(best.Price, t.Per), t.Quantity))
+		}
+	}
+	return best, ok && best.Price.Sign() > 0
 }
 
 // Old says that a price is to be flagged: more than five working days for a security, three days for
@@ -263,13 +289,18 @@ var columns = map[string]string{"isin": "isin", "symbol": "symbol", "symbole": "
 // separated by commas or semicolons. It guesses nothing: a line it cannot read is a Rejection.
 func ParsePrices(data string) (rows []PriceRow, rejected []Rejection) {
 	data = strings.TrimPrefix(data, "\ufeff")
-	first, _, _ := strings.Cut(data, "\n")
-	r := csv.NewReader(strings.NewReader(data))
-	if strings.Contains(first, ";") {
-		r.Comma = ';'
+	// One reader for each line: a stray quote spoils its own line and no other.
+	lines := strings.Split(data, "\n")
+	read := func(line, comma string) ([]string, error) {
+		r := csv.NewReader(strings.NewReader(line))
+		r.Comma, r.FieldsPerRecord, r.TrimLeadingSpace = rune(comma[0]), -1, true
+		return r.Read()
 	}
-	r.FieldsPerRecord, r.TrimLeadingSpace = -1, true
-	header, err := r.Read()
+	comma := ","
+	if strings.Contains(lines[0], ";") {
+		comma = ";"
+	}
+	header, err := read(lines[0], comma)
 	at := map[string]int{}
 	for i, name := range header {
 		if c, ok := columns[strings.ToLower(strings.TrimSpace(name))]; ok {
@@ -284,16 +315,16 @@ func ParsePrices(data string) (rows []PriceRow, rejected []Rejection) {
 	if err != nil || !isin && !symbol || !day || !price || !currency {
 		return nil, []Rejection{{1, "columns"}}
 	}
-	for {
-		record, err := r.Read()
-		if record == nil && err != nil {
-			var bad *csv.ParseError
-			if errors.As(err, &bad) {
-				rejected = append(rejected, Rejection{bad.Line, "columns"})
-			}
-			return rows, rejected
+	for i, text := range lines[1:] {
+		if strings.TrimSpace(text) == "" {
+			continue
 		}
-		line, _ := r.FieldPos(0)
+		line := i + 2
+		record, err := read(text, comma)
+		if err != nil {
+			rejected = append(rejected, Rejection{line, "columns"})
+			continue
+		}
 		get := func(name string) string {
 			if i, ok := at[name]; ok && i < len(record) {
 				return strings.TrimSpace(record[i])
@@ -303,7 +334,7 @@ func ParsePrices(data string) (rows []PriceRow, rejected []Rejection) {
 		row := PriceRow{Line: line, ISIN: strings.ToUpper(get("isin")), Symbol: strings.ToUpper(get("symbol")),
 			Price: get("price"), Currency: strings.ToUpper(get("currency"))}
 		// A comma is the decimal mark only where it cannot separate columns.
-		if r.Comma == ';' {
+		if comma == ";" {
 			row.Price = strings.Replace(row.Price, ",", ".", 1)
 		}
 		on, err := time.Parse(time.DateOnly, get("day"))
@@ -326,4 +357,5 @@ func ParsePrices(data string) (rows []PriceRow, rejected []Rejection) {
 			rows = append(rows, row)
 		}
 	}
+	return rows, rejected
 }

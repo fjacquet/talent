@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
@@ -26,6 +27,8 @@ type startingCategory struct {
 	Sense, Icon, Color string
 	Keywords           []string
 	Shops, People      *bool // the marks of the search for logos; absent: those of the program
+	// The category a dividend, and the tax withheld from it, are filed under.
+	Dividends, Withholding *bool
 }
 
 // UseCategories replaces the starting categories by those of a file.
@@ -49,6 +52,12 @@ func completeCategories(file []byte) ([]startingCategory, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A file that marks its own category of dividends or of their tax keeps the program's marks off.
+	marked := func(mark func(startingCategory) *bool) bool {
+		return slices.ContainsFunc(list, func(c startingCategory) bool { return mark(c) != nil })
+	}
+	ownDividends := marked(func(c startingCategory) *bool { return c.Dividends })
+	ownWithholding := marked(func(c startingCategory) *bool { return c.Withholding })
 	names := map[string]bool{}
 	for i, c := range list {
 		var d startingCategory
@@ -60,6 +69,12 @@ func completeCategories(file []byte) ([]startingCategory, error) {
 		c.Icon = cmp.Or(c.Icon, d.Icon, Icons[0])
 		c.Color = cmp.Or(c.Color, d.Color, Colors[0])
 		c.Shops, c.People = cmp.Or(c.Shops, d.Shops), cmp.Or(c.People, d.People)
+		if !ownDividends {
+			c.Dividends = d.Dividends
+		}
+		if !ownWithholding {
+			c.Withholding = d.Withholding
+		}
 		for _, name := range []*string{&c.Name, &c.EN} {
 			if *name, err = cleanName(*name, "name"); err != nil {
 				return nil, fmt.Errorf("category %d: name: %w", i+1, err)
@@ -90,6 +105,16 @@ func readCategories(file []byte) ([]startingCategory, error) {
 		return nil, errors.New("no category in the file")
 	}
 	return list, nil
+}
+
+// marked are the names, in both languages and in small letters, of the categories that have a mark.
+func (s *Service) marked(mark func(startingCategory) *bool) (names []string) {
+	for _, c := range s.starting {
+		if m := mark(c); m != nil && *m {
+			names = append(names, strings.ToLower(c.Name), strings.ToLower(c.EN))
+		}
+	}
+	return names
 }
 
 // SeedCategories gives a space without any category the starting ones, in "fr" or "en".

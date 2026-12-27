@@ -32,6 +32,8 @@ type Position struct {
 	PriceDay   Date         `json:"price_day,omitempty"`
 	// Old: the price is older than five working days, three days for a crypto.
 	Old bool `json:"old_price,omitempty"`
+	// SplitDay is the last split that counts: the price above is that of one unit since.
+	SplitDay Date `json:"split_day,omitempty"`
 	// UnpricedReward: a reward entered at no cost, for want of a price of its day.
 	UnpricedReward bool `json:"unpriced_reward,omitempty"`
 }
@@ -92,6 +94,11 @@ func position(h Holding, trades []Trade, stored []StoredPrice, day, today Date) 
 		}
 	}
 	list := movements(out.Trades)
+	for _, t := range out.Trades {
+		if t.Kind == "split" && !t.Cancelled && t.Day <= day {
+			out.SplitDay = max(out.SplitDay, t.Day)
+		}
+	}
 	slices.Reverse(out.Trades)
 	p, err := invest.Compute(list, prices)
 	if err != nil {

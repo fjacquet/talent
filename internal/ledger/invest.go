@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"math/big"
 	"regexp"
 	"slices"
@@ -19,13 +20,6 @@ import (
 
 // The holdings of an account and their movements. A movement and its money operation are written,
 // changed and removed together, here and in the undo, and nowhere else.
-
-// The categories of the starting list, in either language, that the lines of a dividend take when the
-// family has them. None is ever created here.
-var (
-	dividendCategory = []string{"revenus financiers", "financial income"}
-	taxCategory      = []string{"impôts", "income tax"}
-)
 
 // Holding is one security or crypto of one account.
 type Holding struct {
@@ -438,7 +432,9 @@ func recordTrade(ctx context.Context, tx pgx.Tx, seq int64, action string, old, 
 // dividendLines are the lines of the money of a dividend: the gross as income and the tax withheld as
 // an expense. With no tax, or with money in another currency than the holding's, where neither would be
 // known without converting, one line of what was received. was are the lines to keep the categories of.
-func dividendLines(ctx context.Context, tx pgx.Tx, d draftTrade, was []Split) (out []Split, err error) {
+func (s *Service) dividendLines(ctx context.Context, tx pgx.Tx, d draftTrade, was []Split) (out []Split, err error) {
+	dividend := s.marked(func(c startingCategory) *bool { return c.Dividends })
+	tax := s.marked(func(c startingCategory) *bool { return c.Withholding })
 	line := func(amount money.Money, names []string, never string) error {
 		l := Split{ID: uuid.NewV7(), Kind: "category", Amount: amount}
 		i := slices.IndexFunc(was, func(x Split) bool { return x.Amount.Amount.Sign() == amount.Amount.Sign() })
@@ -460,18 +456,18 @@ func dividendLines(ctx context.Context, tx pgx.Tx, d draftTrade, was []Split) (o
 	}
 	t := d.rows[0]
 	if t.Fee.IsZero() || d.original != nil {
-		return out, line(*d.paid, dividendCategory, "expense")
+		return out, line(*d.paid, dividend, "expense")
 	}
-	if err := line(t.Amount, dividendCategory, "expense"); err != nil {
+	if err := line(t.Amount, dividend, "expense"); err != nil {
 		return nil, err
 	}
-	return out, line(t.Fee.Neg(), taxCategory, "income")
+	return out, line(t.Fee.Neg(), tax, "income")
 }
 
 // moneyLines are those of the operation of a movement.
-func moneyLines(ctx context.Context, tx pgx.Tx, d draftTrade, was []Split) ([]Split, error) {
+func (s *Service) moneyLines(ctx context.Context, tx pgx.Tx, d draftTrade, was []Split) ([]Split, error) {
 	if d.rows[0].Kind == "dividend" {
-		return dividendLines(ctx, tx, d, was)
+		return s.dividendLines(ctx, tx, d, was)
 	}
 	l := Split{ID: uuid.NewV7(), Kind: "trade", Amount: *d.paid}
 	if len(was) == 1 {
@@ -485,7 +481,7 @@ func (s *Service) tradeOperation(ctx context.Context, tx pgx.Tx, who store.Who, 
 	day := d.rows[0].Day
 	o = Operation{ID: uuid.NewV7(), Account: d.account, Amount: *d.paid, OperatedOn: &day, Original: d.original,
 		State: "posted", CreatedBy: who.User, Version: 1}
-	o.Splits, err = moneyLines(ctx, tx, d, nil)
+	o.Splits, err = s.moneyLines(ctx, tx, d, nil)
 	return o, err
 }
 
@@ -637,7 +633,7 @@ func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 			next.OperatedOn, next.Amount, next.Original = &d.rows[0].Day, *d.paid, d.original
 			if !sameMoney(&was.Amount, d.paid) || !sameMoney(&cur[0].Amount, &d.rows[0].Amount) ||
 				!sameMoney(&cur[0].Fee, &d.rows[0].Fee) {
-				if next.Splits, err = moneyLines(ctx, tx, d, was.Splits); err != nil {
+				if next.Splits, err = s.moneyLines(ctx, tx, d, was.Splits); err != nil {
 					return err
 				}
 			}
@@ -853,6 +849,9 @@ func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
+		if err := notClosed(ctx, tx, cur.Account); err != nil {
+			return err
+		}
 		next := cur
 		if p.Name != nil {
 			next.Name = *p.Name
@@ -887,6 +886,9 @@ func (s *Service) DeleteHolding(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
+		if err := notClosed(ctx, tx, cur.Account); err != nil {
+			return err
+		}
 		list, err := s.trades(ctx, tx, "t.holding_id = $1", id)
 		if err != nil {
 			return err
@@ -911,8 +913,8 @@ type quote struct {
 	Price string `json:"price,omitempty"`
 }
 
-// writePrice gives the day and price of q to each holding of list, or removes that of the day.
-func (s *Service) writePrice(ctx context.Context, tx pgx.Tx, seq int64, list []Holding, q quote, source string) error {
+// writePrice gives the day and price of q, typed by hand, to each holding of list, or removes that of the day.
+func (s *Service) writePrice(ctx context.Context, tx pgx.Tx, seq int64, list []Holding, q quote) error {
 	for _, h := range list {
 		action := "update"
 		if q.Price == "" {
@@ -931,9 +933,9 @@ func (s *Service) writePrice(ctx context.Context, tx pgx.Tx, seq int64, list []H
 				continue
 			}
 		} else if _, err := tx.Exec(ctx, `INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source)
-			VALUES (`+curSpace+`, $1, $2, $3, $4::text::date, $5::text::numeric, $6)
+			VALUES (`+curSpace+`, $1, $2, $3, $4::text::date, $5::text::numeric, 'manual')
 			ON CONFLICT (space_id, holding_id, account_id, day) DO UPDATE SET price = excluded.price, source = excluded.source`,
-			h.ID, h.Account, h.Currency, string(q.Day), q.Price, source); err != nil {
+			h.ID, h.Account, h.Currency, string(q.Day), q.Price); err != nil {
 			return err
 		}
 		if err := record(ctx, tx, seq, Change{Object: "price", ID: h.ID, Account: h.Account, Action: action, After: q}); err != nil {
@@ -941,6 +943,29 @@ func (s *Service) writePrice(ctx context.Context, tx pgx.Tx, seq int64, list []H
 		}
 	}
 	return nil
+}
+
+// writeImported writes the prices of a file at once, and one line of history per holding, with its days.
+func writeImported(ctx context.Context, tx pgx.Tx, seq int64, holdings []Holding, prices map[uuid.UUID]map[Date]string) error {
+	var ids, accounts []uuid.UUID
+	var currencies, days, values []string
+	for _, h := range holdings {
+		var history []quote
+		for _, day := range slices.Sorted(maps.Keys(prices[h.ID])) {
+			ids, accounts, currencies = append(ids, h.ID), append(accounts, h.Account), append(currencies, h.Currency)
+			days, values = append(days, string(day)), append(values, prices[h.ID][day])
+			history = append(history, quote{day, prices[h.ID][day]})
+		}
+		if err := record(ctx, tx, seq, Change{Object: "price", ID: h.ID, Account: h.Account, Action: "update", After: history}); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source)
+		SELECT `+curSpace+`, x.holding, x.account, x.currency, x.day::date, x.price::numeric, 'file'
+		FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[]) x (holding, account, currency, day, price)
+		ON CONFLICT (space_id, holding_id, account_id, day) DO UPDATE SET price = excluded.price, source = excluded.source`,
+		ids, accounts, currencies, days, values)
+	return err
 }
 
 // editableHoldings are those the caller may price.
@@ -967,6 +992,19 @@ func alike(h Holding, isin, symbol, currency string) bool {
 
 func checkPriceDay(day Date) error { return checkDate(string(day), "day") }
 
+// notClosed refuses a change on a closed account.
+func notClosed(ctx context.Context, tx pgx.Tx, account uuid.UUID) error {
+	var closed bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+curSpace+
+		" AND id = $1 AND closed_at IS NOT NULL)", account).Scan(&closed); err != nil {
+		return err
+	}
+	if closed {
+		return conflict("account_closed")
+	}
+	return nil
+}
+
 // SetPrice gives the price of a day to the holding and to every one like it that the caller edits; an
 // empty price removes it.
 func (s *Service) SetPrice(ctx context.Context, who store.Who, id uuid.UUID, day Date, price string) error {
@@ -983,6 +1021,9 @@ func (s *Service) SetPrice(ctx context.Context, who store.Who, id uuid.UUID, day
 	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		h, err := s.holding(ctx, tx, id, LevelEdit)
 		if err != nil {
+			return err
+		}
+		if err := notClosed(ctx, tx, h.Account); err != nil {
 			return err
 		}
 		if price != "" {
@@ -1002,7 +1043,7 @@ func (s *Service) SetPrice(ctx context.Context, who store.Who, id uuid.UUID, day
 				list = append(list, x)
 			}
 		}
-		return s.writePrice(ctx, tx, seq, list, quote{day, price}, "manual")
+		return s.writePrice(ctx, tx, seq, list, quote{day, price})
 	})
 }
 
@@ -1029,6 +1070,9 @@ func (s *Service) ImportPrices(ctx context.Context, who store.Who, data string) 
 		if err != nil {
 			return err
 		}
+		// The last line of a day wins.
+		prices := map[uuid.UUID]map[Date]string{}
+		var priced []Holding
 		for _, r := range rows {
 			if Date(r.Day) > latest {
 				out.Rejected = append(out.Rejected, invest.Rejection{Line: r.Line, Reason: "day"})
@@ -1044,12 +1088,15 @@ func (s *Service) ImportPrices(ctx context.Context, who store.Who, data string) 
 				out.Unmatched = append(out.Unmatched, r.Line)
 				continue
 			}
-			if err := s.writePrice(ctx, tx, seq, list, quote{Date(r.Day), r.Price}, "file"); err != nil {
-				return err
+			for _, h := range list {
+				if prices[h.ID] == nil {
+					prices[h.ID], priced = map[Date]string{}, append(priced, h)
+				}
+				prices[h.ID][Date(r.Day)] = r.Price
 			}
 			out.Prices++
 		}
-		return nil
+		return writeImported(ctx, tx, seq, priced, prices)
 	})
 	return out, err
 }

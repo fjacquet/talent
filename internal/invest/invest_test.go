@@ -270,3 +270,74 @@ func TestParsePrices(t *testing.T) {
 		t.Errorf("%v %v", rows, rejected)
 	}
 }
+
+// The quantity changes at a split, and so does what one unit is worth.
+func TestPriceFollowsASplit(t *testing.T) {
+	split := trade("2026-02-01", "split", "4", "0", "0")
+	reverse := trade("2026-03-01", "split", "1", "0", "0")
+	reverse.Per = rat("8")
+	trades := entered([]Trade{trade("2026-01-05", "buy", "10", "1000", "0"), split, reverse})
+	stored := []Price{{Day: "2026-01-10", Price: rat("120")}}
+	for _, x := range []struct{ day, from, price string }{
+		{"2026-01-09", "2026-01-05", "100"},
+		{"2026-01-31", "2026-01-10", "120"}, // typed before the split: the price of its day
+		{"2026-02-01", "2026-01-10", "30"},
+		{"2026-03-01", "2026-01-10", "240"},
+	} {
+		p, ok := Latest(trades, stored, x.day)
+		if !ok || p.Day != x.from || p.Price.Cmp(rat(x.price)) != 0 {
+			t.Errorf("%s: %s %s %v", x.day, p.Day, p.Price.FloatString(12), ok)
+		}
+	}
+	// A price of the day of the split is that of the new units.
+	p, _ := Latest(trades, []Price{{Day: "2026-02-01", Price: rat("31")}}, "2026-02-02")
+	is(t, "price of the day of the split", p.Price, "31")
+	three := trade("2026-02-01", "split", "3", "0", "0")
+	p, _ = Latest(entered([]Trade{trade("2026-01-05", "buy", "10", "1000", "0"), three}), nil, "2026-02-01")
+	is(t, "12 decimals", p.Price, "33.333333333333")
+}
+
+func TestAPriceOfZeroIsNone(t *testing.T) {
+	free := entered([]Trade{trade("2026-01-05", "buy", "3", "0", "1")})
+	if p, ok := Latest(free, nil, "2026-01-05"); ok {
+		t.Errorf("price = %s", p.Price.FloatString(12))
+	}
+	cheap := entered([]Trade{trade("2026-01-04", "buy", "1", "5", "0"), trade("2026-01-05", "buy", "50000000000000", "20", "0")})
+	p, ok := Latest(cheap, nil, "2026-01-05")
+	if !ok || p.Price.Cmp(rat("5")) != 0 {
+		t.Errorf("a price too small to write replaces one: %v %v", p, ok)
+	}
+}
+
+// Fractions that grow with every sale would hold the books of a family for seconds.
+func TestALongHistoryStaysQuick(t *testing.T) {
+	var trades []Trade
+	for i := range 4000 {
+		day := time.Date(2000, 1, 1+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+		switch i % 4 {
+		case 0:
+			trades = append(trades, trade(day, "buy", "7.3", "1013.17", "0.07"))
+		case 1, 2:
+			trades = append(trades, trade(day, "reward", "0.011", "0", "0"))
+		default:
+			trades = append(trades, trade(day, "sell", "3.1", "517.01", "0.03"))
+		}
+	}
+	trades = entered(trades)
+	start := time.Now()
+	p, err := Compute(trades, []Price{{Day: "2000-01-02", Price: rat("3")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("%v", d)
+	}
+	is(t, "rewards", p.Rewards, "0.033")
+}
+
+func TestABadLineDoesNotEndTheFile(t *testing.T) {
+	rows, rejected := ParsePrices("symbol;day;price;currency\nA;2026-01-05;1;CHF\nB;2026-01-05;\"a;CHF\nC;2026-01-05;1;CHF\nD;2026-01-05;1;CHF\n")
+	if len(rows) != 3 || len(rejected) != 1 || rejected[0].Line != 3 {
+		t.Errorf("rows %v, rejected %v", rows, rejected)
+	}
+}

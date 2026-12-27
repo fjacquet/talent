@@ -8,6 +8,8 @@
 #   color   see Colors in internal/ledger/category.go (default: slate)
 #   shops   names filed here are shops as a rule: the search for logos may guess their site
 #   people  names filed here may be persons: they are never turned into an address
+#   dividends    the category a dividend is filed under
+#   withholding  the category the tax withheld from a dividend is filed under
 categories:
   - {name: Courses, en: Groceries, sense: expense, icon: shopping-basket, color: green, shops: true}
   - {name: Restaurants, en: Eating out, sense: expense, icon: utensils, color: red, shops: true}
@@ -39,12 +41,12 @@ categories:
   - {name: Formation, en: Training, sense: expense, icon: book-open, color: indigo}
   - {name: Frais Bancaires, en: Bank fees, sense: expense, icon: receipt, color: slate}
   - {name: Hypothèques, en: Mortgages, sense: expense, icon: key-round, color: blue}
-  - {name: Impôts, en: Income tax, sense: expense, icon: landmark, color: amber}
+  - {name: Impôts, en: Income tax, sense: expense, icon: landmark, color: amber, withholding: true}
   - {name: Investissements, en: Investments, sense: both, icon: coins, color: indigo}
   - {name: Mobilier, en: Furniture, sense: expense, icon: house, color: orange, shops: true}
   - {name: Pension, en: Pension, sense: both, icon: piggy-bank, color: amber, people: true}
   - {name: Prêts, en: Loans, sense: both, icon: landmark, color: slate, people: true}
-  - {name: Revenus Financiers, en: Financial income, sense: income, icon: coins, color: teal}
+  - {name: Revenus Financiers, en: Financial income, sense: income, icon: coins, color: teal, dividends: true}
   - {name: Revenus Locatifs, en: Rental income, sense: income, icon: key-round, color: green, people: true}
   - {name: Revenus Professionnels, en: Professional income, sense: income, icon: briefcase, color: teal, people: true}
   - {name: Séjours, en: Stays, sense: expense, icon: plane, color: teal, shops: true}

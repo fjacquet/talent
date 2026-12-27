@@ -122,27 +122,95 @@ CREATE POLICY remove ON talent.price FOR DELETE TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
     AND account_id IN (SELECT talent.accounts_at(3::smallint)));
 
--- What the value of an account is computed from, for who sees at least its balance. Below the read
--- level no id and no name comes out, only numbered positions; the program answers totals alone. A row
--- without a kind is a price. Cancelled movements count for nothing.
+-- What the values of an account are computed from, for who reads it, in one statement. Cancelled movements
+-- count for nothing; a row without a kind is a price.
 -- +goose StatementBegin
-CREATE FUNCTION talent.valuation_facts(acc uuid) RETURNS TABLE (pos bigint, holding uuid, name text, crypto boolean,
+CREATE FUNCTION talent.valuation_facts(acc uuid) RETURNS TABLE (pos bigint, name text, crypto boolean,
   currency text, day date, entered timestamptz, trade uuid, kind text, quantity numeric, per numeric, amount numeric,
   price numeric)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
-  WITH seen AS (SELECT acc IN (SELECT accounts_at(2::smallint)) AS details),
-  h AS (SELECT row_number() OVER (ORDER BY h.name, h.id) AS pos, h.* FROM holding h
+  WITH h AS (SELECT row_number() OVER (ORDER BY h.name, h.id) AS pos, h.* FROM holding h
     WHERE h.space_id = nullif(current_setting('app.space_id', true), '')::uuid AND h.account_id = acc
-      AND acc IN (SELECT accounts_at(1::smallint)))
-  SELECT h.pos, CASE WHEN seen.details THEN h.id END, CASE WHEN seen.details THEN h.name END, h.nature = 'crypto',
-    h.currency, t.day, t.entered, CASE WHEN seen.details THEN t.id END, t.kind, t.quantity, t.per, t.amount, NULL::numeric
-  FROM h CROSS JOIN seen JOIN trade t ON t.space_id = h.space_id AND t.holding_id = h.id AND NOT t.cancelled
+      AND acc IN (SELECT accounts_at(2::smallint)))
+  SELECT h.pos, h.name, h.nature = 'crypto', h.currency, t.day, t.entered, t.id, t.kind, t.quantity, t.per, t.amount,
+    NULL::numeric
+  FROM h JOIN trade t ON t.space_id = h.space_id AND t.holding_id = h.id AND NOT t.cancelled
   UNION ALL
-  SELECT h.pos, CASE WHEN seen.details THEN h.id END, CASE WHEN seen.details THEN h.name END, h.nature = 'crypto',
-    h.currency, p.day, NULL, NULL, NULL, NULL, NULL, NULL, p.price
-  FROM h CROSS JOIN seen JOIN price p ON p.space_id = h.space_id AND p.holding_id = h.id
+  SELECT h.pos, h.name, h.nature = 'crypto', h.currency, p.day, NULL, NULL, NULL, NULL, NULL, NULL, p.price
+  FROM h JOIN price p ON p.space_id = h.space_id AND p.holding_id = h.id
 $$;
 -- +goose StatementEnd
+
+-- numerator / denominator rounded half away from zero to places decimals, exactly, as the program rounds
+-- a price. Both are zero or more, the denominator more.
+-- +goose StatementBegin
+CREATE FUNCTION talent.ratio(numerator numeric, denominator numeric, places int) RETURNS numeric
+LANGUAGE sql IMMUTABLE SET search_path = talent, pg_temp AS $$
+  SELECT div(2 * numerator * ('1e' || places)::numeric + denominator, 2 * denominator) * ('1e-' || places)::numeric
+$$;
+-- +goose StatementEnd
+
+-- What the positions of an account are worth at the end of upto, per currency and nothing else, for who
+-- sees at least its balance. It adds up as internal/invest does, which a test compares: a row with
+-- unpriced says that the currency has a position without a price.
+-- +goose StatementBegin
+CREATE FUNCTION talent.positions_worth(acc uuid, upto date) RETURNS TABLE (currency text, value numeric, unpriced boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+#variable_conflict use_column
+DECLARE
+  sid uuid := nullif(current_setting('app.space_id', true), '')::uuid;
+  h record; e record; q numeric; p numeric; v numeric; n numeric; moved boolean; sums jsonb := '{}'; lacks text[] := '{}';
+BEGIN
+  IF acc NOT IN (SELECT accounts_at(1::smallint)) THEN RETURN; END IF;
+  FOR h IN SELECT o.id, o.currency, c.decimals FROM holding o JOIN currency c ON c.code = o.currency
+    WHERE o.space_id = sid AND o.account_id = acc
+  LOOP
+    q := 0; p := NULL; moved := false;
+    -- In the order of the program: a split, what comes in, what goes out, then the price given for the day.
+    FOR e IN SELECT * FROM (
+        SELECT t.day, CASE WHEN t.kind = 'split' THEN 0 WHEN t.kind IN ('sell', 'out', 'fee') THEN 2 ELSE 1 END AS rank,
+          t.entered, t.id, t.kind, t.quantity, t.per, t.amount FROM trade t
+          WHERE t.space_id = sid AND t.holding_id = h.id AND NOT t.cancelled AND t.day <= upto
+        UNION ALL SELECT r.day, 3, NULL, NULL, 'price', r.price, NULL, NULL FROM price r
+          WHERE r.space_id = sid AND r.holding_id = h.id AND r.day <= upto) x
+      ORDER BY x.day, x.rank, x.entered, x.id
+    LOOP
+      moved := moved OR e.kind <> 'price';
+      IF e.kind = 'price' THEN
+        p := e.quantity;
+      ELSIF e.kind = 'split' THEN
+        -- Cut toward zero at 18 decimals.
+        q := div(q * e.quantity * 1e18, e.per) * 1e-18;
+        p := ratio(p * e.per, e.quantity, 12);
+      ELSIF e.kind IN ('buy', 'in', 'reward') THEN
+        q := q + e.quantity;
+      ELSIF e.kind IN ('sell', 'out', 'fee') THEN
+        q := q - e.quantity;
+      END IF;
+      IF e.kind IN ('buy', 'sell') AND ratio(e.amount, e.quantity, 12) > 0 THEN
+        p := ratio(e.amount, e.quantity, 12);
+      END IF;
+    END LOOP;
+    CONTINUE WHEN NOT moved;
+    IF q <> 0 AND coalesce(p, 0) = 0 THEN
+      lacks := lacks || h.currency;
+      CONTINUE;
+    END IF;
+    -- Half to even, to the decimals of the currency.
+    v := q * coalesce(p, 0) * ('1e' || h.decimals)::numeric;
+    n := floor(v);
+    IF v - n > 0.5 OR (v - n = 0.5 AND mod(n, 2) = 1) THEN n := n + 1; END IF;
+    sums := jsonb_set(sums, ARRAY[h.currency],
+      to_jsonb(coalesce((sums ->> h.currency)::numeric, 0) + n * ('1e-' || h.decimals)::numeric));
+  END LOOP;
+  RETURN QUERY SELECT k, v::numeric, false FROM jsonb_each_text(sums) s(k, v)
+    UNION ALL SELECT DISTINCT l, NULL::numeric, true FROM unnest(lacks) l;
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION talent.ratio(numeric, numeric, int), talent.positions_worth(uuid, date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.ratio(numeric, numeric, int) TO talent_policy;
+GRANT EXECUTE ON FUNCTION talent.positions_worth(uuid, date) TO talent_app;
+ALTER FUNCTION talent.positions_worth(uuid, date) OWNER TO talent_policy;
 REVOKE ALL ON FUNCTION talent.valuation_facts(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION talent.valuation_facts(uuid) TO talent_app;
 ALTER FUNCTION talent.valuation_facts(uuid) OWNER TO talent_policy;

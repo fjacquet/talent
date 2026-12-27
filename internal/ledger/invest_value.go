@@ -32,10 +32,9 @@ type held struct {
 	prices         []invest.Price
 }
 
-// facts reads what the values of accounts are computed from. The database gives them from the balance
-// level up, without any name below the read level.
+// facts reads what the values of accounts are computed from: the database gives it to who reads them.
 func (s *Service) facts(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID) (map[uuid.UUID][]*held, error) {
-	rows, err := tx.Query(ctx, `SELECT a, f.pos, coalesce(f.name, ''), f.currency, f.day::text, f.entered,
+	rows, err := tx.Query(ctx, `SELECT a, f.pos, f.name, f.currency, f.day::text, f.entered,
 		coalesce(f.trade::text, ''), coalesce(f.kind, ''), f.quantity::text, f.per::text, f.amount::text, f.price::text
 		FROM unnest($1::uuid[]) a CROSS JOIN LATERAL valuation_facts(a) f ORDER BY a, f.pos, f.day, f.entered, f.trade`, accounts)
 	if err != nil {
@@ -94,43 +93,66 @@ func (h *held) worth(days []string) (values []*money.Money, known []bool) {
 	return values, known
 }
 
-// addValues gives each account of securities the value of its positions, per currency.
+// addValues gives each account of securities the value of its positions, per currency. Who reads the
+// account has it computed here, with the names; who sees its balance alone gets the totals, which the
+// database adds up.
 func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) error {
-	var ids []uuid.UUID
+	var read []uuid.UUID
 	for _, a := range list {
-		if a.Type == "invest" {
-			ids = append(ids, a.ID)
+		if a.Type == "invest" && a.Level != levelNames[LevelBalance] {
+			read = append(read, a.ID)
 		}
-	}
-	if len(ids) == 0 {
-		return nil
 	}
 	day, err := s.latest(ctx, tx)
 	if err != nil {
 		return err
 	}
-	of, err := s.facts(ctx, tx, ids)
-	if err != nil {
-		return err
+	var of map[uuid.UUID][]*held
+	if len(read) > 0 {
+		if of, err = s.facts(ctx, tx, read); err != nil {
+			return err
+		}
 	}
 	for i := range list {
 		a := &list[i]
+		if a.Type != "invest" {
+			continue
+		}
 		sums := map[string]*apdSum{}
+		add := func(m money.Money) {
+			if sums[m.Currency] == nil {
+				sums[m.Currency] = &apdSum{}
+			}
+			sums[m.Currency].add(m)
+		}
+		if a.Level == levelNames[LevelBalance] {
+			rows, err := tx.Query(ctx, "SELECT currency, value::text FROM positions_worth($1, $2::text::date)", a.ID, string(day))
+			if err != nil {
+				return err
+			}
+			var currency string
+			var value *string
+			if _, err := pgx.ForEachRow(rows, []any{&currency, &value}, func() error {
+				if value != nil {
+					if m, err := money.Parse(*value, currency); err == nil {
+						add(m)
+						return nil
+					}
+				}
+				a.Unpriced = append(a.Unpriced, Unpriced{Currency: currency})
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
 		for _, h := range of[a.ID] {
-			values, known := h.worth([]string{string(day)})
-			if !known[0] {
-				continue
-			}
-			if values[0] == nil {
+			switch values, known := h.worth([]string{string(day)}); {
+			case !known[0]:
+			case values[0] == nil:
 				a.unpriced(h)
-				continue
+			default:
+				add(*values[0])
 			}
-			sum := sums[h.currency]
-			if sum == nil {
-				sum = &apdSum{}
-				sums[h.currency] = sum
-			}
-			sum.add(*values[0])
 		}
 		for _, currency := range sortedKeys(sums) {
 			if m, ok := sums[currency].money(currency); ok {
