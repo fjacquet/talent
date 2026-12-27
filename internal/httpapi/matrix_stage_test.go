@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"math/big"
 	"net/http"
@@ -98,7 +99,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			levels                                  [people]int
 		}{
 			{f.Private, "CHF", "CH9300762011623852957", "71000.13", "-41.57", "70958.56", onlyAlice},
-			{f.Joint, "CHF", "DE89370400440532013000", "82000.13", "-42.57", "82015.75", [people]int{4, 3, 2, 1}},
+			{f.Joint, "CHF", "DE89370400440532013000", "82000.13", "-42.57", "82004.75", [people]int{4, 3, 2, 1}},
 			{f.Savings, "CHF", "GB82WEST12345698765432", "93000.13", "-43.57", "92999.13", [people]int{4, 1}},
 			{f.Euros, "EUR", "FR1420041010050500013M02606", "64000.13", "-61.77", "63938.36", onlyAlice},
 			{f.Dollars, "USD", "IT60X0542811101000000123456", "55000.13", "", "55000.13", onlyAlice},
@@ -236,6 +237,39 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	// Five francs more than the books hold, so that there is a gap to adjust.
 	jointDraft, emptyDraft := open(f.Joint, "2026-02-28", "82005.13").ID.String(), open(empty, "2026-02-28", "0").ID.String()
 	s.secrets[2].more = append(s.secrets[2].more, savingsDone)
+	// Bank lines of the shared account, after the days of its statements: {line} is open, and {linkedOp}
+	// holds two others. Written as the superuser, so that they leave no history.
+	linkedOp, bankImport, line, lineA, lineB := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	super(`INSERT INTO talent.import (space_id, id, author, state, format, file_name, file_hash, seq, done_at)
+		VALUES ($1, $2, $3, 'done', 'csv', 'f', repeat('0', 64), 0, now())`, space, bankImport, f.Alice.User)
+	for i, l := range []struct {
+		id     uuid.UUID
+		amount string
+	}{{line, "-4.00"}, {lineA, "-5.00"}, {lineB, "-6.00"}} {
+		super(`INSERT INTO talent.bank_line (space_id, id, account_id, import_id, currency, amount, booked_on, text, fingerprint)
+			VALUES ($1, $2, $3, $4, 'CHF', $5::text::numeric, '2026-03-05', 'Hidden-line', 'row:1:' || $6::text)`,
+			space, l.id, f.Joint, bankImport, l.amount, fmt.Sprint(i))
+	}
+	tx, err := w.db.Super.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`INSERT INTO talent.operation (space_id, id, account_id, currency, amount, booked_on, state, cleared_by, cleared_at, created_by)
+			VALUES ($1, $2, $3, 'CHF', -11, '2026-03-05', 'posted', $4, now(), $4)`,
+		`INSERT INTO talent.split (space_id, id, operation_id, account_id, currency, amount, kind)
+			VALUES ($1, gen_random_uuid(), $2, $3, 'CHF', -11, 'category') RETURNING $4::uuid`,
+		`INSERT INTO talent.allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)
+			SELECT $1, id, $2, $3, 'CHF', amount, 'manual', $4 FROM talent.bank_line WHERE amount IN (-5, -6)`,
+	} {
+		if _, err := tx.Exec(ctx, sql, space, linkedOp, f.Joint, f.Alice.User); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.secrets[1].more = append(s.secrets[1].more, "Hidden-line", line.String(), linkedOp.String())
 	super("DELETE FROM talent.membership WHERE user_id = $1", gina)
 	super("UPDATE talent.space SET name = 'Hidden-space' WHERE id = $1", space)
 	super("UPDATE talent.category SET name = 'Hidden-category-' || name WHERE space_id = $1", space)
@@ -256,7 +290,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
 		"jointDone": jointDone, "savingsDone": savingsDone, "jointDraft": jointDraft, "emptyDraft": emptyDraft,
 		"privatePayee": privatePayee, "sharedPayee": sharedPayee, "payeeLogo": payeeLogo, "sharedLogo": sharedLogo,
-		"privateLogo": privateLogo, "jointLogo": jointLogo, "done": done.ID.String(), "digest": pending.Digest,
+		"privateLogo": privateLogo, "jointLogo": jointLogo, "line": line.String(), "linkedOp": linkedOp.String(),
+		"splitLine": lineB.String(), "done": done.ID.String(), "digest": pending.Digest,
 		"camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
@@ -310,7 +345,7 @@ func (s *stage) fill(text string, person int) string {
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"account", "account_private", "account_access", "account_view", "category",
-		"payee", "operation", "split", "change_log", "logo", "import", "import_account", "import_row", "bank_line", "allocation", "statement", "statement_tick"} {
+		"payee", "operation", "split", "change_log", "logo", "import", "import_account", "import_row", "bank_line", "allocation", "statement", "statement_tick", "merge"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

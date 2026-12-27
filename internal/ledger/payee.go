@@ -32,8 +32,7 @@ func resolvePayee(ctx context.Context, tx pgx.Tx, name string) (*uuid.UUID, stri
 	}
 	var id uuid.UUID
 	var stored string
-	err := tx.QueryRow(ctx, `SELECT id, name FROM payee WHERE space_id = `+curSpace+` AND lower(name) = lower($1)
-		ORDER BY shared DESC, owner_id = `+curUser+` DESC, id LIMIT 1`, name).Scan(&id, &stored)
+	err := tx.QueryRow(ctx, payeeByName("$1"), name).Scan(&id, &stored)
 	if errors.Is(err, pgx.ErrNoRows) {
 		id, stored = uuid.NewV7(), name
 		_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) VALUES ("+curSpace+", $1, $2, "+curUser+")", id, name)
@@ -42,6 +41,13 @@ func resolvePayee(ctx context.Context, tx pgx.Tx, name string) (*uuid.UUID, stri
 		return nil, "", err
 	}
 	return &id, stored, nil
+}
+
+// payeeByName finds the payee that a name leads to: one of that name, else the target of a merged one.
+func payeeByName(name string) string {
+	return `SELECT t.id, t.name FROM payee p JOIN payee t ON t.space_id = p.space_id AND t.id = coalesce(p.merged_into, p.id)
+		WHERE p.space_id = ` + curSpace + ` AND lower(p.name) = lower(` + name + `)
+		ORDER BY p.merged_into IS NOT NULL, p.shared DESC, p.owner_id = ` + curUser + ` DESC, p.id LIMIT 1`
 }
 
 // PayeeSuggestion is a payee and what its last operation had, when that one had a single line.

@@ -186,6 +186,23 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/statements/{id}/unlock", "/spaces/{space}/statements/{savingsDone}/unlock", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// Its account has a draft: the holder drops it first.
 	{"POST /api/v1/spaces/{space}/statements/{id}/unlock", "/spaces/{space}/statements/{jointDone}/unlock", "", [people]int{409, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
+
+	// {line} is a bank line of the shared account that nothing is linked to; {linkedOp} has one.
+	{"GET /api/v1/spaces/{space}/accounts/{id}/bank-lines", "/spaces/{space}/accounts/{joint}/bank-lines", "", [people]int{200, 200, 200, 403, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/accounts/{id}/bank-lines", "/spaces/{space}/accounts/{private}/bank-lines", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/bank-lines/{id}", "/spaces/{space}/bank-lines/{line}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/bank-lines/{id}/link", "/spaces/{space}/bank-lines/{line}/link", `{"operations":[{"id":"{jointOp}","version":1,"amount":{"amount":"-4.00","currency":"CHF"}}]}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/bank-lines/{id}/operation", "/spaces/{space}/bank-lines/{line}/operation", `{"payee":"Shop"}`, [people]int{201, 201, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/{id}/detach", "/spaces/{space}/operations/{linkedOp}/detach", `{"version":1}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/{id}/split", "/spaces/{space}/operations/{linkedOp}/split", `{"version":1,"line_ids":["{splitLine}"]}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/categories/{id}/merge", "/spaces/{space}/categories/{food}/merge?into={fees}", "", [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/categories/{id}/merge", "/spaces/{space}/categories/{food}/merge", `{"into":"{fees}"}`, [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
+	// Database only: an outsider gets an empty list.
+	{"GET /api/v1/spaces/{space}/payees/all", "/spaces/{space}/payees/all", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"PATCH /api/v1/spaces/{space}/payees/{id}", "/spaces/{space}/payees/{sharedPayee}", `{"name":"Renamed"}`, [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/payees/{id}", "/spaces/{space}/payees/{privatePayee}", `{"name":"Renamed"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/payees/{id}/merge", "/spaces/{space}/payees/{privatePayee}/merge?into={sharedPayee}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/payees/{id}/merge", "/spaces/{space}/payees/{privatePayee}/merge", `{"into":"{sharedPayee}"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 }
 
 func TestEveryRouteIsInMatrix(t *testing.T) {

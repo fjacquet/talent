@@ -55,7 +55,7 @@ func translate(err error) error {
 	case "amount_scale", "amount_range", "before_opening", "category_depth", "category_replacement",
 		"operation_unbalanced", "transfer_invalid",
 		"allocation_sum", "operation_linked",
-		"period_locked", "opening_locked":
+		"period_locked", "opening_locked", "merge_private":
 		return &ErrRule{Code: pg.Message}
 	case "account_closed", "last_holder", "operation_locked", "category_has_children", "id_unavailable",
 		"statement_locked", "statement_not_last", "statement_gap":

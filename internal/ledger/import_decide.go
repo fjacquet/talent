@@ -938,7 +938,7 @@ func (d *importDraft) guess(text, payee string, m money.Money) *uuid.UUID {
 func (s *Service) usedFor(ctx context.Context, tx pgx.Tx, payees []string) (map[string]uuid.UUID, error) {
 	rows, err := tx.Query(ctx, `SELECT u.key, l.category_id
 		FROM (SELECT lower(p.name) AS key, (array_agg(o.id ORDER BY o.op_date DESC, o.id DESC))[1] AS last
-		  FROM payee p JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id
+		  FROM payee p JOIN operation o ON o.space_id = p.space_id AND o.payee_id = coalesce(p.merged_into, p.id)
 		  WHERE p.space_id = `+curSpace+` AND o.state <> 'cancelled' AND lower(p.name) = ANY($1)`+s.readable("o")+`
 		  GROUP BY lower(p.name)) u
 		CROSS JOIN LATERAL (SELECT count(*) AS n, (array_agg(category_id))[1] AS category_id
