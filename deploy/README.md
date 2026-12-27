@@ -254,7 +254,7 @@ l'ancienne version ne fonctionne pas avec, [restaurez la base `talent`](#restaur
 
 ## Sauvegardes
 
-Chaque nuit, `backup.sh` envoie la seule base `talent`, chiffrée par restic, hors du serveur. Il
+Toutes les heures, `backup.sh` envoie la seule base `talent`, chiffrée par restic, hors du serveur. Il
 garde tous les instantanés des 7 derniers jours, puis un par jour sur 14 jours, un par semaine sur
 8 semaines et un par mois sur 12 mois. Les autres bases de l'instance n'y sont pas.
 
@@ -325,15 +325,15 @@ Vérifiez tout de suite que cet instantané se restaure, sans attendre la
 cp systemd/talent-backup.service systemd/talent-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now talent-backup.timer
-systemctl start talent-backup.service          # un essai dans les conditions de la nuit
+systemctl start talent-backup.service          # un essai dans les conditions de la minuterie
 journalctl -u talent-backup -n 30 --no-pager
-systemctl list-timers talent-backup.timer      # prochaine exécution, entre 2 h 30 et 3 h 30
+systemctl list-timers talent-backup.timer      # prochaine exécution, dans l'heure
 ```
 
 ### Alerte
 
-Une sauvegarde de plus de 26 heures doit alerter. Créez chez un service de surveillance externe
-un contrôle qui attend un signal au moins toutes les 26 heures, et mettez son adresse dans
+Une sauvegarde de plus de 3 heures doit alerter. Créez chez un service de surveillance externe
+un contrôle qui attend un signal au moins toutes les 3 heures, et mettez son adresse dans
 `BACKUP_PING_URL` : `backup.sh` l'appelle dès que la sauvegarde a réussi, même si la
 conservation échoue ensuite. Cet échec-là se voit dans le journal et dans
 `systemctl status talent-backup.service`. Âge du dernier instantané, à la main :
@@ -358,7 +358,7 @@ au plus, supprimé ensuite). L'instance réelle n'est pas modifiée.
 ```
 
 Le script vérifie l'espace disque, affiche la date de l'instantané et le nombre de lignes de chaque
-table. Vérifiez que la date est celle de la nuit dernière et que les nombres sont plausibles.
+table. Vérifiez que la date est celle de la dernière heure et que les nombres sont plausibles.
 
 ## Restaurer la base `talent`
 
