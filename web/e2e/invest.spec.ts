@@ -55,6 +55,7 @@ test('securities: a purchase in fractions, a taxed dividend, a price and the und
 
   // The last price is proposed, and written only when taken.
   await page.getByRole('link', { name: 'Saisir un mouvement' }).click()
+  await expect(page.getByLabel('Quantité')).toBeFocused()
   await page.getByLabel('Quantité').fill('0,5')
   await expect(page.getByLabel('Montant hors frais (USD)')).toHaveValue('')
   await button(page, 'Au dernier cours : 50,00 USD').click()
@@ -63,6 +64,7 @@ test('securities: a purchase in fractions, a taxed dividend, a price and the und
   await expect(page.locator('.facts')).toContainText('3')
 
   await page.getByRole('link', { name: 'Saisir un mouvement' }).click()
+  await expect(page.getByLabel('Quantité')).toBeFocused()
   await page.getByLabel('Mouvement').selectOption({ label: 'Dividende' })
   await page.getByLabel('Dividende brut (USD)').fill('12')
   await page.getByLabel('Impôt retenu (USD)').fill('1,80')
@@ -73,6 +75,7 @@ test('securities: a purchase in fractions, a taxed dividend, a price and the und
 
   // More than held: refused, and said.
   await page.getByRole('link', { name: 'Saisir un mouvement' }).click()
+  await expect(page.getByLabel('Quantité')).toBeFocused()
   await page.getByLabel('Mouvement').selectOption({ label: 'Vente' })
   await page.getByLabel('Quantité').fill('4')
   await page.getByLabel('Produit avant frais (USD)').fill('400')

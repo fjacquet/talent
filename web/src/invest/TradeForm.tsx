@@ -86,7 +86,10 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   // A new movement is typed at once: after the page has given the focus to its title.
   useEffect(() => {
     if (trade) return
-    const frame = requestAnimationFrame(() => form.current?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus())
+    const frame = requestAnimationFrame(() => {
+      // Never away from a field that was reached meanwhile.
+      if (!form.current?.contains(document.activeElement)) form.current?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus()
+    })
     return () => cancelAnimationFrame(frame)
   }, [trade])
 
