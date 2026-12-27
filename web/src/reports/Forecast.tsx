@@ -3,6 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
@@ -89,6 +90,15 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
   const money = (value: { amount: string }, signed?: boolean) => (
     <Money value={value.amount} currency={currency} signed={signed} neutral={signed} />
   )
+  // What habits are part of is said as the estimate it is; a zero is a zero.
+  const estimate = (value: { amount: string }, signed?: boolean) =>
+    line.estimated && Number(value.amount) !== 0 ? (
+      <>
+        {t('about')} <Money value={value.amount} currency={currency} signed={signed} neutral={signed} round />
+      </>
+    ) : (
+      money(value, signed)
+    )
   // Floats place the line; the figures shown are the amounts as they came.
   const time = (date: string) => Date.parse(date)
   const values = points.map((p) => Number(p.balance.amount))
@@ -110,13 +120,13 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
         {habits && (
           <>
             <dt>{t('expectedHabitsSpent')}</dt>
-            <dd>{money(habits.spent, true)}</dd>
+            <dd>{estimate(habits.spent, true)}</dd>
             <dt>{t('expectedHabitsReceived')}</dt>
-            <dd>{money(habits.received, true)}</dd>
+            <dd>{estimate(habits.received, true)}</dd>
           </>
         )}
         <dt className="expected">{t('expectedOn', { date: day(until) })}</dt>
-        <dd className="expected">{money(line.end)}</dd>
+        <dd className="expected">{estimate(line.end)}</dd>
       </dl>
       <p className="hint">
         {!habits
@@ -126,9 +136,23 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
             : t('habitsSum')}
       </p>
       {habits && line.without_habits ? <p className="hint">{t('withoutHabits', { count: line.without_habits })}</p> : null}
+      {line.left_out && (
+        <p className="hint">
+          {t('leftOutExceptional')}
+          {Number(line.left_out.spent.amount) !== 0 && <> {t('spent').toLocaleLowerCase(i18n.language)} {money(line.left_out.spent, true)}</>}
+          {Number(line.left_out.received.amount) !== 0 && <> {t('receivedSide').toLocaleLowerCase(i18n.language)} {money(line.left_out.received, true)}</>}
+          {' · '}
+          {line.left_out.operations.map((o) => (
+            <Link key={`${o.id} ${o.amount.amount}`} className="left-out" to={`/operations/${o.id}`}>
+              {day(o.date)} ({money(o.amount, true)})
+            </Link>
+          ))}
+        </p>
+      )}
+      {line.stopped ? <p className="hint">{t('stoppedSeries', { count: line.stopped })}</p> : null}
       {below && minimum && (
         <p className="forecast-below">
-          {below === today ? t('belowAlready') : t('belowFrom', { date: day(below) })} {money(minimum)}
+          {below === today ? t('belowAlready') : t(line.below_about ? 'belowAround' : 'belowFrom', { date: day(below) })} {money(minimum)}
         </p>
       )}
       <svg
@@ -147,8 +171,34 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
         <span>{t('expectedSpan', { date: day(until) })}</span>
       </p>
       <p className="hint">
-        {t('expectedLowest', { date: day(lowest.date) })} {money(lowest.balance)}
+        {lowest.date === today ? (
+          t('lowestToday')
+        ) : (
+          <>
+            {t('expectedLowest', { date: day(lowest.date) })} {estimate(lowest.balance)}
+          </>
+        )}
       </p>
+      <details>
+        <summary className="button plain">{t('figures')}</summary>
+        <table>
+          <caption className="sr-only">{title}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('date')}</th>
+              <th scope="col">{t('balance')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.date}>
+                <th scope="row">{p.date === today ? day(p.date) : t('expectedSpan', { date: day(p.date) })}</th>
+                <td>{p.date === today ? money(p.balance) : estimate(p.balance)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </Card>
   )
 }

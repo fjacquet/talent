@@ -10,6 +10,19 @@ const shots = process.env.TALENT_SHOTS
 
 async function capture(page: Page, name: string) {
   if (!shots) return
+  for (const language of ['fr', 'en']) {
+    await page.evaluate((chosen) => localStorage.setItem('talent.language', chosen), language)
+    await page.reload()
+    await page.locator('section[aria-labelledby="forecast"] select, .forecast-card').first().waitFor()
+    const select = page.locator('section[aria-labelledby="forecast"] select')
+    if (await select.count()) await select.selectOption({ label: 'Courant (CHF)' })
+    await shoot(page, `${name}-${language}`)
+  }
+  await page.evaluate(() => localStorage.setItem('talent.language', 'fr'))
+  await page.reload()
+}
+
+async function shoot(page: Page, name: string) {
   for (const colorScheme of ['light', 'dark'] as const) {
     for (const width of [390, 1280]) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
@@ -37,6 +50,8 @@ test('without history only what is to come, and it is said', async ({ page, serv
   await page.goto('/reports')
   await expect(forecast(page)).toContainText('Pas encore d’habitudes')
   await expect(forecast(page).locator('dd').first()).toContainText('970')
+  await expect(forecast(page)).toContainText('Rien de plus bas prévu qu’aujourd’hui.')
+  await expect(forecast(page)).not.toContainText('environ')
   await capture(page, 'without-history')
 })
 
@@ -44,7 +59,7 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
   test.slow()
   await start(page, server)
   const space = await spaceId(page)
-  const courant = (await account(page, space, 'Courant', 'CHF', '2000')).id
+  const courant = (await account(page, space, 'Courant', 'CHF', '11000')).id
   const euros = (await account(page, space, 'Euros', 'EUR', '100')).id
   const food = (await categories(page, space))['Alimentation']
   for (let month = 1; month <= 6; month++) {
@@ -52,6 +67,17 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
     await operation(page, space, courant, '-450', 'CHF', { payee: 'Marché', category: food, date: before(month, 15) })
     await operation(page, space, courant, '1200', 'CHF', { payee: 'Employeur', date: before(month, 25) })
   }
+  const car = await operation(page, space, courant, '-9000', 'CHF', { payee: 'Garage', date: before(2, 10) })
+  await call(page, 'POST', `/spaces/${space}/schedules`, {
+    id: crypto.randomUUID(),
+    account_id: courant,
+    amount: { amount: '-20', currency: 'CHF' },
+    payee: 'Club',
+    every: 1,
+    unit: 'year',
+    start: day(200),
+  })
+  server.sql('UPDATE talent.schedule SET stopped_at = now()')
   await call(page, 'POST', `/spaces/${space}/schedules`, {
     id: crypto.randomUUID(),
     account_id: courant,
@@ -72,6 +98,13 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
   await expect(forecast(page)).toContainText('des 6 derniers mois entiers')
   await expect(forecast(page)).toContainText('Prévu sous le minimum dès le')
   await expect(forecast(page)).toContainText('Au plus bas prévu')
+  await expect(forecast(page).locator('dd').last()).toContainText('environ')
+  await expect(forecast(page)).toContainText('1 série à l’arrêt n’est pas comptée')
+  await expect(forecast(page)).toContainText('Laissé de côté comme exceptionnel')
+  await expect(forecast(page).getByRole('link', { name: /9\s?.?000/ })).toHaveAttribute('href', `/operations/${car.id}`)
+  await forecast(page).getByText('Tableau des chiffres').click()
+  await expect(forecast(page).getByRole('row').nth(1)).toContainText(/2.900,00/)
+  await expect(forecast(page).getByRole('row').last()).toContainText('environ')
   await expect(forecast(page).getByRole('img', { name: /Courbe prévue de Courant/ })).toBeVisible()
   await capture(page, 'with-history')
 

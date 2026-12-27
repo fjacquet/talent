@@ -2539,6 +2539,12 @@ fieldset.card.doubt.answered {
   font-weight: 600;
 }
 
+.left-out {
+  display: inline-block;
+  margin-right: 0.6rem;
+  color: var(--link);
+}
+
 .forecast-below {
   color: var(--danger);
 }
@@ -2549,12 +2555,15 @@ fieldset.card.doubt.answered {
   justify-content: space-between;
 }
 
+.forecast-card table,
 .history-card table {
   width: 100%;
   border-collapse: collapse;
 }
 
+.forecast-card th,
 .history-card th,
+.forecast-card td,
 .history-card td {
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--line);
@@ -2562,7 +2571,9 @@ fieldset.card.doubt.answered {
   font-weight: 500;
 }
 
+.forecast-card td,
 .history-card td,
+.forecast-card thead th:last-child,
 .history-card thead th:last-child {
   text-align: right;
 }
