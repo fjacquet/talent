@@ -38,7 +38,8 @@ s'annule et ne se supprime que depuis le mouvement. « Défaire » reprend les d
 
 - Un achat ou une vente n'est **ni une dépense ni un revenu**.
 - Un dividende est un revenu (« Revenus Financiers ») ; l'impôt retenu est une dépense (« Impôts »).
-  Sans ces catégories, la ligne reste sans catégorie. Depuis son opération, on change la catégorie, le
+  Si votre famille les a nommées autrement, un dividende reprend la catégorie du
+  précédent sur ce compte ; à défaut, la ligne reste sans catégorie. Depuis son opération, on change la catégorie, le
   tiers et la note d'un dividende. Quand le titre est coté dans une autre devise
   que le compte, l'opération ne porte que le montant net reçu.
 - Vendre ou sortir plus que ce que vous détenez est refusé, à n'importe quelle date.
