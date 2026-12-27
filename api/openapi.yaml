@@ -966,6 +966,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: account, in: query, schema: { type: string, format: uuid } }
+        - { name: among, in: query, schema: { type: array, items: { type: string, format: uuid } }, description: These accounts only }
         - { name: category, in: query, schema: { type: string }, description: "A category id, or none for the lines without one" }
         - { name: subcategories, in: query, schema: { type: boolean }, description: With those of the category }
         - { name: payee, in: query, schema: { type: string }, description: "A payee id, or none" }
@@ -1493,6 +1494,7 @@ paths:
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: account, in: query, schema: { type: string, format: uuid } }
+        - { name: among, in: query, schema: { type: array, items: { type: string, format: uuid } }, description: These accounts only }
         - { name: category, in: query, schema: { type: string, format: uuid }, description: With its subcategories }
       responses:
         "200":
@@ -1501,6 +1503,77 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SpendingReport" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/saved:
+    get:
+      summary: The saved reports of the caller, by name
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+      responses:
+        "200":
+          description: Saved reports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports]
+                additionalProperties: false
+                properties:
+                  reports: { type: array, items: { $ref: "#/components/schemas/SavedReport" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Keeps the settings of a report under a name, private to the caller
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportSettings" }
+      responses:
+        "201":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                additionalProperties: false
+                properties:
+                  id: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/saved/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Space" }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Renames a saved report of the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "204": { description: Renamed }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Deletes a saved report of the caller
+      responses:
+        "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -3216,6 +3289,43 @@ components:
       properties:
         total: { $ref: "#/components/schemas/Money" }
         rows: { type: array, items: { $ref: "#/components/schemas/ReportRow" } }
+    ReportSettings:
+      type: object
+      required: [name, period, side, by]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        period: { type: string, enum: [month, quarter, year, free] }
+        back: { type: integer, minimum: 0, maximum: 1, description: "Relative period: 0 is the one under way, 1 the one before" }
+        from: { type: string, format: date, description: Without back the first day of the period }
+        to: { type: string, format: date, description: The last day of a free period }
+        side: { type: string, enum: [spent, received] }
+        by: { type: string, enum: [category, payee, account] }
+        compare: { type: string, enum: [previous, year] }
+        account_ids:
+          type: array
+          maxItems: 500
+          items: { type: string, format: uuid }
+          description: "Absent: all that one reads. Empty in an answer: none of those chosen is read any longer"
+    SavedReport:
+      type: object
+      required: [id, name, period, side, by]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        period: { type: string, enum: [month, quarter, year, free] }
+        back: { type: integer, minimum: 0, maximum: 1, description: "Relative period: 0 is the one under way, 1 the one before" }
+        from: { type: string, format: date, description: Without back the first day of the period }
+        to: { type: string, format: date, description: The last day of a free period }
+        side: { type: string, enum: [spent, received] }
+        by: { type: string, enum: [category, payee, account] }
+        compare: { type: string, enum: [previous, year] }
+        account_ids:
+          type: array
+          maxItems: 500
+          items: { type: string, format: uuid }
+          description: "Absent: all that one reads. Empty in an answer: none of those chosen is read any longer"
     SpendingReport:
       type: object
       additionalProperties: false
@@ -3312,7 +3422,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
+    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -3343,13 +3453,29 @@ components:
       properties:
         id: { type: string, format: uuid }
         file_name: { type: string }
-        format: { type: string, enum: [camt053, revolut, viseca, csv] }
+        format: { type: string, enum: [camt053, revolut, viseca, csv, selma, revolut-invest, revolut-crypto] }
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
         history: { type: boolean }
+        securities: { type: boolean, description: "A file of securities or crypto: it goes to an account of securities" }
+        missing:
+          type: array
+          description: "Of a file of securities: the money of its refused rows, which the balance lacks, per currency"
+          items: { $ref: "#/components/schemas/Money" }
+        positions:
+          type: array
+          description: "The positions that the import would create"
+          items:
+            type: object
+            additionalProperties: false
+            required: [account_key, name, currency]
+            properties:
+              account_key: { type: string }
+              name: { type: string }
+              currency: { type: string }
         future: { type: integer, description: "Of a history: rows dated after today, which would be written as done" }
         categories:
           type: array
@@ -3390,6 +3516,16 @@ components:
         closing: { $ref: "#/components/schemas/Money" }
         account_id: { type: [string, "null"], format: uuid, description: Null while it is to be named or created }
         unsure: { type: boolean, description: "Nothing in the file names the account and one may write to several of its currency: several files stop here" }
+        earlier:
+          type: object
+          description: "The file starts before the account does, and the start may be moved back"
+          additionalProperties: false
+          required: [date, opening_date, balance, taken]
+          properties:
+            date: { type: string, format: date, description: The first day of the file }
+            opening_date: { type: string, format: date, description: Where the account starts now }
+            balance: { $ref: "#/components/schemas/Money" }
+            taken: { type: boolean }
         suggested:
           type: object
           additionalProperties: false
@@ -3416,6 +3552,16 @@ components:
         decision: { $ref: "#/components/schemas/Decision" }
         reason: { $ref: "#/components/schemas/ImportReason" }
         kind: { type: string, enum: [transfer, exchange], description: Booked as one side of a transfer unless an answer says not }
+        label: { type: string, enum: [transfer, fee, duty, withholding, tax_back, dividend_back, compensation], description: "Money alone of a file of securities" }
+        trade:
+          type: object
+          description: "The movement of a position that the row makes"
+          additionalProperties: false
+          required: [kind, name, quantity]
+          properties:
+            kind: { type: string, enum: [buy, sell, dividend, reward] }
+            name: { type: string }
+            quantity: { type: string }
         parts: { type: integer, description: "Lines of a grouped entry, each with its own category" }
         category_id: { type: string, format: uuid }
         category_name: { type: string, description: "Of a category that the commit would make" }
@@ -3453,6 +3599,18 @@ components:
       type: object
       additionalProperties: false
       properties:
+        openings:
+          type: array
+          description: "Moves the start of the account of a key back, with its balance at that day; no balance takes the answer back"
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, currency, balance]
+            properties:
+              key: { type: string }
+              currency: { type: string }
+              balance:
+                oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }]
         categories:
           type: array
           items:
@@ -3505,6 +3663,7 @@ components:
         rejected: { type: integer }
         uncategorised: { type: integer }
         awaiting: { type: integer, description: Halves of transfers still awaited }
+        missing: { type: array, items: { $ref: "#/components/schemas/Money" }, description: "Of a file of securities, as in the preview" }
         accounts:
           description: What the bank and the books hold at the end of each statement
           type: array

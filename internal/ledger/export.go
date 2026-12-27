@@ -47,6 +47,7 @@ type Document struct {
 	// Budgets are those the person sees, and Goals their own.
 	Budgets    []ExportBudget     `json:"budgets"`
 	Goals      []ExportGoal       `json:"goals"`
+	Reports    []SavedReport      `json:"saved_reports"`
 	Holdings   []Holding          `json:"holdings,omitempty"`
 	Trades     []Trade            `json:"trades,omitempty"`
 	Prices     []ExportPrice      `json:"prices,omitempty"`
@@ -647,6 +648,9 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due})
 		}
 	}
+	if err == nil {
+		doc.Reports, err = s.savedReports(ctx, tx)
+	}
 	return doc, logos, err
 }
 
@@ -971,7 +975,7 @@ func readme(language string) string {
 What is here
 - talent.json: everything you see in Talent: the family and its members, accounts (with full IBAN),
   categories, known names, payees, operations, bank lines, your imports, the budgets you see, your
-  savings goals and the history.
+  savings goals, your saved reports and the history.
 - comptes/: one CSV file per account, for a spreadsheet. UTF-8, separator ";".
   A text that starts like a formula is preceded by an apostrophe.
 - logos/ and sites/: the pictures of accounts, payees and merchants.
@@ -990,7 +994,8 @@ The person who runs a Talent server can make your family again from this file.
 Ce qu'il y a ici
 - talent.json : tout ce que vous voyez dans Talent : la famille et ses membres, les comptes (IBAN
   complet), les catégories, les noms connus, les tiers, les opérations, les lignes de banque,
-  vos imports, les budgets que vous voyez, vos objectifs et l'historique.
+  vos imports, les budgets que vous voyez, vos objectifs,
+  vos rapports enregistrés et l'historique.
 - comptes/ : un fichier CSV par compte, pour un tableur. UTF-8, séparateur « ; ».
   Un texte qui commence comme une formule est précédé d'une apostrophe.
 - logos/ et sites/ : les images des comptes, des tiers et des commerçants.

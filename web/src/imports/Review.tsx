@@ -4,21 +4,25 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
+import { amountError } from '../accounts/fields'
 import { api, ApiError } from '../api/client'
 import { useBooks } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { parseBalanceInput } from '../lib/amountInput'
 import { dateText } from '../lib/dateInput'
+import { formatMoney } from '../money/money'
 import { chunkSize } from '../operations/OperationList'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { AccountStep } from './AccountStep'
 import { Categories } from './Categories'
-import { answered, patched, toImport, type Choice, type Preview, type PreviewAccount, type Row } from './model'
+import { answered, patched, singleTransfers, toImport, type Choice, type Preview, type PreviewAccount, type Row } from './model'
 import { commitImport, previewQuery, useRows } from './queries'
 import { Doubts, Rows, type Books } from './Rows'
 
@@ -125,6 +129,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
         accounts={preview.accounts ?? []}
         named={preview.history}
         changing={!unknown}
+        securities={preview.securities}
         which={which}
         file={file}
         onClose={changing ? () => setChanging(false) : undefined}
@@ -197,6 +202,27 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
                 .join(' · ')}
             </p>
           )}
+          {!!preview.missing?.length && (
+            <p className="card notice-changed">{t('importMissingHint', { amounts: preview.missing.map((m) => formatMoney(m, i18n.language)).join(', ') })}</p>
+          )}
+          {preview.accounts?.map(
+            (a) =>
+              a.earlier && (
+                <Earlier key={`${a.key} ${a.currency} ${a.earlier.date}`} account={a} choose={(openings) => choose.mutateAsync({ openings }).then(() => queries.resetQueries({ queryKey: rowsKey }))} busy={choose.isPending} />
+              ),
+          )}
+          {!!preview.positions?.length && (
+            <section className="card" aria-labelledby="positions-title">
+              <h2 id="positions-title">{t('importPositions')}</h2>
+              <ul>
+                {preview.positions.map((x) => (
+                  <li key={`${x.account_key} ${x.currency} ${x.name}`}>
+                    {x.name} · {x.currency}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {!!preview.future && <p className="card notice-changed">{t('importFuture', { count: preview.future })}</p>}
           {!!preview.categories?.length && (
             <Categories
@@ -214,6 +240,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
             preview={preview}
             books={books}
             onChoice={onChoice}
+            onChoices={preview.securities ? (rows) => choose.mutate({ rows }) : undefined}
             busy={busy}
             saving={choose.isPending}
             commit={() => void run(commit)}
@@ -230,6 +257,53 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
         <Rest preview={preview} books={books} onChoice={onChoice} />
       </div>
     </Page>
+  )
+}
+
+/** A file that starts before its account: the start moves back when the person says so. */
+function Earlier({ account: a, choose, busy }: { account: PreviewAccount; choose: (openings: NonNullable<Choices['openings']>) => Promise<unknown>; busy: boolean }) {
+  const { t, i18n } = useTranslation()
+  const e = a.earlier!
+  const [balance, setBalance] = useState(e.balance.amount)
+  const { error, run } = useAction()
+  const day = (d: string) => dateText(d, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' })
+  const give = (amount: { amount: string; currency: string } | null) => void run(async () => void (await choose([{ key: a.key, currency: a.currency, balance: amount }])))
+  return (
+    <Card>
+      {e.taken ? (
+        <>
+          <p>{t('importEarlierTaken', { date: day(e.date), amount: formatMoney(e.balance, i18n.language) })}</p>
+          <Button variant="link" isPending={busy} onPress={() => give(null)}>
+            {t('importEarlierKeep')}
+          </Button>
+        </>
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            const parsed = parseBalanceInput(balance, a.currency)
+            if (!('error' in parsed)) give(parsed.amount)
+          }}
+        >
+          <p>{t('importEarlier', { date: day(e.date), opening: day(e.opening_date) })}</p>
+          <Field
+            label={t('importEarlierBalance', { date: day(e.date) })}
+            value={balance}
+            onChange={setBalance}
+            isRequired
+            validate={(text) => {
+              const parsed = parseBalanceInput(text, a.currency)
+              return 'error' in parsed ? amountError(t, parsed.error, text, a.currency) : true
+            }}
+            inputProps={{ autoComplete: 'off' }}
+          />
+          <Button type="submit" isPending={busy}>
+            {t('importEarlierMove')}
+          </Button>
+        </form>
+      )}
+      <ErrorMessage error={error} />
+    </Card>
   )
 }
 
@@ -259,6 +333,7 @@ function Check({
   preview,
   books,
   onChoice,
+  onChoices,
   busy,
   saving,
   commit,
@@ -271,6 +346,8 @@ function Check({
   preview: Preview
   books: Books
   onChoice: (row: Row, choice: Choice) => void
+  /** Many answers at once, offered for the files of securities alone. */
+  onChoices?: (rows: NonNullable<Choices['rows']>) => void
   busy: boolean
   saving: boolean
   commit: () => void
@@ -288,6 +365,7 @@ function Check({
   })
   const open = rows.filter((r) => !answered(r.choice))
   const left = complete ? open.length : total
+  const transfers = onChoices && complete ? singleTransfers(rows) : []
   const taken = new Set(rows.flatMap((r) => [r.choice?.link, r.choice?.transfer]).filter((id): id is string => !!id))
   const button = useRef<HTMLButtonElement>(null)
 
@@ -321,6 +399,14 @@ function Check({
       {total > 0 && (
         <section aria-labelledby="doubts-title">
           <h2 id="doubts-title">{t('importToCheck', { count: total })}</h2>
+          {transfers.length > 1 && (
+            <p className="card notice-changed">
+              {t('importTransfers', { count: transfers.length })}{' '}
+              <Button variant="link" isPending={saving} onPress={() => onChoices!(transfers)}>
+                {t('importAcceptTransfers', { count: transfers.length })}
+              </Button>
+            </p>
+          )}
           {!list.data ? (
             <Pending queries={[{ data: list.data, error: list.error, refetch: list.refetch }]} />
           ) : (
