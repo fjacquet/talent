@@ -79,7 +79,7 @@ func answers(t *testing.T, person, hidden int) string {
 	id := uuid.NewV7().String()
 	call("POST", "/spaces/{space}/operations", `{"id":"`+id+`","account_id":"`+account+`","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-02-01"}`)
 	call("PATCH", "/spaces/{space}/operations/"+id, `{"version":1,"note":"n"}`)
-	for _, path := range []string{"/accounts", "/categories", "/operations", "/operations/" + id, "/operations/" + id + "/history",
+	for _, path := range []string{"/members", "/accounts", "/categories", "/operations", "/operations/" + id, "/operations/" + id + "/history",
 		"/payees?prefix=a", "/summary?from=2026-01-01"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}

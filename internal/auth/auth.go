@@ -202,19 +202,68 @@ func (s *Service) InviteMember(ctx context.Context, space uuid.UUID, sess Sessio
 		if err := holdSession(ctx, tx, sess); err != nil {
 			return err
 		}
-		var admin bool
-		err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM membership WHERE space_id = $1 AND user_id = $2 AND role = $3)",
-			space, sess.User, roleAdmin).Scan(&admin)
-		if err != nil {
+		if err := requireAdmin(ctx, tx, space, sess.User); err != nil {
 			return err
 		}
-		if !admin {
-			return ErrNotAdmin
-		}
+		var err error
 		link, expires, err = s.invite(ctx, tx, "member", &space, &sess.User, nil)
 		return err
 	})
 	return link, expires, err
+}
+
+func requireAdmin(ctx context.Context, tx pgx.Tx, space, user uuid.UUID) error {
+	var admin bool
+	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM membership WHERE space_id = $1 AND user_id = $2 AND role = $3)",
+		space, user, roleAdmin).Scan(&admin)
+	if err == nil && !admin {
+		return ErrNotAdmin
+	}
+	return err
+}
+
+// PendingInvitation is a member invitation still good to use. Its id is the hash of the token, which
+// gives the token back to nobody.
+type PendingInvitation struct {
+	ID      string    `json:"id"`
+	Expires time.Time `json:"expires_at"`
+}
+
+// Invitations lists the pending member invitations of space, for its administrators.
+func (s *Service) Invitations(ctx context.Context, space, admin uuid.UUID) (list []PendingInvitation, err error) {
+	err = s.read(ctx, func(tx pgx.Tx) error {
+		if err := requireAdmin(ctx, tx, space, admin); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT encode(token_hash, 'hex'), expires_at FROM invitation i
+			WHERE kind = 'member' AND space_id = $1 AND used_at IS NULL AND expires_at > $2
+			AND EXISTS (SELECT FROM membership m WHERE m.space_id = i.space_id AND m.user_id = i.created_by AND m.role = 'admin')
+			ORDER BY expires_at, token_hash`, space, s.now())
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[PendingInvitation])
+		return err
+	})
+	return list, err
+}
+
+// Withdraw makes a pending member invitation of space useless.
+func (s *Service) Withdraw(ctx context.Context, space uuid.UUID, sess Session, id string) error {
+	return s.write(ctx, func(tx pgx.Tx) error {
+		if err := holdSession(ctx, tx, sess); err != nil {
+			return err
+		}
+		if err := requireAdmin(ctx, tx, space, sess.User); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM invitation WHERE kind = 'member' AND space_id = $1
+			AND encode(token_hash, 'hex') = $2 AND used_at IS NULL`, space, id)
+		if err == nil && tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		return err
+	})
 }
 
 // Announcement is what a person reads before registering.

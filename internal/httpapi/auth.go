@@ -65,6 +65,10 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}", a.requireSpace(a.space)},
 		{"POST /api/v1/spaces/{space}/invitations", a.requireSpace(a.requireAdmin(a.requireRecent(a.inviteMember)))},
 		{"GET /api/v1/spaces/{space}/members", a.requireSpace(a.members)},
+		{"PATCH /api/v1/spaces/{space}/members/{user}", a.requireSpace(a.requireAdmin(a.requireRecent(a.setRole)))},
+		{"DELETE /api/v1/spaces/{space}/members/{user}", a.requireSpace(a.requireRecent(a.removeMember))},
+		{"GET /api/v1/spaces/{space}/invitations", a.requireSpace(a.requireAdmin(a.invitations))},
+		{"DELETE /api/v1/spaces/{space}/invitations/{id}", a.requireSpace(a.requireAdmin(a.withdrawInvitation))},
 		{"GET /api/v1/spaces/{space}/accounts", a.requireSpace(a.accounts)},
 		{"POST /api/v1/spaces/{space}/accounts", a.requireSpace(a.createAccount)},
 		{"PATCH /api/v1/spaces/{space}/accounts/{id}", a.requireSpace(a.updateAccount)},
@@ -128,6 +132,8 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 	case errors.Is(err, ledger.ErrForbidden):
 		WriteProblem(w, http.StatusForbidden, "forbidden", "")
+	case errors.Is(err, ledger.ErrNotAdmin):
+		a.fail(w, auth.ErrNotAdmin)
 	case errors.Is(err, ledger.ErrGone):
 		WriteProblem(w, http.StatusGone, "gone", "")
 	case errors.As(err, &conflict):
@@ -431,4 +437,18 @@ func (a *api) inviteMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"url": link, "expires_at": expires})
+}
+
+func (a *api) invitations(w http.ResponseWriter, r *http.Request) {
+	m := membership(r)
+	list, err := a.auth.Invitations(r.Context(), m.who.Space, m.who.User)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"invitations": list})
+}
+
+func (a *api) withdrawInvitation(w http.ResponseWriter, r *http.Request) {
+	a.done(w, a.auth.Withdraw(r.Context(), membership(r).who.Space, session(r), r.PathValue("id")))
 }

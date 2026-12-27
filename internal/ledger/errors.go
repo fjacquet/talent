@@ -12,6 +12,8 @@ var (
 	ErrNotFound = errors.New("not_found")
 	// ErrForbidden: the caller sees the account but lacks the level.
 	ErrForbidden = errors.New("forbidden")
+	// ErrNotAdmin: a member who asks for what an administrator alone does.
+	ErrNotAdmin = errors.New("admin_required")
 	// ErrGone: an id that was deleted.
 	ErrGone = errors.New("gone")
 )
@@ -56,12 +58,10 @@ func translate(err error) error {
 		"operation_unbalanced", "transfer_invalid",
 		"allocation_sum", "operation_linked":
 		return &ErrRule{Code: pg.Message}
-	case "account_closed", "last_holder", "operation_locked", "category_has_children", "id_unavailable":
+	case "account_closed", "last_admin", "last_holder", "operation_locked", "category_has_children", "id_unavailable":
 		return conflict(pg.Message)
 	}
 	switch pg.ConstraintName {
-	case "account_access_space_id_user_id_fkey":
-		return ErrNotFound
 	case "category_space_id_parent_id_fkey":
 		return invalid("parent_id")
 	case "split_space_id_category_id_fkey":

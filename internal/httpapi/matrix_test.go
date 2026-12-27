@@ -66,6 +66,12 @@ var matrix = []row{
 	// Database only: an outsider gets an empty list.
 	{"GET /api/v1/spaces/{space}/members", "/spaces/{space}/members", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 
+	// {chloe} reads: her own column is her leaving.
+	{"DELETE /api/v1/spaces/{space}/members/{user}", "/spaces/{space}/members/{chloe}", "", [people]int{204, 403, 204, 403, 403, 204, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/members/{user}", "/spaces/{space}/members/{chloe}", `{"role":"admin"}`, [people]int{204, 403, 403, 403, 403, 204, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/invitations", "/spaces/{space}/invitations", "", [people]int{200, 403, 403, 403, 403, 200, 200, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/invitations/{id}", "/spaces/{space}/invitations/{memberInvitation}", "", [people]int{204, 403, 403, 403, 403, 204, 404, 404, 404, 401}},
+
 	// Database only: an outsider gets an empty list.
 	{"GET /api/v1/spaces/{space}/accounts", "/spaces/{space}/accounts", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"POST /api/v1/spaces/{space}/accounts", "/spaces/{space}/accounts", `{"name":"New","type":"cash","currency":"CHF","iban":"CH5604835012345678009","opening_balance":{"amount":"0","currency":"CHF"},"opening_date":"2026-01-01"}`, [people]int{201, 201, 201, 201, 201, 201, 201, 404, 404, 401}},
