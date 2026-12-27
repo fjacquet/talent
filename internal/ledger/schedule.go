@@ -754,6 +754,12 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 	if used {
 		return nil, conflict("already_repeated")
 	}
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+curSpace+" AND operation_id = $1)", op.ID).Scan(&used); err != nil {
+		return nil, err
+	}
+	if used {
+		return nil, conflict("operation_of_trade")
+	}
 	out := ops[0]
 	se.Account, se.To = out.Account, nil
 	in.Template = Template{Amount: out.Amount, Payee: out.Payee, PayeeID: out.PayeeID, Note: out.Note}

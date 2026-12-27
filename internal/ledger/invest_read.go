@@ -1,0 +1,215 @@
+package ledger
+
+import (
+	"context"
+	"math/big"
+	"slices"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// What is read of the positions: computed at each request by internal/invest.
+
+// Position is one holding with what its movements add up to, in its currency. A figure that no amount
+// can hold is left out; without a price the value and the unrealised gain are unknown.
+type Position struct {
+	Holding
+	Quantity   string       `json:"quantity"`
+	Average    string       `json:"average_cost,omitempty"`
+	Cost       *money.Money `json:"cost,omitempty"`
+	Value      *money.Money `json:"value,omitempty"`
+	Unrealised *money.Money `json:"unrealised,omitempty"`
+	Realised   *money.Money `json:"realised,omitempty"`
+	Dividends  *money.Money `json:"dividends,omitempty"`
+	Withheld   *money.Money `json:"withheld_tax,omitempty"`
+	Rewards    *money.Money `json:"rewards,omitempty"`
+	Price      string       `json:"price,omitempty"`
+	PriceDay   Date         `json:"price_day,omitempty"`
+	// Old: the price is older than five working days, three days for a crypto.
+	Old bool `json:"old_price,omitempty"`
+	// SplitDay is the last split that counts: the price above is that of one unit since.
+	SplitDay Date `json:"split_day,omitempty"`
+	// UnpricedReward: a reward entered at no cost, for want of a price of its day.
+	UnpricedReward bool `json:"unpriced_reward,omitempty"`
+}
+
+// Portfolio is the positions of one account.
+type Portfolio struct {
+	Positions []Position `json:"positions"`
+}
+
+// StoredPrice is one given by hand or by a file.
+type StoredPrice struct {
+	Day    Date   `json:"day"`
+	Price  string `json:"price"`
+	Source string `json:"source"`
+}
+
+// HoldingDetail is a position with its movements and prices, newest first.
+type HoldingDetail struct {
+	Position
+	Trades []Trade       `json:"trades"`
+	Prices []StoredPrice `json:"prices"`
+}
+
+// rounded is r in currency, nil when no amount can hold it.
+func rounded(r *big.Rat, currency string) *money.Money {
+	m, err := invest.Round(r, currency)
+	if err != nil {
+		return nil
+	}
+	return &m
+}
+
+// storedPrices reads those the caller reads that match condition, per holding, newest first.
+func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string, id uuid.UUID) (map[uuid.UUID][]StoredPrice, error) {
+	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text, trim_scale(p.price)::text, p.source FROM price p WHERE p.space_id = "+
+		curSpace+s.readable("p")+" AND "+condition+" ORDER BY p.day DESC", id)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]StoredPrice{}
+	var holding uuid.UUID
+	var row StoredPrice
+	_, err = pgx.ForEachRow(rows, []any{&holding, &row.Day, &row.Price, &row.Source}, func() error {
+		out[holding] = append(out[holding], row)
+		return nil
+	})
+	return out, err
+}
+
+// position computes one holding from its movements, in the order of entry, and its prices; day is the
+// last day that counts, today that of the space.
+func position(h Holding, trades []Trade, stored []StoredPrice, day, today Date) (out HoldingDetail, err error) {
+	out = HoldingDetail{Position: Position{Holding: h}, Trades: append([]Trade{}, trades...), Prices: append([]StoredPrice{}, stored...)}
+	var prices []invest.Price
+	for _, p := range stored {
+		if r, ok := new(big.Rat).SetString(p.Price); ok {
+			prices = append(prices, invest.Price{Day: string(p.Day), Price: r})
+		}
+	}
+	list := movements(out.Trades)
+	for _, t := range out.Trades {
+		if t.Kind == "split" && !t.Cancelled && t.Day <= day {
+			out.SplitDay = max(out.SplitDay, t.Day)
+		}
+	}
+	slices.Reverse(out.Trades)
+	p, err := invest.Compute(list, prices)
+	if err != nil {
+		return out, err
+	}
+	out.Quantity, out.UnpricedReward = invest.Text(p.Quantity), p.UnpricedReward
+	if p.Quantity.Sign() != 0 {
+		out.Average = invest.Text(mustRat(p.Average().FloatString(invest.PriceDecimals)))
+	}
+	out.Cost, out.Realised = rounded(p.Cost, h.Currency), rounded(p.Realised, h.Currency)
+	out.Dividends, out.Rewards = rounded(p.Dividends, h.Currency), rounded(p.Rewards, h.Currency)
+	out.Withheld = rounded(p.Withheld, h.Currency)
+	price, ok := invest.Latest(list, prices, string(day))
+	if ok {
+		out.Price, out.PriceDay = invest.Text(price.Price), Date(price.Day)
+		out.Old = p.Quantity.Sign() != 0 && invest.Old(price.Day, string(today), h.Nature == "crypto")
+	}
+	switch {
+	case p.Quantity.Sign() == 0:
+		out.Value = rounded(new(big.Rat), h.Currency)
+	case ok:
+		out.Value = rounded(new(big.Rat).Mul(p.Quantity, price.Price), h.Currency)
+	}
+	if out.Value != nil && out.Cost != nil {
+		if gain, err := out.Value.Add(out.Cost.Neg()); err == nil {
+			out.Unrealised = &gain
+		}
+	}
+	return out, nil
+}
+
+func mustRat(s string) *big.Rat {
+	r, _ := new(big.Rat).SetString(s)
+	return r
+}
+
+// days are the last day that counts, tomorrow as for the operations, and today in the space.
+func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today Date, err error) {
+	now, err := s.today(ctx, tx)
+	if err != nil {
+		return "", "", err
+	}
+	day, err = s.latest(ctx, tx)
+	return day, Date(now.Format(time.DateOnly)), err
+}
+
+// Portfolio is for who reads the account.
+func (s *Service) Portfolio(ctx context.Context, who store.Who, account uuid.UUID) (out Portfolio, err error) {
+	out.Positions = []Position{}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.require(ctx, tx, account, LevelRead); err != nil {
+			return err
+		}
+		// The database answers whether the account is there at all.
+		if _, err := accountCurrency(ctx, tx, account); err != nil {
+			return err
+		}
+		day, today, err := s.valueDays(ctx, tx)
+		if err != nil {
+			return err
+		}
+		list, err := s.holdings(ctx, tx, "h.account_id = $1", account)
+		if err != nil {
+			return err
+		}
+		// All at once: a query per holding would not stay quick.
+		trades, err := s.trades(ctx, tx, "t.account_id = $1", account)
+		if err != nil {
+			return err
+		}
+		of := map[uuid.UUID][]Trade{}
+		for _, t := range trades {
+			of[t.Holding] = append(of[t.Holding], t)
+		}
+		prices, err := s.storedPrices(ctx, tx, "p.account_id = $1", account)
+		if err != nil {
+			return err
+		}
+		for _, h := range list {
+			p, err := position(h, of[h.ID], prices[h.ID], day, today)
+			if err != nil {
+				return err
+			}
+			out.Positions = append(out.Positions, p.Position)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// HoldingDetail is for who reads its account.
+func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID) (out HoldingDetail, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		h, err := s.holding(ctx, tx, id, LevelRead)
+		if err != nil {
+			return err
+		}
+		day, today, err := s.valueDays(ctx, tx)
+		if err != nil {
+			return err
+		}
+		trades, err := s.trades(ctx, tx, "t.holding_id = $1", id)
+		if err != nil {
+			return err
+		}
+		prices, err := s.storedPrices(ctx, tx, "p.holding_id = $1", id)
+		if err != nil {
+			return err
+		}
+		out, err = position(h, trades, prices[id], day, today)
+		return err
+	})
+	return out, err
+}

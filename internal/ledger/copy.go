@@ -43,7 +43,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		if out.Accounts.Accounts, err = s.accounts(ctx, tx, uuid.Nil()); err != nil {
 			return err
 		}
-		if out.Totals, out.TotalsOutOfRange, err = totals(out.Accounts.Accounts); err != nil {
+		if out.Totals, out.TotalsOutOfRange, out.Unpriced, err = totals(out.Accounts.Accounts); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")

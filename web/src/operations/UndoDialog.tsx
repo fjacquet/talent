@@ -109,6 +109,13 @@ function UndoDialog({ onClose }: { onClose: () => void }) {
           <p>{t(`undoMerge_${p.merge.kind}`, { from: p.merge.from, into: p.merge.into })}</p>
           {p.possible ? <p className="hint">{t('undoMergeKept')}</p> : <p className="error">{t('undoMergeChanged')}</p>}
         </>
+      ) : p.trade ? (
+        <>
+          <p>
+            {t([`undoAction_${p.action}`, 'undoAction_update'])} : {t(`trade_${p.trade.kind}`)}, {p.trade.name}, {writtenDate(p.trade.day)}
+          </p>
+          {!p.possible && <p className="error">{t([`undo_${p.reason}`, 'error_undo_blocked'])}</p>}
+        </>
       ) : !p.operation && !p.schedule ? (
         <p>{t('undo_nothing')}</p>
       ) : !p.operation ? (

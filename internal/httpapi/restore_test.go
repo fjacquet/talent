@@ -472,3 +472,35 @@ func TestRestoreBudgets(t *testing.T) {
 		}
 	}
 }
+
+// The positions come back as they were: holdings, movements with their money, and prices.
+func TestRestorePositions(t *testing.T) {
+	s := restorable(t)
+	c := s.clients[holder]
+	c.want(c.do("POST", s.fill("/spaces/{space}/trades", holder), s.fill(`{"id":"{newTrade}","holding_id":"{jointHolding}",
+		"day":"2026-02-02","kind":"buy","quantity":"0.00012345","amount":{"amount":"2.00","currency":"CHF"}}`, holder)), http.StatusCreated)
+	positions := func(export []byte) string {
+		var d map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(unzip(t, export)["talent.json"]), &d); err != nil {
+			t.Fatal(err)
+		}
+		if len(d["holdings"]) == 0 || len(d["trades"]) == 0 || len(d["prices"]) == 0 {
+			t.Fatal("no positions in the export")
+		}
+		return string(d["holdings"]) + string(d["trades"]) + string(d["prices"])
+	}
+	export := s.export(t, holder, "fr")
+	other := newWorld(t)
+	link, err := other.restore(export)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := other.register(link)
+	res := again.do("POST", "/spaces/"+again.spaces()[0]+"/export", "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("export: %d %s", res.Code, res.Body)
+	}
+	if was, is := positions(export), positions(res.Body.Bytes()); was != is {
+		t.Errorf("positions = %s, want %s", is, was)
+	}
+}

@@ -30,6 +30,7 @@ est absent.
 | `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`, `merged_into` (un ancien nom, fusionné dans ce tiers, qui y mène toujours). |
 | `accounts[]` | Voir ci-dessous. |
 | `imports[]` | Vos imports : `id`, `file_name`, `format`, `file_hash` (SHA-256), `done_at`, `rows` (nombre de lignes par sort : `new`, `link`, `known`, `ignored`, `rejected`, `check`), `action_ref` (son action dans l'historique). |
+| `holdings[]`, `trades[]`, `prices[]` | Titres des comptes que vous lisez : voir ci-dessous. |
 | `statements[]` | Contrôles avec la banque des comptes que vous lisez : `id`, `account_id`, `state` (`draft`, `done`), `from`, `to`, `opening`, `closing`, `author`, `done_at`, `author_done`, `ticks[]` (`operation_id`, `ticked`). Les opérations d'un relevé validé portent son `statement_id`. |
 | `operations[]` | Voir ci-dessous. |
 | `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois), `source` (le genre de fichier). |
@@ -40,7 +41,7 @@ est absent.
 | `schedules[]` | Les échéances que vous voyez : compte (et second compte d'un virement), modèle, rythme (`every`, `unit`, `start`, `until`, `count`), tolérance, confirmation automatique, rappel, et `occurrences[]`, les jours déjà écrits avec leur opération. À la reprise, les échéances d'une autre personne sont « à reprendre ». |
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
 
-**Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`), `currency`,
+**Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`, `invest`), `currency`,
 `closed`, `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
 `note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total`, `minimum` (votre
 rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux des comptes dont vous
@@ -53,11 +54,19 @@ rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux d
 (`planned`, `posted`, `cancelled`), `status` (le libellé qui s'en déduit), `cleared_by`, `cleared_at`,
 `statement_id`, `created_by`, `version`, `splits[]` et `transfer`.
 
-- `splits[]` : `id`, `kind` (`category`, `transfer`, `adjustment`), `category_id`, `transfer_id`,
+- `splits[]` : `id`, `kind` (`category`, `transfer`, `adjustment`, `trade`), `category_id`, `transfer_id`,
   `amount`, `refund`, `note`, `excluded` (hors des rapports et des budgets), `budget_shift` (-1 ou 1 : comptée dans la période de budget précédente ou suivante). La somme des lignes est le montant de l'opération.
 - `transfer` : `id` (commun aux deux côtés), `state` (`complete`, `awaiting`), `counterpart`
   (l'identifiant de l'autre compte, `not_shared` ou `awaited`), `counterpart_amount`, `rate`.
   L'autre côté n'est dit que si vous lisez son compte.
+
+**Titres** : `holdings[]` donne `id`, `account_id`, `name`, `symbol`, `isin`, `nature` (`security`,
+`crypto`), `currency` (de cotation). `trades[]`, les mouvements : `id`, `holding_id`, `account_id`,
+`day`, `kind` (`buy`, `sell`, `dividend`, `split`, `in`, `out`, `reward`, `fee`), `quantity`, `per`
+(division : `per` anciennes unités deviennent `quantity`), `amount` (avant frais), `fee` (pour un
+dividende, l'impôt retenu), `operation_id` (l'opération qui porte l'argent), `swap_id` (commun aux deux
+côtés d'un échange), `cancelled`, `version`, `entered`. `prices[]` : `holding_id`, `account_id`, `day`,
+`price`, `source` (`manual`, `file`). Aucune position n'est écrite : elle se calcule des mouvements.
 
 **Historique** : `at`, `author`, `object` (`operation`, `account`, `category`, `access`, ...),
 `object_id`, `account_id`, `personal` (visible de vous seul), `action`, `action_ref` (commun aux

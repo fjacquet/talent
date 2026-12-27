@@ -74,7 +74,7 @@ export function OccurrenceActions({ operation: o }: { operation: Operation }) {
             {t('confirmOther')}
           </Button>
         )}
-        {!o.schedule && o.status !== 'cancelled' && <Button onPress={() => setAsking('repeat')}>{t('repeat')}</Button>}
+        {!o.schedule && !o.trade && o.status !== 'cancelled' && <Button onPress={() => setAsking('repeat')}>{t('repeat')}</Button>}
         {o.schedule && o.status === 'planned' && (
           <Button variant="link" className="danger" isDisabled={busy} onPress={() => void run(endHere)}>
             {t('deleteFollowing')}

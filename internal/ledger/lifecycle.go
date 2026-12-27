@@ -23,6 +23,11 @@ func (s *Service) CloseAccount(ctx context.Context, who store.Who, id uuid.UUID)
 		if tag.RowsAffected() != 1 {
 			return conflict("account_closed")
 		}
+		if held, err := s.holdsPositions(ctx, tx, id); err != nil {
+			return err
+		} else if held {
+			return conflict("has_positions")
+		}
 		var planned, money bool
 		err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM operation WHERE space_id = "+curSpace+
 			" AND account_id = $1 AND state = 'planned'), balance_today($1) <> 0", id).Scan(&planned, &money)

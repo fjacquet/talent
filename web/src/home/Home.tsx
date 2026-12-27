@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
 import { BudgetWarnings } from '../budgets/Warnings'
-import { Balance, Totals } from '../accounts/Balance'
+import { Balance, Positions, Totals } from '../accounts/Balance'
 import { Below } from '../accounts/Minimum'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
@@ -117,13 +117,14 @@ export function Home() {
                   </span>
                   <Balance currency={account.currency} amount={account.balance?.amount} />
                   <Estimate account={account} />
+                  <Positions account={account} />
                   <Below account={account} />
                   {!account.in_total && <span className="hint">{t('excluded')}</span>}
                 </Link>
               </li>
             ))}
           </ul>
-          <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} />
+          <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />
         </div>
       </div>
       <div className="home-main">

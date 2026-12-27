@@ -111,7 +111,7 @@ function Content({ operation: o, books }: { operation: Operation; books: Books }
   const out = o.amount.amount.startsWith('-')
   const lines = o.splits.filter((s) => s.kind !== 'transfer')
   const category = (line: Operation['splits'][number]) =>
-    line.kind === 'adjustment' ? t('adjustment') : (books.categories.get(line.category_id ?? '')?.name ?? t('noCategory'))
+    line.kind === 'trade' ? t('tradeMoney') : line.kind === 'adjustment' ? t('adjustment') : (books.categories.get(line.category_id ?? '')?.name ?? t('noCategory'))
   const money = (m: Amount) => <Money value={m.amount} currency={m.currency} signed />
 
   let sides: { label: string; name: string; amount?: Amount }[] = []
@@ -245,7 +245,8 @@ function LineOptions({ operation: o, books }: { operation: Operation; books: Boo
             splits: o.splits.map((s) => {
               const next = s.id === id ? { ...s, ...part } : s
               return {
-                kind: next.kind,
+                // A line of the money of a movement has no option: such an operation has no category line.
+                kind: next.kind as Exclude<typeof next.kind, 'trade'>,
                 ...(next.kind === 'category' && { category_id: next.category_id ?? null }),
                 amount: next.amount,
                 refund: next.refund,
@@ -330,10 +331,19 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
   return (
     <>
       <div className="actions">
-        <Link to={`/operations/${o.id}/edit`} className="button plain">
-          {t('edit')}
-        </Link>
-        {!o.transfer && (
+        {/* The money of a movement is changed through it alone. */}
+        {o.trade && (
+          <Link to={`/accounts/${o.account_id}/trade/${o.trade.id}?holding=${o.trade.holding_id}`} className="button plain">
+            {t('seeTrade')}
+          </Link>
+        )}
+        {/* A dividend keeps what says nothing of the movement: its category, payee and note. */}
+        {(!o.trade || o.trade.kind === 'dividend') && (
+          <Link to={`/operations/${o.id}/edit`} className="button plain">
+            {t('edit')}
+          </Link>
+        )}
+        {!o.transfer && !o.trade && (
           <Link to={`/operations/new?copy=${o.id}`} className="button plain">
             {t('duplicate')}
           </Link>
@@ -342,9 +352,9 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
         {o.status === 'entered' && button('clear', 'markCleared')}
         {o.status === 'cleared' && !o.bank && button('unclear', 'markUncleared')}
         {o.bank && !locked && <BankActions operation={o} />}
-        {o.status === 'cancelled' ? button('restore', 'restore') : !held && button('cancel', 'markCancelled')}
+        {!o.trade && (o.status === 'cancelled' ? button('restore', 'restore') : !held && button('cancel', 'markCancelled'))}
         {o.transfer?.state === 'complete' && <Button onPress={() => setAsking('unlink')}>{t('unlink')}</Button>}
-        {!held && (
+        {!held && !o.trade && (
           <Button variant="link" className="danger" onPress={() => setAsking('delete')}>
             {t('delete')}
           </Button>

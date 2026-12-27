@@ -262,6 +262,27 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// {jointHolding} is a position of the shared account, {privateHolding} one of Alice's private one;
+	// {jointTrade} and {privateTrade} are their movements. Below the read level there is no position.
+	{"GET /api/v1/spaces/{space}/accounts/{id}/portfolio", "/spaces/{space}/accounts/{joint}/portfolio", "", [people]int{200, 200, 200, 403 + empty, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/accounts/{id}/portfolio", "/spaces/{space}/accounts/{private}/portfolio", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/holdings", "/spaces/{space}/holdings", `{"id":"{newHolding}","account_id":"{joint}","name":"New","symbol":"NEW","nature":"crypto","currency":"CHF"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/holdings", "/spaces/{space}/holdings", `{"id":"{newHolding}","account_id":"{private}","name":"New","symbol":"NEW","nature":"crypto","currency":"CHF"}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/holdings/{id}", "/spaces/{space}/holdings/{jointHolding}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/holdings/{id}", "/spaces/{space}/holdings/{privateHolding}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/holdings/{id}", "/spaces/{space}/holdings/{jointHolding}", `{"name":"Renamed"}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/holdings/{id}", "/spaces/{space}/holdings/{emptyHolding}", "", [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{jointHolding}/prices", `{"day":"2026-02-02","price":"4.5"}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{privateHolding}/prices", `{"day":"2026-02-02","price":"4.5"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{emptyHolding}/prices", `{"day":"2026-02-02"}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	// A line of a holding that one may not change is one of no holding.
+	{"POST /api/v1/spaces/{space}/prices", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-02;1;CHF\n"}`, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/trades", "/spaces/{space}/trades", `{"id":"{newTrade}","holding_id":"{jointHolding}","day":"2026-02-02","kind":"buy","quantity":"1","amount":{"amount":"2.00","currency":"CHF"}}`, [people]int{201, 201, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/trades", "/spaces/{space}/trades", `{"id":"{newTrade}","holding_id":"{privateHolding}","day":"2026-02-02","kind":"buy","quantity":"1","amount":{"amount":"2.00","currency":"CHF"}}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/trades/{id}", "/spaces/{space}/trades/{jointTrade}", `{"version":1,"holding_id":"{jointHolding}","day":"2026-02-02","kind":"in","quantity":"2","amount":{"amount":"2.00","currency":"CHF"}}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/trades/{id}", "/spaces/{space}/trades/{jointTrade}", `{"version":1}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/trades/{id}", "/spaces/{space}/trades/{privateTrade}", `{"version":1}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/trades/{id}/{action}", "/spaces/{space}/trades/{jointTrade}/cancel", `{"version":1}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 }
 
 func TestEveryRouteIsInMatrix(t *testing.T) {

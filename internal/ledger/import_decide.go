@@ -742,7 +742,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 	}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.currency, o.amount::text, o.op_date::text, o.state,
 		  o.statement_id IS NOT NULL, coalesce(p.name, ''), s.transfer, coalesce(s.transferred::text, '0'),
-		  coalesce(s.transfer IS NOT NULL AND transfer_state(s.transfer) = 'awaiting', false), s.lines = 1 AND s.plain = 1,
+		  coalesce(s.transfer IS NOT NULL AND transfer_state(s.transfer) = 'awaiting', false), s.lines = 1 AND s.plain = 1 AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id),
 		  EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id AND h.operation_id = o.id),
 		  s.category, coalesce(b.fingerprints, '{}'), coalesce(b.sources, '{}'), coalesce(b.seconds, '{}'),
 		  coalesce(b.dates, '{}'), coalesce(b.texts, '{}'), coalesce(t.tolerance::text, '0')

@@ -357,6 +357,11 @@ legend {
   color: var(--in);
 }
 
+/* The colour of an income does not read on the green head; its sign says it. */
+.hero .money.in {
+  color: inherit;
+}
+
 .hero .money .dec,
 .hero .money .cur {
   color: var(--on-green-soft);

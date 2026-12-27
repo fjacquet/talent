@@ -62,7 +62,9 @@ inscription publique.
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
 | Pilotage | Échéances : opérations et virements qui se répètent, calendrier, rappel, rapprochement à l'import ; solde minimal | Fait |
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
-| Plus tard | Titres, dépenses communes, prêts, autres formats | Pas fait |
+| Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |
+| | Imports des courtiers, cours automatiques, indices | Pas fait |
+| Plus tard | Dépenses communes, prêts, autres formats | Pas fait |
 
 L'interface est en français et en anglais, avec thèmes clair et sombre et raccourcis clavier. La cible
 d'accessibilité est WCAG 2.2 AA.

@@ -138,7 +138,7 @@ function Match({ view, books }: { view: View; books: Books }) {
         correct: {
           amount: amountAfter(o),
           splits: [
-            ...lines!.map(({ id: _, ...rest }) => rest),
+            ...lines!.map(({ id: _, kind, ...rest }) => ({ ...rest, kind: kind as Exclude<typeof kind, 'trade'> })),
             ...(how === 'fee' ? [{ kind: 'category' as const, category_id: feeCategory || null, amount: gap! }] : []),
           ],
         },

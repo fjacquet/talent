@@ -147,6 +147,18 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		_, err := w.ledger.Tick(ctx, who, statement, ids, true)
 		must(err)
 	}
+	// A position with a movement and its money, and a price.
+	broker, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Broker", Type: "invest", Currency: "CHF",
+		OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
+	must(err)
+	held, err := w.ledger.CreateHolding(ctx, who, ledger.Holding{ID: uuid.NewV7(), Account: broker.ID, Name: "Sample",
+		Symbol: "SMPL", Nature: "security", Currency: "CHF"})
+	must(err)
+	cost := chf("2.00")
+	_, err = w.ledger.CreateTrade(ctx, who, ledger.TradeInput{ID: uuid.NewV7(), Holding: held.ID, Day: "2026-02-01",
+		Kind: "buy", Quantity: "1", Amount: &cost})
+	must(err)
+	must(w.ledger.SetPrice(ctx, who, held.ID, "2026-02-02", "3"))
 	// A validated statement locks the operation; a draft holds a tick.
 	v, err := w.ledger.OpenStatement(ctx, who, account.ID, ledger.StatementInput{To: "2026-02-28", Closing: chf("9.00")})
 	must(err)

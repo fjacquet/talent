@@ -26,6 +26,7 @@ type Props = {
 export function operationTitle(o: Operation, accounts: Props['accounts'], categories: Props['categories'], t: TFunction): string {
   const { transfer } = o
   if (o.payee) return o.payee
+  if (o.trade) return `${t(`trade_${o.trade.kind}`)} · ${o.trade.name}`
   if (!transfer) {
     if (o.splits.every((s) => s.kind === 'adjustment')) return t('adjustment')
     const first = o.splits.find((s) => s.kind === 'category' && s.category_id)

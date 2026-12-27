@@ -1,0 +1,129 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"github.com/fjacquet/talent/internal/ledger"
+)
+
+// The positions of the accounts of securities, their movements and their prices.
+
+func (a *api) portfolio(w http.ResponseWriter, r *http.Request) {
+	if id, ok := pathID(w, r, "id"); ok {
+		out, err := a.ledger.Portfolio(r.Context(), membership(r).who, id)
+		a.reply(w, http.StatusOK, out, err)
+	}
+}
+
+func (a *api) holding(w http.ResponseWriter, r *http.Request) {
+	if id, ok := pathID(w, r, "id"); ok {
+		out, err := a.ledger.HoldingDetail(r.Context(), membership(r).who, id)
+		a.reply(w, http.StatusOK, out, err)
+	}
+}
+
+func (a *api) createHolding(w http.ResponseWriter, r *http.Request) {
+	var body ledger.Holding
+	if !decode(w, r, &body) {
+		return
+	}
+	out, err := a.ledger.CreateHolding(r.Context(), membership(r).who, body)
+	a.reply(w, http.StatusCreated, out, err)
+}
+
+func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body ledger.HoldingPatch
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	out, err := a.ledger.UpdateHolding(r.Context(), membership(r).who, id, body)
+	a.reply(w, http.StatusOK, out, err)
+}
+
+func (a *api) deleteHolding(w http.ResponseWriter, r *http.Request) {
+	if id, ok := pathID(w, r, "id"); ok {
+		a.reply(w, 0, nil, a.ledger.DeleteHolding(r.Context(), membership(r).who, id))
+	}
+}
+
+func (a *api) setPrice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		Day   ledger.Date `json:"day"`
+		Price string      `json:"price"`
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	if body.Price == "" {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "price")
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.SetPrice(r.Context(), membership(r).who, id, body.Day, body.Price))
+}
+
+func (a *api) deletePrice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		Day ledger.Date `json:"day"`
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.SetPrice(r.Context(), membership(r).who, id, body.Day, ""))
+}
+
+func (a *api) importPrices(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Data string `json:"data"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	out, err := a.ledger.ImportPrices(r.Context(), membership(r).who, body.Data)
+	a.reply(w, http.StatusOK, out, err)
+}
+
+func (a *api) createTrade(w http.ResponseWriter, r *http.Request) {
+	var body ledger.TradeInput
+	if !decode(w, r, &body) {
+		return
+	}
+	out, err := a.ledger.CreateTrade(r.Context(), membership(r).who, body)
+	status := http.StatusCreated
+	if out.Replayed() {
+		status = http.StatusOK
+	}
+	a.reply(w, status, out, err)
+}
+
+func (a *api) updateTrade(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		version
+		ledger.TradeInput
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	if body.Version < 1 {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+		return
+	}
+	out, err := a.ledger.UpdateTrade(r.Context(), membership(r).who, id, body.Version, body.TradeInput)
+	a.reply(w, http.StatusOK, out, err)
+}
+
+func (a *api) deleteTrade(w http.ResponseWriter, r *http.Request) {
+	if id, v, ok := versioned(w, r); ok {
+		a.reply(w, 0, nil, a.ledger.DeleteTrade(r.Context(), membership(r).who, id, v))
+	}
+}
+
+func (a *api) transitionTrade(w http.ResponseWriter, r *http.Request) {
+	if id, v, ok := versioned(w, r); ok {
+		out, err := a.ledger.TransitionTrade(r.Context(), membership(r).who, id, v, r.PathValue("action"))
+		a.reply(w, http.StatusOK, out, err)
+	}
+}

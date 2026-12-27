@@ -1,0 +1,108 @@
+//go:build volume
+
+// go test -tags volume -count=1 -v -run TestVolumeSecurities ./internal/ledger/
+package ledger_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+	"uuid"
+)
+
+// 5 000 movements on 200 holdings, each with its money, and a price per holding per week: the page of
+// the account asks for the accounts and for the positions.
+func TestVolumeSecurities(t *testing.T) {
+	b, _ := investBook(t)
+	super := func(sql string, args ...any) {
+		t.Helper()
+		_, err := b.db.Super.Exec(ctx, sql, args...)
+		b.must(err)
+	}
+	space, account := b.Alice.Space, b.Joint
+	for i := range 200 {
+		id := uuid.NewV7()
+		super(`INSERT INTO talent.holding (space_id, id, account_id, name, symbol, nature, currency)
+			VALUES ($1, $2, $3, $4, $4, 'security', 'CHF')`, space, id, account, fmt.Sprintf("H%03d", i))
+		super(`WITH n AS (SELECT gen_random_uuid() AS op, gen_random_uuid() AS id, i FROM generate_series(1, 25) i),
+			o AS (INSERT INTO talent.operation (space_id, id, account_id, currency, amount, operated_on, state, created_by)
+				SELECT $1, op, $3, 'CHF', -10, date '2026-01-01' + i * 3, 'posted', $4 FROM n),
+			s AS (INSERT INTO talent.split (space_id, id, operation_id, account_id, currency, amount, kind)
+				SELECT $1, gen_random_uuid(), op, $3, 'CHF', -10, 'trade' FROM n)
+			INSERT INTO talent.trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, amount, operation_id)
+			SELECT $1, id, $2, $3, 'CHF', date '2026-01-01' + i * 3, 'buy', 1.5, 10, op FROM n`, space, id, account, b.Alice.User)
+		super(`INSERT INTO talent.price (space_id, holding_id, account_id, currency, day, price, source)
+			SELECT $1, $2, $3, 'CHF', date '2026-01-01' + w * 7, 7.25, 'file' FROM generate_series(0, 14) w`, space, id, account)
+	}
+	super("ANALYZE")
+	worst := func(name string, fn func() error) {
+		var max time.Duration
+		for range 8 {
+			start := time.Now()
+			b.must(fn())
+			if d := time.Since(start); d > max {
+				max = d
+			}
+		}
+		t.Logf("%s: %v", name, max)
+		if max > 500*time.Millisecond {
+			t.Errorf("%s takes %v", name, max)
+		}
+	}
+	worst("accounts with values", func() error { _, err := b.ListAccounts(ctx, b.Alice); return err })
+	worst("positions", func() error {
+		p, err := b.Portfolio(ctx, b.Alice, account)
+		if err == nil && len(p.Positions) != 201 {
+			err = fmt.Errorf("%d positions", len(p.Positions))
+		}
+		return err
+	})
+	worst("net worth by month", func() error { _, err := b.NetWorth(ctx, b.Alice, "", "", "month"); return err })
+}
+
+// 5 000 movements on one holding, buys and sales in turn: the page, the totals and one more movement,
+// which checks the whole history under the lock of the family. And a file of 20 000 prices.
+func TestVolumeSecuritiesOneHolding(t *testing.T) {
+	b, h := investBook(t)
+	_, err := b.db.Super.Exec(ctx, `INSERT INTO talent.trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, amount, fee)
+		SELECT $1, gen_random_uuid(), $2, $3, 'CHF', date '2012-01-01' + i, CASE WHEN i % 2 = 0 THEN 'buy' ELSE 'sell' END,
+		CASE WHEN i % 2 = 0 THEN 7.3 ELSE 3.1 END, CASE WHEN i % 2 = 0 THEN 1013.17 ELSE 517.01 END, 0.07
+		FROM generate_series(0, 4999) i`, b.Alice.Space, h.ID, b.Joint)
+	b.must(err)
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2012-01-01' WHERE account_id = $1", b.Joint)
+	b.must(err)
+	_, err = b.db.Super.Exec(ctx, "ANALYZE")
+	b.must(err)
+	timed := func(name string, limit time.Duration, fn func() error) {
+		start := time.Now()
+		b.must(fn())
+		d := time.Since(start)
+		t.Logf("%s: %v", name, d)
+		if d > limit {
+			t.Errorf("%s takes %v", name, d)
+		}
+	}
+	timed("accounts with values", budget, func() error { _, err := b.ListAccounts(ctx, b.Alice); return err })
+	timed("positions", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, b.Joint); return err })
+	timed("net worth by month", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, "", "", "month"); return err })
+	timed("one more movement", budget, func() error {
+		_, err := b.CreateTrade(ctx, b.Alice, deal(h, "2026-04-01", "in", "1", "1.00", ""))
+		return err
+	})
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 1))
+	timed("accounts at the balance level", budget, func() error { _, err := b.ListAccounts(ctx, b.Bruno); return err })
+	var file strings.Builder
+	file.WriteString("symbol;day;price;currency\n")
+	for i := range 20_000 {
+		file.WriteString("SMPL;" + time.Date(1970, 1, 1+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly) + ";12.5;CHF\n")
+	}
+	timed("20 000 prices", 5*time.Second, func() error {
+		out, err := b.ImportPrices(ctx, b.Alice, file.String())
+		if err == nil && out.Prices != 20_000 {
+			err = fmt.Errorf("%d prices", out.Prices)
+		}
+		return err
+	})
+	timed("positions after the prices", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, b.Joint); return err })
+}

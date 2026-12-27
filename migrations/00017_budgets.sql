@@ -457,6 +457,9 @@ BEGIN
     UNION SELECT author FROM merge WHERE space_id = sid
     UNION SELECT author FROM schedule WHERE space_id = sid);
   -- What refers to a row goes before it.
+  DELETE FROM price           WHERE space_id = sid;
+  DELETE FROM trade           WHERE space_id = sid;
+  DELETE FROM holding         WHERE space_id = sid;
   DELETE FROM schedule_occurrence WHERE space_id = sid;
   DELETE FROM schedule        WHERE space_id = sid;
   DELETE FROM goal            WHERE space_id = sid;
