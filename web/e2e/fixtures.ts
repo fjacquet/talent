@@ -1,5 +1,5 @@
 // The real binary with a real, throwaway PostgreSQL. Needs Docker, and `vite build` before.
-import { test as base, expect, type CDPSession, type Page } from '@playwright/test'
+import { test as base, expect, type BrowserContext, type CDPSession, type Page } from '@playwright/test'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -121,6 +121,10 @@ const portOf = (worker: number) => 4180 + 100 * (Number(process.env.TALENT_E2E_P
 
 // The server counts attempts per client address: each test is another client.
 let client = 0
+
+/** As the app installed on the home screen: the only place where the device keeps anything. */
+export const installed = (on: Page | BrowserContext) =>
+  on.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }))
 
 /** As private browsing or a refused storage do: the app keeps nothing on the device. */
 export const keepNothing = (page: Page) =>

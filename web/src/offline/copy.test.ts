@@ -3,6 +3,7 @@ import { ApiError } from '../api/client'
 
 const rows = vi.hoisted(() => new Map<string, Record<string, unknown>>())
 vi.mock('./db', () => ({
+  installed: () => true,
   all: async () => [...rows.values()],
   remove: async (_: string, key: string) => void rows.delete(key),
   transaction: async (_: string, __: string, work: (s: object) => { result: unknown } | void) => {
@@ -34,7 +35,7 @@ vi.mock('../api/client', async (actual) => ({
   },
 }))
 
-const { copyOf, forget, refresh, renew } = await import('./copy')
+const { copyOf, expire, forget, refresh, renew } = await import('./copy')
 
 const me = { id: 'u', spaces: [{ id: 's' }] } as never
 const asked = (n: number) => vi.waitFor(() => expect(gets).toHaveLength(n))
@@ -95,6 +96,14 @@ describe('the copy', () => {
     gets[1]('', undefined, new ApiError(404, 'bad_answer'))
     await lost
     expect(await names()).toBe('mine')
+  })
+
+  it('is erased after thirty days without contact, not only hidden', async () => {
+    const day = 24 * 60 * 60 * 1000
+    rows.set('u/s', { key: 'u/s', space: 's', at: Date.now() - 29 * day, me })
+    rows.set('u/t', { key: 'u/t', space: 't', at: Date.now() - 31 * day, me })
+    await expire()
+    expect([...rows.keys()]).toEqual(['u/s'])
   })
 
   it('goes at once when the family is no longer one’s own', async () => {

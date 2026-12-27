@@ -21,8 +21,8 @@ import { Money } from '../ui/Money'
 import { useAction } from '../ui/useAction'
 import { useToast } from '../ui/Toast'
 import { writtenDate } from '../operations/fields'
-import { copyOf, onCopy, renew } from './copy'
-import { canKeep } from './db'
+import { copyOf, expire, onCopy, renew } from './copy'
+import { canKeep, installed } from './db'
 import { discard, erase, flush, onQueue, queued, retryStuck, sending, stuck, type Queued } from './queue'
 
 export const useOffline = () => useSyncExternalStore(connection.subscribe, connection.down)
@@ -38,12 +38,12 @@ export function Sync() {
     }
     void contact(true)
     // So that the system does not take the entries back. The answer is shown in the settings.
-    void navigator.storage?.persist?.().catch(() => {})
+    if (installed()) void navigator.storage?.persist?.().catch(() => {})
     const back = () => {
       if (document.visibilityState !== 'visible') return
       // An installed app is resumed, not opened again.
       retryStuck()
-      void contact()
+      void expire().then(() => contact())
     }
     const online = () => void contact().then(() => queries.invalidateQueries())
     const offline = () => connection.set(true)
@@ -136,7 +136,7 @@ export function Waiting({ account }: { account?: string }) {
     e.input.payee || categories.data?.find((c) => c.id === e.input.splits?.[0]?.category_id)?.name || t('noCategory')
   return (
     <>
-      {keeping.data === false && !account && <p className="hint">{t('nothingKept')}</p>}
+      {installed() && keeping.data === false && !account && <p className="hint">{t('nothingKept')}</p>}
       {others && !account && <p className="hint">{t('othersWaiting')}</p>}
       {list.length > 0 && (
         <section className="waiting">
@@ -328,6 +328,13 @@ export function DeviceStorage() {
       return (await navigator.storage?.persisted?.()) ? 'storageDurable' : 'storageNotDurable'
     },
   })
+  if (!installed()) {
+    return (
+      <Card>
+        <p>{t('notInstalled')}</p>
+      </Card>
+    )
+  }
   return (
     <Card>
       <p>{t('offlineAbout')}</p>

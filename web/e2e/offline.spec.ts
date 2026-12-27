@@ -2,9 +2,11 @@
 // what a device keeps is shown to nobody else.
 import type { Page } from '@playwright/test'
 import { accessible, account, call, member, operation, share, spaceId, start } from './app'
-import { button, expect, keepNothing, openApp, test, title } from './fixtures'
+import { button, expect, installed, keepNothing, openApp, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
+// The device keeps data in the installed app only; in a tab, see tab.spec.ts.
+test.beforeEach(({ context }) => installed(context))
 
 const shots = process.env.TALENT_SHOTS
 const shot = async (page: Page, name: string) => shots && (await page.screenshot({ path: `${shots}/${name}.png` }))
@@ -156,6 +158,7 @@ test.describe(() => {
 test('a right taken away: the refusal shows what was typed, and is corrected', async ({ page, server, browser, authenticator: _ }) => {
   const { space, courant } = await books(page, server)
   const noe = await member(page, server, browser)
+  await installed(noe.context)
   await share(page, space, courant, noe.id)
   await account(noe.page, space, 'Espèces', 'CHF', '50', 'cash')
   await account(noe.page, space, 'Voyage', 'EUR', '50', 'cash')
@@ -267,6 +270,7 @@ test('after thirty days without contact the copy is not shown, and the queue sta
   await expect(title(page, 'Budget familial')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Hors ligne' })).toBeVisible()
   await expect(page.locator('body')).not.toContainText(/Boulangerie|Courant/)
+  await expect.poll(() => stored(page, 'copy')).toEqual([])
   expect(await stored(page, 'queue')).toHaveLength(1)
 })
 
@@ -385,6 +389,7 @@ test.describe(() => {
     const space = await spaceId(page)
     const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
     const noe = await member(page, server, browser)
+    await installed(noe.context)
     await share(page, space, courant, noe.id)
     await page.goto('/')
     await context.route('**/api/v1/spaces/*/operations', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
@@ -405,6 +410,7 @@ test.describe(() => {
 test('removed from the family: its copy goes at once, and what was typed stays', async ({ page, server, browser, authenticator: _ }) => {
   const { space, courant } = await books(page, server)
   const noe = await member(page, server, browser)
+  await installed(noe.context)
   await share(page, space, courant, noe.id)
   await ready(noe.page)
   server.sql(`SET session_replication_role = replica; DELETE FROM talent.account_access WHERE user_id = '${noe.id}'; DELETE FROM talent.membership WHERE user_id = '${noe.id}'`)

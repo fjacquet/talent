@@ -1,6 +1,10 @@
 # Sans réseau
 
-Talent installé sur le téléphone s'ouvre sans réseau et montre une **copie de vos comptes**, faite la
+**Seule l'application installée** (sur l'écran d'accueil du téléphone, ou dans sa propre fenêtre sur
+ordinateur) garde quelque chose sur l'appareil. Dans un onglet du navigateur, rien n'est gardé : Talent
+demande le réseau, et un envoi qui échoue laisse votre saisie à l'écran. Voir [Installer l’application](commencer.md#installer-lapplication).
+
+Talent installé s'ouvre sans réseau et montre une **copie de vos comptes**, faite la
 dernière fois que le serveur a répondu. Un bandeau dit de quand elle date :
 « Sans réseau · copie du 27 décembre à 10:12 ».
 
@@ -29,8 +33,9 @@ l'efface jamais de lui-même.
 ## Ce que garde l'appareil
 
 La copie ne concerne qu'une personne à la fois. Elle est effacée à la déconnexion et quand la session se
-termine, celle d'une famille l'est dès que vous n'en faites plus partie, et elle n'est plus montrée après
-**30 jours** sans contact avec le serveur. Sans réseau, la déconnexion se fait tout de suite sur
+termine, celle d'une famille l'est dès que vous n'en faites plus partie. Après **30 jours** sans contact
+avec le serveur, elle n'est plus montrée, et elle est effacée à l'ouverture suivante. Sur ordinateur, se
+déconnecter dans un onglet efface aussi la copie de l'application installée. Sans réseau, la déconnexion se fait tout de suite sur
 l'appareil ; le serveur ferme la session au prochain contact. Les ajouts pas encore envoyés
 restent : à la déconnexion, Talent demande s'il faut les envoyer, les garder ou les effacer. Une autre
 personne qui se connecte sur le même appareil apprend seulement que des ajouts attendent.
@@ -42,8 +47,5 @@ Un appareil volé et non verrouillé donne accès à la copie : verrouillez le v
 - **Rien ne part en arrière-plan.** Les ajouts partent à la prochaine ouverture de Talent avec du réseau :
   ouvrez l'application après un voyage.
 - **iOS peut effacer les données d'un site**, par exemple s'il manque de place ou après une longue période
-  sans usage. Installez Talent sur l'écran d'accueil. Les réglages disent si un stockage durable est accordé.
-- En **navigation privée**, le navigateur garde en général la copie et les ajouts jusqu'à la fermeture de
-  la fenêtre, puis les efface. Talent ne peut pas le savoir et ne prévient pas : **n'y saisissez rien sans
-  réseau**.
+  sans usage. Les réglages de l'application disent si un stockage durable est accordé.
 - Si le navigateur refuse tout stockage, rien n'est gardé : Talent ne marche qu'avec le réseau, et le dit.

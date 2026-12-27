@@ -990,5 +990,6 @@
   "sending": "Sending",
   "stuckEntry": "The server fails on this entry. It will be tried again at the next opening.",
   "chooseAccount": "The account of this entry is no longer accessible to you. Choose an account.",
-  "currencyChanged": "The currency changes: {{from}} becomes {{to}}."
+  "currencyChanged": "The currency changes: {{from}} becomes {{to}}.",
+  "notInstalled": "In the browser, nothing is kept on this device: install Talent on the home screen to use it without network."
 }

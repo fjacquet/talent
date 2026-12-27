@@ -18,6 +18,8 @@ navigateur, sur téléphone comme sur ordinateur.
 - [Lire ses rapports](rapports.md) : dépenses et revenus par catégorie, tiers ou compte, et patrimoine net.
 - [Classer ses dépenses](categories.md) et importer les noms déjà connus de
   [camt-csv](https://fjacquet.github.io/camt-csv/).
+- [Sans réseau](hors-ligne.md) : lire ses comptes et saisir une dépense sans connexion, avec
+  l'application installée.
 - [Partager](partager.md) : inviter une personne dans sa famille et choisir, compte par compte, ce
   qu'elle voit.
 
@@ -27,7 +29,6 @@ Des réponses courtes sont dans les [questions fréquentes](faq.md). Le projet e
 ## Pas encore
 
 - L'export complet des données.
-- La saisie sans réseau.
 
 ## Trois principes
 

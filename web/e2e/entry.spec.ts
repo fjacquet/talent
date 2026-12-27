@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
-import { button, keepNothing, expect, signIn, test, title } from './fixtures'
+import { button, installed, keepNothing, expect, signIn, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -204,6 +204,7 @@ test('category picker', async ({ page, server, authenticator: _ }) => {
 })
 
 test('double submit, with an answer lost', async ({ page, server, authenticator: _ }) => {
+  await installed(page)
   const { space } = await books(page, server)
   await open(page)
   await amountField(page).fill('7')
@@ -470,6 +471,7 @@ async function holdSaving(page: Page) {
 }
 
 test('cancel during a save goes back once, and a failure is still said', async ({ page, server, authenticator: _ }) => {
+  await installed(page)
   const { space } = await books(page, server)
   const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name })
   const enter = async () => {

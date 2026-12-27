@@ -1,6 +1,6 @@
 // The copy on the device: whose it is, when it is renewed, shown and erased.
 import { api, ApiError, onSessionLost, readFromDevice } from '../api/client'
-import { all, remove, transaction } from './db'
+import { all, installed, remove, transaction } from './db'
 import { answer, fresh, type Stored } from './read'
 import { confirmSent, forgetSent, sentBefore } from './queue'
 
@@ -26,18 +26,29 @@ async function kept(url: URL) {
 }
 readFromDevice(kept)
 
-/** Sign-out, or a session that ended: nothing of the books stays. */
+/** Sign-out, or a session that ended: nothing of the books stays, in a tab too. */
 export const forget = () =>
-  transaction('copy', 'readwrite', (store) => {
-    const mark = store.get(erased)
-    mark.onsuccess = () => {
-      store.clear()
-      store.put({ key: erased, n: ((mark.result as Mark | undefined)?.n ?? 0) + 1 })
-    }
-  })
+  transaction(
+    'copy',
+    'readwrite',
+    (store) => {
+      const mark = store.get(erased)
+      mark.onsuccess = () => {
+        store.clear()
+        store.put({ key: erased, n: ((mark.result as Mark | undefined)?.n ?? 0) + 1 })
+      }
+    },
+    true,
+  )
     .then(forgetSent)
     .catch(() => {})
 onSessionLost(() => void forget())
+
+/** After thirty days without contact a copy is erased, at the next opening. */
+export async function expire() {
+  for (const copy of await copies().catch(() => [])) if (!fresh(copy)) await remove('copy', copy.key)
+}
+void expire()
 
 const listeners = new Set<(gone: boolean) => void>()
 /** Calls back when the copy kept has changed; `gone` when the person is no longer in the family. */
@@ -63,6 +74,8 @@ const marked = async () => (await transaction<Mark | undefined>('copy', 'readonl
 /** Asks the server for the copy. A failure leaves the old one: the next contact tries again. */
 async function fetchCopy(me: Profile, space: string): Promise<boolean> {
   const key = `${me.id}/${space}`
+  // In a tab nothing would be kept: not even asked for.
+  if (!installed()) return false
   try {
     const asked = Date.now()
     const signOuts = await marked()

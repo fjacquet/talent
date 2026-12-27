@@ -56,7 +56,7 @@ inscription publique.
 | | Reprise d'un historique complet, export de toutes les données | Pas fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
-| | Consulter et saisir sans réseau (essai sur un vrai iPhone à faire) | Fait |
+| | Consulter et saisir sans réseau, avec l'application installée (essai sur un vrai iPhone à faire) | Fait |
 | Robustesse | Suppression d'une famille depuis l'application | Pas fait |
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
 | Plus tard | Échéances, budgets, objectifs, titres, dépenses communes, prêts, autres formats | Pas fait |

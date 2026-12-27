@@ -3,6 +3,11 @@ type Store = 'copy' | 'queue'
 
 let opened: Promise<IDBDatabase> | undefined
 
+/** The app on the home screen or in its own window: the only place where the device keeps anything. */
+export const installed = () =>
+  (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true
+
 function database(): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
     // A refused storage: no `indexedDB`, or it says no. A private window gives one, discarded when it closes.
@@ -29,8 +34,17 @@ function database(): Promise<IDBDatabase> {
   return opened
 }
 
-/** One transaction, committed when the promise resolves. */
-export async function transaction<T>(store: Store, mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
+/**
+ * One transaction, committed when the promise resolves. In a browser tab it fails like a refused storage,
+ * unless `inTabToo`: for erasing, as a tab may share the storage of the installed app.
+ */
+export async function transaction<T>(
+  store: Store,
+  mode: IDBTransactionMode,
+  work: (s: IDBObjectStore) => IDBRequest<T> | void,
+  inTabToo = false,
+): Promise<T> {
+  if (!inTabToo && !installed()) throw new DOMException('nothing is kept in a browser tab', 'NotAllowedError')
   let db = await database()
   try {
     db.transaction(store).abort()
@@ -63,4 +77,4 @@ export const all = <T>(store: Store) => transaction<T[]>(store, 'readonly', (s) 
 export const put = (store: Store, value: object) => transaction(store, 'readwrite', (s) => s.put(value))
 export const remove = (store: Store, key: string) => transaction(store, 'readwrite', (s) => s.delete(key))
 
-export const canKeep = () => database().then(() => true, () => false)
+export const canKeep = async () => installed() && database().then(() => true, () => false)

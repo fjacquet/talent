@@ -990,5 +990,6 @@
   "sending": "Envoi en cours",
   "stuckEntry": "Le serveur échoue sur cet ajout. Nouvel essai à la prochaine ouverture.",
   "chooseAccount": "Le compte de cet ajout ne vous est plus accessible. Choisissez un compte.",
-  "currencyChanged": "La devise change : {{from}} devient {{to}}."
+  "currencyChanged": "La devise change : {{from}} devient {{to}}.",
+  "notInstalled": "Dans le navigateur, rien n’est gardé sur cet appareil : installez Talent sur l’écran d’accueil pour vous en servir sans réseau."
 }

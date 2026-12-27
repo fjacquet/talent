@@ -14,7 +14,7 @@ interface is in French and English.*
 > d'accès et tenir ses comptes à l'écran : comptes en plusieurs devises avec leur logo, saisie,
 > virements et changes, liste des opérations, gestion des conflits et « Défaire », import des relevés
 > bancaires avec aperçu, contrôle avec la banque, rapports, invitation des membres de la famille et
-> partage des comptes. Pas encore : export, usage hors ligne.
+> partage des comptes, et, avec l'application installée, lecture et saisie sans réseau. Pas encore : export.
 
 ## Ce que Talent veut faire
 
@@ -37,7 +37,7 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 | Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | À l'écran |
 | Imports | Relevés bancaires, rapprochement, catégories | À l’écran |
 | Historique | Reprise des anciennes données, rapports, export | Rapports à l’écran |
-| Partage | Invitations et partage à l'écran ; usage hors ligne, synchronisation | En cours |
+| Partage | Invitations et partage à l'écran ; usage hors ligne | À l'écran |
 
 ## Confidentialité
 

@@ -20,6 +20,9 @@ ancienne ne remplace jamais une plus récente. La file n'est modifiée qu'un ajo
 version : un envoi en cours ne peut ni être modifié ni effacé, et une réponse ne vaut que pour la version
 envoyée. Chaque envoi nomme son auteur : sous la session d'une autre personne, rien n'est écrit.
 
+Seule l'application installée garde la copie et la file ; dans un onglet du navigateur, rien n'est écrit
+ni lu. La copie est effacée après trente jours sans contact.
+
 ## Conséquences
 
 - Bien : une suppression, un droit retiré ou une restauration ne demandent aucun traitement particulier.
