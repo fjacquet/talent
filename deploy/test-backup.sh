@@ -67,6 +67,8 @@ shape() {
 snapshots() { restic -r "$work/repo" -p "$work/secrets/restic_password" snapshots --tag talent --json | grep -o '"short_id"' | wc -l | tr -d ' '; }
 latest() { restic -r "$work/repo" -p "$work/secrets/restic_password" snapshots --tag talent latest --json | sed 's/.*"short_id":"\([0-9a-f]*\)".*/\1/'; }
 restore_containers() { "$(command -v docker)" ps -aq --filter name=talent-restore-check; }
+# When the database says the last backup was.
+recorded() { sql 'SELECT at FROM talent.last_backup'; }
 # Runs a script of the fake /opt/talent; keeps its status and output.
 run() { status=0; out=$("$@" 2>&1) || status=$?; printf '%s\n' "$out"; }
 
@@ -123,6 +125,8 @@ step first-backup || fail "first backup"
 [ "$(snapshots)" = 2 ] || fail "expected 2 snapshots, got $(snapshots)"
 grep -qF 'url = "https://ping.invalid/PING-TOKEN"' ping.log || fail "no ping after a success"
 step age || fail "snapshot age"
+at=$(recorded)
+[ -n "$at" ] || fail "the first backup is not recorded"
 
 # A second backup on the same day keeps the first one. No secret in the output; a failing ping is
 # logged and does not fail the backup.
@@ -136,6 +140,37 @@ for secret in PING-TOKEN "$before" $(sed 's|.*//[^:]*:\([^@]*\)@.*|\1|' secrets/
   ! grep -qF "$secret" <<<"$out" || fail "backup.sh printed a secret"
 done
 [ "$(snapshots)" = 3 ] || fail "two backups on one day did not leave two snapshots"
+[ "$(recorded)" != "$at" ] || fail "the time of the last backup did not move"
+# A database that refuses the call, or has no such function yet: a warning, and the backup is good.
+at=$(recorded)
+for broken in 'REVOKE EXECUTE ON FUNCTION talent.record_backup() FROM talent_backup' \
+  'ALTER FUNCTION talent.record_backup() RENAME TO record_backup_later'; do
+  sql "$broken"
+  : >ping.log
+  run ./backup.sh
+  [ "$status" = 0 ] || fail "$broken: the backup failed"
+  grep -q "AVERTISSEMENT : .*n'est pas notée" <<<"$out" || fail "$broken: no warning"
+  [ -s ping.log ] || fail "$broken: no ping"
+  [ "$(recorded)" = "$at" ] || fail "$broken: the time moved"
+done
+sql 'ALTER FUNCTION talent.record_backup_later() RENAME TO record_backup;
+  GRANT EXECUTE ON FUNCTION talent.record_backup() TO talent_backup'
+
+# A lock on the table, which lets the dump read and holds the writing: the call gives up, the backup goes on.
+sql "BEGIN; LOCK TABLE talent.last_backup IN EXCLUSIVE MODE; SELECT pg_sleep(60); COMMIT" >/dev/null 2>&1 &
+holder=$!
+for _ in $(seq 50); do
+  [ -n "$(sql "SELECT 1 FROM pg_locks WHERE mode = 'ExclusiveLock' AND relation = 'talent.last_backup'::regclass AND granted")" ] && break
+  sleep 0.2
+done
+began=$SECONDS
+run ./backup.sh
+[ "$status" = 0 ] || fail "a lock made the backup fail"
+[ "$((SECONDS - began))" -lt 40 ] || fail "a lock holds the backup up for $((SECONDS - began)) s"
+grep -q "AVERTISSEMENT : .*n'est pas notée" <<<"$out" || fail "locked: no warning"
+[ "$(recorded)" = "$at" ] || fail "locked: the time moved"
+sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(60)%' AND pid <> pg_backend_pid()" >/dev/null
+wait "$holder" || true
 sql 'CREATE DATABASE earlier' postgres
 restic -r repo -p secrets/restic_password dump "$first" talent.dump | docker exec -i "$pg" pg_restore --exit-on-error -U admin -d earlier ||
   fail "the earlier snapshot of the day does not restore"
@@ -147,6 +182,7 @@ sql "INSERT INTO talent.sealed VALUES ('a'), ('b'), ('c')"
 backup_must_fail() {
   local n
   n=$(snapshots)
+  [ "$1" = "missing database" ] || at=$(recorded)
   : >ping.log
   : >restic.log
   run ./backup.sh
@@ -155,6 +191,8 @@ backup_must_fail() {
   ! grep -q '^forget' restic.log || fail "$1: retention ran"
   [ "$(snapshots)" = "$n" ] || fail "$1: a snapshot was added"
   [ ! -s ping.log ] || fail "$1: a ping was sent"
+  # The renamed database is read once it has its name back.
+  [ "$1" = "missing database" ] || [ "$(recorded)" = "$at" ] || fail "$1: recorded as a backup"
 }
 sql 'ALTER DATABASE talent RENAME TO talent_gone' postgres
 backup_must_fail "missing database"

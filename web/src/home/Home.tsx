@@ -14,6 +14,7 @@ import { dateText, monthOf, today } from '../lib/dateInput'
 import { Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
 import { OperationDays } from '../operations/OperationRow'
 import { Due, useDue } from '../schedules/Due'
+import { LastBackup } from '../settings/LastBackup'
 import { Page } from '../shell/Page'
 import { useScreenTitle } from '../shell/useScreenTitle'
 import { Card } from '../ui/Card'
@@ -51,6 +52,7 @@ export function Home() {
     return (
       <Page title={space.name} eyebrow={t('hello', { name: me.name })}>
         <Waiting />
+        <LastBackup lateOnly />
         <Card className="empty">
           <Disc icon="piggy-bank" color="green" name={space.name} />
           <h2>{t('emptyTitle')}</h2>
@@ -132,6 +134,7 @@ export function Home() {
       </div>
       <div className="home-main">
         <Waiting />
+        <LastBackup lateOnly />
         {due.length > 0 && (
           <Due
             list={due}

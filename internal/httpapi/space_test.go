@@ -78,8 +78,8 @@ func (w *world) tables() map[string]bool {
 	return out
 }
 
-// The tables without a space_id: the space itself, what belongs to people, and the currencies.
-var personTables = []string{"app_user", "ceremony", "credential", "currency", "recovery_code", "session", "space"}
+// The tables without a space_id: the space itself, what belongs to people, the currencies and the server.
+var personTables = []string{"app_user", "ceremony", "credential", "currency", "last_backup", "recovery_code", "session", "space"}
 
 // rowsOf is every row of one family, table by table. A table that is new here is either of a family,
 // with a space_id, or listed in personTables.
@@ -210,6 +210,10 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	for _, other := range others {
 		must(w.ledger.ShareBudget(ctx, who, budget, []uuid.UUID{uuid.MustParse(other)}))
 	}
+	back := 0
+	_, err = w.ledger.SaveReport(ctx, who, ledger.ReportSettings{Name: "Month", Period: "month", Back: &back, Side: "spent",
+		By: "category", Accounts: &[]uuid.UUID{account.ID}})
+	must(err)
 	_, err = w.ledger.SetGoal(ctx, who, uuid.Nil(), ledger.GoalInput{Name: "Trip", Account: account.ID, Target: chf("500.00")})
 	must(err)
 	// A closed account refuses the deletion of what it holds: the purge must get past that too.

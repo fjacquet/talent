@@ -2338,6 +2338,8 @@ export interface paths {
             parameters: {
                 query?: {
                     account?: string;
+                    /** @description These accounts only */
+                    among?: string[];
                     /** @description A category id, or none for the lines without one */
                     category?: string;
                     /** @description With those of the category */
@@ -3511,6 +3513,8 @@ export interface paths {
                     from?: string;
                     to?: string;
                     account?: string;
+                    /** @description These accounts only */
+                    among?: string[];
                     /** @description With its subcategories */
                     category?: string;
                 };
@@ -3543,6 +3547,155 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The saved reports of the caller, by name */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Saved reports */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            reports: components["schemas"]["SavedReport"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Keeps the settings of a report under a name, private to the caller */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReportSettings"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/saved/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: components["parameters"]["Space"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a saved report of the caller */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Renames a saved report of the caller */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Renamed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
         trace?: never;
     };
     "/spaces/{space}/reports/net-worth": {
@@ -6603,6 +6756,58 @@ export interface components {
             total: components["schemas"]["Money"];
             rows: components["schemas"]["ReportRow"][];
         };
+        ReportSettings: {
+            name: string;
+            /** @enum {string} */
+            period: "month" | "quarter" | "year" | "free";
+            /** @description Relative period: 0 is the one under way, 1 the one before */
+            back?: number;
+            /**
+             * Format: date
+             * @description Without back the first day of the period
+             */
+            from?: string;
+            /**
+             * Format: date
+             * @description The last day of a free period
+             */
+            to?: string;
+            /** @enum {string} */
+            side: "spent" | "received";
+            /** @enum {string} */
+            by: "category" | "payee" | "account";
+            /** @enum {string} */
+            compare?: "previous" | "year";
+            /** @description Absent: all that one reads. Empty in an answer: none of those chosen is read any longer */
+            account_ids?: string[];
+        };
+        SavedReport: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            period: "month" | "quarter" | "year" | "free";
+            /** @description Relative period: 0 is the one under way, 1 the one before */
+            back?: number;
+            /**
+             * Format: date
+             * @description Without back the first day of the period
+             */
+            from?: string;
+            /**
+             * Format: date
+             * @description The last day of a free period
+             */
+            to?: string;
+            /** @enum {string} */
+            side: "spent" | "received";
+            /** @enum {string} */
+            by: "category" | "payee" | "account";
+            /** @enum {string} */
+            compare?: "previous" | "year";
+            /** @description Absent: all that one reads. Empty in an answer: none of those chosen is read any longer */
+            account_ids?: string[];
+        };
         SpendingReport: {
             currencies: {
                 currency: string;
@@ -6981,6 +7186,11 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "admin" | "member";
+            /**
+             * Format: date-time
+             * @description In one's own spaces, to their administrators alone: when the server last sent a backup away; absent where it never did
+             */
+            last_backup_at?: string;
         };
         Profile: {
             /** Format: uuid */

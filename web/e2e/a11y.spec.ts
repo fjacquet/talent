@@ -42,6 +42,8 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       test.slow()
       const { space, courant } = await books(page, server)
       await operation(page, space, courant, '-5', 'CHF', { payee: 'Marché' })
+      // A backup long past: its warning shows on the home and in the settings.
+      server.sql("INSERT INTO talent.last_backup (at) VALUES (now() - interval '5 days')")
       await page.goto('/')
       await expect(page.locator('.account').first()).toBeVisible()
       await accessible(page, 'home')
@@ -66,6 +68,8 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await page.getByText(t('iconLicence')).click()
       await expect(page.getByRole('link', { name: t('privacyLink') })).toHaveAttribute('href', 'https://fjacquet.github.io/talent/vie-privee/')
       await accessible(page, 'settings')
+      // The next test of this server starts without a backup again.
+      server.sql('DELETE FROM talent.last_backup')
       await button(page, t('showShortcuts')).click()
       await accessible(page, 'shortcuts')
       await page.keyboard.press('Escape')

@@ -107,9 +107,11 @@ func answers(t *testing.T, person, hidden int) string {
 		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01",
 		"/operations?category=none&side=spent", "/operations?payee=none&side=received",
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy",
-		"/budgets", "/goals", "/budgets/proposal?currency=CHF&account=" + account} {
+		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
+	call("POST", "/spaces/{space}/reports/saved", `{"name":"Own","period":"month","back":0,"side":"spent","by":"category","account_ids":["`+account+`"]}`)
+	call("GET", "/spaces/{space}/reports/saved", "")
 	series := uuid.NewV7().String()
 	rule := `"amount":{"amount":"-1.00","currency":"CHF"},"every":1,"unit":"month","start":"2100-01-01"`
 	call("POST", "/spaces/{space}/schedules", `{"id":"`+series+`","account_id":"`+account+`",`+rule+`}`)
