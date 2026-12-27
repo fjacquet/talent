@@ -374,6 +374,8 @@ type Profile struct {
 	RecoveryCodes int       `json:"recovery_codes_left"`
 	// Deleted are the families that were theirs and can still be taken back.
 	Deleted []DeletedSpace `json:"deleted_spaces"`
+	// LastBackup is absent where no backup was ever made.
+	LastBackup *time.Time `json:"last_backup_at,omitempty"`
 }
 
 // Me returns the profile of user. The user must come from a session.
@@ -400,8 +402,10 @@ func (s *Service) Me(ctx context.Context, user uuid.UUID) (p Profile, err error)
 		if err != nil {
 			return err
 		}
-		p.Deleted, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DeletedSpace])
-		return err
+		if p.Deleted, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DeletedSpace]); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT (SELECT at FROM last_backup)`).Scan(&p.LastBackup)
 	})
 	return p, err
 }
