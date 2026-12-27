@@ -149,8 +149,7 @@ func (s *Service) previewLogos(ctx context.Context, tx pgx.Tx, p *Preview) error
 		return nil
 	}
 	rows, err := tx.Query(ctx, `SELECT n.name, logo.id FROM (SELECT DISTINCT unnest($1::text[]) AS name) n
-		CROSS JOIN LATERAL (SELECT id FROM payee WHERE space_id = `+curSpace+` AND lower(payee.name) = lower(n.name)
-		  ORDER BY shared DESC, owner_id = `+curUser+` DESC, id LIMIT 1) p
+		CROSS JOIN LATERAL (`+payeeByName("n.name")+`) p
 		JOIN logo ON logo.space_id = `+curSpace+` AND logo.payee_id = p.id`+s.readableLogo(), names)
 	if err != nil {
 		return err

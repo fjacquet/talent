@@ -291,7 +291,7 @@ func (b *builder) entry(st *Statement, line int, e camtEntry) {
 		return
 	}
 	cur, ok := parseCurrency(e.Amount.Currency)
-	if !ok {
+	if !ok || st.Currency != "" && cur != st.Currency {
 		reject("currency")
 		return
 	}
