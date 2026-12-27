@@ -1,6 +1,6 @@
 // Taking over a history on the real binary: its export, then the statements in one press, then the control.
 import { accessible, call, spaceId, start } from './app'
-import { iban } from './bank-files'
+import { csv, iban } from './bank-files'
 import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
@@ -69,6 +69,7 @@ test('a history, then its statements in one press, then the control', async ({ p
   await button(page, 'Continuer').click()
 
   await expect(title(page, 'Vérifier')).toBeVisible()
+  await expect(page.getByText('Toute la famille verra ces noms de catégories.')).toBeVisible()
   await page.getByText(/catégories du fichier/).click()
   await expect(page.getByLabel('Journaux')).toHaveValue('new')
   await accessible(page, 'preview of a history')
@@ -86,7 +87,8 @@ test('a history, then its statements in one press, then the control', async ({ p
   await button(page, 'Importer les 3 fichiers sans doute').click()
   await expect(title(page, 'Importé')).toBeVisible()
   await expect(page.getByText('0 ajoutée, 5 reliées à vos saisies.')).toBeVisible()
-  await expect(page.getByText('3 fichiers')).toBeVisible()
+  await expect(page.getByText('3 fichiers', { exact: true })).toBeVisible()
+  await expect(page.getByText('3 fichiers ont fini avec un écart avec la banque.')).toBeVisible()
 
   await page.getByRole('link', { name: 'Contrôle de l’historique' }).click()
   await expect(title(page, 'Contrôle de l’historique')).toBeVisible()
@@ -100,4 +102,44 @@ test('a history, then its statements in one press, then the control', async ({ p
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/import/control')
   await expect(january).toBeVisible()
+})
+
+// What was answered for one file does not serve the next: in one press, a file that asks stops the run.
+test('two files of the same titles in two currencies stop at the second', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const account = async (name: string, currency: string) =>
+    (await call(page, 'POST', `/spaces/${space}/accounts`, {
+      name, type: 'current', currency, opening_balance: { amount: '0', currency }, opening_date: '2024-01-01',
+    })).id
+  const francs = await account('Francs', 'CHF')
+  await account('Euros', 'EUR')
+  await page.goto('/import')
+  await page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles([csv('1-francs.csv', [[5, '-10.00', 'Kiosque']]), csv('2-euros.csv', [[4, '-20.00', 'Librairie']])])
+  await page.getByLabel('Devise du fichier').selectOption('CHF')
+  await button(page, 'C’est juste, continuer').click()
+  await button(page, 'Ce compte existe déjà : le choisir').click()
+  await page.getByLabel('Compte', { exact: true }).selectOption({ label: 'Francs' })
+  await button(page, 'Continuer').click()
+  await button(page, 'Importer les 2 fichiers sans doute').click()
+  await expect(title(page, 'Colonnes du fichier')).toBeVisible()
+  await expect(page.getByText('Fichier 2 sur 2')).toBeVisible()
+  const { operations } = await call<{ operations: { account_id: string }[] }>(page, 'GET', `/spaces/${space}/operations`)
+  expect(operations.map((o) => o.account_id)).toEqual([francs])
+})
+
+// Sorted by period before anything is written: a period that could not be asked for stops everything.
+test('a period that cannot be read now writes nothing and says so', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await page.route('**/api/v1/spaces/*/imports', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 429, contentType: 'application/problem+json', body: '{"status":429,"code":"rate_limited"}' })
+      : route.continue(),
+  )
+  await page.goto('/import')
+  await page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles([month('2025-02'), month('2025-01')])
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(button(page, 'Revenir aux fichiers')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Fichier suivant/ })).toHaveCount(0)
 })

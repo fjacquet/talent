@@ -40,12 +40,15 @@ même numéro, le même jour, forment une opération ventilée. Deux lignes du m
 sur deux comptes du fichier et de même catégorie, forment un virement. Chaque compte du fichier devient
 un nouveau compte ou un compte existant : **donnez-lui son solde de départ**, que l'export ne dit pas.
 Chaque catégorie du fichier devient une catégorie existante, une nouvelle, ou aucune ; le choix est
-retenu. Une opération que Talent a déjà au même montant et au même jour est demandée.
+retenu. **Le nom d'une catégorie est visible de toute la famille**, même venu d'un compte privé. Une
+opération que Talent a déjà au même montant et au même jour est demandée, et aussi à trois jours près
+quand un relevé la tient.
 
 Importez ensuite les relevés, tous à la fois si vous voulez : ils sont triés par période, et **Importer
 les fichiers sans doute** les écrit l'un après l'autre jusqu'au premier qui demande une réponse. Chaque
-ligne de banque se relie à l'opération reprise de même montant : à date égale, puis à trois jours au
-plus, quand il y en a autant des deux côtés. Sinon Talent demande.
+ligne de banque se relie à l'opération reprise de même montant, à trois jours au plus, quand il y en a
+autant des deux côtés, les dates dans l'ordre, sinon à date égale. Toute autre ligne qui pourrait être une
+opération reprise est demandée, même si celle-ci est déjà reliée.
 
 **Contrôle de l'historique** montre ensuite, compte par compte et mois par mois, le solde de Talent face à
 celui du relevé, les mois sans relevé et les opérations reprises qui ne sont dans aucun relevé. Les soldes

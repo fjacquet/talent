@@ -11,7 +11,7 @@ export type Choice = components['schemas']['Choice']
 export type Result = components['schemas']['ImportResult']
 export type Taken = { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number }
 /** What the screen after an import says: of one file, or of several imported in one press. */
-export type Outcome = { result?: Result; taken: Taken; files?: number; reasons?: Partial<Record<Reason, number>> }
+export type Outcome = { result?: Result; taken: Taken; files?: number; gaps?: number; reasons?: Partial<Record<Reason, number>> }
 export type Reason = components['schemas']['ImportReason']
 
 /** Something to look at before writing: a batch stops there. */
@@ -24,7 +24,9 @@ export const byPeriod = <T extends { name: string; from?: string }>(files: T[]) 
 
 /** Two imports of a batch, told as one. The balances are the latest of each account. */
 export function together(before: Outcome | undefined, next: Outcome): Outcome {
-  if (!before) return next
+  // A gap that a later file makes up must still be told.
+  const gap = next.result?.accounts.some((a) => a.bank.amount !== a.talent.amount) ? 1 : 0
+  if (!before) return { ...next, gaps: gap }
   const sum = <K extends 'added' | 'linked' | 'known' | 'ignored' | 'rejected'>(k: K) => before.taken[k] + next.taken[k]
   const reasons = { ...before.reasons }
   for (const [k, n] of Object.entries(next.reasons ?? {}) as [Reason, number][]) reasons[k] = (reasons[k] ?? 0) + n
@@ -38,6 +40,7 @@ export function together(before: Outcome | undefined, next: Outcome): Outcome {
       accounts: [...accounts.values()],
     },
     files: (before.files ?? 1) + 1,
+    gaps: (before.gaps ?? 0) + gap,
     reasons,
   }
 }

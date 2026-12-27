@@ -57,7 +57,7 @@ export function MappingStep({ unknown, which, send }: { unknown: Unknown; which?
       >
         <Card>
           <label className="check">
-            <input type="checkbox" checked={!!m.history} onChange={(event) => change({ history: event.target.checked })} />
+            <input type="checkbox" checked={!!m.history} onChange={(event) => change({ history: event.target.checked, ...(event.target.checked && { ref: 0 }) })} />
             {t('importHistory')}
           </label>
           {m.history && <p className="hint">{t('importHistoryHint')}</p>}

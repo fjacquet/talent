@@ -36,9 +36,9 @@ export function ImportFlow() {
   const current = useRef<AbortController>(undefined)
   // Leaving the import gives up what is on its way.
   useEffect(() => () => current.current?.abort(), [])
-  // A batch: what its files did so far, the columns last answered, and whether to go on.
+  // A batch: what its files did so far, and whether to go on. What was answered for one file is never
+  // answered for another here: a file that asks stops the run.
   const tally = useRef<Outcome>(undefined)
-  const columns = useRef<{ header: string; mapping: Mapping }>(undefined)
   const [auto, setAuto] = useState<number>()
   const stopped = useRef(false)
   // Held until the screen that follows is there: the preview route, gone empty, would send away from it.
@@ -47,7 +47,7 @@ export function ImportFlow() {
   }, [pathname])
   useEffect(() => setFailed(undefined), [pathname])
 
-  async function send(file: File, mapping?: Mapping, remap?: boolean, batch?: boolean): Promise<Preview | undefined> {
+  async function send(file: File, mapping?: Mapping, remap?: boolean): Promise<Preview | undefined> {
     setFailed(undefined)
     if (file.size > maxBytes) return void setFailed({ name: file.name, error: new ApiError(422, 'too_large') })
     const abort = new AbortController()
@@ -55,13 +55,7 @@ export function ImportFlow() {
     const stop = () => abort.abort()
     setSending({ name: file.name, sent: 0, stop })
     try {
-      const sent = (mapping?: Mapping) =>
-        upload(space.id, file, mapping, abort.signal, (sent) => setSending({ name: file.name, sent, stop }), { remap })
-      let preview = await sent(mapping)
-      // The same titles as the file just answered: not asked again.
-      const known = columns.current
-      if (batch && preview.needs_mapping && known?.header === JSON.stringify(preview.needs_mapping.header)) preview = await sent(known.mapping)
-      if (mapping && unknown) columns.current = { header: JSON.stringify(unknown.needs.header), mapping }
+      const preview = await upload(space.id, file, mapping, abort.signal, (sent) => setSending({ name: file.name, sent, stop }), { remap })
       if (preview.needs_mapping) {
         setUnknown({ file, needs: preview.needs_mapping })
       } else {
@@ -85,7 +79,6 @@ export function ImportFlow() {
     if (files.length === 0) return
     let sorted = inOrder(files)
     tally.current = undefined
-    columns.current = undefined
     if (sorted.length > 1) {
       setFailed(undefined)
       const abort = new AbortController()
@@ -94,8 +87,18 @@ export function ImportFlow() {
       const periods: { file: File; name: string; from?: string }[] = []
       for (const [n, file] of sorted.entries()) {
         setSending({ name: file.name, sent: n / sorted.length, stop, sorting: true })
-        // One that cannot be read says why at its turn.
-        const found = file.size > maxBytes ? undefined : await upload(space.id, file, undefined, abort.signal, () => {}, { peek: true }).catch(() => undefined)
+        let found: Preview | undefined
+        try {
+          if (file.size <= maxBytes) found = await upload(space.id, file, undefined, abort.signal, () => {}, { peek: true })
+        } catch (error) {
+          // A busy server or no network says nothing of the period: taken as none, a recent file would be
+          // written before the old ones. One that cannot be read says why at its turn.
+          if (!abort.signal.aborted && error instanceof ApiError && (error.status === 429 || error.status === 0 || error.status >= 500)) {
+            setSending(undefined)
+            setQueue({ files: [], index: 0 })
+            return setFailed({ name: file.name, error })
+          }
+        }
         if (abort.signal.aborted) return setSending(undefined)
         periods.push({ file, name: file.name, from: found?.from })
       }
@@ -115,7 +118,7 @@ export function ImportFlow() {
         queries.setQueryData(previewQuery(space.id).queryKey, null)
         if (index + 1 >= queue.files.length || stopped.current) break
         setQueue({ files: queue.files, index: ++index })
-        const read = await send(queue.files[index], undefined, false, true)
+        const read = await send(queue.files[index])
         if (!read || read.needs_mapping || needsLooking(read)) return setAuto(undefined)
         preview = read
       }

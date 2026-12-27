@@ -40,6 +40,7 @@ function said(target: Target, books: Books, t: TFunction, language: string) {
     amount: signed(target.amount, language),
     account: books.accounts.get(target.account_id ?? '')?.name ?? t('notShared'),
   }
+  if (target.kind === 'same') return t('importTargetSame', values)
   if (target.kind === 'link') return t('importTargetLink', values)
   return t(target.operation_id ? 'importTargetTransfer' : 'importTargetPair', values)
 }
@@ -47,7 +48,9 @@ function said(target: Target, books: Books, t: TFunction, language: string) {
 export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books; taken: Set<string>; onChoice: (row: Row, choice: Choice, byArrow: boolean) => void }) {
   const { t, i18n } = useTranslation()
   const [arrow, setArrow] = useState(false)
-  const targets = row.targets ?? []
+  // An operation the row may be is shown, and is no choice.
+  const same = row.targets?.filter((target) => target.kind === 'same') ?? []
+  const targets = row.targets?.filter((target) => target.kind !== 'same') ?? []
   const transfer = targets.some((target) => target.kind === 'transfer')
   const chosen = choiceValue(row.choice)
   const options = [
@@ -87,6 +90,11 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
         </span>
         {row.amount && <Money value={row.amount.amount} currency={row.amount.currency} signed />}
       </div>
+      {same.map((target) => (
+        <p key={target.operation_id} className="hint">
+          {said(target, books, t, i18n.language)}
+        </p>
+      ))}
       {options.map(([value, text, operation]) => {
         // Two rows never take one operation.
         const gone = !!operation && taken.has(operation) && chosen !== value

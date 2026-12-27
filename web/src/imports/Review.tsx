@@ -197,6 +197,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
                 .join(' · ')}
             </p>
           )}
+          {!!preview.future && <p className="card notice-changed">{t('importFuture', { count: preview.future })}</p>}
           {!!preview.categories?.length && (
             <Categories
               categories={preview.categories}

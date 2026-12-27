@@ -30,9 +30,19 @@ describe('several files', () => {
     })
     const all = together(together(undefined, one(2, '2026-01-31')), one(3, '2026-02-28'))
     expect(all.files).toBe(2)
+    expect(all.gaps).toBe(0)
     expect(all.taken).toMatchObject({ added: 5, linked: 2, ignored: 2 })
     expect(all.reasons).toEqual({ pending: 2 })
     expect(all.result).toMatchObject({ uncategorised: 4, awaiting: 2 })
     expect(all.result!.accounts.map((a) => a.date)).toEqual(['2026-02-28'])
+  })
+
+  it('count the files that ended apart from the bank, even when a later one made it up', () => {
+    const file = (talent: string): Outcome => ({
+      taken: { id: talent, file_name: talent, added: 1, linked: 0, known: 0, ignored: 0, rejected: 0 },
+      result: { id: talent, added: 1, linked: 0, known: 0, ignored: 0, rejected: 0, uncategorised: 0, awaiting: 0,
+        accounts: [{ account_id: 'a', date: '2026-01-31', bank: { amount: '10.00', currency: 'CHF' }, talent: { amount: talent, currency: 'CHF' } }] },
+    })
+    expect(together(together(together(undefined, file('9.00')), file('10.00')), file('10.00')).gaps).toBe(1)
   })
 })

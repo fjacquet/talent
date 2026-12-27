@@ -15,6 +15,7 @@ export function Categories({ categories, books, choose }: { categories: Named[];
   const made = categories.filter((c) => c.new).length
   return (
     <Card>
+      {made > 0 && <p className="hint">{t('importCategoriesShared')}</p>}
       <details>
         <summary>
           {t('importCategories', { count: categories.length })}

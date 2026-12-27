@@ -28,7 +28,7 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
   // In the history entry, which a reload keeps: counts and balances, no text of a row.
   const state = useLocation().state as Outcome | null
   if (!state) return <Navigate to="/import" replace />
-  const { result, taken, files, reasons } = state
+  const { result, taken, files, gaps, reasons } = state
   const done = taken.added + taken.linked
 
   return (
@@ -46,6 +46,7 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
             {t('importBecause', { count: n, reason: t(reasonKeys[reason as Reason]) })}
           </p>
         ))}
+        {!!files && !!gaps && <p className="error">{t('importGapFiles', { count: gaps })}</p>}
         <p className="hint">{files ? t('importManyFiles', { count: files }) : taken.file_name}</p>
       </div>
       {result?.accounts.map((a) => {
