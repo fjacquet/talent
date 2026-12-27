@@ -307,6 +307,9 @@ func (n *Nullable[T]) UnmarshalJSON(b []byte) error {
 	return jsonv2.Unmarshal(b, &n.Value, jsonv2.RejectUnknownMembers(true))
 }
 
+// MarshalJSON writes what UnmarshalJSON reads; a member that is absent is left out by omitzero.
+func (n Nullable[T]) MarshalJSON() ([]byte, error) { return jsonv2.Marshal(n.Value) }
+
 func (n Nullable[T]) or(old *T) *T {
 	if n.Present {
 		return n.Value

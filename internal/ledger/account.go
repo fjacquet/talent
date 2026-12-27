@@ -219,38 +219,52 @@ func checkNote(n string) error {
 	return nil
 }
 
-// CreateAccount makes who the holder of a new account.
-func (s *Service) CreateAccount(ctx context.Context, who store.Who, in AccountInput) (out Account, err error) {
+// check cleans what a person gives for a new account.
+func (in *AccountInput) check() (err error) {
 	if in.Name, err = cleanName(in.Name, "name"); err != nil {
-		return out, err
+		return err
 	}
 	if in.IBAN, err = cleanIBAN(in.IBAN); err != nil {
-		return out, err
+		return err
 	}
 	for _, err := range []error{checkType(in.Type), checkDate(in.OpeningDate, "opening_date"), checkNote(in.Note)} {
 		if err != nil {
-			return out, err
+			return err
 		}
 	}
 	if _, err := money.Parse("0", in.Currency); err != nil {
-		return out, invalid("currency")
+		return invalid("currency")
 	}
 	if in.OpeningBalance.Currency != in.Currency {
-		return out, invalid("opening_balance")
+		return invalid("opening_balance")
 	}
-	id := uuid.NewV7()
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		_, err := tx.Exec(ctx, "SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
-			id, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
-		if err != nil {
-			return err
-		}
-		if out, err = s.account(ctx, tx, id); err != nil {
-			return err
-		}
-		return record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "create", After: snapshot(out)})
+	return nil
+}
+
+// CreateAccount makes who the holder of a new account.
+func (s *Service) CreateAccount(ctx context.Context, who store.Who, in AccountInput) (out Account, err error) {
+	if err := in.check(); err != nil {
+		return out, err
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
+		out, err = s.addAccount(ctx, tx, seq, in)
+		return err
 	})
 	return out, err
+}
+
+// addAccount writes a checked account and its history.
+func (s *Service) addAccount(ctx context.Context, tx pgx.Tx, seq int64, in AccountInput) (out Account, err error) {
+	id := uuid.NewV7()
+	_, err = tx.Exec(ctx, "SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
+		id, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
+	if err != nil {
+		return out, err
+	}
+	if out, err = s.account(ctx, tx, id); err != nil {
+		return out, err
+	}
+	return out, record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "create", After: snapshot(out)})
 }
 
 func (p *AccountPatch) check() (err error) {

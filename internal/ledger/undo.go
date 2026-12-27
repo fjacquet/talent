@@ -160,12 +160,20 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 // takeBack writes the undo of the action seq under the number next, and runs at once the checks that
 // otherwise wait for the commit.
 func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, steps []reversal) error {
+	// An import also leaves bank lines, which hold their operations, and may have moved an opening.
+	rest, err := s.unimport(ctx, tx, next, seq)
+	if err != nil {
+		return err
+	}
 	for _, step := range steps {
 		if err := s.apply(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
 			return err
 		}
 	}
-	_, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE")
+	if err := rest(); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE")
 	return err
 }
 
@@ -205,11 +213,26 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		p.Reason = reason
 		return p, nil, nil
 	}
+	stands, err := s.openingStands(ctx, tx, seq)
+	if err != nil {
+		return p, nil, err
+	}
+	// An import that only met rows it knew touched no operation.
+	if len(ids) == 0 {
+		if !stands {
+			return block("changed")
+		}
+		p.Possible = true
+		return p, nil, nil
+	}
 	o := after[ids[0]]
 	if o == nil {
 		o = before[ids[0]]
 	}
 	p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.effective()}
+	if !stands {
+		return block("changed")
+	}
 	// last_undoable answers only what the caller may still edit: this says it again.
 	for _, account := range accounts {
 		if err := s.require(ctx, tx, account, LevelEdit); err != nil {

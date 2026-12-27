@@ -1,0 +1,644 @@
+package ledger
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/statement"
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/unicode/norm"
+)
+
+// Bank imports, as private/docs/design/allocations.md says: one file is read into the preview of one
+// person, decided again at every look, and written in one transaction.
+
+// ImportFile is a file to preview. Mapping is only for a CSV whose layout is not known yet.
+type ImportFile struct {
+	Name    string
+	Data    []byte
+	Mapping *statement.Mapping
+}
+
+// Preview is what an import would do. NeedsMapping is set alone, when that is all that is missing.
+type Preview struct {
+	ID           uuid.UUID        `json:"id,omitzero"`
+	FileName     string           `json:"file_name,omitempty"`
+	Format       string           `json:"format,omitempty"`
+	Digest       string           `json:"digest,omitempty"`
+	Accounts     []PreviewAccount `json:"accounts,omitempty"`
+	Counts       map[string]int   `json:"counts,omitempty"`
+	Rows         []PreviewRow     `json:"rows,omitempty"`
+	NeedsMapping *NeedsMapping    `json:"needs_mapping,omitempty"`
+}
+
+// NeedsMapping proposes columns for a CSV that is not known yet.
+type NeedsMapping struct {
+	Mapping statement.Mapping `json:"mapping"`
+	Header  []string          `json:"header"`
+	Sample  [][]string        `json:"sample"`
+}
+
+// PreviewAccount is an account as the file names it, all but the last four characters masked.
+type PreviewAccount struct {
+	Key       string             `json:"key"`
+	Currency  string             `json:"currency"`
+	Name      string             `json:"name,omitempty"`
+	From      string             `json:"from,omitempty"`
+	To        string             `json:"to,omitempty"`
+	Opening   *money.Money       `json:"opening,omitempty"`
+	Closing   *money.Money       `json:"closing,omitempty"`
+	Account   *uuid.UUID         `json:"account_id"`
+	Suggested *AccountSuggestion `json:"suggested,omitempty"`
+}
+
+// AccountSuggestion fills the form that creates an unknown account.
+type AccountSuggestion struct {
+	Name           string      `json:"name"`
+	Type           string      `json:"type"`
+	OpeningBalance money.Money `json:"opening_balance"`
+	OpeningDate    string      `json:"opening_date,omitempty"`
+}
+
+// PreviewRow is one row of the file and what would become of it.
+type PreviewRow struct {
+	Position   int            `json:"position"`
+	Account    string         `json:"account_key"`
+	Currency   string         `json:"currency,omitempty"`
+	OperatedOn string         `json:"operated_on,omitempty"`
+	BookedOn   string         `json:"booked_on,omitempty"`
+	Amount     *money.Money   `json:"amount,omitempty"`
+	Payee      string         `json:"payee,omitempty"`
+	Text       string         `json:"text,omitempty"`
+	Decision   string         `json:"decision"`
+	Reason     string         `json:"reason,omitempty"`
+	Category   *uuid.UUID     `json:"category_id,omitempty"`
+	Targets    []ImportTarget `json:"targets,omitempty"`
+	Choice     *Choice        `json:"choice,omitempty"`
+}
+
+// ImportTarget is what a row may join: an operation of the books, or another row of the file.
+type ImportTarget struct {
+	Kind      string      `json:"kind"` // "link" or "transfer"
+	Operation *uuid.UUID  `json:"operation_id,omitempty"`
+	Position  *int        `json:"position,omitempty"`
+	Account   *uuid.UUID  `json:"account_id,omitempty"`
+	Amount    money.Money `json:"amount"`
+	Date      string      `json:"date,omitempty"`
+	Payee     string      `json:"payee,omitempty"`
+	Category  *uuid.UUID  `json:"category_id,omitempty"`
+}
+
+// Choice answers one row. At most one of New, Ignore, Link and Transfer; an absent category is the
+// proposed one, null is none.
+type Choice struct {
+	New      bool                `json:"new,omitempty"`
+	Ignore   bool                `json:"ignore,omitempty"`
+	Link     *uuid.UUID          `json:"link,omitempty"`
+	Transfer *uuid.UUID          `json:"transfer,omitempty"`
+	Category Nullable[uuid.UUID] `json:"category_id,omitzero"`
+	Payee    *string             `json:"payee,omitempty"`
+}
+
+// ImportChoices answers a preview.
+type ImportChoices struct {
+	Accounts []AccountChoice `json:"accounts"`
+	Rows     []RowChoice     `json:"rows"`
+}
+
+// AccountChoice names the account of a key of the preview, or makes it.
+type AccountChoice struct {
+	Key      string      `json:"key"`
+	Currency string      `json:"currency"`
+	Account  *uuid.UUID  `json:"account_id"`
+	Create   *NewAccount `json:"create"`
+}
+
+// NewAccount creates an account from a file; what it leaves out the file says.
+type NewAccount struct {
+	Name           string       `json:"name"`
+	Type           string       `json:"type"`
+	OpeningBalance *money.Money `json:"opening_balance"`
+	OpeningDate    *string      `json:"opening_date"`
+}
+
+// RowChoice is the choice of one row.
+type RowChoice struct {
+	Position int    `json:"position"`
+	Choice   Choice `json:"choice"`
+}
+
+// storedRow is what import_row.data holds: the row as read.
+type storedRow struct {
+	Key      string         `json:"key"`
+	Currency string         `json:"currency"`
+	Name     string         `json:"name,omitempty"`
+	Row      *statement.Row `json:"row,omitempty"`
+	Rejected string         `json:"rejected,omitempty"`
+	Raw      string         `json:"raw,omitempty"`
+}
+
+type savedMapping struct {
+	Mapping *statement.Mapping `json:"mapping"`
+	Header  []string           `json:"header"`
+}
+
+func importError(err error) error {
+	switch {
+	case errors.Is(err, statement.ErrTooLarge):
+		return &ErrRule{Code: "too_large", Field: "file"}
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		return err
+	}
+	// The reader's message names a line, never what the file holds.
+	return &ErrRule{Code: "unreadable_file", Field: "file"}
+}
+
+// plainText drops what neither the database nor a screen takes, and cuts to max characters.
+func plainText(s string, max int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) {
+			if unicode.IsSpace(r) {
+				return ' '
+			}
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	s = strings.TrimSpace(norm.NFC.String(s))
+	if r := []rune(s); len(r) > max {
+		s = strings.TrimSpace(string(r[:max]))
+	}
+	return s
+}
+
+// amountOf is a figure of a file, or nil when the books cannot hold it in this currency.
+func amountOf(d interface{ String() string }, currency string) *money.Money {
+	m, err := money.Parse(d.String(), currency)
+	if err != nil {
+		return nil
+	}
+	return &m
+}
+
+func rowDate(r *statement.Row) string {
+	for _, d := range []string{r.OperatedOn, r.BookedOn, r.ValueOn} {
+		if d != "" {
+			return d
+		}
+	}
+	return ""
+}
+
+// bookDate is the day that the opening date of an account is compared with.
+func bookDate(r *statement.Row) string {
+	if r.BookedOn != "" {
+		return r.BookedOn
+	}
+	return rowDate(r)
+}
+
+type fileAccount struct {
+	key, currency, name string
+	from, to            string
+	opening, closing    *money.Money
+}
+
+// balances are what a file without balance records says before and after its rows: each row gives the
+// balance after it, so the one before nothing else and the one after nothing else are the two ends.
+func balances(rows []statement.Row, currency string) (opening, closing *money.Money) {
+	with := slices.DeleteFunc(slices.Clone(rows), func(r statement.Row) bool { return r.Pending != "" || r.Balance == nil })
+	if len(with) == 0 {
+		return nil, nil
+	}
+	slices.SortStableFunc(with, func(a, b statement.Row) int { return strings.Compare(bookDate(&a), bookDate(&b)) })
+	before, after := map[string]int{}, map[string]int{}
+	for _, r := range with {
+		before[r.Balance.Sub(r.Amount).String()]++
+		after[r.Balance.String()]++
+	}
+	// ends counts the loose ends of one side; none means the rows come back to where they started.
+	ends := func(have, other map[string]int, fallback string) (*money.Money, bool) {
+		count := 0
+		for v, n := range have {
+			if n > other[v] {
+				count += n - other[v]
+				if count == 1 {
+					fallback = v
+				}
+			}
+		}
+		m, err := money.Parse(fallback, currency)
+		if err != nil {
+			return nil, false
+		}
+		return &m, count <= 1
+	}
+	first, last := with[0], with[len(with)-1]
+	start := first.Balance.Sub(first.Amount).String()
+	opening, whole := ends(before, after, start)
+	// A chain broken in the middle says nothing sure of its end: no closing to compare with.
+	closing, _ = ends(after, before, last.Balance.String())
+	if !whole {
+		opening, _ = ends(nil, nil, start)
+		closing = nil
+	}
+	return opening, closing
+}
+
+// read turns the parsed file into accounts and rows in file order.
+func readImport(res statement.Result) (accounts []*fileAccount, rows []storedRow) {
+	// Viseca settlement rows name no card: they are those of the card of the file, when there is one.
+	if res.Format == "viseca" {
+		cards := map[string]bool{}
+		for _, st := range res.Statements {
+			if st.Account != "" {
+				cards[st.Account] = true
+			}
+		}
+		if len(cards) == 1 {
+			for i := range res.Statements {
+				for card := range cards {
+					res.Statements[i].Account = card
+				}
+			}
+		}
+	}
+	at := map[[2]string]*fileAccount{}
+	perAccount := map[*fileAccount][]statement.Row{}
+	type placed struct {
+		line int
+		row  storedRow
+	}
+	var all []placed
+	for _, st := range res.Statements {
+		key := [2]string{st.Account, st.Currency}
+		a := at[key]
+		if a == nil {
+			a = &fileAccount{key: st.Account, currency: st.Currency, name: plainText(st.Name, 100)}
+			at[key] = a
+			accounts = append(accounts, a)
+		}
+		// Several statements of one account in a file are one period.
+		first := st.From != "" && (a.from == "" || st.From < a.from)
+		if st.Opening != nil && (a.opening == nil || first) {
+			a.opening = amountOf(st.Opening, st.Currency)
+		}
+		if st.Closing != nil && (a.closing == nil || st.To >= a.to) {
+			a.closing = amountOf(st.Closing, st.Currency)
+		}
+		if first {
+			a.from = st.From
+		}
+		a.to = max(a.to, st.To)
+		for _, r := range st.Rows {
+			perAccount[a] = append(perAccount[a], r)
+			all = append(all, placed{r.Line, storedRow{Key: st.Account, Currency: st.Currency, Name: a.name, Row: &r}})
+		}
+	}
+	for _, a := range accounts {
+		list := perAccount[a]
+		for _, r := range list {
+			if d := bookDate(&r); r.Pending == "" && d != "" {
+				if a.from == "" || d < a.from {
+					a.from = d
+				}
+				a.to = max(a.to, d)
+			}
+		}
+		if res.Format == "revolut" {
+			a.opening, a.closing = balances(list, a.currency)
+		}
+		for _, d := range []*string{&a.from, &a.to} {
+			if *d != "" && checkDate(*d, "date") != nil {
+				*d = ""
+			}
+		}
+	}
+	for _, r := range res.Rejected {
+		all = append(all, placed{r.Line, storedRow{Rejected: r.Reason, Raw: plainText(r.Raw, 2000)}})
+	}
+	slices.SortStableFunc(all, func(a, b placed) int { return a.line - b.line })
+	for _, p := range all {
+		rows = append(rows, p.row)
+	}
+	return accounts, rows
+}
+
+// PreviewImport reads the file and stores the preview of the caller, in the place of the one there
+// was. For an unknown CSV layout it stores nothing and gives NeedsMapping.
+func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportFile) (out Preview, err error) {
+	head := file.Data[:min(len(file.Data), 4096)]
+	format, ok := statement.Detect(head)
+	if !ok && file.Mapping != nil && bytes.IndexByte(head, 0) < 0 {
+		format, ok = "csv", true
+	}
+	if !ok {
+		return out, &ErrRule{Code: "unreadable_file", Field: "file"}
+	}
+	mapping, saved := file.Mapping, savedMapping{}
+	var guess NeedsMapping
+	if format == "csv" {
+		m, header, sample, err := statement.Guess(file.Data)
+		if err != nil && mapping == nil {
+			return out, importError(err)
+		}
+		guess, saved.Header = NeedsMapping{m, header, sample}, header
+		if mapping == nil && len(header) > 0 {
+			// The mapping the caller validated for the same columns.
+			err := s.read(ctx, who, func(tx pgx.Tx) error {
+				var found savedMapping
+				err := tx.QueryRow(ctx, `SELECT mapping FROM import WHERE space_id = `+curSpace+`
+					AND state <> 'preview' AND mapping->'header' = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, header).Scan(&found)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return nil
+				}
+				mapping = found.Mapping
+				return err
+			})
+			if err != nil {
+				return out, err
+			}
+		}
+		if mapping == nil {
+			return Preview{NeedsMapping: &guess}, nil
+		}
+		saved.Mapping = mapping
+	}
+	res, err := statement.Parse(ctx, format, bytes.NewReader(file.Data), mapping)
+	if err != nil {
+		if file.Mapping != nil {
+			return out, &ErrRule{Code: "unreadable_file", Field: "mapping"}
+		}
+		return out, importError(err)
+	}
+	accounts, rows := readImport(res)
+	name := plainText(file.Name, 255)
+	if name == "" {
+		name = format
+	}
+	sum := sha256.Sum256(file.Data)
+	var stored any
+	if format == "csv" {
+		stored = saved
+	}
+
+	err = s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		id := uuid.NewV7()
+		// What the preview being replaced had chosen is kept: an account made for it is not made twice.
+		chosen, err := s.lastChosen(ctx, tx, format)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+curSpace+" AND author = "+curUser+
+			" AND state = 'preview'"); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO import (space_id, id, author, state, format, file_name, file_hash, mapping)
+			VALUES (`+curSpace+`, $1, `+curUser+`, 'preview', $2, $3, $4, $5)`,
+			id, format, name, hex.EncodeToString(sum[:]), stored); err != nil {
+			return err
+		}
+		editable, err := s.editableAccounts(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, a := range accounts {
+			account := matchAccount(editable, a.key, a.currency, chosen[[2]string{a.key, a.currency}])
+			var opening, closing *string
+			if a.opening != nil {
+				v := a.opening.String()
+				opening = &v
+			}
+			if a.closing != nil {
+				v := a.closing.String()
+				closing = &v
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO import_account
+				(space_id, import_id, key, account_id, currency, opening, closing, from_on, to_on)
+				SELECT `+curSpace+`, $1, $2, $3, code, $5::text::numeric, $6::text::numeric,
+				  nullif($7, '')::date, nullif($8, '')::date FROM currency WHERE code = $4`,
+				id, a.key, account, a.currency, opening, closing, a.from, a.to); err != nil {
+				return err
+			}
+		}
+		data := make([]string, len(rows))
+		for i, r := range rows {
+			b, err := json.Marshal(r)
+			if err != nil {
+				return err
+			}
+			// jsonb takes no NUL.
+			data[i] = strings.ReplaceAll(string(b), `\u0000`, "")
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO import_row (space_id, import_id, position, data, decision, reason)
+			SELECT `+curSpace+`, $1, n, d::jsonb, 'new', '' FROM unnest($2::text[]) WITH ORDINALITY x(d, n)`, id, data); err != nil {
+			return err
+		}
+		d, err := s.decide(ctx, tx)
+		if err != nil {
+			return err
+		}
+		out = d.preview()
+		return d.save(ctx, tx)
+	})
+	return out, err
+}
+
+// CurrentPreview is the preview of the caller, decided anew.
+func (s *Service) CurrentPreview(ctx context.Context, who store.Who) (out Preview, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		d, err := s.decide(ctx, tx)
+		if err != nil {
+			return err
+		}
+		out = d.preview()
+		return nil
+	})
+	return out, err
+}
+
+// ChooseImport names or makes accounts, and answers rows.
+func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoices) (out Preview, err error) {
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		d, err := s.decide(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, c := range in.Accounts {
+			i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
+			if i < 0 || (c.Account == nil) == (c.Create == nil) {
+				return invalid("accounts")
+			}
+			a := d.accounts[i]
+			var id uuid.UUID
+			if c.Account != nil {
+				id = *c.Account
+				to, ok := d.editable[id]
+				if !ok {
+					return ErrNotFound
+				}
+				if to.currency != a.currency {
+					return &ErrRule{Code: "currency_mismatch", Field: "accounts"}
+				}
+			} else {
+				// An account that is known already is not made again.
+				if a.account != nil {
+					return invalid("accounts")
+				}
+				if id, err = s.accountFor(ctx, tx, seq, d, a, *c.Create); err != nil {
+					return err
+				}
+				a.account = &id // sent twice in one request, it is made once
+			}
+			if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+curSpace+
+				" AND import_id = $2 AND key = $3 AND currency = $4", id, d.id, a.key, a.currency); err != nil {
+				return err
+			}
+		}
+		if len(in.Accounts) > 0 {
+			if d, err = s.decide(ctx, tx); err != nil {
+				return err
+			}
+		}
+		given := map[int]bool{}
+		for _, c := range in.Rows {
+			if c.Position < 1 || c.Position > len(d.rows) || given[c.Position] {
+				return invalid("rows")
+			}
+			if p := c.Choice.Payee; p != nil {
+				clean, err := cleanPayee(*p)
+				if err != nil {
+					return err
+				}
+				c.Choice.Payee = &clean
+			}
+			if id := c.Choice.Category.Value; id != nil {
+				if _, err := category(ctx, tx, *id); err != nil {
+					return invalid("category_id")
+				}
+			}
+			given[c.Position] = true
+			if _, err := tx.Exec(ctx, "UPDATE import_row SET choice = $1 WHERE space_id = "+curSpace+
+				" AND import_id = $2 AND position = $3", c.Choice, d.id, c.Position); err != nil {
+				return err
+			}
+		}
+		if d, err = s.decide(ctx, tx); err != nil {
+			return err
+		}
+		// Two rows never take one operation.
+		taken := map[uuid.UUID]bool{}
+		for _, r := range d.rows {
+			if given[r.position] && r.refused {
+				return invalid("rows")
+			}
+			if c := r.choice; c != nil {
+				for _, id := range []*uuid.UUID{c.Link, c.Transfer} {
+					if id != nil {
+						if taken[*id] {
+							return invalid("rows")
+						}
+						taken[*id] = true
+					}
+				}
+			}
+		}
+		out = d.preview()
+		return d.save(ctx, tx)
+	})
+	return out, err
+}
+
+// accountFor makes the account of a key of the file, with what the file says of it.
+func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *importDraft, a *importAccount, n NewAccount) (uuid.UUID, error) {
+	suggested := d.suggest(a)
+	in := AccountInput{Name: n.Name, Type: n.Type, Currency: a.currency, OpeningBalance: suggested.OpeningBalance,
+		OpeningDate: suggested.OpeningDate}
+	if in.OpeningDate == "" {
+		in.OpeningDate = s.now().Format(time.DateOnly)
+	}
+	if n.OpeningBalance != nil {
+		in.OpeningBalance = *n.OpeningBalance
+	}
+	if n.OpeningDate != nil {
+		in.OpeningDate = *n.OpeningDate
+	}
+	// The IBAN, or the account number of a bank statement; a pocket or a card is not one.
+	if iban, err := cleanIBAN(a.key); err == nil && (d.format == "camt053" || ibanShape.MatchString(iban)) {
+		in.IBAN = iban
+	}
+	if err := in.check(); err != nil {
+		return uuid.Nil(), err
+	}
+	account, err := s.addAccount(ctx, tx, seq, in)
+	return account.ID, err
+}
+
+// DropPreview forgets the preview of the caller; an account it made stays.
+func (s *Service) DropPreview(ctx context.Context, who store.Who) error {
+	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		_, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+curSpace+" AND author = "+curUser+" AND state = 'preview'")
+		return err
+	})
+}
+
+// ImportSummary is one import of the caller.
+type ImportSummary struct {
+	ID       uuid.UUID `json:"id"`
+	FileName string    `json:"file_name"`
+	Format   string    `json:"format"`
+	DoneAt   time.Time `json:"done_at"`
+	Added    int       `json:"added"`
+	Linked   int       `json:"linked"`
+	Known    int       `json:"known"`
+	Ignored  int       `json:"ignored"`
+	Rejected int       `json:"rejected"`
+}
+
+// Imports lists the caller's imports that still stand, the latest first, 50 at most.
+func (s *Service) Imports(ctx context.Context, who store.Who) (list []ImportSummary, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT i.id, i.file_name, i.format, i.done_at,
+			count(*) FILTER (WHERE r.decision = 'new'), count(*) FILTER (WHERE r.decision = 'link'),
+			count(*) FILTER (WHERE r.decision = 'known'), count(*) FILTER (WHERE r.decision = 'ignored'),
+			count(*) FILTER (WHERE r.decision = 'rejected')
+			FROM import i LEFT JOIN import_row r ON r.space_id = i.space_id AND r.import_id = i.id
+			WHERE i.space_id = `+curSpace+` AND i.author = `+curUser+` AND i.state = 'done'
+			GROUP BY i.space_id, i.id ORDER BY i.done_at DESC, i.id DESC LIMIT 50`)
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ImportSummary])
+		for i := range list {
+			list[i].DoneAt = list[i].DoneAt.UTC()
+		}
+		return err
+	})
+	return list, err
+}
+
+// maskKey shows the last four characters of what names an account; a Revolut pocket is no secret.
+func maskKey(format, key string, used map[string]bool, currency string) string {
+	shown := key
+	if format != "revolut" && len([]rune(key)) > 4 {
+		shown = "•••• " + last4(key)
+	}
+	out := shown
+	for n := 2; used[out+"\x00"+currency]; n++ {
+		out = shown + " (" + strconv.Itoa(n) + ")"
+	}
+	used[out+"\x00"+currency] = true
+	return out
+}

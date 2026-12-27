@@ -13,16 +13,26 @@ import (
 
 // Mapping says how to read a CSV.
 type Mapping struct {
-	Encoding  string // "utf-8", "windows-1252"
-	Separator string // one character
-	Skip      int    // lines before the header
-	Header    bool
+	Encoding  string `json:"encoding"`  // "utf-8", "windows-1252"
+	Separator string `json:"separator"` // one character
+	Skip      int    `json:"skip"`      // lines before the header
+	Header    bool   `json:"header"`
 
-	Date, Amount, Debit, Credit, Currency, Payee, Text, Category, Ref, Account int // column from 1; 0 = none
+	// Columns from 1; 0 = none.
+	Date     int `json:"date"`
+	Amount   int `json:"amount"`
+	Debit    int `json:"debit"`
+	Credit   int `json:"credit"`
+	Currency int `json:"currency"`
+	Payee    int `json:"payee"`
+	Text     int `json:"text"`
+	Category int `json:"category"`
+	Ref      int `json:"ref"`
+	Account  int `json:"account"`
 
-	DateFormat string // one of dateFormats
-	Decimal    string // "." or ","
-	Money      string // currency of every row when Currency is 0
+	DateFormat string `json:"date_format"` // one of dateFormats
+	Decimal    string `json:"decimal"`     // "." or ","
+	Money      string `json:"money"`       // currency of every row when Currency is 0
 }
 
 // In the order Guess tries them: day before month.
