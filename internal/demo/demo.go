@@ -1,0 +1,199 @@
+// Package demo fills a server with a fictitious family, to show Talent without anybody's data.
+package demo
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+// months is how far back the books go, this month included.
+const months = 6
+
+// books writes as the application does, and keeps the first error.
+type books struct {
+	ctx        context.Context
+	ledger     *ledger.Service
+	today      time.Time
+	categories map[string]uuid.UUID
+	err        error
+}
+
+// Fill writes the demonstration family, unless it already has an account.
+func Fill(ctx context.Context, signer *auth.Service, book *ledger.Service, now time.Time) error {
+	family, err := signer.AddDemoFamily(ctx)
+	if err != nil {
+		return err
+	}
+	for _, who := range family {
+		have, err := book.ListAccounts(ctx, who)
+		if err != nil {
+			return err
+		}
+		if len(have.Accounts) > 0 {
+			return nil
+		}
+	}
+	alix, sacha := family[0], family[1]
+	if err := book.SeedCategories(ctx, alix, "fr"); err != nil {
+		return err
+	}
+	list, err := book.Categories(ctx, alix)
+	if err != nil {
+		return err
+	}
+	b := &books{ctx: ctx, ledger: book, categories: map[string]uuid.UUID{},
+		today: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
+	for _, c := range list {
+		b.categories[c.Name] = c.ID
+	}
+	b.write(alix, sacha)
+	return b.err
+}
+
+func (b *books) write(alix, sacha store.Who) {
+	joint := b.account(alix, "Compte commun", "current", "4200 CHF")
+	card := b.account(alix, "Carte de crédit", "card", "0 CHF")
+	savings := b.account(alix, "Épargne vacances", "savings", "6000 CHF")
+	euros := b.account(alix, "Compte euros", "current", "350 EUR")
+	// Alix never learns that these exist.
+	own := b.account(sacha, "Compte de Sacha", "current", "1500 CHF")
+	cash := b.account(sacha, "Porte-monnaie", "cash", "80 CHF")
+	b.share(alix, joint, sacha, ledger.LevelEdit)
+	b.share(alix, savings, sacha, ledger.LevelBalance)
+
+	for m := months - 1; m >= 0; m-- {
+		b.spend(alix, joint, m, 1, "Régie du Lac", "Logement", "-1850 CHF")
+		b.spend(alix, joint, m, 3, "Assurance Exemple", "Assurance Maladie", "-412.35 CHF")
+		b.spend(alix, joint, m, 5, "Swisscom", "Abonnements", "-79.90 CHF")
+		b.spend(alix, joint, m, 25, "Atelier Nord", "Salaire", "5200 CHF")
+		b.spend(sacha, own, m, 25, "Librairie du Pont", "Salaire", "3100 CHF")
+		b.move(alix, joint, savings, m, 26, "1500 CHF", "1500 CHF")
+		b.move(sacha, own, joint, m, 26, "1200 CHF", "1200 CHF")
+		b.move(sacha, own, cash, m, 2, "100 CHF", "100 CHF")
+		for week := range 4 {
+			// The same amounts at each start, but not the same every week.
+			vary := (m*7 + week*3) % 10
+			b.spend(alix, joint, m, 4+week*7, []string{"Migros", "Coop"}[week%2], "Courses", fmt.Sprintf("-%d.%d5 CHF", 88+vary*4, vary))
+			b.spend(alix, card, m, 6+week*7, "Brasserie des Halles", "Restaurants", fmt.Sprintf("-%d.50 CHF", 42+vary*3))
+			b.spend(sacha, cash, m, 5+week*7, "Boulangerie du Pont", "Alimentation", fmt.Sprintf("-%d.80 CHF", 9+vary))
+		}
+		b.spend(alix, joint, m, 9, "CFF", "Transports Publics", fmt.Sprintf("-%d.00 CHF", 64+m*6))
+		b.spend(alix, card, m, 17, "Digitec", "Shopping", fmt.Sprintf("-%d.00 CHF", 49+m*23))
+		b.spend(sacha, own, m, 14, "Escalade du Nord", "Sport", "-85 CHF")
+		b.move(alix, joint, card, m, 28, "350 CHF", "350 CHF")
+	}
+
+	b.move(alix, joint, euros, 2, 10, "480 CHF", "500 EUR")
+	b.spend(alix, euros, 2, 16, "Hôtel de la Plage", "Vacances", "-312.00 EUR")
+	b.spend(alix, euros, 2, 18, "Trattoria del Porto", "Restaurants", "-64.50 EUR")
+	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Galaxus", Note: "Bureau et lampe", Amount: b.money("-268.90 CHF"),
+		Splits: []ledger.SplitInput{b.line("Mobilier", "-219.00 CHF"), b.line("Équipement Maison", "-49.90 CHF")}}, b.day(1, 12))
+	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Galaxus", Note: "Lampe rendue", Amount: b.money("49.90 CHF"),
+		Splits: []ledger.SplitInput{{Category: b.category("Équipement Maison"), Amount: b.money("49.90 CHF"), Refund: true}}}, b.day(1, 20))
+	// One left to file, and one planned.
+	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Marché du Pont", Amount: b.money("-23.40 CHF")}, b.today)
+	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Garage du Lac", Note: "Service annuel", Amount: b.money("-640 CHF"),
+		Splits: []ledger.SplitInput{b.line("Voiture", "-640 CHF")}}, b.today.AddDate(0, 0, 10))
+}
+
+// day is one day of the month that is back months ago.
+func (b *books) day(back, day int) time.Time {
+	return time.Date(b.today.Year(), b.today.Month()-time.Month(back), day, 0, 0, 0, 0, time.UTC)
+}
+
+// money reads an amount and its currency, such as "-12.50 CHF".
+func (b *books) money(text string) money.Money {
+	amount, currency, _ := strings.Cut(text, " ")
+	m, err := money.Parse(amount, currency)
+	b.keep(err)
+	return m
+}
+
+func (b *books) category(name string) *uuid.UUID {
+	id, ok := b.categories[name]
+	if !ok {
+		return nil // TALENT_CATEGORIES_FILE may name others.
+	}
+	return &id
+}
+
+func (b *books) line(category, amount string) ledger.SplitInput {
+	return ledger.SplitInput{Category: b.category(category), Amount: b.money(amount)}
+}
+
+func (b *books) keep(err error) {
+	if b.err == nil {
+		b.err = err
+	}
+}
+
+func (b *books) account(who store.Who, name, kind, opening string) uuid.UUID {
+	balance := b.money(opening)
+	in := ledger.AccountInput{Name: name, Type: kind, Currency: balance.Currency, OpeningBalance: balance,
+		OpeningDate: b.day(months-1, 1).Format(time.DateOnly)}
+	if b.err != nil {
+		return uuid.Nil()
+	}
+	a, err := b.ledger.CreateAccount(b.ctx, who, in)
+	b.keep(err)
+	return a.ID
+}
+
+func (b *books) share(who store.Who, account uuid.UUID, with store.Who, level int) {
+	if b.err == nil {
+		b.keep(b.ledger.SetAccess(b.ctx, who, account, with.User, level))
+	}
+}
+
+// spend enters an amount of one category, and nothing for a day still to come.
+func (b *books) spend(who store.Who, account uuid.UUID, back, day int, payee, category, amount string) {
+	on := b.day(back, day)
+	if on.After(b.today) || b.err != nil {
+		return
+	}
+	m := b.money(amount)
+	b.enter(who, ledger.OperationInput{Account: account, Payee: payee, Amount: m,
+		Splits: []ledger.SplitInput{{Category: b.category(category), Amount: m}}}, on)
+}
+
+// enter writes one operation.
+func (b *books) enter(who store.Who, in ledger.OperationInput, on time.Time) {
+	if b.err != nil {
+		return
+	}
+	date := ledger.Date(on.Format(time.DateOnly))
+	in.ID, in.OperatedOn = uuid.NewV7(), &date
+	_, err := b.ledger.CreateOperation(b.ctx, who, in)
+	b.keep(err)
+	b.clear(who, in.ID, on)
+}
+
+// clear marks as seen at the bank what is older than three weeks.
+func (b *books) clear(who store.Who, operation uuid.UUID, on time.Time) {
+	if b.err != nil || !on.Before(b.today.AddDate(0, 0, -21)) {
+		return
+	}
+	_, err := b.ledger.Transition(b.ctx, who, operation, 1, "clear")
+	b.keep(err)
+}
+
+func (b *books) move(who store.Who, from, to uuid.UUID, back, day int, sent, received string) {
+	on := b.day(back, day)
+	in := ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: from, To: to,
+		Sent: b.money(sent), Received: b.money(received), Date: ledger.Date(on.Format(time.DateOnly))}
+	if on.After(b.today) || b.err != nil {
+		return
+	}
+	_, err := b.ledger.CreateTransfer(b.ctx, who, in)
+	b.keep(err)
+	b.clear(who, in.OutID, on)
+	b.clear(who, in.InID, on)
+}

@@ -41,9 +41,10 @@ type Service struct {
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
 
-	db       *store.Store
-	now      func() time.Time
-	starting []startingCategory
+	db        *store.Store
+	now       func() time.Time
+	starting  []startingCategory
+	merchants []merchant
 }
 
 // New returns the service on the talent_app pool.
@@ -51,6 +52,9 @@ func New(db *store.Store, now func() time.Time) *Service {
 	s := &Service{db: db, now: now}
 	if err := s.UseCategories(defaultCategories); err != nil {
 		panic(err) // the file is part of the program, and a test reads it
+	}
+	if err := s.UseMerchants(defaultMerchants); err != nil {
+		panic(err) // the same
 	}
 	return s
 }

@@ -19,8 +19,9 @@ export async function upload(
   mapping: Mapping | undefined,
   signal: AbortSignal,
   progress: (sent: number) => void,
+  remap?: boolean,
 ): Promise<Preview> {
-  const body = JSON.stringify({ name: file.name, data: await base64(file), mapping })
+  const body = JSON.stringify({ name: file.name, data: await base64(file), mapping, remap })
   signal.throwIfAborted()
   const response = await new Promise<Response>((resolve, reject) => {
     const request = new XMLHttpRequest()

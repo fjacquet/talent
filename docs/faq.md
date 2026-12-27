@@ -46,8 +46,8 @@ seulement le serveur de quelqu'un en qui vous avez confiance.
 ## Est-ce que mes données partent ailleurs ?
 
 L'interface ne charge rien d'un autre site. Le serveur visite un site pour y chercher un logo : celui que
-vous saisissez, ou celui de votre banque quand vous créez un compte et laissez le champ **Site de la
-banque** rempli. Voir [ADR-014](adr/ADR-014-logos.md).
+vous saisissez, celui de votre banque quand vous créez un compte et laissez le champ **Site de la
+banque** rempli, et ceux des commerçants quand vous lancez [la recherche des logos](categories.md#sites-et-logos). Voir [ADR-014](adr/ADR-014-logos.md).
 
 ## Puis-je saisir sans réseau ?
 

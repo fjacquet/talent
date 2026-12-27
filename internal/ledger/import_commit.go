@@ -274,14 +274,14 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 				return out, err
 			}
 		}
-		if transfer == nil && r.pair != nil && !r.refuses() && !r.pair.refuses() {
+		if transfer == nil && r.pair != nil {
 			id, ok := paired[r.pair]
 			if !ok {
 				id = uuid.NewV7()
 				paired[r] = id
 			}
 			transfer = &id
-		} else if transfer == nil && row.Kind != "" && !r.moved.Amount.IsZero() && len(row.Parts) == 0 {
+		} else if transfer == nil && r.transfers() && !r.saysNew() {
 			// The other half is awaited.
 			id := uuid.NewV7()
 			transfer = &id
@@ -353,7 +353,7 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 	case transfer != nil:
 		add("transfer", nil, *r.moved, "")
 		out[0].Transfer = transfer
-	case len(row.Parts) > 1 && len(row.Parts) <= maxSplits:
+	case r.parted() > 0:
 		for _, p := range row.Parts {
 			m := *amountOf(p.Amount, r.amount.Currency)
 			category := d.guess(p.Text, p.Payee, m)
@@ -369,6 +369,10 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 		var fees *uuid.UUID
 		if d.fees != uuid.Nil() {
 			fees = &d.fees
+		}
+		// The fee alone is the row: its category is the one answered.
+		if id, ok := d.chosenCategory(r.choice); ok && r.moved.Amount.IsZero() {
+			fees = id
 		}
 		add("category", fees, r.fee.Neg(), "")
 	}
@@ -445,6 +449,9 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 	}
 	_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) SELECT "+curSpace+", id, name, "+curUser+
 		" FROM unnest($1::uuid[], $2::text[]) x(id, name)", ids, fresh)
+	if err == nil {
+		err = takeKnownLogos(ctx, tx, ids, fresh)
+	}
 	return out, err
 }
 

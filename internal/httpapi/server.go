@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sync/atomic"
 	"time"
+	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
@@ -26,6 +27,8 @@ type Deps struct {
 	Ledger *ledger.Service
 	// find stands for the web in the tests; the server has none and searches.
 	find func(context.Context, string) ([]byte, error)
+	// visit is find for the search of many names, which also reads what the page calls itself.
+	visit func(context.Context, string) ([]byte, []string, error)
 }
 
 func New(d Deps) http.Handler {
@@ -45,7 +48,8 @@ func New(d Deps) http.Handler {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 	})
 	if d.Auth != nil {
-		a := &api{auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, find: d.find,
+		a := &api{runs: logoRuns{now: d.Auth.Now, of: map[uuid.UUID]*logoRun{}}, visit: d.visit,
+			auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, find: d.find,
 			limiter:  &limiter{max: attempts, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}},
 			searches: &limiter{max: searches, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}},
 			uploads:  &limiter{max: uploads, window: uploadWindow, now: d.Auth.Now, clients: map[string]*window{}},
@@ -54,6 +58,9 @@ func New(d Deps) http.Handler {
 			reading:  make(chan struct{}, reading)}
 		if a.find == nil {
 			a.find = new(logo.Finder).Find
+		}
+		if a.visit == nil {
+			a.visit = new(logo.Finder).Visit
 		}
 		for _, r := range a.routes() {
 			// Answers hold names, codes and links: no cache keeps them.

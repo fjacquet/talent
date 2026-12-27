@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"strings"
 	"time"
 	// The zones a family may name do not depend on the files of the image.
 	_ "time/tzdata"
@@ -59,6 +60,8 @@ const (
 type Service struct {
 	Operator string
 	Log      *slog.Logger
+	// Demo lets anybody enter as the people of the demonstration family. See config.Config.
+	Demo bool
 
 	db     *store.Store
 	origin string
@@ -87,6 +90,9 @@ func New(s *store.Store, origin string, now func() time.Time) (*Service, error) 
 	}
 	return &Service{Log: slog.Default(), db: s, origin: origin, now: now, wa: wa}, nil
 }
+
+// Local reports a server that is only reached from its own machine, without TLS.
+func (s *Service) Local() bool { return strings.HasPrefix(s.origin+":", "http://localhost:") }
 
 // Now is the clock of the service.
 func (s *Service) Now() time.Time { return s.now() }

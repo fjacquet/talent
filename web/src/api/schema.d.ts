@@ -284,6 +284,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people anybody may enter as; empty unless this server is a demonstration */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The people of the demonstration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            people: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                role: "admin" | "member";
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Enter the demonstration as one of its people, without a key */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        person: string;
+                    };
+                };
+            };
+            responses: {
+                204: components["responses"]["SessionOpened"];
+                400: components["responses"]["InvalidRequest"];
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/reauth/begin": {
         parameters: {
             query?: never;
@@ -1675,6 +1741,8 @@ export interface paths {
                         creditors?: string;
                         /** @description debtors.yaml: whom the family pays */
                         debtors?: string;
+                        /** @description sites.yaml: the site of each name, "name: site" */
+                        sites?: string;
                     };
                 };
             };
@@ -1823,7 +1891,7 @@ export interface paths {
                 header?: never;
                 path: {
                     space: components["parameters"]["Space"];
-                    file: "categories.yaml" | "creditors.yaml" | "debtors.yaml";
+                    file: "categories.yaml" | "creditors.yaml" | "debtors.yaml" | "sites.yaml";
                 };
                 cookie?: never;
             };
@@ -2816,6 +2884,234 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/logos/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far one's own search is, and what it proposes */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["LogoSearch"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Look for the sites and logos of the names without one, in the background
+         * @description The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned into an address. No name is sent anywhere: only the sites found are visited, 300 at most a run, four at once. One run an hour and space (429). It is kept in memory, for its starter alone.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                202: components["responses"]["LogoSearch"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        /** Stop one's own search; what it found stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Stopped, or none ran */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/logos/search/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Look up another address for a proposal of one's own search
+         * @description It counts with the logo searches of the person, 20 an hour.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        site: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The proposal as it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LogoProposal"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["LogoRefused"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/logos/search/{item}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture of a proposal of one's own search */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description PNG */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/png": unknown;
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/logos/search/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply proposals of one's own search, or refuse them for good
+         * @description What is applied or refused for a known name, or for a payee that all see, holds for the space; for a payee that the caller alone sees, for that payee only. An id that is not there is skipped.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        apply: string[];
+                        refuse: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description How many names were done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            applied: number;
+                            refused: number;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/summary": {
         parameters: {
             query?: never;
@@ -3013,6 +3309,8 @@ export interface paths {
                         name: string;
                         data: string;
                         mapping?: components["schemas"]["Mapping"];
+                        /** @description For a CSV, ask for its columns again; nothing is stored */
+                        remap?: boolean;
                     };
                 };
             };
@@ -3123,7 +3421,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    decision?: components["schemas"]["Decision"];
+                    /** @description doubt: known rows that may be another movement */
+                    decision?: "new" | "link" | "check" | "known" | "ignored" | "rejected" | "doubt";
                     /** @description The latest day first, rows without a date last; else the order of the file */
                     order?: "date";
                     cursor?: string;
@@ -3821,11 +4120,22 @@ export interface components {
             before?: components["schemas"]["Operation"];
             after?: components["schemas"]["Operation"];
         };
+        LogoProposal: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            site: string;
+            /** @description False: the site was made from the name, to be checked */
+            sure: boolean;
+            /** @description Those of the payees of this name that have no logo */
+            operations: number;
+        };
         KnownResult: {
             /** @description The categories made */
             categories: number;
             names: number;
             words: number;
+            sites: number;
             /** @description The names left out, since the space has no such category */
             unknown: {
                 label: string;
@@ -3951,6 +4261,8 @@ export interface components {
         };
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
+        /** @enum {string} */
+        ImportReason: "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -3987,6 +4299,10 @@ export interface components {
             counts?: {
                 [key: string]: number;
             };
+            /** @description Known rows on a day another file may have cut in two */
+            edge_day?: number;
+            /** @description Known rows that no operation holds */
+            unlinked?: number;
             needs_mapping?: {
                 mapping: components["schemas"]["Mapping"];
                 header: string[] | null;
@@ -4025,10 +4341,22 @@ export interface components {
             booked_on?: string;
             amount?: components["schemas"]["Money"];
             payee?: string;
+            /**
+             * Format: uuid
+             * @description That of the payee there already is
+             */
+            logo?: string;
             /** @description The text of the bank; for a rejected row, the row as read */
             text?: string;
             decision: components["schemas"]["Decision"];
-            reason?: string;
+            reason?: components["schemas"]["ImportReason"];
+            /**
+             * @description Booked as one side of a transfer unless an answer says not
+             * @enum {string}
+             */
+            kind?: "transfer" | "exchange";
+            /** @description Lines of a grouped entry, each with its own category */
+            parts?: number;
             /** Format: uuid */
             category_id?: string;
             targets?: components["schemas"]["ImportTarget"][];
@@ -4344,6 +4672,24 @@ export interface components {
                     logo: string;
                     /** @description Absent for an image that was sent */
                     site?: string;
+                };
+            };
+        };
+        /** @description The search of the caller in this space */
+        LogoSearch: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    state: "none" | "running" | "done" | "stopped";
+                    /** @description The names to look up */
+                    total: number;
+                    done: number;
+                    /** @description Names left for another run by the limit of sites */
+                    skipped: number;
+                    items: components["schemas"]["LogoProposal"][];
                 };
             };
         };

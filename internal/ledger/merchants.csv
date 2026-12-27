@@ -1,0 +1,374 @@
+# Well-known brands and their public sites, written by hand: "name;site".
+# A name is found as whole words in the cleaned name of a payee, the longest first.
+# Sites are checked with: cd web && npm run merchants
+# Switzerland
+migros;www.migros.ch
+migrolino;www.migrolino.ch
+migrol;www.migrol.ch
+banque migros;www.migrosbank.ch
+migros bank;www.migrosbank.ch
+denner;www.denner.ch
+coop;www.coop.ch
+coop pronto;www.coop-pronto.ch
+interdiscount;www.interdiscount.ch
+microspot;www.interdiscount.ch
+jumbo;www.jumbo.ch
+livique;www.livique.ch
+fust;www.fust.ch
+manor;www.manor.ch
+globus;www.globus.ch
+aldi suisse;www.aldi-suisse.ch
+lidl;www.lidl.ch
+volg;www.volg.ch
+spar;www.spar.ch
+aligro;www.aligro.ch
+digitec;www.digitec.ch
+galaxus;www.galaxus.ch
+brack;www.brack.ch
+melectronics;www.melectronics.ch
+micasa;www.micasa.ch
+ex libris;www.exlibris.ch
+orell fussli;www.orellfuessli.ch
+payot;www.payot.ch
+ochsner sport;www.ochsnersport.ch
+dosenbach;www.dosenbach.ch
+pkz;www.pkz.ch
+chicoree;www.chicoree.ch
+tally weijl;www.tally-weijl.com
+conforama;www.conforama.ch
+pfister;www.pfister.ch
+hornbach;www.hornbach.ch
+landi;www.landi.ch
+qualipet;www.qualipet.ch
+fressnapf;www.fressnapf.ch
+amavita;www.amavita.ch
+sun store;www.sunstore.ch
+coop vitality;www.coopvitality.ch
+swisscom;www.swisscom.ch
+sunrise;www.sunrise.ch
+salt;www.salt.ch
+wingo;www.wingo.ch
+yallo;www.yallo.ch
+quickline;quickline.ch
+serafe;www.serafe.ch
+romande energie;www.romande-energie.ch
+services industriels de geneve;www.sig-ge.ch
+groupe e;www.groupe-e.ch
+ewz;www.ewz.ch
+ckw;www.ckw.ch
+la poste;www.post.ch
+die post;www.post.ch
+postfinance;www.postfinance.ch
+sbb;www.sbb.ch
+cff;www.sbb.ch
+ffs;www.sbb.ch
+tpg;www.tpg.ch
+transports lausannois;www.t-l.ch
+zvv;www.zvv.ch
+bls;www.bls.ch
+tpf;www.tpf.ch
+swiss air;www.swiss.com
+swiss international air lines;www.swiss.com
+edelweiss air;www.flyedelweiss.com
+mobility;www.mobility.ch
+tcs;www.tcs.ch
+css;www.css.ch
+helsana;www.helsana.ch
+swica;www.swica.ch
+assura;www.assura.ch
+groupe mutuel;www.groupemutuel.ch
+sanitas;www.sanitas.com
+visana;www.visana.ch
+concordia;www.concordia.ch
+atupri;www.atupri.ch
+sympany;www.sympany.ch
+okk;www.kpt.ch
+kpt;www.kpt.ch
+axa;www.axa.ch
+zurich assurance;www.zurich.ch
+vaudoise;www.vaudoise.ch
+la mobiliere;www.mobiliar.ch
+mobiliar;www.mobiliar.ch
+helvetia;www.helvetia.com
+baloise;www.baloise.ch
+generali;www.generali.ch
+allianz;www.allianz.ch
+ubs;www.ubs.com
+raiffeisen;www.raiffeisen.ch
+zkb;www.zkb.ch
+bcv;www.bcv.ch
+bcge;www.bcge.ch
+banque cantonale de fribourg;www.bcf.ch
+banque cantonale du valais;www.bcvs.ch
+banque cantonale neuchateloise;www.bcn.ch
+valiant;www.valiant.ch
+banque cler;www.cler.ch
+cembra;www.cembra.ch
+swisscard;www.swisscard.ch
+viseca;www.viseca.ch
+cornercard;www.cornercard.ch
+swissquote;www.swissquote.com
+neon;www.neon-free.ch
+yuh;www.yuh.com
+twint;www.twint.ch
+ricardo;www.ricardo.ch
+tutti;www.tutti.ch
+20 minutes;www.20min.ch
+le temps;www.letemps.ch
+rts;www.rts.ch
+blue tv;www.blue.ch
+pathe;www.pathe.ch
+europa park;www.europapark.de
+holmes place;www.holmesplace.ch
+activ fitness;www.activfitness.ch
+selecta;www.selecta.com
+k kiosk;www.kkiosk.ch
+brezelkonig;www.brezelkoenig.ch
+tibits;www.tibits.ch
+holy cow;www.holycow.ch
+agrola;www.agrola.ch
+socar;www.socarenergy.ch
+tamoil;www.tamoil.ch
+avia;www.avia.ch
+# France
+carrefour;www.carrefour.fr
+leclerc;www.e.leclerc
+e leclerc;www.e.leclerc
+auchan;www.auchan.fr
+intermarche;www.intermarche.com
+super u;www.magasins-u.com
+hyper u;www.magasins-u.com
+u express;www.magasins-u.com
+monoprix;www.monoprix.fr
+franprix;www.franprix.fr
+casino supermarche;www.supercasino.fr
+picard;www.picard.fr
+grand frais;www.grandfrais.com
+biocoop;www.biocoop.fr
+naturalia;naturalia.fr
+thiriet;www.thiriet.com
+decathlon;www.decathlon.ch
+intersport;www.intersport.fr
+go sport;www.go-sport.com
+fnac;www.fnac.com
+darty;www.darty.com
+ldlc;www.ldlc.com
+cdiscount;www.cdiscount.com
+leroy merlin;www.leroymerlin.fr
+castorama;www.castorama.fr
+brico depot;www.bricodepot.fr
+bricorama;www.bricorama.fr
+ikea;www.ikea.com
+maisons du monde;www.maisonsdumonde.com
+alinea;www.alinea.com
+gifi;www.gifi.fr
+la foir fouille;www.lafoirfouille.fr
+centrakor;www.centrakor.com
+truffaut;www.truffaut.com
+jardiland;www.jardiland.com
+gamm vert;www.gammvert.fr
+norauto;www.norauto.fr
+feu vert;www.feuvert.fr
+midas;www.midas.fr
+speedy;www.speedy.fr
+kiabi;www.kiabi.com
+la halle;www.lahalle.com
+celio;www.celio.com
+okaidi;www.okaidi.fr
+vertbaudet;www.vertbaudet.fr
+petit bateau;www.petit-bateau.fr
+la redoute;www.laredoute.fr
+vinted;www.vinted.fr
+leboncoin;www.leboncoin.fr
+sephora;www.sephora.fr
+nocibe;www.nocibe.fr
+marionnaud;www.marionnaud.ch
+yves rocher;www.yves-rocher.fr
+micromania;www.micromania.fr
+cultura;www.cultura.com
+king jouet;www.king-jouet.com
+joueclub;www.joueclub.fr
+sncf;www.sncf-connect.com
+ratp;www.ratp.fr
+air france;www.airfrance.fr
+transavia;www.transavia.com
+blablacar;www.blablacar.fr
+aprr;www.aprr.fr
+vinci autoroutes;www.vinci-autoroutes.com
+sanef;www.sanef.com
+indigo parking;fr.parkindigo.com
+totalenergies;totalenergies.fr
+esso;www.esso.fr
+orange;www.orange.fr
+sosh;www.sosh.fr
+sfr;www.sfr.fr
+bouygues telecom;www.bouyguestelecom.fr
+free mobile;mobile.free.fr
+edf;particulier.edf.fr
+engie;particuliers.engie.fr
+veolia;www.veolia.fr
+suez;www.suez.com
+credit agricole;www.credit-agricole.fr
+bnp paribas;mabanque.bnpparibas
+societe generale;particuliers.sg.fr
+credit mutuel;www.creditmutuel.fr
+banque populaire;www.banquepopulaire.fr
+caisse d epargne;www.caisse-epargne.fr
+la banque postale;www.labanquepostale.fr
+boursorama;www.boursorama.com
+boursobank;www.boursobank.com
+fortuneo;www.fortuneo.fr
+hello bank;www.hellobank.fr
+lcl;www.lcl.fr
+maif;www.maif.fr
+macif;www.macif.fr
+matmut;www.matmut.fr
+maaf;www.maaf.fr
+ameli;www.ameli.fr
+doctolib;www.doctolib.fr
+canalplus;www.canalplus.com
+canal plus;www.canalplus.com
+deezer;www.deezer.com
+ugc;www.ugc.fr
+quick;www.quick.fr
+flunch;www.flunch.fr
+buffalo grill;www.buffalo-grill.fr
+courtepaille;www.courtepaille.com
+brioche doree;www.briochedoree.fr
+la mie caline;www.lamiecaline.com
+accor;all.accor.com
+ibis;all.accor.com
+# United States and international chains
+amazon;www.amazon.com
+amzn;www.amazon.com
+walmart;www.walmart.com
+target;www.target.com
+costco;www.costco.com
+kroger;www.kroger.com
+whole foods;www.wholefoodsmarket.com
+trader joe s;www.traderjoes.com
+safeway;www.safeway.com
+walgreens;www.walgreens.com
+cvs;www.cvs.com
+home depot;www.homedepot.com
+lowe s;www.lowes.com
+best buy;www.bestbuy.com
+macy s;www.macys.com
+nordstrom;www.nordstrom.com
+starbucks;www.starbucks.com
+mcdonald s;www.mcdonalds.com
+mcdonalds;www.mcdonalds.com
+burger king;www.burgerking.com
+kfc;www.kfc.com
+subway;www.subway.com
+pizza hut;www.pizzahut.com
+domino s;www.dominos.com
+dominos;www.dominos.com
+chipotle;www.chipotle.com
+dunkin;www.dunkindonuts.com
+taco bell;www.tacobell.com
+five guys;www.fiveguys.com
+shell;www.shell.com
+chevron;www.chevron.com
+exxon;www.exxon.com
+bp;www.bp.com
+h m;www2.hm.com
+zara;www.zara.com
+uniqlo;www.uniqlo.com
+c a;www.c-and-a.com
+primark;www.primark.com
+mango;shop.mango.com
+nike;www.nike.com
+adidas;www.adidas.com
+levi s;www.levi.com
+the body shop;www.thebodyshop.com
+claire s;www.claires.com
+hertz;www.hertz.com
+avis rent;www.avis.com
+sixt;www.sixt.com
+europcar;www.europcar.com
+enterprise rent;www.enterprise.com
+easyjet;www.easyjet.com
+ryanair;www.ryanair.com
+lufthansa;www.lufthansa.com
+british airways;www.britishairways.com
+emirates;www.emirates.com
+united airlines;www.united.com
+delta air;www.delta.com
+american airlines;www.aa.com
+booking com;www.booking.com
+airbnb;www.airbnb.com
+expedia;www.expedia.com
+hotels com;www.hotels.com
+tripadvisor;www.tripadvisor.com
+marriott;www.marriott.com
+hilton;www.hilton.com
+# The web
+apple;www.apple.com
+itunes;www.apple.com
+google;www.google.com
+youtube;www.youtube.com
+microsoft;www.microsoft.com
+xbox;www.xbox.com
+playstation;www.playstation.com
+nintendo;www.nintendo.com
+steam;store.steampowered.com
+steampowered;store.steampowered.com
+epic games;www.epicgames.com
+netflix;www.netflix.com
+spotify;www.spotify.com
+disney plus;www.disneyplus.com
+disneyplus;www.disneyplus.com
+prime video;www.primevideo.com
+audible;www.audible.com
+kindle;www.amazon.com
+dropbox;www.dropbox.com
+adobe;www.adobe.com
+github;github.com
+openai;openai.com
+chatgpt;chatgpt.com
+anthropic;www.anthropic.com
+claude ai;claude.ai
+zoom us;zoom.us
+slack;slack.com
+notion;www.notion.so
+canva;www.canva.com
+proton;proton.me
+infomaniak;www.infomaniak.com
+ovh;www.ovhcloud.com
+hostpoint;www.hostpoint.ch
+cloudflare;www.cloudflare.com
+digitalocean;www.digitalocean.com
+linkedin;www.linkedin.com
+facebook;www.facebook.com
+instagram;www.instagram.com
+patreon;www.patreon.com
+duolingo;www.duolingo.com
+strava;www.strava.com
+paypal;www.paypal.com
+revolut;www.revolut.com
+wise;wise.com
+n26;n26.com
+klarna;www.klarna.com
+stripe;stripe.com
+ebay;www.ebay.com
+aliexpress;www.aliexpress.com
+temu;www.temu.com
+shein;www.shein.com
+zalando;www.zalando.ch
+etsy;www.etsy.com
+uber;www.uber.com
+uber eats;www.ubereats.com
+lyft;www.lyft.com
+bolt;bolt.eu
+deliveroo;deliveroo.fr
+just eat;www.just-eat.ch
+eat ch;www.just-eat.ch
+smood;www.smood.ch
+flixbus;www.flixbus.com
+trainline;www.thetrainline.com
+ticketcorner;www.ticketcorner.ch
+fnac spectacles;www.fnacspectacles.com
+eventbrite;www.eventbrite.com
+wikipedia;www.wikipedia.org
+wikimedia;www.wikimedia.org

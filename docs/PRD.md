@@ -43,7 +43,7 @@ inscription publique.
 | Étape | Exigence | État |
 | --- | --- | --- |
 | Fondations | Serveur unique, base PostgreSQL, application installable | Fait |
-| | Déploiement et sauvegarde chiffrée chaque nuit | Fait |
+| | Déploiement et sauvegarde chiffrée toutes les heures | Fait |
 | Comptes | Inscription sur invitation, clés d'accès, codes de secours, appareils connectés | Fait |
 | | Comptes en plusieurs devises, groupes, clôture, logos | Fait |
 | | Dépenses, revenus, répartition, remboursements, opérations prévues | Fait |
@@ -57,7 +57,7 @@ inscription publique.
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
 | | Consulter et saisir sans réseau (essai sur un vrai iPhone à faire) | Fait |
-| Robustesse | Sauvegarde continue, suppression d'une famille depuis l'application | Pas fait |
+| Robustesse | Suppression d'une famille depuis l'application | Pas fait |
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
 | Plus tard | Échéances, budgets, objectifs, titres, dépenses communes, prêts, autres formats | Pas fait |
 
@@ -72,7 +72,7 @@ d'accessibilité est WCAG 2.2 AA.
 | Ligne de relevé comptée deux fois après un réimport | Aucune |
 | Donnée privée vue par un autre membre | Aucune |
 | Réponse aux écrans courants avec 100 000 opérations | Moins de 500 ms, vérifié par un test de volume |
-| Perte maximale de données après une panne du serveur | Environ un jour aujourd'hui ; à réduire |
+| Perte maximale de données après une panne du serveur | Environ une heure |
 
 ## Risques
 

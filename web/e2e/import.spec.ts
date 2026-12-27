@@ -1,7 +1,7 @@
 // Bank files read, checked, written and taken back, on the real binary.
 import type { Page } from '@playwright/test'
 import { call, day, operation, spaceId, start } from './app'
-import { camt, csv, iban, otherIban } from './bank-files'
+import { camt, csv, iban, otherIban, pocketMove } from './bank-files'
 import { button, expect, test, title, type Server } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
@@ -155,6 +155,81 @@ test('the columns of a CSV are asked once', async ({ page, server, authenticator
   await commit(page).click()
   await expect(title(page, 'Importé')).toBeVisible()
   expect(await operations(page, space)).toHaveLength(2)
+})
+
+test('an answer on one row is seen on the others', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  await call(page, 'POST', `/spaces/${space}/accounts`, {
+    name: 'Courant', type: 'current', currency: 'CHF', iban,
+    opening_balance: { amount: '1000', currency: 'CHF' }, opening_date: day(-5),
+  })
+  await page.goto('/import')
+  // Both older rows prove the balance that the account starts with, so long as both are written.
+  await choose(page, camt('ancien.xml', iban, [[9, '-10.00', 'Ancien un'], [8, '-20.00', 'Ancien deux'], [3, '-5.00', 'Recent']], '1030.00'))
+  const other = page.locator('li.op', { hasText: 'Ancien deux' })
+  await expect(other).not.toContainText('avant le départ du compte')
+  await page.getByRole('button', { name: /Ancien un/ }).click()
+  await button(page, 'Ne pas importer cette ligne').click()
+  await expect(other).toContainText('avant le départ du compte')
+  await expect(commit(page)).toHaveText('Importer 1 opération')
+})
+
+test('a move to a pocket says that it is a transfer, until one says it is not', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  await page.goto('/import')
+  await choose(page, pocketMove('revolut.csv'))
+  await button(page, 'Créer et continuer').click()
+  const row = page.getByRole('button', { name: /From CHF/ })
+  await expect(row).toContainText('virement, autre côté attendu')
+  await row.click()
+  await expect(page.getByRole('dialog').getByLabel('Catégorie')).toHaveCount(0)
+  await button(page, 'Ce n’est pas un virement, l’ajouter telle quelle').click()
+  await expect(row).not.toContainText('virement')
+  await row.click()
+  await expect(page.getByRole('dialog').getByLabel('Catégorie')).toBeVisible()
+  await expect(button(page, 'C’est bien un virement')).toBeVisible()
+})
+
+test('the columns can be corrected, and a doubtful row already imported added', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  const { space, courant } = await books(page, server)
+  await page.goto('/import')
+  await choose(page, csv('a.csv', [[6, '-4.50', 'Cafe'], [5, '-3.00', 'Pain']]))
+  await page.getByLabel('Date', { exact: true }).selectOption({ label: 'Jour' })
+  await page.getByLabel('Écriture de la date').selectOption('02.01.2006')
+  await page.getByLabel('Montant', { exact: true }).selectOption({ label: 'Somme' })
+  await page.getByLabel('Libellé', { exact: true }).selectOption({ label: 'Motif' })
+  await page.getByLabel('Devise du fichier').selectOption('CHF')
+  await button(page, 'C’est juste, continuer').click()
+  await button(page, 'Ce compte existe déjà : le choisir').click()
+  await page.getByLabel('Compte', { exact: true }).selectOption(courant)
+  await button(page, 'Continuer').click()
+
+  // Back to the columns, with the file at hand: they come filled in.
+  await button(page, 'Corriger les colonnes').click()
+  await expect(title(page, 'Colonnes du fichier')).toBeVisible()
+  await expect(page.getByLabel('Devise du fichier')).toHaveValue('CHF')
+  await button(page, 'C’est juste, continuer').click()
+  await expect(title(page, 'Vérifier')).toBeVisible()
+  // After a reload the file is gone, and the screen says so.
+  await page.reload()
+  await expect(page.getByText('Pour corriger les colonnes, choisissez à nouveau le fichier.')).toBeVisible()
+  await commit(page).click()
+  await expect(title(page, 'Importé')).toBeVisible()
+
+  await page.goto('/import')
+  await choose(page, csv('b.csv', [[6, '-4.50', 'Cafe']]))
+  await expect(title(page, 'Vérifier')).toBeVisible()
+  await expect(page.getByText('1 ligne peut-être en trop : même jour, même montant qu’un autre fichier')).toBeVisible()
+  await expect(commit(page)).toHaveText('Importer 0 opération')
+  await button(page, 'L’ajouter quand même').click()
+  await expect(commit(page)).toHaveText('Importer 1 opération')
+  await commit(page).click()
+  await expect(title(page, 'Importé')).toBeVisible()
+  expect(await operations(page, space)).toHaveLength(3)
 })
 
 test('a transfer over two files, chosen together and read in the order of their names', async ({ page, server, authenticator: _ }) => {

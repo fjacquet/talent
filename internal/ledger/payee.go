@@ -38,6 +38,9 @@ func resolvePayee(ctx context.Context, tx pgx.Tx, name string) (*uuid.UUID, stri
 	if errors.Is(err, pgx.ErrNoRows) {
 		id, stored = uuid.NewV7(), name
 		_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) VALUES ("+curSpace+", $1, $2, "+curUser+")", id, name)
+		if err == nil {
+			err = takeKnownLogos(ctx, tx, []uuid.UUID{id}, []string{name})
+		}
 	}
 	if err != nil {
 		return nil, "", err
