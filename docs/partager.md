@@ -23,7 +23,7 @@ Sur la page du compte, un titulaire touche **Partage** et choisit le droit de ch
 
 | Droit | La personne |
 | --- | --- |
-| Aucun | ne voit pas le compte et ne sait pas qu'il existe |
+| Aucun | ne voit pas le compte |
 | Solde seul | voit le nom du compte et son solde |
 | Lecture | voit aussi toutes les opérations |
 | Édition | saisit, modifie et importe |
@@ -47,5 +47,9 @@ pas reprendre ce rôle à quelqu'un sans retirer la personne.
 Sur la page de la famille, chacun peut **Quitter la famille**, et un administrateur peut **Retirer**
 un membre. Ce n'est pas possible tant que la personne est seule titulaire d'un compte ouvert : elle
 donne d'abord le droit Titulaire à quelqu'un, ou clôture le compte. L'accès cesse tout de suite, les
-saisies restent. Un compte clôturé reste celui de la personne : personne ne le reçoit, et elle le
-retrouve si elle revient.
+saisies restent. Un compte clôturé dont la personne est seule titulaire reste le sien : personne ne
+le reçoit, et elle le retrouve si elle revient.
+
+Quand une personne est retirée, part ou cesse d'administrer, ses invitations en attente sont
+supprimées, et une invitation plus ancienne ne la fait pas revenir. Une personne seule dans sa famille
+ne peut pas la quitter.

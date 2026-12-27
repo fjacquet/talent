@@ -12,6 +12,7 @@ import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Confirm } from '../ui/Confirm'
+import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
@@ -99,7 +100,15 @@ function Members({ members, admin, self, space }: { members: Member[]; admin: bo
           )
         })}
       </ul>
-      {asking && (
+      {asking?.what === 'leave' && members.length === 1 ? (
+        // Nobody to hand the family to.
+        <Dialog title={t('leaveTitle')} onClose={() => setAsking(undefined)}>
+          <p>{t('aloneText')}</p>
+          <Button variant="primary" onPress={() => setAsking(undefined)}>
+            {t('close')}
+          </Button>
+        </Dialog>
+      ) : asking && (
         <Confirm
           title={t(`${asking.what}Title`, { name: asking.member.name })}
           confirm={t(`${asking.what}Confirm`)}

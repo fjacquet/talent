@@ -597,7 +597,7 @@
   "leaveFamily": "Quitter la famille",
   "removeTitle": "Retirer {{name}} ?",
   "removeConfirm": "Retirer de la famille",
-  "removeText": "{{name}} perd tout de suite l’accès à la famille. Ses saisies restent sur les comptes, et ses comptes clôturés restent les siens.",
+  "removeText": "{{name}} perd tout de suite l’accès à la famille. Ses saisies restent sur les comptes. Un compte clôturé dont cette personne est seule titulaire reste le sien.",
   "leaveTitle": "Quitter la famille ?",
   "leaveConfirm": "Quitter",
   "leaveText": "Vous perdez tout de suite l’accès à la famille. Vos saisies restent. Ce n’est pas possible tant que vous êtes seul titulaire d’un compte ouvert.",
@@ -627,7 +627,7 @@
   "level_read": "Lecture",
   "level_edit": "Édition",
   "level_holder": "Titulaire",
-  "level_none_text": "Ne voit pas ce compte et ne sait pas qu’il existe.",
+  "level_none_text": "Ne voit pas ce compte.",
   "level_balance_text": "Voit le nom du compte et son solde, aucune opération.",
   "level_read_text": "Voit le solde et toutes les opérations, sans rien changer.",
   "level_edit_text": "Voit tout, saisit, modifie et importe.",
@@ -848,5 +848,7 @@
   "undoLooking": "Recherche de la dernière action…",
   "bankText": "Texte de la banque",
   "bankLinked": "Reliée à un relevé de la banque",
-  "bankLinkedFile": "Reliée au relevé « {{file}} », importé le {{date}}"
+  "bankLinkedFile": "Reliée au relevé « {{file}} », importé le {{date}}",
+  "aloneText": "Vous êtes la seule personne de cette famille : vous ne pouvez pas la quitter. La suppression d’une famille viendra plus tard.",
+  "formerMember": "{{name}} (ancien membre)"
 }

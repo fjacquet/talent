@@ -8,11 +8,14 @@
 -- opens nothing.
 ALTER TABLE talent.account_access DROP CONSTRAINT account_access_space_id_user_id_fkey;
 
+-- The membership is locked as the foreign key locked it: a removal under way is waited for. SECURITY
+-- DEFINER, because a lock asks for the UPDATE policy, which a holder does not pass.
 -- +goose StatementBegin
 CREATE FUNCTION talent.check_access_member() RETURNS trigger
-LANGUAGE plpgsql SET search_path = talent, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
 BEGIN
-  IF NOT EXISTS (SELECT FROM membership WHERE space_id = NEW.space_id AND user_id = NEW.user_id) THEN
+  PERFORM FROM membership WHERE space_id = NEW.space_id AND user_id = NEW.user_id FOR KEY SHARE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'not_found' USING ERRCODE = '23503';
   END IF;
   RETURN NULL;
@@ -36,6 +39,17 @@ DECLARE
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.role = NEW.role THEN
     RETURN NULL;
+  END IF;
+  -- The links of someone who leaves, or stops administering, are gone for good.
+  IF TG_OP = 'DELETE' OR NEW.role <> 'admin' THEN
+    DELETE FROM invitation WHERE space_id = sid AND created_by = who AND used_at IS NULL;
+  END IF;
+  -- A right left on a closed account reads again: what was used there meanwhile becomes common.
+  IF TG_OP = 'INSERT' THEN
+    UPDATE payee p SET shared = true
+    FROM operation o JOIN account_access a USING (space_id, account_id)
+    WHERE p.space_id = sid AND NOT p.shared AND o.space_id = sid AND o.payee_id = p.id
+      AND a.user_id = who AND p.owner_id <> who AND a.level >= 2;
   END IF;
   -- Joining happens before any identity exists: the person themselves.
   me := coalesce(nullif(current_setting('app.user_id', true), '')::uuid, who);
@@ -80,8 +94,42 @@ REVOKE ALL ON FUNCTION talent.check_access_member(), talent.membership_changed()
 GRANT EXECUTE ON FUNCTION talent.is_admin() TO talent_app;
 ALTER FUNCTION talent.is_admin() OWNER TO talent_policy;
 ALTER FUNCTION talent.membership_changed() OWNER TO talent_policy;
+ALTER FUNCTION talent.check_access_member() OWNER TO talent_policy;
+GRANT SELECT, DELETE ON talent.invitation TO talent_policy;
+-- To lock the row it checks.
+GRANT UPDATE (role) ON talent.membership TO talent_policy;
 GRANT INSERT ON talent.change_log TO talent_policy;
 GRANT DELETE ON talent.account_access TO talent_policy;
+
+-- A link does not let back in someone removed after it was made: the number of the space when it was
+-- made says which came first, with no clock.
+ALTER TABLE talent.invitation ADD COLUMN after_seq bigint;
+
+-- What a join does before it takes a member link: locks the space, then the membership of the author,
+-- in the order of a removal, so that one under way is waited for. True when joiner has been removed
+-- since the link was made. The sign-in role reads nothing of the history itself.
+-- +goose StatementBegin
+CREATE FUNCTION talent.hold_invitation(p_hash bytea, p_joiner uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+BEGIN
+  PERFORM FROM space s JOIN invitation i ON i.space_id = s.id WHERE i.token_hash = p_hash FOR NO KEY UPDATE OF s;
+  PERFORM FROM membership m JOIN invitation i ON i.space_id = m.space_id AND i.created_by = m.user_id
+    WHERE i.token_hash = p_hash FOR SHARE OF m;
+  RETURN EXISTS (SELECT FROM invitation i JOIN change_log c ON c.space_id = i.space_id
+    WHERE i.token_hash = p_hash AND c.object = 'membership' AND c.object_id = p_joiner AND c.after IS NULL
+      AND c.seq > coalesce(i.after_seq, 0));
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION talent.hold_invitation(bytea, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.hold_invitation(bytea, uuid) TO talent_auth;
+ALTER FUNCTION talent.hold_invitation(bytea, uuid) OWNER TO talent_policy;
+
+-- The names of those who have left stay readable where their history is.
+CREATE POLICY former_read ON talent.app_user FOR SELECT TO talent_app
+  USING (talent.is_member() AND EXISTS (
+    SELECT FROM talent.change_log c
+    WHERE c.space_id = nullif(current_setting('app.space_id', true), '')::uuid
+      AND c.object = 'membership' AND c.object_id = app_user.id));
 
 -- An administrator removes anyone, anyone leaves; an administrator names another, and steps down
 -- alone. check_last_admin keeps one.

@@ -1521,7 +1521,7 @@ components:
       description: "`not_found`: missing or not yours"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     AlreadyMember:
-      description: "`already_member`; the invitation is not consumed"
+      description: "`already_member`; a member link is consumed all the same"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     LastCredential:
       description: "`last_credential`: the only key left stays"
@@ -1652,6 +1652,7 @@ components:
       properties:
         at: { type: string, format: date-time }
         author: { type: string }
+        former: { type: boolean, description: The author is no longer a member }
         action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, link, unlink, undo] }
         before: { $ref: "#/components/schemas/Operation", description: "Absent when there was none, or on an account one does not read" }
         after: { $ref: "#/components/schemas/Operation" }

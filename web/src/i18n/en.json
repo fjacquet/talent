@@ -597,7 +597,7 @@
   "leaveFamily": "Leave the family",
   "removeTitle": "Remove {{name}}?",
   "removeConfirm": "Remove from the family",
-  "removeText": "{{name}} loses access to the family at once. What they entered stays on the accounts, and their closed accounts stay theirs.",
+  "removeText": "{{name}} loses access to the family at once. What they entered stays on the accounts. A closed account they alone held stays theirs.",
   "leaveTitle": "Leave the family?",
   "leaveConfirm": "Leave",
   "leaveText": "You lose access to the family at once. What you entered stays. It is not possible while you are the only holder of an open account.",
@@ -627,7 +627,7 @@
   "level_read": "Read",
   "level_edit": "Edit",
   "level_holder": "Holder",
-  "level_none_text": "Does not see this account and does not know it exists.",
+  "level_none_text": "Does not see this account.",
   "level_balance_text": "Sees the name of the account and its balance, no transaction.",
   "level_read_text": "Sees the balance and every transaction, changes nothing.",
   "level_edit_text": "Sees everything, enters, changes and imports.",
@@ -848,5 +848,7 @@
   "undoLooking": "Looking for the last action…",
   "bankText": "Text of the bank",
   "bankLinked": "Linked to a bank statement",
-  "bankLinkedFile": "Linked to the statement “{{file}}”, imported on {{date}}"
+  "bankLinkedFile": "Linked to the statement “{{file}}”, imported on {{date}}",
+  "aloneText": "You are the only person in this family, so you cannot leave it. Deleting a family will come later.",
+  "formerMember": "{{name}} (former member)"
 }

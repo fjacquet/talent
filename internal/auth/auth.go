@@ -156,7 +156,16 @@ func (s *Service) peekInvitation(ctx context.Context, tx pgx.Tx, hash []byte) (i
 }
 
 // consumeInvitation is atomic: of two concurrent calls, the second waits and then finds it used.
-func (s *Service) consumeInvitation(ctx context.Context, tx pgx.Tx, hash []byte) (invitation, error) {
+// joiner is the person joining with their own account, nil for a new one. Someone removed since a
+// member link was made does not come back through it, and leaves it to whom it was meant for.
+func (s *Service) consumeInvitation(ctx context.Context, tx pgx.Tx, hash []byte, joiner *uuid.UUID) (invitation, error) {
+	var removed bool
+	if err := tx.QueryRow(ctx, "SELECT hold_invitation($1, $2)", hash, joiner).Scan(&removed); err != nil {
+		return invitation{}, err
+	}
+	if removed {
+		return invitation{}, ErrInvitationUnusable
+	}
 	return s.findInvitation(ctx, tx, "UPDATE invitation i SET used_at = $2 WHERE"+usable+" RETURNING kind, space_id, user_id", hash)
 }
 
@@ -169,8 +178,8 @@ func (s *Service) invite(ctx context.Context, tx pgx.Tx, kind string, space, by,
 	}
 	token, hash := newToken()
 	expires := now.Add(invitationTTL)
-	_, err := tx.Exec(ctx, `INSERT INTO invitation (token_hash, kind, space_id, created_by, user_id, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6)`, hash, kind, space, by, user, expires)
+	_, err := tx.Exec(ctx, `INSERT INTO invitation (token_hash, kind, space_id, created_by, user_id, expires_at, after_seq)
+		VALUES ($1, $2, $3, $4, $5, $6, (SELECT last_seq FROM space WHERE id = $3))`, hash, kind, space, by, user, expires)
 	return s.origin + "/invitation#" + token, expires, err
 }
 
@@ -309,12 +318,13 @@ func addMember(ctx context.Context, tx pgx.Tx, space, user uuid.UUID, role strin
 // with no new key (ESP-4: one person, several spaces). created says that the space is new.
 func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, timezone string) (space uuid.UUID, created bool, err error) {
 	user := sess.User
+	already := false
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		if err := holdSession(ctx, tx, sess); err != nil {
 			return err
 		}
 		// Any error below rolls the consumption back.
-		i, err := s.consumeInvitation(ctx, tx, hashOf(token))
+		i, err := s.consumeInvitation(ctx, tx, hashOf(token), &user)
 		if err != nil {
 			return err
 		}
@@ -329,14 +339,16 @@ func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, time
 			return err
 		case "member":
 			space = *i.space
+			// Committed all the same: a link that has been answered must not work after a removal.
 			added, err := addMember(ctx, tx, space, user, roleMember)
-			if err == nil && !added {
-				return ErrAlreadyMember
-			}
+			already = !added
 			return err
 		}
 		return ErrInvitationUnusable
 	})
+	if err == nil && already {
+		err = ErrAlreadyMember
+	}
 	return space, created && err == nil, err
 }
 

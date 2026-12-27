@@ -16,8 +16,10 @@ import (
 // Entry is one action on an operation, as far as the caller sees it: a move to or from an account
 // they do not read has only one side.
 type Entry struct {
-	At     time.Time  `json:"at"`
-	Author string     `json:"author"`
+	At     time.Time `json:"at"`
+	Author string    `json:"author"`
+	// Former: the author is no longer a member.
+	Former bool       `json:"former,omitempty"`
 	Action string     `json:"action"`
 	Before *Operation `json:"before,omitempty"`
 	After  *Operation `json:"after,omitempty"`
@@ -27,7 +29,8 @@ type Entry struct {
 func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (list []Entry, err error) {
 	list = []Entry{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT c.seq, c.at, coalesce(u.name, ''), c.action, c.before, c.after
+		rows, err := tx.Query(ctx, `SELECT c.seq, c.at, coalesce(u.name, ''), c.action, c.before, c.after,
+			NOT EXISTS (SELECT FROM membership m WHERE m.space_id = c.space_id AND m.user_id = c.author)
 			FROM change_log c LEFT JOIN app_user u ON u.id = c.author
 			WHERE c.space_id = `+curSpace+` AND c.object = 'operation' AND c.object_id = $1`+s.readable("c")+`
 			ORDER BY c.seq DESC`, id)
@@ -36,7 +39,7 @@ func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (lis
 		}
 		var seq, last int64
 		var e Entry
-		_, err = pgx.ForEachRow(rows, []any{&seq, &e.At, &e.Author, &e.Action, &e.Before, &e.After}, func() error {
+		_, err = pgx.ForEachRow(rows, []any{&seq, &e.At, &e.Author, &e.Action, &e.Before, &e.After, &e.Former}, func() error {
 			e.At = e.At.UTC()
 			// Both sides of a move that the caller sees are one action.
 			if n := len(list); n > 0 && seq == last {

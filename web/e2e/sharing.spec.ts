@@ -217,6 +217,7 @@ for (const [language, texts] of [['fr', fr], ['en', en]] as const) {
     await visit('remove')
     await button(page, t('cancel')).click()
     await page.goto(`/accounts/${joint}`)
+    await expect(title(page, 'Commun')).toBeVisible()
     await visit('account')
     await page.getByRole('link', { name: t('sharing') }).click()
     await expect(button(page, `${t('change')} : Noé`)).toBeVisible()
@@ -251,3 +252,25 @@ async function secondFamily(server: Server, browser: Browser) {
   await zoe.context.close()
   return { token: url.split('#')[1] }
 }
+
+test('the texts say only what is true in every case', async ({ page, server, browser, authenticator: _ }) => {
+  await start(page, server)
+  await family(page)
+  // Alone: there is nobody to name administrator.
+  await button(page, 'Quitter la famille').click()
+  await expect(dialog(page)).toContainText('La suppression d’une famille viendra plus tard')
+  await button(page, 'Fermer').click()
+
+  const space = await spaceId(page)
+  const joint = (await account(page, space, 'Commun', 'CHF', '0')).id
+  const noe = await member(page, server, browser)
+  await family(page)
+  await button(page, 'Retirer : Noé').click()
+  await expect(dialog(page)).toContainText('Un compte clôturé dont cette personne est seule titulaire reste le sien.')
+  await button(page, 'Annuler').click()
+  // After a right is withdrawn, the person does know that the account exists.
+  await page.goto(`/accounts/${joint}/share`)
+  await button(page, 'Modifier : Noé').click()
+  await expect(dialog(page)).not.toContainText('ne sait pas')
+  await noe.context.close()
+})

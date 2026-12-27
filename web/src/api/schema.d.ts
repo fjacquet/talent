@@ -3419,6 +3419,8 @@ export interface components {
             /** Format: date-time */
             at: string;
             author: string;
+            /** @description The author is no longer a member */
+            former?: boolean;
             /** @enum {string} */
             action: "create" | "update" | "delete" | "confirm" | "clear" | "unclear" | "cancel" | "restore" | "moved" | "link" | "unlink" | "undo";
             /** @description Absent when there was none, or on an account one does not read */
@@ -3989,7 +3991,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `already_member`; the invitation is not consumed */
+        /** @description `already_member`; a member link is consumed all the same */
         AlreadyMember: {
             headers: {
                 [name: string]: unknown;
