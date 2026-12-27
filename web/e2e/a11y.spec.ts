@@ -80,6 +80,14 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await food.click()
       await page.getByRole('dialog').getByRole('button', { name: t('delete') }).click()
       await accessible(page, 'delete category')
+      await page.goto('/settings/known-names')
+      await button(page, t('knownNamesAdd')).click()
+      await accessible(page, 'new known name')
+      await page.getByRole('dialog').getByLabel(t('knownNamesText')).fill('Marché')
+      await page.getByRole('dialog').getByLabel(t('category')).selectOption({ label: 'Alimentation' })
+      await page.getByRole('dialog').getByRole('button', { name: t('save') }).click()
+      await expect(page.getByRole('button', { name: /^Marché/ })).toBeVisible()
+      await accessible(page, 'known names')
     })
 
     test('entry and transfer', async ({ page, server, authenticator: _ }) => {

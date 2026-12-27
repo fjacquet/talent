@@ -110,6 +110,45 @@ func (a *api) importKnown(w http.ResponseWriter, r *http.Request) {
 	a.reply(w, http.StatusOK, result, err)
 }
 
+func (a *api) knownLabels(w http.ResponseWriter, r *http.Request) {
+	list, count, err := a.ledger.KnownLabels(r.Context(), membership(r).who, r.URL.Query().Get("search"))
+	a.reply(w, http.StatusOK, map[string]any{"labels": list, "count": count}, err)
+}
+
+func (a *api) setKnownLabel(w http.ResponseWriter, r *http.Request) {
+	var body ledger.KnownLabel
+	if !decode(w, r, &body) {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.SetKnownLabel(r.Context(), membership(r).who, body))
+}
+
+func (a *api) deleteKnownLabel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Kind  string `json:"kind"`
+		Sense string `json:"sense"`
+		Label string `json:"label"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.DeleteKnownLabel(r.Context(), membership(r).who,
+		ledger.KnownLabel{Kind: body.Kind, Sense: body.Sense, Label: body.Label}))
+}
+
+func (a *api) exportKnown(w http.ResponseWriter, r *http.Request) {
+	file := r.PathValue("file")
+	text, err := a.ledger.ExportKnown(r.Context(), membership(r).who, file)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	// One of three known names by now.
+	w.Header().Set("Content-Disposition", "attachment; filename="+file)
+	w.Header().Set("Content-Type", "application/yaml")
+	w.Write(text)
+}
+
 // The languages a space may be created in; absent means French.
 func language(l string) (string, bool) {
 	if l == "" {

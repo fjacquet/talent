@@ -776,6 +776,15 @@ h4 {
   overflow-wrap: anywhere;
 }
 
+.link-row > span:nth-child(2) > .hint {
+  display: block;
+  font-weight: 400;
+}
+
+.known-names a {
+  color: var(--link);
+}
+
 .card.links {
   padding-block: 0.4rem;
 }

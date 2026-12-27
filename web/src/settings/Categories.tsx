@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronLeft, FileUp, Plus } from 'lucide-react'
+import { BookOpenText, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -9,6 +9,7 @@ import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
 import { Dialog } from '../ui/Dialog'
 import { Disc, icons, type Color } from '../ui/Disc'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -52,7 +53,15 @@ export function Categories() {
             <Plus aria-hidden="true" />
             {t('newCategory')}
           </Button>
-          <KnownNames />
+          <Card className="links">
+            <Link to="/settings/known-names" className="link-row">
+              <span className="disc disc-indigo" aria-hidden="true">
+                <BookOpenText />
+              </span>
+              <span>{t('knownNames')}</span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+          </Card>
           <ul className="category-tree">
             {list
               .filter((c) => !c.parent_id)
@@ -77,68 +86,6 @@ export function Categories() {
         </>
       )}
     </Page>
-  )
-}
-
-type Known = components['schemas']['KnownResult']
-
-/** Takes in the files of camt-csv, told apart by their names. */
-function KnownNames() {
-  const { t } = useTranslation()
-  const { space } = useSession()
-  const refresh = useRefresh()
-  const { busy, error, run } = useAction()
-  const [result, setResult] = useState<Known>()
-  const [strange, setStrange] = useState<string[]>([])
-
-  async function send(files: File[]) {
-    setResult(undefined)
-    const kindOf = (file: File) => (['categories', 'creditors', 'debtors'] as const).find((kind) => file.name.toLowerCase().includes(kind))
-    setStrange(files.filter((file) => !kindOf(file)).map((file) => file.name))
-    const known = files.filter(kindOf)
-    if (known.length === 0) return
-    const body = Object.fromEntries(await Promise.all(known.map(async (file) => [kindOf(file)!, await file.text()] as const)))
-    const { data } = await api.POST('/spaces/{space}/categories/known', { params: { path: { space: space.id } }, body })
-    setResult(data)
-    await refresh()
-  }
-
-  return (
-    <section className="card known-names" aria-labelledby="known-names">
-      <h2 id="known-names">{t('knownNames')}</h2>
-      <p className="hint">{t('knownNamesHint')}</p>
-      <label className="button file">
-        <FileUp aria-hidden="true" />
-        {t('knownNamesChoose')}
-        <input
-          type="file"
-          multiple
-          disabled={busy}
-          accept=".yaml,.yml"
-          onChange={(event) => {
-            const files = [...(event.target.files ?? [])]
-            event.target.value = '' // so that the same files can be chosen again
-            if (files.length > 0) void run(() => send(files))
-          }}
-        />
-      </label>
-      <div role="status">
-        {result && <p>{t('knownNamesDone', { names: result.names, words: result.words, categories: result.categories })}</p>}
-        {result && result.unknown.length > 0 && (
-          <>
-            <p>{t('knownNamesUnknown')}</p>
-            <ul>
-              {result.unknown.slice(0, 20).map((u) => (
-                <li key={u.label}>{t('knownNamesUnknownLine', { label: u.label, category: u.category })}</li>
-              ))}
-            </ul>
-            {result.unknown.length > 20 && <p>{t('knownNamesMore', { more: result.unknown.length - 20 })}</p>}
-          </>
-        )}
-        {strange.length > 0 && <p>{t('knownNamesStrange', { files: strange.join(', ') })}</p>}
-      </div>
-      <ErrorMessage error={error} />
-    </section>
   )
 }
 

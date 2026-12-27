@@ -37,7 +37,11 @@ type KnownResult struct {
 	Unknown    []UnknownLabel `json:"unknown"`
 }
 
-const maxLabel = 200
+const (
+	maxLabel   = 200
+	maxWritten = 400
+	shownKnown = 50
+)
 
 // labelKey writes a text of a bank for comparison: words in lower case, without accents or signs.
 func labelKey(text string) string {
@@ -54,10 +58,7 @@ func labelKey(text string) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
-type knownLabel struct {
-	kind, sense, label string
-	category           uuid.UUID
-}
+type knownKey struct{ kind, sense, label string }
 
 // ImportKnown takes in what camt-csv has learnt. The categories the family lacks are made. A label
 // already known takes the category of the file.
@@ -122,17 +123,18 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 			out.Categories++
 		}
 
-		var labels []knownLabel
-		seen := map[knownLabel]bool{}
+		var kinds, sides, labels, written []string
+		var categories []uuid.UUID
+		seen := map[knownKey]bool{}
 		add := func(kind, sense, text string, category uuid.UUID) bool {
-			key := knownLabel{kind: kind, sense: sense, label: labelKey(text)}
+			key := knownKey{kind, sense, labelKey(text)}
 			// The first of two wins, as in camt-csv.
-			if n := utf8.RuneCountInString(key.label); n == 0 || n > maxLabel || seen[key] {
+			if n := utf8.RuneCountInString(key.label); n == 0 || n > maxLabel || utf8.RuneCountInString(text) > maxWritten || seen[key] {
 				return false
 			}
 			seen[key] = true
-			key.category = category
-			labels = append(labels, key)
+			kinds, sides, labels = append(kinds, kind), append(sides, sense), append(labels, key.label)
+			written, categories = append(written, text), append(categories, category)
 			return true
 		}
 		for _, c := range listed {
@@ -156,15 +158,12 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 				}
 			}
 		}
-		var kinds, sides, texts []string
-		var categories []uuid.UUID
-		for _, l := range labels {
-			kinds, sides, texts, categories = append(kinds, l.kind), append(sides, l.sense), append(texts, l.label), append(categories, l.category)
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, category_id, position)
-			SELECT `+curSpace+`, k, s, l, c, n FROM unnest($1::text[], $2::text[], $3::text[], $4::uuid[]) WITH ORDINALITY AS x(k, s, l, c, n)
-			ON CONFLICT (space_id, kind, sense, label) DO UPDATE SET category_id = excluded.category_id, position = excluded.position`,
-			kinds, sides, texts, categories)
+		_, err = tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
+			SELECT `+curSpace+`, k, s, l, w, c, n
+			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::uuid[]) WITH ORDINALITY AS x(k, s, l, w, c, n)
+			ON CONFLICT (space_id, kind, sense, label) DO UPDATE
+			SET written = excluded.written, category_id = excluded.category_id, position = excluded.position`,
+			kinds, sides, labels, written, categories)
 		return err
 	})
 	return out, err
@@ -191,4 +190,134 @@ func (s *Service) GuessCategory(ctx context.Context, who store.Who, text string)
 		return tx.QueryRow(ctx, "SELECT "+find("expense")+", "+find("income"), labelKey(text)).Scan(&g.Expense, &g.Income)
 	})
 	return g, err
+}
+
+// KnownLabel is a whole name in one direction, or a word, for which Sense is "both".
+type KnownLabel struct {
+	Kind     string    `json:"kind"`
+	Sense    string    `json:"sense"`
+	Label    string    `json:"label"`
+	Category uuid.UUID `json:"category_id"`
+}
+
+func (l KnownLabel) key() (knownKey, error) {
+	key := knownKey{l.Kind, l.Sense, labelKey(l.Label)}
+	switch n := utf8.RuneCountInString(key.label); {
+	case !searchable(l.Label) || n == 0 || n > maxLabel || utf8.RuneCountInString(l.Label) > maxWritten:
+		return key, invalid("label")
+	case l.Kind == "name" && (l.Sense == "expense" || l.Sense == "income"), l.Kind == "word" && l.Sense == "both":
+		return key, nil
+	}
+	return key, invalid("sense")
+}
+
+// KnownLabels gives the first of those that contain search, and how many do.
+func (s *Service) KnownLabels(ctx context.Context, who store.Who, search string) (list []KnownLabel, count int, err error) {
+	if !searchable(search) {
+		return nil, 0, invalid("search")
+	}
+	const from = " FROM known_label WHERE space_id = " + curSpace + " AND strpos(label, $1) > 0"
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, "SELECT count(*)"+from, labelKey(search)).Scan(&count); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, "SELECT kind, sense, written, category_id"+from+" ORDER BY label, kind, sense LIMIT $2", labelKey(search), shownKnown)
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[KnownLabel])
+		return err
+	})
+	return list, count, err
+}
+
+// SetKnownLabel adds a label or changes its category. A new word comes after the others.
+func (s *Service) SetKnownLabel(ctx context.Context, who store.Who, l KnownLabel) error {
+	key, err := l.key()
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		if _, err := category(ctx, tx, l.Category); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
+			SELECT `+curSpace+`, $1, $2, $3, $4, $5, coalesce(max(position), 0) + 1 FROM known_label WHERE space_id = `+curSpace+`
+			ON CONFLICT (space_id, kind, sense, label) DO UPDATE SET written = excluded.written, category_id = excluded.category_id`,
+			key.kind, key.sense, key.label, strings.TrimSpace(l.Label), l.Category)
+		return err
+	})
+}
+
+// DeleteKnownLabel forgets a label; one that is not there is no error.
+func (s *Service) DeleteKnownLabel(ctx context.Context, who store.Who, l KnownLabel) error {
+	key, err := l.key()
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		_, err := tx.Exec(ctx, "DELETE FROM known_label WHERE space_id = "+curSpace+" AND kind = $1 AND sense = $2 AND label = $3",
+			key.kind, key.sense, key.label)
+		return err
+	})
+}
+
+// ExportKnown writes one of the three files again, in the format that camt-csv and ImportKnown read.
+func (s *Service) ExportKnown(ctx context.Context, who store.Who, file string) (text []byte, err error) {
+	sense := map[string]string{"creditors.yaml": "income", "debtors.yaml": "expense", "categories.yaml": "both"}[file]
+	if sense == "" {
+		return nil, ErrNotFound
+	}
+	var out any
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")
+		if err != nil {
+			return err
+		}
+		categories, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+		if err != nil {
+			return err
+		}
+		rows, err = tx.Query(ctx, "SELECT kind, sense, written, category_id FROM known_label WHERE space_id = "+curSpace+
+			" AND sense = $1 ORDER BY position, label", sense)
+		if err != nil {
+			return err
+		}
+		labels, err := pgx.CollectRows(rows, pgx.RowToStructByPos[KnownLabel])
+		if err != nil {
+			return err
+		}
+		names, words := map[uuid.UUID]string{}, map[uuid.UUID][]string{}
+		for _, c := range categories {
+			names[c.ID] = c.Name
+		}
+		mapping := map[string]string{}
+		for _, l := range labels {
+			words[l.Category] = append(words[l.Category], l.Label)
+			mapping[l.Label] = names[l.Category]
+		}
+		out = mapping
+		if file == "categories.yaml" {
+			type entry struct {
+				Name, Sense, Icon, Color string
+				Keywords                 []string
+			}
+			list := struct{ Categories []entry }{[]entry{}}
+			for _, c := range categories {
+				list.Categories = append(list.Categories, entry{c.Name, c.Sense, c.Icon, c.Color, words[c.ID]})
+			}
+			// The first word found counts: the categories keep the order of their words.
+			first := map[string]int{}
+			for i, l := range slices.Backward(labels) {
+				first[names[l.Category]] = i - len(labels)
+			}
+			slices.SortStableFunc(list.Categories, func(a, b entry) int { return first[a.Name] - first[b.Name] })
+			out = list
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return yaml.Marshal(out)
 }

@@ -86,6 +86,9 @@ export function Settings() {
       </Card>
       <Keyboard />
       <Card>
+        <a href="https://fjacquet.github.io/talent/" target="_blank" rel="noopener">
+          {t('documentation')}
+        </a>
         <details className="licence">
           <summary>{t('iconLicence')}</summary>
           <pre lang="en" tabIndex={0}>{iconLicence}</pre>

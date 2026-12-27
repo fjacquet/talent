@@ -581,6 +581,71 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/known-labels:
+    get:
+      summary: The known names and words that contain a text, fifty at most
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: The first ones, and how many there are
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [labels, count], properties: { labels: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/KnownLabel" } }, count: { type: integer } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      summary: Add a known name or word, or change its category
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KnownLabel" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Forget a known name or word
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, sense, label]
+              properties:
+                kind: { type: string, enum: [name, word] }
+                sense: { type: string, enum: [expense, income, both] }
+                label: { type: string }
+      responses:
+        "204": { description: "Done, or it was not there" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/known-labels/{file}:
+    get:
+      summary: One of the files of camt-csv, written from what the space knows
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: file, in: path, required: true, schema: { type: string, enum: [categories.yaml, creditors.yaml, debtors.yaml] } }
+      responses:
+        "200":
+          description: The file
+          content:
+            application/yaml: {}
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/categories/{id}:
     patch:
       summary: Rename or move a category
@@ -1339,6 +1404,15 @@ components:
             properties:
               label: { type: string }
               category: { type: string }
+    KnownLabel:
+      type: object
+      additionalProperties: false
+      required: [kind, sense, label, category_id]
+      properties:
+        kind: { type: string, enum: [name, word], description: "A whole name, or a word found in one" }
+        sense: { type: string, enum: [expense, income, both], description: "The direction of a name; both for a word" }
+        label: { type: string }
+        category_id: { type: string, format: uuid }
     Guess:
       description: The category that the text calls for by the known names and words, in each direction
       type: object

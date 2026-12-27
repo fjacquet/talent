@@ -10,6 +10,7 @@ import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
+import { KnownNames } from './settings/KnownNames'
 import { Settings } from './settings/Settings'
 import { Shell } from './shell/Shell'
 import { UpdatePrompt } from './UpdatePrompt'
@@ -42,6 +43,7 @@ export function App() {
                           <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/categories" element={<Categories />} />
+                          <Route path="/settings/known-names" element={<KnownNames />} />
                           <Route path="*" element={<Navigate to="/" replace />} />
                         </Routes>
                       </Shell>
