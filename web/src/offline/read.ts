@@ -104,10 +104,12 @@ function summary(books: Books, query: URLSearchParams) {
   }
 }
 
+/** What the device keeps of `/me`: not the time of the last backup, which would later count as said now. */
+export const toKeep = (me: Stored['me']): Stored['me'] => ({ ...me, spaces: me.spaces.map(({ last_backup_at: _, ...space }) => space) })
+
 /** What the server would answer to a reading of `path`, after `/api/v1`; undefined when the copy cannot say. */
 export function answer(copy: Stored, path: string, query: URLSearchParams): unknown {
-  // Without the time of the last backup: it is of the day of the copy, and would count as said now.
-  if (path === '/me') return { ...copy.me, spaces: copy.me.spaces.map(({ last_backup_at: _, ...space }) => space) }
+  if (path === '/me') return copy.me
   const [, space, rest] = path.match(/^\/spaces\/([^/]+)(\/.*)$/) ?? []
   if (space !== copy.space) return undefined
   const books = copy.data

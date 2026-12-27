@@ -61,7 +61,7 @@ export function Settings() {
           {/* What it takes is what one sees of the family shown: named when there is a choice. */}
           <span>
             {t('exportTitle')}
-            {several && <span className="hint"> · {space.name}</span>}
+            {several && <span className="hint">{space.name}</span>}
           </span>
           <ChevronRight aria-hidden="true" />
         </Link>

@@ -1,7 +1,7 @@
 // The copy on the device: whose it is, when it is renewed, shown and erased.
 import { api, ApiError, onSessionLost, readFromDevice } from '../api/client'
 import { all, installed, remove, transaction } from './db'
-import { answer, fresh, type Stored } from './read'
+import { answer, fresh, toKeep, type Stored } from './read'
 import { confirmSent, forgetSent, queued, sentBefore } from './queue'
 
 type Profile = Stored['me']
@@ -94,7 +94,7 @@ async function fetchCopy(me: Profile, space: string): Promise<boolean> {
     if (!books || books.user !== me.id) return false
     const stored: Stored = {
       key,
-      me,
+      me: toKeep(me),
       space,
       etag: unchanged ? old.etag : (response.headers.get('ETag') ?? ''),
       at: Date.now(),

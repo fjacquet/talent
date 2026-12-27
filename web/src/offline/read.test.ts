@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answer, fresh, type Stored } from './read'
+import { answer, fresh, type Stored, toKeep } from './read'
 
 const chf = (amount: string) => ({ amount, currency: 'CHF' })
 const operation = (id: string, amount: string, more: object = {}, line: object = {}) => ({
@@ -50,10 +50,9 @@ describe('a copy', () => {
     expect(read('/spaces/s/operations?category=none').count).toBe(1)
     expect(read('/spaces/s/summary?from=2026-02-01&to=2026-02-28')).toEqual({ currencies: [{ spent: chf('1.00'), received: chf('0.00') }] })
   })
-  it('does not give the time of the last backup again', () => {
+  it('keeps no time of the last backup on the device', () => {
     const me = { id: 'u', spaces: [{ id: 's', name: 'Home', role: 'admin', last_backup_at: '2026-03-02T10:00:00Z' }] }
-    const kept = { ...copy, me } as unknown as Stored
-    expect(answer(kept, '/me', new URLSearchParams())).toEqual({ id: 'u', spaces: [{ id: 's', name: 'Home', role: 'admin' }] })
+    expect(toKeep(me as unknown as Stored['me'])).toEqual({ id: 'u', spaces: [{ id: 's', name: 'Home', role: 'admin' }] })
   })
   it('leaves excluded lines out of the summary', () => {
     const excluded = { ...copy, data: { ...copy.data, operations: [operation('5', '-9.00', {}, { excluded: true })] } } as unknown as Stored
