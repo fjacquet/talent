@@ -2792,6 +2792,8 @@ export interface paths {
                         name: string;
                         data: string;
                         mapping?: components["schemas"]["Mapping"];
+                        /** @description For a CSV, ask for its columns again; nothing is stored */
+                        remap?: boolean;
                     };
                 };
             };
@@ -2902,7 +2904,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    decision?: components["schemas"]["Decision"];
+                    /** @description doubt: known rows that may be another movement */
+                    decision?: "new" | "link" | "check" | "known" | "ignored" | "rejected" | "doubt";
                     /** @description The latest day first, rows without a date last; else the order of the file */
                     order?: "date";
                     cursor?: string;
@@ -3728,6 +3731,8 @@ export interface components {
         };
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
+        /** @enum {string} */
+        ImportReason: "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -3764,6 +3769,10 @@ export interface components {
             counts?: {
                 [key: string]: number;
             };
+            /** @description Known rows on a day another file may have cut in two */
+            edge_day?: number;
+            /** @description Known rows that no operation holds */
+            unlinked?: number;
             needs_mapping?: {
                 mapping: components["schemas"]["Mapping"];
                 header: string[] | null;
@@ -3805,7 +3814,14 @@ export interface components {
             /** @description The text of the bank; for a rejected row, the row as read */
             text?: string;
             decision: components["schemas"]["Decision"];
-            reason?: string;
+            reason?: components["schemas"]["ImportReason"];
+            /**
+             * @description Booked as one side of a transfer unless an answer says not
+             * @enum {string}
+             */
+            kind?: "transfer" | "exchange";
+            /** @description Lines of a grouped entry, each with its own category */
+            parts?: number;
             /** Format: uuid */
             category_id?: string;
             targets?: components["schemas"]["ImportTarget"][];
