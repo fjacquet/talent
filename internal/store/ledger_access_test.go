@@ -20,7 +20,7 @@ func TestAccessHistoryIsForHolders(t *testing.T) {
 			VALUES (`+curSpace+`, $1, 'access', uuidv7(), $2, 'update', `+curUser+`)`, seq, l.Joint)
 		return err
 	}))
-	count := "SELECT count(*) FROM change_log"
+	count := "SELECT count(*) FROM change_log WHERE object <> 'membership'"
 	if a, b, c := get[int](l, l.Alice, count), get[int](l, l.Bruno, count), get[int](l, l.Chloe, count); a != 1 || b != 0 || c != 0 {
 		t.Fatalf("lines seen: Alice %d, Bruno %d, Chloe %d", a, b, c)
 	}

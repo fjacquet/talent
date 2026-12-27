@@ -1,0 +1,70 @@
+package ledger
+
+import (
+	"context"
+	"errors"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// requireAdmin refuses who does not administer the space. The database refuses the same on its own.
+func (s *Service) requireAdmin(ctx context.Context, tx pgx.Tx) error {
+	if s.SkipAccessChecks {
+		return nil
+	}
+	var admin bool
+	if err := tx.QueryRow(ctx, "SELECT is_admin()").Scan(&admin); err != nil {
+		return err
+	}
+	if !admin {
+		return ErrNotAdmin
+	}
+	return nil
+}
+
+// RemoveMember takes user out of the space: an administrator removes anyone, anyone leaves.
+// The refusal for a sole holder says neither which accounts nor how many.
+// The API asks for a recent verification first.
+func (s *Service) RemoveMember(ctx context.Context, who store.Who, user uuid.UUID) error {
+	err := s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		if user != who.User {
+			if err := s.requireAdmin(ctx, tx); err != nil {
+				return err
+			}
+		}
+		// The triggers of the database remove the rights and keep the history.
+		tag, err := tx.Exec(ctx, "DELETE FROM membership WHERE space_id = "+curSpace+" AND user_id = $1", user)
+		if err == nil && tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		return err
+	})
+	var refused *ErrConflict
+	if errors.As(err, &refused) && refused.Code == "last_holder" {
+		return conflict("member_holds_accounts")
+	}
+	return err
+}
+
+// SetRole names an administrator, or lets the caller stop being one.
+// The API asks for a recent verification first.
+func (s *Service) SetRole(ctx context.Context, who store.Who, user uuid.UUID, role string) error {
+	if role != "admin" && role != "member" {
+		return invalid("role")
+	}
+	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		if err := s.requireAdmin(ctx, tx); err != nil {
+			return err
+		}
+		if role == "member" && user != who.User && !s.SkipAccessChecks {
+			return ErrForbidden
+		}
+		tag, err := tx.Exec(ctx, "UPDATE membership SET role = $2 WHERE space_id = "+curSpace+" AND user_id = $1", user, role)
+		if err == nil && tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		return err
+	})
+}

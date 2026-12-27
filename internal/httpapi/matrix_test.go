@@ -66,6 +66,12 @@ var matrix = []row{
 	// Database only: an outsider gets an empty list.
 	{"GET /api/v1/spaces/{space}/members", "/spaces/{space}/members", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 
+	// {chloe} reads: her own column is her leaving.
+	{"DELETE /api/v1/spaces/{space}/members/{user}", "/spaces/{space}/members/{chloe}", "", [people]int{204, 403, 204, 403, 403, 204, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/members/{user}", "/spaces/{space}/members/{chloe}", `{"role":"admin"}`, [people]int{204, 403, 403, 403, 403, 204, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/invitations", "/spaces/{space}/invitations", "", [people]int{200, 403, 403, 403, 403, 200, 200, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/invitations/{id}", "/spaces/{space}/invitations/{memberInvitation}", "", [people]int{204, 403, 403, 403, 403, 204, 404, 404, 404, 401}},
+
 	// Database only: an outsider gets an empty list.
 	{"GET /api/v1/spaces/{space}/accounts", "/spaces/{space}/accounts", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"POST /api/v1/spaces/{space}/accounts", "/spaces/{space}/accounts", `{"name":"New","type":"cash","currency":"CHF","iban":"CH5604835012345678009","opening_balance":{"amount":"0","currency":"CHF"},"opening_date":"2026-01-01"}`, [people]int{201, 201, 201, 201, 201, 201, 201, 404, 404, 401}},
@@ -171,6 +177,24 @@ var matrix = []row{
 	{"PATCH /api/v1/spaces/{space}/imports/preview", "/spaces/{space}/imports/preview", `{"rows":[{"position":1,"choice":{"ignore":true}}]}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/imports/preview/commit", "/spaces/{space}/imports/preview/commit", `{"digest":"{digest}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/imports/{id}", "/spaces/{space}/imports/{done}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+
+	// The shared account has a validated statement {jointDone}, then a draft {jointDraft}; the spare one a
+	// draft {emptyDraft}; Alice's savings, of which Dana sees the balance, a validated one {savingsDone}.
+	{"GET /api/v1/spaces/{space}/accounts/{id}/statements", "/spaces/{space}/accounts/{joint}/statements", "", [people]int{200, 200, 200, 403, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/accounts/{id}/statements", "/spaces/{space}/accounts/{private}/statements", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/accounts/{id}/statements", "/spaces/{space}/accounts/{private}/statements", `{"to_on":"2026-02-28","closing":{"amount":"1.00","currency":"CHF"}}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/accounts/{id}/statements", "/spaces/{space}/accounts/{closed}/statements", `{"to_on":"2026-02-28","closing":{"amount":"0","currency":"CHF"}}`, [people]int{409, 409, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/statements/{id}", "/spaces/{space}/statements/{jointDraft}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/statements/{id}", "/spaces/{space}/statements/{savingsDone}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/statements/{id}/ticks", "/spaces/{space}/statements/{jointDraft}/ticks", `{"operation_ids":["{jointOp}"],"ticked":true}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	// An operation of an account out of sight answers like one that does not exist.
+	{"PUT /api/v1/spaces/{space}/statements/{id}/ticks", "/spaces/{space}/statements/{jointDraft}/ticks", `{"operation_ids":["{privateOp}"],"ticked":true}`, [people]int{404, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/statements/{id}/close", "/spaces/{space}/statements/{emptyDraft}/close", "", [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/statements/{id}/adjust", "/spaces/{space}/statements/{jointDraft}/adjust", `{"amount":{"amount":"5.00","currency":"CHF"}}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/statements/{id}", "/spaces/{space}/statements/{jointDraft}", "", [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/statements/{id}/unlock", "/spaces/{space}/statements/{savingsDone}/unlock", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// Its account has a draft: the holder drops it first.
+	{"POST /api/v1/spaces/{space}/statements/{id}/unlock", "/spaces/{space}/statements/{jointDone}/unlock", "", [people]int{409, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
 }
 
 func TestEveryRouteIsInMatrix(t *testing.T) {

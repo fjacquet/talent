@@ -13,8 +13,8 @@ interface is in French and English.*
 > **Version alpha.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
 > d'accès et tenir ses comptes à l'écran : comptes en plusieurs devises avec leur logo, saisie,
 > virements et changes, liste des opérations, gestion des conflits et « Défaire », import des relevés
-> bancaires avec aperçu, rapports. Pas encore : contrôle des relevés, export, écrans de partage, usage
-> hors ligne.
+> bancaires avec aperçu, contrôle avec la banque, rapports, invitation des membres de la famille et
+> partage des comptes. Pas encore : export, usage hors ligne.
 
 ## Ce que Talent veut faire
 
@@ -35,9 +35,9 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 | --- | --- | --- |
 | Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Presque terminé |
 | Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | À l'écran |
-| Imports | Relevés bancaires, rapprochement, catégories | Import à l’écran, contrôle à venir |
+| Imports | Relevés bancaires, rapprochement, catégories | À l’écran |
 | Historique | Reprise des anciennes données, rapports, export | Rapports à l’écran |
-| Partage | Invitations, usage hors ligne, synchronisation | À venir |
+| Partage | Invitations et partage à l'écran ; usage hors ligne, synchronisation | En cours |
 
 ## Confidentialité
 
@@ -50,7 +50,9 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 
 ## Documentation
 
-Le mode d'emploi est sur <https://fjacquet.github.io/talent/> (dossier [docs/](docs/)).
+Le mode d'emploi est sur <https://fjacquet.github.io/talent/> (dossier [docs/](docs/)), avec des
+[questions fréquentes](docs/faq.md). Le projet : [document produit](docs/PRD.md) et
+[décisions d'architecture](docs/adr/index.md).
 
 ## Installer
 
@@ -79,8 +81,8 @@ C'est un bac à sable : ses mots de passe sont publics et rien n'y est sauvegard
 comptes, suivez le guide d'installation. Les tests de `make check` n'y touchent pas : ils lancent
 leurs propres bases jetables dans Docker.
 
-Un binaire Go sert l'API et l'interface. Les autres choix d'architecture et les commandes utiles
-sont dans [CLAUDE.md](CLAUDE.md).
+Un binaire Go sert l'API et l'interface. Les choix d'architecture sont dans
+[docs/adr/](docs/adr/index.md) et les commandes utiles dans [CLAUDE.md](CLAUDE.md).
 
 ## Licence
 

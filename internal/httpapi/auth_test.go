@@ -425,6 +425,9 @@ func TestJoinWithExistingAccount(t *testing.T) {
 
 	token := ann.invite(space)
 	ann.problem(ann.do("POST", "/invitations/join", map[string]string{"token": token}), 409, "already_member")
+	// A link that has been answered is spent: it would bring the person back after a removal.
+	ann.problem(ann.do("POST", "/invitations/join", map[string]string{"token": token}), 410, "invitation_unusable")
+	token = ann.invite(space)
 	m := cleo.want(cleo.do("POST", "/invitations/join", map[string]string{"token": token}), 200)
 	if m["space_id"] != space {
 		t.Fatalf("join = %v", m)

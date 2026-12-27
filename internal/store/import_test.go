@@ -311,14 +311,11 @@ func TestClosedAccountTakesNoBankLine(t *testing.T) {
 	es, bs := books(l, imp, []string{"-10", "-10"}, []string{"-10", "-10"})
 	must(t, l.link(bs[0], es[0], "-10"))
 	// A locked operation takes no link and keeps the one it has.
-	_, err := l.db.Super.Exec(t.Context(), "UPDATE talent.operation SET statement_id = uuidv7() WHERE id = ANY ($1)",
-		[]string{es[0].ID.String(), es[1].ID.String()})
-	must(t, err)
+	l.db.Lock(t, es[0].ID, es[1].ID)
 	refused(t, l.link(bs[1], es[1], "-10"), "operation_locked")
 	refused(t, l.run(l.Alice, "DELETE FROM allocation WHERE line_id = $1", bs[0].ID), "operation_locked")
 
-	_, err = l.db.Super.Exec(t.Context(), "UPDATE talent.operation SET statement_id = NULL")
-	must(t, err)
+	exec(t, l.db.Super, "SET session_replication_role = replica; UPDATE talent.operation SET statement_id = NULL; RESET session_replication_role")
 	must(t, l.run(l.Alice, "UPDATE account SET closed_at = now() WHERE id = $1", l.Joint))
 	refused(t, l.write(l.Alice, func(tx pgx.Tx) error { return addBankLine(tx, newLine(imp, l.Joint, "-1")) }), "account_closed")
 	refused(t, l.link(bs[1], es[1], "-10"), "account_closed")
