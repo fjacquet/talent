@@ -307,8 +307,12 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			if err != nil {
 				return err
 			}
-			exec("INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency) VALUES ("+curSpace+
-				", $1, $2, $3, $4, nullif($5, ''), $6, $7)", h.ID, h.Account, name, h.Symbol, h.ISIN, h.Nature, h.Currency)
+			quote, err := cleanQuoteSymbol(h.QuoteSymbol)
+			if err != nil {
+				return err
+			}
+			exec("INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency, quote_symbol) VALUES ("+curSpace+
+				", $1, $2, $3, $4, nullif($5, ''), $6, $7, nullif($8, ''))", h.ID, h.Account, name, h.Symbol, h.ISIN, h.Nature, h.Currency, quote)
 		}
 
 		// Merged names after those they lead to.
@@ -383,6 +387,10 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			exec("INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source) SELECT space_id, id, account_id,"+
 				" currency, $3::text::date, $4::text::numeric, $5 FROM holding WHERE space_id = "+curSpace+" AND id = $1 AND account_id = $2",
 				p.Holding, p.Account, string(p.Day), p.Price, p.Source)
+		}
+		for _, q := range d.Quotes {
+			exec("INSERT INTO quote (space_id, holding_id, account_id, currency, day, price) VALUES ("+curSpace+
+				", $1, $2, $3, $4::text::date, $5::text::numeric)", q.Holding, q.Account, q.Currency, string(q.Day), q.Price)
 		}
 
 		// Lines of others' imports hang on one that stands for them, which no list shows.

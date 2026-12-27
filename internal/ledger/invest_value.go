@@ -16,7 +16,7 @@ import (
 )
 
 // What the positions add to the accounts, the totals and the net worth. Each position is valued in the
-// currency of its holding and rounded there; nothing is converted.
+// currency of its last price and rounded there; nothing is converted.
 
 // Unpriced names what a figure lacks, for want of a price: a holding to who reads its account, else no
 // more than the currency.
@@ -35,7 +35,8 @@ type held struct {
 // facts reads what the values of accounts are computed from: the database gives it to who reads them.
 func (s *Service) facts(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID) (map[uuid.UUID][]*held, error) {
 	rows, err := tx.Query(ctx, `SELECT a, f.pos, f.name, f.currency, f.day::text, f.entered,
-		coalesce(f.trade::text, ''), coalesce(f.kind, ''), f.quantity::text, f.per::text, f.amount::text, f.price::text
+		coalesce(f.trade::text, ''), coalesce(f.kind, ''), f.quantity::text, f.per::text, f.amount::text, f.price::text,
+		coalesce(f.unit, '')
 		FROM unnest($1::uuid[]) a CROSS JOIN LATERAL valuation_facts(a) f ORDER BY a, f.pos, f.day, f.entered, f.trade`, accounts)
 	if err != nil {
 		return nil, err
@@ -43,7 +44,7 @@ func (s *Service) facts(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID) (m
 	out := map[uuid.UUID][]*held{}
 	var account uuid.UUID
 	var pos, last int64
-	var name, currency, day, id, kind string
+	var name, currency, day, id, kind, unit string
 	var entered *time.Time
 	var quantity, per, amount, price *string
 	var h *held
@@ -55,13 +56,17 @@ func (s *Service) facts(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID) (m
 		return r
 	}
 	_, err = pgx.ForEachRow(rows, []any{&account, &pos, &name, &currency, &day, &entered, &id, &kind, &quantity, &per, &amount,
-		&price}, func() error {
+		&price, &unit}, func() error {
 		if len(out[account]) == 0 || pos != last {
 			h = &held{name: name, currency: currency}
 			out[account], last = append(out[account], h), pos
 		}
 		if kind == "" {
-			h.prices = append(h.prices, invest.Price{Day: day, Price: number(price)})
+			p := invest.Price{Day: day, Price: number(price)}
+			if unit != h.currency {
+				p.Currency = unit
+			}
+			h.prices = append(h.prices, p)
 			return nil
 		}
 		h.trades = append(h.trades, invest.Trade{ID: id, Day: day, Kind: kind, Quantity: number(quantity), Per: number(per),
@@ -80,15 +85,16 @@ func (h *held) worth(days []string) (values []*money.Money, known []bool) {
 		if !known[i] {
 			continue
 		}
-		v := new(big.Rat)
+		v, currency := new(big.Rat), h.currency
 		if q.Sign() != 0 {
 			p, ok := invest.Latest(h.trades, h.prices, days[i])
 			if !ok {
 				continue
 			}
 			v.Mul(q, p.Price)
+			currency = cmp.Or(p.Currency, currency)
 		}
-		values[i] = rounded(v, h.currency)
+		values[i] = rounded(v, currency)
 	}
 	return values, known
 }

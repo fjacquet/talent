@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
 	"math/big"
 	"slices"
@@ -36,6 +37,12 @@ type Position struct {
 	SplitDay Date `json:"split_day,omitempty"`
 	// UnpricedReward: a reward entered at no cost, for want of a price of its day.
 	UnpricedReward bool `json:"unpriced_reward,omitempty"`
+	// Quoted: the price is one of the source of quotes. PriceCurrency is set when it is not the
+	// holding's: the value is then in it, and no gain is computed.
+	Quoted        bool   `json:"quoted,omitempty"`
+	PriceCurrency string `json:"price_currency,omitempty"`
+	// QuotesOn: the server asks for quotes.
+	QuotesOn bool `json:"quotes_on,omitempty"`
 }
 
 // Portfolio is the positions of one account.
@@ -48,6 +55,12 @@ type StoredPrice struct {
 	Day    Date   `json:"day"`
 	Price  string `json:"price"`
 	Source string `json:"source"`
+}
+
+// priced is a stored price or a quote, with its currency.
+type priced struct {
+	StoredPrice
+	currency string
 }
 
 // HoldingDetail is a position with its movements and prices, newest first.
@@ -66,17 +79,21 @@ func rounded(r *big.Rat, currency string) *money.Money {
 	return &m
 }
 
-// storedPrices reads those the caller reads that match condition, per holding, newest first.
-func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string, id uuid.UUID) (map[uuid.UUID][]StoredPrice, error) {
-	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text, trim_scale(p.price)::text, p.source FROM price p WHERE p.space_id = "+
-		curSpace+s.readable("p")+" AND "+condition+" ORDER BY p.day DESC", id)
+// storedPrices reads those the caller reads that match condition, per holding, newest first: those given
+// by hand or by a file, and the quotes of the other days.
+func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string, id uuid.UUID) (map[uuid.UUID][]priced, error) {
+	where := " p WHERE p.space_id = " + curSpace + s.readable("p") + " AND " + condition
+	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text AS day, trim_scale(p.price)::text, p.source, p.currency FROM price"+where+
+		" UNION ALL SELECT p.holding_id, p.day::text, trim_scale(p.price)::text, 'quote', p.currency FROM quote"+where+
+		" AND NOT EXISTS (SELECT FROM price x WHERE x.space_id = p.space_id AND x.holding_id = p.holding_id AND x.day = p.day)"+
+		" ORDER BY day DESC", id)
 	if err != nil {
 		return nil, err
 	}
-	out := map[uuid.UUID][]StoredPrice{}
+	out := map[uuid.UUID][]priced{}
 	var holding uuid.UUID
-	var row StoredPrice
-	_, err = pgx.ForEachRow(rows, []any{&holding, &row.Day, &row.Price, &row.Source}, func() error {
+	var row priced
+	_, err = pgx.ForEachRow(rows, []any{&holding, &row.Day, &row.Price, &row.Source, &row.currency}, func() error {
 		out[holding] = append(out[holding], row)
 		return nil
 	})
@@ -85,12 +102,20 @@ func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string,
 
 // position computes one holding from its movements, in the order of entry, and its prices; day is the
 // last day that counts, today that of the space.
-func position(h Holding, trades []Trade, stored []StoredPrice, day, today Date) (out HoldingDetail, err error) {
-	out = HoldingDetail{Position: Position{Holding: h}, Trades: append([]Trade{}, trades...), Prices: append([]StoredPrice{}, stored...)}
+func position(h Holding, trades []Trade, stored []priced, day, today Date) (out HoldingDetail, err error) {
+	out = HoldingDetail{Position: Position{Holding: h}, Trades: append([]Trade{}, trades...), Prices: []StoredPrice{}}
 	var prices []invest.Price
 	for _, p := range stored {
+		quoted := p.Source == "quote"
+		if !quoted {
+			out.Prices = append(out.Prices, p.StoredPrice)
+		}
 		if r, ok := new(big.Rat).SetString(p.Price); ok {
-			prices = append(prices, invest.Price{Day: string(p.Day), Price: r})
+			x := invest.Price{Day: string(p.Day), Price: r, Quoted: quoted}
+			if p.currency != h.Currency {
+				x.Currency = p.currency
+			}
+			prices = append(prices, x)
 		}
 	}
 	list := movements(out.Trades)
@@ -114,13 +139,14 @@ func position(h Holding, trades []Trade, stored []StoredPrice, day, today Date) 
 	price, ok := invest.Latest(list, prices, string(day))
 	if ok {
 		out.Price, out.PriceDay = invest.Text(price.Price), Date(price.Day)
+		out.Quoted, out.PriceCurrency = price.Quoted, price.Currency
 		out.Old = p.Quantity.Sign() != 0 && invest.Old(price.Day, string(today), h.Nature == "crypto")
 	}
 	switch {
 	case p.Quantity.Sign() == 0:
 		out.Value = rounded(new(big.Rat), h.Currency)
 	case ok:
-		out.Value = rounded(new(big.Rat).Mul(p.Quantity, price.Price), h.Currency)
+		out.Value = rounded(new(big.Rat).Mul(p.Quantity, price.Price), cmp.Or(price.Currency, h.Currency))
 	}
 	if out.Value != nil && out.Cost != nil {
 		if gain, err := out.Value.Add(out.Cost.Neg()); err == nil {
@@ -182,6 +208,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account uuid.UUI
 			if err != nil {
 				return err
 			}
+			p.QuotesOn = s.Quotes != nil
 			out.Positions = append(out.Positions, p.Position)
 		}
 		return nil
@@ -209,6 +236,7 @@ func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID
 			return err
 		}
 		out, err = position(h, trades, prices[id], day, today)
+		out.QuotesOn = s.Quotes != nil
 		return err
 	})
 	return out, err

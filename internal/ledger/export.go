@@ -50,6 +50,7 @@ type Document struct {
 	Holdings   []Holding          `json:"holdings,omitempty"`
 	Trades     []Trade            `json:"trades,omitempty"`
 	Prices     []ExportPrice      `json:"prices,omitempty"`
+	Quotes     []ExportQuote      `json:"quotes,omitempty"`
 	Operations []Operation        `json:"operations,omitempty"`
 	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
 	Links      []ExportAllocation `json:"allocations,omitempty"`
@@ -255,6 +256,15 @@ type ExportPrice struct {
 	Day     Date      `json:"day"`
 	Price   string    `json:"price"`
 	Source  string    `json:"source"`
+}
+
+// ExportQuote is a close of the source of quotes, in the currency of its listing.
+type ExportQuote struct {
+	Holding  uuid.UUID `json:"holding_id"`
+	Account  uuid.UUID `json:"account_id"`
+	Day      Date      `json:"day"`
+	Price    string    `json:"price"`
+	Currency string    `json:"currency"`
 }
 
 // ExportChange is one line of the history. The numbers of the space stay out: they count what others do.
@@ -556,6 +566,11 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		doc.Prices, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportPrice])
 		return err
 	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.price)::text, p.source FROM price p WHERE p.space_id = "+
+		curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
+	query(func(rows pgx.Rows) (err error) {
+		doc.Quotes, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportQuote])
+		return err
+	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.price)::text, p.currency FROM quote p WHERE p.space_id = "+
 		curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
 
 	statementAt := map[uuid.UUID]int{}

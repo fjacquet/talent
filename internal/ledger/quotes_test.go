@@ -1,0 +1,373 @@
+package ledger_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/quotes"
+)
+
+// fakeSource answers from what it is given, and keeps what it was asked. Nothing leaves.
+type fakeSource struct {
+	mu       sync.Mutex
+	asked    []string
+	found    map[string][]string
+	listings map[string]quotes.History
+	refuse   bool
+}
+
+func (f *fakeSource) note(text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, text)
+}
+
+func (f *fakeSource) Search(_ context.Context, query string) ([]string, error) {
+	f.note("search " + query)
+	if f.refuse {
+		return nil, quotes.ErrRefused
+	}
+	return f.found[query], nil
+}
+
+func (f *fakeSource) History(_ context.Context, symbol string, from time.Time) (quotes.History, error) {
+	f.note(symbol + " " + from.Format(time.DateOnly))
+	if f.refuse {
+		return quotes.History{}, quotes.ErrRefused
+	}
+	h, ok := f.listings[symbol]
+	if !ok {
+		return h, quotes.ErrFailed
+	}
+	return h, nil
+}
+
+// take is what was asked since the last time.
+func (f *fakeSource) take() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := f.asked
+	f.asked = nil
+	slices.Sort(out)
+	return out
+}
+
+func listing(symbol, currency string, closes ...string) quotes.History {
+	h := quotes.History{Listing: quotes.Listing{Symbol: symbol, Name: "Name of " + symbol, Exchange: "Example", Currency: currency}}
+	for i := 0; i+1 < len(closes); i += 2 {
+		h.Closes = append(h.Closes, quotes.Close{Day: closes[i], Price: closes[i+1]})
+	}
+	return h
+}
+
+func (b book) quotesFrom(f *fakeSource, instant string) book {
+	b = b.at(instant)
+	b.Quotes = f
+	return b
+}
+
+func (b book) refresh() {
+	b.RefreshQuotes()
+	b.WaitQuotes()
+}
+
+func (b book) confirm(id uuid.UUID, symbol string) {
+	b.t.Helper()
+	_, err := b.UpdateHolding(ctx, b.Alice, id, ledger.HoldingPatch{QuoteSymbol: &symbol})
+	b.must(err)
+}
+
+func (b book) detail(id uuid.UUID) ledger.HoldingDetail {
+	b.t.Helper()
+	d, err := b.HoldingDetail(ctx, b.Alice, id)
+	b.must(err)
+	return d
+}
+
+const today = "2026-04-15T10:00:00Z"
+
+func TestQuotesWaitForTheSymbol(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{
+		"SMPL.SW": listing("SMPL.SW", "CHF", "2026-02-02", "11", "2026-04-14", "12.5")}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	b.refresh()
+	if got := f.take(); len(got) != 0 {
+		t.Fatalf("asked before a symbol was confirmed: %v", got)
+	}
+	history := b.rowCount("SELECT count(*) FROM talent.change_log")
+	b.confirm(h.ID, "smpl.sw")
+	b.refresh()
+	// One request, from the first movement.
+	if got := f.take(); !slices.Equal(got, []string{"SMPL.SW 2026-02-02"}) {
+		t.Fatalf("asked %v", got)
+	}
+	d := b.detail(h.ID)
+	if d.Price != "12.5" || d.PriceDay != "2026-04-14" || !d.Quoted || d.QuoteSymbol != "SMPL.SW" || !d.QuotesOn ||
+		d.Value.Amount.Text('f') != "125.00" || d.Unrealised.Amount.Text('f') != "25.00" || d.PriceCurrency != "" {
+		t.Fatalf("detail = %+v", d.Position)
+	}
+	// The confirmation is in the history; the quotes are not.
+	if n := b.rowCount("SELECT count(*) FROM talent.change_log"); n != history+1 {
+		t.Fatalf("history grew by %d", n-history)
+	}
+	// Quotes are not listed with the prices that people give.
+	if len(d.Prices) != 0 {
+		t.Fatalf("prices = %+v", d.Prices)
+	}
+
+	// Once a day for the server.
+	b.refresh()
+	if got := f.take(); len(got) != 0 {
+		t.Fatalf("asked twice a day: %v", got)
+	}
+	// A price typed wins over the quote of the same day, and gives way when removed.
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", "20"))
+	if d := b.detail(h.ID); d.Price != "20" || d.Quoted || d.Value.Amount.Text('f') != "200.00" {
+		t.Fatalf("typed = %+v", d.Position)
+	}
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", ""))
+	// The next day, from the last quote on, which may have been taken during the day.
+	b = b.quotesFrom(f, "2026-04-16T10:00:00Z")
+	f.listings["SMPL.SW"] = listing("SMPL.SW", "CHF", "2026-04-14", "13", "2026-04-15", "14")
+	b.refresh()
+	if got := f.take(); !slices.Equal(got, []string{"SMPL.SW 2026-04-14"}) {
+		t.Fatalf("asked %v", got)
+	}
+	if d := b.detail(h.ID); d.Price != "14" {
+		t.Fatalf("next day = %+v", d.Position)
+	}
+
+	// "No quotes for this one" removes them, and nothing more is asked.
+	b.confirm(h.ID, "-")
+	if d := b.detail(h.ID); d.Quoted || d.Price != "10" || d.QuoteSymbol != "-" {
+		t.Fatalf("off = %+v", d.Position)
+	}
+	b = b.quotesFrom(f, "2026-04-17T10:00:00Z")
+	b.refresh()
+	if got := f.take(); len(got) != 0 {
+		t.Fatalf("asked without quotes: %v", got)
+	}
+	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{QuoteSymbol: ref("a/b")})
+	invalidField(t, err, "quote_symbol")
+}
+
+func ref[T any](v T) *T { return &v }
+
+func invalidField(t *testing.T, err error, field string) {
+	t.Helper()
+	var e *ledger.ErrRule
+	if !errors.As(err, &e) || e.Field != field {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestOnlyWhatIsHeldIsAsked(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{"AAA": listing("AAA", "CHF"), "BBB": listing("BBB", "CHF")}}
+	b := base.quotesFrom(f, today)
+	empty := b.holding(b.Alice, b.Joint, "Never bought", "BBB", "CHF")
+	b.confirm(empty.ID, "BBB")
+	b.confirm(h.ID, "AAA")
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	b.trade(b.Alice, deal(h, "2026-02-03", "split", "3", "", ""))
+	b.trade(b.Alice, deal(h, "2026-02-04", "sell", "30", "100.00", ""))
+	b.refresh()
+	if got := f.take(); len(got) != 0 {
+		t.Fatalf("asked for what is not held: %v", got)
+	}
+}
+
+// Two servers, or two tabs: one request.
+func TestTwoServersAskOnce(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{"AAA": listing("AAA", "CHF", "2026-04-14", "1")}}
+	b, other := base.quotesFrom(f, today), base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	b.confirm(h.ID, "AAA")
+	b.RefreshQuotes()
+	other.RefreshQuotes()
+	b.WaitQuotes()
+	other.WaitQuotes()
+	if got := f.take(); len(got) != 1 {
+		t.Fatalf("asked %v", got)
+	}
+	// The same symbol on another account: asked again only because it is newly confirmed, and then from
+	// its own first movement, so that nothing tells that somebody else holds it.
+	mine := b.invest(b.Private)
+	second := b.holding(b.Alice, mine, "Again", "AAA", "CHF")
+	b.trade(b.Alice, deal(second, "2026-01-05", "buy", "1", "1.00", ""))
+	b.confirm(second.ID, "AAA")
+	b.refresh()
+	if got := f.take(); !slices.Equal(got, []string{"AAA 2026-01-05"}) {
+		t.Fatalf("asked %v", got)
+	}
+	if d := b.detail(second.ID); !d.Quoted {
+		t.Fatalf("second = %+v", d.Position)
+	}
+}
+
+func (b book) invest(account uuid.UUID) uuid.UUID {
+	b.t.Helper()
+	_, err := b.UpdateAccount(ctx, b.Alice, account, ledger.AccountPatch{Type: ref("invest")})
+	b.must(err)
+	return account
+}
+
+func TestARefusalStopsUntilTheNextDay(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{refuse: true, listings: map[string]quotes.History{
+		"AAA": listing("AAA", "CHF", "2026-04-14", "1"), "BBB": listing("BBB", "CHF", "2026-04-14", "2")}}
+	b := base.quotesFrom(f, today)
+	other := b.holding(b.Alice, b.Joint, "Other", "BBB", "CHF")
+	for i, x := range []ledger.Holding{h, other} {
+		b.trade(b.Alice, deal(x, "2026-02-02", "buy", "1", "1.00", ""))
+		b.confirm(x.ID, []string{"AAA", "BBB"}[i])
+	}
+	b.refresh()
+	if got := f.take(); len(got) != 1 {
+		t.Fatalf("asked %v", got)
+	}
+	f.refuse = false
+	b.confirm(h.ID, "BBB")
+	b.refresh()
+	_, err := b.SuggestQuotes(ctx, b.Alice, h.ID, "AAA")
+	if got := f.take(); len(got) != 0 || !errors.Is(err, ledger.ErrQuotesRefused) {
+		t.Fatalf("asked %v after a refusal, %v", got, err)
+	}
+	// The day after: all again.
+	b = b.quotesFrom(f, "2026-04-16T10:00:00Z")
+	b.refresh()
+	if got := f.take(); !slices.Equal(got, []string{"BBB 2026-02-02"}) {
+		t.Fatalf("asked %v", got)
+	}
+}
+
+// A quote keeps its currency: the value is in it, and no gain is computed across two.
+func TestQuoteInAnotherCurrency(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{"SMPL.DE": listing("SMPL.DE", "EUR", "2026-03-02", "8")}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	// A reward of the day of a quote in another currency is not valued by it.
+	b.trade(b.Alice, deal(h, "2026-03-02", "reward", "1", "", ""))
+	b.confirm(h.ID, "SMPL.DE")
+	b.refresh()
+	d := b.detail(h.ID)
+	if d.Price != "8" || d.PriceCurrency != "EUR" || d.Value.Currency != "EUR" || d.Value.Amount.Text('f') != "88.00" ||
+		d.Unrealised != nil || d.Cost.Currency != "CHF" || d.Cost.Amount.Text('f') != "100.00" || !d.UnpricedReward {
+		t.Fatalf("detail = %+v", d.Position)
+	}
+	// Who sees the balance alone gets the same total, which the database adds up.
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	for _, list := range []ledger.Accounts{b.accounts(b.Alice), b.accounts(b.Bruno)} {
+		values := find(t, list, b.Joint).Values
+		if len(values) != 1 || values[0].Currency != "EUR" || values[0].Amount.Text('f') != "88.00" {
+			t.Fatalf("values = %v", values)
+		}
+	}
+}
+
+// lastWorth is the last point of the net worth in each currency.
+func (b book) lastWorth() map[string]*apd.Decimal {
+	b.t.Helper()
+	worth, err := b.NetWorth(ctx, b.Alice, "2026-04-01", "", "month")
+	b.must(err)
+	out := map[string]*apd.Decimal{}
+	for _, c := range worth.Currencies {
+		out[c.Currency] = &c.Points[len(c.Points)-1].Balance.Amount
+	}
+	return out
+}
+
+// In the net worth, nothing of the euros is added to the francs.
+func TestNetWorthKeepsTheCurrencyOfAQuote(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{listings: map[string]quotes.History{"SMPL.DE": listing("SMPL.DE", "EUR", "2026-03-02", "8")}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	before := b.lastWorth()
+	b.confirm(h.ID, "SMPL.DE")
+	b.refresh()
+	after := b.lastWorth()
+	for currency, change := range map[string]string{"CHF": "-100", "EUR": "80"} {
+		var got apd.Decimal
+		if _, err := apd.BaseContext.WithPrecision(38).Sub(&got, after[currency], before[currency]); err != nil {
+			t.Fatal(err)
+		}
+		want, _, err := apd.NewFromString(change)
+		b.must(err)
+		if got.Cmp(want) != 0 {
+			t.Errorf("%s changed by %s, want %s", currency, got.Text('f'), change)
+		}
+	}
+}
+
+func TestSuggestQuotes(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{found: map[string][]string{"CH0000000001": {"INV.DE", "INV.SW", "INV.XX"}, "SMPL": {"SMPL.L"}},
+		listings: map[string]quotes.History{
+			"INV.DE": listing("INV.DE", "EUR", "2026-04-14", "8"),
+			"INV.SW": listing("INV.SW", "CHF", "2026-04-13", "8.9", "2026-04-14", "9"),
+			"INV.XX": listing("INV.XX", "XXQ", "2026-04-14", "1"), // a currency that Talent does not have
+			"SMPL.L": listing("SMPL.L", "GBP", "2026-04-14", "2"),
+			"TYPED":  listing("TYPED", "CHF", "2026-04-14", "3"),
+		}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "101.00", "2.00"))
+	// By the symbol when there is no ISIN.
+	out, err := b.SuggestQuotes(ctx, b.Alice, h.ID, "")
+	b.must(err)
+	if got := f.take(); len(out.Candidates) != 1 || out.Candidates[0].Symbol != "SMPL.L" || !slices.Contains(got, "search SMPL") {
+		t.Fatalf("%+v %v", out, got)
+	}
+	// By the ISIN, the listing in the currency of the account first, with the last price of the movements.
+	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ref("CH0000000001")})
+	b.must(err)
+	out, err = b.SuggestQuotes(ctx, b.Alice, h.ID, "")
+	b.must(err)
+	got := f.take()
+	want := ledger.QuoteCandidate{Symbol: "INV.SW", Name: "Name of INV.SW", Exchange: "Example", Currency: "CHF", Price: "9", Day: "2026-04-14"}
+	if len(out.Candidates) != 2 || out.Candidates[0] != want || out.TradePrice != "10.1" || out.TradeDay != "2026-02-02" ||
+		!slices.Contains(got, "search CH0000000001") || slices.Contains(got, "search SMPL") {
+		t.Fatalf("%+v %v", out, got)
+	}
+	// Typed by hand: that one.
+	out, err = b.SuggestQuotes(ctx, b.Alice, h.ID, "typed")
+	b.must(err)
+	if got := f.take(); len(out.Candidates) != 1 || out.Candidates[0].Symbol != "TYPED" || len(got) != 1 {
+		t.Fatalf("%+v %v", out, got)
+	}
+	// Who may not edit asks nothing outside; who may not know learns nothing.
+	_, err = b.SuggestQuotes(ctx, b.Chloe, h.ID, "")
+	if !errors.Is(err, ledger.ErrForbidden) {
+		t.Fatal(err)
+	}
+	hidden := b.holding(b.Alice, b.invest(b.Private), "Hidden", "HID", "CHF")
+	_, err = b.SuggestQuotes(ctx, b.Bruno, hidden.ID, "")
+	if !errors.Is(err, ledger.ErrNotFound) || len(f.take()) != 0 {
+		t.Fatal(err)
+	}
+}
+
+func TestQuotesOff(t *testing.T) {
+	base, h := investBook(t)
+	b := base.at(today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	b.confirm(h.ID, "AAA")
+	b.refresh()
+	if d := b.detail(h.ID); d.QuotesOn || d.Quoted {
+		t.Fatalf("detail = %+v", d.Position)
+	}
+	if _, err := b.SuggestQuotes(ctx, b.Alice, h.ID, ""); !errors.Is(err, ledger.ErrNotFound) {
+		t.Fatal(err)
+	}
+}

@@ -61,6 +61,8 @@ func answers(t *testing.T, person, hidden int) string {
 			if err := s.ledger.SetPrice(ctx, alice, private, ledger.Date("2026-02-0"+strconv.Itoa(i+1)), "7"); err != nil {
 				t.Fatal(err)
 			}
+			// Its symbol confirmed, and quotes written for it on behalf of nobody.
+			s.quoted(alice, private, "HIDDEN"+strconv.Itoa(i), "2026-02-05")
 			m, err := money.Parse("-"+strconv.Itoa(i+1)+".00", "CHF")
 			if err != nil {
 				t.Fatal(err)

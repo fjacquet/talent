@@ -20,6 +20,7 @@ import (
 	"github.com/fjacquet/talent/internal/demo"
 	"github.com/fjacquet/talent/internal/httpapi"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/web"
 )
@@ -249,6 +250,9 @@ func serve(cfg config.Config) error {
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	signer.Log = log
+	if cfg.Quotes {
+		book.Quotes, book.Log = &quotes.Client{}, log
+	}
 	if signer.Demo = cfg.Demo; cfg.Demo {
 		if err := demo.Fill(context.Background(), signer, book, time.Now()); err != nil {
 			return fmt.Errorf("TALENT_DEMO: %w", err)

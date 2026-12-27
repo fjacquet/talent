@@ -185,6 +185,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.holding)},
 		{"PATCH /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.updateHolding)},
 		{"DELETE /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.deleteHolding)},
+		{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", a.requireSpace(a.searchQuotes)},
 		{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", a.requireSpace(a.setPrice)},
 		{"DELETE /api/v1/spaces/{space}/holdings/{id}/prices", a.requireSpace(a.deletePrice)},
 		{"POST /api/v1/spaces/{space}/prices", a.requireSpace(a.importPrices)},
