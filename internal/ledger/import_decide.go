@@ -832,26 +832,21 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 		}
 	}
 	var keys []amountKey
+	elsewhere := map[*importRow]bool{}
 	for _, r := range d.rows {
 		if r.decision != "new" || r.account == uuid.Nil() {
 			continue
 		}
 		k := amountKey{account: r.account, amount: r.amount.String()}
-		// Never asked as another source: it is one of the entries.
-		if slices.ContainsFunc(entries[k], func(c *candidate) bool { return apart(c.day, r.day) <= 3 }) {
-			if rows[k] == nil {
-				keys = append(keys, k)
-			}
-			rows[k] = append(rows[k], r)
-			continue
-		}
+		// One of the entries may be this row: decided with the others of its amount.
+		lot := slices.ContainsFunc(entries[k], func(c *candidate) bool { return apart(c.day, r.day) <= 3 })
 		other := false
-		for _, c := range same[amountKey{account: r.account, amount: r.amount.String()}] {
+		for _, c := range same[k] {
 			if apart(c.day, r.day) > 3 {
 				continue
 			}
 			if len(c.fingerprints) == 0 {
-				if !c.locked {
+				if !c.locked && !lot {
 					r.targets = append(r.targets, c.target("link"))
 					claimed[c.id] = true
 				}
@@ -869,6 +864,11 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 				!held[r.account][l.fingerprint] && l.source != d.source
 		}
 		switch {
+		case lot:
+			if rows[k] == nil {
+				keys = append(keys, k)
+			}
+			rows[k], elsewhere[r] = append(rows[k], r), other
 		case other:
 			r.decision, r.reason = "check", "other_source"
 		case len(r.targets) == 1:
@@ -880,6 +880,13 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 	shared(d.rows, "link")
 	for _, k := range keys {
 		lots(rows[k], entries[k], claimed)
+		// An entry linked or asked about is never another source. A row that none is left for is asked
+		// like any other: the books may hold it already.
+		for _, r := range rows[k] {
+			if r.decision == "new" && elsewhere[r] {
+				r.decision, r.reason = "check", "other_source"
+			}
+		}
 	}
 	return claimed
 }

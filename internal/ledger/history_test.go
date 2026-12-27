@@ -279,16 +279,22 @@ func TestHistoryEntriesAreLinkedInLots(t *testing.T) {
 	})
 }
 
-// A CSV export of the bank, imported after the history, is linked like a statement: never asked as
-// coming from another source.
-func TestHistoryThenCSVOfTheBank(t *testing.T) {
+// A CSV export of the bank after a statement, over a history: the entry still free is linked and not
+// asked as coming from another source, and the movement the statement already holds is not added again.
+func TestHistoryThenStatementThenCSVOfTheBank(t *testing.T) {
 	b := newBook(t)
 	account := b.bankAccount("Joint", ibanJoint, 100_000, "2025-12-01")
 	ids := map[string]uuid.UUID{"Courant": account}
 	entries := []past{{date: "2026-01-10", cents: -500, label: "x"}, {date: "2026-01-11", cents: -500, label: "y"}}
 	b.commit(b.Alice, b.into(b.Alice, b.historyPreview(b.Alice, history(entries)), ids))
 	b.commit(b.Alice, b.preview(b.Alice, monthly(ibanJoint, "2026-01", 100_000, entries[:1])))
-	want(t, decisions(b.preview(b.Alice, monthly(ibanJoint, "2026-01", 100_000, entries))), "known", "link:match")
+	m := statement.Mapping{Encoding: "utf-8", Separator: ";", Header: true, Date: 1, Amount: 2, Text: 3,
+		DateFormat: "2006-01-02", Decimal: ".", Money: "CHF"}
+	p, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "bank.csv", Mapping: &m,
+		Data: []byte("Date;Amount;Text\n2026-01-10;-5.00;BANK x\n2026-01-11;-5.00;BANK y\n")})
+	b.must(err)
+	p = b.into(b.Alice, p, map[string]uuid.UUID{p.Accounts[0].Key: account})
+	want(t, decisions(p), "check:other_source", "link:match")
 }
 
 func TestHistoryTransferSplitNoteAndCategories(t *testing.T) {
