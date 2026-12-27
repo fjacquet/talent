@@ -4,8 +4,10 @@
 
 Une nouvelle famille reçoit une liste de départ, celle de
 [camt-csv](https://fjacquet.github.io/camt-csv/). Ensuite, elle est à vous : renommez, ajoutez ou
-supprimez dans **Réglages > Catégories**. Tous les membres voient les mêmes catégories, sous les mêmes
-noms, quelle que soit la langue de leur application.
+supprimez dans **Réglages > Catégories**. Tous les membres voient les mêmes catégories.
+
+Les catégories de départ s'affichent dans la langue de l'application de chacun, français ou anglais.
+Dès que vous en renommez une, votre nom est le même pour tous et n'est jamais traduit.
 
 ## Fusionner deux catégories
 

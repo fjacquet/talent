@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -868,7 +869,7 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 	words := exportWords[language]
 	categories, names := map[uuid.UUID]string{}, map[string]string{}
 	for _, c := range doc.Categories {
-		categories[c.ID] = c.Name
+		categories[c.ID] = cmp.Or(s.namesOf(c.Name)[language], c.Name)
 	}
 	for _, a := range doc.Accounts {
 		names[a.ID.String()] = a.Name

@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import type { components } from './schema'
+import i18n from 'i18next'
+import type { Language } from '../i18n'
 import { api } from './client'
 
 export type Account = components['schemas']['Account']
@@ -15,7 +17,14 @@ export const accountsQuery = (space: string) => ({
 export const categoriesQuery = (space: string) => ({
   queryKey: ['categories', space],
   queryFn: async () => (await api.GET('/spaces/{space}/categories', { params: { path: { space } } })).data!.categories,
+  select: naming[i18n.language as Language],
 })
+
+/** The starting categories in one language; what the family renamed stays as it is. */
+export const named = (language: Language) => (list: Category[]): Category[] =>
+  list.map((c) => ({ ...c, name: c.names?.[language] ?? c.name }))
+// One function per language: a query selects again only when the function is another.
+const naming = { fr: named('fr'), en: named('en') }
 
 export const membersQuery = (space: string) => ({
   queryKey: ['members', space],

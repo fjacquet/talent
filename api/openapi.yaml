@@ -3513,3 +3513,9 @@ components:
         icon: { $ref: "#/components/schemas/Icon" }
         color: { $ref: "#/components/schemas/Color" }
         parent_id: { type: string, format: uuid, description: Absent at the top level }
+        names:
+          type: object
+          description: "Of a starting category that still bears one of these names: show the one of the interface's language. Absent once the family renamed it"
+          additionalProperties: false
+          required: [fr, en]
+          properties: { fr: { type: string }, en: { type: string } }

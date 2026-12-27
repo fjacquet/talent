@@ -6602,6 +6602,11 @@ export interface components {
              * @description Absent at the top level
              */
             parent_id?: string;
+            /** @description Of a starting category that still bears one of these names: show the one of the interface's language. Absent once the family renamed it */
+            names?: {
+                fr: string;
+                en: string;
+            };
         };
     };
     responses: {

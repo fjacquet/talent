@@ -53,6 +53,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category]); err != nil {
 			return err
 		}
+		s.translate(out.Categories)
 		if out.Payees, err = s.suggest(ctx, tx, "", copyPayees); err != nil {
 			return err
 		}

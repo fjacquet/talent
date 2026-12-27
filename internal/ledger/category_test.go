@@ -1,6 +1,10 @@
 package ledger_test
 
 import (
+	"archive/zip"
+	"bytes"
+	"io"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -88,6 +92,68 @@ func TestSeedCategories(t *testing.T) {
 		}
 	}
 	code(t, b.SeedCategories(ctx, b.David, "de"), "invalid_request")
+}
+
+// A family made in one language and read in the other, whatever its interface was on the first day.
+func TestStartingCategoriesHaveBothNames(t *testing.T) {
+	b := newBook(t)
+	_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
+	b.must(err)
+	b.must(b.SeedCategories(ctx, b.Alice, "en"))
+	find := func(name string) ledger.Category {
+		t.Helper()
+		list, err := b.Categories(ctx, b.Alice)
+		b.must(err)
+		copied, err := b.Copy(ctx, b.Alice)
+		b.must(err)
+		if len(copied.Categories) != len(list) {
+			t.Fatalf("%d categories in the copy, want %d", len(copied.Categories), len(list))
+		}
+		at := slices.IndexFunc(list, func(c ledger.Category) bool { return c.Name == name })
+		if at < 0 {
+			t.Fatalf("no category %q", name)
+		}
+		if !maps.Equal(list[at].Names, copied.Categories[at].Names) {
+			t.Fatalf("names of the copy = %v, want %v", copied.Categories[at].Names, list[at].Names)
+		}
+		return list[at]
+	}
+	salary := find("Salary")
+	if salary.Names["fr"] != "Salaire" || salary.Names["en"] != "Salary" {
+		t.Fatalf("names = %v", salary.Names)
+	}
+	mine := "Salary of Alice"
+	_, err = b.UpdateCategory(ctx, b.Alice, salary.ID, ledger.CategoryPatch{Name: &mine})
+	b.must(err)
+	if c := find(mine); c.Names != nil {
+		t.Fatalf("a renamed category still has %v", c.Names)
+	}
+}
+
+func TestExportNamesStartingCategoriesInItsLanguage(t *testing.T) {
+	b := newBook(t)
+	day := ledger.Date("2026-02-01")
+	_, err := b.CreateOperation(ctx, b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Private, OperatedOn: &day,
+		Amount: amount("CHF", "-5.00"), Splits: []ledger.SplitInput{{Category: &b.Food, Amount: amount("CHF", "-5.00")}}})
+	b.must(err)
+	for language, want := range map[string]string{"fr": ";Alimentation;", "en": ";Food;"} {
+		var out bytes.Buffer
+		b.must(b.Export(ctx, b.Alice, language, &out))
+		files, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+		b.must(err)
+		var text strings.Builder
+		for _, f := range files.File {
+			if strings.HasSuffix(f.Name, ".csv") {
+				r, err := f.Open()
+				b.must(err)
+				_, err = io.Copy(&text, r)
+				b.must(err)
+			}
+		}
+		if !strings.Contains(text.String(), want) {
+			t.Errorf("%s: no %q in %q", language, want, text.String())
+		}
+	}
 }
 
 func TestUseCategories(t *testing.T) {

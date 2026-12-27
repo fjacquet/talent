@@ -92,6 +92,24 @@ func readCategories(file []byte) ([]startingCategory, error) {
 	return list, nil
 }
 
+// namesOf gives the names of the starting category called name, by language; nil for any other name.
+func (s *Service) namesOf(name string) map[string]string {
+	for _, fr := range []bool{true, false} {
+		for _, x := range s.starting {
+			if fr && x.Name == name || !fr && x.EN == name {
+				return map[string]string{"fr": x.Name, "en": x.EN}
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Service) translate(list []Category) {
+	for i := range list {
+		list[i].Names = s.namesOf(list[i].Name)
+	}
+}
+
 // SeedCategories gives a space without any category the starting ones, in "fr" or "en".
 func (s *Service) SeedCategories(ctx context.Context, who store.Who, language string) error {
 	if language != "fr" && language != "en" {

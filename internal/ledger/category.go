@@ -31,6 +31,8 @@ type Category struct {
 	Parent *uuid.UUID `json:"parent_id,omitempty"`
 	Icon   string     `json:"icon"`
 	Color  string     `json:"color"`
+	// Names are those of a starting category in each language, as long as it still bears one of them.
+	Names map[string]string `json:"names,omitempty" db:"-"`
 }
 
 // CategoryInput creates a category.
@@ -73,6 +75,7 @@ func (s *Service) Categories(ctx context.Context, who store.Who) (list []Categor
 		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
 		return err
 	})
+	s.translate(list)
 	return list, err
 }
 
