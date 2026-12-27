@@ -31,8 +31,8 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: talent serve|migrate|healthcheck|invite-space|invite-recovery <user id>|import-export <file>")
-	want := map[string]int{"serve": 1, "migrate": 1, "healthcheck": 1, "invite-space": 1, "invite-recovery": 2, "import-export": 2}
+	usage := errors.New("usage: talent serve|migrate|healthcheck|invite-space|invite-recovery <user id>|import-export <file>|drop-restoring <file>")
+	want := map[string]int{"serve": 1, "migrate": 1, "healthcheck": 1, "invite-space": 1, "invite-recovery": 2, "import-export": 2, "drop-restoring": 2}
 	if len(args) == 0 || len(args) != want[args[0]] {
 		return usage
 	}
@@ -50,8 +50,8 @@ func run(args []string) error {
 		return store.Migrate(context.Background(), cfg.MigrateURL)
 	case "invite-space", "invite-recovery":
 		return invite(cfg, args)
-	case "import-export":
-		return importExport(cfg, args[1])
+	case "import-export", "drop-restoring":
+		return importExport(cfg, args[0], args[1])
 	}
 	return serve(cfg)
 }
@@ -98,8 +98,9 @@ func invite(cfg config.Config, args []string) error {
 	return nil
 }
 
-// importExport makes a new family from an export and prints the link for the person who made it.
-func importExport(cfg config.Config, path string) error {
+// importExport makes a new family from an export and prints the link for the person who made it, or
+// drops what a failed try left.
+func importExport(cfg config.Config, command, path string) error {
 	if cfg.DatabaseURL == "" {
 		return errors.New("TALENT_DATABASE_URL must be set")
 	}
@@ -121,6 +122,9 @@ func importExport(cfg config.Config, path string) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
+	}
+	if command == "drop-restoring" {
+		return ledger.DropRestore(context.Background(), signer, file, info.Size())
 	}
 	link, err := ledger.ImportExport(context.Background(), signer, ledger.New(app, time.Now), file, info.Size())
 	if err != nil {

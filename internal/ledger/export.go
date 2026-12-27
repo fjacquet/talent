@@ -76,10 +76,12 @@ type ExportPayee struct {
 
 // ExportAccount holds, at the balance level, the balance and the arrangement only.
 type ExportAccount struct {
-	ID             uuid.UUID    `json:"id"`
-	Name           string       `json:"name"`
-	Type           string       `json:"type"`
-	Currency       string       `json:"currency"`
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
+	Type     string    `json:"type"`
+	Currency string    `json:"currency"`
+	Closed   bool      `json:"closed"`
+	// ClosedAt is for who reads the account, as the rest of what is private to it.
 	ClosedAt       *time.Time   `json:"closed_at,omitempty"`
 	Level          string       `json:"level"`
 	Balance        *money.Money `json:"balance,omitempty"`
@@ -103,6 +105,8 @@ type ExportImport struct {
 	FileHash string         `json:"file_hash"`
 	DoneAt   time.Time      `json:"done_at"`
 	Rows     map[string]int `json:"rows"`
+	// Ref is the action of the import in the history.
+	Ref *uuid.UUID `json:"action_ref,omitempty"`
 }
 
 type ExportBankLine struct {
@@ -121,6 +125,7 @@ type ExportBankLine struct {
 	PrintedRate string       `json:"printed_rate,omitempty"`
 	Balance     *money.Money `json:"balance,omitempty"`
 	Fingerprint string       `json:"fingerprint"`
+	Source      string       `json:"source,omitempty"`
 }
 
 type ExportAllocation struct {
@@ -345,11 +350,11 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	}, "SELECT account_id, user_id, level FROM account_access WHERE space_id = "+curSpace+mine+" ORDER BY account_id, level DESC, user_id")
 	doc.Accounts = []ExportAccount{}
 	for _, a := range accounts {
-		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, ClosedAt: closed[a.ID], Level: a.Level,
+		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, Closed: a.Closed, Level: a.Level,
 			Balance: a.Balance, Note: a.Note, OpeningBalance: a.OpeningBalance, OpeningDate: a.OpeningDate, Group: a.Group,
 			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID]}
 		if a.Level != levelNames[LevelBalance] {
-			out.IBAN = iban[a.ID]
+			out.IBAN, out.ClosedAt = iban[a.ID], closed[a.ID]
 		}
 		doc.Accounts = append(doc.Accounts, out)
 	}
@@ -359,7 +364,7 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		var decision *string
 		var n int
 		doc.Imports = []ExportImport{}
-		_, err := pgx.ForEachRow(rows, []any{&x.ID, &x.FileName, &x.Format, &x.FileHash, &x.DoneAt, &decision, &n}, func() error {
+		_, err := pgx.ForEachRow(rows, []any{&x.ID, &x.FileName, &x.Format, &x.FileHash, &x.DoneAt, &x.Ref, &decision, &n}, func() error {
 			if last := len(doc.Imports) - 1; last < 0 || doc.Imports[last].ID != x.ID {
 				x.DoneAt, x.Rows = x.DoneAt.UTC(), map[string]int{}
 				doc.Imports = append(doc.Imports, x)
@@ -370,7 +375,9 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 			return nil
 		})
 		return err
-	}, `SELECT i.id, i.file_name, i.format, i.file_hash, i.done_at, r.decision, count(r.decision)
+	}, `SELECT i.id, i.file_name, i.format, i.file_hash, i.done_at,
+		(SELECT c.action_ref FROM change_log c WHERE c.space_id = i.space_id AND c.seq = i.seq LIMIT 1),
+		r.decision, count(r.decision)
 		FROM import i LEFT JOIN import_row r ON r.space_id = i.space_id AND r.import_id = i.id
 		WHERE i.space_id = `+curSpace+` AND i.author = `+curUser+` AND i.state = 'done'
 		GROUP BY i.space_id, i.id, r.decision ORDER BY i.done_at, i.id, r.decision`)
@@ -424,14 +431,14 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 			(SELECT i.id FROM import i WHERE i.space_id = b.space_id AND i.id = b.import_id AND i.author = `+curUser+` AND i.state = 'done'),
 			b.amount::text, b.currency, coalesce(b.operated_on::text, ''), coalesce(b.booked_on::text, ''),
 			coalesce(b.value_on::text, ''), coalesce(b.at::text, ''), b.text, coalesce(b.payee, ''), b.original_amount::text,
-			b.original_currency, coalesce(b.printed_rate::text, ''), b.balance::text, b.fingerprint
+			b.original_currency, coalesce(b.printed_rate::text, ''), b.balance::text, b.fingerprint, b.source
 			FROM bank_line b WHERE b.space_id = `+curSpace+s.readable("b")+` ORDER BY b.account_id, b.id`, nil,
 			func(rows pgx.Rows) (n int, err error) {
 				var l ExportBankLine
 				var amount, currency string
 				var original, originalCurrency, balance *string
 				_, err = pgx.ForEachRow(rows, []any{&l.ID, &l.Account, &l.Import, &amount, &currency, &l.OperatedOn, &l.BookedOn,
-					&l.ValueOn, &l.At, &l.Text, &l.Payee, &original, &originalCurrency, &l.PrintedRate, &balance, &l.Fingerprint},
+					&l.ValueOn, &l.At, &l.Text, &l.Payee, &original, &originalCurrency, &l.PrintedRate, &balance, &l.Fingerprint, &l.Source},
 					func() (err error) {
 						n++
 						if l.Amount, err = money.Parse(amount, currency); err != nil {

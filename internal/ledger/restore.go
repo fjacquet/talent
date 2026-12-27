@@ -3,16 +3,19 @@ package ledger
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image/png"
 	"io"
-	"strings"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/logo"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -20,13 +23,19 @@ import (
 
 // Reading an export back into a new family. The space must be marked as being restored.
 
-// maxDocument bounds talent.json, which is read whole.
-const maxDocument = 1 << 30
+const (
+	// maxDocument bounds talent.json, which is read whole.
+	maxDocument = 1 << 30
+	// maxImportRows is the most rows a bank file may hold, as package statement has it.
+	maxImportRows = 5000
+)
 
 // Archive is an export that was opened and read.
 type Archive struct {
 	Document Document
 	Images   map[uuid.UUID][]byte
+	// hash tells this export from any other.
+	hash string
 }
 
 func unreadable(format string, args ...any) error {
@@ -58,7 +67,11 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &Archive{Images: map[uuid.UUID][]byte{}}
+	sum := sha256.New()
+	if _, err := io.Copy(sum, io.NewSectionReader(r, 0, size)); err != nil {
+		return nil, err
+	}
+	a := &Archive{Images: map[uuid.UUID][]byte{}, hash: hex.EncodeToString(sum.Sum(nil))}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&a.Document); err != nil {
@@ -68,6 +81,15 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 	if d.Format != exportFormat || d.Version != exportVersion {
 		return nil, unreadable("format %q version %d", d.Format, d.Version)
 	}
+	for _, x := range d.Imports {
+		total := 0
+		for _, n := range x.Rows {
+			if n < 0 || n > maxImportRows-total {
+				return nil, unreadable("import %s has too many rows", x.ID)
+			}
+			total += n
+		}
+	}
 	var logos []*ExportLogo
 	for _, x := range d.Accounts {
 		logos = append(logos, x.Logo)
@@ -75,18 +97,27 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 	for _, x := range d.Payees {
 		logos = append(logos, x.Logo)
 	}
+	// By file, so that many that name one picture share it.
+	pictures := map[string][]byte{}
 	for _, l := range logos {
 		if l == nil {
 			continue
 		}
-		image, err := read(l.File, 1<<18)
-		if err != nil {
-			return nil, err
+		picture := pictures[l.File]
+		if picture == nil {
+			if picture, err = read(l.File, 1<<18); err != nil {
+				return nil, err
+			}
+			config, err := png.DecodeConfig(bytes.NewReader(picture))
+			if err != nil {
+				return nil, unreadable("%s: %w", l.File, err)
+			}
+			if max(config.Width, config.Height) > logo.MaxSide {
+				return nil, unreadable("%s is too large a picture", l.File)
+			}
+			pictures[l.File] = picture
 		}
-		if _, err := png.DecodeConfig(bytes.NewReader(image)); err != nil {
-			return nil, unreadable("%s: %w", l.File, err)
-		}
-		a.Images[l.ID] = image
+		a.Images[l.ID] = picture
 	}
 	return a, nil
 }
@@ -128,6 +159,27 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = 0; SET LOCAL idle_in_transaction_session_timeout = 0"); err != nil {
 			return err
 		}
+		// An earlier try may have written the books and stopped before the end: what stands for the
+		// lines of others' imports bears the mark of the export that did.
+		var written string
+		err := tx.QueryRow(ctx, "SELECT file_hash FROM import WHERE space_id = "+curSpace+" AND author = "+curUser+
+			" AND format = 'restored' LIMIT 1").Scan(&written)
+		switch {
+		case err == nil && written == a.hash:
+			return tx.QueryRow(ctx, "SELECT coalesce(max(seq), 0) FROM change_log WHERE space_id = "+curSpace).Scan(&last)
+		case err == nil:
+			return errOtherExport
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+		// Books without that mark are those of an export of someone else.
+		var books bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+curSpace+")").Scan(&books); err != nil {
+			return err
+		}
+		if books {
+			return errOtherExport
+		}
 		batch := &pgx.Batch{}
 		send := func() error {
 			if batch.Len() == 0 {
@@ -163,6 +215,15 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 		for _, k := range d.Known {
 			exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+curSpace+
 				", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, labelKey(k.Label), k.Label, k.Category, k.Position)
+		}
+
+		// The number of each action of the history, in the order of the file.
+		numbers := map[uuid.UUID]int64{}
+		for _, c := range d.History {
+			if numbers[c.Ref] == 0 {
+				last++
+				numbers[c.Ref] = last
+			}
 		}
 
 		for _, x := range d.Accounts {
@@ -254,13 +315,17 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 
 		// Lines of others' imports hang on one that stands for them, which no list shows.
 		elsewhere := uuid.NewV7()
-		addImport := func(id uuid.UUID, state, file, format, hash string, at any) {
+		addImport := func(id uuid.UUID, state, file, format, hash string, seq int64, at any) {
 			exec(`INSERT INTO import (space_id, id, author, state, format, file_name, file_hash, seq, created_at, done_at)
-				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5, 0, $6, $6)`, id, state, format, file, hash, at)
+				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5, $6, $7, $7)`, id, state, format, file, hash, seq, at)
 		}
-		addImport(elsewhere, "undone", "restored", "restored", strings.Repeat("0", 64), d.ExportedAt)
+		addImport(elsewhere, "undone", "restored", "restored", a.hash, 0, d.ExportedAt)
 		for _, x := range d.Imports {
-			addImport(x.ID, "done", x.FileName, x.Format, x.FileHash, x.DoneAt)
+			var seq int64
+			if x.Ref != nil {
+				seq = numbers[*x.Ref]
+			}
+			addImport(x.ID, "done", x.FileName, x.Format, x.FileHash, seq, x.DoneAt)
 			position := 0
 			for decision, n := range x.Rows {
 				for range n {
@@ -281,11 +346,11 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			original, originalCurrency := text(l.Original)
 			balance, _ := text(l.Balance)
 			exec(`INSERT INTO bank_line (space_id, id, account_id, import_id, currency, amount, operated_on, booked_on, value_on,
-				at, text, payee, original_amount, original_currency, printed_rate, balance, fingerprint)
+				at, text, payee, original_amount, original_currency, printed_rate, balance, fingerprint, source)
 				VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, nullif($7, '')::date,
 				nullif($8, '')::date, nullif($9, '')::timestamp, $10, nullif($11, ''), $12::text::numeric, $13,
-				nullif($14, '')::numeric, $15::text::numeric, $16)`, l.ID, l.Account, from, l.Amount.Currency, l.Amount.String(),
-				l.OperatedOn, l.BookedOn, l.ValueOn, l.At, l.Text, l.Payee, original, originalCurrency, l.PrintedRate, balance, l.Fingerprint)
+				nullif($14, '')::numeric, $15::text::numeric, $16, $17)`, l.ID, l.Account, from, l.Amount.Currency, l.Amount.String(),
+				l.OperatedOn, l.BookedOn, l.ValueOn, l.At, l.Text, l.Payee, original, originalCurrency, l.PrintedRate, balance, l.Fingerprint, l.Source)
 		}
 		for _, l := range d.Links {
 			exec(`INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)
@@ -294,17 +359,14 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 		}
 		// Closed once all is written.
 		for _, x := range d.Accounts {
-			if x.ClosedAt != nil {
-				exec("UPDATE account SET closed_at = $2 WHERE space_id = "+curSpace+" AND id = $1", x.ID, x.ClosedAt)
+			if x.Closed {
+				// Who had the balance alone was not told when.
+				at := cmp.Or(x.ClosedAt, &d.ExportedAt)
+				exec("UPDATE account SET closed_at = $2 WHERE space_id = "+curSpace+" AND id = $1", x.ID, at)
 			}
 		}
 
-		numbers := map[uuid.UUID]int64{}
 		for _, c := range d.History {
-			if numbers[c.Ref] == 0 {
-				last++
-				numbers[c.Ref] = last
-			}
 			var undoes *int64
 			if c.UndoOf != nil {
 				// An undone action of which nothing is seen keeps a number that no line has.
@@ -338,6 +400,22 @@ func jsonText(raw json.RawMessage) *string {
 	return &s
 }
 
+var errOtherExport = errors.New("the books of another export of this family are already written here: " +
+	"finish with that file")
+
+// DropRestore removes the family that a failed try of the export in r left, while nothing is in its books.
+func DropRestore(ctx context.Context, signer *auth.Service, r io.ReaderAt, size int64) error {
+	a, err := ReadExport(r, size)
+	if err != nil {
+		return err
+	}
+	people := a.Document.Former()
+	for _, m := range a.Document.Members {
+		people = append(people, m.ID)
+	}
+	return signer.DropRestore(ctx, a.Document.Family.ID, people)
+}
+
 // ImportExport makes a new family from the export in r, and returns the link by which the person of
 // the export, its administrator, gets their keys. The other members have a name and no key.
 func ImportExport(ctx context.Context, signer *auth.Service, book *Service, r io.ReaderAt, size int64) (link string, err error) {
@@ -361,7 +439,10 @@ func ImportExport(ctx context.Context, signer *auth.Service, book *Service, r io
 		return "", err
 	}
 	last, err := book.Restore(ctx, who, a)
-	if err != nil {
+	switch {
+	case errors.Is(err, errOtherExport):
+		return "", err
+	case err != nil:
 		return "", fmt.Errorf("the books were not written; nobody can sign in to what was made, and the command can be run again: %w", err)
 	}
 	return signer.EndRestore(ctx, who.Space, who.User, last)

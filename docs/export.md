@@ -27,15 +27,15 @@ est absent.
 | `known_labels[]` | Noms connus : `kind` (`name` ou `word`), `sense`, `label`, `category_id`, `position` (entre deux mots trouvés, le plus petit l'emporte). |
 | `payees[]` | Tiers : `id`, `name`, `shared`, `logo`. |
 | `accounts[]` | Voir ci-dessous. |
-| `imports[]` | Vos imports : `id`, `file_name`, `format`, `file_hash` (SHA-256), `done_at`, `rows` (nombre de lignes par sort : `new`, `link`, `known`, `ignored`, `rejected`, `check`). |
+| `imports[]` | Vos imports : `id`, `file_name`, `format`, `file_hash` (SHA-256), `done_at`, `rows` (nombre de lignes par sort : `new`, `link`, `known`, `ignored`, `rejected`, `check`), `action_ref` (son action dans l'historique). |
 | `statements[]` | Vide : le contrôle des relevés n'existe pas encore. |
 | `operations[]` | Voir ci-dessous. |
-| `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois). |
+| `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois), `source` (le genre de fichier). |
 | `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
 
 **Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`), `currency`,
-`closed_at`, `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
+`closed`, `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
 `note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total` (votre
 rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux des comptes dont vous
 êtes titulaire). Avec le droit `balance`, ni IBAN, ni note, ni ouverture, ni opérations.
@@ -60,8 +60,9 @@ absent de `members` a quitté la famille.
 
 ## Recréer une famille
 
-La personne qui exploite un serveur Talent, **où cette famille n'existe pas**, peut la recréer à
-partir du ZIP :
+La personne qui exploite un serveur Talent, **où ni cette famille ni aucune de ses
+personnes n'existe**, peut la recréer à partir du ZIP. Une personne membre de deux familles ne peut
+donc en reprendre qu'une sur un même serveur : le lien donnerait sinon accès au compte existant.
 
 ```sh
 docker compose run --rm -T -v "$PWD/talent-export.zip:/tmp/export.zip:ro" talent import-export /tmp/export.zip
@@ -70,6 +71,10 @@ docker compose run --rm -T -v "$PWD/talent-export.zip:/tmp/export.zip:ro" talent
 La reprise charge tout le fichier en mémoire : environ 160 Mo pour 20 000 opérations, 700 Mo pour
 100 000. Le conteneur est limité à 256 Mo (`mem_limit` dans `compose.yaml`) : relevez cette limite le
 temps de la commande pour une grande famille. Comptez deux minutes pour 100 000 opérations.
+
+Après un échec, relancez la commande avec le **même** fichier : elle reprend où elle s'est arrêtée.
+Avec un autre fichier, `talent drop-restoring <premier fichier>` retire d'abord ce qu'un essai a
+laissé, tant que rien n'est écrit dans ses comptes.
 
 La commande affiche un lien d'inscription à remettre à la personne qui a fait l'export : elle crée
 sa clé d'accès et devient administratrice. Ce qui revient : comptes, soldes, opérations, virements,
@@ -82,4 +87,5 @@ Ce qui change :
   ce solde ;
 - la personne devient titulaire de chacun de ces comptes ;
 - les liens avec les lignes de banque sont datés du jour de la reprise ;
-- un import repris ne peut plus être annulé.
+- un import repris ne peut plus être annulé ;
+- les colonnes mémorisées pour un CSV sont à choisir de nouveau.

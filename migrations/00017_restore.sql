@@ -6,9 +6,14 @@ ALTER TABLE talent.space ADD COLUMN restoring boolean NOT NULL DEFAULT false;
 GRANT UPDATE (restoring, last_seq) ON talent.space TO talent_auth;
 
 GRANT INSERT (at, action_ref) ON talent.change_log TO talent_app;
+-- Any number, date and author; about the same things as policy add, and no other.
 CREATE POLICY restore ON talent.change_log FOR INSERT TO talent_app
   WITH CHECK (space_id = nullif(current_setting('app.space_id', true), '')::uuid AND talent.is_member()
-    AND EXISTS (SELECT FROM talent.space s WHERE s.id = change_log.space_id AND s.restoring));
+    AND EXISTS (SELECT FROM talent.space s WHERE s.id = change_log.space_id AND s.restoring)
+    AND CASE
+      WHEN account_id IS NOT NULL THEN account_id IN (SELECT talent.accounts_at(3::smallint))
+      ELSE owner_id IS NULL OR owner_id = nullif(current_setting('app.user_id', true), '')::uuid
+    END);
 -- at may now be given: outside a restore it must still be that of the transaction.
 CREATE POLICY dated ON talent.change_log AS RESTRICTIVE FOR INSERT TO talent_app
   WITH CHECK (at = now()
@@ -44,3 +49,23 @@ END $$;
 REVOKE ALL ON FUNCTION talent.restore_analyze() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION talent.restore_analyze() TO talent_app;
 ALTER FUNCTION talent.restore_analyze() OWNER TO talent_policy;
+
+-- What a failed restore leaves, while nothing is in its books: a foreign key stops it otherwise.
+GRANT DELETE ON talent.space, talent.membership, talent.app_user TO talent_policy;
+GRANT SELECT ON talent.app_user TO talent_policy;
+-- +goose StatementBegin
+CREATE FUNCTION talent.drop_restoring(p_space uuid, p_people uuid[]) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM space WHERE id = p_space AND restoring) THEN
+    RETURN false;
+  END IF;
+  DELETE FROM membership WHERE space_id = p_space;
+  DELETE FROM space WHERE id = p_space;
+  DELETE FROM app_user u WHERE u.id = ANY(p_people) AND NOT EXISTS (SELECT FROM membership m WHERE m.user_id = u.id);
+  RETURN true;
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION talent.drop_restoring(uuid, uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.drop_restoring(uuid, uuid[]) TO talent_auth;
+ALTER FUNCTION talent.drop_restoring(uuid, uuid[]) OWNER TO talent_policy;
