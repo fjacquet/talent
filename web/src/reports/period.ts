@@ -30,7 +30,14 @@ export function compared(period: Period, range: Range, compare: Compare, today: 
   const underWay = range.from <= today && today < range.to
   if (!underWay) return { current: range, other, underWay }
   const sameDay = shiftDate(other.from, daysFrom(range.from, today) - 1)
-  return { current: { from: range.from, to: today }, other: { from: other.from, to: sameDay < other.to ? sameDay : other.to }, underWay }
+  const to = sameDay < other.to ? sameDay : other.to
+  return {
+    current: { from: range.from, to: today },
+    other: { from: other.from, to },
+    underWay,
+    // Not so when the other period is shorter than what has passed.
+    sameDays: daysFrom(range.from, today) === daysFrom(other.from, to),
+  }
 }
 
 /** 0 for the period under way, 1 for the one before: what a saved report keeps as such. */

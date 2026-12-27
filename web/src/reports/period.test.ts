@@ -31,12 +31,14 @@ test('a period under way is compared with as many days of the other', () => {
     current: { from: '2026-03-01', to: '2026-03-10' },
     other: { from: '2026-02-01', to: '2026-02-10' },
     underWay: true,
+    sameDays: true,
   })
   // The other is shorter: all of it, and no day of March is left out.
   expect(compared('month', march, 'previous', '2026-03-30')).toEqual({
     current: { from: '2026-03-01', to: '2026-03-30' },
     other: { from: '2026-02-01', to: '2026-02-28' },
     underWay: true,
+    sameDays: false,
   })
   // Its last day, or a period yet to come: whole.
   expect(compared('month', march, 'year', '2026-03-31').underWay).toBe(false)

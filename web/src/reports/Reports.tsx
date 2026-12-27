@@ -48,7 +48,8 @@ export function Reports() {
       ? { from: params.get('from') ?? periodOf('month', date).from, to: params.get('to') ?? periodOf('month', date).to }
       : periodOf(period, date)
 
-  const among = params.get('accounts')?.split(',')
+  // Unticking the last account leaves the parameter empty, which is all of them again.
+  const among = params.get('accounts') ? params.get('accounts')!.split(',') : undefined
   const comparison = (params.get('compare') ?? '') as Compare | ''
   // A free period still being typed compares with nothing.
   const sides = comparison && range.from && range.from <= range.to ? compared(period, range, comparison, today()) : undefined
@@ -135,7 +136,7 @@ export function Reports() {
   const periodText = period === 'free' ? (range.from && range.to ? rangeText(range) : '') : name
   const comparedText =
     sides &&
-    [t('comparedRanges', { current: rangeText(sides.current), other: rangeText(sides.other) }), sides.underWay && t('underWay')]
+    [t('comparedRanges', { current: rangeText(sides.current), other: rangeText(sides.other) }), sides.underWay && sides.sameDays && t('underWay')]
       .filter(Boolean)
       .join(' ')
   const grouping = t(by === 'payee' ? 'byPayee' : by === 'account' ? 'byAccount' : 'byCategory')
@@ -145,7 +146,7 @@ export function Reports() {
       <header className="print-head">
         <h1>{t('printTitle', { side: t(side === 'spent' ? 'spent' : 'receivedSide'), grouping: grouping.toLocaleLowerCase(i18n.language) })}</h1>
         <p>{sides ? comparedText : periodText}</p>
-        {among && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
+        {chosen.length > 0 && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
         <p>{t('printedOn', { date: dateText(today(), i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
       </header>
       <SavedReports saved={saved} onOpen={open} />
@@ -231,7 +232,8 @@ export function Reports() {
 
       {sides && <p className="hint compared">{comparedText}</p>}
       {sides ? (
-        !report.data || !other.data ? (
+        // Figures of another period or grouping must not stand under these dates.
+        !report.data || !other.data || report.isPlaceholderData || other.isPlaceholderData ? (
           <Pending queries={[report, other]} />
         ) : (
           <Comparison
@@ -292,7 +294,8 @@ export function Reports() {
         </div>
       )}
       <div className="actions no-print">
-        <Button onPress={() => setNaming(true)}>
+        {/* A choice of which nothing is read any longer cannot be kept. */}
+        <Button isDisabled={!!among && !chosen.length} onPress={() => setNaming(true)}>
           <Save aria-hidden="true" />
           {t('saveReport')}
         </Button>

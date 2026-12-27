@@ -41,6 +41,12 @@ test('subcategories on one side only: what was direct on the other is said so', 
   ])
 })
 
+test('subcategories before only: the row still takes them with it', () => {
+  const now = report('CHF', '5.00', [row('food', '5.00')])
+  const before = report('CHF', '40.00', [row('food', '40.00', { children: [row('bio', '30.00'), row('food', '10.00', { direct: true })] })])
+  expect(compare(now, before, 'spent').currencies[0].rows[0].row.children).toBeDefined()
+})
+
 test('a currency that no figure holds on one side is only named', () => {
   const out = compare({ currencies: [], out_of_range: ['CHF'] }, report('CHF', '1.00', [row('a', '1.00')]), 'spent')
   expect(out).toEqual({ currencies: [], outOfRange: ['CHF'] })

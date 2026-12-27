@@ -32,7 +32,8 @@ function rows(now: Row[], before: Row[]): ComparedRow[] {
       // A side without breakdown had all of it directly.
       const under = (r?: Row) => (!r ? [] : (r.children ?? [{ ...r, direct: true }]))
       const children = a?.children || b?.children ? rows(under(a), under(b)) : undefined
-      return { row, ...figures(a?.total.amount, b?.total.amount), ...(children && { children }) }
+      // Either period's subcategories make the link of both take them in.
+      return { row: { ...row, children: a?.children ?? b?.children }, ...figures(a?.total.amount, b?.total.amount), ...(children && { children }) }
     })
     .sort(bySize)
 }
