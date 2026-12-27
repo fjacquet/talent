@@ -12,6 +12,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -113,6 +114,8 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/logos/search/{item}/image", a.requireSpace(a.proposalImage)},
 		{"POST /api/v1/spaces/{space}/logos/search/apply", a.requireSpace(a.chooseLogos)},
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
+		{"GET /api/v1/spaces/{space}/reports/spending", a.requireSpace(a.spending)},
+		{"GET /api/v1/spaces/{space}/reports/net-worth", a.requireSpace(a.netWorth)},
 		{"POST /api/v1/spaces/{space}/imports", a.requireSpace(a.previewImport)},
 		{"GET /api/v1/spaces/{space}/imports", a.requireSpace(a.pastImports)},
 		{"GET /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.importPreview)},
@@ -121,6 +124,14 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/imports/preview/commit", a.requireSpace(a.commitImport)},
 		{"DELETE /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.dropPreview)},
 		{"DELETE /api/v1/spaces/{space}/imports/{id}", a.requireSpace(a.undoImport)},
+		{"GET /api/v1/spaces/{space}/accounts/{id}/statements", a.requireSpace(a.statements)},
+		{"POST /api/v1/spaces/{space}/accounts/{id}/statements", a.requireSpace(a.openStatement)},
+		{"GET /api/v1/spaces/{space}/statements/{id}", a.requireSpace(a.statement)},
+		{"DELETE /api/v1/spaces/{space}/statements/{id}", a.requireSpace(a.dropStatement)},
+		{"PUT /api/v1/spaces/{space}/statements/{id}/ticks", a.requireSpace(a.tickStatement)},
+		{"POST /api/v1/spaces/{space}/statements/{id}/close", a.requireSpace(a.closeStatement)},
+		{"POST /api/v1/spaces/{space}/statements/{id}/unlock", a.requireSpace(a.unlockStatement)},
+		{"POST /api/v1/spaces/{space}/statements/{id}/adjust", a.requireSpace(a.adjustStatement)},
 		{"GET /api/v1/spaces/{space}/undo", a.requireSpace(a.nextUndo)},
 		{"POST /api/v1/spaces/{space}/undo", a.requireSpace(a.undo)},
 	}
@@ -130,6 +141,7 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 	var refusal *auth.Error
 	var rule *ledger.ErrRule
 	var conflict *ledger.ErrConflict
+	var database *pgconn.PgError
 	switch {
 	case errors.As(err, &refusal):
 		WriteProblem(w, refusal.Status, refusal.Code, refusal.Field)
@@ -148,6 +160,10 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 			status = http.StatusBadRequest
 		}
 		WriteProblem(w, status, rule.Code, rule.Field)
+	// A statement cut for its time: nearly always a write that waited for a large import of the family.
+	case errors.As(err, &database) && database.Code == "57014":
+		a.log.Warn("request timed out in the database")
+		WriteProblem(w, http.StatusServiceUnavailable, "busy", "")
 	default:
 		a.log.Error("request failed", "error", err)
 		WriteProblem(w, http.StatusInternalServerError, "internal", "")

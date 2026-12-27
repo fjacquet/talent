@@ -33,5 +33,8 @@ nav:
   - Accueil: index.md
   - Commencer: commencer.md
   - Utiliser: utiliser.md
+  - Contrôler avec la banque: controler.md
+  - Rapports: rapports.md
+  - Importer un relevé: importer.md
   - Catégories et noms connus: categories.md
   - Installer: installer.md

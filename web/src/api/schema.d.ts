@@ -1742,13 +1742,23 @@ export interface paths {
             parameters: {
                 query?: {
                     account?: string;
+                    /** @description A category id, or none for the lines without one */
                     category?: string;
+                    /** @description With those of the category */
+                    subcategories?: boolean;
+                    /** @description A payee id, or none */
+                    payee?: string;
+                    currency?: string;
+                    /** @description The category lines of one side, as the reports have them; the totals are theirs */
+                    side?: "spent" | "received";
                     /** @description By effective date, the day of the operation or else of the booking */
                     from?: string;
                     to?: string;
                     state?: components["schemas"]["State"];
                     /** @description In the payee name or the note, without case nor accents */
                     text?: string;
+                    /** @description Those with a line without a category, or a transfer whose other side is awaited */
+                    only?: "uncategorised" | "awaiting";
                     /** @description The next_cursor of the previous page */
                     cursor?: string;
                     limit?: number;
@@ -2860,6 +2870,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Spent and received per currency by category, payee or account, over the category lines of the posted operations one reads; the totals are those of the summary of the same dates */
+        get: {
+            parameters: {
+                query: {
+                    by: "category" | "payee" | "account";
+                    from?: string;
+                    to?: string;
+                    account?: string;
+                    /** @description With its subcategories */
+                    category?: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SpendingReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The balance at the end of each step, per currency, of the accounts one reads and counts in the total */
+        get: {
+            parameters: {
+                query: {
+                    step: "month" | "quarter" | "year";
+                    /** @description Absent: the twelve steps that end at to */
+                    from?: string;
+                    /** @description Absent or later than today: today */
+                    to?: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NetWorthReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/imports": {
         parameters: {
             query?: never;
@@ -3026,6 +3133,8 @@ export interface paths {
             parameters: {
                 query?: {
                     decision?: components["schemas"]["Decision"];
+                    /** @description The latest day first, rows without a date last; else the order of the file */
+                    order?: "date";
                     cursor?: string;
                 };
                 header?: never;
@@ -3161,6 +3270,343 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/accounts/{id}/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The statements of an account, latest first, and what a new one could start from */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Statements */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Statements"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Open the draft of an account, one at a time */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        to_on: string;
+                        closing: components["schemas"]["Money"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The draft */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One statement with its candidates, or with what it was validated with */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The statement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Forget a draft; operations stay */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Forgotten */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}/ticks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Say which operations are on the statement of the bank, or which are not */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        operation_ids: string[];
+                        ticked: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate a draft with no gap; what is ticked is locked */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The validated statement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a draft again of the latest validated statement, as holder */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/statements/{id}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter the gap that was seen as an adjustment on the last day, ticked */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        amount: components["schemas"]["Money"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatementView"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3309,6 +3755,13 @@ export interface components {
             matching_amount?: components["schemas"]["Money"];
             /** @description On a side of a transfer, as the caller sees it now */
             transfer?: components["schemas"]["TransferRef"];
+            /** @description On the answer of one operation that a bank line is linked to; the file and its day are for who imported it */
+            bank?: {
+                text: string;
+                file_name?: string;
+                /** Format: date */
+                date?: string;
+            };
         };
         /** @enum {string} */
         TransferState: "complete" | "awaiting";
@@ -3444,6 +3897,45 @@ export interface components {
             }[];
             out_of_range?: string[];
         };
+        ReportRow: {
+            /**
+             * Format: uuid
+             * @description Null for what has no category or payee
+             */
+            id: string | null;
+            name: string;
+            total: components["schemas"]["Money"];
+            /** @description Operations with a line in the row */
+            count: number;
+            children?: components["schemas"]["ReportRow"][];
+            /** @description The lines of the parent category itself */
+            direct?: boolean;
+        };
+        ReportSection: {
+            total: components["schemas"]["Money"];
+            rows: components["schemas"]["ReportRow"][];
+        };
+        SpendingReport: {
+            currencies: {
+                currency: string;
+                spent: components["schemas"]["ReportSection"];
+                received: components["schemas"]["ReportSection"];
+            }[];
+            out_of_range?: string[];
+        };
+        NetWorthReport: {
+            currencies: {
+                currency: string;
+                points: {
+                    /** Format: date */
+                    date: string;
+                    balance: components["schemas"]["Money"];
+                }[];
+            }[];
+            out_of_range?: string[];
+            /** @description Accounts of which one sees the balance alone */
+            left_out: number;
+        };
         UndoPreview: {
             /**
              * Format: uuid
@@ -3509,7 +4001,7 @@ export interface components {
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];
-            /** @description Rows per decision */
+            /** @description Rows per decision; left_out counts those the person chose not to import */
             counts?: {
                 [key: string]: number;
             };
@@ -3551,6 +4043,11 @@ export interface components {
             booked_on?: string;
             amount?: components["schemas"]["Money"];
             payee?: string;
+            /**
+             * Format: uuid
+             * @description That of the payee there already is
+             */
+            logo?: string;
             /** @description The text of the bank; for a rejected row, the row as read */
             text?: string;
             decision: components["schemas"]["Decision"];
@@ -3688,6 +4185,62 @@ export interface components {
             last_used_at: string;
             /** @description This key opened the current session */
             current: boolean;
+        };
+        Statement: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** @enum {string} */
+            state: "draft" | "done";
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            opening: components["schemas"]["Money"];
+            closing: components["schemas"]["Money"];
+        };
+        StatementView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** @enum {string} */
+            state: "draft" | "done";
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            opening: components["schemas"]["Money"];
+            closing: components["schemas"]["Money"];
+            ticked: components["schemas"]["Money"];
+            /** @description Closing less opening less what is ticked */
+            gap: components["schemas"]["Money"];
+            items: {
+                operation: components["schemas"]["Operation"];
+                ticked: boolean;
+                /** @description Its bank links do not add up to it, or span two statements */
+                partial?: boolean;
+            }[];
+            /** @description Bank lines of the period that no operation fully accounts for */
+            unlinked: {
+                /** Format: date */
+                date: string;
+                amount: components["schemas"]["Money"];
+                text: string;
+            }[];
+            can_unlock: boolean;
+        };
+        Statements: {
+            statements: components["schemas"]["Statement"][];
+            /** @description What the caller's latest imported file says of the days after the last statement */
+            proposal?: {
+                /** Format: date */
+                to: string;
+                closing: components["schemas"]["Money"];
+                /** @description A statement is missing between the last one and the file */
+                missing: boolean;
+            };
         };
         Money: {
             amount: string;
@@ -3956,7 +4509,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -3965,7 +4518,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum` or `operation_linked` */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked` or `statement_period` */
         Refused: {
             headers: {
                 [name: string]: unknown;

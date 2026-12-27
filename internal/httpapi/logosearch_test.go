@@ -234,12 +234,12 @@ func TestSearchProposesAndApplies(t *testing.T) {
 	if p := s.ann.want(s.ann.do("PUT", path, `{"site":"found.example.org"}`), 200); p["sure"] != true || p["site"] != "found.example.org" {
 		t.Fatalf("%v", p)
 	}
-	body := map[string]any{"apply": []string{got.Items[0].ID, got.Items[2].ID, got.Items[4].ID}, "refuse": []string{got.Items[1].ID}}
+	body := map[string]any{"apply": []string{got.Items[0].ID, got.Items[2].ID, got.Items[3].ID, got.Items[4].ID}, "refuse": []string{got.Items[1].ID}}
 	// Another member can do nothing with the items of Ann.
 	if r := s.bea.want(s.bea.do("POST", s.base+"/logos/search/apply", body), 200); r["applied"] != 0.0 || r["refused"] != 0.0 {
 		t.Fatalf("%v", r)
 	}
-	if r := s.ann.want(s.ann.do("POST", s.base+"/logos/search/apply", body), 200); r["applied"] != 3.0 || r["refused"] != 1.0 {
+	if r := s.ann.want(s.ann.do("POST", s.base+"/logos/search/apply", body), 200); r["applied"] != 4.0 || r["refused"] != 1.0 {
 		t.Fatalf("%v", r)
 	}
 	if v := s.view(s.ann, "GET", 200); len(v.Items) != 0 {
@@ -294,13 +294,13 @@ func TestSearchProposesAndApplies(t *testing.T) {
 func TestSearchKeepsPrivatePayeesPrivate(t *testing.T) {
 	web := &asked{}
 	s := newSearchWorld(t, web.visit)
-	s.spend(s.private, "Found Secret", "Courses")
+	s.spend(s.private, "Found Secret SA", "Courses")
 	s.spend(s.joint, "Migros", "Courses")
 
 	// Béa's search knows nothing of Ann's private payee, and Ann's search is not shown to her.
 	s.view(s.ann, "POST", 202)
 	got := s.finished(s.ann)
-	if !slices.Contains(got.names(), "Found Secret") {
+	if !slices.Contains(got.names(), "Found Secret SA") {
 		t.Fatalf("%+v", got)
 	}
 	if v := s.view(s.bea, "GET", 200); v.State != "none" || v.Total != 0 || len(v.Items) != 0 {
@@ -329,7 +329,7 @@ func TestSearchKeepsPrivatePayeesPrivate(t *testing.T) {
 	}
 
 	// Refused for good, a private payee stays without, and nothing is written for the family.
-	s.spend(s.private, "Found Other", "Courses")
+	s.spend(s.private, "Found Other SA", "Courses")
 	s.pass(time.Hour)
 	s.view(s.ann, "POST", 202)
 	got = s.finished(s.ann)
@@ -397,5 +397,44 @@ func TestSearchStopRestartAndLimits(t *testing.T) {
 	s.view(s.ann, "POST", 202)
 	if v := s.finished(s.ann); v.Done != logoSites+5 || v.Skipped != 5 || len(v.Items) != logoSites || visits.Load() != logoSites {
 		t.Fatalf("done %d, skipped %d, %d items, %d visits", v.Done, v.Skipped, len(v.Items), visits.Load())
+	}
+}
+
+// An import: a preview shows the logo of a payee already known, and a new payee whose name has a site
+// gets its logo, with no visit.
+func TestImportUsesSitesAndLogos(t *testing.T) {
+	web := &asked{}
+	s := newSearchWorld(t, web.visit)
+	s.ann.want(s.ann.do("PUT", s.base+"/known-labels",
+		`{"kind":"name","sense":"expense","label":"SBB Exemple","category_id":"`+s.categories["Transports Publics"]+`"}`), 204)
+	s.view(s.ann, "POST", 202)
+	got := s.finished(s.ann)
+	s.ann.want(s.ann.do("POST", s.base+"/logos/search/apply", map[string]any{"apply": []string{got.Items[0].ID}, "refuse": []string{}}), 200)
+	payee := s.spend(s.private, "Zorblat", "Courses")
+	logo := s.ann.want(s.ann.do("PUT", s.base+"/payees/"+payee+"/logo", imageBody()), 200)["logo"]
+	visits := len(web.all())
+
+	path := s.base + "/imports"
+	s.ann.want(s.ann.do("PATCH", s.base+"/accounts/"+s.private, `{"iban":"CH9300762011623852957"}`), 200)
+	s.ann.want(s.ann.do("POST", path, upload("f.xml", camtFile("CH9300762011623852957", "2026-02-05", "-4.00", "t"))), 200)
+	row := func(payee string) map[string]any {
+		t.Helper()
+		preview := s.ann.want(s.ann.do("PATCH", path+"/preview", `{"rows":[{"position":1,"choice":{"payee":"`+payee+`"}}]}`), 200)
+		page := s.ann.want(s.ann.do("GET", path+"/preview/rows", nil), 200)
+		if page["rows"] == nil {
+			t.Fatal(preview)
+		}
+		return page["rows"].([]any)[0].(map[string]any)
+	}
+	if r := row("ZORBLAT"); r["logo"] != logo {
+		t.Fatalf("%v, want %v", r, logo)
+	}
+	if r := row("Sbb Exemple"); r["logo"] != nil {
+		t.Fatalf("a payee to come has no logo yet: %v", r)
+	}
+	digest := s.ann.want(s.ann.do("GET", path+"/preview", nil), 200)["digest"].(string)
+	s.ann.want(s.ann.do("POST", path+"/preview/commit", `{"digest":"`+digest+`"}`), 200)
+	if s.logoOf(s.ann, "sbb") == nil || len(web.all()) != visits {
+		t.Fatal("the new payee lacks its logo, or a site was visited")
 	}
 }

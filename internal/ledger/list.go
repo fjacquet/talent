@@ -49,8 +49,17 @@ func (s *Service) readable(alias string) string {
 // ListFilter selects operations; an empty field selects all.
 type ListFilter struct {
 	Account, Category *uuid.UUID
-	From, To          Date
-	State             string
+	// Subcategories takes those of Category with it; Uncategorized selects the lines without one.
+	Subcategories, Uncategorized bool
+	Payee                        *uuid.UUID
+	NoPayee                      bool
+	Currency                     string
+	// Side is "spent" or "received": the category lines of one side, as the reports have them.
+	Side     string
+	From, To Date
+	State    string
+	// Only is "uncategorised" or "awaiting": what an import leaves to do.
+	Only string
 	// Text is looked for in the payee name and in the note.
 	Text   string
 	Cursor string
@@ -116,12 +125,31 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	if f.Account != nil {
 		w.add("o.account_id = ?", *f.Account)
 	}
-	// With a category, the sums are those of its lines and not of the whole operations.
+	if f.Payee != nil {
+		w.add("o.payee_id = ?", *f.Payee)
+	}
+	if f.NoPayee {
+		w.sql.WriteString(" AND o.payee_id IS NULL")
+	}
+	if f.Currency != "" {
+		if _, err := money.Parse("0", f.Currency); err != nil {
+			return out, invalid("currency")
+		}
+		w.add("o.currency = ?", f.Currency)
+	}
+	// With a category or a side, the sums are those of its lines and not of the whole operations.
 	source, value := "operation o", "o.amount"
-	if f.Category != nil {
-		w.args = append(w.args, *f.Category)
-		source += " JOIN (SELECT operation_id, sum(amount) AS amount FROM split WHERE space_id = " + curSpace +
-			" AND category_id = $" + strconv.Itoa(len(w.args)) + " GROUP BY operation_id) m ON m.operation_id = o.id"
+	lines := f.Category != nil || f.Uncategorized || f.Side != ""
+	if f.Side != "" && f.Side != "spent" && f.Side != "received" {
+		return out, invalid("side")
+	}
+	if lines {
+		n := ""
+		if f.Category != nil {
+			w.args = append(w.args, *f.Category)
+			n = "$" + strconv.Itoa(len(w.args))
+		}
+		source += " JOIN (" + f.lines(n) + ") m ON m.operation_id = o.id"
 		value = "m.amount"
 	}
 	switch f.State {
@@ -130,6 +158,17 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 		w.add("o.state = ?", f.State)
 	default:
 		return out, invalid("state")
+	}
+	switch f.Only {
+	case "":
+	case "uncategorised":
+		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
+			" AND x.kind = 'category' AND x.category_id IS NULL)")
+	case "awaiting":
+		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
+			" AND x.kind = 'transfer' AND transfer_state(x.transfer_id) = 'awaiting')")
+	default:
+		return out, invalid("only")
 	}
 	if f.Text != "" {
 		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+curSpace+" AND strpos("+fold("name")+", "+fold("?")+
@@ -185,9 +224,9 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 		if out.Operations, err = s.operations(ctx, tx, ids); err != nil {
 			return err
 		}
-		if f.Category != nil {
-			for i := range out.Operations {
-				out.Operations[i].MatchingAmount = matching(&out.Operations[i], *f.Category)
+		if lines {
+			if err := matching(ctx, tx, out.Operations, f); err != nil {
+				return err
 			}
 		}
 		if more && len(out.Operations) > 0 {
@@ -199,18 +238,63 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	return out, err
 }
 
-// matching is what the lines of category add up to; nil when no amount can hold it.
-func matching(o *Operation, category uuid.UUID) *money.Money {
-	sum := money.Money{Currency: o.Amount.Currency}
-	for _, l := range o.Splits {
-		if l.Category != nil && *l.Category == category {
-			var err error
-			if sum, err = sum.Add(l.Amount); err != nil {
-				return nil
-			}
-		}
+// lines adds up, per operation, the category lines the filter selects; category is the placeholder
+// of Category.
+func (f *ListFilter) lines(category string) string {
+	q := "SELECT s.operation_id, sum(s.amount) AS amount FROM split s"
+	// The category itself is needed for its parent and its sense only.
+	if f.Subcategories || f.Side != "" {
+		q += " LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id"
 	}
-	return &sum
+	q += " WHERE s.space_id = " + curSpace + " AND s.kind = 'category'"
+	if f.Category != nil {
+		match := "s.category_id = " + category
+		if f.Subcategories {
+			match = "(" + match + " OR c.parent_id = " + category + ")"
+		}
+		q += " AND " + match
+	}
+	if f.Uncategorized {
+		q += " AND s.category_id IS NULL"
+	}
+	switch f.Side {
+	case "spent":
+		q += " AND " + spentSide
+	case "received":
+		q += " AND NOT (" + spentSide + ")"
+	}
+	return q + " GROUP BY s.operation_id"
+}
+
+// matching gives each operation of the page what its selected lines add up to; nil when no amount can
+// hold it.
+func matching(ctx context.Context, tx pgx.Tx, list []Operation, f ListFilter) error {
+	ids := make([]uuid.UUID, len(list))
+	at := map[uuid.UUID]int{}
+	for i, o := range list {
+		ids[i], at[o.ID] = o.ID, i
+	}
+	args := []any{ids}
+	if f.Category != nil {
+		args = append(args, *f.Category)
+	}
+	rows, err := tx.Query(ctx, "SELECT m.operation_id, m.amount::text FROM ("+f.lines("$2")+
+		") m WHERE m.operation_id = ANY($1)", args...)
+	if err != nil {
+		return err
+	}
+	var id uuid.UUID
+	var sum string
+	_, err = pgx.ForEachRow(rows, []any{&id, &sum}, func() error {
+		o := &list[at[id]]
+		m, err := money.Parse(sum, o.Amount.Currency)
+		if errors.Is(err, money.ErrAmount) {
+			return nil
+		}
+		o.MatchingAmount = &m
+		return err
+	})
+	return err
 }
 
 func parseCursor(cursor string) (string, uuid.UUID, error) {
@@ -252,9 +336,8 @@ type Summary struct {
 	OutOfRange []string `json:"out_of_range,omitempty"`
 }
 
-// Summary counts the posted operations of the accounts the caller reads. A category of one sense keeps
-// its lines on its side, where the other sign reduces them. For "both" and no category the sign
-// decides, and refund reverses it (grand-livre.md). Transfers and adjustments are out.
+// Summary counts the category lines of the posted operations of the accounts the caller reads, each
+// on its side (spentSide). Transfers and adjustments are out.
 func (s *Service) Summary(ctx context.Context, who store.Who, from, to Date) (out Summary, err error) {
 	w, err := s.selection(from, to)
 	if err != nil {
@@ -267,8 +350,7 @@ func (s *Service) Summary(ctx context.Context, who store.Who, from, to Date) (ou
 			FROM operation o
 			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category'
 			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-			CROSS JOIN LATERAL (SELECT CASE c.sense WHEN 'expense' THEN true WHEN 'income' THEN false
-			  ELSE (s.amount < 0) <> s.refund END AS spent) x
+			CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
 			WHERE o.state = 'posted' AND `+w.sql.String()+` GROUP BY o.currency ORDER BY o.currency`, w.args...)
 		if err != nil {
 			return err

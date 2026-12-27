@@ -154,6 +154,19 @@ function Content({ operation: o, books }: { operation: Operation; books: Books }
           ))}
         </ul>
       )}
+      {o.bank && (
+        <Card>
+          <dl className="facts">
+            <div>
+              <dt>{t('bankText')}</dt>
+              <dd>{o.bank.text || '—'}</dd>
+            </div>
+          </dl>
+          <p className="hint">
+            {o.bank.file_name && o.bank.date ? t('bankLinkedFile', { file: o.bank.file_name, date: writtenDate(o.bank.date) }) : t('bankLinked')}
+          </p>
+        </Card>
+      )}
       {(o.note || o.value_on || o.original) && (
         <Card>
           <dl className="facts">
@@ -242,6 +255,7 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
         )}
       </div>
       {o.status === 'cleared' && <p className="hint">{t('unclearFirst')}</p>}
+      {locked && <p className="hint">{t('lockedText')}</p>}
       <ErrorMessage error={error} />
       {asking === 'unlink' && (
         <Confirm

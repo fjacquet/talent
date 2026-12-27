@@ -82,7 +82,8 @@ serveur l'a demandée.
 Vous cochez, corrigez une adresse, ou choisissez **Ne plus proposer**, puis **Appliquer la sélection**.
 Le choix vaut pour toute la famille quand le nom est connu ou le commerçant commun ; pour un commerçant
 de vos seuls comptes privés, il ne vaut que pour lui et n'est écrit nulle part où les autres lisent.
-Un commerçant créé ensuite sous un nom qui a son logo le reçoit sans rien demander.
+Un commerçant créé ensuite sous un nom qui a son logo le reçoit sans rien demander. C'est aussi vrai d'un
+import de relevé, dont l'aperçu montre les logos des commerçants déjà connus.
 
 Une recherche par heure et par famille, 300 sites au plus, quatre à la fois ; seule la personne qui l'a
 lancée voit ses propositions. Un redémarrage du serveur fait perdre la recherche en cours, rien d'autre.

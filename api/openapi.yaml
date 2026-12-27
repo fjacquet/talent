@@ -6,7 +6,7 @@ info:
     Errors are RFC 9457 problems whose `code` the interface translates. A POST that takes a body wants
     `application/json` (415 `unsupported_media_type`), at most 1 MiB (413 `too_large`), one value with no
     unknown field (400 `invalid_request`). A cross-origin request gets 403 `cross_origin`, a failure of the
-    server 500 `internal`. A session opened with a recovery code gets 403 `passkey_required` everywhere but
+    server 500 `internal`, a write that waited too long for a large import of the space 503 `busy`. A session opened with a recovery code gets 403 `passkey_required` everywhere but
     on `/me`, on adding a key and on logout.
 
 
@@ -703,11 +703,16 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: account, in: query, schema: { type: string, format: uuid } }
-        - { name: category, in: query, schema: { type: string, format: uuid } }
+        - { name: category, in: query, schema: { type: string }, description: "A category id, or none for the lines without one" }
+        - { name: subcategories, in: query, schema: { type: boolean }, description: With those of the category }
+        - { name: payee, in: query, schema: { type: string }, description: "A payee id, or none" }
+        - { name: currency, in: query, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [spent, received] }, description: "The category lines of one side, as the reports have them; the totals are theirs" }
         - { name: from, in: query, schema: { type: string, format: date }, description: "By effective date, the day of the operation or else of the booking" }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: state, in: query, schema: { $ref: "#/components/schemas/State" } }
         - { name: text, in: query, schema: { type: string, maxLength: 100 }, description: "In the payee name or the note, without case nor accents" }
+        - { name: only, in: query, schema: { type: string, enum: [uncategorised, awaiting] }, description: "Those with a line without a category, or a transfer whose other side is awaited" }
         - { name: cursor, in: query, schema: { type: string }, description: The next_cursor of the previous page }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
       responses:
@@ -1195,6 +1200,48 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/spending:
+    get:
+      summary: >
+        Spent and received per currency by category, payee or account, over the category lines of the
+        posted operations one reads; the totals are those of the summary of the same dates
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: by, in: query, required: true, schema: { type: string, enum: [category, payee, account] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: account, in: query, schema: { type: string, format: uuid } }
+        - { name: category, in: query, schema: { type: string, format: uuid }, description: With its subcategories }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpendingReport" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/net-worth:
+    get:
+      summary: >
+        The balance at the end of each step, per currency, of the accounts one reads and counts in the
+        total
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: step, in: query, required: true, schema: { type: string, enum: [month, quarter, year] } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: "Absent: the twelve steps that end at to" }
+        - { name: to, in: query, schema: { type: string, format: date }, description: "Absent or later than today: today" }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NetWorthReport" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/imports:
     post:
       summary: Read a bank file into one's own preview, which takes the place of the one there was
@@ -1277,6 +1324,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: decision, in: query, schema: { $ref: "#/components/schemas/Decision" } }
+        - { name: order, in: query, schema: { type: string, enum: [date] }, description: "The latest day first, rows without a date last; else the order of the file" }
         - { name: cursor, in: query, schema: { type: string } }
       responses:
         "200":
@@ -1335,6 +1383,133 @@ paths:
         "422":
           description: "`undo_changed`, `undo_locked`, `undo_account_closed`, or `undo_blocked` when an account of the import is out of reach: nothing was taken back"
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /spaces/{space}/accounts/{id}/statements:
+    get:
+      summary: The statements of an account, latest first, and what a new one could start from
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: Statements
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Statements" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Open the draft of an account, one at a time
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [to_on, closing], properties: { to_on: { type: string, format: date }, closing: { $ref: "#/components/schemas/Money" } } }
+      responses:
+        "201":
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatementView" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/statements/{id}:
+    get:
+      summary: One statement with its candidates, or with what it was validated with
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: The statement
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatementView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Forget a draft; operations stay
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Forgotten }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/statements/{id}/ticks:
+    put:
+      summary: Say which operations are on the statement of the bank, or which are not
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [operation_ids, ticked], properties: { operation_ids: { type: array, minItems: 1, items: { type: string, format: uuid } }, ticked: { type: boolean } } }
+      responses:
+        "200":
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatementView" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/statements/{id}/close:
+    post:
+      summary: Validate a draft with no gap; what is ticked is locked
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: The validated statement
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatementView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/statements/{id}/unlock:
+    post:
+      summary: Make a draft again of the latest validated statement, as holder
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatementView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/statements/{id}/adjust:
+    post:
+      summary: Enter the gap that was seen as an adjustment on the last day, ticked
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [amount], properties: { amount: { $ref: "#/components/schemas/Money" } } }
+      responses:
+        "200":
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatementView" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
   /spaces/{space}/undo:
     get:
       summary: The next of one's own actions on operations that can be taken back
@@ -1530,10 +1705,10 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum` or `operation_linked`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked` or `statement_period`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address; for logos, 20 searches and 60 images per hour and person, 8 requests at a time"
@@ -1581,6 +1756,15 @@ components:
         splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
         matching_amount: { $ref: "#/components/schemas/Money", description: "In a list filtered on a category: what the lines of that category add up to" }
         transfer: { $ref: "#/components/schemas/TransferRef", description: "On a side of a transfer, as the caller sees it now" }
+        bank:
+          description: "On the answer of one operation that a bank line is linked to; the file and its day are for who imported it"
+          type: object
+          additionalProperties: false
+          required: [text]
+          properties:
+            text: { type: string }
+            file_name: { type: string }
+            date: { type: string, format: date }
     TransferState: { type: string, enum: [complete, awaiting] }
     TransferRef:
       type: object
@@ -1717,6 +1901,64 @@ components:
               spent: { $ref: "#/components/schemas/Money" }
               received: { $ref: "#/components/schemas/Money" }
         out_of_range: { type: array, items: { type: string } }
+    ReportRow:
+      type: object
+      additionalProperties: false
+      required: [id, name, total, count]
+      properties:
+        id: { type: [string, "null"], format: uuid, description: "Null for what has no category or payee" }
+        name: { type: string }
+        total: { $ref: "#/components/schemas/Money" }
+        count: { type: integer, description: Operations with a line in the row }
+        children: { type: array, items: { $ref: "#/components/schemas/ReportRow" } }
+        direct: { type: boolean, description: The lines of the parent category itself }
+    ReportSection:
+      type: object
+      additionalProperties: false
+      required: [total, rows]
+      properties:
+        total: { $ref: "#/components/schemas/Money" }
+        rows: { type: array, items: { $ref: "#/components/schemas/ReportRow" } }
+    SpendingReport:
+      type: object
+      additionalProperties: false
+      required: [currencies]
+      properties:
+        currencies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [currency, spent, received]
+            properties:
+              currency: { type: string }
+              spent: { $ref: "#/components/schemas/ReportSection" }
+              received: { $ref: "#/components/schemas/ReportSection" }
+        out_of_range: { type: array, items: { type: string } }
+    NetWorthReport:
+      type: object
+      additionalProperties: false
+      required: [currencies, left_out]
+      properties:
+        currencies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [currency, points]
+            properties:
+              currency: { type: string }
+              points:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [date, balance]
+                  properties:
+                    date: { type: string, format: date }
+                    balance: { $ref: "#/components/schemas/Money" }
+        out_of_range: { type: array, items: { type: string } }
+        left_out: { type: integer, description: Accounts of which one sees the balance alone }
     UndoPreview:
       type: object
       additionalProperties: false
@@ -1781,7 +2023,7 @@ components:
         format: { type: string, enum: [camt053, revolut, viseca, csv] }
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
-        counts: { type: object, description: Rows per decision, additionalProperties: { type: integer } }
+        counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
         needs_mapping:
           type: object
           additionalProperties: false
@@ -1825,6 +2067,7 @@ components:
         booked_on: { type: string }
         amount: { $ref: "#/components/schemas/Money" }
         payee: { type: string }
+        logo: { type: string, format: uuid, description: "That of the payee there already is" }
         text: { type: string, description: "The text of the bank; for a rejected row, the row as read" }
         decision: { $ref: "#/components/schemas/Decision" }
         reason: { type: string }
@@ -1974,6 +2217,69 @@ components:
         created_at: { type: string, format: date-time }
         last_used_at: { type: string, format: date-time }
         current: { type: boolean, description: This key opened the current session }
+    Statement:
+      type: object
+      additionalProperties: false
+      required: [id, account_id, state, from, to, opening, closing]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        state: { type: string, enum: [draft, done] }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        opening: { $ref: "#/components/schemas/Money" }
+        closing: { $ref: "#/components/schemas/Money" }
+    StatementView:
+      type: object
+      additionalProperties: false
+      required: [id, account_id, state, from, to, opening, closing, ticked, gap, items, unlinked, can_unlock]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        state: { type: string, enum: [draft, done] }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        opening: { $ref: "#/components/schemas/Money" }
+        closing: { $ref: "#/components/schemas/Money" }
+        ticked: { $ref: "#/components/schemas/Money" }
+        gap: { $ref: "#/components/schemas/Money", description: "Closing less opening less what is ticked" }
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, ticked]
+            properties:
+              operation: { $ref: "#/components/schemas/Operation" }
+              ticked: { type: boolean }
+              partial: { type: boolean, description: "Its bank links do not add up to it, or span two statements" }
+        unlinked:
+          type: array
+          description: Bank lines of the period that no operation fully accounts for
+          items:
+            type: object
+            additionalProperties: false
+            required: [date, amount, text]
+            properties:
+              date: { type: string, format: date }
+              amount: { $ref: "#/components/schemas/Money" }
+              text: { type: string }
+        can_unlock: { type: boolean }
+    Statements:
+      type: object
+      additionalProperties: false
+      required: [statements]
+      properties:
+        statements: { type: array, items: { $ref: "#/components/schemas/Statement" } }
+        proposal:
+          type: object
+          additionalProperties: false
+          required: [to, closing, missing]
+          description: What the caller's latest imported file says of the days after the last statement
+          properties:
+            to: { type: string, format: date }
+            closing: { $ref: "#/components/schemas/Money" }
+            missing: { type: boolean, description: A statement is missing between the last one and the file }
     Money:
       type: object
       additionalProperties: false

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -188,5 +189,48 @@ func TestSlowUploadIsNotCut(t *testing.T) {
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
 		t.Fatalf("status = %d", res.StatusCode)
+	}
+}
+
+// What the screens of the import need beyond its eight routes.
+func TestImportForTheScreens(t *testing.T) {
+	_, ann, path, account := importWorld(t)
+	space := strings.TrimSuffix(path, "/imports")
+	csv := "Date;Amount;Text\n01.06.2026;-1.00;old\n03.06.2026;-2.00;late\n02.06.2026;-3.00;middle\n"
+	ann.want(ann.do("POST", path, `{"name":"f.csv","data":"`+base64.StdEncoding.EncodeToString([]byte(csv))+`",
+		"mapping":{"encoding":"utf-8","separator":";","header":true,"date":1,"amount":2,"text":3,"date_format":"02.01.2006","decimal":".","money":"CHF"}}`), 200)
+	ann.want(ann.do("PATCH", path+"/preview", `{"accounts":[{"key":"","currency":"CHF","account_id":"`+account+`"}]}`), 200)
+
+	positions := func(query string) (got []float64) {
+		t.Helper()
+		for _, r := range ann.want(ann.do("GET", path+"/preview/rows"+query, nil), 200)["rows"].([]any) {
+			got = append(got, r.(map[string]any)["position"].(float64))
+		}
+		return got
+	}
+	if got := positions("?order=date"); !slices.Equal(got, []float64{2, 3, 1}) {
+		t.Fatalf("by date: %v", got)
+	}
+	if got := positions("?order=date&cursor=3"); !slices.Equal(got, []float64{1}) {
+		t.Fatalf("after a row: %v", got)
+	}
+
+	preview := ann.want(ann.do("PATCH", path+"/preview", `{"rows":[{"position":1,"choice":{"ignore":true}}]}`), 200)
+	if preview["counts"].(map[string]any)["left_out"] != 1.0 {
+		t.Fatalf("counts = %v", preview["counts"])
+	}
+	ann.want(ann.do("POST", path+"/preview/commit", `{"digest":"`+preview["digest"].(string)+`"}`), 200)
+
+	list := ann.want(ann.do("GET", space+"/operations?only=uncategorised", nil), 200)["operations"].([]any)
+	if len(list) != 2 {
+		t.Fatalf("uncategorised: %v", list)
+	}
+	if got := ann.want(ann.do("GET", space+"/operations?only=awaiting", nil), 200)["operations"].([]any); len(got) != 0 {
+		t.Fatalf("awaiting: %v", got)
+	}
+	ann.problem(ann.do("GET", space+"/operations?only=x", nil), 400, "invalid_request")
+	one := ann.want(ann.do("GET", space+"/operations/"+list[0].(map[string]any)["id"].(string), nil), 200)
+	if bank, _ := one["bank"].(map[string]any); bank["text"] != "late" || bank["file_name"] != "f.csv" || bank["date"] == nil {
+		t.Fatalf("bank = %v", one["bank"])
 	}
 }

@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import fr from '../src/i18n/fr.json' with { type: 'json' }
 import { accessible, account, call, categories, day, member, operation, share, spaceId, start, tour } from './app'
+import { camt, csv, iban, otherIban } from './bank-files'
 import { button, expect, test, title, type Server } from './fixtures'
 
 const chf = (amount: string) => ({ amount, currency: 'CHF' })
@@ -174,6 +175,68 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await expect(page.getByRole('dialog', { name: t('deletedMeanwhile') })).toBeVisible()
       await accessible(page, 'deleted meanwhile')
       await noe.context.close()
+    })
+
+    test('the screens of the import', async ({ page, server, authenticator: _ }) => {
+      test.slow()
+      const { space, c } = await books(page, server)
+      const bank = (
+        await call(page, 'POST', `/spaces/${space}/accounts`, {
+          name: 'Banque', type: 'current', currency: 'CHF', iban, opening_balance: chf('100'), opening_date: '2020-01-01',
+        })
+      ).id
+      await operation(page, space, bank, '-20', 'CHF', { payee: 'Boulangerie', category: c['Alimentation'], date: day(-4) })
+      await operation(page, space, bank, '-20', 'CHF', { payee: 'Kiosque', date: day(-2) })
+      const input = page.getByLabel(t('importChoose'))
+      const commit = page.locator('.commit button')
+      await page.goto('/import')
+      await expect(page.getByText(t('importNone'))).toBeVisible()
+      await accessible(page, 'choose')
+      await input.setInputFiles(csv('a.csv', [[6, '-48.20', 'Boulangerie'], [5, '12,4O', 'Illisible']]))
+      await expect(title(page, t('importColumns'))).toBeVisible()
+      await page.getByLabel(t('importCurrency')).selectOption('CHF')
+      await accessible(page, 'columns')
+      await input.page().goto('/import')
+      await input.setInputFiles(camt('nouveau.xml', otherIban, [[9, '-10.00', 'Kiosque']], '50.00'))
+      await expect(title(page, t('newAccount'))).toBeVisible()
+      await accessible(page, 'account of a file')
+      await button(page, t('importExisting')).click()
+      await accessible(page, 'existing account of a file')
+
+      await page.goto('/import')
+      await input.setInputFiles(
+        camt('mois.xml', iban, [[3, '-20.00', 'Epicerie'], [3, '-5.00', 'Kiosque'], [2, '-7.00', 'Librairie']], '100.00'),
+      )
+      await expect(page.locator('.doubt')).toHaveCount(1)
+      await accessible(page, 'check')
+      await page.getByRole('button', { name: /Librairie/ }).click()
+      await accessible(page, 'row of a file')
+      await button(page, t('done')).click()
+      await page.goto('/import')
+      await expect(page.getByRole('heading', { name: t('importPending', { file: 'mois.xml' }) })).toBeVisible()
+      await accessible(page, 'pending import')
+      await page.getByRole('link', { name: t('importContinue') }).click()
+      await page.locator('.doubt input').first().check()
+      await expect(commit).toHaveAttribute('aria-disabled', 'false')
+      await commit.click()
+      await expect(title(page, t('importDone'))).toBeVisible()
+      await expect(page.locator('.balances')).toHaveCount(1)
+      await accessible(page, 'imported')
+      await button(page, t('importUndoThis')).click()
+      await accessible(page, 'cancel an import')
+      await button(page, t('keep')).click()
+      await page.goto('/import')
+      await expect(page.locator('.imports li')).toHaveCount(1)
+      await accessible(page, 'past imports')
+      await page.goto('/operations')
+      await button(page, t('undo')).click()
+      await expect(page.getByRole('dialog').getByRole('button', { name: t('undo') })).toBeVisible()
+      await accessible(page, 'undo an import')
+      await page.keyboard.press('Escape')
+      await page.goto('/operations?only=uncategorised')
+      await page.getByRole('link', { name: /Librairie/ }).click()
+      await expect(page.getByText(t('bankText'))).toBeVisible()
+      await accessible(page, 'operation from the bank')
     })
 
     // Without a service worker, so that the test can hold and lose a request.
