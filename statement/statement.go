@@ -1,5 +1,6 @@
 // Package statement reads bank statement files: CAMT.053, Viseca and Revolut
-// exports, and any other CSV through a column mapping. It never guesses a value:
+// exports, the files of securities and crypto of Selma and Revolut, and any other CSV through a column
+// mapping. It never guesses a value:
 // what it cannot read is returned as a Rejection.
 package statement
 
@@ -70,6 +71,7 @@ type Row struct {
 	At                            string           // RFC 3339 without zone, when the file gives a time
 	Pending                       string           // not empty: not booked, with why
 	Parts                         []Part           // a grouped entry: at least two, their sum is Amount
+	Security                      *Movement        `json:",omitempty"` // of a file of securities or crypto
 }
 
 // Statement is the rows of one account.
@@ -117,6 +119,9 @@ func Detect(head []byte) (string, bool) {
 		if revolutColumns(header).has(revolutHeaders...) {
 			return "revolut", true
 		}
+		if format, ok := securitiesFormat(cols); ok {
+			return format, true
+		}
 	}
 	// A mapped CSV may start with title lines.
 	for _, line := range strings.SplitN(text, "\n", 11) {
@@ -144,6 +149,12 @@ func Parse(ctx context.Context, format string, r io.Reader, m *Mapping) (Result,
 		err = parseViseca(b, data)
 	case "revolut":
 		err = parseRevolut(b, data)
+	case "selma":
+		err = parseSelma(b, data)
+	case "revolut-invest":
+		err = parseInvest(b, data)
+	case "revolut-crypto":
+		err = parseCrypto(b, data)
 	case "csv":
 		err = parseMapped(b, data, m)
 	default:
