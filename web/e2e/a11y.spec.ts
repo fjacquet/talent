@@ -138,8 +138,9 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await call(page, 'POST', `/spaces/${space}/transfers`, { ...ids, from: courant, to: epargne, sent: chf('50'), received: chf('50'), date: day(-1) })
 
       await page.goto('/operations?q=a')
-      await page.getByText(t('filters'), { exact: true }).click()
       await accessible(page, 'operations')
+      await button(page, t('filters')).click()
+      await accessible(page, 'filters')
       await page.goto('/operations?q=rien')
       await expect(page.getByRole('heading', { name: t('noMatch') })).toBeVisible()
       await accessible(page, 'no match')

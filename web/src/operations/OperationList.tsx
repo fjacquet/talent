@@ -1,7 +1,7 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { FileUp, Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { FileUp, Search, Undo2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { api, type Operation } from '../api/client'
@@ -17,9 +17,9 @@ import { errorText } from '../ui/errorText'
 import { Money } from '../ui/Money'
 import { useToast } from '../ui/Toast'
 import { canEdit, transition } from './actions'
-import { tree } from './CategoryPicker'
-import { writtenDate } from './fields'
+import { FilterBar, names, type Filtering } from './FilterBar'
 import { dayOf, OperationDays } from './OperationRow'
+import { parseSearch } from './search'
 import { useUndo } from './UndoDialog'
 
 export function OperationsScreen() {
@@ -42,11 +42,6 @@ export const chunkSize = 40
 type Place = { y: number; row: string; chunk: number; heights: Map<number, number> }
 const places = new Map<string, Place>()
 
-const names = ['q', 'account', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to'] as const
-// And 'subcategories', which only widens the category.
-type Filtering = Record<(typeof names)[number] | 'subcategories', string>
-type Books = NonNullable<ReturnType<typeof useBooks>['books']>
-
 export function Operations({ account }: { account?: Account }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
@@ -62,13 +57,13 @@ export function Operations({ account }: { account?: Account }) {
   const filters = Object.fromEntries(
     [...names, 'subcategories'].map((n) => [n, (n === 'account' && account?.id) || params.get(n) || '']),
   ) as Filtering
-  const set = (name: string, value: string) => {
+  const set = (values: Partial<Filtering>) => {
     // From the address bar: the router renders later, and a second choice would undo the first.
     const next = new URLSearchParams(window.location.search)
-    if (value) next.set(name, value)
-    else next.delete(name)
-    // It belongs to the category chosen before.
-    if (name === 'category') next.delete('subcategories')
+    for (const [name, value] of Object.entries(values)) {
+      if (value) next.set(name, value)
+      else next.delete(name)
+    }
     setParams(next, { replace: true })
   }
 
@@ -78,7 +73,7 @@ export function Operations({ account }: { account?: Account }) {
     queryFn: async ({ pageParam }) => {
       const { q, account, category, subcategories, payee, side, currency, state, only, from, to } = filters
       const query = {
-        ...(q && { text: q }),
+        ...parseSearch(q),
         ...(account && { account }),
         ...(category && { category }),
         ...(subcategories && { subcategories: true }),
@@ -183,13 +178,13 @@ export function Operations({ account }: { account?: Account }) {
   return (
     <div className="operations">
       <div className="toolbar">
-        <SearchField field={searchField} value={filters.q} onChange={(q) => set('q', q)} />
+        <SearchField field={searchField} value={filters.q} onChange={(q) => set({ q })} />
         <Button onPress={undo}>
           <Undo2 aria-hidden="true" />
           {t('undo')}
         </Button>
       </div>
-      {books && <Filters filters={filters} set={set} books={books} fixedAccount={!!account} payee={operations[0]?.payee} />}
+      {books && <FilterBar filters={filters} set={set} books={books} fixedAccount={!!account} payee={operations[0]?.payee} />}
       {!books || !first ? (
         failure ? (
           <Card className="empty">
@@ -381,87 +376,5 @@ function SearchField({ field, value, onChange }: { field: RefObject<HTMLInputEle
         onChange={(event) => setText(event.target.value)}
       />
     </label>
-  )
-}
-
-function Filters({ filters, set, books, fixedAccount, payee }: {
-  filters: Filtering
-  set: (name: string, value: string) => void
-  books: Books
-  fixedAccount: boolean
-  /** The name behind the payee filter, as the operations found carry it. */
-  payee?: string
-}) {
-  const { t, i18n } = useTranslation()
-  const states = { planned: t('statePlanned'), posted: t('statePosted'), cancelled: t('stateCancelled') }
-  const said: Record<(typeof names)[number], () => string> = {
-    q: () => (i18n.language === 'fr' ? `« ${filters.q} »` : `“${filters.q}”`),
-    account: () => books.accounts.get(filters.account)?.name ?? '?',
-    category: () => {
-      if (filters.category === 'none') return t('noCategory')
-      const name = books.categories.get(filters.category)?.name ?? '?'
-      return filters.subcategories ? t('withSubcategories', { category: name }) : name
-    },
-    payee: () => (filters.payee === 'none' ? t('noPayee') : (payee ?? '?')),
-    side: () => t(filters.side === 'received' ? 'receivedSide' : 'spent'),
-    currency: () => filters.currency,
-    state: () => states[filters.state as keyof typeof states] ?? filters.state,
-    only: () => t(filters.only === 'awaiting' ? 'onlyAwaiting' : 'onlyUncategorised'),
-    from: () => t('fromDay', { date: writtenDate(filters.from) }),
-    to: () => t('toDay', { date: writtenDate(filters.to) }),
-  }
-  const used = names.filter((n) => filters[n] && !(n === 'account' && fixedAccount))
-  const id = useId()
-  // The label apart from the list: around it, its name would take in every option.
-  const choice = (name: (typeof names)[number], label: string, options: (readonly [string, string])[]) => (
-    <div className="field">
-      <label htmlFor={`${id}${name}`}>{label}</label>
-      <select id={`${id}${name}`} value={filters[name]} onChange={(event) => set(name, event.target.value)}>
-        <option value="">{t('all')}</option>
-        {options.map(([value, text]) => (
-          <option key={value} value={value}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
-  return (
-    <>
-      <details className="filters">
-        <summary className="button plain">
-          <SlidersHorizontal aria-hidden="true" />
-          {t('filters')}
-        </summary>
-        <div className="card">
-          {!fixedAccount && choice('account', t('account'), [...books.accounts.values()].map((a) => [a.id, a.name]))}
-          {choice('category', t('category'), [
-            ['none', t('noCategory')],
-            ...tree([...books.categories.values()]).map((c) => [c.id, c.parent_id ? `\u2003${c.name}` : c.name] as const),
-          ])}
-          {choice('state', t('state'), Object.entries(states))}
-          <label className="field">
-            <span>{t('dateFrom')}</span>
-            <input type="date" value={filters.from} onChange={(event) => set('from', event.target.value)} />
-          </label>
-          <label className="field">
-            <span>{t('dateTo')}</span>
-            <input type="date" value={filters.to} onChange={(event) => set('to', event.target.value)} />
-          </label>
-        </div>
-      </details>
-      {used.length > 0 && (
-        <ul className="chips" aria-label={t('filtersInUse')}>
-          {used.map((n) => (
-            <li key={n}>
-              <Button className="chip" aria-label={t('removeFilter', { filter: said[n]() })} onPress={() => set(n, '')}>
-                {said[n]()}
-                <X aria-hidden="true" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
   )
 }

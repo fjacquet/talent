@@ -89,14 +89,16 @@ function Shortcuts() {
   const navigate = useNavigate()
   const undo = useUndo()
   const [help, setHelp] = useState(false)
+  // On a list already: its search, with the filters as they are.
+  const search = () => {
+    const field = document.querySelector<HTMLInputElement>('.search input')
+    if (field) field.focus()
+    else navigate('/operations', { state: { search: true } })
+  }
   useKeys({
     n: () => navigate(newOperation),
-    // On a list already: its search, with the filters as they are.
-    r: () => {
-      const field = document.querySelector<HTMLInputElement>('.search input')
-      if (field) field.focus()
-      else navigate('/operations', { state: { search: true } })
-    },
+    r: search,
+    '/': search,
     z: undo,
     '?': () => setHelp(true),
   })
