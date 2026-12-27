@@ -11,10 +11,10 @@ import (
 	"github.com/fjacquet/talent/internal/ledger"
 )
 
-// A file of 1,000 rows is previewed and written in less than 5 s, one of 4,000, the most a file may
-// hold, in less than 20 s. « Défaire » dry runs and then undoes: less than 60 s.
+// A file of 1,000 rows is previewed and written in less than 5 s, one of 5,000, the most a file may
+// hold, in less than 20 s, and « Défaire » takes it back in that time.
 func TestImportVolume(t *testing.T) {
-	for rows, budget := range map[int]time.Duration{1000: 5 * time.Second, 4000: 20 * time.Second} {
+	for rows, budget := range map[int]time.Duration{1000: 5 * time.Second, 5000: 20 * time.Second} {
 		t.Run(fmt.Sprint(rows), func(t *testing.T) {
 			b := newBook(t)
 			b.must(b.SetKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "word", Sense: "both", Label: "shop", Category: b.Food}))
@@ -42,7 +42,6 @@ func TestImportVolume(t *testing.T) {
 			if p.Counts["known"] != rows {
 				t.Fatalf("counts = %v", p.Counts)
 			}
-			budget = time.Minute
 			var u ledger.UndoPreview
 			timed("next undo", func() {
 				var err error
