@@ -32,9 +32,10 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: talent serve|migrate|healthcheck|invite-space|invite-recovery <user id>|import-export <file>|drop-restoring <file>|restore-space <space id>|purge")
+	usage := errors.New("usage: talent serve|migrate|healthcheck|invite-space|invite-recovery <user id>|import-export <file>|drop-restoring <file>|restore-space [<space id>]|purge")
 	want := map[string]int{"serve": 1, "migrate": 1, "healthcheck": 1, "invite-space": 1, "invite-recovery": 2, "import-export": 2, "drop-restoring": 2, "restore-space": 2, "purge": 1}
-	if len(args) == 0 || len(args) != want[args[0]] {
+	// Without an id, restore-space lists.
+	if len(args) == 0 || len(args) != want[args[0]] && !(len(args) == 1 && args[0] == "restore-space") {
 		return usage
 	}
 	cfg, err := config.Load(os.Getenv)
@@ -112,6 +113,13 @@ func deletion(cfg config.Config, args []string) error {
 	if args[0] == "purge" {
 		n, err := s.Purge(ctx)
 		fmt.Println("families erased:", n)
+		return err
+	}
+	if len(args) == 1 {
+		list, err := s.DeletedFamilies(ctx)
+		for _, f := range list {
+			fmt.Printf("%s\t%s\trestorable until %s\n", f.ID, f.Name, f.Until.UTC().Format("2006-01-02 15:04 MST"))
+		}
 		return err
 	}
 	space, err := uuid.Parse(args[1])

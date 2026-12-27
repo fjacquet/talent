@@ -16,7 +16,7 @@ test('accept invitation', async ({ page, server, authenticator }) => {
   for (const text of [
     'Camille Exemple, qui exploite ce serveur à titre privé.',
     'Camille Exemple peut techniquement lire toute la base, y compris vos comptes privés.',
-    'Un administrateur peut supprimer la famille : elle est alors effacée du serveur après 30 jours, et des sauvegardes après 12 mois au plus.',
+    'Un administrateur peut supprimer la famille : elle est alors effacée du serveur après 30 jours, et des sauvegardes au plus tard 12 mois après cet effacement.',
     'Rien n’est garanti : gardez vos relevés de banque. Exportez de temps en temps vos données, depuis les réglages.',
   ]) {
     await expect(page.getByText(text)).toBeVisible()

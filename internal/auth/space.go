@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -48,23 +49,54 @@ func (s *Service) RestoreSpace(ctx context.Context, space uuid.UUID) error {
 	return err
 }
 
+// DeletedFamilies lists those that can still be restored, for the operator.
+func (s *Service) DeletedFamilies(ctx context.Context) (list []DeletedSpace, err error) {
+	err = s.read(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, name, deleted_at, deleted_at + interval '720 hours' FROM space
+			WHERE deleted_at > now() - interval '720 hours' ORDER BY deleted_at, id`)
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DeletedSpace])
+		return err
+	})
+	return list, err
+}
+
 // Purge erases the families deleted 30 days ago or more, one transaction each, and returns how many.
-// Stopped in the middle, it goes on the next time.
+// One that fails stays whole and does not stop the others. Stopped in the middle, it goes on the next time.
 func (s *Service) Purge(ctx context.Context) (n int, err error) {
-	for {
-		var found bool
+	var due []uuid.UUID
+	err = s.read(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT id FROM space WHERE deleted_at <= now() - interval '720 hours' ORDER BY deleted_at, id")
+		if err != nil {
+			return err
+		}
+		due, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	var failed []error
+	for _, space := range due {
+		var done bool
 		err := s.write(ctx, func(tx pgx.Tx) error {
 			// The books of years take longer than a request may.
 			if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
 				return err
 			}
-			return tx.QueryRow(ctx, "SELECT purge_space()").Scan(&found)
+			return tx.QueryRow(ctx, "SELECT purge_space($1)", space).Scan(&done)
 		})
-		if err != nil || !found {
-			return n, err
+		switch {
+		case err != nil:
+			// The id alone: a name stays out of the log.
+			failed = append(failed, fmt.Errorf("family %s: %w", space, err))
+		case done:
+			n++
 		}
-		n++
 	}
+	return n, errors.Join(failed...)
 }
 
 // DeleteAccount removes the person of sess, who belongs to no family: keys, sessions, codes and links.

@@ -23,7 +23,7 @@ async function check(page: Page, screen: string) {
   await page.emulateMedia({ colorScheme: 'light' })
 }
 
-const gone = /^La famille Famille Exemple a été supprimée le \d/
+const gone = /^«\sFamille Exemple\s» a été supprimée le \d/
 
 test('delete a family, take it back, erase it, then delete an account', async ({ page, server, browser, authenticator: _ }) => {
   test.slow()
@@ -38,7 +38,7 @@ test('delete a family, take it back, erase it, then delete an account', async ({
     await expect(page.getByRole('link', { name: 'Exporter' })).toBeVisible()
     await expect(page.getByText('Perdent aussi l’accès : Noé.')).toBeVisible()
     await expect(page.getByText(`talent restore-space ${space}`)).toBeVisible()
-    await expect(page.getByText('jusqu’à 12 mois')).toBeVisible()
+    await expect(page.getByText('12 mois après son effacement')).toBeVisible()
     await expect(button(page, 'Supprimer la famille')).toBeDisabled()
     await page.getByLabel('Tapez « Famille Exemple » pour confirmer').fill('Famille Exemple')
   }
@@ -55,6 +55,7 @@ test('delete a family, take it back, erase it, then delete an account', async ({
   await expect(other.page.getByRole('navigation')).toHaveCount(0)
   await expect(other.page.getByText('restore-space')).toHaveCount(0)
   await expect(other.page.getByRole('button', { name: 'Supprimer mon compte' })).toHaveCount(0)
+  await expect(other.page.getByText('une fois la famille effacée, dans 30 jours au plus')).toBeVisible()
   await check(other.page, 'deleted-member')
 
   server.talent('restore-space', space)
@@ -64,7 +65,7 @@ test('delete a family, take it back, erase it, then delete an account', async ({
   await erase()
   await button(page, 'Supprimer la famille').click()
   await expect(title(page, gone)).toBeVisible()
-  server.sql("UPDATE talent.space SET deleted_at = now() - interval '721 hours'")
+  server.sql(`UPDATE talent.space SET deleted_at = now() - interval '721 hours' WHERE id = '${space}'`)
   expect(server.talent('purge')).toBe('families erased: 1')
 
   await other.page.reload()

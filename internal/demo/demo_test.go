@@ -127,3 +127,26 @@ func TestFillAfterDeletion(t *testing.T) {
 		}
 	}
 }
+
+// Erased while the server runs, the people of the demonstration are refused until the next start.
+func TestEnteringAnErasedDemonstration(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	signer, err := auth.New(db.Auth, "http://localhost:8080", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer.Demo = true
+	if err := Fill(ctx, signer, ledger.New(db.App, time.Now), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Super.Exec(ctx, "UPDATE talent.space SET deleted_at = now() - interval '800 hours'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := signer.Purge(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := signer.OpenDemo(ctx, signer.DemoPeople()[0].ID, ""); err != auth.ErrNotFound {
+		t.Errorf("entering after the erasure: %v, want %v", err, auth.ErrNotFound)
+	}
+}

@@ -42,6 +42,7 @@ export function Deleted({ families, onContinue }: { families: DeletedSpace[]; on
           </Card>
         ),
       )}
+      {!onContinue && <p>{t('deleteMeLater')}</p>}
       <ErrorMessage error={error} />
       {onContinue ? (
         <Button

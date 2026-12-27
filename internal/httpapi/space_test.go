@@ -27,6 +27,13 @@ func (w *world) exec(sql string, args ...any) {
 	}
 }
 
+// key gives user a way to sign in.
+func (w *world) key(user uuid.UUID) {
+	w.t.Helper()
+	w.exec(`INSERT INTO talent.credential (id, user_id, data, device, created_at, last_used_at)
+		VALUES ($1, $2, '{}', '', now(), now())`, []byte(user.String()), user)
+}
+
 func (w *world) texts(sql string, args ...any) []string {
 	w.t.Helper()
 	rows, err := w.db.Super.Query(context.Background(), sql, args...)
@@ -287,14 +294,19 @@ func TestDeletedFamilyIsOutOfReachInTheDatabase(t *testing.T) {
 		"SELECT restore_space(current_setting('app.space_id')::uuid)",
 		"SELECT purge_space()",
 		"DELETE FROM membership WHERE space_id = current_setting('app.space_id')::uuid",
+		// Without a WHERE, no read policy is asked: the delete policy must refuse on its own.
+		"DELETE FROM membership",
 		"UPDATE operation SET note = 'x'",
 		"DELETE FROM split",
 		"SELECT create_account(gen_random_uuid(), 'A', 'cash', 'CHF', NULL, NULL, 0, '2026-01-01')",
 	} {
-		_ = w.db.App.Write(ctx, f.Alice, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, sql)
-			return err
-		})
+		// Bruno too: Alice is the last administrator, whose row another rule keeps.
+		for _, who := range []store.Who{f.Alice, f.Bruno} {
+			_ = w.db.App.Write(ctx, who, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, sql)
+				return err
+			})
+		}
 	}
 	for table, rows := range w.rowsOf(f.Alice.Space) {
 		if rows != before[table] {
@@ -362,7 +374,16 @@ func TestPurge(t *testing.T) {
 		}
 	}
 	other := w.rowsOf(f.David.Space)
-	people := w.texts("SELECT coalesce(string_agg(x::text, ';' ORDER BY id), '') FROM talent.app_user x")
+	// I1: with the family go those who have no other and no way to sign in. Alice has a key, Ada a
+	// code; Ben never registered; Cid left, and Dee deleted their account, so history alone names them.
+	w.key(f.Alice.User)
+	ada, ben, cid := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	for id, name := range map[uuid.UUID]string{ada: "Ada", ben: "Ben", cid: "Cid"} {
+		w.exec("INSERT INTO talent.app_user (id, name) VALUES ($1, $2)", id, name)
+		w.exec("INSERT INTO talent.membership (space_id, user_id, role) VALUES ($1, $2, 'member')", f.Alice.Space, id)
+	}
+	w.exec("INSERT INTO talent.recovery_code (hash, user_id) VALUES ('\\x0a', $1)", ada)
+	w.exec("DELETE FROM talent.membership WHERE user_id = $1", cid)
 
 	if n := purge(t, w); n != 0 {
 		t.Fatalf("purged %d families that nobody deleted", n)
@@ -385,8 +406,10 @@ func TestPurge(t *testing.T) {
 			t.Errorf("the other family changed in %s", table)
 		}
 	}
-	if got := w.texts("SELECT coalesce(string_agg(x::text, ';' ORDER BY id), '') FROM talent.app_user x"); got[0] != people[0] {
-		t.Error("the accounts of people changed")
+	// Bruno is in David's family too; Chloe had no way in.
+	want := []string{"Ada", "Alice", "Bruno", "David"}
+	if got := w.texts("SELECT name FROM talent.app_user ORDER BY name"); !slices.Equal(got, want) {
+		t.Errorf("people after the purge = %v, want %v", got, want)
 	}
 	if n := purge(t, w); n != 0 {
 		t.Fatalf("a second run purged %d", n)
@@ -399,32 +422,76 @@ func TestPurge(t *testing.T) {
 	alice.problem(alice.do("GET", "/spaces/"+f.Alice.Space.String(), nil), 404, "not_found")
 }
 
+// One family that fails stays whole, and does not keep the next one; a later run takes it.
 func TestPurgeInterruptedAndRunAgain(t *testing.T) {
 	w, f := deletionStage(t)
 	w.deletedSince(f.Alice.Space, "800 hours")
 	w.deletedSince(f.David.Space, "750 hours")
-	second := w.rowsOf(f.David.Space)
-	// The second family fails at its very end.
+	first := w.rowsOf(f.Alice.Space)
+	// The older family fails at its very end.
 	w.exec(`CREATE FUNCTION talent.stop() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''stop''; END';
 		GRANT EXECUTE ON FUNCTION talent.stop() TO talent_policy`)
-	w.exec("CREATE TRIGGER stop BEFORE DELETE ON talent.space FOR EACH ROW WHEN (OLD.id = '" + f.David.Space.String() + "') EXECUTE FUNCTION talent.stop()")
+	w.exec("CREATE TRIGGER stop BEFORE DELETE ON talent.space FOR EACH ROW WHEN (OLD.id = '" + f.Alice.Space.String() + "') EXECUTE FUNCTION talent.stop()")
 	n, err := w.svc.Purge(context.Background())
 	if err == nil || n != 1 {
-		t.Fatalf("interrupted purge = %d, %v", n, err)
+		t.Fatalf("purge with a family that fails = %d, %v", n, err)
+	}
+	if strings.Contains(err.Error(), "Home") {
+		t.Errorf("the error names the family: %v", err)
+	}
+	for table, rows := range w.rowsOf(f.Alice.Space) {
+		if rows != first[table] {
+			t.Errorf("the family that failed is half gone: %s", table)
+		}
 	}
 	for table, rows := range w.rowsOf(f.David.Space) {
-		if rows != second[table] {
-			t.Errorf("the interrupted family is half gone: %s", table)
+		if rows != "" {
+			t.Errorf("%s still holds %s", table, rows)
 		}
 	}
 	w.exec("DROP TRIGGER stop ON talent.space")
 	if n := purge(t, w); n != 1 {
 		t.Fatalf("run again = %d", n)
 	}
-	for table, rows := range w.rowsOf(f.David.Space) {
+	for table, rows := range w.rowsOf(f.Alice.Space) {
 		if rows != "" {
 			t.Errorf("%s still holds %s", table, rows)
 		}
+	}
+}
+
+// The name that a deleted account left in one family goes with that family.
+func TestPurgeForgetsADeletedAccount(t *testing.T) {
+	w, f := deletionStage(t)
+	bruno := w.signedIn(f.Bruno.User)
+	w.exec("DELETE FROM talent.membership WHERE user_id = $1", f.Bruno.User)
+	bruno.want(bruno.do("DELETE", "/me", nil), 204)
+	named := func() int { return w.count("SELECT count(*) FROM talent.app_user WHERE id = $1", f.Bruno.User) }
+	w.deletedSince(f.David.Space, "721 hours")
+	purge(t, w)
+	if named() != 1 {
+		t.Fatal("the name left while the first family's history needs it")
+	}
+	w.deletedSince(f.Alice.Space, "721 hours")
+	purge(t, w)
+	if named() != 0 {
+		t.Error("the name stays though no family is left that speaks of them")
+	}
+}
+
+// The operator, without an identifier, reads which families can still be taken back.
+func TestDeletedFamilies(t *testing.T) {
+	w, f := deletionStage(t)
+	ctx := context.Background()
+	w.deletedSince(f.Alice.Space, "1 hour")
+	w.deletedSince(f.David.Space, "721 hours")
+	list, err := w.svc.DeletedFamilies(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].ID != f.Alice.Space || list[0].Name != "Home" || list[0].Until == nil ||
+		list[0].Until.Sub(list[0].Deleted) != 720*time.Hour {
+		t.Fatalf("deleted families = %+v", list)
 	}
 }
 
@@ -518,9 +585,9 @@ func TestDeleteAccount(t *testing.T) {
 	alice.want(alice.do("DELETE", "/spaces/"+f.Alice.Space.String(), `{"name":"Home"}`), 204)
 	// It can still be taken back: its people are still of it.
 	chloe.problem(chloe.do("DELETE", "/me", nil), 409, "has_family")
+	w.exec("INSERT INTO talent.recovery_code (hash, user_id) VALUES ('\\x02', $1)", f.Chloe.User)
 	w.deletedSince(f.Alice.Space, "721 hours")
 	purge(t, w)
-	w.exec("INSERT INTO talent.recovery_code (hash, user_id) VALUES ('\\x02', $1)", f.Chloe.User)
 	w.pass(11 * time.Minute)
 	chloe.problem(chloe.do("DELETE", "/me", nil), 403, "reauth_required")
 	w.exec("UPDATE talent.session SET verified_at = $1", w.svc.Now())

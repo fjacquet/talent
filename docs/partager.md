@@ -64,8 +64,9 @@ famille.
   supprimée le … », et rien d'autre.
 - Pendant 30 jours, la personne qui héberge peut la rétablir : `talent restore-space IDENTIFIANT`
   (l'identifiant est affiché aux administrateurs). Les invitations en attente ne reviennent pas.
-- Ensuite, tout ce qu'elle contenait est effacé du serveur. Les sauvegardes le gardent jusqu'à
-  12 mois avec les réglages fournis.
+- Ensuite, tout ce qu'elle contenait est effacé du serveur, avec les personnes qui n'avaient pas
+  d'autre famille et aucun moyen de se connecter. Les sauvegardes le perdent au plus tard 12 mois
+  après cet effacement, avec les réglages fournis.
 
 ## Supprimer son compte
 

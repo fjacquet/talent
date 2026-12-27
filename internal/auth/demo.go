@@ -78,6 +78,14 @@ func (s *Service) OpenDemo(ctx context.Context, user uuid.UUID, userAgent string
 		return "", ErrNotFound
 	}
 	err = s.write(ctx, func(tx pgx.Tx) error {
+		// Gone with an erased family, until the next start makes them again.
+		var there bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM app_user WHERE id = $1)", user).Scan(&there); err != nil {
+			return err
+		}
+		if !there {
+			return ErrNotFound
+		}
 		session, err = s.createSession(ctx, tx, user, userAgent, false, nil)
 		return err
 	})

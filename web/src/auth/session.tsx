@@ -164,20 +164,20 @@ function NoSpace() {
           {t('signOut')}
         </Button>
         <Button variant="link" className="danger" onPress={() => setAsking(true)}>
-          {t('deleteAccount')}
+          {t('deleteMe')}
         </Button>
       </Card>
       {asking && (
         <Confirm
-          title={t('deleteAccountTitle')}
-          confirm={t('deleteAccount')}
+          title={t('deleteMeTitle')}
+          confirm={t('deleteMe')}
           onClose={() => setAsking(false)}
           onConfirm={async () => {
             await reauth(() => api.DELETE('/me'))
             location.assign('/')
           }}
         >
-          <p>{t('deleteAccountText')}</p>
+          <p>{t('deleteMeText')}</p>
         </Confirm>
       )}
     </AuthScreen>

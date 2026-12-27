@@ -193,6 +193,7 @@ Un administrateur supprime sa famille depuis l'application : elle devient aussit
 Pendant 30 jours, vous pouvez la rétablir avec l'identifiant affiché à ses administrateurs :
 
 ```sh
+docker compose exec -T talent /talent restore-space              # les familles supprimées : identifiant, nom, échéance
 docker compose exec -T talent /talent restore-space IDENTIFIANT
 ```
 
@@ -202,7 +203,7 @@ Ensuite, le serveur l'efface lui-même, au démarrage puis une fois par jour. Po
 docker compose exec -T talent /talent purge
 ```
 
-Les sauvegardes gardent une famille effacée jusqu'à 12 mois (voir [Sauvegardes](#sauvegardes)). Après
+Les sauvegardes perdent une famille au plus tard 12 mois après son effacement (voir [Sauvegardes](#sauvegardes)). Après
 la restauration d'une sauvegarde, les familles supprimées à sa date le sont toujours, et celles dont
 les 30 jours sont passés sont effacées au démarrage. Une famille supprimée **après** l'instantané
 redevient accessible : ses administrateurs doivent la supprimer à nouveau.

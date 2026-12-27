@@ -7,7 +7,7 @@ ALTER TABLE talent.space ADD COLUMN deleted_at timestamptz;
 CREATE INDEX ON talent.space (deleted_at) WHERE deleted_at IS NOT NULL;
 GRANT UPDATE (deleted_at) ON talent.space TO talent_policy;
 
--- Every policy asks one of these three: a deleted family has no member, no administrator and no account.
+-- The policies ask one of these three: a deleted family has no member, no administrator and no account.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION talent.is_member() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
@@ -40,6 +40,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
     AND a.level >= min
 $$;
 -- +goose StatementEnd
+
+-- Leaving was the one policy that asked none of them (00009).
+ALTER POLICY remove ON talent.membership
+  USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid AND talent.is_member()
+    AND (user_id = nullif(current_setting('app.user_id', true), '')::uuid OR talent.is_admin()));
 
 -- The caller names the family by the setting of its transaction, and must administer it. A link into
 -- the family does not come back with it.
@@ -113,24 +118,62 @@ GRANT SELECT, DELETE ON talent.account, talent.account_private, talent.account_a
   talent.known_label, talent.known_site, talent.import, talent.import_row, talent.import_account,
   talent.bank_line, talent.allocation, talent.statement, talent.statement_tick, talent.invitation TO talent_policy;
 
--- Erases one family that is due, whole or not at all, and says whether there was one. One copy of the
--- server works at a time. A table of a family that is missing here fails TestPurge.
+-- The person behind an account that is deleted, or one of an erased family: gone when they belong to
+-- no family and have no way to sign in. Their row stays, with their name and no way in, while the
+-- history of a family speaks of them.
+GRANT SELECT ON talent.credential, talent.recovery_code, talent.session TO talent_policy;
+GRANT DELETE ON talent.session TO talent_policy;
 -- +goose StatementBegin
-CREATE FUNCTION talent.purge_space() RETURNS boolean
+CREATE FUNCTION talent.forget_person(p_user uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+BEGIN
+  IF EXISTS (SELECT FROM membership WHERE user_id = p_user)
+     OR EXISTS (SELECT FROM credential WHERE user_id = p_user)
+     OR EXISTS (SELECT FROM recovery_code WHERE user_id = p_user)
+     OR EXISTS (SELECT FROM change_log WHERE object = 'membership' AND object_id = p_user) THEN
+    RETURN;
+  END IF;
+  -- All or nothing: their sessions and links stay with a row that stays.
+  BEGIN
+    DELETE FROM session WHERE user_id = p_user;
+    DELETE FROM invitation WHERE user_id = p_user OR created_by = p_user;
+    DELETE FROM app_user WHERE id = p_user;
+  EXCEPTION WHEN foreign_key_violation THEN
+    -- They signed something that stays.
+  END;
+END $$;
+-- +goose StatementEnd
+
+-- Erases one family that is due, whole or not at all, and says whether it did. One copy of the server
+-- works at a time. A table of a family that is missing here fails TestPurge.
+-- +goose StatementBegin
+CREATE FUNCTION talent.purge_space(p_space uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
 DECLARE
   sid uuid;
+  people uuid[];
 BEGIN
   PERFORM require_read_committed();
   IF NOT pg_try_advisory_xact_lock(hashtextextended('talent:purge', 0)) THEN
     RETURN false;
   END IF;
   -- The lock on the row, then the condition again: a restore under way is waited for.
-  SELECT id INTO sid FROM space WHERE deleted_at <= now() - interval '720 hours'
-    ORDER BY deleted_at, id LIMIT 1 FOR UPDATE;
+  SELECT id INTO sid FROM space WHERE id = p_space AND deleted_at <= now() - interval '720 hours' FOR UPDATE;
   IF sid IS NULL THEN
     RETURN false;
   END IF;
+  -- Everyone the family speaks of, read before its history goes.
+  people := ARRAY(
+    SELECT user_id FROM membership WHERE space_id = sid
+    UNION SELECT author FROM change_log WHERE space_id = sid
+    UNION SELECT object_id FROM change_log WHERE space_id = sid AND object = 'membership'
+    UNION SELECT created_by FROM operation WHERE space_id = sid
+    UNION SELECT cleared_by FROM operation WHERE space_id = sid AND cleared_by IS NOT NULL
+    UNION SELECT owner_id FROM payee WHERE space_id = sid
+    UNION SELECT author FROM import WHERE space_id = sid
+    UNION SELECT author FROM statement WHERE space_id = sid
+    UNION SELECT author_done FROM statement WHERE space_id = sid AND author_done IS NOT NULL
+    UNION SELECT author FROM allocation WHERE space_id = sid);
   -- What refers to a row goes before it.
   DELETE FROM allocation      WHERE space_id = sid;
   DELETE FROM bank_line       WHERE space_id = sid;
@@ -154,36 +197,19 @@ BEGIN
   DELETE FROM invitation      WHERE space_id = sid;
   DELETE FROM membership      WHERE space_id = sid;
   DELETE FROM space           WHERE id = sid;
+  PERFORM forget_person(u) FROM unnest(people) u;
   RETURN true;
 END $$;
 -- +goose StatementEnd
 
--- The person behind an account that is deleted. Their row stays, with their name and no way in, while
--- the history of a family speaks of them.
--- +goose StatementBegin
-CREATE FUNCTION talent.forget_person(p_user uuid) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
-BEGIN
-  IF EXISTS (SELECT FROM membership WHERE user_id = p_user)
-     OR EXISTS (SELECT FROM change_log WHERE object = 'membership' AND object_id = p_user) THEN
-    RETURN;
-  END IF;
-  BEGIN
-    DELETE FROM app_user WHERE id = p_user;
-  EXCEPTION WHEN foreign_key_violation THEN
-    -- They signed something that stays.
-  END;
-END $$;
--- +goose StatementEnd
-
 REVOKE ALL ON FUNCTION talent.delete_space(), talent.restore_space(uuid), talent.is_due(uuid),
-  talent.purge_space(), talent.forget_person(uuid) FROM PUBLIC;
+  talent.purge_space(uuid), talent.forget_person(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION talent.delete_space() TO talent_app;
 -- The conditions of the triggers are asked by whoever deletes.
 GRANT EXECUTE ON FUNCTION talent.is_due(uuid) TO talent_app, talent_auth;
-GRANT EXECUTE ON FUNCTION talent.restore_space(uuid), talent.purge_space(), talent.forget_person(uuid) TO talent_auth;
+GRANT EXECUTE ON FUNCTION talent.restore_space(uuid), talent.purge_space(uuid), talent.forget_person(uuid) TO talent_auth;
 ALTER FUNCTION talent.delete_space() OWNER TO talent_policy;
 ALTER FUNCTION talent.restore_space(uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.is_due(uuid) OWNER TO talent_policy;
-ALTER FUNCTION talent.purge_space() OWNER TO talent_policy;
+ALTER FUNCTION talent.purge_space(uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.forget_person(uuid) OWNER TO talent_policy;
