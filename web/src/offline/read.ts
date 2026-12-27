@@ -7,7 +7,17 @@ export type Books = components['schemas']['Copy']
 type Profile = components['schemas']['Profile']
 
 /** The copy of one person in one space, with who they are and when the server last confirmed it. */
-export type Stored = { key: string; me: Profile; space: string; etag: string; at: number; data: Books }
+export type Stored = {
+  key: string
+  me: Profile
+  space: string
+  etag: string
+  /** When the server last confirmed it, when that was asked, and what the server called the time. */
+  at: number
+  asked: number
+  date: number
+  data: Books
+}
 
 const thirtyDays = 30 * 24 * 60 * 60 * 1000
 export const fresh = (copy: Pick<Stored, 'at'>, now = Date.now()) => now - copy.at <= thirtyDays

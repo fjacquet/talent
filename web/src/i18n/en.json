@@ -866,7 +866,7 @@
   "estimated": "estimated",
   "needsNetwork": "This needs the network.",
   "othersWaiting": "Entries of another person are waiting on this device.",
-  "nothingKept": "Nothing can be kept on this device (private browsing or storage refused): Talent works with the network only.",
+  "nothingKept": "Nothing can be kept on this device (the browser refuses storage): Talent works with the network only.",
   "storageDurable": "Durable storage granted.",
   "storageNotDurable": "The system has not granted durable storage: it may erase what is kept here.",
   "offlineAbout": "Without network, Talent shows a copy of your accounts, kept on this device, and keeps the expenses and income you enter to send them later.",
@@ -941,5 +941,9 @@
   "error_statement_period": "This statement must end after the previous one.",
   "error_period_locked": "The booking date falls in a period already checked against the bank. Change the date, or have the statement unlocked.",
   "error_opening_locked": "A validated statement rests on the opening balance: it can no longer change.",
-  "importRejected_period_locked": "in a period already checked with the bank"
+  "importRejected_period_locked": "in a period already checked with the bank",
+  "sending": "Sending",
+  "stuckEntry": "The server fails on this entry. It will be tried again at the next opening.",
+  "chooseAccount": "The account of this entry is no longer accessible to you. Choose an account.",
+  "currencyChanged": "The currency changes: {{from}} becomes {{to}}."
 }

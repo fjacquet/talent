@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import { categoriesQuery, useRefresh, type Category } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { useOffline } from '../offline/Offline'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -170,6 +171,7 @@ function Editor({ label, categories, onClose }: { label?: Label; categories: Cat
 
 /** Takes in the files of camt-csv, told apart by their names. */
 function Import() {
+  const offline = useOffline()
   const { t } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -213,7 +215,12 @@ function Import() {
         {(['categories.yaml', 'creditors.yaml', 'debtors.yaml'] as const).map((file, i) => (
           <Fragment key={file}>
             {i > 0 && ', '}
-            <a href={`/api/v1/spaces/${space.id}/known-labels/${file}`} download={file}>
+            <a
+              href={`/api/v1/spaces/${space.id}/known-labels/${file}`}
+              download={file}
+              aria-disabled={offline || undefined}
+              onClick={(event) => offline && event.preventDefault()}
+            >
               {file}
             </a>
           </Fragment>

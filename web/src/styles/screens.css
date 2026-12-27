@@ -661,6 +661,18 @@ h4 {
   text-align: center;
 }
 
+.needs-network {
+  display: contents;
+}
+
+.needs-network > .hint {
+  text-align: center;
+}
+
+.needs-network:disabled a[aria-disabled] {
+  opacity: 0.5;
+}
+
 /* Operations */
 .day {
   margin: 0.4rem 0.4rem 0;

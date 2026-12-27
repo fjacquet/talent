@@ -866,7 +866,7 @@
   "estimated": "estimé",
   "needsNetwork": "Cela demande le réseau.",
   "othersWaiting": "Des ajouts d’une autre personne attendent sur cet appareil.",
-  "nothingKept": "Rien ne peut être gardé sur cet appareil (navigation privée ou stockage refusé) : Talent ne marche qu’avec le réseau.",
+  "nothingKept": "Rien ne peut être gardé sur cet appareil (stockage refusé par le navigateur) : Talent ne marche qu’avec le réseau.",
   "storageDurable": "Stockage durable accordé.",
   "storageNotDurable": "Le système n’a pas accordé de stockage durable : il peut effacer ce qui est gardé ici.",
   "offlineAbout": "Sans réseau, Talent montre une copie de vos comptes, gardée sur cet appareil, et garde les dépenses et revenus saisis pour les envoyer ensuite.",
@@ -941,5 +941,9 @@
   "error_statement_period": "Ce relevé doit finir après le précédent.",
   "error_period_locked": "La date comptable tombe dans une période déjà vérifiée avec la banque. Changez la date ou faites déverrouiller le relevé.",
   "error_opening_locked": "Un relevé validé s’appuie sur le solde de départ : il ne peut plus changer.",
-  "importRejected_period_locked": "dans une période déjà vérifiée avec la banque"
+  "importRejected_period_locked": "dans une période déjà vérifiée avec la banque",
+  "sending": "Envoi en cours",
+  "stuckEntry": "Le serveur échoue sur cet ajout. Nouvel essai à la prochaine ouverture.",
+  "chooseAccount": "Le compte de cet ajout ne vous est plus accessible. Choisissez un compte.",
+  "currencyChanged": "La devise change : {{from}} devient {{to}}."
 }

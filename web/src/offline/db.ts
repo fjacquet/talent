@@ -5,13 +5,22 @@ let opened: Promise<IDBDatabase> | undefined
 
 function database(): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-    // Private browsing and refused storage: no `indexedDB`, or it says no.
+    // A refused storage: no `indexedDB`, or it says no. A private window gives one, discarded when it closes.
     const request = indexedDB.open('talent', 1)
     request.onupgradeneeded = () => {
       request.result.createObjectStore('copy', { keyPath: 'key' })
       request.result.createObjectStore('queue', { keyPath: 'id' })
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      const db = request.result
+      // A connection that the system drops, or that another version waits for, is opened again.
+      db.onclose = () => (opened = undefined)
+      db.onversionchange = () => {
+        db.close()
+        opened = undefined
+      }
+      resolve(db)
+    }
     request.onerror = () => reject(request.error)
   }).catch((error) => {
     opened = undefined
@@ -22,7 +31,14 @@ function database(): Promise<IDBDatabase> {
 
 /** One transaction, committed when the promise resolves. */
 export async function transaction<T>(store: Store, mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
-  const db = await database()
+  let db = await database()
+  try {
+    db.transaction(store).abort()
+  } catch {
+    // Dropped without a word, as after a resume on iOS.
+    opened = undefined
+    db = await database()
+  }
   return new Promise<T>((resolve, reject) => {
     // On the disk before anything is sent: an entry must outlive the phone being closed.
     const tx = db.transaction(store, mode, { durability: 'strict' })
@@ -31,6 +47,17 @@ export async function transaction<T>(store: Store, mode: IDBTransactionMode, wor
     tx.onerror = tx.onabort = () => reject(tx.error)
   })
 }
+
+/** Reads one record and writes what comes of it in the same transaction: null erases, undefined leaves. */
+export const change = <T extends object>(store: Store, key: string, next: (current: T | undefined) => T | null | undefined) =>
+  transaction<void>(store, 'readwrite', (s) => {
+    const read = s.get(key)
+    read.onsuccess = () => {
+      const value = next(read.result as T | undefined)
+      if (value === null) s.delete(key)
+      else if (value) s.put(value)
+    }
+  })
 
 export const all = <T>(store: Store) => transaction<T[]>(store, 'readonly', (s) => s.getAll())
 export const put = (store: Store, value: object) => transaction(store, 'readwrite', (s) => s.put(value))

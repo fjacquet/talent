@@ -203,6 +203,29 @@ test('category picker', async ({ page, server, authenticator: _ }) => {
   expect(await entered(page, space)).toHaveLength(3)
 })
 
+test('double submit, with an answer lost', async ({ page, server, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  await open(page)
+  await amountField(page).fill('7')
+  await save(page).dblclick()
+  await expect(title(page, 'Famille Exemple')).toBeVisible()
+  expect(await entered(page, space)).toHaveLength(1)
+
+  // The server writes, and both the answer and that of the client's second sending are lost.
+  await open(page)
+  await amountField(page).fill('9')
+  let lost = 2
+  await page.context().route('**/operations', async (route) => {
+    if (route.request().method() !== 'POST' || lost-- <= 0) return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await save(page).dblclick()
+  await expect(page.getByText('Gardé sur cet appareil.')).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(async () => (await entered(page, space)).map((o) => o.amount.amount).sort()).toEqual(['-7.00', '-9.00'])
+})
+
 test('double submit', async ({ page, server, authenticator: _ }) => {
   // Where nothing can be kept, a lost answer is said and the form stays; with a queue see offline.spec.ts.
   await keepNothing(page)

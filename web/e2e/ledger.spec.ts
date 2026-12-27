@@ -440,7 +440,7 @@ test.describe(() => {
     await expect(page.getByRole('status').filter({ hasText: 'Chargement des opérations…' })).toBeVisible()
     answer()
     await expect(page.getByRole('heading', { name: 'Les opérations n’ont pas pu être chargées' })).toBeVisible()
-    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('Le serveur a rencontré un problème.')
     lose = false
     await button(page, 'Réessayer').click()
     await expect(page.getByText('Aucune opération pour l’instant')).toBeVisible()
@@ -541,8 +541,8 @@ test.describe(() => {
     const op = await operation(page, space, courant, '-20', 'CHF', { payee: 'Kiosque' })
     await page.goto(`/operations/${op.id}`)
     await expect(title(page, 'Kiosque')).toBeVisible()
-    await page.route(`**/operations/${op.id}`, (route) => route.fulfill(broken))
-    const failed = page.waitForResponse((response) => response.url().endsWith(op.id))
+    await page.route(`**/operations/${op.id}`, (route) => route.abort())
+    const failed = page.waitForEvent('requestfailed', (request) => request.url().endsWith(op.id))
     await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
     await failed
     await expect(page.getByText('Les chiffres affichés ne sont peut-être plus à jour')).toBeVisible()

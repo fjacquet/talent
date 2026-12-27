@@ -4,7 +4,7 @@ import { FileUp } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { ApiError, connection } from '../api/client'
+import { ApiError, connection, onWritten, seenByServer } from '../api/client'
 import { accountsQuery, categoriesQuery, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { signOut } from '../auth/signOut'
@@ -19,10 +19,11 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { errorText } from '../ui/errorText'
 import { Money } from '../ui/Money'
 import { useAction } from '../ui/useAction'
+import { useToast } from '../ui/Toast'
 import { writtenDate } from '../operations/fields'
-import { copyOf, renew } from './copy'
+import { copyOf, onCopy, renew } from './copy'
 import { canKeep } from './db'
-import { erase, flush, onQueue, queued, type Queued } from './queue'
+import { erase, flush, onQueue, queued, sending, stuck, type Queued } from './queue'
 
 export const useOffline = () => useSyncExternalStore(connection.subscribe, connection.down)
 
@@ -51,7 +52,10 @@ export function Sync() {
     }, 60_000)
     const stops = [
       onQueue('changed', () => void queries.invalidateQueries({ queryKey: ['queue'] })),
-      onQueue('sent', () => void renew(me, space.id, true).then(() => queries.invalidateQueries())),
+      onQueue('sent', () => void queries.invalidateQueries()),
+      // Every writing of this device goes into its copy.
+      onWritten(() => void renew(me, space.id, true)),
+      onCopy((gone) => void queries.invalidateQueries({ queryKey: [gone ? 'me' : 'kept'] })),
     ]
     document.addEventListener('visibilitychange', back)
     addEventListener('online', online)
@@ -67,23 +71,37 @@ export function Sync() {
   return null
 }
 
-const useQueue = () => useQuery({ queryKey: ['queue'], queryFn: queued, gcTime: 0 }).data ?? []
+const useQueue = () =>
+  useQuery({ queryKey: ['queue'], queryFn: async () => ({ list: await queued(), sending: await sending() }), gcTime: 0 }).data ?? {
+    list: [] as Queued[],
+    sending: new Set<string>(),
+  }
 
-/** What `user` has in this space that the server, or else the copy, does not show yet. */
+/** The copy of the shown family, read when something needs it. */
+export function useCopy(enabled: boolean) {
+  const { me, space } = useSession()
+  return useQuery({ queryKey: ['kept', me.id, space.id], queryFn: async () => (await copyOf(me.id, space.id)) ?? null, enabled }).data
+}
+
+/**
+ * The entries of this person that neither the copy nor an answer of the server shows, in the shown
+ * family or in one that they have left.
+ */
 function useWaiting() {
   const { me, space } = useSession()
-  const offline = useOffline()
-  return useQueue().filter((e) => e.user === me.id && e.space === space.id && (!e.sent || offline))
+  const mine = useQueue().list.filter((e) => e.user === me.id && (e.space === space.id || !me.spaces.some((s) => s.id === e.space)))
+  const copy = useCopy(mine.length > 0)
+  const books = new Set(copy?.data.operations.map((o) => o.id))
+  return mine.filter((e) => !!e.refused || !(seenByServer(e.id) || books.has(e.id)))
 }
 
 /** Over the bottom of the screen, so that nothing moves when it comes and goes. */
 export function Network() {
   const { t, i18n } = useTranslation()
-  const { me, space } = useSession()
   const offline = useOffline()
-  const copy = useQuery({ queryKey: ['kept', me.id, space.id], queryFn: async () => (await copyOf(me.id, space.id)) ?? null, enabled: offline })
+  const copy = useCopy(offline)
   const count = useWaiting().filter((e) => !e.sent && !e.refused).length
-  const at = copy.data && new Date(copy.data.at)
+  const at = copy && new Date(copy.at)
   const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language === 'fr' ? 'fr-CH' : 'en-GB', options).format(at!)
   return (
     <div className="network">
@@ -107,7 +125,9 @@ export function Waiting({ account }: { account?: string }) {
   const categories = useQuery(categoriesQuery(space.id))
   const keeping = useQuery({ queryKey: ['canKeep'], queryFn: canKeep })
   const [erasing, setErasing] = useState<Queued>()
-  const others = useQueue().some((e) => e.user !== me.id && !e.sent)
+  const queue = useQueue()
+  const toast = useToast()
+  const others = queue.list.some((e) => e.user !== me.id && !e.sent)
   const list = useWaiting().filter((e) => !account || e.input.account_id === account)
   const name = (e: Queued) =>
     e.input.payee || categories.data?.find((c) => c.id === e.input.splits?.[0]?.category_id)?.name || t('noCategory')
@@ -134,9 +154,9 @@ export function Waiting({ account }: { account?: string }) {
                 <span className={e.refused ? 'state error' : 'state'}>
                   {e.refused
                     ? t('refused', { reason: t(`refused_${e.refused}`, { defaultValue: errorText(t, new ApiError(422, e.refused)) }) })
-                    : t(e.sent ? 'sentNotInCopy' : 'toSend')}
+                    : t(queue.sending.has(e.id) ? 'sending' : e.sent ? 'sentNotInCopy' : stuck(e) ? 'stuckEntry' : 'toSend')}
                 </span>
-                {!e.sent && (
+                {!e.sent && !queue.sending.has(e.id) && (
                   <span className="actions">
                     <Link to={`/operations/new?queued=${e.id}`} className="button plain" aria-label={t('correctEntry', { name: name(e) })}>
                       {t('edit')}
@@ -158,7 +178,8 @@ export function Waiting({ account }: { account?: string }) {
           keep={t('keep')}
           onClose={() => setErasing(undefined)}
           onConfirm={async () => {
-            await erase(erasing.id)
+            // Left meanwhile, or open in another window.
+            if (!(await erase(erasing.id))) toast({ message: t('sending') })
             setErasing(undefined)
           }}
         >
@@ -184,30 +205,46 @@ export function Estimate({ account }: { account: Account }) {
   )
 }
 
-/** Reading a file needs the server. */
-export function ImportLink({ className = 'button plain' }: { className?: string }) {
+/** A way to what needs the server: without it, a disabled button and the reason. */
+export function NetworkLink({ to, className = 'button plain', children }: { to: string; className?: string; children: React.ReactNode }) {
   const { t } = useTranslation()
-  const offline = useOffline()
-  const content = (
-    <>
-      <FileUp aria-hidden="true" />
-      {t('import')}
-    </>
-  )
-  if (!offline) {
+  if (!useOffline()) {
     return (
-      <Link to="/import" className={className}>
-        {content}
+      <Link to={to} className={className}>
+        {children}
       </Link>
     )
   }
   return (
     <>
-      <Button isDisabled className={className.replace(/\bbutton\b|\bplain\b/g, '').trim()}>
-        {content}
+      <Button isDisabled className={className.replace(/\bbutton\b|\b(plain|primary)\b/g, '').trim()}>
+        {children}
       </Button>
       <p className="hint">{t('needsNetwork')}</p>
     </>
+  )
+}
+
+export function ImportLink({ className }: { className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <NetworkLink to="/import" className={className}>
+      <FileUp aria-hidden="true" />
+      {t('import')}
+    </NetworkLink>
+  )
+}
+
+/** A screen, or a part, where every button and field needs the server. */
+export function NeedsNetwork({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation()
+  const offline = useOffline()
+  // Always there: what is typed survives the network going and coming.
+  return (
+    <fieldset className="needs-network" disabled={offline}>
+      {offline && <p className="hint">{t('needsNetwork')}</p>}
+      {children}
+    </fieldset>
   )
 }
 
@@ -258,10 +295,11 @@ export function SignOutButton({ children }: { children: React.ReactNode }) {
             variant="link"
             className="danger"
             onPress={() =>
-              run(async () => {
-                for (const e of await mine()) await erase(e.id)
-                await signOut()
-              })
+              run(() =>
+                signOut(async () => {
+                  for (const e of await mine()) await erase(e.id)
+                }),
+              )
             }
           >
             {t('eraseThenSignOut')}

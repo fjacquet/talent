@@ -26,7 +26,8 @@ const queries: QueryClient = new QueryClient({
     },
   }),
   // `always`: offline, a request must fail and say so, not wait. The client retries by itself.
-  defaultOptions: { queries: { networkMode: 'always', retry: false }, mutations: { networkMode: 'always' } },
+  // Nothing is dropped: without network, what was read stays on screen.
+  defaultOptions: { queries: { networkMode: 'always', retry: false, gcTime: Infinity }, mutations: { networkMode: 'always' } },
 })
 
 createRoot(document.getElementById('root')!).render(

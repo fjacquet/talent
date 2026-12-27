@@ -1,5 +1,5 @@
 // The copy on the device: whose it is, when it is renewed, shown and erased.
-import { api, onSessionLost, readFromDevice } from '../api/client'
+import { api, ApiError, onSessionLost, readFromDevice } from '../api/client'
 import { all, remove, transaction } from './db'
 import { answer, fresh, type Stored } from './read'
 import { confirmSent, forgetSent, sentBefore } from './queue'
@@ -9,18 +9,19 @@ type Profile = Stored['me']
 // The person this page was opened for: no other copy answers it.
 let person: string | undefined
 
-// Written at sign-out: a copy asked for before is not kept after.
+// Counts the sign-outs: a copy asked for before one is not kept after it.
 const erased = 'erased'
+type Mark = { key: typeof erased; n: number }
 
 const copies = async () => (await all<Stored>('copy')).filter((c) => c.key !== erased)
 
-async function kept(url: URL): Promise<unknown> {
+async function kept(url: URL) {
   const path = url.pathname.replace(/^\/api\/v1/, '')
   // The profile is that of whoever signed in last: the guard of the page sends another person away.
   const list = (await copies()).filter((c) => fresh(c) && (path === '/me' || !person || c.me.id === person))
   for (const copy of list.sort((a, b) => b.at - a.at)) {
     const body = answer(copy, path, url.searchParams)
-    if (body !== undefined) return body
+    if (body !== undefined) return { body, asked: copy.asked }
   }
 }
 readFromDevice(kept)
@@ -28,26 +29,43 @@ readFromDevice(kept)
 /** Sign-out, or a session that ended: nothing of the books stays. */
 export const forget = () =>
   transaction('copy', 'readwrite', (store) => {
-    store.clear()
-    store.put({ key: erased, at: Date.now() })
+    const mark = store.get(erased)
+    mark.onsuccess = () => {
+      store.clear()
+      store.put({ key: erased, n: ((mark.result as Mark | undefined)?.n ?? 0) + 1 })
+    }
   })
     .then(forgetSent)
     .catch(() => {})
 onSessionLost(() => void forget())
 
-/** Another person signed in here: the copy of the one before goes. */
-export async function keepOnly(user: string) {
-  person ??= user
-  for (const copy of await copies().catch(() => [])) if (copy.me.id !== user) await remove('copy', copy.key)
+const listeners = new Set<(gone: boolean) => void>()
+/** Calls back when the copy kept has changed; `gone` when the person is no longer in the family. */
+export function onCopy(listener: (gone: boolean) => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+const tell = (gone = false) => listeners.forEach((listener) => listener(gone))
+
+/** The copies of another person, and of a family one has left, go. */
+export async function keepOnly(me: Profile) {
+  person ??= me.id
+  for (const copy of await copies().catch(() => [])) {
+    if (copy.me.id !== me.id || !me.spaces.some((s) => s.id === copy.space)) await remove('copy', copy.key)
+  }
 }
 
 export const copyOf = async (user: string, space: string) =>
   (await copies().catch(() => [])).find((c) => c.key === `${user}/${space}`)
 
+const marked = async () => (await transaction<Mark | undefined>('copy', 'readonly', (s) => s.get(erased)))?.n ?? 0
+
 /** Asks the server for the copy. A failure leaves the old one: the next contact tries again. */
-export async function refresh(me: Profile, space: string): Promise<boolean> {
-  const started = Date.now()
+async function fetchCopy(me: Profile, space: string): Promise<boolean> {
+  const key = `${me.id}/${space}`
   try {
+    const asked = Date.now()
+    const signOuts = await marked()
     const old = await copyOf(me.id, space)
     // What was answered before the copy is asked for is in it.
     const sent = await sentBefore(me.id, space)
@@ -59,37 +77,69 @@ export async function refresh(me: Profile, space: string): Promise<boolean> {
     // Asked under the session of someone else: not ours to keep.
     if (!books || books.user !== me.id) return false
     const stored: Stored = {
-      key: `${me.id}/${space}`,
+      key,
       me,
       space,
       etag: unchanged ? old.etag : (response.headers.get('ETag') ?? ''),
       at: Date.now(),
+      asked,
+      // The time of the server: an older answer never replaces a newer copy.
+      date: Date.parse(response.headers.get('Date') ?? '') || 0,
       data: books,
     }
+    let written = false
     await transaction('copy', 'readwrite', (store) => {
       const mark = store.get(erased)
       mark.onsuccess = () => {
-        if (!mark.result || (mark.result as { at: number }).at < started) store.put(stored)
+        if (((mark.result as Mark | undefined)?.n ?? 0) !== signOuts) return
+        const before = store.get(key)
+        before.onsuccess = () => {
+          if (before.result && (before.result as Stored).date > stored.date) return
+          store.put(stored)
+          written = true
+        }
       }
     })
-    await confirmSent(sent)
-    return true
-  } catch {
-    // No answer, or no room: the copy kept is the last that could be.
+    if (written) {
+      await confirmSent(sent)
+      tell()
+    }
+    return written
+  } catch (error) {
+    // Removed from the family: its books go at once.
+    if (error instanceof ApiError && error.status === 404) {
+      await remove('copy', key).catch(() => {})
+      tell(true)
+    }
+    // Else no answer, or no room: the copy kept is the last that could be.
     return false
   }
 }
+
+// One at a time, across the tabs too: answers arrive in the order they were asked.
+export const refresh = async (me: Profile, space: string): Promise<boolean> =>
+  navigator.locks ? await navigator.locks.request('talent-copy', () => fetchCopy(me, space)) : fetchCopy(me, space)
 
 const often = 60_000
 // The last time one arrived: a failure does not use up the minute.
 let last = 0
 let later: ReturnType<typeof setTimeout> | undefined
+let running: Promise<void> | undefined
+let again = false
 
-const ask = async (me: Profile, space: string) => {
-  if (await refresh(me, space)) last = Date.now()
+/** At most one request at a time; what is asked meanwhile is asked once more after it. */
+function ask(me: Profile, space: string): Promise<void> {
+  again = true
+  running ??= (async () => {
+    while (again) {
+      again = false
+      if (await refresh(me, space)) last = Date.now()
+    }
+  })().finally(() => (running = undefined))
+  return running
 }
 
-/** At most once a minute; `now` after something was sent, so that it is in the copy at once. */
+/** `now` after a writing, so that it is in the copy at once; else at most once a minute. */
 export function renew(me: Profile, space: string, now = false): Promise<void> {
   if (now) return ask(me, space)
   later ??= setTimeout(

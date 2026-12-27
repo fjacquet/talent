@@ -12,7 +12,7 @@ import { useReauth } from '../auth/reauth'
 import { unanswered } from '../auth/Invitation'
 import { chooseSpace, useSession } from '../auth/session'
 import { dateText, shiftDate, today } from '../lib/dateInput'
-import { DeviceStorage, SignOutButton } from '../offline/Offline'
+import { DeviceStorage, NeedsNetwork, SignOutButton } from '../offline/Offline'
 import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
 import { useShowCodes } from '../shell/Shell'
@@ -69,11 +69,13 @@ export function Settings() {
           </label>
         </Card>
       )}
-      <h2>{t('devices')}</h2>
-      <Sessions />
-      <h2>{t('security')}</h2>
-      <Passkeys />
-      <Codes />
+      <NeedsNetwork>
+        <h2>{t('devices')}</h2>
+        <Sessions />
+        <h2>{t('security')}</h2>
+        <Passkeys />
+        <Codes />
+      </NeedsNetwork>
       <h2>{t('books')}</h2>
       <Card className="links">
         <Link to="/settings/categories" className="link-row">

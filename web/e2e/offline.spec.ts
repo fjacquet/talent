@@ -30,6 +30,10 @@ const stored = (page: Page, store: 'copy' | 'queue') =>
     store,
   )
 
+/** All the operations of the family, whoever may see them. */
+const written = (server: Parameters<typeof start>[1], space: string) =>
+  Number(server.sql(`SELECT count(*) FROM talent.operation WHERE space_id = '${space}'`))
+
 async function books(page: Page, server: Parameters<typeof start>[1]) {
   await start(page, server)
   const space = await spaceId(page)
@@ -154,6 +158,7 @@ test('a right taken away: the refusal shows what was typed, and is corrected', a
   const noe = await member(page, server, browser)
   await share(page, space, courant, noe.id)
   await account(noe.page, space, 'Espèces', 'CHF', '50', 'cash')
+  await account(noe.page, space, 'Voyage', 'EUR', '50', 'cash')
   await noe.page.evaluate(() => localStorage.clear())
   await ready(noe.page)
 
@@ -180,12 +185,18 @@ test('a right taken away: the refusal shows what was typed, and is corrected', a
   await noe.page.setViewportSize({ width: 390, height: 844 })
   await shot(noe.page, '3-refused')
 
+  // No account is taken in its place: none is chosen, and nothing is saved before one is.
   await waiting(noe.page).getByRole('link', { name: /Modifier/ }).click()
   await expect(noe.page.getByLabel('Montant', { exact: true })).toHaveValue('4,00')
+  await expect(noe.page.getByLabel('Compte')).toHaveValue('')
+  await expect(noe.page.getByText('Choisissez un compte.')).toBeVisible()
+  await expect(button(noe.page, 'Enregistrer')).toBeDisabled()
+  await noe.page.getByLabel('Compte').selectOption({ label: 'Voyage (EUR)' })
+  await expect(noe.page.getByText('La devise change : CHF devient EUR.')).toBeVisible()
   await button(noe.page, 'Enregistrer').click()
   await expect(noe.page.getByText('Enregistré : −4,00')).toBeVisible()
   await expect.poll(() => stored(noe.page, 'queue')).toEqual([])
-  expect((await entered(noe.page, space)).map((o) => o.amount.amount)).toEqual(['-4.00'])
+  expect(written(server, space)).toBe(2)
   await noe.context.close()
 })
 
@@ -228,7 +239,7 @@ test('another person on the same device sees nothing of the first', async ({ pag
   expect(JSON.stringify(await stored(page, 'copy'))).not.toMatch(/Secret|Boulangerie|Courant/)
   // And not sent under their name.
   expect(await stored(page, 'queue')).toHaveLength(1)
-  expect((await entered(page, space)).length).toBe(0)
+  expect(written(server, space)).toBe(1)
 })
 
 test('a session that ended erases the copy, and keeps what waits', async ({ page, server, context, authenticator: _ }) => {
@@ -285,4 +296,150 @@ test('where nothing can be kept, the app says so and works with the network', as
   expect((await entered(page, space)).length).toBe(1)
   await nav(page, 'Réglages').click()
   await expect(page.getByText('Rien ne peut être gardé sur cet appareil')).toBeVisible()
+})
+
+/** Holds every entry that is sent until told to let it arrive or to lose it. */
+async function holdSending(context: import('@playwright/test').BrowserContext) {
+  let done!: (arrives: boolean) => void
+  const verdict = new Promise<boolean>((resolve) => (done = resolve))
+  await context.route('**/api/v1/spaces/*/operations', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return (await verdict) ? route.continue() : route.abort()
+  })
+  return done
+}
+
+test('an entry on its way can be neither changed nor erased', async ({ page, server, context, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  await context.setOffline(true)
+  await page.reload()
+  await enter(page, '9', 'Kiosque')
+  const answer = await holdSending(context)
+  await back(page)
+  await expect(waiting(page)).toContainText('Envoi en cours')
+  await expect(waiting(page).getByRole('button')).toHaveCount(0)
+  await expect(waiting(page).getByRole('link')).toHaveCount(0)
+  const [{ id }] = await stored(page, 'queue')
+  const other = await context.newPage()
+  await other.goto(`/operations/new?queued=${id}`)
+  await expect(other.getByRole('status').filter({ hasText: 'Envoi en cours' })).toBeVisible()
+  await expect(other.getByLabel('Montant', { exact: true })).toHaveCount(0)
+  answer(true)
+  // Lets go as soon as the answer comes: nothing left to correct.
+  await expect(title(other, 'Toutes les opérations')).toBeVisible()
+  await expect.poll(() => written(server, space)).toBe(2)
+})
+
+test('closing the form after the session ended gives the entry up', async ({ page, server, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  await nav(page, 'Nouvelle opération').click()
+  await page.getByLabel('Montant', { exact: true }).fill('6')
+  await page.context().clearCookies()
+  await button(page, 'Enregistrer').click()
+  await expect(page.getByRole('dialog', { name: 'Reconnectez-vous' })).toBeVisible()
+  expect(await stored(page, 'queue')).toHaveLength(1)
+  await button(page, 'Se connecter avec ma clé d’accès').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await button(page, 'Annuler').click()
+  await expect.poll(() => stored(page, 'queue')).toEqual([])
+  expect(written(server, space)).toBe(1)
+})
+
+test('what was deleted is gone from the copy too', async ({ page, server, context, authenticator: _ }) => {
+  await books(page, server)
+  await nav(page, 'Opérations').click()
+  await page.locator('.op a').click()
+  await button(page, 'Supprimer').click()
+  await page.getByRole('dialog').getByRole('button', { name: /Supprimer/ }).click()
+  await expect.poll(async () => JSON.stringify((await stored(page, 'copy'))[0].data).includes('"Boulangerie","payee_id"')).toBe(false)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(title(page, 'Toutes les opérations')).toBeVisible()
+  await expect(page.locator('.op')).toHaveCount(0)
+})
+
+test('an answer lost after the writing is not counted a second time', async ({ page, server, context, authenticator: _ }) => {
+  await books(page, server)
+  await context.route('**/api/v1/spaces/*/operations', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await enter(page, '30', 'Kiosque')
+  await page.reload()
+  // The balance of the server holds it: nothing is estimated on top, and it is not said to wait.
+  await expect(page.locator('.account-grid')).toContainText('950,00')
+  await expect(page.locator('.account-grid')).not.toContainText('estimé')
+  await expect(waiting(page)).toHaveCount(0)
+  // A sending may still be on its way: it ends with this test, without failing the next.
+  await context.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+// Without a service worker, so that the page of one person can send under the session of another.
+test.describe(() => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('a page of one person, left open, writes nothing under the session of another', async ({ page, server, context, browser, authenticator: _ }) => {
+    // No service worker here: the books are not read without network.
+    await start(page, server)
+    const space = await spaceId(page)
+    const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+    const noe = await member(page, server, browser)
+    await share(page, space, courant, noe.id)
+    await page.goto('/')
+    await context.route('**/api/v1/spaces/*/operations', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
+    await enter(page, '11', 'Kiosque')
+    await context.unroute('**/api/v1/spaces/*/operations')
+    // The cookie changes, and this page is not told.
+    await context.addCookies(await noe.context.cookies())
+    const refused = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/operations'))
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    expect((await refused).status()).toBe(409)
+    expect(written(server, space)).toBe(0)
+    // The page finds out and shows the other person: the entry has not moved.
+    await expect.poll(() => stored(page, 'queue').then((q) => q.length, () => -1)).toBe(1)
+    await noe.context.close()
+  })
+})
+
+test('removed from the family: its copy goes at once, and what was typed stays', async ({ page, server, browser, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  const noe = await member(page, server, browser)
+  await share(page, space, courant, noe.id)
+  await ready(noe.page)
+  server.sql(`SET session_replication_role = replica; DELETE FROM talent.account_access WHERE user_id = '${noe.id}'; DELETE FROM talent.membership WHERE user_id = '${noe.id}'`)
+  await noe.page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => stored(noe.page, 'copy')).toEqual([])
+  await expect(title(noe.page, 'Aucune famille')).toBeVisible()
+  await noe.context.close()
+})
+
+test('erase and sign out without network: out at once, and on the server at the next contact', async ({ page, server, context, authenticator: _ }) => {
+  await books(page, server)
+  const { id } = await call(page, 'GET', '/me')
+  const sessions = () => Number(server.sql(`SELECT count(*) FROM talent.session WHERE user_id = '${id}'`))
+  await nav(page, 'Réglages').click()
+  await expect(button(page, 'Ajouter une clé')).toBeEnabled()
+  await context.setOffline(true)
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+  // What needs the server is off, with the reason.
+  await expect(page.getByRole('button', { name: 'Ajouter une clé' })).toBeDisabled()
+  await nav(page, 'Opérations').click()
+  await expect(button(page, 'Défaire')).toBeDisabled()
+  await nav(page, 'Comptes').click()
+  await expect(button(page, 'Nouveau compte')).toBeDisabled()
+  await expect(button(page, 'Importer')).toBeDisabled()
+  await enter(page, '1', 'Kiosque')
+  await nav(page, 'Réglages').click()
+  await button(page, 'Se déconnecter').click()
+  await button(page, 'Effacer et me déconnecter').click()
+  // Signed out here: no book, no entry.
+  await expect(page.getByRole('heading', { name: 'Hors ligne' })).toBeVisible()
+  expect(await stored(page, 'copy')).toEqual([])
+  expect(await stored(page, 'queue')).toEqual([])
+  expect(sessions()).toBe(1)
+  await context.setOffline(false)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(button(page, 'Se connecter avec ma clé d’accès')).toBeVisible()
+  expect(sessions()).toBe(0)
 })

@@ -67,6 +67,12 @@ export function AccountRow({ label, accounts, value, onChange }: { label: string
       {account && <AccountMark account={account} space={space.id} />}
       <span className="row-label">{label}</span>
       <select className="row-value" value={value} onChange={(event) => onChange(event.target.value)}>
+        {/* None chosen: said, never another one shown in its place. */}
+        {!account && (
+          <option value="" disabled>
+            —
+          </option>
+        )}
         {accounts.map((a) => (
           <option key={a.id} value={a.id}>
             {a.name} ({a.currency})

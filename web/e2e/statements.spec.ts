@@ -78,6 +78,7 @@ test('check, adjust, validate, unlock', async ({ page, server, authenticator: _ 
   await check('detail-locked')
 
   await page.goto(`/accounts/${courant}/statements`)
+  await expect(title(page, 'Contrôler avec la banque')).toBeVisible()
   await check('list')
   await page.getByRole('list', { name: 'Relevés validés' }).getByRole('link').click()
   await button(page, 'Déverrouiller').click()

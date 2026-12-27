@@ -37,13 +37,14 @@ function Screen({ id }: { id?: string }) {
   const source = id ?? copy
   const waiting = id ? null : search.get('queued')
   const { me } = useSession()
-  // Held while it is corrected, so that it is not sent from under the form.
-  useEffect(() => (waiting ? hold(waiting) : undefined), [waiting])
+  // Held while it is corrected, so that it is not sent from under the form; read once no send is running.
+  const [held, setHeld] = useState<string>()
+  useEffect(() => (waiting ? hold(waiting, () => setHeld(waiting)) : undefined), [waiting])
   const entry = useQuery({
     queryKey: ['entry-queued', waiting, key],
     // Read once: the form keeps what it starts with.
     queryFn: async () => (await queued()).find((e) => e.id === waiting && e.user === me.id && !e.sent) ?? null,
-    enabled: !!waiting,
+    enabled: !!waiting && held === waiting,
     staleTime: Infinity,
     gcTime: 0,
   })
@@ -114,7 +115,13 @@ function Screen({ id }: { id?: string }) {
           <NewLogo operation={logoFor} onAgain={again} onDone={back} />
         ) : waiting && !entry.data ? (
           // Sent or erased meanwhile: nothing left to correct.
-          entry.data === null ? <Navigate to="/operations" replace /> : null
+          entry.data === null ? (
+            <Navigate to="/operations" replace />
+          ) : (
+            <p className="card" role="status">
+              {t('sending')}
+            </p>
+          )
         ) : source && !operation.data ? (
           <div className="entry-body">
             <Pending queries={[operation]} />

@@ -12,7 +12,7 @@ import { parseAmountInput, type Direction } from '../lib/amountInput'
 import { parseDateInput, today } from '../lib/dateInput'
 import { newId } from '../lib/newId'
 import { useOffline } from '../offline/Offline'
-import { enter, type Queued } from '../offline/queue'
+import { discard, enter, hold, type Queued } from '../offline/queue'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -132,6 +132,16 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const [opened] = useState(today)
   // The same id: what may have been saved is not entered twice. A deleted one cannot come back.
   const [id] = useState(() => (entry && entry.refused !== 'gone' ? entry.id : newId()))
+  // Kept for after the sign-in while the form says to sign in: closing the form gives it up.
+  const abandoned = useRef<string>(undefined)
+  useEffect(
+    () => () => {
+      if (abandoned.current) void discard(abandoned.current)
+    },
+    [],
+  )
+  // Its own while the form is open: no other sending takes it. A corrected one is held by the screen.
+  useEffect(() => (initial || id === entry?.id ? undefined : hold(id)), [id])
   const startWay: Direction =
     source && !source.amount.amount.startsWith('-') && /[1-9]/.test(source.amount.amount) ? 'income' : 'expense'
   const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied || sides ? 'transfer' : startWay))
@@ -142,7 +152,9 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   })
   const [dateText, setDateText] = useState(() => writtenDate(initial?.operated_on ?? initial?.booked_on ?? entry?.input.operated_on ?? opened))
   const [payee, setPayee] = useState(source?.payee ?? '')
-  const [chosenAccount, setAccount] = useState(() => initial?.account_id ?? usable.find((a) => a.id === (source?.account_id ?? asGiven))?.id)
+  const [chosenAccount, setAccount] = useState(
+    () => initial?.account_id ?? entry?.input.account_id ?? usable.find((a) => a.id === (source?.account_id ?? asGiven))?.id,
+  )
   // Undefined: not chosen, a known payee may propose. A null id: no category, by choice.
   const [chosen, setChosen] = useState<{ id: string | null; way: Direction } | undefined>(
     source ? { id: source.splits.find((s) => s.kind === 'category')?.category_id ?? null, way: startWay } : undefined,
@@ -172,10 +184,13 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const { known, suggestions, guess } = payees
   const proposed = usable.some((a) => a.id === known?.account_id) ? known!.account_id : undefined
   const stored = remembered()
-  const accountId =
-    chosenAccount ?? proposed ?? (usable.some((a) => a.id === stored) ? stored! : (usable[0]?.id ?? ''))
+  // A waiting entry whose account is out of reach takes no other by itself.
+  const lost = !!entry && !usable.some((a) => a.id === chosenAccount)
+  const accountId = lost
+    ? ''
+    : (chosenAccount ?? proposed ?? (usable.some((a) => a.id === stored) ? stored! : (usable[0]?.id ?? '')))
   const account = usable.find((a) => a.id === accountId)
-  const currency = account?.currency ?? 'CHF'
+  const currency = account?.currency ?? entry?.input.amount.currency ?? 'CHF'
   const fits = (c?: Category) => !!c && (belongs(c, direction) || (direction === 'income' && !!known?.refund))
   const guessed = categories.find((c) => c.id === guess?.[direction])
   // What was last chosen for this payee comes before what the files say of it.
@@ -202,7 +217,8 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
     sides,
     done: settled,
     categories,
-    first: accountId,
+    // The transfer side needs one even while the entry itself has none chosen.
+    first: accountId || (usable[0]?.id ?? ''),
     empty: emptied,
     elsewhere,
     amountText,
@@ -282,8 +298,14 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
       if (!wanted) return
       if (initial) saved = await change(wanted)
       else {
-        const data = await enter(me.id, space.id, { id, ...wanted }, entry?.id)
-        if (data) saved = { operation: data, written: 'yes' }
+        try {
+          const data = await enter(me.id, space.id, { id, ...wanted }, entry && { id: entry.id, rev: entry.rev })
+          if (data) saved = { operation: data, written: 'yes' }
+        } catch (error) {
+          if (!entry && error instanceof ApiError && error.code === 'unauthenticated') abandoned.current = id
+          throw error
+        }
+        abandoned.current = undefined
       }
       try {
         localStorage.setItem(lastAccount, wanted.account_id)
@@ -480,6 +502,16 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
               )}
               <div className="card rows">
                 {!side && <AccountRow label={t('account')} accounts={usable} value={accountId} onChange={setAccount} />}
+                {lost && (
+                  <p className="error" role="alert" id={whyId}>
+                    {t('chooseAccount')}
+                  </p>
+                )}
+                {entry && account && account.currency !== entry.input.amount.currency && (
+                  <p className="hint" role="status">
+                    {t('currencyChanged', { from: entry.input.amount.currency, to: account.currency })}
+                  </p>
+                )}
                 <DateRow value={dateText} onChange={setDateText} opened={opened} invalid={asked && !date} />
                 {!side && !lines && !adjustment && (
                   <button
@@ -527,7 +559,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
               {t('twoAccounts')}
             </p>
           )}
-          <Button variant="primary" type="submit" isPending={busy || waiting} isDisabled={blocked || lonely} aria-describedby={lonely ? whyId : undefined}>
+          <Button variant="primary" type="submit" isPending={busy || waiting} isDisabled={blocked || lonely || lost} aria-describedby={lonely || lost ? whyId : undefined}>
             {t(kind === 'transfer' && !initial ? 'saveTransfer' : 'save')}
           </Button>
         </div>

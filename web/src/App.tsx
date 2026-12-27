@@ -6,6 +6,7 @@ import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { SharePage } from './accounts/Share'
 import { Family } from './family/Family'
+import { NeedsNetwork } from './offline/Offline'
 import { Home } from './home/Home'
 import { ImportFlow } from './imports/ImportFlow'
 import { EntryScreen } from './operations/EntryScreen'
@@ -20,6 +21,8 @@ import { Shell } from './shell/Shell'
 import { StatementPage } from './statements/StatementPage'
 import { StatementsPage } from './statements/StatementsPage'
 import { UpdatePrompt } from './UpdatePrompt'
+
+const online = (screen: React.ReactNode) => <NeedsNetwork>{screen}</NeedsNetwork>
 
 export function App() {
   return (
@@ -44,18 +47,18 @@ export function App() {
                           <Route path="/operations" element={<OperationsScreen />} />
                           <Route path="/operations/:id" element={<OperationDetail />} />
                           <Route path="/accounts" element={<Accounts />} />
-                          <Route path="/accounts/new" element={<NewAccount />} />
+                          <Route path="/accounts/new" element={online(<NewAccount />)} />
                           <Route path="/accounts/:id" element={<AccountPage />} />
-                          <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
-                          <Route path="/accounts/:id/share" element={<SharePage />} />
-                          <Route path="/accounts/:id/statements" element={<StatementsPage />} />
-                          <Route path="/accounts/:id/statements/:statement" element={<StatementPage />} />
+                          <Route path="/accounts/:id/edit" element={online(<AccountPage edit />)} />
+                          <Route path="/accounts/:id/share" element={online(<SharePage />)} />
+                          <Route path="/accounts/:id/statements" element={online(<StatementsPage />)} />
+                          <Route path="/accounts/:id/statements/:statement" element={online(<StatementPage />)} />
                           <Route path="/reports" element={<Reports />} />
-                          <Route path="/import/*" element={<ImportFlow />} />
+                          <Route path="/import/*" element={online(<ImportFlow />)} />
                           <Route path="/settings" element={<Settings />} />
-                          <Route path="/settings/family" element={<Family />} />
-                          <Route path="/settings/categories" element={<Categories />} />
-                          <Route path="/settings/known-names" element={<KnownNames />} />
+                          <Route path="/settings/family" element={online(<Family />)} />
+                          <Route path="/settings/categories" element={online(<Categories />)} />
+                          <Route path="/settings/known-names" element={online(<KnownNames />)} />
                           <Route path="*" element={<Navigate to="/" replace />} />
                         </Routes>
                       </Shell>

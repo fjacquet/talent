@@ -1,5 +1,5 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,8 +9,7 @@ import { useBooks, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { today } from '../lib/dateInput'
 import { useKeys } from '../lib/shortcuts'
-import { ImportLink, useOffline, Waiting } from '../offline/Offline'
-import { copyOf } from '../offline/copy'
+import { ImportLink, useCopy, useOffline, Waiting } from '../offline/Offline'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -57,9 +56,8 @@ export function Operations({ account }: { account?: Account }) {
   const toast = useToast()
   const undo = useUndo()
   const searchField = useRef<HTMLInputElement>(null)
-  const { me } = useSession()
   const offline = useOffline()
-  const kept = useQuery({ queryKey: ['kept', me.id, space.id], queryFn: async () => (await copyOf(me.id, space.id)) ?? null, enabled: offline })
+  const kept = useCopy(offline)
 
   const filters = Object.fromEntries(
     [...names, 'subcategories'].map((n) => [n, (n === 'account' && account?.id) || params.get(n) || '']),
@@ -98,8 +96,6 @@ export function Operations({ account }: { account?: Account }) {
     },
     getNextPageParam: (last) => last.next_cursor,
     placeholderData: keepPreviousData,
-    // Kept while one operation is looked at, so that the way back is at once.
-    gcTime: 30 * 60_000,
   })
   // Pages shift when something is entered between two of them: each operation once.
   const operations = [...new Map(list.data?.pages.flatMap((p) => p.operations).map((o) => [o.id, o])).values()]
@@ -186,13 +182,18 @@ export function Operations({ account }: { account?: Account }) {
     <div className="operations">
       <div className="toolbar">
         <SearchField field={searchField} value={filters.q} onChange={(q) => set('q', q)} />
-        <Button onPress={undo}>
+        <Button isDisabled={offline} onPress={undo} aria-describedby={offline ? 'undo-offline' : undefined}>
           <Undo2 aria-hidden="true" />
           {t('undo')}
         </Button>
       </div>
+      {offline && (
+        <p className="hint" id="undo-offline">
+          {t('undo')} : {t('needsNetwork')}
+        </p>
+      )}
       <Waiting account={account?.id} />
-      {offline && kept.data && <p className="hint">{t('olderNeedsNetwork', { date: writtenDate(kept.data.data.from) })}</p>}
+      {offline && kept && <p className="hint">{t('olderNeedsNetwork', { date: writtenDate(kept.data.from) })}</p>}
       {books && <Filters filters={filters} set={set} books={books} fixedAccount={!!account} payee={operations[0]?.payee} />}
       {!books || !first ? (
         failure ? (

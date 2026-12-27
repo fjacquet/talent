@@ -9,7 +9,7 @@ import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, today } from '../lib/dateInput'
-import { Estimate, ImportLink, Waiting } from '../offline/Offline'
+import { Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
 import { OperationDays } from '../operations/OperationRow'
 import { Page } from '../shell/Page'
 import { useScreenTitle } from '../shell/useScreenTitle'
@@ -49,10 +49,10 @@ export function Home() {
           <Disc icon="piggy-bank" color="green" name={space.name} />
           <h2>{t('emptyTitle')}</h2>
           <p>{t('emptyText')}</p>
-          <Link to="/accounts/new" className="button primary">
+          <NetworkLink to="/accounts/new" className="button primary">
             <Plus aria-hidden="true" />
             {t('createAnAccount')}
-          </Link>
+          </NetworkLink>
           <ImportLink />
         </Card>
       </Page>

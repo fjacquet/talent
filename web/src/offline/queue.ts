@@ -2,46 +2,88 @@
 // after the server has answered. Each belongs to one person and one space.
 import { api, ApiError, type Operation } from '../api/client'
 import type { paths } from '../api/schema'
-import { all, put, remove, transaction } from './db'
+import { all, change, put, transaction } from './db'
 
 export type Input = paths['/spaces/{space}/operations']['post']['requestBody']['content']['application/json']
-/** `sent`: the server has it, the copy not yet. `refused`: the code of the answer, for the person to correct. */
-export type Queued = { id: string; user: string; space: string; input: Input; sent?: boolean; refused?: string }
+/**
+ * `rev` grows with each correction. `sent`: the server has it, the copy not yet. `refused`: the code of
+ * the answer, for the person to correct.
+ */
+export type Queued = { id: string; user: string; space: string; input: Input; rev: number; sent?: boolean; refused?: string }
 
 const listening = { changed: new Set<() => void>(), sent: new Set<() => void>() }
+let channel: BroadcastChannel | undefined
 export function onQueue(event: keyof typeof listening, listener: () => void) {
+  if (!channel && typeof BroadcastChannel !== 'undefined') {
+    channel = new BroadcastChannel('talent-queue')
+    channel.onmessage = () => listening.changed.forEach((l) => l())
+  }
   listening[event].add(listener)
   return () => void listening[event].delete(listener)
 }
-const tell = (event: keyof typeof listening) => listening[event].forEach((listener) => listener())
+function tell(event: keyof typeof listening) {
+  listening[event].forEach((listener) => listener())
+  if (event === 'changed') channel?.postMessage(event)
+}
 
 /** Oldest first: the ids are made in order. Empty when nothing can be kept. */
 export const queued = () => all<Queued>('queue').catch((): Queued[] => [])
 
 const one = (id: string) => transaction<Queued | undefined>('queue', 'readonly', (s) => s.get(id))
 
-export async function erase(id: string) {
-  await remove('queue', id)
-  tell('changed')
-}
+// The queue is only ever changed one entry at a time, from what the entry is at that moment.
+const update = (id: string, next: (entry: Queued | undefined) => Queued | null | undefined) => change<Queued>('queue', id, next)
+const unsent = (id: string) => update(id, (e) => (e && !e.sent ? null : undefined))
 
 // Not the server being away, nor the session: these would come back the same.
 const permanent = [400, 403, 404, 409, 410, 413, 415, 422]
 const passing = ['passkey_required', 'reauth_required', 'cross_origin', 'other_user', 'bad_answer']
 export const refusal = (error: ApiError) => permanent.includes(error.status) && !passing.includes(error.code)
 
-// One tab at a time. Without the Locks API, the ids still keep anything from counting twice.
+// Three failures of the server on one entry let the others pass, until the next opening.
+const failures = new Map<string, number>()
+const failureKey = (e: Queued) => `${e.id}@${e.rev}`
+export const stuck = (e: Queued) => (failures.get(failureKey(e)) ?? 0) >= 3
+
+// One tab at a time. Without the Locks API, the revisions still keep a correction from being lost.
 const locked = async <T>(name: string, work: () => Promise<T>): Promise<T> =>
   navigator.locks ? await navigator.locks.request(name, work) : work()
 const unlessHeld = async <T>(name: string, held: T, work: () => Promise<T>): Promise<T> =>
   navigator.locks ? await navigator.locks.request(name, { ifAvailable: true }, async (lock) => (lock ? work() : held)) : work()
 
-/** While an entry is being corrected, no tab sends it. Returns how to let go. */
-export function hold(id: string): () => void {
+// Held by who sends it, or by the form that has it open.
+const lockOf = (id: string) => `talent-entry-${id}`
+const sendingLock = 'talent-sending-'
+
+/** The entries on their way to the server now, from any tab. */
+export const sending = async () =>
+  new Set((await navigator.locks?.query())?.held?.flatMap((l) => (l.name?.startsWith(sendingLock) ? [l.name.slice(sendingLock.length)] : [])))
+
+/** While a form has an entry open, no tab sends it. `granted` once no send is running. Returns how to let go. */
+export function hold(id: string, granted?: () => void): () => void {
   let release!: () => void
   const released = new Promise<void>((resolve) => (release = resolve))
-  void navigator.locks?.request(`talent-entry-${id}`, () => released)
+  if (navigator.locks) {
+    void navigator.locks.request(lockOf(id), () => {
+      granted?.()
+      return released
+    })
+  } else granted?.()
   return release
+}
+
+/** Erases an entry that nobody is sending; false when it is on its way, or in an open form. */
+export const erase = (id: string) =>
+  unlessHeld(lockOf(id), false, async () => {
+    await unsent(id)
+    tell('changed')
+    return true
+  })
+
+/** For the form that holds the entry and gives it up. */
+export async function discard(id: string) {
+  await unsent(id).catch(() => {})
+  tell('changed')
 }
 
 const post = async (user: string, space: string, body: Input) =>
@@ -54,50 +96,77 @@ const post = async (user: string, space: string, body: Input) =>
 export function flush(user: string, own?: string): Promise<Map<string, Operation | ApiError>> {
   return locked('talent-queue', async () => {
     const outcomes = new Map<string, Operation | ApiError>()
-    for (const { id } of (await queued()).filter((e) => e.user === user && !e.sent && !e.refused)) {
+    for (const { id } of (await queued()).filter((e) => e.user === user && !e.sent && !e.refused && !stuck(e))) {
       const send = async () => {
         // As it is now: it may have been corrected or erased since the list was read.
         const entry = await one(id)
         if (!entry || entry.sent || entry.refused) return true
-        try {
-          outcomes.set(id, await post(user, entry.space, entry.input))
-          // Not marked, it is sent again and answered as already there.
-          await put('queue', { ...entry, sent: true }).catch(() => {})
-        } catch (error) {
-          if (!(error instanceof ApiError)) throw error
-          outcomes.set(id, error)
-          if (!refusal(error)) return false
-          await put('queue', { ...entry, refused: error.code }).catch(() => {})
-        }
-        return true
+        // The answer is for this revision only.
+        const mark = (with_: Partial<Queued>) =>
+          update(id, (e) => (e && e.rev === entry.rev ? { ...e, ...with_ } : undefined)).catch(() => {})
+        return locked(sendingLock + id, async () => {
+          tell('changed')
+          try {
+            outcomes.set(id, await post(user, entry.space, entry.input))
+            // Not marked, it is sent again and answered as already there.
+            await mark({ sent: true })
+          } catch (error) {
+            if (!(error instanceof ApiError)) throw error
+            outcomes.set(id, error)
+            if (error.status === 500) {
+              failures.set(failureKey(entry), (failures.get(failureKey(entry)) ?? 0) + 1)
+              return stuck(entry)
+            }
+            if (!refusal(error)) return false
+            await mark({ refused: error.code })
+          }
+          return true
+        })
       }
-      if (!(await (id === own ? send() : unlessHeld(`talent-entry-${id}`, true, send)))) break
+      if (!(await (id === own ? send() : unlessHeld(lockOf(id), true, send)))) break
     }
-    if (outcomes.size) tell('changed')
-    if ([...outcomes.values()].some((o) => !(o instanceof ApiError))) tell('sent')
+    if (outcomes.size) {
+      tell('changed')
+      tell('sent')
+    }
     return outcomes
+  })
+}
+
+/** Writes the entry: false when it corrects one that has been sent or changed since it was opened. */
+async function keep(entry: Queued, correcting?: { id: string; rev: number }) {
+  if (!correcting) {
+    await put('queue', entry)
+    return true
+  }
+  // After the send that may be running.
+  return locked('talent-queue', async () => {
+    let taken = false
+    await update(correcting.id, (e) => {
+      if (!e || e.sent || e.rev !== correcting.rev) return
+      taken = true
+      return correcting.id === entry.id ? { ...entry, rev: e.rev + 1 } : null
+    })
+    // A new id: the deleted one cannot come back.
+    if (taken && correcting.id !== entry.id) await put('queue', entry)
+    return taken
   })
 }
 
 /**
  * Keeps the entry, then tries to send it. Answers what the server saved, or undefined when it waits.
- * `replaces` is the entry that this one corrects.
+ * `correcting` is the entry, as it was opened, that this one replaces. The caller holds `input.id`.
  */
-export async function enter(user: string, space: string, input: Input, replaces?: string): Promise<Operation | undefined> {
-  try {
-    await put('queue', { id: input.id, user, space, input } satisfies Queued)
-  } catch {
-    // Nothing can be kept here: sent as it is, and a failure is said.
-    return post(user, space, input)
-  }
-  if (replaces && replaces !== input.id) await remove('queue', replaces)
+export async function enter(user: string, space: string, input: Input, correcting?: { id: string; rev: number }): Promise<Operation | undefined> {
+  // Nothing can be kept, or the first version has left: sent as it is, and the answer is said.
+  if (!(await keep({ id: input.id, user, space, input, rev: 1 }, correcting).catch(() => false))) return post(user, space, input)
   tell('changed')
   const outcome = (await flush(user, input.id)).get(input.id)
   if (!(outcome instanceof ApiError)) return outcome
   if (refusal(outcome)) {
     // A new one is still in the form; a corrected one stays with its new reason, unless the first
     // version turns out to be saved.
-    if (!replaces || outcome.code === 'id_reused') await erase(input.id)
+    if (!correcting || outcome.code === 'id_reused') await discard(input.id)
     throw outcome
   }
   // The session ended: kept for after the sign-in, and the form says to sign in.
@@ -107,7 +176,7 @@ export async function enter(user: string, space: string, input: Input, replaces?
 
 /** Sign-out and ended session: what the server already has does not stay on the device. */
 export async function forgetSent() {
-  for (const e of await queued()) if (e.sent) await remove('queue', e.id)
+  await confirmSent((await queued()).filter((e) => e.sent).map((e) => e.id))
 }
 
 export const sentBefore = async (user: string, space: string) =>
@@ -115,6 +184,6 @@ export const sentBefore = async (user: string, space: string) =>
 
 /** A copy has arrived that was asked for after these were sent: it holds them. */
 export async function confirmSent(ids: string[]) {
-  for (const id of ids) await remove('queue', id)
+  for (const id of ids) await update(id, (e) => (e?.sent ? null : undefined))
   if (ids.length) tell('changed')
 }
