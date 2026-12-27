@@ -258,7 +258,7 @@ test('the texts say only what is true in every case', async ({ page, server, bro
   await family(page)
   // Alone: there is nobody to name administrator.
   await button(page, 'Quitter la famille').click()
-  await expect(dialog(page)).toContainText('La suppression d’une famille viendra plus tard')
+  await expect(dialog(page)).toContainText('Vous pouvez la supprimer')
   await button(page, 'Fermer').click()
 
   const space = await spaceId(page)

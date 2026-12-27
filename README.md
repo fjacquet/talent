@@ -1,8 +1,16 @@
 # Talent
 
 [![CI](https://github.com/fjacquet/talent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fjacquet/talent/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/github/go-mod/go-version/fjacquet/talent)](go.mod)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Documentation](https://github.com/fjacquet/talent/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/fjacquet/talent/actions/workflows/docs.yml)
+[![Version : alpha](https://img.shields.io/badge/version-alpha-orange)](#talent)
+[![Guide en ligne](https://img.shields.io/badge/guide-en%20ligne-0f5c4b)](https://fjacquet.github.io/talent/)
+[![Licence : MIT](https://img.shields.io/badge/licence-MIT-yellow)](LICENSE)
+
+[![Image Docker : amd64 et arm64](https://img.shields.io/badge/image-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](https://github.com/fjacquet/talent/pkgs/container/talent)
+[![Go](https://img.shields.io/github/go-mod/go-version/fjacquet/talent?logo=go&logoColor=white)](go.mod)
+[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169e1?logo=postgresql&logoColor=white)](deploy/README.md)
+[![React](https://img.shields.io/github/package-json/dependency-version/fjacquet/talent/react?filename=web%2Fpackage.json&logo=react&label=React)](web/package.json)
+[![Application installable, sans réseau](https://img.shields.io/badge/PWA-sans%20r%C3%A9seau-5a0fc8?logo=pwa&logoColor=white)](https://fjacquet.github.io/talent/hors-ligne/)
 
 Budget familial en plusieurs devises, à installer sur son propre serveur et à utiliser depuis un
 navigateur, sur téléphone comme sur ordinateur.

@@ -402,3 +402,27 @@ func TestOutsiderAndSkippedChecks(t *testing.T) {
 	b.SkipAccessChecks = false
 	code(t, b.DeleteAccount(ctx, b.Bruno, b.Joint), "forbidden")
 }
+
+// The id comes from the browser, which may not know that its first sending arrived.
+func TestAccountSentTwice(t *testing.T) {
+	b := newBook(t)
+	in := cash("CHF", "500")
+	in.ID = uuid.NewV7()
+	first, err := b.CreateAccount(ctx, b.Alice, in)
+	b.must(err)
+	again, err := b.CreateAccount(ctx, b.Alice, in)
+	b.must(err)
+	if first.ID != in.ID || again.ID != in.ID {
+		t.Fatalf("ids %v and %v, want %v", first.ID, again.ID, in.ID)
+	}
+	other := in
+	other.Name = "Another"
+	var conflict *ledger.ErrConflict
+	if _, err := b.CreateAccount(ctx, b.Alice, other); !errors.As(err, &conflict) || conflict.Code != "id_unavailable" {
+		t.Fatalf("another account under the same id: %v", err)
+	}
+	// To who does not hold it, the id answers like any id in use.
+	if _, err := b.CreateAccount(ctx, b.Bruno, in); !errors.As(err, &conflict) || conflict.Code != "id_unavailable" {
+		t.Fatalf("the id of another: %v", err)
+	}
+}

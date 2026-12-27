@@ -143,8 +143,9 @@ type invitation struct {
 	space, user *uuid.UUID
 }
 
-// A member invitation is only good while its author administers the space.
+// A member invitation is only good while its author administers the space, and the space is there.
 const usable = ` token_hash = $1 AND used_at IS NULL AND expires_at > $2
+	AND NOT EXISTS (SELECT FROM space d WHERE d.id = i.space_id AND d.deleted_at IS NOT NULL)
 	AND (kind <> 'member' OR EXISTS (SELECT FROM membership m
 		WHERE m.space_id = i.space_id AND m.user_id = i.created_by AND m.role = 'admin'))`
 
@@ -371,6 +372,8 @@ type Profile struct {
 	Name          string    `json:"name"`
 	Spaces        []Space   `json:"spaces"`
 	RecoveryCodes int       `json:"recovery_codes_left"`
+	// Deleted are the families that were theirs and can still be taken back.
+	Deleted []DeletedSpace `json:"deleted_spaces"`
 }
 
 // Me returns the profile of user. The user must come from a session.
@@ -383,11 +386,21 @@ func (s *Service) Me(ctx context.Context, user uuid.UUID) (p Profile, err error)
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT s.id, s.name, m.role FROM membership m JOIN space s ON s.id = m.space_id
-			WHERE m.user_id = $1 ORDER BY s.name, s.id`, user)
+			WHERE m.user_id = $1 AND s.deleted_at IS NULL ORDER BY s.name, s.id`, user)
 		if err != nil {
 			return err
 		}
-		p.Spaces, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Space])
+		if p.Spaces, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Space]); err != nil {
+			return err
+		}
+		rows, err = tx.Query(ctx, `SELECT s.id, s.name, s.deleted_at,
+			CASE WHEN m.role = 'admin' THEN s.deleted_at + interval '720 hours' END
+			FROM membership m JOIN space s ON s.id = m.space_id
+			WHERE m.user_id = $1 AND s.deleted_at IS NOT NULL ORDER BY s.deleted_at, s.id`, user)
+		if err != nil {
+			return err
+		}
+		p.Deleted, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DeletedSpace])
 		return err
 	})
 	return p, err

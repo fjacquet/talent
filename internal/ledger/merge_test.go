@@ -216,6 +216,10 @@ func TestMergingPayees(t *testing.T) {
 	if got.Payee != "Coop" || got.Logo == nil || b.get(b.Bruno, common.ID).Logo == nil {
 		t.Fatalf("merged = %+v", got)
 	}
+	// So does the logo in the preview of an import.
+	if r := b.preview(b.Alice, camt("", 0, 1, 31, []bankEntry{{15, -500, "M1", "COOP-2231 MONTREUX"}})).Rows[0]; r.Logo == nil || *r.Logo != *got.Logo {
+		t.Fatalf("row = %+v", r)
+	}
 	// The old name leads to the target, typed or sent again.
 	again := b.spend(b.Joint, "-5.00")
 	again.Payee = "coop-2231 montreux"

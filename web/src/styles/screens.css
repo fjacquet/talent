@@ -2537,6 +2537,11 @@ fieldset.card.doubt.answered {
   }
 }
 
+.command {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* Bank lines to link. */
 .bank-lines > li {
   display: grid;

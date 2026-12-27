@@ -39,7 +39,16 @@ export function useBooks(space: string) {
 /** After a change: a change to one thing shows in many figures, so all are asked for again. */
 export const useRefresh = () => {
   const queries = useQueryClient()
-  return () => queries.invalidateQueries()
+  return async () => {
+    const before = document.activeElement
+    await queries.invalidateQueries()
+    // Once the screen is redrawn: the focus of what has gone falls on the page, and the place with it.
+    requestAnimationFrame(() => {
+      if (before && !before.isConnected && document.activeElement === document.body) {
+        document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
+      }
+    })
+  }
 }
 
 /** Whether something on screen could not be asked for again and so may be old, and how to try again. */

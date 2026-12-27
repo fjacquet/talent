@@ -32,7 +32,7 @@ Des réponses courtes sont dans les [questions fréquentes](faq.md). Le projet e
 - **Pas de faux chiffres.** 48 EUR restent 48 EUR. Il y a un total par devise, jamais de conversion cachée.
 - **Privé par défaut.** Un nouveau compte n'est visible que de vous.
 - **Rien ne part ailleurs sans raison.** L'interface ne charge rien d'un autre site. Le serveur visite un
-  site seulement pour y chercher un logo : celui que vous saisissez, ou celui de votre banque proposé à la
-  création d'un compte.
+  site seulement pour y chercher un logo : celui que vous saisissez, celui de votre banque proposé à la
+  création d'un compte, ou ceux des commerçants quand vous demandez leurs logos.
 
 La personne qui héberge le serveur peut techniquement lire toute la base, comptes privés compris.

@@ -86,8 +86,17 @@ func (s *Service) removal(ctx context.Context, tx pgx.Tx, cur *Operation) ([]*Op
 	case cur.ClearedBy != nil:
 		return nil, conflict("invalid_state")
 	}
+	// Left out of a validated statement, it could not come back into its period.
+	if locked, err := bookingLocked(ctx, tx, nil, cur); err != nil {
+		return nil, err
+	} else if locked {
+		return nil, conflict("operation_locked")
+	}
 	other, err := s.partner(ctx, tx, cur)
 	if err != nil || other == nil {
+		return []*Operation{cur}, err
+	}
+	if locked, err := bookingLocked(ctx, tx, nil, other); err != nil || locked {
 		return []*Operation{cur}, err
 	}
 	return []*Operation{cur, other}, nil

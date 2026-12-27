@@ -86,3 +86,67 @@ func TestFill(t *testing.T) {
 		})
 	}
 }
+
+// Deleted in a demonstration, the family is whole again at the next start.
+func TestFillAfterDeletion(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	signer, err := auth.New(db.Auth, "http://localhost:8080", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := ledger.New(db.App, time.Now)
+	signer.Demo = true
+	if err := Fill(ctx, signer, book, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	rows := func() (n int) {
+		t.Helper()
+		err := db.Super.QueryRow(ctx, `SELECT (SELECT count(*) FROM talent.operation) + (SELECT count(*) FROM talent.account)
+			+ (SELECT count(*) FROM talent.membership) + (SELECT count(*) FROM talent.category)`).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	whole := rows()
+	// Still within the 30 days, then after them with and without the purge having run.
+	for _, ago := range []string{"1 hour", "800 hours"} {
+		if _, err := db.Super.Exec(ctx, "UPDATE talent.space SET deleted_at = now() - $1::interval", ago); err != nil {
+			t.Fatal(err)
+		}
+		if err := Fill(ctx, signer, book, time.Now()); err != nil {
+			t.Fatalf("start after a deletion %s ago: %v", ago, err)
+		}
+		var deleted int
+		if err := db.Super.QueryRow(ctx, "SELECT count(*) FROM talent.space WHERE deleted_at IS NOT NULL").Scan(&deleted); err != nil {
+			t.Fatal(err)
+		}
+		if got := rows(); deleted != 0 || got != whole {
+			t.Errorf("after a deletion %s ago: %d rows, want %d; %d deleted", ago, got, whole, deleted)
+		}
+	}
+}
+
+// Erased while the server runs, the people of the demonstration are refused until the next start.
+func TestEnteringAnErasedDemonstration(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	signer, err := auth.New(db.Auth, "http://localhost:8080", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer.Demo = true
+	if err := Fill(ctx, signer, ledger.New(db.App, time.Now), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Super.Exec(ctx, "UPDATE talent.space SET deleted_at = now() - interval '800 hours'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := signer.Purge(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := signer.OpenDemo(ctx, signer.DemoPeople()[0].ID, ""); err != auth.ErrNotFound {
+		t.Errorf("entering after the erasure: %v, want %v", err, auth.ErrNotFound)
+	}
+}

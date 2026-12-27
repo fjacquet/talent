@@ -179,6 +179,53 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await noe.context.close()
     })
 
+    test('search filters, payees, lines to sort out, linking and export', async ({ page, server, authenticator: _ }) => {
+      test.slow()
+      const { space, c } = await books(page, server)
+      const bank = (
+        await call(page, 'POST', `/spaces/${space}/accounts`, {
+          name: 'Banque', type: 'current', currency: 'CHF', iban, opening_balance: chf('1000'), opening_date: '2020-01-01',
+        })
+      ).id
+      // A line of the bank that nothing is linked to any more, and an operation that could be.
+      const file = camt('file', iban, [[3, '-49.50', 'Epicerie du Coin']])
+      await call(page, 'POST', `/spaces/${space}/imports`, { name: file.name, data: file.buffer.toString('base64') })
+      const preview = await call<{ digest: string }>(page, 'GET', `/spaces/${space}/imports/preview`)
+      await call(page, 'POST', `/spaces/${space}/imports/preview/commit`, { digest: preview.digest })
+      const [imported] = (await call<{ operations: { id: string; version: number }[] }>(page, 'GET', `/spaces/${space}/operations?account=${bank}`)).operations
+      const detached = await call<{ version: number }>(page, 'POST', `/spaces/${space}/operations/${imported.id}/detach`, { version: imported.version })
+      await call(page, 'DELETE', `/spaces/${space}/operations/${imported.id}`, { version: detached.version })
+      await operation(page, space, bank, '-50', 'CHF', { payee: 'Courses', date: day(-2), category: c['Alimentation'] })
+      await operation(page, space, bank, '-8', 'CHF', { payee: 'Boulangerie', date: day(-1) })
+
+      await page.goto('/operations')
+      await button(page, t('filters')).click()
+      await expect(page.getByRole('dialog', { name: t('filters') })).toBeVisible()
+      await accessible(page, 'search filters')
+      await page.keyboard.press('Escape')
+
+      await page.goto('/settings/payees')
+      await expect(title(page, t('payees'))).toBeVisible()
+      await accessible(page, 'payees')
+      await page.getByRole('button', { name: /Boulangerie/ }).click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await accessible(page, 'a payee')
+      await page.keyboard.press('Escape')
+
+      await page.goto(`/accounts/${bank}/lines`)
+      await expect(title(page, t('linesTitle'))).toBeVisible()
+      await expect(page.getByText('Epicerie du Coin')).toBeVisible()
+      await accessible(page, 'lines to sort out')
+      await page.locator('main a[href*="/lines/"]').first().click()
+      await expect(title(page, t('lineTitle'))).toBeVisible()
+      await page.getByRole('checkbox', { name: /Courses/ }).check()
+      await accessible(page, 'linking')
+
+      await page.goto('/settings/export')
+      await expect(title(page, t('exportTitle'))).toBeVisible()
+      await accessible(page, 'export')
+    })
+
     test('the screens of the import', async ({ page, server, authenticator: _ }) => {
       test.slow()
       const { space, c } = await books(page, server)

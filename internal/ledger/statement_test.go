@@ -210,6 +210,27 @@ func TestValidatedStatementHolds(t *testing.T) {
 	}
 }
 
+// An operation booked in a validated period and left out of the statement could neither come back nor
+// be entered again: it does not go either, short of unlocking.
+func TestNothingLeavesAValidatedPeriod(t *testing.T) {
+	b := newBook(t)
+	day := ledger.Date("2026-01-10")
+	in := b.spend(b.Joint, "-20.00")
+	in.OperatedOn, in.BookedOn = &day, &day
+	left := b.create(b.Alice, in)
+	v := b.open(b.Joint, january31("500.00"))
+	_, err := b.CloseStatement(ctx, b.Alice, v.ID)
+	b.must(err)
+	_, err = b.DeleteOperation(ctx, b.Alice, left.ID, 1)
+	code(t, err, "operation_locked")
+	_, err = b.Transition(ctx, b.Alice, left.ID, 1, "cancel")
+	code(t, err, "operation_locked")
+	_, err = b.UnlockStatement(ctx, b.Alice, v.ID)
+	b.must(err)
+	_, err = b.DeleteOperation(ctx, b.Alice, left.ID, 1)
+	b.must(err)
+}
+
 func TestAccountWithStatements(t *testing.T) {
 	b := newBook(t)
 	a, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))

@@ -75,11 +75,12 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
                 <p className="hint">{t('importGapWhy')}</p>
               </>
             )}
-            <StatementLink accountId={a.account_id} />
+            {!next && <StatementLink accountId={a.account_id} />}
           </Card>
         )
       })}
-      {result && result.uncategorised + result.awaiting > 0 && (
+      {/* While files remain, nothing here leads away: they would be dropped without a word. */}
+      {!next && result && result.uncategorised + result.awaiting > 0 && (
         <ul className="card list todo">
           {result.uncategorised > 0 && (
             <li>

@@ -60,7 +60,8 @@ Voir [Sans réseau](hors-ligne.md).
 - [Exportez toutes vos données](export.md) depuis les réglages, en JSON et en CSV.
   Gardez vos relevés de banque.
 - Vous pouvez [quitter une famille](partager.md#quitter-ou-retirer) où il reste quelqu'un d'autre.
-- Un compte sans opération peut être supprimé. Aucun bouton ne supprime un utilisateur ni une famille :
-  demandez-le à la personne qui héberge, qui devra le faire directement sur le serveur.
-- Les sauvegardes déjà faites peuvent garder vos données jusqu'à douze mois avec les réglages fournis.
+- Un administrateur peut [supprimer la famille](partager.md#supprimer-la-famille) ; qui n'a plus de
+  famille peut ensuite [supprimer son compte](partager.md#supprimer-son-compte).
+- Les sauvegardes déjà faites peuvent garder vos données jusqu'à douze mois après leur effacement du
+  serveur, avec les réglages fournis.
 - Supprimez ensuite l'icône de l'application, et la clé d'accès dans votre gestionnaire de mots de passe.

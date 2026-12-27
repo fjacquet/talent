@@ -2,7 +2,7 @@
 import { api, ApiError, onSessionLost, readFromDevice } from '../api/client'
 import { all, installed, remove, transaction } from './db'
 import { answer, fresh, type Stored } from './read'
-import { confirmSent, forgetSent, sentBefore } from './queue'
+import { confirmSent, forgetSent, queued, sentBefore } from './queue'
 
 type Profile = Stored['me']
 
@@ -64,6 +64,9 @@ export async function keepOnly(me: Profile) {
   for (const copy of await copies().catch(() => [])) {
     if (copy.me.id !== me.id || !me.spaces.some((s) => s.id === copy.space)) await remove('copy', copy.key)
   }
+  // No copy of a family one is no longer in will come to hold what the server already has.
+  const gone = (await queued()).filter((e) => e.user === me.id && e.sent && !me.spaces.some((s) => s.id === e.space))
+  if (gone.length) await confirmSent(gone.map((e) => e.id))
 }
 
 export const copyOf = async (user: string, space: string) =>
@@ -121,7 +124,8 @@ async function fetchCopy(me: Profile, space: string): Promise<boolean> {
   } catch (error) {
     // Removed from the family: its books go at once.
     // Only the server's own 404: a proxy answers one too while the server restarts.
-    if (error instanceof ApiError && error.code === 'not_found') {
+    // A deleted family goes the same way.
+    if (error instanceof ApiError && (error.code === 'not_found' || error.code === 'space_deleted')) {
       await remove('copy', key).catch(() => {})
       tell(true)
     }

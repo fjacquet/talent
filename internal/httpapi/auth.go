@@ -65,6 +65,7 @@ func (a *api) routes() []route {
 		{"POST /api/v1/auth/reauth/finish", a.requireUser(a.reauthFinish)},
 		{"POST /api/v1/auth/logout", a.requireSession(a.logout)},
 		{"GET /api/v1/me", a.requireSession(a.me)},
+		{"DELETE /api/v1/me", a.requireUser(a.requireRecent(a.deleteProfile))},
 		{"GET /api/v1/me/sessions", a.requireUser(a.sessions)},
 		{"DELETE /api/v1/me/sessions/{id}", a.requireUser(a.revoke)},
 		{"GET /api/v1/me/credentials", a.requireUser(a.keys)},
@@ -74,6 +75,7 @@ func (a *api) routes() []route {
 		{"POST /api/v1/me/recovery-codes", a.requireUser(a.requireRecent(a.recoveryCodes))},
 		{"GET /api/v1/spaces", a.requireUser(a.spaces)},
 		{"GET /api/v1/spaces/{space}", a.requireSpace(a.space)},
+		{"DELETE /api/v1/spaces/{space}", a.requireSpace(a.requireAdmin(a.requireRecent(a.deleteSpace)))},
 		{"POST /api/v1/spaces/{space}/invitations", a.requireSpace(a.requireAdmin(a.requireRecent(a.inviteMember)))},
 		{"GET /api/v1/spaces/{space}/members", a.requireSpace(a.members)},
 		{"PATCH /api/v1/spaces/{space}/members/{user}", a.requireSpace(a.requireAdmin(a.requireRecent(a.setRole)))},
@@ -522,4 +524,23 @@ func (a *api) invitations(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) withdrawInvitation(w http.ResponseWriter, r *http.Request) {
 	a.done(w, a.auth.Withdraw(r.Context(), membership(r).who.Space, session(r), r.PathValue("id")))
+}
+
+func (a *api) deleteSpace(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	a.done(w, a.ledger.DeleteSpace(r.Context(), membership(r).who, body.Name))
+}
+
+func (a *api) deleteProfile(w http.ResponseWriter, r *http.Request) {
+	if err := a.auth.DeleteAccount(r.Context(), session(r)); err != nil {
+		a.fail(w, err)
+		return
+	}
+	a.setCookie(w, sessionCookie, "", -1)
+	w.WriteHeader(http.StatusNoContent)
 }

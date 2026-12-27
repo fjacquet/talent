@@ -435,6 +435,8 @@ for (const width of [390, 1100]) {
     const { space, courant } = await books(page, server)
     const file = await withDoubt(page, space, courant)
     await page.goto('/import')
+    // The screen gives the focus to its title once: not after this test has moved it.
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
     const input = page.getByLabel('Choisir un ou plusieurs fichiers')
     await input.focus()
     const chooser = page.waitForEvent('filechooser')

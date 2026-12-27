@@ -5,6 +5,7 @@ import { AccountPage } from './accounts/AccountPage'
 import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { SharePage } from './accounts/Share'
+import { DeleteFamily } from './family/DeleteFamily'
 import { Family } from './family/Family'
 import { NeedsNetwork } from './offline/Offline'
 import { Home } from './home/Home'
@@ -61,10 +62,11 @@ export function App() {
                           <Route path="/accounts/:id/lines" element={online(<LinesPage />)} />
                           <Route path="/accounts/:id/lines/:line" element={online(<MatchPage />)} />
                           <Route path="/settings/payees" element={online(<Payees />)} />
-                          <Route path="/reports" element={<Reports />} />
+                          <Route path="/reports" element={online(<Reports />)} />
                           <Route path="/import/*" element={online(<ImportFlow />)} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/family" element={online(<Family />)} />
+                          <Route path="/settings/family/delete" element={online(<DeleteFamily />)} />
                           <Route path="/settings/categories" element={online(<Categories />)} />
                           <Route path="/settings/known-names" element={online(<KnownNames />)} />
                           <Route path="/settings/export" element={online(<ExportData />)} />

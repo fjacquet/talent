@@ -353,7 +353,7 @@ func (s *stage) fill(text string, person int) string {
 // ledgerState is everything a refused request must leave as it was.
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
-	for _, table := range []string{"account", "account_private", "account_access", "account_view", "category",
+	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),

@@ -77,6 +77,13 @@ func (s *Service) Transition(ctx context.Context, who store.Who, id uuid.UUID, v
 		if cur.StatementID != nil {
 			return conflict("operation_locked")
 		}
+		if action == "cancel" {
+			if locked, err := bookingLocked(ctx, tx, nil, cur); err != nil {
+				return err
+			} else if locked {
+				return conflict("operation_locked")
+			}
+		}
 		latest, err := s.latest(ctx, tx)
 		if err != nil {
 			return err

@@ -35,6 +35,11 @@ export function Family() {
       <h2>{t('members')}</h2>
       {query.data ? <Members members={query.data} admin={admin} self={me.id} space={space.id} /> : <Pending queries={[query]} />}
       {admin && <Invite space={space.id} />}
+      {admin && (
+        <Link to="/settings/family/delete" className="button link danger">
+          {t('deleteFamily')}
+        </Link>
+      )}
     </Page>
   )
 }

@@ -11,7 +11,8 @@ info:
 
 
     In a space, what one may not know of answers 404 `not_found`, whether it exists or not; 403 `forbidden`
-    means that the account is seen but the level is too low. A conflict with the present state is 409, a
+    means that the account is seen but the level is too low. Every route of a space answers 410
+    `space_deleted` to the people of a space that was deleted: /me lists it under deleted_spaces. A conflict with the present state is 409, a
     value that a rule of the books refuses 422, an id that was deleted 410 `gone`. Levels are `balance`, `read`, `edit` and `holder`.
 servers:
   - url: /api/v1
@@ -208,6 +209,15 @@ paths:
         "204": { description: "Closed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
   /me:
+    delete:
+      summary: Delete one's own account, once one belongs to no space. The name stays in the history of the spaces one was in
+      responses:
+        "204": { description: "Deleted, with its keys, sessions and codes" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`has_family`: a space remains, a deleted one that can still be taken back included"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     get:
       summary: One's own profile and spaces
       responses:
@@ -307,6 +317,30 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /spaces/{space}:
+    delete:
+      summary: Delete the space. Unreachable at once, erased 30 days later; until then the operator may restore it
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, description: "The name of the space, typed again" }
+      responses:
+        "204": { description: "Deleted" }
+        "400":
+          description: "`invalid_request`"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`name_mismatch`"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     get:
       summary: A space and one's role in it
       parameters: [{ $ref: "#/components/parameters/Space" }]
@@ -462,6 +496,7 @@ paths:
               additionalProperties: false
               required: [name, type, currency, opening_balance, opening_date]
               properties:
+                id: { type: string, format: uuid, description: "Chosen by the caller: the same account sent again under it answers that account. An id in use otherwise is 409 `id_unavailable`" }
                 name: { type: string, maxLength: 100 }
                 type: { $ref: "#/components/schemas/AccountType" }
                 currency: { type: string }
@@ -470,6 +505,7 @@ paths:
                 opening_balance: { $ref: "#/components/schemas/Money" }
                 opening_date: { type: string, format: date }
       responses:
+        "409": { description: "`id_unavailable`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "201":
           description: Created
           content:
@@ -2708,7 +2744,7 @@ components:
     Profile:
       type: object
       additionalProperties: false
-      required: [id, name, spaces, recovery_codes_left, passkey_required]
+      required: [id, name, spaces, recovery_codes_left, passkey_required, deleted_spaces]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2717,6 +2753,17 @@ components:
           items: { $ref: "#/components/schemas/Space" }
         recovery_codes_left: { type: integer }
         passkey_required: { type: boolean }
+        deleted_spaces:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, deleted_at]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              deleted_at: { type: string, format: date-time }
+              restorable_until: { type: string, format: date-time, description: "To its administrators alone" }
     Session:
       type: object
       required: [id, device, created_at, last_used_at, current]

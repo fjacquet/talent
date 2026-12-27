@@ -81,9 +81,13 @@ mise à jour, pendant une restauration) restent jusqu'à ce qu'elle les supprime
 - [Exporter](export.md) : tout ce que vous voyez, en JSON et CSV, après une nouvelle vérification de
   votre clé d'accès. Le fichier est en clair : gardez-le en lieu sûr.
 - Effacer une famille : un administrateur le demande dans l'application, après une nouvelle
-  vérification de sa clé et en tapant le nom de la famille. Elle devient aussitôt inaccessible à tous.
-  Pendant 30 jours, la personne qui héberge peut la reprendre ; ensuite, elle est effacée du serveur.
-  Les sauvegardes la perdent au plus douze mois après.
-- Effacer votre compte : quand vous n'avez plus de famille, « Supprimer mon compte » retire votre
-  personne, vos clés, vos connexions et vos codes. Votre nom reste dans l'historique des autres familles
-  dont vous avez été membre.
+  vérification de sa clé et en tapant le nom de la famille. Elle devient aussitôt inaccessible à tous
+  sur le serveur ; une application installée restée sans réseau montre encore sa copie jusqu'au
+  prochain contact, 30 jours au plus. Pendant 30 jours, la personne qui héberge peut reprendre la
+  famille ; ensuite, elle est effacée du serveur dans la journée, avec les personnes qui n'ont pas
+  d'autre famille et aucun moyen de se connecter (ni clé d'accès ni code de secours). Avec les réglages
+  fournis, les sauvegardes la perdent au plus douze mois après cet effacement.
+- Effacer votre compte : quand vous n'avez plus de famille (une famille supprimée compte encore pendant
+  ses 30 jours), « Supprimer mon compte » retire vos clés, vos connexions, vos codes, et ce que
+  l'appareil gardait pour vous. Votre nom est effacé, sauf s'il figure dans l'historique d'une autre
+  famille dont vous avez été membre : il y reste tant qu'elle existe.
