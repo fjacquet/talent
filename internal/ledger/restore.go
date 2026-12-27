@@ -27,8 +27,9 @@ import (
 const (
 	// maxDocument bounds talent.json, which is read whole.
 	maxDocument = 1 << 30
-	// maxImportRows is the most rows a bank file may hold, as package statement has it.
-	maxImportRows = 10000
+	// maxImportRows is far above what one file gives: its rows, at most 10,000 for a history, and on
+	// top of them the lines above the titles and the balances that could not be read.
+	maxImportRows = 50_000
 )
 
 // Archive is an export that was opened and read.

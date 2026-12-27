@@ -212,20 +212,26 @@ func TestReadExportBounds(t *testing.T) {
 	if err := read(huge); err == nil {
 		t.Error("a picture of 60 000 pixels a side is read")
 	}
-	rows := rezip(t, export, func(files map[string]string) {
-		var d map[string]any
-		if err := json.Unmarshal([]byte(files["talent.json"]), &d); err != nil {
-			t.Fatal(err)
-		}
-		d["imports"].([]any)[0].(map[string]any)["rows"] = map[string]any{"new": 1_000_000_000_000}
-		b, err := json.Marshal(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files["talent.json"] = string(b)
-	})
-	if err := read(rows); err == nil {
+	counted := func(n int) []byte {
+		return rezip(t, export, func(files map[string]string) {
+			var d map[string]any
+			if err := json.Unmarshal([]byte(files["talent.json"]), &d); err != nil {
+				t.Fatal(err)
+			}
+			d["imports"].([]any)[0].(map[string]any)["rows"] = map[string]any{"new": n}
+			b, err := json.Marshal(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files["talent.json"] = string(b)
+		})
+	}
+	if err := read(counted(1_000_000_000_000)); err == nil {
 		t.Error("an import of a million million rows is read")
+	}
+	// The lines above the titles of a full file come on top of its rows.
+	if err := read(counted(5_001)); err != nil {
+		t.Errorf("an import of a full file and one line above it: %v", err)
 	}
 }
 

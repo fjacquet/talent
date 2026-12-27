@@ -320,6 +320,15 @@ func (b book) onto(who store.Who, p ledger.Preview, account uuid.UUID) ledger.Pr
 	return p
 }
 
+// A text that spells the escape of a NUL is a text like another.
+func TestTextThatSpellsANul(t *testing.T) {
+	b := newBook(t)
+	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV(`02.01.2026;C:\new\u0000;-4.50;CHF`, "03.01.2026;Bread;-3.00;CHF")), b.Joint)
+	if len(p.Rows) != 2 || !strings.Contains(p.Rows[0].Text, `\new\u0000`) {
+		t.Fatalf("rows = %+v", p.Rows)
+	}
+}
+
 func Test15TwoIdenticalLinesStayTwo(t *testing.T) {
 	b := newBook(t)
 	row := "02.01.2026;Coffee;-4.50;CHF"

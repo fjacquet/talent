@@ -1,6 +1,6 @@
 import { api } from '../api/client'
 import type { components } from '../api/schema'
-import { D, type Money } from '../money/money'
+import { D, scaleOf, type Money } from '../money/money'
 
 export type OpenLine = components['schemas']['OpenLine']
 
@@ -17,3 +17,9 @@ export const sum = (currency: string, ...amounts: (Money | string)[]): Money => 
 })
 export const minus = (m: Money | string) => new D(typeof m === 'string' ? m : m.amount).neg().toFixed()
 export const isZero = (m: Money) => new D(m.amount).isZero()
+
+/** An amount as a person would type it in a field, without its sign: with the decimals of its currency. */
+export const asTyped = (amount: string, currency: string, language: string) => {
+  const text = new D(amount).abs().toFixed(scaleOf(currency))
+  return language === 'fr' ? text.replace('.', ',') : text
+}

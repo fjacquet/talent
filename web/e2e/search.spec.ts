@@ -55,6 +55,8 @@ test('search by text and amount, filters that add up, all in the address', async
 
   // Filters, in the usual dialog.
   await button(page, 'Filtres').click()
+  // Nothing is chosen yet: no name of the list may look as if it were.
+  await expect(dialog(page).getByRole('textbox', { name: 'Tiers' })).toHaveAttribute('placeholder', '')
   await dialog(page).getByLabel('Catégorie').selectOption(c['Alimentation'])
   await dialog(page).getByRole('textbox', { name: 'Tiers' }).fill('coo')
   await dialog(page).getByRole('button', { name: 'Coop', exact: true }).click()
