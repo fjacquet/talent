@@ -5,6 +5,7 @@ import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'reac
 import { AuthScreen } from '../auth/AuthScreen'
 import { RecoveryCodes } from '../auth/RecoveryCodes'
 import { useKeys } from '../lib/shortcuts'
+import { Network } from '../offline/Offline'
 import { useUndo } from '../operations/UndoDialog'
 import { Stale } from '../ui/Pending'
 import { ShortcutsHelp } from '../ui/ShortcutsHelp'
@@ -79,6 +80,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main>
         <Stale />
         <ShowCodes.Provider value={setShown}>{children}</ShowCodes.Provider>
+        <Network />
       </main>
     </div>
   )

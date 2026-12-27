@@ -151,6 +151,9 @@ var matrix = []row{
 	// {linkOut} is on the shared account, {linkIn} on the savings, which Bruno sees only the balance of.
 	{"POST /api/v1/spaces/{space}/transfers/link", "/spaces/{space}/transfers/link", `{"operation_ids":["{jointOp}","{linkIn}"]}`, [people]int{200, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
 
+	// The copy that a device keeps. Database only: an outsider gets an empty one.
+	{"GET /api/v1/spaces/{space}/copy", "/spaces/{space}/copy", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+
 	// {jointLogo} and {privateLogo} are those of the two accounts, {payeeLogo} that of the payee of Alice's
 	// private account, {sharedLogo} that of the payee of the shared one, which every member sees. No row
 	// searches a site: PUT sends an image.

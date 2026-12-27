@@ -1,0 +1,91 @@
+package ledger
+
+import (
+	"context"
+	"strconv"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// What a device keeps to read the books without network: replaced as a whole, never merged.
+
+const (
+	copyMonths = 13
+	copyLimit  = 20_000
+	// copyPayees is how many of the most used payees the entry can propose without network.
+	copyPayees = 500
+)
+
+// Copy is what one person sees of a space: the accounts with their balances, the categories, the
+// payees and the operations of the last 13 months, newest first.
+type Copy struct {
+	User uuid.UUID `json:"user"`
+	Accounts
+	Categories []Category        `json:"categories"`
+	Payees     []PayeeSuggestion `json:"payees"`
+	Operations []Operation       `json:"operations"`
+	// From is the day from which every operation is there.
+	From Date `json:"from"`
+}
+
+// Copy reads it on one snapshot.
+func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error) {
+	limit := s.CopyLimit
+	if limit == 0 {
+		limit = copyLimit
+	}
+	out = Copy{User: who.User, Operations: []Operation{},
+		From: Date(s.now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if out.Accounts.Accounts, err = s.accounts(ctx, tx, uuid.Nil()); err != nil {
+			return err
+		}
+		if out.Totals, out.TotalsOutOfRange, err = totals(out.Accounts.Accounts); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")
+		if err != nil {
+			return err
+		}
+		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category]); err != nil {
+			return err
+		}
+		if out.Payees, err = s.suggest(ctx, tx, "", copyPayees); err != nil {
+			return err
+		}
+		// One more than the limit tells whether some are left out.
+		rows, err = tx.Query(ctx, "SELECT o.id, o.op_date::text FROM operation o WHERE o.space_id = "+curSpace+
+			" AND o.op_date >= $1::text::date"+s.readable("o")+
+			" ORDER BY o.op_date DESC, o.id DESC LIMIT "+strconv.Itoa(limit+1), string(out.From))
+		if err != nil {
+			return err
+		}
+		var ids []uuid.UUID
+		var id uuid.UUID
+		var day string
+		if _, err := pgx.ForEachRow(rows, []any{&id, &day}, func() error {
+			ids = append(ids, id)
+			return nil
+		}); err != nil {
+			return err
+		}
+		if len(ids) > limit {
+			ids = ids[:limit]
+			// The day of the first left out is not whole.
+			first, err := time.Parse(time.DateOnly, day)
+			if err != nil {
+				return err
+			}
+			out.From = Date(first.AddDate(0, 0, 1).Format(time.DateOnly))
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		out.Operations, err = s.operations(ctx, tx, ids)
+		return err
+	})
+	return out, err
+}

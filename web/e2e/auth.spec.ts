@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expire, tour } from './app'
-import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator } from './fixtures'
+import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator, keepNothing } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -21,6 +21,10 @@ test('accept invitation', async ({ page, server, authenticator }) => {
   ]) {
     await expect(page.getByText(text)).toBeVisible()
   }
+  // A new window, so that the token stays in this one.
+  const privacy = page.getByRole('link', { name: 'Vie privée : ce qui est gardé, et qui peut le lire' })
+  await expect(privacy).toHaveAttribute('href', 'https://fjacquet.github.io/talent/vie-privee/')
+  await expect(privacy).toHaveAttribute('target', '_blank')
   expect(await authenticator.count()).toBe(0)
 
   // The token is read, then gone from the address bar, the history and every request.
@@ -364,7 +368,8 @@ test('safe areas', async ({ page, server, authenticator: _ }) => {
   expect(strip).toEqual(['fixed', '40px', 'rgb(15, 92, 77)'])
 })
 
-test('opening without network says so, and comes back by itself', async ({ page, server, context, authenticator: _ }) => {
+test('opening without network and nothing kept says so, and comes back by itself', async ({ page, server, context, authenticator: _ }) => {
+  await keepNothing(page)
   await register(page, server)
   await openApp(page)
   await page.evaluate(() => navigator.serviceWorker.ready)
@@ -387,7 +392,10 @@ test('leaving a family that is gone says why it fails', async ({ page, server, a
   server.sql(`SET session_replication_role = replica; DELETE FROM talent.membership WHERE user_id = '${me.id}'`)
   await page.reload()
   await expect(title(page, 'Aucune famille')).toBeVisible()
-  await page.route('**/api/v1/auth/logout', (route) => route.abort())
+  // A server that answers badly: without any answer, one is signed out on the device (offline.spec.ts).
+  await page.route('**/api/v1/auth/logout', (route) =>
+    route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"status":500,"code":"internal"}' }),
+  )
   await button(page, 'Se déconnecter').click()
-  await expect(page.getByRole('alert')).toContainText('Le serveur ne répond pas')
+  await expect(page.getByRole('alert')).toBeVisible()
 })

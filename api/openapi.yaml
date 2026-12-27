@@ -377,6 +377,27 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/copy:
+    get:
+      summary: What a device keeps to read the books without network, as the caller sees them
+      description: >
+        Accounts with balances, categories, the most used payees and the operations of the last 13 months,
+        20 000 at most, newest first. `ETag` is a digest of the content; sent back in `If-None-Match`, an
+        unchanged copy answers 304.
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        "200":
+          description: The whole copy
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copy" }
+        "304": { description: Unchanged since the tag that was sent }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/invitations/{id}:
     delete:
       summary: Withdraw a pending invitation, as administrator
@@ -839,7 +860,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     post:
       summary: Enter an operation; sent again with the same content, it answers the operation as it is now
-      parameters: [{ $ref: "#/components/parameters/Space" }]
+      parameters: [{ $ref: "#/components/parameters/Space" }, { name: Talent-User, in: header, schema: { type: string, format: uuid }, description: "Who typed an entry kept on a device; under the session of another person, 409 `other_user` and nothing is written" }]
       requestBody:
         required: true
         content:
@@ -2127,7 +2148,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
+    ImportReason: { type: string, enum: [above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -2162,6 +2183,8 @@ components:
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
+        changed: { type: array, items: { $ref: "#/components/schemas/PreviewRow" }, description: "In the answer to choices about rows alone, the rows they changed, the answered ones included" }
+        moved: { type: boolean, description: "A row of changed left its decision: lists of one decision are to be asked again" }
         needs_mapping:
           type: object
           additionalProperties: false
@@ -2458,6 +2481,19 @@ components:
         in_total: { type: boolean }
         logo: { type: string, format: uuid }
         logo_site: { type: string, description: "Where the logo was found" }
+    Copy:
+      type: object
+      additionalProperties: false
+      required: [user, accounts, totals, categories, payees, operations, from]
+      properties:
+        user: { type: string, format: uuid, description: Whose copy it is }
+        accounts: { type: array, items: { $ref: "#/components/schemas/Account" } }
+        totals: { type: array, items: { $ref: "#/components/schemas/Money" } }
+        totals_out_of_range: { type: array, items: { type: string } }
+        categories: { type: array, items: { $ref: "#/components/schemas/Category" } }
+        payees: { type: array, items: { $ref: "#/components/schemas/PayeeSuggestion" } }
+        operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
+        from: { type: string, format: date, description: Every operation from this day on is there }
     Accounts:
       type: object
       additionalProperties: false

@@ -38,9 +38,11 @@ nav:
       - Contrôler avec la banque: controler.md
       - Rapports: rapports.md
       - Importer un relevé: importer.md
+      - Sans réseau: hors-ligne.md
       - Catégories et noms connus: categories.md
       - Exporter: export.md
       - Questions fréquentes: faq.md
+      - Vie privée: vie-privee.md
   - Installer: installer.md
   - Projet:
       - Document produit: PRD.md

@@ -2,6 +2,7 @@ package statement
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -29,17 +30,19 @@ var (
 	revolutProducts = map[string]string{"valeur actuelle": "current", "épargne": "savings", "dépôt": "deposit"}
 
 	// "To CHF <pocket>" is how a move between one's own pockets is described.
-	pocketMove = regexp.MustCompile(`^(?:To|From|Vers) (?:pocket )?([A-Z]{3})\b`)
+	pocketMove = regexp.MustCompile(`^(?:To|From|Vers) (?:pocket )?([A-Z]{3})\b(.*)$`)
 )
 
-// isPocketMove tells a pocket, named by its currency, from a person whose name is in capitals.
-func isPocketMove(text string) bool {
+// isPocketMove tells a pocket, named by its currency, from a person in capitals whose first name is a
+// currency code too: the code must be all that follows, unless it is that of the row or one of the
+// four that pockets usually have, which a pocket's own name may follow.
+func isPocketMove(text, currency string) bool {
 	m := pocketMove.FindStringSubmatch(text)
 	if m == nil {
 		return false
 	}
 	_, ok := parseCurrency(m[1])
-	return ok
+	return ok && (strings.TrimSpace(m[2]) == "" || m[1] == currency || slices.Contains([]string{"CHF", "EUR", "USD", "GBP"}, m[1]))
 }
 
 func revolutColumns(names []string) header {
@@ -124,7 +127,7 @@ func parseRevolut(b *builder, data []byte) error {
 		switch {
 		case kindOf == "EXCHANGE":
 			row.Kind = "exchange"
-		case kindOf == "TRANSFER" && (product != "current" || isPocketMove(text)):
+		case kindOf == "TRANSFER" && (product != "current" || isPocketMove(text, cur)):
 			row.Kind = "transfer"
 		}
 		if state != "COMPLETED" {

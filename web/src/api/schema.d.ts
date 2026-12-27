@@ -947,6 +947,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a device keeps to read the books without network, as the caller sees them
+         * @description Accounts with balances, categories, the most used payees and the operations of the last 13 months, 20 000 at most, newest first. `ETag` is a digest of the content; sent back in `If-None-Match`, an unchanged copy answers 304.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "If-None-Match"?: string;
+                };
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The whole copy */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Copy"];
+                    };
+                };
+                /** @description Unchanged since the tag that was sent */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/invitations/{id}": {
         parameters: {
             query?: never;
@@ -2033,7 +2087,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Who typed an entry kept on a device; under the session of another person, 409 `other_user` and nothing is written */
+                    "Talent-User"?: string;
+                };
                 path: {
                     space: components["parameters"]["Space"];
                 };
@@ -4281,7 +4338,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
+        ImportReason: "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -4322,6 +4379,10 @@ export interface components {
             edge_day?: number;
             /** @description Known rows that no operation holds */
             unlinked?: number;
+            /** @description In the answer to choices about rows alone, the rows they changed, the answered ones included */
+            changed?: components["schemas"]["PreviewRow"][];
+            /** @description A row of changed left its decision: lists of one decision are to be asked again */
+            moved?: boolean;
             needs_mapping?: {
                 mapping: components["schemas"]["Mapping"];
                 header: string[] | null;
@@ -4608,6 +4669,24 @@ export interface components {
             logo?: string;
             /** @description Where the logo was found */
             logo_site?: string;
+        };
+        Copy: {
+            /**
+             * Format: uuid
+             * @description Whose copy it is
+             */
+            user: string;
+            accounts: components["schemas"]["Account"][];
+            totals: components["schemas"]["Money"][];
+            totals_out_of_range?: string[];
+            categories: components["schemas"]["Category"][];
+            payees: components["schemas"]["PayeeSuggestion"][];
+            operations: components["schemas"]["Operation"][];
+            /**
+             * Format: date
+             * @description Every operation from this day on is there
+             */
+            from: string;
         };
         Accounts: {
             accounts: components["schemas"]["Account"][];

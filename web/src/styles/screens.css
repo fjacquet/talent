@@ -600,6 +600,79 @@ h4 {
   margin: 1rem auto;
 }
 
+/* Without network. Over the page: nothing moves when it comes and goes. */
+.network {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  bottom: calc(5.5rem + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  text-align: center;
+  pointer-events: none;
+}
+
+.network p:not(:empty) {
+  margin: 0.25rem 0 0;
+  padding: 0.35rem 0.9rem;
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  color: var(--bg);
+  background: var(--text);
+}
+
+/* Room to scroll the last line from under it. */
+.shell:has(.network p:not(:empty)) main {
+  padding-bottom: 4rem;
+}
+
+.waiting li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.75rem;
+  padding: 0.6rem 0;
+}
+
+.waiting li + li {
+  border-top: 1px solid var(--line);
+}
+
+.waiting .sub,
+.waiting .state,
+.waiting .actions {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+}
+
+.waiting .sub {
+  color: var(--muted);
+}
+
+.estimated {
+  display: block;
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+}
+
+.entry-note {
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.needs-network {
+  display: contents;
+}
+
+.needs-network > .hint {
+  text-align: center;
+}
+
+.needs-network:disabled a[aria-disabled] {
+  opacity: 0.5;
+}
+
 /* Operations */
 .day {
   margin: 0.4rem 0.4rem 0;

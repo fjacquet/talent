@@ -12,7 +12,9 @@ func TestPocketMovesInAnyCurrency(t *testing.T) {
 		return "Transfer,Current,2026-01-05 10:00:00,2026-01-05 10:00:00," + text + ",-1.00,0.00,PLN,COMPLETED,9.00\n"
 	}
 	res, err := Parse(context.Background(), "revolut", strings.NewReader(head+row("To PLN Holidays")+row("Vers pocket SEK")+
-		row("To ANN SMITH")+row("From THE BANK")), nil)
+		row("To ANN SMITH")+row("From THE BANK")+
+		// People in capitals whose first name is a currency code, and pockets as they are written.
+		row("To BOB SMITH")+row("To ALL STARS CLUB")+row("From RON BURGUNDY")+row("To CHF Holidays")), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +22,7 @@ func TestPocketMovesInAnyCurrency(t *testing.T) {
 	for _, r := range res.Statements[0].Rows {
 		kinds = append(kinds, r.Kind)
 	}
-	if got := strings.Join(kinds, ","); got != "transfer,transfer,," {
+	if got := strings.Join(kinds, ","); got != "transfer,transfer,,,,,,transfer" {
 		t.Fatal(got)
 	}
 }
