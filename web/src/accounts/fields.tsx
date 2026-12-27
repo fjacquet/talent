@@ -91,7 +91,7 @@ export function AccountFields({
           = <Money value={parsed.amount.amount} currency={draft.currency} />
         </p>
       )}
-      <Field label={t('openingDate')} value={draft.date} onChange={(date) => change({ date })} isRequired inputProps={{ type: 'date' }} error={refused('opening_date')} />
+      <Field label={t('openingDate')} hint={t('openingDateHint')} value={draft.date} onChange={(date) => change({ date })} isRequired inputProps={{ type: 'date' }} error={refused('opening_date')} />
       <Field
         label={t('iban')}
         hint={ibanLast4 ? t('ibanKept', { last4: ibanLast4 }) : t('optional')}

@@ -7,7 +7,8 @@ dans le PostgreSQL existant. Tout se fait à la main, en `root`, sur le serveur.
 
 - Docker Engine 25 ou plus récent et Docker Compose 2.24.1 ou plus récent (`docker compose version`).
 - Traefik (fournisseur Docker), avec les points d'entrée `web` et `websecure` et un résolveur de
-  certificats.
+  certificats. Si le proxy tient un journal d'accès : le texte cherché et les noms de tiers passent
+  dans l'adresse (paramètres de requête), le journal ne doit donc pas les garder.
 - Un conteneur PostgreSQL 15 ou plus récent, sur le même réseau Docker que Traefik.
 - Un nom DNS qui pointe vers le serveur.
 - Un accès en lecture à `ghcr.io` si l'image est privée : `docker login ghcr.io -u VOTRE_COMPTE`,
@@ -144,8 +145,10 @@ docker compose run --rm talent-migrate &&
   docker compose up -d --wait
 ```
 
-Installez ensuite les [sauvegardes](#sauvegardes) : tant qu'elles ne tournent pas, rien n'est
-sauvegardé.
+Installez ensuite les [sauvegardes](#sauvegardes). **Aucune vraie saisie** avant que la minuterie
+soit installée, que `./backup.sh` ait réussi et que `./restore-check.sh` soit passé. Gardez hors du
+serveur le mot de passe restic, les identifiants du stockage et `.env`
+([Sauvegardes, point 2](#2-créer-le-mot-de-passe-et-les-réglages)).
 
 ## Inviter
 
@@ -153,7 +156,17 @@ sauvegardé.
 être remplis dans `.env` : ils sont annoncés à chaque personne avant son inscription. Sans eux,
 aucune invitation n'est créée. Après une modification : `docker compose up -d --wait`.
 
-Pour inviter une famille, qui aura son propre espace :
+`invite-space` crée une famille **séparée**, avec une seule personne. Aucun écran ne permet encore
+d'inviter une deuxième personne dans la même famille, et deux familles ne pourront pas être réunies
+plus tard : n'utilisez pas cette commande pour des personnes qui doivent partager des comptes.
+
+Un navigateur ou une application installée qui a déjà ouvert le site garde l'ancienne version tant
+que vous n'avez pas touché « Mettre à jour » : ouvrez d'abord le site, touchez ce bouton, puis
+ouvrez le lien d'invitation. Si vous avez utilisé l'ancienne page d'essai sur iPhone, supprimez la
+clé d'accès `essai` de cette adresse dans l'application de mots de passe du téléphone, et
+l'ancienne icône.
+
+Pour inviter une famille :
 
 <!-- test: invite -->
 ```sh
@@ -161,8 +174,7 @@ docker compose exec -T talent /talent invite-space
 ```
 
 La commande affiche un lien valable 48 heures, à usage unique : transmettez-le vous-même à la
-personne. L'administrateur d'un espace invitera ensuite ses membres depuis l'application. Pour
-l'instant, l'application n'a pas d'écran pour inviter d'autres membres.
+personne.
 
 Pour quelqu'un qui n'a plus ni clé d'accès ni code de secours, **après avoir vérifié son identité
 par un autre canal** : trouvez son identifiant, puis créez le lien. Qui détient ce lien devient cette
