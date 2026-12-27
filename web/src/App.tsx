@@ -4,6 +4,8 @@ import { SessionGate } from './auth/session'
 import { AccountPage } from './accounts/AccountPage'
 import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
+import { SharePage } from './accounts/Share'
+import { Family } from './family/Family'
 import { Home } from './home/Home'
 import { EntryScreen } from './operations/EntryScreen'
 import { OperationDetail } from './operations/OperationDetail'
@@ -41,7 +43,9 @@ export function App() {
                           <Route path="/accounts/new" element={<NewAccount />} />
                           <Route path="/accounts/:id" element={<AccountPage />} />
                           <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
+                          <Route path="/accounts/:id/share" element={<SharePage />} />
                           <Route path="/settings" element={<Settings />} />
+                          <Route path="/settings/family" element={<Family />} />
                           <Route path="/settings/categories" element={<Categories />} />
                           <Route path="/settings/known-names" element={<KnownNames />} />
                           <Route path="*" element={<Navigate to="/" replace />} />

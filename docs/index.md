@@ -15,12 +15,13 @@ navigateur, sur téléphone comme sur ordinateur.
 - [Tenir ses comptes](utiliser.md) en plusieurs devises : dépenses, revenus, virements et changes.
 - [Classer ses dépenses](categories.md) et importer les noms déjà connus de
   [camt-csv](https://fjacquet.github.io/camt-csv/).
+- [Partager](partager.md) : inviter une personne dans sa famille et choisir, compte par compte, ce
+  qu'elle voit.
 
 ## Pas encore
 
 - L'import des relevés bancaires et le contrôle d'un mois avec la banque.
 - Les rapports et l'export complet des données.
-- L'invitation d'une deuxième personne dans la même famille.
 - La saisie sans réseau.
 
 ## Trois principes

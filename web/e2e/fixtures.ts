@@ -122,7 +122,8 @@ let client = 0
 export const test = base.extend<Fixtures, { server: Server }>({
   server: [
     // One container for each worker.
-    async ({}, use, info) => serve(4180 + info.parallelIndex, use),
+    // Ten ports for each working copy, told apart like the other server, by TALENT_E2E_PORT.
+    async ({}, use, info) => serve(4180 + 10 * (Number(process.env.TALENT_E2E_PORT ?? 4173) - 4173) + info.parallelIndex, use),
     { scope: 'worker', timeout: 240_000 },
   ],
   baseURL: async ({ server }, use) => use(server.origin),
