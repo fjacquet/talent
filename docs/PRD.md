@@ -54,7 +54,7 @@ inscription publique.
 | | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Pas fait |
 | Historique | Rapports de dépenses, de revenus et de patrimoine ; recherche | Fait |
 | | Export de toutes les données, relu par l'exploitant | Fait |
-| | Reprise d'un historique complet | Pas fait |
+| | Reprise d'un historique complet (essai sur un vrai export d'iCompta à faire) | Fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
 | | Consulter et saisir sans réseau, avec l'application installée (essai sur un vrai iPhone à faire) | Fait |

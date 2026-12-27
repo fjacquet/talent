@@ -6,8 +6,8 @@ compte. Rien n'est écrit avant que vous n'ayez vu l'aperçu.
 ## Les fichiers
 
 Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, et les autres fichiers CSV.
-Un fichier fait 10 Mo et 5 000 lignes au plus : un long historique s'exporte par périodes. Plusieurs
-fichiers choisis ensemble passent l'un après l'autre, dans l'ordre de leurs noms. Si vous rechargez la
+Un fichier fait 10 Mo et 5 000 lignes au plus (10 000 pour l'historique d'une autre application). Plusieurs
+fichiers choisis ensemble passent l'un après l'autre, du plus ancien au plus récent. Si vous rechargez la
 page, l'aperçu en cours est gardé sur le serveur ; les fichiers suivants sont à choisir à nouveau. Vous
 n'avez qu'un aperçu à la fois : un nouveau fichier remplace le précédent. Le fichier lui-même n'est pas
 gardé, seulement les lignes lues.
@@ -29,6 +29,27 @@ Le compte est créé avec ce que dit le fichier, et vous pouvez tout corriger av
 date de départ. Vous pouvez aussi choisir un compte existant de la même devise. Quand le fichier donne
 l'IBAN, Talent propose le nom et le site de la banque ; si le champ du site reste rempli, il y cherche le
 logo.
+
+## Reprendre l'historique d'une autre application
+
+**D'abord l'export CSV de l'ancienne application, ensuite les relevés de la banque.**
+
+Dans les colonnes, cochez **Historique d'une autre application** (proposé quand le fichier a une colonne
+de catégorie). Le compte, la catégorie, la note et le numéro d'opération ont leur colonne. Les lignes d'un
+même numéro, le même jour, forment une opération ventilée. Deux lignes du même jour, de montants opposés,
+sur deux comptes du fichier et de même catégorie, forment un virement. Chaque compte du fichier devient
+un nouveau compte ou un compte existant : **donnez-lui son solde de départ**, que l'export ne dit pas.
+Chaque catégorie du fichier devient une catégorie existante, une nouvelle, ou aucune ; le choix est
+retenu. Une opération que Talent a déjà au même montant et au même jour est demandée.
+
+Importez ensuite les relevés, tous à la fois si vous voulez : ils sont triés par période, et **Importer
+les fichiers sans doute** les écrit l'un après l'autre jusqu'au premier qui demande une réponse. Chaque
+ligne de banque se relie à l'opération reprise de même montant : à date égale, puis à trois jours au
+plus, quand il y en a autant des deux côtés. Sinon Talent demande.
+
+**Contrôle de l'historique** montre ensuite, compte par compte et mois par mois, le solde de Talent face à
+celui du relevé, les mois sans relevé et les opérations reprises qui ne sont dans aucun relevé. Les soldes
+des relevés sont ceux de vos propres imports.
 
 ## Vérifier
 

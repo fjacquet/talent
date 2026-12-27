@@ -27,10 +27,6 @@ navigateur, sur téléphone comme sur ordinateur.
 Des réponses courtes sont dans les [questions fréquentes](faq.md). Le projet est décrit dans le
 [document produit](PRD.md) et les [décisions d'architecture](adr/index.md).
 
-## Pas encore
-
-- La reprise de l'historique d'une autre application.
-
 ## Trois principes
 
 - **Pas de faux chiffres.** 48 EUR restent 48 EUR. Il y a un total par devise, jamais de conversion cachée.
