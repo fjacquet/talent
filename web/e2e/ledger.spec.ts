@@ -122,8 +122,11 @@ test('private transfer', async ({ page, server, browser, authenticator: _ }) => 
   const shown = await noe.page.locator('body').innerText()
   const seen = (await Promise.all(bodies)).join()
   expect(seen).toContain('not_shared')
-  for (const word of ['Cagnotte', 'secrète', secret, 'motif caché', '503']) {
-    expect(seen).not.toContain(word)
+  expect(seen).not.toContain(secret)
+  // Random ids and times may hold the digits of an amount by chance.
+  const said = seen.replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}|\d{4}-\d\d-\d\dT[\d:.]+Z/g, '')
+  for (const word of ['Cagnotte', 'secrète', 'motif caché', '503']) {
+    expect(said).not.toContain(word)
     expect(shown).not.toContain(word)
   }
   await noe.context.close()
