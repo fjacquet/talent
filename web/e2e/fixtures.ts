@@ -1,0 +1,134 @@
+// The real binary with a real, throwaway PostgreSQL. Needs Docker, and `vite build` before.
+import { test as base, expect, type CDPSession, type Page } from '@playwright/test'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const repository = fileURLToPath(new URL('../..', import.meta.url))
+
+export type Server = {
+  origin: string
+  /** Runs a talent command, such as invite-space, and returns what it prints. */
+  talent: (...args: string[]) => string
+  sql: (query: string) => string
+}
+
+type Fixtures = {
+  /** The virtual authenticator of the page, which answers every request by itself. */
+  authenticator: Authenticator
+}
+
+export type Authenticator = {
+  count: () => Promise<number>
+  /** A lost device and a new one: the keys it held are gone. */
+  replace: () => Promise<void>
+}
+
+async function addAuthenticator(cdp: CDPSession): Promise<string> {
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  })
+  return authenticatorId
+}
+
+export async function virtualAuthenticator(page: Page): Promise<Authenticator> {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  let authenticatorId = await addAuthenticator(cdp)
+  return {
+    count: async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials.length,
+    replace: async () => {
+      await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId })
+      authenticatorId = await addAuthenticator(cdp)
+    },
+  }
+}
+
+const docker = (args: string[], input?: string) => execFileSync('docker', args, { input, encoding: 'utf8' }).trim()
+
+async function until(ready: () => unknown, what: string) {
+  for (let n = 0; n < 120; n++) {
+    try {
+      if (await ready()) return
+    } catch {
+      // not yet
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  throw new Error(`${what} is not ready`)
+}
+
+async function serve(port: number, use: (server: Server) => Promise<void>) {
+  const container = `talent-e2e-${process.pid}-${port}`
+  const work = mkdtempSync(join(tmpdir(), 'talent-e2e-'))
+  const origin = `http://localhost:${port}`
+  let process_: ReturnType<typeof spawn> | undefined
+  try {
+    docker(['run', '-d', '--name', container, '-e', 'POSTGRES_PASSWORD=throwaway', '-p', '127.0.0.1::5432', 'pgvector/pgvector:pg18'])
+    // Over TCP: the initialisation server listens on the socket only.
+    await until(() => docker(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']), 'PostgreSQL')
+    const passwords = ['owner', 'app', 'auth', 'backup'].map((role) => `\\set ${role}_password throwaway\n`).join('')
+    docker(
+      ['exec', '-i', container, 'psql', '-q', '-U', 'postgres'],
+      passwords + readFileSync(join(repository, 'deploy/sql/roles.sql'), 'utf8'),
+    )
+    const address = docker(['port', container, '5432/tcp']).split('\n')[0]
+    const url = (role: string) => `postgres://talent_${role}:throwaway@${address}/talent`
+
+    const binary = join(work, 'talent')
+    execFileSync('go', ['build', '-o', binary, './cmd/talent'], { cwd: repository, stdio: 'inherit' })
+    const env = {
+      ...process.env,
+      TALENT_ADDR: `localhost:${port}`,
+      TALENT_ORIGIN: origin,
+      TALENT_DATABASE_URL: url('app'),
+      TALENT_AUTH_DATABASE_URL: url('auth'),
+      TALENT_MIGRATE_URL: url('owner'),
+      TALENT_OPERATOR: 'Camille Exemple',
+      TALENT_COUNTRY: 'Suisse',
+    }
+    const talent = (...args: string[]) => execFileSync(binary, args, { env, encoding: 'utf8' }).trim()
+    talent('migrate')
+    process_ = spawn(binary, ['serve'], { env, stdio: ['ignore', 'ignore', 'inherit'] })
+    await until(async () => (await fetch(`${origin}/healthz`)).ok, 'talent')
+
+    await use({
+      origin,
+      talent,
+      sql: (query) => docker(['exec', container, 'psql', '-qtA', '-U', 'postgres', '-d', 'talent', '-c', query]),
+    })
+  } finally {
+    process_?.kill()
+    try {
+      docker(['rm', '-f', '-v', container])
+    } catch {
+      // never created
+    }
+    rmSync(work, { recursive: true, force: true })
+  }
+}
+
+// The server counts attempts per client address: each test is another client.
+let client = 0
+
+export const test = base.extend<Fixtures, { server: Server }>({
+  server: [
+    // One container for each worker.
+    async ({}, use, info) => serve(4180 + info.parallelIndex, use),
+    { scope: 'worker', timeout: 240_000 },
+  ],
+  baseURL: async ({ server }, use) => use(server.origin),
+  extraHTTPHeaders: async ({}, use) => use({ 'X-Forwarded-For': `10.0.${process.pid % 250}.${++client % 250}` }),
+  authenticator: async ({ page }, use) => use(await virtualAuthenticator(page)),
+})
+
+export { expect }

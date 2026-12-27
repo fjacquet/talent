@@ -1,0 +1,33 @@
+// The platform's modal dialog: it keeps the focus in and the page behind out of reach, and injects no style.
+// A popover opened inside must be rendered inside it too, or it lands behind.
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+
+/** Open while mounted. Without `onClose` it cannot be dismissed. */
+export function Dialog({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  const show = () => {
+    if (ref.current?.isConnected && !ref.current.open) ref.current.showModal()
+  }
+  useEffect(() => {
+    const dialog = ref.current
+    show()
+    return () => dialog?.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby={id}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose?.()
+      }}
+      // A browser may close on a second Escape whatever onCancel said.
+      onClose={() => !onClose && show()}
+    >
+      <h2 id={id}>{title}</h2>
+      {children}
+    </dialog>
+  )
+}

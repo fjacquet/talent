@@ -18,6 +18,14 @@ export class ApiError extends Error {
   }
 }
 
+const lost = new Set<() => void>()
+
+/** Calls back when an answer says that there is no session. Returns how to stop. */
+export function onSessionLost(listener: () => void): () => void {
+  lost.add(listener)
+  return () => void lost.delete(listener)
+}
+
 const patience = 10_000
 // The client chooses the id of these, so the server answers a second sending like the first.
 const ownId = /\/spaces\/[^/]+\/(operations|transfers)$/
@@ -55,6 +63,7 @@ function check({ status, ok, headers }: Response, text: string): Response {
   if (!ok && type === 'application/problem+json' && isObject(body)) {
     const { code, field, current } = body
     if (typeof code === 'string' && (code !== 'version_conflict' || isObject(current))) {
+      if (code === 'unauthenticated') lost.forEach((listener) => listener())
       throw new ApiError(status, code, typeof field === 'string' ? field : undefined, current as Operation | undefined)
     }
   }

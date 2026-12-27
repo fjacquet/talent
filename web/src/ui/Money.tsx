@@ -1,0 +1,28 @@
+import { useTranslation } from 'react-i18next'
+import { parseMoney, scaleOf } from '../money/money'
+
+/** An amount with its currency: the decimals and the code stand back, digits keep one width. */
+export function Money({ value, currency, emphasis, signed }: { value: string; currency: string; emphasis?: boolean; signed?: boolean }) {
+  const { i18n } = useTranslation()
+  const { amount } = parseMoney(value, currency)
+  const digits = scaleOf(currency)
+  const format = new Intl.NumberFormat(i18n.language, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    signDisplay: signed ? 'exceptZero' : 'auto',
+  })
+  // A string keeps every digit: a number would be a float.
+  const parts = format.formatToParts(amount as `${number}`)
+  const join = (list: Intl.NumberFormatPart[]) => list.map((p) => (p.type === 'minusSign' ? '−' : p.value)).join('')
+  const point = parts.findIndex((p) => p.type === 'decimal')
+  const whole = point < 0 ? parts : parts.slice(0, point)
+  const income = signed && parts.some((p) => p.type === 'plusSign')
+  return (
+    <span className={['money', income && 'in', emphasis && 'big'].filter(Boolean).join(' ')}>
+      {join(whole)}
+      {point >= 0 && <span className="dec">{join(parts.slice(point))}</span>}
+      {'\u00a0'}
+      <span className="cur">{currency}</span>
+    </span>
+  )
+}

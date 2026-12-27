@@ -19,11 +19,12 @@ go test -race -run TestMigrateTwice ./internal/store/      # one Go test
 cd web && npx vitest run src/i18n/i18n.test.ts             # one unit test file
 cd web && npm run build && npx playwright test -g 'offline' # one e2e test
 cd web && npx playwright install chromium                  # once, before the first e2e run
+# e2e/auth.spec.ts needs Docker too: it runs the binary against a throwaway PostgreSQL (e2e/fixtures.ts)
 ```
 
 Run the server: `TALENT_ORIGIN=http://localhost:8080 TALENT_DATABASE_URL=... TALENT_AUTH_DATABASE_URL=... go run ./cmd/talent serve`. The other subcommands are `migrate` (needs `TALENT_MIGRATE_URL`), `healthcheck`, `invite-space` (needs `TALENT_OPERATOR` and `TALENT_COUNTRY`) and `invite-recovery <user id>`. Every URL also has a `_FILE` variant for secrets.
 
-The binary embeds `web/dist`: rebuild the web part before running Go if the interface changed. Playwright drives the real binary with an unreachable database, on purpose.
+The binary embeds `web/dist`: rebuild the web part before running Go if the interface changed. `e2e/shell.spec.ts` drives the real binary with an unreachable database, on purpose.
 
 ## Where decisions live
 
@@ -53,7 +54,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **HTTP** (`internal/httpapi`): standard `net/http` routing. Errors go through `WriteProblem` (RFC 9457) with a stable `code` that the interface translates. The CSP is `default-src 'self'`, so no inline script and no third-party asset. The server starts and keeps running with the database down; only `/healthz` reports it.
 
-**Web** (`web/`): the service worker offers updates and never forces them. Server-only paths must be added to `navigateFallbackDenylist` in `vite.config.ts`, otherwise the offline shell answers for them.
+**Web** (`web/`): the service worker offers updates and never forces them. Server-only paths must be added to `navigateFallbackDenylist` in `vite.config.ts`, otherwise the offline shell answers for them. Shared parts are in `src/ui` (dialogs use the native `<dialog>`, because React Aria's modals inject a style element on iOS that the policy blocks), the frame in `src/shell`, the session in `src/auth`.
 
 ## Conventions
 

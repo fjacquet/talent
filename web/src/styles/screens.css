@@ -1,0 +1,420 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+.brand i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow:
+    inset 0 0 0 4px var(--gold),
+    inset 0 0 0 6px #0f5c4d;
+}
+
+.hero {
+  color: var(--on-green);
+  background: var(--green);
+  border-radius: 0 0 28px 28px;
+  padding: 0.9rem calc(1.25rem + var(--safe-right)) 1.9rem calc(1.25rem + var(--safe-left));
+}
+
+.hero .eyebrow {
+  color: var(--on-green-soft);
+  margin-bottom: 0.25rem;
+}
+
+.hero :focus-visible,
+.topbar :focus-visible {
+  outline-color: var(--gold);
+}
+
+.splash {
+  height: calc(5rem + var(--safe-top));
+  background: var(--green);
+}
+
+/* Before the app */
+.auth {
+  min-height: 100dvh;
+}
+
+.auth .hero {
+  padding-top: calc(0.75rem + var(--safe-top));
+}
+
+.auth-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 2.25rem;
+}
+
+.auth h1 {
+  font-size: 2rem;
+}
+
+/* Sign-in: the name of the app in the middle of a tall head. */
+.auth.welcome .hero {
+  text-align: center;
+  padding-bottom: 3rem;
+}
+
+.auth.welcome .auth-top {
+  justify-content: flex-end;
+  margin-bottom: 1.5rem;
+}
+
+.auth.welcome .brand {
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.4rem;
+}
+
+.auth.welcome .brand i {
+  width: 72px;
+  height: 72px;
+  box-shadow:
+    inset 0 0 0 13px var(--gold),
+    inset 0 0 0 19px #0f5c4d;
+}
+
+.auth-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1.1rem calc(1rem + var(--safe-right)) calc(1.5rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
+}
+
+.auth-body form {
+  gap: 1rem;
+}
+
+.auth-body > .hint,
+.auth-body .card > .hint {
+  text-align: center;
+}
+
+.lead {
+  padding-inline: 0.25rem;
+}
+
+.language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.language > span {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.language select {
+  width: auto;
+  min-width: 9rem;
+}
+
+.language.compact > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.language.compact select {
+  min-width: 0;
+  min-height: 44px;
+  color: var(--on-green);
+  background: var(--green);
+  border-color: #ffffff66;
+}
+
+/* The notice before signing up */
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.notice > div {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  column-gap: 0.75rem;
+  align-content: start;
+}
+
+.notice .disc {
+  grid-row: span 2;
+  width: 36px;
+  height: 36px;
+}
+
+.notice svg {
+  width: 18px;
+  height: 18px;
+}
+
+.notice dt {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.notice strong {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+/* Recovery codes */
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0.4rem;
+  list-style-position: inside;
+  padding: 0;
+}
+
+.codes li {
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--bg);
+  font-family: ui-monospace, monospace;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.codes li::marker {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* Three side by side on the narrowest phone too. */
+.codes-card .actions .button {
+  flex: 1;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-inline: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.codes-card .codes {
+  gap: 0.3rem;
+}
+
+.codes-card .codes li {
+  padding-block: 0.3rem;
+}
+
+/* The app: on a phone the green head scrolls away and the navigation stays at the bottom. */
+.shell {
+  padding-bottom: calc(6rem + var(--safe-bottom));
+}
+
+.topbar {
+  color: var(--on-green);
+  background: var(--green);
+  padding: calc(0.75rem + var(--safe-top)) calc(1.25rem + var(--safe-right)) 0.25rem calc(1.25rem + var(--safe-left));
+}
+
+.topbar .add {
+  display: none;
+}
+
+.topbar nav {
+  position: fixed;
+  z-index: 10;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  padding: 0.4rem calc(0.5rem + var(--safe-right)) calc(0.4rem + var(--safe-bottom)) calc(0.5rem + var(--safe-left));
+  background: var(--card);
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.topbar nav a {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 48px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.topbar nav a[aria-current] {
+  color: var(--link);
+  font-weight: 700;
+}
+
+.topbar nav :focus-visible {
+  outline-color: var(--link);
+}
+
+.topbar nav .plus {
+  justify-self: center;
+  width: 58px;
+  height: 58px;
+  margin-top: -1.9rem;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--gold);
+  box-shadow: 0 0 0 5px var(--card);
+}
+
+.plus svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.5;
+}
+
+.page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.1rem calc(1rem + var(--safe-right)) 1.5rem calc(1rem + var(--safe-left));
+}
+
+.page-body h2 {
+  padding: 0.5rem 0.25rem 0;
+}
+
+.card.row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.card.empty {
+  align-items: center;
+  text-align: center;
+  padding-block: 2rem;
+}
+
+.card.empty p {
+  max-width: 24rem;
+  color: var(--muted);
+}
+
+.card.empty .disc {
+  width: 64px;
+  height: 64px;
+}
+
+.card.empty svg {
+  width: 30px;
+  height: 30px;
+}
+
+@media (min-width: 900px) {
+  .auth {
+    padding-block: 3rem;
+  }
+
+  .auth .hero {
+    max-width: 30rem;
+    margin: 0 auto;
+    border-radius: 22px;
+    padding-top: 1rem;
+  }
+
+  .shell {
+    padding-bottom: 2rem;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    padding: 0.75rem 1.5rem;
+  }
+
+  .topbar nav {
+    position: static;
+    display: flex;
+    flex: 1;
+    gap: 1.5rem;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .topbar nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 1rem;
+    color: var(--on-green-soft);
+  }
+
+  .topbar nav a svg {
+    display: none;
+  }
+
+  .topbar nav a[aria-current] {
+    color: var(--on-green);
+    box-shadow: inset 0 -3px var(--gold);
+  }
+
+  .topbar nav .plus {
+    display: none;
+  }
+
+  .topbar nav :focus-visible {
+    outline-color: var(--gold);
+  }
+
+  .topbar .add {
+    display: inline-flex;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .shell .hero {
+    max-width: 42rem;
+    margin: 1.5rem auto 0;
+    padding: 1.25rem 1.4rem 1.4rem;
+    border-radius: 22px;
+  }
+
+  .toasts {
+    inset-block-end: 2rem;
+  }
+
+  .update {
+    inset-block-end: 6rem;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .codes,
+  .codes * {
+    visibility: visible;
+  }
+
+  .codes {
+    position: absolute;
+    inset: 0 0 auto;
+    color: #000;
+  }
+}

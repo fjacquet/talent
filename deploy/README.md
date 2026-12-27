@@ -162,7 +162,7 @@ docker compose exec -T talent /talent invite-space
 
 La commande affiche un lien valable 48 heures, à usage unique : transmettez-le vous-même à la
 personne. L'administrateur d'un espace invitera ensuite ses membres depuis l'application. Pour
-l'instant, la connexion n'existe que côté serveur : aucun écran n'ouvre encore ce lien.
+l'instant, l'application n'a pas d'écran pour inviter d'autres membres.
 
 Pour quelqu'un qui n'a plus ni clé d'accès ni code de secours, **après avoir vérifié son identité
 par un autre canal** : trouvez son identifiant, puis créez le lien. Qui détient ce lien devient cette

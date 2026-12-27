@@ -2,10 +2,14 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f6f7f5" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121715" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#0f5c4d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- React Aria would add a style element with this id, which the policy forbids: base.css has its rule. -->
+    <meta id="react-aria-pressable-style" />
+    <script src="/boot.js"></script>
     <title>Talent</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

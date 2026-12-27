@@ -11,8 +11,8 @@ navigateur, sur téléphone comme sur ordinateur.
 interface is in French and English.*
 
 > **En construction.** Aujourd'hui, le dépôt contient les fondations (serveur, base de données,
-> interface vide mais installable, image Docker, sauvegarde et restauration) et la connexion par clé
-> d'accès côté serveur, sans écran pour l'instant. On ne peut pas encore y tenir de comptes.
+> interface installable, image Docker, sauvegarde et restauration), l'inscription par invitation et
+> la connexion par clé d'accès. On ne peut pas encore y tenir de comptes à l'écran.
 
 ## Ce que Talent veut faire
 
@@ -32,7 +32,7 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 | Étape | Contenu | État |
 | --- | --- | --- |
 | Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Presque terminé |
-| Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | En cours : connexion côté serveur, sans écran |
+| Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | En cours : connexion à l'écran, comptes côté serveur |
 | Imports | Relevés bancaires, rapprochement, catégories | À venir |
 | Historique | Reprise des anciennes données, rapports, export | À venir |
 | Partage | Invitations, usage hors ligne, synchronisation | À venir |

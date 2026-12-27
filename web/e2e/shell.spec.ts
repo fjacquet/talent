@@ -40,7 +40,8 @@ test('no third-party request', async ({ page, context, baseURL }) => {
 test('no CSP violation', async ({ page }) => {
   const errors: string[] = []
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text())
+    // Without a session the profile is refused, which the browser logs as a failed resource.
+    if (message.type() === 'error' && !message.text().includes('status of 401')) errors.push(message.text())
   })
   await page.goto('/operations')
   await page.evaluate(() => navigator.serviceWorker.ready)

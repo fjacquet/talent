@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { Button } from './ui/Button'
 
 export function UpdatePrompt() {
   const { t } = useTranslation()
@@ -12,14 +13,14 @@ export function UpdatePrompt() {
   return (
     <div role="status" className="update">
       {needRefresh && (
-        <div>
+        <div className="card">
           <p>{t('updateAvailable')}</p>
-          <button type="button" onClick={() => void updateServiceWorker()}>
-            {t('updateNow')}
-          </button>
-          <button type="button" onClick={() => setNeedRefresh(false)}>
-            {t('updateLater')}
-          </button>
+          <div className="actions">
+            <Button variant="primary" onPress={() => void updateServiceWorker()}>
+              {t('updateNow')}
+            </Button>
+            <Button onPress={() => setNeedRefresh(false)}>{t('updateLater')}</Button>
+          </div>
         </div>
       )}
     </div>
