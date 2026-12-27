@@ -230,6 +230,24 @@ La liste des marques et de leurs sites, qui sert à chercher les logos, se rempl
 un fichier de lignes `nom;site` (voir [`merchants.csv`](../internal/ledger/merchants.csv)) et
 `TALENT_MERCHANTS_FILE`.
 
+## Catégories proposées par une IA (facultatif)
+
+Sans ces réglages, rien n'est proposé et rien ne part. Pour les activer, choisissez un service de la forme
+« OpenAI compatible » (`/chat/completions`), posez sa clé dans `secrets/ai_key` (`chown 65532:65532` et `chmod 400`,
+comme les autres) et ajoutez au service `talent` de `compose.yaml` :
+
+```yaml
+    environment:      # à ajouter aux réglages déjà présents
+      TALENT_AI_URL: https://ai.example.org/v1
+      TALENT_AI_MODEL: nom-du-modele
+      TALENT_AI_KEY_FILE: /run/secrets/ai_key
+    secrets: [app_url, auth_url, ai_key]
+```
+
+et sous la clé `secrets:` du fichier, `ai_key: {file: ./secrets/ai_key}`. Ce qui part vers ce service est
+décrit dans [Vie privée](../docs/vie-privee.md#ce-qui-sort-du-serveur) : prévenez les familles, et lisez ses
+conditions de conservation. Chaque famille a au plus 20 demandes par jour.
+
 ## Vérifier l'état
 
 ```sh

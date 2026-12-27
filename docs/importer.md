@@ -101,6 +101,16 @@ relie.
 celui du relevé, les mois sans relevé et les opérations reprises qui ne sont dans aucun relevé. Les soldes
 des relevés sont ceux de vos propres imports.
 
+## Catégories proposées par une IA
+
+Si la personne qui héberge a [réglé un service d'IA](vie-privee.md#ce-qui-sort-du-serveur), l'aperçu
+montre le bouton **Proposer des catégories** quand des dépenses n'en ont pas. Seuls partent le nom des
+commerçants et la liste de vos catégories ; le bouton le rappelle. Les lignes qui ressemblent à un
+virement ou au nom d'une personne sont laissées de côté. Chaque proposition est marquée comme telle :
+acceptez-les une à une ou toutes. Une proposition acceptée devient un
+[nom connu](categories.md#les-noms-connus) de la famille. Si le service ne répond pas, l'import reste
+possible sans lui.
+
 ## Vérifier
 
 Seuls les doutes demandent une réponse : deux saisies possibles pour la même ligne, un virement entre

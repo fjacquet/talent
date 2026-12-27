@@ -45,6 +45,16 @@ Le site visité, et le service de noms (DNS) du serveur, apprennent quel site ce
 parfois le nom d'un commerçant. La demande ne porte que sur ce site : aucun montant, aucun compte, aucun
 identifiant.
 
+**Pour les catégories proposées**, et seulement si la personne qui héberge a réglé un service d'IA,
+quand vous appuyez sur **Proposer des catégories** dans l'aperçu d'un import. Partent vers ce service,
+dans une seule demande : le **nom des commerçants** des dépenses sans catégorie (100 au plus, sans les
+mots qui contiennent un chiffre) et les **noms de vos catégories de dépenses**, sans celles qui désignent
+des personnes (famille, enfants, cadeaux…). Jamais un montant, une date, un compte, une note ni le texte
+de la banque. Sont laissés de côté les virements, les recettes, les adresses e-mail, les noms qui
+contiennent celui d'un membre de la famille et ceux qui ressemblent au nom d'une personne. Ce tri n'est
+pas infaillible : un nom de personne d'un seul mot, ou de quatre, peut passer. Le service apprend ces
+noms et l'adresse de votre serveur ; ses conditions disent ce qu'il en garde.
+
 **Les sauvegardes** partent chiffrées vers un autre espace de stockage, choisi par la personne qui
 héberge.
 
