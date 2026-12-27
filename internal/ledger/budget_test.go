@@ -331,3 +331,36 @@ func TestExcludedLines(t *testing.T) {
 		{Category: &b.Food, Amount: amount("CHF", "-60.00"), BudgetShift: 2}}})
 	code(t, err, "invalid_request")
 }
+
+// A line opens the operations behind its bar: the same lines, shifted ones and subcategories included,
+// and none of those that another line counts.
+func TestBudgetLineOpensWhatItCounts(t *testing.T) {
+	b := newBudgetBook(t)
+	b.book = b.at("2026-06-15T10:00:00Z")
+	b.add(b.Joint, "2026-04-01", "-60.00", &b.Food)
+	b.add(b.Joint, "2026-04-02", "-40.00", &b.veg)
+	b.add(b.Joint, "2026-03-30", "-11.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.add(b.Joint, "2026-04-30", "-17.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.add(b.Joint, "2026-04-06", "-500.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
+	b.add(b.Joint, "2026-04-07", "-25.00", &b.Fees)
+	b.add(b.Private, "2026-04-08", "-300.00", &b.Food)
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00"), envelope(&b.veg, "spent", "50.00")}, b.Joint)
+	lines := b.seen(b.Alice, "2026-04-15")[0].Lines
+	list := func(who store.Who, line *uuid.UUID) (ledger.Page, error) {
+		return b.ListOperations(ctx, who, ledger.ListFilter{Budget: &id, Line: line, Date: "2026-04-15"})
+	}
+	for _, l := range lines {
+		page, err := list(b.Alice, &l.ID)
+		b.must(err)
+		if len(page.Totals) != 1 || page.Totals[0].Neg().String() != l.Spent.String() {
+			t.Errorf("line with %s spent lists %+v", l.Spent, page.Totals)
+		}
+	}
+	page, err := list(b.Alice, nil)
+	b.must(err)
+	if page.Count != 1 || page.Totals[0].String() != "-25.00" {
+		t.Errorf("outside = %d %+v", page.Count, page.Totals)
+	}
+	_, err = list(b.Bruno, nil)
+	code(t, err, "not_found")
+}

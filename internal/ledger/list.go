@@ -58,8 +58,13 @@ type ListFilter struct {
 	NoPayee                      bool
 	Currency                     string
 	// Side is "spent" or "received": the category lines of one side, as the reports have them.
-	Side     string
-	From, To Date
+	Side string
+	// Budget selects the lines that its line Line counts in the period that holds Date, and without Line
+	// those of the month that no line takes.
+	Budget, Line *uuid.UUID
+	Date         Date
+	splits       []uuid.UUID
+	From, To     Date
 	State    string
 	// Only is "uncategorised" or "awaiting", what an import leaves to do, or "unmatched": an entry of a
 	// history that no statement holds.
@@ -161,19 +166,25 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	}
 	// With a category or a side, the sums are those of its lines and not of the whole operations.
 	source, value := "operation o", "o.amount"
-	lines := f.Category != nil || f.Uncategorized || f.Side != ""
+	lines := f.Category != nil || f.Uncategorized || f.Side != "" || f.Budget != nil
 	if f.Side != "" && f.Side != "spent" && f.Side != "received" {
 		return out, invalid("side")
 	}
 	if lines {
-		n := ""
+		n, among := "", ""
 		if f.Category != nil {
 			w.args = append(w.args, *f.Category)
 			n = "$" + strconv.Itoa(len(w.args))
 		}
-		source += " JOIN (" + f.lines(n) + ") m ON m.operation_id = o.id"
+		if f.Budget != nil {
+			// Filled in the transaction that reads the list.
+			w.args = append(w.args, nil)
+			among = "$" + strconv.Itoa(len(w.args))
+		}
+		source += " JOIN (" + f.lines(n, among) + ") m ON m.operation_id = o.id"
 		value = "m.amount"
 	}
+	splitsAt := len(w.args) - 1
 	switch f.State {
 	case "":
 	case "planned", "posted", "cancelled":
@@ -217,6 +228,12 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 
 	out.Operations = []Operation{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if f.Budget != nil {
+			if f.splits, err = s.countedSplits(ctx, tx, *f.Budget, f.Line, f.Date); err != nil {
+				return err
+			}
+			w.args[splitsAt] = f.splits
+		}
 		rows, err := tx.Query(ctx, `SELECT o.currency, count(*), coalesce(sum(`+value+`) FILTER (WHERE o.state = 'posted'), 0)::text
 			FROM `+source+` WHERE `+w.sql.String()+` GROUP BY o.currency`, w.args...)
 		if err != nil {
@@ -272,8 +289,8 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 }
 
 // lines adds up, per operation, the category lines the filter selects; category is the placeholder
-// of Category.
-func (f *ListFilter) lines(category string) string {
+// of Category, and among that of the lines of Budget.
+func (f *ListFilter) lines(category, among string) string {
 	q := "SELECT s.operation_id, sum(s.amount) AS amount FROM split s"
 	// The category itself is needed for its parent and its sense only.
 	if f.Subcategories || f.Side != "" {
@@ -286,6 +303,9 @@ func (f *ListFilter) lines(category string) string {
 			match = "(" + match + " OR c.parent_id = " + category + ")"
 		}
 		q += " AND " + match
+	}
+	if f.Budget != nil {
+		q += " AND s.id = ANY(" + among + ")"
 	}
 	if f.Uncategorized {
 		q += " AND s.category_id IS NULL"
@@ -311,11 +331,16 @@ func matching(ctx context.Context, tx pgx.Tx, list []Operation, f ListFilter) er
 	for i, o := range list {
 		ids[i], at[o.ID] = o.ID, i
 	}
-	args := []any{ids}
+	args, category, among := []any{ids}, "", ""
 	if f.Category != nil {
 		args = append(args, *f.Category)
+		category = "$" + strconv.Itoa(len(args))
 	}
-	rows, err := tx.Query(ctx, "SELECT m.operation_id, m.amount::text FROM ("+f.lines("$2")+
+	if f.Budget != nil {
+		args = append(args, f.splits)
+		among = "$" + strconv.Itoa(len(args))
+	}
+	rows, err := tx.Query(ctx, "SELECT m.operation_id, m.amount::text FROM ("+f.lines(category, among)+
 		") m WHERE m.operation_id = ANY($1)", args...)
 	if err != nil {
 		return err

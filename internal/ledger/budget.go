@@ -276,6 +276,51 @@ func asMoney(d *apd.Decimal, currency string) *money.Money {
 
 func day2date(t time.Time) Date { return Date(t.Format(time.DateOnly)) }
 
+// shown is the period a line shows for asOf: before its start its first, after its end its last.
+func (l budgetLine) shown(asOf time.Time) int {
+	k := l.periodAt(asOf)
+	for k > 0 && !l.activeAt(k) {
+		k--
+	}
+	return max(k, 0)
+}
+
+// countedSplits are the splits that the line of a budget counts in the period of the day; without a
+// line, those spent in the month that no line takes. It is what status adds up.
+func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID, line *uuid.UUID, date Date) ([]uuid.UUID, error) {
+	b, err := s.budget(ctx, tx, budget)
+	if err != nil {
+		return nil, err
+	}
+	asOf, err := s.asOf(ctx, tx, date)
+	if err != nil {
+		return nil, err
+	}
+	want := -1
+	if line != nil {
+		if want = slices.IndexFunc(b.lines, func(l budgetLine) bool { return l.ID == *line }); want < 0 {
+			return nil, ErrNotFound
+		}
+	}
+	parents, err := parentsOf(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	entries, splits, err := s.budgetEntries(ctx, tx, b, asOf, true)
+	if err != nil {
+		return nil, err
+	}
+	out := []uuid.UUID{}
+	for n, e := range entries {
+		i, k := assign(b.lines, parents, e)
+		if want >= 0 && i == want && k == b.lines[want].shown(asOf) ||
+			want < 0 && i < 0 && e.spent && monthNumber(e.day)+e.shift == monthNumber(asOf) {
+			out = append(out, splits[n])
+		}
+	}
+	return out, nil
+}
+
 // status computes the lines of b on the day asOf.
 func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents map[uuid.UUID]uuid.UUID, asOf time.Time) (out Budget, err error) {
 	out = Budget{ID: b.ID, Name: b.Name, Currency: b.Currency, Owner: b.Owner, Accounts: b.accounts, Lines: []LineStatus{}}
@@ -288,13 +333,7 @@ func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents m
 	}
 	spent := spread(b.lines, parents, entries)
 	for i, l := range b.lines {
-		k := l.periodAt(asOf)
-		active := l.activeAt(k)
-		// Before its start a line shows its first period; after its end, the last one.
-		for k > 0 && !l.activeAt(k) {
-			k--
-		}
-		k = max(k, 0)
+		active, k := l.activeAt(l.periodAt(asOf)), l.shown(asOf)
 		amount := l.amountAt(k)
 		m := asMoney(&amount, b.Currency)
 		if m == nil {
