@@ -3274,6 +3274,8 @@ components:
             kind: { type: string, enum: [category, payee] }
             from: { type: string }
             into: { type: string }
+            from_names: { type: object, additionalProperties: { type: string }, description: "Of a starting category, in each language" }
+            into_names: { type: object, additionalProperties: { type: string } }
         operation:
           type: object
           additionalProperties: false

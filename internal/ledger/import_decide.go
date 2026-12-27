@@ -343,6 +343,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.translate(list)
 	d.ordered = list
 	for _, c := range list {
 		d.categories[c.ID] = c

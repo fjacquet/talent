@@ -311,6 +311,9 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		return p, nil, err
 	} else if merge != nil {
 		p, err = checkMerge(ctx, tx, seq, *merge)
+		if p.Merge != nil && p.Merge.Kind == "category" {
+			p.Merge.FromNames, p.Merge.IntoNames = s.namesOf(p.Merge.From), s.namesOf(p.Merge.Into)
+		}
 		return p, nil, err
 	}
 	if yes, err := isTradeAction(ctx, tx, seq); err != nil {

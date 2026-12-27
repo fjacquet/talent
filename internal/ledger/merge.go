@@ -36,6 +36,9 @@ type UndoneMerge struct {
 	Kind string `json:"kind"`
 	From string `json:"from"`
 	Into string `json:"into"`
+	// The names of a starting category in each language, as Category has them.
+	FromNames map[string]string `json:"from_names,omitempty"`
+	IntoNames map[string]string `json:"into_names,omitempty"`
 }
 
 // PayeeSummary is a payee as the screen of payees lists it. Uses and Category are of the operations the
@@ -215,7 +218,7 @@ func mergeOf(ctx context.Context, tx pgx.Tx, seq int64) (*merged, error) {
 }
 
 func checkMerge(ctx context.Context, tx pgx.Tx, seq int64, m merged) (p UndoPreview, err error) {
-	p = UndoPreview{ActionRef: m.ref, Action: "merge", Merge: &UndoneMerge{m.Kind, m.From, m.Into}}
+	p = UndoPreview{ActionRef: m.ref, Action: "merge", Merge: &UndoneMerge{Kind: m.Kind, From: m.From, Into: m.Into}}
 	if err := tx.QueryRow(ctx, "SELECT unmerge($1, false)", seq).Scan(&p.Possible); err != nil {
 		return p, err
 	}

@@ -7,7 +7,9 @@ Une nouvelle famille reçoit une liste de départ, celle de
 supprimez dans **Réglages > Catégories**. Tous les membres voient les mêmes catégories.
 
 Les catégories de départ s'affichent dans la langue de l'application de chacun, français ou anglais.
-Dès que vous en renommez une, votre nom est le même pour tous et n'est jamais traduit.
+Dès que vous en renommez une, votre nom est le même pour tous et n'est jamais traduit, sauf s'il
+figure dans la liste de départ : toute catégorie qui porte l'un de ces noms, même créée à la main,
+s'affiche traduite.
 
 ## Fusionner deux catégories
 

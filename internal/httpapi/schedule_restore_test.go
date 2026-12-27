@@ -23,6 +23,14 @@ func TestRestoreSeries(t *testing.T) {
 	// Written today: an occurrence on the shared account makes the payee common, as any operation does.
 	create(editor, theirs, time.Now().Format(time.DateOnly), `"account_id":"{joint}","amount":{"amount":"-9.00","currency":"CHF"},"payee":"Series-only"`)
 	create(holder, transfer, "2100-01-01", `"account_id":"{private}","to_account_id":"{joint}","amount":{"amount":"7.00","currency":"CHF"},"received":{"amount":"7.00","currency":"CHF"}`)
+	// Its step changes: the day it did comes with it.
+	c := s.clients[holder]
+	c.want(c.do("PATCH", s.fill("/spaces/{space}/schedules/"+transfer, holder),
+		`{"version":1,"amount":{"amount":"7.00","currency":"CHF"},"received":{"amount":"7.00","currency":"CHF"},"every":3,"unit":"month","start":"2100-01-01"}`),
+		http.StatusOK)
+	stepFrom := func(w *world) string {
+		return w.texts("SELECT coalesce(step_from::text, '') FROM talent.schedule WHERE id = $1", transfer)[0]
+	}
 	s.superExec(t, "UPDATE talent.payee SET name = 'Series-renamed' WHERE name = 'Series-only'")
 	export := s.export(t, holder, "fr")
 	var d ledger.Document
@@ -47,6 +55,9 @@ func TestRestoreSeries(t *testing.T) {
 	link, err := other.restore(export)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if was, is := stepFrom(s.world), stepFrom(other); was == "" || was != is {
+		t.Errorf("step_from = %q, was %q", is, was)
 	}
 	again := other.register(link)
 	list := again.want(again.do("GET", "/spaces/"+again.spaces()[0]+"/schedules", ""), http.StatusOK)["schedules"].([]any)

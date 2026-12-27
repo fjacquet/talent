@@ -25,6 +25,8 @@ CREATE TABLE talent.schedule (
   -- No day before these is written, or confirmed by itself.
   write_from    date     NOT NULL,
   auto_from     date     NOT NULL,
+  -- The day its step last changed: what was written before stands for its own day alone.
+  step_from     date,
   -- Its author lost the right to write it: « à reprendre ».
   stopped_at    timestamptz,
   version       integer  NOT NULL DEFAULT 1,
@@ -60,7 +62,7 @@ GRANT UPDATE (minimum, minimum_currency) ON talent.account_view TO talent_app;
 
 GRANT SELECT, INSERT, DELETE ON talent.schedule, talent.schedule_occurrence TO talent_app;
 GRANT UPDATE (author, template, every_n, unit, starts_on, ends_on, times, tolerance, auto_confirm, remind_days,
-  write_from, auto_from, stopped_at, version) ON talent.schedule TO talent_app;
+  write_from, auto_from, step_from, stopped_at, version) ON talent.schedule TO talent_app;
 
 ALTER TABLE talent.schedule ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 ALTER TABLE talent.schedule_occurrence ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
@@ -104,7 +106,7 @@ CREATE POLICY remove ON talent.schedule_occurrence FOR DELETE TO talent_app
         AND (s.to_account_id IS NULL OR s.to_account_id IN (SELECT talent.accounts_at(3::smallint)))));
 
 -- A series stops as soon as its author may no longer write it, whatever took the right: a change of
--- access, a removal from the family, or the closing of an account.
+-- access, a removal from the family, the closing of an account or another currency for it.
 -- +goose StatementBegin
 CREATE FUNCTION talent.stop_schedules() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
@@ -123,6 +125,9 @@ CREATE TRIGGER stop_schedules AFTER UPDATE OR DELETE ON talent.account_access
   FOR EACH ROW EXECUTE FUNCTION talent.stop_schedules();
 CREATE TRIGGER stop_schedules AFTER UPDATE OF closed_at ON talent.account
   FOR EACH ROW WHEN (NEW.closed_at IS NOT NULL) EXECUTE FUNCTION talent.stop_schedules();
+-- A series says its amounts in the currency of its account, which may change while nothing is written.
+CREATE TRIGGER stop_schedules_currency AFTER UPDATE OF currency ON talent.account
+  FOR EACH ROW WHEN (NEW.currency IS DISTINCT FROM OLD.currency) EXECUTE FUNCTION talent.stop_schedules();
 
 -- A series keeps the category it was given, and what is written follows what became of it: the target
 -- of a merge, chains of merges included. A merge taken back brings the category back, and nothing else
@@ -142,7 +147,10 @@ BEGIN
     IF c IS NULL OR EXISTS (SELECT FROM category WHERE space_id = sid AND id = c) THEN
       RETURN c;
     END IF;
-    SELECT target INTO c FROM merge WHERE space_id = sid AND kind = 'category' AND source = c ORDER BY seq DESC LIMIT 1;
+    SELECT m.target INTO c FROM merge m WHERE m.space_id = sid AND m.kind = 'category' AND m.source = c
+      -- One taken back leads nowhere.
+      AND NOT EXISTS (SELECT FROM change_log u WHERE u.space_id = sid AND u.undoes = m.seq AND u.author = m.author)
+      ORDER BY m.seq DESC LIMIT 1;
   END LOOP;
   RETURN NULL;
 END $$;

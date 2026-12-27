@@ -482,11 +482,11 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				until = &text
 			}
 			exec(`INSERT INTO schedule (space_id, id, account_id, to_account_id, author, template, every_n, unit, starts_on,
-				ends_on, times, tolerance, auto_confirm, remind_days, write_from, auto_from, stopped_at, version)
+				ends_on, times, tolerance, auto_confirm, remind_days, write_from, auto_from, stopped_at, version, step_from)
 				VALUES (`+curSpace+`, $1, $2, $3, `+curUser+`, $4, $5, $6, $7::text::date, $8::text::date, nullif($9::integer, 0),
-				$10::text::numeric, $11, $12, $13::text::date, $14::text::date, $15, $16)`,
+				$10::text::numeric, $11, $12, $13::text::date, $14::text::date, $15, $16, nullif($17, '')::date)`,
 				se.ID, se.Account, se.To, se.Template, se.Rule.Every, se.Rule.Unit, string(se.Rule.Start), until, se.Rule.Count,
-				se.Tolerance, se.Auto, se.Remind, string(se.WriteFrom), string(se.AutoFrom), se.Stopped, se.Version)
+				se.Tolerance, se.Auto, se.Remind, string(se.WriteFrom), string(se.AutoFrom), se.Stopped, se.Version, se.StepFrom.text())
 			for _, m := range x.Occurrences {
 				exec("INSERT INTO schedule_occurrence (space_id, schedule_id, day, account_id, operation_id) VALUES ("+curSpace+
 					", $1, $2::text::date, $3, $4)", se.ID, string(m.Day), m.Account, m.Operation)

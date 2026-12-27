@@ -113,7 +113,7 @@ func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, seq int64, c *sch
 		}
 	}
 	says := func(se series) (string, error) {
-		se.Version, se.Author, se.Stopped, se.WriteFrom, se.AutoFrom = 0, uuid.Nil(), nil, "", ""
+		se.Version, se.Author, se.Stopped, se.WriteFrom, se.AutoFrom, se.StepFrom = 0, uuid.Nil(), nil, "", "", nil
 		b, err := json.Marshal(se, json.Deterministic(true))
 		return string(b), err
 	}

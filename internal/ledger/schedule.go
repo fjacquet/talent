@@ -106,8 +106,10 @@ type series struct {
 	Remind    int        `json:"remind_days"`
 	WriteFrom Date       `json:"write_from"`
 	AutoFrom  Date       `json:"auto_from"`
-	Stopped   *time.Time `json:"stopped_at,omitempty"`
-	Version   int        `json:"version"`
+	// StepFrom is the day the step last changed, absent while it never did.
+	StepFrom *Date      `json:"step_from,omitempty"`
+	Stopped  *time.Time `json:"stopped_at,omitempty"`
+	Version  int        `json:"version"`
 }
 
 func (se *series) accounts() []uuid.UUID {
@@ -165,14 +167,14 @@ func (s *Service) readableSeries(alias string) string {
 func (s *Service) loadSeries(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]series, error) {
 	rows, err := tx.Query(ctx, `SELECT s.id, s.account_id, s.to_account_id, s.author, s.template, s.every_n, s.unit,
 		s.starts_on::text, s.ends_on::text, coalesce(s.times, 0), s.tolerance::text, s.auto_confirm, s.remind_days,
-		s.write_from::text, s.auto_from::text, s.stopped_at, s.version FROM schedule s
+		s.write_from::text, s.auto_from::text, s.step_from::text, s.stopped_at, s.version FROM schedule s
 		WHERE s.space_id = `+curSpace+` AND ($1::uuid IS NULL OR s.id = $1)`+s.readableSeries("s")+` ORDER BY s.id`, optional(only))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (se series, err error) {
 		err = row.Scan(&se.ID, &se.Account, &se.To, &se.Author, &se.Template, &se.Rule.Every, &se.Rule.Unit, &se.Rule.Start,
-			&se.Rule.Until, &se.Rule.Count, &se.Tolerance, &se.Auto, &se.Remind, &se.WriteFrom, &se.AutoFrom, &se.Stopped,
+			&se.Rule.Until, &se.Rule.Count, &se.Tolerance, &se.Auto, &se.Remind, &se.WriteFrom, &se.AutoFrom, &se.StepFrom, &se.Stopped,
 			&se.Version)
 		return se, err
 	})
@@ -228,13 +230,14 @@ func removeMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []mark) err
 func saveSeries(ctx context.Context, tx pgx.Tx, se *series, isNew bool) error {
 	sql := `UPDATE schedule SET author = $4, template = $5, every_n = $6, unit = $7, starts_on = $8::text::date,
 		ends_on = $9::text::date, times = nullif($10::integer, 0), tolerance = $11::text::numeric, auto_confirm = $12,
-		remind_days = $13, write_from = $14::text::date, auto_from = $15::text::date, stopped_at = $16, version = $17
+		remind_days = $13, write_from = $14::text::date, auto_from = $15::text::date, stopped_at = $16, version = $17,
+		step_from = nullif($18, '')::date
 		WHERE space_id = ` + curSpace + ` AND id = $1 AND account_id = $2 AND to_account_id IS NOT DISTINCT FROM $3::uuid`
 	if isNew {
 		sql = `INSERT INTO schedule (space_id, id, account_id, to_account_id, author, template, every_n, unit, starts_on,
-			ends_on, times, tolerance, auto_confirm, remind_days, write_from, auto_from, stopped_at, version)
+			ends_on, times, tolerance, auto_confirm, remind_days, write_from, auto_from, stopped_at, version, step_from)
 			VALUES (` + curSpace + `, $1, $2, $3, $4, $5, $6, $7, $8::text::date, $9::text::date, nullif($10::integer, 0),
-			$11::text::numeric, $12, $13, $14::text::date, $15::text::date, $16, $17)`
+			$11::text::numeric, $12, $13, $14::text::date, $15::text::date, $16, $17, nullif($18, '')::date)`
 	}
 	var until *string
 	if se.Rule.Until != nil {
@@ -243,7 +246,7 @@ func saveSeries(ctx context.Context, tx pgx.Tx, se *series, isNew bool) error {
 	}
 	tag, err := tx.Exec(ctx, sql, se.ID, se.Account, se.To, se.Author, se.Template, se.Rule.Every, se.Rule.Unit,
 		string(se.Rule.Start), until, se.Rule.Count, se.Tolerance, se.Auto, se.Remind, string(se.WriteFrom),
-		string(se.AutoFrom), se.Stopped, se.Version)
+		string(se.AutoFrom), se.Stopped, se.Version, se.StepFrom.text())
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrNotFound
 	}
@@ -376,10 +379,19 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date)
 	return ops, nil
 }
 
+// covers is covered for the series: what was written before its step last changed was so under
+// another one, and stands for its own day alone.
+func (se *series) covers(marks []mark, day Date) bool {
+	if se.StepFrom != nil {
+		marks = slices.DeleteFunc(slices.Clone(marks), func(m mark) bool { return m.Day < *se.StepFrom && m.Day != day })
+	}
+	return covered(se.Rule, marks, day)
+}
+
 // covered reports that day needs nothing: the series wrote it, or an earlier rule wrote the same
 // occurrence under another day, which must not be there twice. Such a day is one less than half a step
-// away; at half a step or more it is written. Of a single month the calendar says it: the same month,
-// or a few days into the next one.
+// away; at half a step or more it is written. Of a single month the calendar says it: less than 24 days
+// apart within one month, or a few days into the next one.
 func covered(rule Rule, marks []mark, day Date) bool {
 	return slices.ContainsFunc(marks, func(m mark) bool {
 		if m.Day == day {
@@ -387,7 +399,8 @@ func covered(rule Rule, marks []mark, day Date) bool {
 		}
 		var same bool
 		if rule.Unit == "month" && rule.Every == 1 {
-			same = m.Day[:7] == day[:7] || daysApart(m.Day, day) <= 7
+			// Not the whole of the same month: paid on the 1st and moved to the 31st, the 31st is the next one.
+			same = m.Day[:7] == day[:7] && daysApart(m.Day, day) < 24 || daysApart(m.Day, day) <= 7
 		} else {
 			same = daysApart(m.Day, day)*2 < rule.interval()
 		}
@@ -405,7 +418,7 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 		return nil, err
 	}
 	for _, day := range se.Rule.Days(se.WriteFrom, addDays(today, horizon)) {
-		if covered(se.Rule, marks, day) {
+		if se.covers(marks, day) {
 			continue
 		}
 		ops, err := wanted(ctx, tx, who, se, day)
@@ -853,7 +866,7 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until D
 			return nil, err
 		}
 		for _, d := range se.Rule.Days(max(se.WriteFrom, addDays(today, horizon+1)), until) {
-			if !covered(se.Rule, marks, d) {
+			if !se.covers(marks, d) {
 				out[i].Later = append(out[i].Later, d)
 			}
 		}
@@ -917,6 +930,9 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		}
 		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit || cur.Rule.Start != old.Rule.Start {
 			cur.WriteFrom = max(cur.Rule.Start, today)
+		}
+		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit {
+			cur.StepFrom = &today
 		}
 		if err := saveSeries(ctx, tx, &cur, false); err != nil {
 			return err
