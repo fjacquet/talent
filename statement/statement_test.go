@@ -45,6 +45,14 @@ func reasons(r Result) string {
 	return strings.Join(s, ",")
 }
 
+// The account says its currency: an entry in another one is not booked as if it were the same.
+func TestCamtEntryInAnotherCurrency(t *testing.T) {
+	file := strings.Replace(string(fixture(t, "camt053.xml")), `<Amt Ccy="CHF">50.00</Amt>`, `<Amt Ccy="EUR">50.00</Amt>`, 1)
+	if got := reasons(parse(t, "camt053", file, nil)); got != "currency,amount,date,currency" {
+		t.Fatalf("rejected = %q", got)
+	}
+}
+
 func TestCamt(t *testing.T) {
 	res := parse(t, "camt053", string(fixture(t, "camt053.xml")), nil)
 	if got := reasons(res); got != "amount,date,currency" {

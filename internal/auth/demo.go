@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
@@ -43,8 +44,15 @@ func (s *Service) isDemo(user uuid.UUID) bool {
 }
 
 // AddDemoFamily creates the people and the space of the demonstration, unless they are there, and
-// names each of them in the order of DemoPeople.
+// names each of them in the order of DemoPeople. One that somebody deleted comes back whole: restored
+// while its 30 days last, made again once it is erased.
 func (s *Service) AddDemoFamily(ctx context.Context) (family []store.Who, err error) {
+	if _, err := s.Purge(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.RestoreSpace(ctx, demoSpace); err != nil && !errors.Is(err, ErrNotRestorable) {
+		return nil, err
+	}
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, "INSERT INTO space (id, name, timezone) VALUES ($1, 'Famille Exemple', 'Europe/Zurich') ON CONFLICT DO NOTHING", demoSpace)
 		if err != nil {
@@ -70,6 +78,14 @@ func (s *Service) OpenDemo(ctx context.Context, user uuid.UUID, userAgent string
 		return "", ErrNotFound
 	}
 	err = s.write(ctx, func(tx pgx.Tx) error {
+		// Gone with an erased family, until the next start makes them again.
+		var there bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM app_user WHERE id = $1)", user).Scan(&there); err != nil {
+			return err
+		}
+		if !there {
+			return ErrNotFound
+		}
 		session, err = s.createSession(ctx, tx, user, userAgent, false, nil)
 		return err
 	})

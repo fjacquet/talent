@@ -9,7 +9,7 @@ dans le PostgreSQL existant. Tout se fait à la main, en `root`, sur le serveur.
 - Traefik (fournisseur Docker), avec les points d'entrée `web` et `websecure` et un résolveur de
   certificats. Si le proxy tient un journal d'accès : le texte cherché et les noms de tiers passent
   dans l'adresse (paramètres de requête), le journal ne doit donc pas les garder.
-- Un conteneur PostgreSQL 15 ou plus récent, sur le même réseau Docker que Traefik.
+- Un conteneur PostgreSQL 18 ou plus récent, sur le même réseau Docker que Traefik.
 - Un nom DNS qui pointe vers le serveur.
 - Un accès en lecture à `ghcr.io` si l'image est privée : `docker login ghcr.io -u VOTRE_COMPTE`,
   avec un jeton `read:packages` comme mot de passe (saisi à l'invite, pas sur la ligne de commande).
@@ -187,6 +187,27 @@ personne. L'ouvrir révoque ses anciennes clés, ses sessions et ses codes.
     -c 'SELECT id, name FROM talent.app_user ORDER BY name' )
 docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 ```
+
+## Familles supprimées
+
+Un administrateur supprime sa famille depuis l'application : elle devient aussitôt inaccessible.
+Pendant 30 jours, vous pouvez la rétablir avec l'identifiant affiché à ses administrateurs :
+
+```sh
+docker compose exec -T talent /talent restore-space              # les familles supprimées : identifiant, nom, échéance
+docker compose exec -T talent /talent restore-space IDENTIFIANT
+```
+
+Ensuite, le serveur l'efface lui-même, au démarrage puis une fois par jour. Pour le faire à la main :
+
+```sh
+docker compose exec -T talent /talent purge
+```
+
+Les sauvegardes perdent une famille au plus tard 12 mois après son effacement (voir [Sauvegardes](#sauvegardes)). Après
+la restauration d'une sauvegarde, les familles supprimées à sa date le sont toujours, et celles dont
+les 30 jours sont passés sont effacées au démarrage. Une famille supprimée **après** l'instantané
+redevient accessible : ses administrateurs doivent la supprimer à nouveau.
 
 ## Changer les catégories de départ
 

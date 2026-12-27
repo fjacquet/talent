@@ -33,7 +33,9 @@ l'efface jamais de lui-même.
 ## Ce que garde l'appareil
 
 La copie ne concerne qu'une personne à la fois. Elle est effacée à la déconnexion et quand la session se
-termine, celle d'une famille l'est dès que vous n'en faites plus partie. Après **30 jours** sans contact
+termine, celle d'une famille l'est dès que vous n'en faites plus partie ou qu'elle est supprimée, au
+premier contact avec le serveur. Les ajouts pas encore envoyés pour une famille supprimée restent sur
+l'appareil, et l'écran qui annonce la suppression les montre sous « Pas envoyé ». Après **30 jours** sans contact
 avec le serveur, elle n'est plus montrée, et elle est effacée à l'ouverture suivante. Sur ordinateur, se
 déconnecter dans un onglet efface aussi la copie de l'application installée. Sans réseau, la déconnexion se fait tout de suite sur
 l'appareil ; le serveur ferme la session au prochain contact. Les ajouts pas encore envoyés

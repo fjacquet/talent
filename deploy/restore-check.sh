@@ -36,9 +36,9 @@ for _ in $(seq 60); do
 done
 docker exec "$name" pg_isready -q -h 127.0.0.1 -U "$superuser" || fail "le PostgreSQL jetable ne démarre pas"
 
-# shortcut: the restored size is guessed as 10 times the compressed dump, plus 1 GB; measure it if this refuses wrongly.
+# shortcut: the restored size is guessed as 3 times the dump, plus 1 GB; measure it if this refuses wrongly.
 free_kb=$(docker exec "$name" df -Pk /var/lib/postgresql | awk 'NR == 2 {print $4}')
-need_kb=$((1048576 + ${bytes:-0} * 10 / 1024))
+need_kb=$((1048576 + ${bytes:-0} * 3 / 1024))
 echo "Disque : $((free_kb / 1024)) Mo libres, $((need_kb / 1024)) Mo demandés"
 [ "$free_kb" -ge "$need_kb" ] || fail "pas assez de disque pour restaurer"
 

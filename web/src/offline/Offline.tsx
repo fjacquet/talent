@@ -21,7 +21,7 @@ import { Money } from '../ui/Money'
 import { useAction } from '../ui/useAction'
 import { useToast } from '../ui/Toast'
 import { writtenDate } from '../operations/fields'
-import { copyOf, expire, onCopy, renew } from './copy'
+import { copyOf, expire, forget, onCopy, renew } from './copy'
 import { canKeep, installed } from './db'
 import { discard, erase, flush, onQueue, queued, retryStuck, sending, stuck, type Queued } from './queue'
 
@@ -204,6 +204,36 @@ export function Waiting({ account }: { account?: string }) {
       )}
     </>
   )
+}
+
+/**
+ * What was entered on this device for a family that one is no longer in, a deleted one, and never sent:
+ * said on the screens that stand where its books were.
+ */
+export function Unsent({ me }: { me: { id: string; spaces: { id: string }[] } }) {
+  const { t } = useTranslation()
+  const list = useQueue().list.filter((e) => e.user === me.id && !e.sent && !me.spaces.some((s) => s.id === e.space))
+  if (!list.length) return null
+  return (
+    <section className="waiting">
+      <h2>{t('unsentTitle')}</h2>
+      <ul className="card list">
+        {list.map((e) => (
+          <li key={e.id}>
+            <span className="who">{e.input.payee || t('noCategory')}</span>
+            <Money value={e.input.amount.amount} currency={e.input.amount.currency} signed />
+            <span className="sub">{e.input.operated_on && writtenDate(e.input.operated_on)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** The account is gone: nothing of it stays on this device. */
+export async function forgetPerson(user: string) {
+  await forget()
+  for (const e of await queued()) if (e.user === user) await discard(e.id)
 }
 
 /** The balance with what waits on this device, beside that of the server. */

@@ -63,7 +63,8 @@ func checkContract(t *testing.T, r *http.Request, res *httptest.ResponseRecorder
 		return
 	}
 	// What any route may answer, described once at the top of the contract.
-	if res.Code == 413 || res.Code == 415 || strings.Contains(body, `"code":"cross_origin"`) {
+	if res.Code == 413 || res.Code == 415 || strings.Contains(body, `"code":"cross_origin"`) ||
+		res.Code == 410 && strings.HasPrefix(path, "/spaces/{space}") && strings.Contains(body, `"code":"space_deleted"`) {
 		return
 	}
 	input := &openapi3filter.ResponseValidationInput{

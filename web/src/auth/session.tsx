@@ -2,17 +2,20 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router'
-import { api, ApiError, onSessionLost } from '../api/client'
+import { api, ApiError, onSessionLost, onSpaceDeleted } from '../api/client'
 import type { components } from '../api/schema'
+import { Deleted, told } from '../family/Deleted'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useAction } from '../ui/useAction'
+import { useReauth } from './reauth'
+import { Confirm } from '../ui/Confirm'
 import { AddPasskey } from './AddPasskey'
 import { AuthScreen } from './AuthScreen'
 import { keepOnly, renew } from '../offline/copy'
-import { Sync } from '../offline/Offline'
+import { forgetPerson, Sync, Unsent } from '../offline/Offline'
 import { SignIn, SignInButton } from './SignIn'
 import { endSignOut, signOut } from './signOut'
 import { onSignInElsewhere } from './tabs'
@@ -74,6 +77,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const signedIn = !!me
   useEffect(() => (signedIn ? onSessionLost(() => setExpired(true)) : undefined), [signedIn])
   const { refetch } = query
+  // The new profile no longer has the family: another page, which says what happened.
+  useEffect(() => (signedIn ? onSpaceDeleted(() => void refetch()) : undefined), [signedIn, refetch])
+  const [, setContinued] = useState(0)
   useEffect(() => (signedIn ? onSignInElsewhere(() => void refetch()) : undefined), [signedIn, refetch])
   // Whoever this page was opened for. Another person gets another page, with nothing of this one.
   const first = useRef<string>(undefined)
@@ -100,13 +106,18 @@ export function SessionGate({ children }: { children: ReactNode }) {
     return <SignIn onDone={() => refetch()} />
   }
 
+  // Said once to who has another family to go to, and for as long as there is none to who has not.
+  // A profile that the device kept from an earlier version has no list.
+  const all = me.deleted_spaces ?? []
+  const gones = me.spaces.length ? all.filter((family) => !told(family)) : all
+
   async function back() {
     const { data } = await api.GET('/me')
     // Someone else signed in: nothing of the other person may stay.
     if (data!.id !== me!.id) return location.assign('/')
     setExpired(false)
     // The end of the session erased it, and nothing else asks for another before the next return.
-    void renew(data!, space!.id, true)
+    if (space) void renew(data!, space.id, true)
     await queries.invalidateQueries()
   }
 
@@ -114,8 +125,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
     <>
       {me.passkey_required ? (
         <AddPasskey codesLeft={me.recovery_codes_left} onDone={() => query.refetch()} />
+      ) : gones.length > 0 ? (
+        <Deleted me={me} families={gones} onContinue={space && (() => setContinued((n) => n + 1))} />
       ) : !space ? (
-        <NoSpace />
+        <NoSpace me={me} />
       ) : (
         <Context.Provider value={{ me, space }}>
           <Sync />
@@ -168,18 +181,38 @@ function Unreachable({ error, retry }: { error: unknown; retry: () => void }) {
   )
 }
 
-function NoSpace() {
+function NoSpace({ me }: { me: Profile }) {
   const { t } = useTranslation()
   const { busy, error, run } = useAction()
+  const reauth = useReauth()
+  const [asking, setAsking] = useState(false)
   return (
     <AuthScreen title={t('noSpaceTitle')}>
+      <Unsent me={me} />
       <Card>
         <p>{t('noSpaceText')}</p>
         <ErrorMessage error={error} />
         <Button variant="primary" isPending={busy} onPress={() => run(signOut)}>
           {t('signOut')}
         </Button>
+        <Button variant="link" className="danger" onPress={() => setAsking(true)}>
+          {t('deleteMe')}
+        </Button>
       </Card>
+      {asking && (
+        <Confirm
+          title={t('deleteMeTitle')}
+          confirm={t('deleteMe')}
+          onClose={() => setAsking(false)}
+          onConfirm={async () => {
+            await reauth(() => api.DELETE('/me'))
+            await forgetPerson(me.id)
+            location.assign('/')
+          }}
+        >
+          <p>{t('deleteMeText')}</p>
+        </Confirm>
+      )}
     </AuthScreen>
   )
 }
