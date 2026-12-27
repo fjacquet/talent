@@ -27,6 +27,8 @@ export function onSessionLost(listener: () => void): () => void {
 }
 
 const patience = 10_000
+// Reading, writing and taking back a bank file of thousands of rows takes the server tens of seconds.
+const slow = /\/(imports|undo)(\/|\?|$)/
 // The client chooses the id of these, so the server answers a second sending like the first.
 const ownId = /\/spaces\/[^/]+\/(operations|transfers)$/
 
@@ -38,7 +40,7 @@ async function send(request: Request): Promise<Response> {
   for (let n = 1; ; n++) {
     try {
       const response = await fetch(request.clone(), {
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(patience)]),
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(slow.test(request.url) ? 6 * patience : patience)]),
       })
       // Read here: a connection lost in the middle of the body is a network failure too.
       return check(response, await response.text())
@@ -50,7 +52,7 @@ async function send(request: Request): Promise<Response> {
   }
 }
 
-function check({ status, ok, headers }: Response, text: string): Response {
+export function check({ status, ok, headers }: Pick<Response, 'status' | 'ok' | 'headers'>, text: string): Response {
   if (status === 204) return new Response(null, { status })
   let body: unknown
   try {

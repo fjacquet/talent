@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { answer, answered, choiceValue, fromValue, inOrder, mappingReady, readAmount, readDate, readRow, toImport } from './model'
+
+describe('import', () => {
+  it('reads files in the order of their names, numbers as numbers', () => {
+    expect(inOrder([{ name: 'b10.csv' }, { name: 'b9.csv' }, { name: 'a.xml' }]).map((f) => f.name)).toEqual(['a.xml', 'b9.csv', 'b10.csv'])
+  })
+
+  it('keeps the category when the answer changes, and lets a category alone be no answer', () => {
+    const changed = answer({ link: 'x', category_id: 'c' }, { new: true })
+    expect(changed).toEqual({ new: true, category_id: 'c' })
+    expect(answered({ category_id: 'c' })).toBe(false)
+    expect(answered(changed)).toBe(true)
+    for (const value of ['new', 'ignore', 'link:a', 'transfer:b']) expect(choiceValue(fromValue(value))).toBe(value)
+  })
+
+  it('counts what will be written', () => {
+    expect(toImport({ new: 36, link: 3, check: 1, known: 2, rejected: 4, left_out: 1 })).toBe(39)
+  })
+
+  it('reads a day under a format, and nothing that is not one', () => {
+    expect(readDate('24.12.2026', '02.01.2006')).toBe('2026-12-24')
+    expect(readDate('12/01/2026', '01/02/2006')).toBe('2026-12-01')
+    expect(readDate('12/01/26', '02/01/06')).toBe('2026-01-12')
+    expect(readDate('31.02.2026', '02.01.2006')).toBeNull()
+    expect(readDate('2026-12-24', '02.01.2006')).toBeNull()
+  })
+
+  it('reads an amount under a decimal sign, never guessing', () => {
+    expect(readAmount('-1’234.50', '.')).toBe('-1234.50')
+    expect(readAmount('1.234,50', ',')).toBe('1234.50')
+    expect(readAmount('12.4O', '.')).toBeNull()
+  })
+
+  it('reads a row of the sample, a debit as money going out', () => {
+    const mapping = { date: 1, debit: 2, credit: 3, text: 4, date_format: '2006-01-02', decimal: '.', money: 'CHF' }
+    expect(readRow(mapping, ['2026-01-05', '12.50', '', 'Shop'])).toMatchObject({
+      date: '2026-01-05',
+      amount: { amount: '-12.50', currency: 'CHF' },
+      label: 'Shop',
+    })
+    expect(readRow(mapping, ['2026-01-05', '', '7', 'Shop']).amount?.amount).toBe('7.00')
+    expect(mappingReady(mapping)).toBe(true)
+    expect(mappingReady({ ...mapping, money: '' })).toBe(false)
+  })
+})
