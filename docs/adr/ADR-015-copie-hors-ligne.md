@@ -2,7 +2,7 @@
 
 ## Statut
 
-Acceptée, pas encore construite.
+Acceptée et construite.
 
 ## Contexte
 
@@ -11,9 +11,14 @@ suppressions, droits retirés, base restaurée.
 
 ## Décision
 
-L'appareil gardera une copie récente, remplacée d'un bloc, et une file d'ajouts à envoyer. Il ne
-fusionnera jamais rien : le serveur fait autorité. Hors ligne, seuls les dépenses et les revenus pourront
+L'appareil garde une copie récente, remplacée d'un bloc, et une file d'ajouts à envoyer. Il ne
+fusionne jamais rien : le serveur fait autorité. Hors ligne, seuls les dépenses et les revenus peuvent
 s'ajouter.
+
+La copie est redemandée après chaque écriture de l'appareil, une demande à la fois, et une réponse plus
+ancienne ne remplace jamais une plus récente. La file n'est modifiée qu'un ajout à la fois, selon sa
+version : un envoi en cours ne peut ni être modifié ni effacé, et une réponse ne vaut que pour la version
+envoyée. Chaque envoi nomme son auteur : sous la session d'une autre personne, rien n'est écrit.
 
 ## Conséquences
 
