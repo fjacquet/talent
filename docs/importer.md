@@ -42,11 +42,13 @@ devise, et suivent les mêmes étapes : aperçu, validation, annulation.
   de crypto, un mouvement sans argent. Les versements, retraits et frais sont des opérations ordinaires ;
   un versement ou un retrait est un virement qui attend son autre côté.
 - Un droit de timbre s'ajoute aux frais de l'achat ou de la vente quand il n'y a qu'un mouvement de ce
-  titre ce jour-là ; avec plusieurs, seulement si une seule quantité correspond. Il entre ainsi dans le coût
+  titre ce jour-là et qu'il ne nomme pas une autre quantité ; avec plusieurs mouvements, seulement si une
+  seule quantité correspond. Il entre ainsi dans le coût
   moyen. Un impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là. Sinon c'est une
   opération à part.
-- Une ligne déjà importée sans son droit de timbre ou son impôt, qu'un fichier plus complet apporte, est
-  montrée comme refusée : saisissez la somme qui manque.
+- Un droit de timbre ou un impôt qui manquait à un mouvement déjà importé, qu'un fichier plus complet
+  apporte, est ajouté comme une opération à part. Une ligne dont le montant diffère pour une autre raison
+  est refusée, et la différence est dite.
 - Les titres sont retrouvés par leur ISIN, sinon leur symbole, dans le même compte. Ceux que l'import va
   créer sont annoncés avant la validation. Un export Selma en anglais ne donne pas de nom : le titre porte
   son ISIN jusqu'à un export en français, ou jusqu'à ce que vous le nommiez. Un nom que vous avez saisi

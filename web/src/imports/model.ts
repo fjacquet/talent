@@ -2,7 +2,7 @@
 import { readIban } from '../accounts/iban'
 import type { components } from '../api/schema'
 import { parseDateInput } from '../lib/dateInput'
-import { add, D, parseMoney, type Money } from '../money/money'
+import { D, parseMoney, type Money } from '../money/money'
 
 export type Preview = components['schemas']['Preview']
 export type PreviewAccount = components['schemas']['PreviewAccount']
@@ -11,7 +11,7 @@ export type Choice = components['schemas']['Choice']
 export type Result = components['schemas']['ImportResult']
 export type Taken = { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number }
 /** What the screen after an import says: of one file, or of several imported in one press. */
-export type Outcome = { result?: Result; taken: Taken; files?: number; gaps?: number; reasons?: Partial<Record<Reason, number>> }
+export type Outcome = { result?: Result; taken: Taken; files?: number; gaps?: number; lacking?: boolean; reasons?: Partial<Record<Reason, number>> }
 export type Reason = components['schemas']['ImportReason']
 
 /** Something to look at before writing: a batch stops there. */
@@ -30,11 +30,6 @@ export function together(before: Outcome | undefined, next: Outcome): Outcome {
   const sum = <K extends 'added' | 'linked' | 'known' | 'ignored' | 'rejected'>(k: K) => before.taken[k] + next.taken[k]
   const reasons = { ...before.reasons }
   for (const [k, n] of Object.entries(next.reasons ?? {}) as [Reason, number][]) reasons[k] = (reasons[k] ?? 0) + n
-  const missing = new Map<string, Money>()
-  for (const m of [...(before.result?.missing ?? []), ...(next.result?.missing ?? [])]) {
-    const had = missing.get(m.currency)
-    missing.set(m.currency, had ? add(had, m) : m)
-  }
   const accounts = new Map([...(before.result?.accounts ?? []), ...(next.result?.accounts ?? [])].map((a) => [a.account_id, a]))
   return {
     taken: { ...next.taken, added: sum('added'), linked: sum('linked'), known: sum('known'), ignored: sum('ignored'), rejected: sum('rejected') },
@@ -43,11 +38,13 @@ export function together(before: Outcome | undefined, next: Outcome): Outcome {
       uncategorised: (before.result?.uncategorised ?? 0) + next.result.uncategorised,
       awaiting: (before.result?.awaiting ?? 0) + next.result.awaiting,
       accounts: [...accounts.values()],
-      missing: [...missing.values()],
+      // Files may overlap: a row refused in two of them would count twice.
+      missing: undefined,
     },
     files: (before.files ?? 1) + 1,
     gaps: (before.gaps ?? 0) + gap,
     reasons,
+    lacking: before.lacking || !!before.result?.missing?.length || !!next.result?.missing?.length,
   }
 }
 

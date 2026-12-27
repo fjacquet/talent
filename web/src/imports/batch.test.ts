@@ -50,12 +50,13 @@ describe('several files', () => {
   })
 })
 
-it('adds up the money that several files leave out, per currency', () => {
-  const one = (missing: { amount: string; currency: string }[]): Outcome => ({
+it('gives no figure for the refused money of several files, which may overlap', () => {
+  const one = (amount?: string): Outcome => ({
     taken: { id: 'x', file_name: 'x', added: 0, linked: 0, known: 0, ignored: 0, rejected: 1 },
-    result: { id: 'x', added: 0, linked: 0, known: 0, ignored: 0, rejected: 1, uncategorised: 0, awaiting: 0, accounts: [], missing },
+    result: { id: 'x', added: 0, linked: 0, known: 0, ignored: 0, rejected: 1, uncategorised: 0, awaiting: 0, accounts: [], ...(amount && { missing: [{ amount, currency: 'CHF' }] }) },
   })
-  const chf = (amount: string) => ({ amount, currency: 'CHF' })
-  const usd = { amount: '2', currency: 'USD' }
-  expect(together(one([chf('120')]), one([chf('-4.50'), usd])).result!.missing).toEqual([chf('115.50'), usd])
+  const both = together(one('120'), one())
+  expect(both.lacking).toBe(true)
+  expect(both.result!.missing).toBeUndefined()
+  expect(together(one(), one()).lacking).toBeFalsy()
 })
