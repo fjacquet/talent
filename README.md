@@ -23,7 +23,8 @@ interface is in French and English.*
 > virements et changes, liste des opérations, gestion des conflits et « Défaire », import des relevés
 > bancaires avec aperçu, contrôle avec la banque, rapports, export, invitation des membres de la famille et
 > partage des comptes, avec l'application installée la lecture et la saisie sans réseau, et la
-> reprise de l'historique d'une autre application.
+> reprise de l'historique d'une autre application, comptes de titres et de crypto avec
+> positions et cours saisis.
 
 ## Ce que Talent veut faire
 

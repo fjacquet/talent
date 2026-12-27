@@ -60,7 +60,9 @@ inscription publique.
 | | Consulter et saisir sans réseau, avec l'application installée (essai sur un vrai iPhone à faire) | Fait |
 | Robustesse | Suppression d'une famille depuis l'application | Pas fait |
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
-| Plus tard | Échéances, budgets, objectifs, titres, dépenses communes, prêts, autres formats | Pas fait |
+| Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |
+| | Imports des courtiers, cours automatiques, indices | Pas fait |
+| Plus tard | Échéances, budgets, objectifs, dépenses communes, prêts, autres formats | Pas fait |
 
 L'interface est en français et en anglais, avec thèmes clair et sombre et raccourcis clavier. La cible
 d'accessibilité est WCAG 2.2 AA.
