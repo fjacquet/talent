@@ -25,9 +25,11 @@ type api struct {
 	ledger  *ledger.Service
 	log     *slog.Logger
 	limiter *limiter
-	// searches counts the logo searches of each person.
-	searches *limiter
-	find     func(context.Context, string) ([]byte, error)
+	// searches and uploads count the logo searches and images of each person.
+	searches, uploads *limiter
+	// puts holds one place for each change of logo being handled.
+	puts chan struct{}
+	find func(context.Context, string) ([]byte, error)
 }
 
 type route struct {

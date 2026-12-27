@@ -25,7 +25,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -41,12 +40,17 @@ var (
 	ErrImage = errors.New("image_invalid")
 	// ErrNotFound is the only failure of a search: the cause would tell what an internal name leads to.
 	ErrNotFound = errors.New("logo_not_found")
+	// ErrBusy: another picture was being decoded for as long as one may wait.
+	ErrBusy = errors.New("rate_limited")
 )
 
 const (
 	// maxBytes bounds a page and a picture.
-	maxBytes     = 512 << 10
-	maxSide      = 2048
+	maxBytes = 512 << 10
+	maxSide  = 1024
+	// maxScans bounds the time a JPEG takes: each scan of a progressive one walks every block,
+	// and a few bytes make a scan.
+	maxScans     = 100
 	outputSide   = 192
 	maxRedirects = 3
 	// maxLinks keeps a page from making the server ask for thousands of files.
@@ -197,7 +201,7 @@ func (f *Finder) Find(ctx context.Context, site string) ([]byte, error) {
 		if inner := fromICO(data); inner != nil {
 			data = inner
 		}
-		if out, err := Render(data); err == nil {
+		if out, err := Render(ctx, data); err == nil {
 			return out, nil
 		}
 	}
@@ -278,17 +282,25 @@ func fromICO(data []byte) (best []byte) {
 	return best
 }
 
-// One picture at a time: the server has little memory.
-var decoding sync.Mutex
+// One picture at a time: the server has little memory. A channel, so that a wait can be given up.
+var decoding = make(chan struct{}, 1)
 
 // Render redraws a PNG, JPEG, GIF or WebP as a PNG of at most outputSide a side, same proportions.
-// Nothing of the file that was given is kept.
-func Render(data []byte) ([]byte, error) {
-	if len(data) > maxBytes {
+// Nothing of the file that was given is kept. It waits for its turn as long as ctx lives, budget at most.
+func Render(ctx context.Context, data []byte) ([]byte, error) {
+	// In the compressed data 0xff is never followed by 0xda: these are the starts of scan of a JPEG,
+	// and at most a few more in what it carries.
+	if len(data) > maxBytes || bytes.HasPrefix(data, []byte{0xff, 0xd8}) && bytes.Count(data, []byte{0xff, 0xda}) > maxScans {
 		return nil, ErrImage
 	}
-	decoding.Lock()
-	defer decoding.Unlock()
+	wait, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	select {
+	case decoding <- struct{}{}:
+		defer func() { <-decoding }()
+	case <-wait.Done():
+		return nil, ErrBusy
+	}
 	// The dimensions first: a small file may claim a picture that no memory holds.
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || !slices.Contains([]string{"png", "jpeg", "gif", "webp"}, format) ||

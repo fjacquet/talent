@@ -377,8 +377,8 @@ func TestRender(t *testing.T) {
 		in   []byte
 		want image.Point
 	}{"jpeg": {j.Bytes(), image.Pt(192, 96)}, "gif": {g.Bytes(), image.Pt(20, 30)}, "webp": {webp, image.Pt(1, 1)},
-		"largest side": {pngOf(t, 2048, 2), image.Pt(192, 1)}} {
-		got, err := Render(c.in)
+		"largest side": {pngOf(t, 1024, 2), image.Pt(192, 1)}} {
+		got, err := Render(context.Background(), c.in)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -387,15 +387,69 @@ func TestRender(t *testing.T) {
 		}
 	}
 	tail := "<script>SECRET-TAIL</script>"
-	got, err := Render(append(j.Bytes(), tail...))
+	got, err := Render(context.Background(), append(j.Bytes(), tail...))
 	if err != nil || bytes.Contains(got, []byte("SECRET-TAIL")) || !bytes.HasPrefix(got, []byte("\x89PNG")) {
 		t.Fatalf("re-encoded: %v, %q", err, got[:min(8, len(got))])
 	}
 	for name, in := range map[string][]byte{"empty": nil, "text": []byte("hello"), "svg": []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`),
-		"too wide": pngOf(t, 2049, 2), "bomb": hugePNG(), "too heavy": append(pngOf(t, 2, 2), make([]byte, maxBytes)...),
+		"too wide": pngOf(t, 1025, 2), "bomb": hugePNG(), "too heavy": append(pngOf(t, 2, 2), make([]byte, maxBytes)...),
 		"ico": ico(pngOf(t, 8, 8))} {
-		if _, err := Render(in); !errors.Is(err, ErrImage) {
+		if _, err := Render(context.Background(), in); !errors.Is(err, ErrImage) {
 			t.Errorf("%s: %v, want ErrImage", name, err)
 		}
+	}
+}
+
+// scanned is a progressive 1024x1024 grey JPEG of a few bytes a scan: each scan walks every block,
+// so that decoding time grows with their number and not with the size of the file.
+func scanned(scans int) []byte {
+	seg := func(b []byte, marker byte, payload ...byte) []byte {
+		return append(append(b, 0xff, marker, byte((len(payload)+2)>>8), byte(len(payload)+2)), payload...)
+	}
+	q := make([]byte, 65)
+	for i := range q[1:] {
+		q[i+1] = 1
+	}
+	h := make([]byte, 18) // one AC code of one bit: a run of 16 384 ended blocks and more
+	h[0], h[1], h[17] = 0x10, 1, 0xe0
+	b := seg([]byte{0xff, 0xd8}, 0xdb, q...)
+	b = seg(b, 0xc2, 8, 4, 0, 4, 0, 1, 1, 0x11, 0)
+	b = seg(b, 0xc4, h...)
+	for range scans {
+		b = seg(b, 0xda, 1, 1, 0x00, 1, 63, 0)
+		// Three runs, each a zero bit and 14 one bits, then ones up to the byte; 0xff is stuffed.
+		b = append(b, 0x3f, 0xff, 0, 0x9f, 0xff, 0, 0xcf, 0xff, 0, 0xff, 0)
+	}
+	return append(b, 0xff, 0xd9)
+}
+
+func TestManyScans(t *testing.T) {
+	if _, err := Render(context.Background(), scanned(maxScans)); err != nil {
+		t.Fatalf("%d scans: %v", maxScans, err)
+	}
+	for _, n := range []int{maxScans + 1, 30000} {
+		data := scanned(n)
+		start := time.Now()
+		_, err := Render(context.Background(), data)
+		if d := time.Since(start); err != ErrImage || d > 100*time.Millisecond {
+			t.Fatalf("%d scans, %d bytes: %v after %v", n, len(data), err, d)
+		}
+	}
+}
+
+func TestBusy(t *testing.T) {
+	decoding <- struct{}{}
+	defer func() { <-decoding }()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Render(ctx, pngOf(t, 2, 2)); err != ErrBusy {
+		t.Fatalf("cancelled: %v", err)
+	}
+	// A search counts the wait in its budget.
+	f, _ := web(t, files(map[string][]byte{"/apple-touch-icon.png": pngOf(t, 32, 32)}))
+	f.timeout = 300 * time.Millisecond
+	start := time.Now()
+	if _, err := f.Find(context.Background(), "shop.example.com"); err != ErrNotFound || time.Since(start) > 3*time.Second {
+		t.Fatalf("search: %v after %v", err, time.Since(start))
 	}
 }

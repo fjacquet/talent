@@ -126,7 +126,7 @@
   "error_version_conflict": "Quelqu’un a modifié cette opération entre-temps. Comparez les deux versions et choisissez.",
   "error_site_invalid": "Ce nom de site n’est pas valable. Saisissez-le comme « example.org », sans « https:// ».",
   "error_logo_not_found": "Aucun logo n’a été trouvé sur ce site. Essayez un autre nom ou envoyez une image.",
-  "error_image_invalid": "Cette image n’est pas acceptée. Envoyez une image PNG, JPEG, GIF ou WebP de 512 Ko et 2048 pixels de côté au plus.",
+  "error_image_invalid": "Cette image n’est pas acceptée. Envoyez une image PNG, JPEG, GIF ou WebP de 512 Ko et 1024 pixels de côté au plus.",
   "error_amount_scale": "Ce montant a trop de chiffres après la virgule pour cette devise. Corrigez-le.",
   "error_amount_range": "Ce montant est trop grand. Vérifiez-le.",
   "error_before_opening": "La date est antérieure au début du compte. Choisissez une date plus récente ou changez la date de début du compte.",

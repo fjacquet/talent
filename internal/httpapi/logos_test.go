@@ -8,7 +8,10 @@ import (
 	"errors"
 	"image"
 	"image/png"
+	"io"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -199,4 +202,57 @@ func TestPrivatePayeeLogo(t *testing.T) {
 	if n := s.count("SELECT count(*) FROM talent.change_log WHERE before ? 'logo' OR after ? 'logo'"); n != 0 {
 		t.Fatalf("%d rows of the history hold a logo", n)
 	}
+}
+
+// Images count apart from searches: 60 an hour and per person, refused ones included.
+func TestLogoUploadsAreLimited(t *testing.T) {
+	w, ann, space, account := logoWorld(t)
+	path := "/spaces/" + space + "/accounts/" + account + "/logo"
+	for i := range uploads {
+		if res := ann.do("PUT", path, `{"image":""}`); res.Code != 422 {
+			t.Fatalf("upload %d: %d %s", i, res.Code, res.Body)
+		}
+	}
+	ann.problem(ann.do("PUT", path, imageBody()), 429, "rate_limited")
+	ann.want(ann.do("PUT", path, `{"site":"found.example.org"}`), 200)
+	w.pass(time.Hour)
+	ann.want(ann.do("PUT", path, imageBody()), 200)
+}
+
+type unread struct{ t *testing.T }
+
+func (u unread) Read([]byte) (int, error) {
+	u.t.Error("the body was read")
+	return 0, io.EOF
+}
+
+// The server handles a few changes of logo at a time, and reads no body beyond them.
+func TestLogoRequestsAtATime(t *testing.T) {
+	w, ann, space, account := logoWorld(t)
+	path := "/spaces/" + space + "/accounts/" + account + "/logo"
+	var done sync.WaitGroup
+	var bodies []*io.PipeWriter
+	for range puts {
+		body, send := io.Pipe()
+		r := ann.request("PUT", path, "{}")
+		r.Body, r.ContentLength = body, -1
+		done.Go(func() {
+			res := httptest.NewRecorder()
+			w.h.ServeHTTP(res, r)
+			body.Close() // a refusal before the body is read must not leave the writer waiting
+		})
+		// Write returns once the handler has read: it holds its place.
+		if _, err := send.Write([]byte("{")); err != nil {
+			t.Fatalf("not admitted: %v", err)
+		}
+		bodies = append(bodies, send)
+	}
+	r := ann.request("PUT", path, "{}")
+	r.Body = io.NopCloser(unread{t})
+	ann.problem(ann.send(r), 429, "rate_limited")
+	for _, send := range bodies {
+		send.Close()
+	}
+	done.Wait()
+	ann.want(ann.do("PUT", path, imageBody()), 200)
 }

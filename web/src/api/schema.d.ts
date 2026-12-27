@@ -2217,7 +2217,7 @@ export interface paths {
         get?: never;
         /**
          * Give an account a logo, found on a web site or sent as an image, as holder
-         * @description Exactly one of site and image. The body may hold 700 KiB (413 `too_large`). One person has 20 searches an hour (429). Every search without result answers `logo_not_found`, whatever the cause. The image is PNG, JPEG, GIF or WebP, 512 KiB and 2048 pixels a side at most, and is redrawn.
+         * @description Exactly one of site and image. The body may hold 700 KiB (413 `too_large`). One person has 20 searches and 60 images an hour, and the server handles 8 of these requests at a time (429). Every search without result answers `logo_not_found`, whatever the cause. The image is PNG, JPEG, GIF or WebP, 512 KiB and 1024 pixels a side at most, a JPEG of 100 scans at most, and is redrawn.
          */
         put: {
             parameters: {
@@ -2281,7 +2281,7 @@ export interface paths {
         get?: never;
         /**
          * Give a payee a logo, found on a web site or sent as an image, as one who sees it
-         * @description Exactly one of site and image. The body may hold 700 KiB (413 `too_large`). One person has 20 searches an hour (429). Every search without result answers `logo_not_found`, whatever the cause. The image is PNG, JPEG, GIF or WebP, 512 KiB and 2048 pixels a side at most, and is redrawn.
+         * @description Exactly one of site and image. The body may hold 700 KiB (413 `too_large`). One person has 20 searches and 60 images an hour, and the server handles 8 of these requests at a time (429). Every search without result answers `logo_not_found`, whatever the cause. The image is PNG, JPEG, GIF or WebP, 512 KiB and 1024 pixels a side at most, a JPEG of 100 scans at most, and is redrawn.
          */
         put: {
             parameters: {
@@ -2977,7 +2977,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `rate_limited`: 20 attempts per minute and client address; for logo searches, 20 per hour and person */
+        /** @description `rate_limited`: 20 attempts per minute and client address; for logos, 20 searches and 60 images per hour and person, 8 requests at a time */
         RateLimited: {
             headers: {
                 [name: string]: unknown;

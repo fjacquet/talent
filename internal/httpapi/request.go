@@ -44,6 +44,11 @@ const (
 	// Logo searches of one person.
 	searches     = 20
 	searchWindow = time.Hour
+	// Images a person sends, counted apart: they do not eat into the searches.
+	uploads      = 60
+	uploadWindow = time.Hour
+	// puts bounds the changes of logo the server handles at once: each holds a body and a picture.
+	puts = 8
 )
 
 // limiter counts attempts per client, max of them per window, in memory: there is one process.

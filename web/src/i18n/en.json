@@ -126,7 +126,7 @@
   "error_version_conflict": "Someone changed this operation in the meantime. Compare the two versions and choose.",
   "error_site_invalid": "This site name is not valid. Enter it like “example.org”, without “https://”.",
   "error_logo_not_found": "No logo was found on this site. Try another name or send an image.",
-  "error_image_invalid": "This image is not accepted. Send a PNG, JPEG, GIF or WebP image of at most 512 KB and 2048 pixels a side.",
+  "error_image_invalid": "This image is not accepted. Send a PNG, JPEG, GIF or WebP image of at most 512 KB and 1024 pixels a side.",
   "error_amount_scale": "This amount has too many decimals for its currency. Correct it.",
   "error_amount_range": "This amount is too large. Check it.",
   "error_before_opening": "The date is before the account starts. Pick a later date or change the start date of the account.",

@@ -15,6 +15,14 @@ const maxImageBody = 700 << 10
 // for who may change the logo. Nothing here logs the site.
 func (a *api) putLogo(of ledger.LogoOf) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Before the body is read: what waits here holds memory.
+		select {
+		case a.puts <- struct{}{}:
+			defer func() { <-a.puts }()
+		default:
+			WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+			return
+		}
 		id, ok := pathID(w, r, "id")
 		if !ok {
 			return
@@ -39,7 +47,11 @@ func (a *api) putLogo(of ledger.LogoOf) http.HandlerFunc {
 		var image []byte
 		var err error
 		if body.Site == nil {
-			image, err = logo.Render(body.Image)
+			if !a.uploads.allow(who.User.String()) {
+				WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+				return
+			}
+			image, err = logo.Render(r.Context(), body.Image)
 		} else if site, err = logo.Site(*body.Site); err == nil {
 			if !a.searches.allow(who.User.String()) {
 				WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
@@ -51,8 +63,10 @@ func (a *api) putLogo(of ledger.LogoOf) http.HandlerFunc {
 			}
 		}
 		if err != nil {
-			// The three refusals of the package are their own codes; anything else is a failure.
+			// The refusals of the package are their own codes; anything else is a failure.
 			switch err {
+			case logo.ErrBusy:
+				WriteProblem(w, http.StatusTooManyRequests, err.Error(), "")
 			case logo.ErrSite, logo.ErrImage, logo.ErrNotFound:
 				WriteProblem(w, http.StatusUnprocessableEntity, err.Error(), "")
 			default:
