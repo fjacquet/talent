@@ -13,6 +13,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
+	"image/color"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
@@ -54,9 +55,11 @@ const (
 	outputSide   = 192
 	maxRedirects = 3
 	// maxLinks keeps a page from making the server ask for thousands of files.
-	maxLinks  = 8
-	budget    = 8 * time.Second
-	userAgent = "Mozilla/5.0 (compatible)"
+	maxLinks = 8
+	// maxEntries bounds the pictures of an ICO file that are tried.
+	maxEntries = 16
+	budget     = 8 * time.Second
+	userAgent  = "Mozilla/5.0 (compatible)"
 )
 
 var label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -139,6 +142,7 @@ func (f *Finder) client() *http.Client {
 			},
 			TLSClientConfig:        &tls.Config{RootCAs: f.roots},
 			DisableKeepAlives:      true,
+			ForceAttemptHTTP2:      true, // lost with a DialContext of one's own; some sites leave HTTP/1.1 waiting
 			MaxResponseHeaderBytes: 32 << 10,
 		},
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
@@ -157,6 +161,7 @@ func followable(u *url.URL) bool {
 }
 
 // get reads at most one byte more than maxBytes, so that the caller can tell a file that is too big.
+// The address reached is there with ErrNotFound too.
 func get(ctx context.Context, c *http.Client, u *url.URL) ([]byte, *url.URL, error) {
 	r, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -169,7 +174,7 @@ func get(ctx context.Context, c *http.Client, u *url.URL) ([]byte, *url.URL, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, nil, ErrNotFound
+		return nil, res.Request.URL, ErrNotFound
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
 	return b, res.Request.URL, err
@@ -193,12 +198,27 @@ func (f *Finder) Visit(ctx context.Context, site string) (image []byte, titles [
 	c := f.client()
 	home := &url.URL{Scheme: "https", Host: site, Path: "/"}
 	var candidates []*url.URL
-	if page, at, err := get(ctx, c, home); err == nil {
+	// A page that never comes leaves time for the usual places.
+	first, done := context.WithTimeout(ctx, cmp.Or(f.timeout, budget)/2)
+	page, at, err := get(first, c, home)
+	done()
+	if err == nil {
 		page = page[:min(len(page), maxBytes)]
 		candidates, titles = links(page, at), names(page)
 	}
-	for _, path := range []string{"/apple-touch-icon.png", "/favicon.ico"} {
-		candidates = append(candidates, home.JoinPath(path))
+	// Where the site leads, then its own name: many answer under www only, or refuse their page to a
+	// program and still give their icon.
+	hosts := []string{site, "www." + strings.TrimPrefix(site, "www.")}
+	if at != nil {
+		hosts = append([]string{at.Hostname()}, hosts...)
+	}
+	for i, host := range hosts {
+		if slices.Contains(hosts[:i], host) {
+			continue
+		}
+		for _, path := range []string{"/apple-touch-icon.png", "/favicon.ico"} {
+			candidates = append(candidates, &url.URL{Scheme: "https", Host: host, Path: path})
+		}
 	}
 	for _, u := range candidates {
 		data, _, err := get(ctx, c, u)
@@ -291,27 +311,97 @@ func links(page []byte, base *url.URL) []*url.URL {
 	return out
 }
 
-// fromICO is the largest PNG inside an ICO file; nil when there is none.
-func fromICO(data []byte) (best []byte) {
+// fromICO is the largest picture inside an ICO file, as PNG; nil when there is none that is read.
+func fromICO(data []byte) []byte {
 	if len(data) < 6 || string(data[:4]) != "\x00\x00\x01\x00" {
 		return nil
 	}
-	widest := 0
-	for i := range int(binary.LittleEndian.Uint16(data[4:6])) {
+	type entry struct {
+		data        []byte
+		width, bits int
+	}
+	var list []entry
+	for i := range min(int(binary.LittleEndian.Uint16(data[4:6])), maxEntries) {
 		e := 6 + 16*i
 		if e+16 > len(data) {
 			break
 		}
-		width := cmp.Or(int(data[e]), 256)
 		size, at := uint64(binary.LittleEndian.Uint32(data[e+8:])), uint64(binary.LittleEndian.Uint32(data[e+12:]))
-		if at+size > uint64(len(data)) || width <= widest {
-			continue
-		}
-		if entry := data[at : at+size]; bytes.HasPrefix(entry, []byte("\x89PNG")) {
-			best, widest = entry, width
+		if at+size <= uint64(len(data)) {
+			list = append(list, entry{data[at : at+size], cmp.Or(int(data[e]), 256), int(binary.LittleEndian.Uint16(data[e+6:]))})
 		}
 	}
-	return best
+	slices.SortStableFunc(list, func(a, b entry) int { return cmp.Or(cmp.Compare(b.width, a.width), cmp.Compare(b.bits, a.bits)) })
+	for _, e := range list {
+		if bytes.HasPrefix(e.data, []byte("\x89PNG")) {
+			return e.data
+		}
+		if img := fromDIB(e.data); img != nil {
+			var out bytes.Buffer
+			if png.Encode(&out, img) == nil {
+				return out.Bytes()
+			}
+		}
+	}
+	return nil
+}
+
+// fromDIB reads the bitmap of an icon: a header, a palette up to 8 bits, the colors from the last row
+// up, then a mask of one bit that says what is transparent. nil when it is not one, or is compressed.
+func fromDIB(b []byte) *image.NRGBA {
+	if len(b) < 40 {
+		return nil
+	}
+	u32 := func(at int) int { return int(int32(binary.LittleEndian.Uint32(b[at:]))) }
+	header, w, h, bits, colors := u32(0), u32(4), u32(8)/2, int(binary.LittleEndian.Uint16(b[14:])), u32(32)
+	if header < 40 || header > 124 || w < 1 || w > 256 || h < 1 || h > 256 || u32(16) != 0 ||
+		!slices.Contains([]int{1, 4, 8, 24, 32}, bits) {
+		return nil
+	}
+	if bits > 8 {
+		colors = 0
+	} else if colors == 0 {
+		colors = 1 << bits
+	}
+	stride, maskStride := (w*bits+31)/32*4, (w+31)/32*4
+	pixels := header + 4*colors
+	mask := pixels + stride*h
+	if colors < 0 || colors > 256 || mask > len(b) {
+		return nil
+	}
+	palette, masked := b[header:pixels], mask+maskStride*h <= len(b)
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	seen := false // whether the fourth byte of 32 bits is an opacity: some leave it at zero
+	for y := range h {
+		row := b[pixels+stride*(h-1-y):]
+		for x := range w {
+			c := color.NRGBA{A: 255}
+			if bits > 8 {
+				p := row[x*bits/8:]
+				c.B, c.G, c.R = p[0], p[1], p[2]
+				if bits == 32 {
+					c.A = p[3]
+					seen = seen || c.A != 0
+				}
+			} else if n := 4 * int(row[x*bits/8]>>(8-bits-x*bits%8)&(1<<bits-1)); n < len(palette) {
+				c.B, c.G, c.R = palette[n], palette[n+1], palette[n+2]
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	if seen {
+		return img
+	}
+	for y := range h {
+		for x := range w {
+			at := img.PixOffset(x, y) + 3
+			img.Pix[at] = 255
+			if masked && b[mask+maskStride*(h-1-y)+x/8]&(0x80>>(x%8)) != 0 {
+				img.Pix[at] = 0
+			}
+		}
+	}
+	return img
 }
 
 // One picture at a time: the server has little memory. A channel, so that a wait can be given up.
