@@ -13,13 +13,14 @@ navigateur, sur téléphone comme sur ordinateur.
 
 - [S'inscrire](commencer.md) avec une invitation et se connecter avec une clé d'accès, sans mot de passe.
 - [Tenir ses comptes](utiliser.md) en plusieurs devises : dépenses, revenus, virements et changes.
+- [Importer ses relevés](importer.md) de banque, avec un aperçu avant toute écriture.
 - [Lire ses rapports](rapports.md) : dépenses et revenus par catégorie, tiers ou compte, et patrimoine net.
 - [Classer ses dépenses](categories.md) et importer les noms déjà connus de
   [camt-csv](https://fjacquet.github.io/camt-csv/).
 
 ## Pas encore
 
-- L'import des relevés bancaires et le contrôle d'un mois avec la banque.
+- Le contrôle d'un mois avec la banque.
 - L'export complet des données.
 - L'invitation d'une deuxième personne dans la même famille.
 - La saisie sans réseau.

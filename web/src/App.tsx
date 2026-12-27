@@ -5,6 +5,7 @@ import { AccountPage } from './accounts/AccountPage'
 import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { Home } from './home/Home'
+import { ImportFlow } from './imports/ImportFlow'
 import { EntryScreen } from './operations/EntryScreen'
 import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
@@ -43,6 +44,7 @@ export function App() {
                           <Route path="/accounts/:id" element={<AccountPage />} />
                           <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
                           <Route path="/reports" element={<Reports />} />
+                          <Route path="/import/*" element={<ImportFlow />} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/categories" element={<Categories />} />
                           <Route path="/settings/known-names" element={<KnownNames />} />
