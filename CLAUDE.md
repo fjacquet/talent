@@ -58,6 +58,8 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **HTTP** (`internal/httpapi`): standard `net/http` routing. Errors go through `WriteProblem` (RFC 9457) with a stable `code` that the interface translates. The CSP is `default-src 'self'`, so no inline script and no third-party asset. The server starts and keeps running with the database down; only `/healthz` reports it.
 
+**Offline** (`web/src/offline`): the device keeps a whole copy of one person's books (`GET /spaces/{space}/copy`, replaced, never merged) and a queue of expenses and incomes, sent with `Talent-User` so that another session writes nothing. A reading that gets no answer is computed from the copy (`read.ts`).
+
 **Web** (`web/`): the service worker offers updates and never forces them. Server-only paths must be added to `navigateFallbackDenylist` in `vite.config.ts`, otherwise the offline shell answers for them. Shared parts are in `src/ui` (dialogs use the native `<dialog>`, because React Aria's modals inject a style element on iOS that the policy blocks), the frame in `src/shell`, the session in `src/auth`.
 
 ## Conventions

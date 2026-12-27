@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
 )
@@ -293,6 +294,79 @@ func TestRestoreStatementsAndSites(t *testing.T) {
 		t.Fatal(err)
 	}
 	again.problem(again.do("PATCH", space+"/operations/"+id, string(body)), http.StatusConflict, "operation_locked")
+}
+
+// Merged names still lead to their target, lines linked and split by hand come back, and a merge done
+// before cannot be taken back without holding up what is older.
+func TestRestoreMergesAndLinks(t *testing.T) {
+	s := restorable(t)
+	c := s.clients[holder]
+	post := func(path, body string, status int) map[string]any {
+		return c.want(c.do("POST", s.fill("/spaces/{space}"+path, holder), s.fill(body, holder)), status)
+	}
+	spend := func(c *client, space, payee, category string) map[string]any {
+		id := uuid.NewV7().String()
+		return c.want(c.do("POST", space+"/operations", s.fill(`{"id":"`+id+`","account_id":"{joint}","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-03-10","payee":"`+
+			payee+`","splits":[{"category_id":`+category+`,"amount":{"amount":"-1.00","currency":"CHF"}}]}`, holder)), http.StatusCreated)
+	}
+	space := s.fill("/spaces/{space}", holder)
+	post("/bank-lines/{line}/link", `{"operations":[{"id":"{jointOp}","version":1,"amount":{"amount":"-4.00","currency":"CHF"}}]}`, http.StatusOK)
+	post("/operations/{linkedOp}/split", `{"version":1,"line_ids":["{splitLine}"]}`, http.StatusOK)
+	temp := post("/categories", `{"name":"Passing","sense":"expense"}`, http.StatusCreated)["id"].(string)
+	old := spend(c, space, "Old shop", `"`+temp+`"`)
+	target := spend(c, space, "New shop", "null")
+	// The last action that is no merge: the one to be offered after the restore.
+	last := spend(c, space, "New shop", "null")
+	c.want(c.do("POST", space+"/categories/"+temp+"/merge", s.fill(`{"into":"{fees}"}`, holder)), http.StatusNoContent)
+	c.want(c.do("POST", space+"/payees/"+old["payee_id"].(string)+"/merge", `{"into":"`+target["payee_id"].(string)+`"}`), http.StatusNoContent)
+
+	export := s.export(t, holder, "fr")
+	other := newWorld(t)
+	link, err := other.restore(export)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := other.register(link)
+	there := "/spaces/" + again.spaces()[0]
+	res := again.do("POST", there+"/export", "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("export: %d %s", res.Code, res.Body)
+	}
+	a, b := unzip(t, export), unzip(t, res.Body.Bytes())
+	one, two := comparable(t, a["talent.json"]), comparable(t, b["talent.json"])
+	for key := range one {
+		if !reflect.DeepEqual(one[key], two[key]) {
+			x, _ := json.Marshal(one[key])
+			y, _ := json.Marshal(two[key])
+			t.Errorf("%s differs:\n%s\n%s", key, x, y)
+		}
+	}
+	for _, want := range []string{`"merged_into"`, `"method":"manual"`, `"object":"allocation"`, `"action":"split"`, `"action":"merge"`} {
+		if !strings.Contains(a["talent.json"], want) {
+			t.Errorf("the export holds no %s", want)
+		}
+	}
+	// What the merges need to be taken back stays on the server.
+	for _, secret := range []string{`"aliases"`, `"raised"`, `"common"`} {
+		if strings.Contains(a["talent.json"], secret) {
+			t.Errorf("the export holds %s", secret)
+		}
+	}
+	next := again.want(again.do("GET", there+"/undo", ""), http.StatusOK)
+	if next["possible"] != true || next["merge"] != nil {
+		t.Fatalf("next undo = %v, want the operation before the merges", next)
+	}
+	undone := again.want(again.do("POST", there+"/undo", `{"action_ref":"`+next["action_ref"].(string)+`"}`), http.StatusOK)
+	if len(undone["operations"].([]any)) != 0 {
+		t.Errorf("undone = %v", undone)
+	}
+	if got := again.do("GET", there+"/operations/"+last["id"].(string), ""); got.Code != http.StatusGone {
+		t.Errorf("the undone operation: %d", got.Code)
+	}
+	// The old name still leads to the target.
+	if got := spend(again, there, "old SHOP", "null"); got["payee_id"] != target["payee_id"] || got["payee"] != "New shop" {
+		t.Errorf("the old name gives %v %v", got["payee"], got["payee_id"])
+	}
 }
 
 // Whoever exported, what they saw comes back with the same balances.

@@ -71,7 +71,7 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 		}
 		if p := d.preview(); p.Digest != digest {
 			changed = &p
-			return d.save(ctx, tx)
+			return d.save(ctx, tx, nil)
 		}
 		for _, r := range d.rows {
 			if r.open() && !(r.choice != nil && r.choice.Ignore) {
@@ -189,21 +189,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		}
 		row, next := r.data.Row, *cur
 		next.Version++
-		next.State = "posted"
-		if row.BookedOn != "" {
-			next.BookedOn = (*Date)(&row.BookedOn)
-		}
-		if row.ValueOn != "" {
-			next.ValueOn = (*Date)(&row.ValueOn)
-		}
-		switch {
-		case row.OperatedOn != "":
-			next.OperatedOn = (*Date)(&row.OperatedOn)
-		// A planned day after the bank's own would leave a posted operation in the future.
-		case next.OperatedOn != nil && *next.OperatedOn > latest:
-			day := Date(rowDate(row))
-			next.OperatedOn = &day
-		}
+		takeBank(&next, row.OperatedOn, row.BookedOn, row.ValueOn, Date(rowDate(row)), latest)
 		if next.ClearedBy == nil {
 			next.ClearedBy, next.ClearedAt = &who.User, &at
 		}
@@ -321,7 +307,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	if err := recordWritten(ctx, tx, d.id, written); err != nil {
 		return out, err
 	}
-	if err := d.save(ctx, tx); err != nil {
+	if err := d.save(ctx, tx, nil); err != nil {
 		return out, err
 	}
 	if _, err := tx.Exec(ctx, "UPDATE import SET state = 'done', seq = $2, done_at = now() WHERE space_id = "+curSpace+
@@ -415,8 +401,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 	}
 	found := map[string]PayeeSuggestion{}
 	result, err := tx.Query(ctx, `SELECT n.name, p.id, p.name FROM unnest($1::text[]) n(name)
-		CROSS JOIN LATERAL (SELECT id, name FROM payee WHERE space_id = `+curSpace+` AND lower(name) = lower(n.name)
-		  ORDER BY shared DESC, owner_id = `+curUser+` DESC, id LIMIT 1) p`, names)
+		CROSS JOIN LATERAL (`+payeeByName("n.name")+`) p`, names)
 	if err != nil {
 		return nil, err
 	}

@@ -58,6 +58,11 @@ func (a *api) requireSession(next http.HandlerFunc) http.HandlerFunc {
 		if sess.Renewed {
 			a.setSession(w, token)
 		}
+		// An entry kept on a device says who typed it: under another session it writes nothing.
+		if user := r.Header.Get("Talent-User"); user != "" && user != sess.User.String() {
+			WriteProblem(w, http.StatusConflict, "other_user", "")
+			return
+		}
 		next(w, r.WithContext(context.WithValue(r.Context(), sessionKey, sess)))
 	}
 }

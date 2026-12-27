@@ -1,6 +1,6 @@
 // Deleting a family, what its people see, the way back, the erasure, then one's own account.
-import { accessible, call, member, spaceId, start } from './app'
-import { button, expect, test, title } from './fixtures'
+import { accessible, account, call, member, spaceId, start } from './app'
+import { button, expect, installed, test, title } from './fixtures'
 import type { Page } from '@playwright/test'
 
 test.use({ locale: 'fr-CH' })
@@ -95,4 +95,53 @@ test('someone with another family is told once, then goes there', async ({ page,
   await expect(title(page, 'Autre famille')).toBeVisible()
   await page.reload()
   await expect(title(page, 'Autre famille')).toBeVisible()
+})
+
+// The installed app holds a copy of the books, and entries that wait for the network.
+test('a family deleted while the app was without network: the copy goes, what was not sent is shown', async ({ page, server, context, authenticator: _ }) => {
+  await installed(context)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  const stored = (store: 'copy' | 'queue') =>
+    page.evaluate(
+      (store) =>
+        new Promise<{ space?: string }[]>((resolve, reject) => {
+          const open = indexedDB.open('talent', 1)
+          open.onerror = () => reject(open.error)
+          open.onsuccess = () => {
+            const all = open.result.transaction(store).objectStore(store).getAll()
+            all.onsuccess = () => {
+              open.result.close()
+              resolve(all.result.filter((e) => e.key !== 'erased'))
+            }
+          }
+        }),
+      store,
+    )
+  await page.goto('/')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await expect.poll(async () => JSON.stringify(await stored('copy'))).toContain('Courant')
+
+  await context.setOffline(true)
+  await page.reload()
+  await page.getByRole('navigation').getByRole('link', { name: 'Nouvelle opération' }).click()
+  await page.getByLabel('Montant', { exact: true }).fill('12,50')
+  await page.getByLabel('Chez qui ?').fill('Kiosque')
+  await button(page, 'Enregistrer').click()
+  await expect(page.locator('.waiting li')).toHaveCount(1)
+  // Somebody else deletes the family meanwhile.
+  server.sql(`UPDATE talent.space SET deleted_at = now() WHERE id = '${space}'`)
+
+  await context.setOffline(false)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(title(page, gone)).toBeVisible()
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Pas envoyé' })).toBeVisible()
+  await expect(page.locator('.waiting li')).toContainText('Kiosque')
+  await expect.poll(() => stored('copy')).toEqual([])
+  expect(await stored('queue')).toHaveLength(1)
+  expect((await page.request.get(`/api/v1/spaces/${space}/copy`)).status()).toBe(410)
+  await check(page, 'deleted-unsent')
 })

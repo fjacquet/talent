@@ -47,7 +47,7 @@ test('list by day', async ({ page, server, authenticator: _ }) => {
   await expect(page.getByText('Fin de la liste')).toBeVisible()
 
   // Search, without case nor accents.
-  const search = page.getByRole('searchbox', { name: 'Chercher un tiers ou une note' })
+  const search = page.getByRole('searchbox', { name: 'Chercher un tiers, une note ou un montant' })
   await search.fill('cafe')
   await expect(rows(page)).toHaveCount(1)
   await expect(summary(page)).toContainText('1 opération')
@@ -56,18 +56,25 @@ test('list by day', async ({ page, server, authenticator: _ }) => {
   await expect(rows(page)).toHaveCount(4)
   await expect(search).toHaveValue('')
 
-  await page.getByText('Filtres', { exact: true }).click()
+  const filters = () => button(page, 'Filtres').click()
+  const done = () => button(page, 'Terminé').click()
+  await filters()
   await page.getByLabel('Compte', { exact: true }).selectOption(courant)
   await page.getByLabel('Catégorie', { exact: true }).selectOption(c['Cadeaux'])
+  await done()
   await expect(rows(page)).toHaveCount(1)
   await expect(summary(page)).toContainText(amount('−40,00 CHF'))
   await expect(button(page, 'Retirer le filtre : Courant')).toBeVisible()
   await button(page, 'Retirer le filtre : Cadeaux').click()
+  await filters()
   await page.getByLabel('État').selectOption('planned')
+  await done()
   await expect(rows(page)).toHaveCount(1)
+  await filters()
   await page.getByLabel('État').selectOption('')
   await page.getByLabel('Du', { exact: true }).fill(day())
   await page.getByLabel('Au', { exact: true }).fill(day())
+  await done()
   await expect(rows(page)).toHaveCount(1)
   // The filters stay after a visit to one operation.
   await row(page, 'Dubois').getByRole('link').click()
@@ -421,6 +428,9 @@ test('empty, loading, error', async ({ page, server, authenticator: _ }) => {
   await expect(page.getByText('Aucune opération pour l’instant')).toBeVisible()
 })
 
+// An error that answers: without any answer at all, the copy of the device would be read.
+const broken = { status: 500, contentType: 'application/problem+json', body: '{"status":500,"code":"internal"}' }
+
 // Without a service worker, so that the test can hold and lose a request.
 test.describe(() => {
   test.use({ serviceWorkers: 'block' })
@@ -431,13 +441,13 @@ test.describe(() => {
     let lose = true
     await page.route('**/operations?*', async (route) => {
       await held
-      return lose ? route.abort() : route.continue()
+      return lose ? route.fulfill(broken) : route.continue()
     })
     await nav(page, 'Opérations').click()
     await expect(page.getByRole('status').filter({ hasText: 'Chargement des opérations…' })).toBeVisible()
     answer()
     await expect(page.getByRole('heading', { name: 'Les opérations n’ont pas pu être chargées' })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('Le serveur ne répond pas.')
+    await expect(page.getByRole('alert')).toContainText('Le serveur a rencontré un problème.')
     lose = false
     await button(page, 'Réessayer').click()
     await expect(page.getByText('Aucune opération pour l’instant')).toBeVisible()

@@ -294,13 +294,20 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 
-		for _, p := range d.Payees {
+		// Merged names after those they lead to.
+		merged := func(p ExportPayee) int {
+			if p.MergedInto == nil {
+				return 0
+			}
+			return 1
+		}
+		for _, p := range slices.SortedStableFunc(slices.Values(d.Payees), func(a, b ExportPayee) int { return merged(a) - merged(b) }) {
 			name, err := cleanPayee(p.Name)
 			if err != nil {
 				return err
 			}
-			exec("INSERT INTO payee (space_id, id, name, owner_id, shared) VALUES ("+curSpace+", $1, $2, "+curUser+", $3)",
-				p.ID, name, p.Shared)
+			exec("INSERT INTO payee (space_id, id, name, owner_id, shared, merged_into) VALUES ("+curSpace+", $1, $2, "+curUser+", $3, $4)",
+				p.ID, name, p.Shared, p.MergedInto)
 			if p.SiteRefused {
 				exec("UPDATE payee SET site_refused = true WHERE space_id = "+curSpace+" AND id = $1", p.ID)
 			}

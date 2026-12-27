@@ -21,6 +21,26 @@ Talent ne le fait jamais sans vous.
 La validation est refusée tant qu'une ligne de la banque de la période n'est pas entièrement reliée
 à des opérations, ou qu'une opération cochée n'est reliée qu'en partie.
 
+## Les lignes à traiter
+
+Une ligne de la banque qui n'est pas entièrement reliée apparaît dans **À traiter**, depuis le compte
+ou depuis le relevé qu'elle bloque. Pour chacune :
+
+- **Relier** : choisissez une ou plusieurs opérations. Le reste à relier s'affiche à mesure. Une
+  opération peut aussi recevoir plusieurs lignes, l'une après l'autre.
+- **Montant différent** : répartissez la ligne, corrigez l'opération au montant de la banque, ou
+  ajoutez une ligne pour l'écart (des frais, par exemple). L'écran dit de combien le solde change.
+- **Créer l'opération** : si vous ne l'aviez pas saisie.
+
+Dans le détail d'une opération reliée :
+
+- **Détacher de la banque** retire tous ses liens. Elle redevient une saisie ordinaire, et ses lignes
+  retournent à traiter. C'est nécessaire avant de la supprimer, de l'annuler ou d'en changer le montant.
+- **Séparer en deux** répartit ses lignes sur deux opérations, par exemple quand un paiement tombe sur
+  deux relevés. Aucun solde ne change. Un côté de virement ne se sépare pas : rompez d'abord le lien.
+
+Tout cela se défait avec **Défaire**, sauf sur une opération verrouillée ou un compte clôturé.
+
 ## Espèces
 
 Pour un compte « Espèces » ou « Bien », il n'y a pas de relevé : comptez l'argent, indiquez la date et le solde

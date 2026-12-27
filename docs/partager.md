@@ -72,4 +72,4 @@ famille.
 
 Qui n'appartient plus à aucune famille (après l'effacement d'une famille supprimée, par exemple) peut
 **Supprimer mon compte** : ses clés d'accès, ses sessions et ses codes sont effacés. Son prénom reste
-dans l'historique des autres familles dont elle a fait partie.
+dans l'historique des autres familles dont elle a fait partie, tant qu'elles existent.

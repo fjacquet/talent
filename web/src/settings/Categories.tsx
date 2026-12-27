@@ -16,6 +16,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
+import { MergeDialog } from './Merge'
 
 type Icon = components['schemas']['Icon']
 type Sense = components['schemas']['Sense']
@@ -108,6 +109,7 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
   const [icon, setIcon] = useState<Icon>(category?.icon ?? 'tag')
   const [pickedColor, setColor] = useState(category?.color)
   const [deleting, setDeleting] = useState(false)
+  const [merging, setMerging] = useState(false)
   const [replacement, setReplacement] = useState('')
   const mother = list.find((c) => c.id === parent)
   // Until one chooses, a new subcategory is like its mother.
@@ -131,6 +133,17 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
       })
     }
     await done()
+  }
+
+  if (merging && category) {
+    return (
+      <MergeDialog
+        kind="categories"
+        from={category}
+        targets={list.filter((c) => c.id !== category.id && (c.sense === category.sense || c.sense === 'both')).sort((a, b) => a.name.localeCompare(b.name))}
+        onClose={onClose}
+      />
+    )
   }
 
   if (deleting && category) {
@@ -246,6 +259,7 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
         <Button variant="link" onPress={onClose}>
           {t('cancel')}
         </Button>
+        {category && <Button onPress={() => setMerging(true)}>{t('mergeWith')}</Button>}
         {category && (
           <Button variant="link" className="danger" onPress={() => setDeleting(true)}>
             {t('delete')}

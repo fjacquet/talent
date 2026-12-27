@@ -52,5 +52,25 @@ demande laquelle garder.
 
 ## Retrouver une opération
 
-**Opérations** permet de chercher un tiers ou une note et de filtrer. Sur un clavier, `?` affiche les
-raccourcis. **Réglages** contient aussi la langue et le thème.
+Dans **Opérations**, un seul champ cherche dans les tiers et les notes, sans tenir compte des accents
+ni des majuscules, et par montant :
+
+| Vous tapez | Vous trouvez |
+| --- | --- |
+| `coop` | « coop » dans le tiers ou la note |
+| `49,90` ou `1'200` | ce texte, ou exactement ce montant |
+| `> 50`, `>= 50`, `< 50`, `<= 50`, `= 50` | les montants comparés à 50 |
+| `50..100` | de 50 à 100 |
+| `coop > 50` | le texte et le montant à la fois |
+| `50 eur` | les opérations en EUR seulement |
+
+Les montants sont comparés sans le signe, dans la devise de chaque opération. Ce qui n'est pas compris
+est cherché comme du texte.
+
+**Filtres** choisit le compte, la catégorie (avec ses sous-catégories), le tiers, l'état et les dates.
+Chaque filtre s'affiche sous le champ et s'enlève d'un geste. La liste dit le nombre d'opérations et
+leur total par devise. La recherche et les filtres sont dans l'adresse de la page : retour, rechargement
+et favori les retrouvent.
+
+Sur un clavier, `/` ou `R` va au champ de recherche et `?` affiche les raccourcis. **Réglages** contient
+aussi la langue et le thème.

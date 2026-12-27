@@ -17,6 +17,8 @@ gardé, seulement les lignes lues.
 La première fois, indiquez la colonne de chaque champ, l'écriture de la date, le signe des décimales
 et, s'il n'y a pas de colonne pour elle, la devise. Les premières lignes montrent ce que Talent lira.
 Le choix est retenu au premier import écrit, pour les fichiers qui ont les mêmes titres de colonnes.
+Une ligne placée au-dessus des titres et qui se lit comme un mouvement est mise de côté : elle est
+montrée avec les lignes illisibles, et le reste du fichier est lu.
 Si le fichier ne nomme pas de devise et que vous avez des comptes en plusieurs devises, Talent la fait
 confirmer à chaque fois. **Corriger les colonnes**, dans l'aperçu, les redemande ; après un rechargement
 de la page, choisissez à nouveau le fichier.
@@ -50,6 +52,9 @@ dont le relevé manque. De là, vous rejoignez les opérations sans catégorie e
 attendent leur autre côté.
 
 Le détail d'une opération montre le texte de la banque.
+
+Si l'import a relié une ligne à la mauvaise saisie, ouvrez celle-ci, **Détacher de la banque**, puis
+reliez la ligne à la bonne depuis **À traiter** : voir [Contrôler avec la banque](controler.md).
 
 ## Revenir en arrière
 

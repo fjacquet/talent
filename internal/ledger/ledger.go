@@ -38,6 +38,8 @@ type Service struct {
 	// SkipAccessChecks is for tests only: it switches the Go checks of rights off, to prove that
 	// the database alone refuses. Never set it in the server.
 	SkipAccessChecks bool
+	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
+	CopyLimit int
 
 	db        *store.Store
 	now       func() time.Time

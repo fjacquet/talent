@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,6 +37,8 @@ func searchable(text string) bool {
 	return utf8.ValidString(text) && !strings.ContainsRune(text, 0) && utf8.RuneCountInString(text) <= maxText
 }
 
+var unsigned = regexp.MustCompile(`^[0-9]{1,15}(\.[0-9]{1,8})?$`)
+
 // readable says again in SQL what row-level security does: the operations of alias on the accounts
 // the caller reads.
 func (s *Service) readable(alias string) string {
@@ -61,8 +64,13 @@ type ListFilter struct {
 	// Only is "uncategorised" or "awaiting": what an import leaves to do.
 	Only string
 	// Text is looked for in the payee name and in the note.
-	Text   string
-	Cursor string
+	Text string
+	// The amount of an operation, compared without sign in its own currency: decimals such as "49.90".
+	AmountGt, AmountGte, AmountLt, AmountLte string
+	// OrAmount widens Text to the operations of exactly that amount.
+	OrAmount       string
+	AmountCurrency string
+	Cursor         string
 	// Limit is 100 when 0, and at most 500.
 	Limit int
 }
@@ -131,11 +139,24 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	if f.NoPayee {
 		w.sql.WriteString(" AND o.payee_id IS NULL")
 	}
-	if f.Currency != "" {
-		if _, err := money.Parse("0", f.Currency); err != nil {
-			return out, invalid("currency")
+	for _, c := range []struct{ code, field string }{{f.Currency, "currency"}, {f.AmountCurrency, "amount_currency"}} {
+		if c.code != "" {
+			if _, err := money.Parse("0", c.code); err != nil {
+				return out, invalid(c.field)
+			}
+			w.add("o.currency = ?", c.code)
 		}
-		w.add("o.currency = ?", f.Currency)
+	}
+	for _, a := range []struct{ value, field, compare string }{
+		{f.AmountGt, "amount_gt", ">"}, {f.AmountGte, "amount_gte", ">="},
+		{f.AmountLt, "amount_lt", "<"}, {f.AmountLte, "amount_lte", "<="},
+	} {
+		if a.value != "" {
+			if !unsigned.MatchString(a.value) {
+				return out, invalid(a.field)
+			}
+			w.add("abs(o.amount) "+a.compare+" ?::text::numeric", a.value)
+		}
 	}
 	// With a category or a side, the sums are those of its lines and not of the whole operations.
 	source, value := "operation o", "o.amount"
@@ -170,9 +191,17 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	default:
 		return out, invalid("only")
 	}
+	exactly := ""
+	if f.OrAmount != "" {
+		if f.Text == "" || !unsigned.MatchString(f.OrAmount) {
+			return out, invalid("or_amount")
+		}
+		w.args = append(w.args, f.OrAmount)
+		exactly = " OR abs(o.amount) = $" + strconv.Itoa(len(w.args)) + "::text::numeric"
+	}
 	if f.Text != "" {
 		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+curSpace+" AND strpos("+fold("name")+", "+fold("?")+
-			") > 0) OR strpos("+fold("o.note")+", "+fold("?")+") > 0)", f.Text)
+			") > 0) OR strpos("+fold("o.note")+", "+fold("?")+") > 0"+exactly+")", f.Text)
 	}
 	var day string
 	var last uuid.UUID

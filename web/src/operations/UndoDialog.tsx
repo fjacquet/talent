@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api, ApiError, type Operation } from '../api/client'
 import { useBooks, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
+import { useOffline } from '../offline/Offline'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -22,8 +23,13 @@ export const useUndo = () => useContext(Context)
 
 export function UndoProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const offline = useOffline()
+  const toast = useToast()
+  const { t } = useTranslation()
+  // From a toast or the Z key too.
+  const ask = () => (offline ? toast({ message: t('needsNetwork') }) : setOpen(true))
   return (
-    <Context.Provider value={() => setOpen(true)}>
+    <Context.Provider value={ask}>
       {children}
       {open && <UndoDialog onClose={() => setOpen(false)} />}
     </Context.Provider>
@@ -45,8 +51,9 @@ function UndoDialog({ onClose }: { onClose: () => void }) {
   })
   // What was shown is what gets undone. After a lost answer the preview would name the action before,
   // and a second press would take back two: the same one is sent again, and changes nothing.
-  const [p, show] = useState(preview.data)
-  if (!p && preview.data) show(preview.data)
+  const [p, show] = useState<typeof preview.data>(undefined)
+  // Not what an earlier opening left in the cache: that action may be undone already.
+  if (!p && preview.isFetchedAfterMount && preview.data) show(preview.data)
   // The preview does not tell the two sides of an entered transfer apart from one operation.
   const entered = useQuery({
     queryKey: ['undo', space.id, p?.operation?.id],
@@ -96,6 +103,11 @@ function UndoDialog({ onClose }: { onClose: () => void }) {
         <>
           <p>{t('undoImport', { file: p.import.file_name, count: p.import.operations })}</p>
           {!p.possible && <p className="error">{t([`undo_${p.reason}`, 'error_undo_blocked'])}</p>}
+        </>
+      ) : p.merge ? (
+        <>
+          <p>{t(`undoMerge_${p.merge.kind}`, { from: p.merge.from, into: p.merge.into })}</p>
+          {p.possible ? <p className="hint">{t('undoMergeKept')}</p> : <p className="error">{t('undoMergeChanged')}</p>}
         </>
       ) : !p.operation ? (
         <p>{t('undo_nothing')}</p>

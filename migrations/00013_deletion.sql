@@ -116,7 +116,7 @@ CREATE TRIGGER history_gone AFTER DELETE ON talent.membership
 GRANT SELECT, DELETE ON talent.account, talent.account_private, talent.account_access, talent.account_view,
   talent.category, talent.payee, talent.operation, talent.split, talent.change_log, talent.logo,
   talent.known_label, talent.known_site, talent.import, talent.import_row, talent.import_account,
-  talent.bank_line, talent.allocation, talent.statement, talent.statement_tick, talent.invitation TO talent_policy;
+  talent.bank_line, talent.allocation, talent.statement, talent.statement_tick, talent.invitation, talent.merge TO talent_policy;
 
 -- The person behind an account that is deleted, or one of an erased family: gone when they belong to
 -- no family and have no way to sign in. Their row stays, with their name and no way in, while the
@@ -173,7 +173,8 @@ BEGIN
     UNION SELECT author FROM import WHERE space_id = sid
     UNION SELECT author FROM statement WHERE space_id = sid
     UNION SELECT author_done FROM statement WHERE space_id = sid AND author_done IS NOT NULL
-    UNION SELECT author FROM allocation WHERE space_id = sid);
+    UNION SELECT author FROM allocation WHERE space_id = sid
+    UNION SELECT author FROM merge WHERE space_id = sid);
   -- What refers to a row goes before it.
   DELETE FROM allocation      WHERE space_id = sid;
   DELETE FROM bank_line       WHERE space_id = sid;
@@ -184,6 +185,7 @@ BEGIN
   DELETE FROM split           WHERE space_id = sid;
   DELETE FROM operation       WHERE space_id = sid;
   DELETE FROM statement       WHERE space_id = sid;
+  DELETE FROM merge           WHERE space_id = sid;
   DELETE FROM logo            WHERE space_id = sid;
   DELETE FROM payee           WHERE space_id = sid;
   DELETE FROM known_label     WHERE space_id = sid;

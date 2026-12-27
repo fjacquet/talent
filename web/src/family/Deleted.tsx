@@ -3,6 +3,7 @@
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
 import { AuthScreen } from '../auth/AuthScreen'
+import { Unsent } from '../offline/Offline'
 import { signOut } from '../auth/signOut'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -10,7 +11,8 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { useAction } from '../ui/useAction'
 import { Restorable } from './Restorable'
 
-export type DeletedSpace = components['schemas']['Profile']['deleted_spaces'][number]
+type Profile = components['schemas']['Profile']
+export type DeletedSpace = Profile['deleted_spaces'][number]
 
 const key = (family: DeletedSpace) => `talent.deleted.${family.id}.${family.deleted_at}`
 
@@ -24,7 +26,7 @@ export function told(family: DeletedSpace): boolean {
 }
 
 /** `onContinue` is for someone who has another family to go to. */
-export function Deleted({ families, onContinue }: { families: DeletedSpace[]; onContinue?: () => void }) {
+export function Deleted({ me, families, onContinue }: { me: Profile; families: DeletedSpace[]; onContinue?: () => void }) {
   const { t, i18n } = useTranslation()
   const { busy, error, run } = useAction()
   const sentence = (family: DeletedSpace) =>
@@ -42,6 +44,7 @@ export function Deleted({ families, onContinue }: { families: DeletedSpace[]; on
           </Card>
         ),
       )}
+      <Unsent me={me} />
       {!onContinue && <p>{t('deleteMeLater')}</p>}
       <ErrorMessage error={error} />
       {onContinue ? (

@@ -13,8 +13,10 @@ import { useReauth } from './reauth'
 import { Confirm } from '../ui/Confirm'
 import { AddPasskey } from './AddPasskey'
 import { AuthScreen } from './AuthScreen'
+import { keepOnly } from '../offline/copy'
+import { forgetPerson, Sync, Unsent } from '../offline/Offline'
 import { SignIn, SignInButton } from './SignIn'
-import { signOut } from './signOut'
+import { endSignOut, signOut } from './signOut'
 import { onSignInElsewhere } from './tabs'
 
 export type Profile = components['schemas']['Profile']
@@ -25,7 +27,11 @@ const whenKnown = (query: { state: { data: unknown } }) => query.state.data !== 
 
 export const meQuery = {
   queryKey: ['me'],
-  queryFn: async () => (await api.GET('/me')).data!,
+  queryFn: async () => {
+    // A sign-out that the server has not heard of yet comes first.
+    await endSignOut()
+    return (await api.GET('/me')).data!
+  },
   refetchOnWindowFocus: whenKnown,
   refetchOnReconnect: whenKnown,
 }
@@ -87,6 +93,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
     if (other) location.assign('/')
   }, [other])
 
+  useEffect(() => {
+    if (me && !other) void keepOnly(me)
+  }, [me, other])
+
   if (other) return <div className="splash" />
   if (!me) {
     if (query.isPending) return <div className="splash" />
@@ -96,7 +106,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }
 
   // Said once to who has another family to go to, and for as long as there is none to who has not.
-  const gones = me.spaces.length ? me.deleted_spaces.filter((family) => !told(family)) : me.deleted_spaces
+  // A profile that the device kept from an earlier version has no list.
+  const all = me.deleted_spaces ?? []
+  const gones = me.spaces.length ? all.filter((family) => !told(family)) : all
 
   async function back() {
     const { data } = await api.GET('/me')
@@ -111,11 +123,14 @@ export function SessionGate({ children }: { children: ReactNode }) {
       {me.passkey_required ? (
         <AddPasskey codesLeft={me.recovery_codes_left} onDone={() => query.refetch()} />
       ) : gones.length > 0 ? (
-        <Deleted families={gones} onContinue={space && (() => setContinued((n) => n + 1))} />
+        <Deleted me={me} families={gones} onContinue={space && (() => setContinued((n) => n + 1))} />
       ) : !space ? (
-        <NoSpace />
+        <NoSpace me={me} />
       ) : (
-        <Context.Provider value={{ me, space }}>{children}</Context.Provider>
+        <Context.Provider value={{ me, space }}>
+          <Sync />
+          {children}
+        </Context.Provider>
       )}
       {expired && (
         <Dialog title={t('expiredTitle')}>
@@ -150,13 +165,14 @@ function Unreachable({ error, retry }: { error: unknown; retry: () => void }) {
   )
 }
 
-function NoSpace() {
+function NoSpace({ me }: { me: Profile }) {
   const { t } = useTranslation()
   const { busy, error, run } = useAction()
   const reauth = useReauth()
   const [asking, setAsking] = useState(false)
   return (
     <AuthScreen title={t('noSpaceTitle')}>
+      <Unsent me={me} />
       <Card>
         <p>{t('noSpaceText')}</p>
         <ErrorMessage error={error} />
@@ -174,6 +190,7 @@ function NoSpace() {
           onClose={() => setAsking(false)}
           onConfirm={async () => {
             await reauth(() => api.DELETE('/me'))
+            await forgetPerson(me.id)
             location.assign('/')
           }}
         >

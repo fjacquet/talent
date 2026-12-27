@@ -6,7 +6,7 @@ import { Dialog } from './Dialog'
 
 // A name that starts with `key` is a text to translate; the others are what is written on the key.
 const groups = [
-  ['keysEverywhere', [['N', 'newOperation'], ['R', 'keySearch'], ['?', 'keyHelp'], ['Z', 'keyUndo'], ['keyEscape', 'close']]],
+  ['keysEverywhere', [['N', 'newOperation'], ['R /', 'keySearch'], ['?', 'keyHelp'], ['Z', 'keyUndo'], ['keyEscape', 'close']]],
   ['keysList', [['↑ ↓', 'keyMove'], ['keyEnter', 'keyOpen'], ['E', 'edit'], ['P', 'keyClear'], ['D', 'duplicate']]],
   [
     'keysEntry',

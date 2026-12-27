@@ -9,7 +9,10 @@ import { membersQuery, useBooks, useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, shiftDate, today } from '../lib/dateInput'
+import { BankActions } from '../linking/BankActions'
+import { isZero } from '../linking/queries'
 import { formatMoney, type Money as Amount } from '../money/money'
+import { useOffline } from '../offline/Offline'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -165,6 +168,20 @@ function Content({ operation: o, books }: { operation: Operation; books: Books }
           <p className="hint">
             {o.bank.file_name && o.bank.date ? t('bankLinkedFile', { file: o.bank.file_name, date: writtenDate(o.bank.date) }) : t('bankLinked')}
           </p>
+          {o.bank.lines.length > 1 && (
+            <ul className="list lines" aria-label={t('bankText')}>
+              {o.bank.lines.map((line) => (
+                <li key={line.id}>
+                  <span>
+                    {writtenDate(line.date)}
+                    <small className="hint">{line.text}</small>
+                  </span>
+                  {money(line.amount)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!isZero(o.bank.left) && <p>{t('bankLeft', { amount: formatMoney(o.bank.left, i18n.language).replace('-', '−') })}</p>}
         </Card>
       )}
       {(o.note || o.value_on || o.original) && (
@@ -205,7 +222,20 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
   const undo = useUndo()
   const { busy, error, run } = useAction()
   const [asking, setAsking] = useState<'delete' | 'unlink'>()
+  const offline = useOffline()
   if (!editable) return null
+  // None of these can wait in the queue.
+  if (offline) {
+    return (
+      <>
+        <div className="actions">
+          <Button isDisabled>{t('edit')}</Button>
+          <Button isDisabled>{t('delete')}</Button>
+        </div>
+        <p className="hint">{t('needsNetwork')}</p>
+      </>
+    )
+  }
   // A dialog that was refused showed an old version: what holds now is asked for as it closes.
   const close = () => {
     setAsking(undefined)
@@ -213,7 +243,7 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
   }
   const locked = o.status === 'locked'
   // As transitions.md has it: cleared or locked, an operation is neither cancelled nor deleted.
-  const held = locked || o.status === 'cleared'
+  const held = locked || o.status === 'cleared' || !!o.bank
   // A day of margin, as the server allows for a phone that is wrong or abroad.
   const due = dayOf(o) <= shiftDate(today(), 1)
   const button = (action: Action, label: string) => (
@@ -245,7 +275,8 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
         )}
         {o.status === 'planned' && due && button('confirm', 'confirmPlanned')}
         {o.status === 'entered' && button('clear', 'markCleared')}
-        {o.status === 'cleared' && button('unclear', 'markUncleared')}
+        {o.status === 'cleared' && !o.bank && button('unclear', 'markUncleared')}
+        {o.bank && !locked && <BankActions operation={o} />}
         {o.status === 'cancelled' ? button('restore', 'restore') : !held && button('cancel', 'markCancelled')}
         {o.transfer?.state === 'complete' && <Button onPress={() => setAsking('unlink')}>{t('unlink')}</Button>}
         {!held && (
@@ -254,7 +285,7 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
           </Button>
         )}
       </div>
-      {o.status === 'cleared' && <p className="hint">{t('unclearFirst')}</p>}
+      {held && !locked && <p className="hint">{t(o.bank ? 'detachFirst' : 'unclearFirst')}</p>}
       {locked && <p className="hint">{t('lockedText')}</p>}
       <ErrorMessage error={error} />
       {asking === 'unlink' && (
@@ -307,6 +338,7 @@ function History({ id, books }: { id: string; books: Books }) {
     queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}/history', { params: { path: { space: space.id, id } } })).data!.history,
   })
   const members = useQuery(membersQuery(space.id))
+  const offline = useOffline()
   // The history gives names: two members of one name are not told apart, so neither is « vous ».
   const alone = members.data?.filter((m) => m.name === me.name).length === 1
 
@@ -349,7 +381,9 @@ function History({ id, books }: { id: string; books: Books }) {
   return (
     <>
       <h2>{t('history')}</h2>
-      {!query.data ? (
+      {offline && !query.data ? (
+        <p className="hint">{t('needsNetwork')}</p>
+      ) : !query.data ? (
         <Pending queries={[query]} />
       ) : (
         <ul className="card list history">

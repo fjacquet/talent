@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { useOffline } from '../offline/Offline'
 import { Disc } from '../ui/Disc'
 import { logoUrl } from '../ui/LogoPicker'
 
@@ -54,6 +55,7 @@ export function PayeeField({
 }) {
   const { t } = useTranslation()
   const { space } = useSession()
+  const offline = useOffline()
   const id = useId()
   return (
     <>
@@ -64,7 +66,7 @@ export function PayeeField({
           <input id={id} value={value} onChange={(event) => onChange(event.target.value)} maxLength={100} autoComplete="off" enterKeyHint="done" />
         </div>
         {known && !known.logo && (
-          <button type="button" className="button link" aria-label={t('addLogo')} title={t('addLogo')} onClick={() => onAddLogo(known)}>
+          <button type="button" className="button link" disabled={offline} aria-label={t('addLogo')} title={t('addLogo')} onClick={() => onAddLogo(known)}>
             <ImagePlus aria-hidden="true" />
           </button>
         )}

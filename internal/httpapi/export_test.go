@@ -106,6 +106,49 @@ func TestExportHoldsNothingHidden(t *testing.T) {
 	}
 }
 
+// A merge makes a private name common in the database. It still is nobody else's to read, and nothing of
+// it shows in their export.
+func TestExportHidesMergedNames(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		s := newStage(t, skip)
+		s.t = t
+		c := s.clients[editor]
+		space := s.fill("/spaces/{space}", editor)
+		// The account is older than the merge, so that only what the merge did differs.
+		own := c.want(c.do("POST", space+"/accounts",
+			`{"name":"Bruno-own","type":"cash","currency":"CHF","opening_balance":{"amount":"0","currency":"CHF"},"opening_date":"2026-01-01"}`), http.StatusCreated)["id"].(string)
+		others := []int{holder, reader, balance, none, admin}
+		talent := func(person int) string {
+			return moments.ReplaceAllString(unzip(t, s.export(t, person, "fr"))["talent.json"], "*")
+		}
+		before := map[int]string{}
+		for _, person := range others {
+			before[person] = talent(person)
+		}
+		id := uuid.NewV7().String()
+		spent := c.want(c.do("POST", space+"/operations", `{"id":"`+id+`","account_id":"`+own+`","amount":{"amount":"-1.00","currency":"CHF"},"operated_on":"2026-02-03","payee":"Bruno-private-name"}`), http.StatusCreated)
+		c.want(c.do("POST", space+"/payees/"+spent["payee_id"].(string)+"/merge", s.fill(`{"into":"{sharedPayee}"}`, editor)), http.StatusNoContent)
+		for _, person := range others {
+			all := ""
+			for name, text := range unzip(t, s.export(t, person, "fr")) {
+				all += name + "\n" + text
+			}
+			for _, hidden := range []string{"Bruno-private-name", spent["payee_id"].(string), "Bruno-own", id} {
+				if strings.Contains(all, hidden) {
+					t.Errorf("%s reads %q", personNames[person], hidden)
+				}
+			}
+			if after := talent(person); after != before[person] {
+				t.Errorf("%s: the export tells that something was merged\n%s\n%s", personNames[person], before[person], after)
+			}
+		}
+		// Who merged it keeps the name and where it leads.
+		if got := talent(editor); !strings.Contains(got, "Bruno-private-name") || !strings.Contains(got, `"merged_into":"`+s.values["sharedPayee"]) {
+			t.Errorf("the editor's own old name is missing: %s", got)
+		}
+	}
+}
+
 func TestExportForms(t *testing.T) {
 	s := newStage(t, false)
 	ctx := context.Background()

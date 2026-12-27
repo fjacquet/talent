@@ -183,6 +183,7 @@ type importDraft struct {
 	id, fees         uuid.UUID
 	format, fileName string
 	source           string // what its bank lines keep of where they come from
+	loose            []looseLine
 	mapping          any
 	accounts         []*importAccount
 	rows             []*importRow
@@ -224,7 +225,7 @@ func sourceOf(format string, mapping []byte) string {
 	_ = json.Unmarshal(mapping, &m)
 	// The layout is the columns: what precedes them and how they are written change from file to file.
 	if m.Mapping != nil {
-		m.Mapping.Skip, m.Mapping.Encoding, m.Mapping.Money = 0, "", ""
+		m.Mapping.Skip, m.Mapping.Encoding, m.Mapping.Separator, m.Mapping.Money = 0, "", "", ""
 	}
 	layout, _ := json.Marshal(m)
 	sum := sha256.Sum256(layout)
@@ -411,7 +412,7 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 	}
 	rows, err := tx.Query(ctx, `SELECT l.account_id, l.fingerprint, l.amount::text, l.currency,
 		  coalesce(l.booked_on, l.operated_on, l.value_on)::text, EXISTS (SELECT FROM allocation a
-		  WHERE a.space_id = l.space_id AND a.line_id = l.id)
+		  WHERE a.space_id = l.space_id AND a.line_id = l.id), l.source
 		FROM bank_line l WHERE l.space_id = `+curSpace+` AND l.account_id = ANY($1)`, accounts)
 	if err != nil {
 		return nil, err
@@ -425,7 +426,7 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 	amounts := map[print]money.Money{}
 	dates := map[print]string{}
 	var p print
-	var amount, currency, date string
+	var amount, currency, date, source string
 	var has bool
 	base := func(f string) string {
 		if strings.HasPrefix(f, "row:") && strings.Count(f, ":") == 3 {
@@ -433,12 +434,15 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		}
 		return f
 	}
-	if _, err := pgx.ForEachRow(rows, []any{&p.account, &p.text, &amount, &currency, &date, &has}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&p.account, &p.text, &amount, &currency, &date, &has, &source}, func() error {
 		m, err := money.Parse(amount, currency)
 		if err != nil {
 			return err
 		}
 		linked[p], amounts[p], dates[p] = has, m, date
+		if !has {
+			d.loose = append(d.loose, looseLine{p.account, m.String(), dayNumber(date), source, p.text})
+		}
 		k := print{p.account, base(p.text)}
 		ranks[k] = append(ranks[k], p.text)
 		return nil
@@ -760,6 +764,14 @@ func shared(rows []*importRow, kind string) {
 	}
 }
 
+// looseLine is a bank line of the books that nothing is linked to.
+type looseLine struct {
+	account             uuid.UUID
+	amount              string
+	day                 int
+	source, fingerprint string
+}
+
 // link is step 4: an operation of the same account and amount, not linked, three days apart at most.
 func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool) (claimed map[uuid.UUID]bool) {
 	same := map[amountKey][]*candidate{}
@@ -789,6 +801,11 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 			for i, f := range c.fingerprints {
 				other = other || !held[r.account][f] && c.sources[i] != d.source
 			}
+		}
+		// A line that was detached is the same question: its operation is free again.
+		for _, l := range d.loose {
+			other = other || l.account == r.account && l.amount == r.amount.String() && apart(l.day, r.day) <= 3 &&
+				!held[r.account][l.fingerprint] && l.source != d.source
 		}
 		switch {
 		case other:
@@ -998,7 +1015,7 @@ func (d *importDraft) guess(text, payee string, m money.Money) *uuid.UUID {
 func (s *Service) usedFor(ctx context.Context, tx pgx.Tx, payees []string) (map[string]uuid.UUID, error) {
 	rows, err := tx.Query(ctx, `SELECT u.key, l.category_id
 		FROM (SELECT lower(p.name) AS key, (array_agg(o.id ORDER BY o.op_date DESC, o.id DESC))[1] AS last
-		  FROM payee p JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id
+		  FROM payee p JOIN operation o ON o.space_id = p.space_id AND o.payee_id = coalesce(p.merged_into, p.id)
 		  WHERE p.space_id = `+curSpace+` AND o.state <> 'cancelled' AND lower(p.name) = ANY($1)`+s.readable("o")+`
 		  GROUP BY lower(p.name)) u
 		CROSS JOIN LATERAL (SELECT count(*) AS n, (array_agg(category_id))[1] AS category_id
@@ -1044,8 +1061,15 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	}
 	// A closed account takes nothing.
 	for _, r := range d.rows {
-		if r.decision == "new" && r.account != uuid.Nil() && d.editable[r.account].closed {
+		if r.account == uuid.Nil() || !d.editable[r.account].closed {
+			continue
+		}
+		switch r.decision {
+		case "new":
 			r.decision, r.reason = "rejected", "account_closed"
+		case "known":
+			// Nothing to offer: it could not be added.
+			r.reason, r.spare = "", ""
 		}
 	}
 	list, err := s.candidates(ctx, tx, d)
@@ -1055,7 +1079,7 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	halves(d, list, link(d, list, held))
 	// Held on a doubt, and added all the same.
 	for _, r := range d.rows {
-		if r.spare != "" && r.given != nil && r.given.New && !d.editable[r.account].closed {
+		if r.spare != "" && r.given != nil && r.given.New {
 			r.decision, r.fingerprint = "new", r.spare
 		}
 	}
@@ -1191,13 +1215,18 @@ func (d *importDraft) booked(r *importRow, out *PreviewRow) {
 		if !chosen {
 			out.Category = nil
 		}
-	case r.moved.Amount.IsZero() && !chosen && d.fees != uuid.Nil():
-		out.Category = &d.fees
+	// The fee alone is the row: what is written is the category of fees, when there is one.
+	case r.moved.Amount.IsZero() && !chosen:
+		out.Category = nil
+		if d.fees != uuid.Nil() {
+			out.Category = &d.fees
+		}
 	}
 }
 
-// save writes the decisions of the rows, for the list and for the history of the preview.
-func (d *importDraft) save(ctx context.Context, tx pgx.Tx) error {
+// save writes the decisions of the rows of only, or of all when nil, for the list and for the history
+// of the preview.
+func (d *importDraft) save(ctx context.Context, tx pgx.Tx, only map[int]bool) error {
 	type saved struct {
 		Position int         `json:"position"`
 		Account  *uuid.UUID  `json:"account_id"`
@@ -1205,8 +1234,11 @@ func (d *importDraft) save(ctx context.Context, tx pgx.Tx) error {
 		Reason   string      `json:"reason"`
 		Targets  []uuid.UUID `json:"targets"`
 	}
-	list := make([]saved, len(d.rows))
-	for i, r := range d.rows {
+	list := []saved{}
+	for _, r := range d.rows {
+		if only != nil && !only[r.position] {
+			continue
+		}
 		x := saved{Position: r.position, Decision: r.decision, Reason: r.reason, Targets: []uuid.UUID{}}
 		if r.account != uuid.Nil() {
 			x.Account = &r.account
@@ -1216,7 +1248,7 @@ func (d *importDraft) save(ctx context.Context, tx pgx.Tx) error {
 				x.Targets = append(x.Targets, *t.Operation)
 			}
 		}
-		list[i] = x
+		list = append(list, x)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE import_row r SET account_id = x.account_id, decision = x.decision, reason = x.reason,
 		  targets = x.targets

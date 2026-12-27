@@ -23,6 +23,9 @@ const (
 // seenPayee says again in SQL which payees row-level security shows.
 const seenPayee = "SELECT id FROM payee WHERE space_id = " + curSpace + " AND (shared OR owner_id = " + curUser + ")"
 
+// ownName leaves out the payees that were merged into another: they are only names of it now.
+const ownName = " AND merged_into IS NULL"
+
 // mayChangeLogo asks what a change of the name asks: holder for an account, sight for a payee.
 func (s *Service) mayChangeLogo(ctx context.Context, tx pgx.Tx, of LogoOf, id uuid.UUID) error {
 	sql := "SELECT EXISTS (SELECT FROM account WHERE space_id = " + curSpace + " AND id = $1)"
@@ -31,9 +34,9 @@ func (s *Service) mayChangeLogo(ctx context.Context, tx pgx.Tx, of LogoOf, id uu
 			return err
 		}
 	} else {
-		sql = "SELECT EXISTS (SELECT FROM payee WHERE space_id = " + curSpace + " AND id = $1)"
+		sql = "SELECT EXISTS (SELECT FROM payee WHERE space_id = " + curSpace + " AND id = $1" + ownName + ")"
 		if !s.SkipAccessChecks {
-			sql = "SELECT $1 IN (" + seenPayee + ")"
+			sql = "SELECT $1 IN (" + seenPayee + ownName + ")"
 		}
 	}
 	var seen bool

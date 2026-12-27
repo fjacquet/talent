@@ -598,6 +598,52 @@ func TestOperationRightsWithoutGoChecks(t *testing.T) {
 	}
 }
 
+// Amounts are compared without sign, in the currency of each operation.
+func TestSearchAmounts(t *testing.T) {
+	b := newBook(t)
+	add := func(account uuid.UUID, a, payee string) {
+		in := b.spend(account, a)
+		in.Payee = payee
+		b.create(b.Alice, in)
+	}
+	add(b.Joint, "-49.90", "Coop")
+	add(b.Joint, "50.00", "Coop")
+	add(b.Joint, "-120.00", "Garage")
+	add(b.Joint, "-7.00", "Kiosk 49.90")
+	add(b.Private, "-49.90", "Coop")
+	for name, c := range map[string]struct {
+		f    ledger.ListFilter
+		want []string
+	}{
+		"over":          {ledger.ListFilter{AmountGt: "49.90"}, []string{"-120.00", "50.00"}},
+		"from":          {ledger.ListFilter{AmountGte: "50"}, []string{"-120.00", "50.00"}},
+		"under":         {ledger.ListFilter{AmountLt: "49.90"}, []string{"-7.00"}},
+		"up to":         {ledger.ListFilter{AmountLte: "49.9"}, []string{"-49.90", "-7.00"}},
+		"with text":     {ledger.ListFilter{Text: "coop", AmountGt: "49.95"}, []string{"50.00"}},
+		"text or exact": {ledger.ListFilter{Text: "49.90", OrAmount: "49.90"}, []string{"-49.90", "-7.00"}},
+		"currency":      {ledger.ListFilter{AmountGte: "0", AmountCurrency: "EUR"}, nil},
+		"both currency": {ledger.ListFilter{Currency: "CHF", AmountCurrency: "EUR"}, nil},
+	} {
+		page, err := b.ListOperations(ctx, b.Bruno, c.f)
+		b.must(err)
+		var got []string
+		for _, o := range page.Operations {
+			got = append(got, o.Amount.String())
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) || page.Count != len(c.want) {
+			t.Errorf("%s = %v (%d), want %v", name, got, page.Count, c.want)
+		}
+	}
+	for _, bad := range []ledger.ListFilter{
+		{AmountGt: "-1"}, {AmountGte: "1,5"}, {AmountLt: "1e3"}, {AmountLte: "NaN"}, {OrAmount: "5"}, {Text: "a", OrAmount: " 5"},
+		{AmountGt: "1234567890123456"}, {AmountCurrency: "XXX"},
+	} {
+		_, err := b.ListOperations(ctx, b.Bruno, bad)
+		code(t, err, "invalid_request")
+	}
+}
+
 // What a query string can hold and the database cannot is refused, not failed.
 func TestSearchInput(t *testing.T) {
 	b := newBook(t)

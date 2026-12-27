@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Download, KeyRound, LogOut, MonitorSmartphone, Plus, Shapes, ShieldCheck, UsersRound } from 'lucide-react'
+import { ChevronRight, Download, KeyRound, LogOut, MonitorSmartphone, Plus, Shapes, ShieldCheck, Store, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -9,10 +9,10 @@ import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { addPasskey } from '../auth/passkey'
 import { useReauth } from '../auth/reauth'
-import { unanswered } from '../auth/Invitation'
+import { privacyPage, unanswered } from '../auth/Invitation'
 import { chooseSpace, useSession } from '../auth/session'
-import { signOut } from '../auth/signOut'
 import { dateText, shiftDate, today } from '../lib/dateInput'
+import { DeviceStorage, NeedsNetwork, SignOutButton } from '../offline/Offline'
 import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
 import { useShowCodes } from '../shell/Shell'
@@ -42,7 +42,6 @@ export function Settings() {
   const { t } = useTranslation()
   const { me, space } = useSession()
   const [chosen, setChosen] = useState(theme)
-  const { busy, error, run } = useAction()
 
   return (
     <Page title={t('navSettings')} eyebrow={me.name}>
@@ -70,11 +69,13 @@ export function Settings() {
           </label>
         </Card>
       )}
-      <h2>{t('devices')}</h2>
-      <Sessions />
-      <h2>{t('security')}</h2>
-      <Passkeys />
-      <Codes />
+      <NeedsNetwork>
+        <h2>{t('devices')}</h2>
+        <Sessions />
+        <h2>{t('security')}</h2>
+        <Passkeys />
+        <Codes />
+      </NeedsNetwork>
       <h2>{t('books')}</h2>
       <Card className="links">
         <Link to="/settings/categories" className="link-row">
@@ -82,6 +83,13 @@ export function Settings() {
             <Shapes />
           </span>
           <span>{t('categories')}</span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
+        <Link to="/settings/payees" className="link-row">
+          <span className="disc disc-amber" aria-hidden="true">
+            <Store />
+          </span>
+          <span>{t('payees')}</span>
           <ChevronRight aria-hidden="true" />
         </Link>
       </Card>
@@ -95,6 +103,8 @@ export function Settings() {
           <ChevronRight aria-hidden="true" />
         </Link>
       </Card>
+      <h2>{t('onThisDevice')}</h2>
+      <DeviceStorage />
       <h2>{t('display')}</h2>
       <Card>
         <LanguageSelect />
@@ -123,6 +133,11 @@ export function Settings() {
         <a href="https://fjacquet.github.io/talent/" target="_blank" rel="noopener">
           {t('documentation')}
         </a>
+        <p>
+          <a href={privacyPage} target="_blank" rel="noopener">
+            {t('privacyLink')}
+          </a>
+        </p>
         <details className="licence">
           <summary>{t('iconLicence')}</summary>
           <pre lang="en" tabIndex={0}>{iconLicence}</pre>
@@ -132,11 +147,10 @@ export function Settings() {
           {t('thirdPartyLicences')}
         </a>
       </Card>
-      <ErrorMessage error={error} />
-      <Button isPending={busy} onPress={() => run(signOut)}>
+      <SignOutButton>
         <LogOut aria-hidden="true" />
         {t('signOut')}
-      </Button>
+      </SignOutButton>
     </Page>
   )
 }

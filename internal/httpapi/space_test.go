@@ -166,6 +166,18 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	draft, err := w.ledger.OpenStatement(ctx, who, account.ID, ledger.StatementInput{To: "2026-03-31", Closing: chf("7.00")})
 	must(err)
 	tickAll(draft.ID)
+	// A merged payee stays as another name of its target; a merge of categories is remembered too.
+	_, err = w.ledger.CreateOperation(ctx, who, ledger.OperationInput{ID: uuid.NewV7(), Account: account.ID,
+		Amount: chf("-1.00"), OperatedOn: &day, Payee: "Old shop"})
+	must(err)
+	payee := func(name string) uuid.UUID {
+		t.Helper()
+		return uuid.MustParse(w.texts("SELECT id::text FROM talent.payee WHERE space_id = $1 AND name = $2", who.Space, name)[0])
+	}
+	must(w.ledger.MergePayee(ctx, who, payee("Old shop"), payee("Shop")))
+	old, err := w.ledger.CreateCategory(ctx, who, ledger.CategoryInput{Name: "Old", Sense: "expense"})
+	must(err)
+	must(w.ledger.MergeCategory(ctx, who, old.ID, parent.ID))
 	// A closed account refuses the deletion of what it holds: the purge must get past that too.
 	closed, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Old", Type: "cash", Currency: "CHF",
 		OpeningBalance: chf("1.00"), OpeningDate: "2026-01-01"})

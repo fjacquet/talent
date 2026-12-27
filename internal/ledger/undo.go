@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 	"uuid"
 
@@ -94,6 +95,8 @@ type UndoPreview struct {
 	Operation *UndoOperation `json:"operation,omitempty"`
 	// Import is set when the action is an import: the undo takes back all of it, not only Operation.
 	Import *UndoneImport `json:"import,omitempty"`
+	// Merge is set when the action is a merge.
+	Merge *UndoneMerge `json:"merge,omitempty"`
 	// Restores is what will be there after the undo, one per operation; an operation that will
 	// disappear is not in it.
 	Restores []Operation `json:"restores,omitempty"`
@@ -138,11 +141,19 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 			break
 		}
 		p, steps, err = s.check(ctx, tx, *found)
+		if err == nil && p.Merge != nil && !p.Possible {
+			if refused == nil {
+				first := p
+				refused, refusedSeq = &first, *found
+			}
+			before = found
+			continue
+		}
 		if err != nil || !p.Possible {
 			return p, *found, nil, err
 		}
 		// An import is not tried: what it would cost is the undo itself.
-		if p.Import != nil {
+		if p.Import != nil || p.Merge != nil {
 			return p, *found, steps, nil
 		}
 		trial, err := tx.Begin(ctx)
@@ -176,6 +187,11 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 // takeBack writes the undo of the action seq under the number next, and runs at once the checks that
 // otherwise wait for the commit.
 func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, steps []reversal) error {
+	if merge, err := mergeOf(ctx, tx, seq); err != nil {
+		return err
+	} else if merge != nil {
+		return s.takeBackMerge(ctx, tx, next, seq, *merge)
+	}
 	// An import is taken back in sets: it also leaves bank lines, and may have moved an opening.
 	id, moved, err := importOf(ctx, tx, seq)
 	if err != nil {
@@ -187,8 +203,35 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 		}
 		return s.takeBackImport(ctx, tx, next, seq, *id, moved, steps)
 	}
+	// The links of the action leave, and those it found come back once the operations are as they were.
+	links, err := linkedBy(ctx, tx, seq)
+	if err != nil {
+		return err
+	}
+	ids := make([]uuid.UUID, len(links))
+	for i, l := range links {
+		ids[i] = l.Operation
+	}
+	if len(ids) > 0 {
+		if err := unlinkAll(ctx, tx, ids); err != nil {
+			return err
+		}
+	}
 	for _, step := range steps {
 		if err := s.apply(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
+			return err
+		}
+	}
+	for _, l := range links {
+		i := slices.IndexFunc(steps, func(step reversal) bool { return step.target != nil && step.target.ID == l.Operation })
+		if i < 0 {
+			continue
+		}
+		if err := addLinks(ctx, tx, steps[i].target, l.Lines); err != nil {
+			return err
+		}
+		if err := record(ctx, tx, next, Change{Object: "allocation", ID: uuid.NewV7(), Account: steps[i].target.Account,
+			Action: "undo", Undoes: seq, After: l}); err != nil {
 			return err
 		}
 	}
@@ -196,8 +239,24 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 	return err
 }
 
+// linkedBy are the links that the operations of the action seq had before it.
+func linkedBy(ctx context.Context, tx pgx.Tx, seq int64) ([]opLinks, error) {
+	rows, err := tx.Query(ctx, "SELECT before FROM change_log WHERE space_id = "+curSpace+
+		" AND seq = $1 AND author = "+curUser+" AND object = 'allocation' AND before IS NOT NULL ORDER BY object_id", seq)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[opLinks])
+}
+
 // check reads the action seq and checks all of it: one failure blocks the whole.
 func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, steps []reversal, err error) {
+	if merge, err := mergeOf(ctx, tx, seq); err != nil {
+		return p, nil, err
+	} else if merge != nil {
+		p, err = checkMerge(ctx, tx, seq, *merge)
+		return p, nil, err
+	}
 	if id, _, err := importOf(ctx, tx, seq); err != nil {
 		return p, nil, err
 	} else if id != nil {
@@ -308,6 +367,23 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 	}
 	if closed {
 		return block("account_closed")
+	}
+	// A line that its import took back cannot be linked again.
+	links, err := linkedBy(ctx, tx, seq)
+	if err != nil {
+		return p, nil, err
+	}
+	for _, l := range links {
+		for _, x := range l.Lines {
+			var there bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM bank_line WHERE space_id = "+curSpace+" AND id = $1)",
+				x.Line).Scan(&there); err != nil {
+				return p, nil, err
+			}
+			if !there {
+				return block("changed")
+			}
+		}
 	}
 	for _, id := range ids {
 		was := before[id]

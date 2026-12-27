@@ -411,6 +411,27 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/copy:
+    get:
+      summary: What a device keeps to read the books without network, as the caller sees them
+      description: >
+        Accounts with balances, categories, the most used payees and the operations of the last 13 months,
+        20 000 at most, newest first. `ETag` is a digest of the content; sent back in `If-None-Match`, an
+        unchanged copy answers 304.
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        "200":
+          description: The whole copy
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copy" }
+        "304": { description: Unchanged since the tag that was sent }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/invitations/{id}:
     delete:
       summary: Withdraw a pending invitation, as administrator
@@ -852,6 +873,12 @@ paths:
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: state, in: query, schema: { $ref: "#/components/schemas/State" } }
         - { name: text, in: query, schema: { type: string, maxLength: 100 }, description: "In the payee name or the note, without case nor accents" }
+        - { name: amount_gt, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "Amounts are compared without sign, in the currency of each operation: more than this" }
+        - { name: amount_gte, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "This or more" }
+        - { name: amount_lt, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "Less than this" }
+        - { name: amount_lte, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "This or less" }
+        - { name: or_amount, in: query, schema: { type: string, pattern: "^[0-9]{1,15}(\\.[0-9]{1,8})?$" }, description: "Also those of exactly this amount, whatever their text; needs text" }
+        - { name: amount_currency, in: query, schema: { type: string }, description: "The currency typed with an amount; adds up with currency" }
         - { name: only, in: query, schema: { type: string, enum: [uncategorised, awaiting] }, description: "Those with a line without a category, or a transfer whose other side is awaited" }
         - { name: cursor, in: query, schema: { type: string }, description: The next_cursor of the previous page }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
@@ -867,7 +894,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     post:
       summary: Enter an operation; sent again with the same content, it answers the operation as it is now
-      parameters: [{ $ref: "#/components/parameters/Space" }]
+      parameters: [{ $ref: "#/components/parameters/Space" }, { name: Talent-User, in: header, schema: { type: string, format: uuid }, description: "Who typed an entry kept on a device; under the session of another person, 409 `other_user` and nothing is written" }]
       requestBody:
         required: true
         content:
@@ -1672,6 +1699,207 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/accounts/{id}/bank-lines:
+    get:
+      summary: The bank lines of an account that are not fully linked, oldest first, as one who reads it
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: "Done"
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [lines], properties: { lines: { type: array, items: { $ref: "#/components/schemas/OpenLine" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/bank-lines/{id}:
+    get:
+      summary: One bank line and the operations that may take it, the closest in date first, 100 at most
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: "Done"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LineView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/bank-lines/{id}/link:
+    post:
+      summary: Put a bank line on one or several operations, as one who edits the account
+      description: >
+        What the operations do not take is left on the line. A correction changes an operation in the same action. 409: `line_linked`, `operation_locked`, `account_closed`, `invalid_state`, `transfer_other_side` or `version_conflict`.
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [operations], properties: { operations: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/LineLink" } } } }
+      responses:
+        "200":
+          description: "Done"
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [left, operations], properties: { left: { $ref: "#/components/schemas/Money" }, operations: { type: array, items: { $ref: "#/components/schemas/Operation" } } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/bank-lines/{id}/operation:
+    post:
+      summary: Enter what is left of a bank line as an operation linked to it
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [payee], properties: { category_id: { type: [string, "null"], format: uuid }, payee: { type: string, maxLength: 100 }, note: { type: string, maxLength: 2000 } } }
+      responses:
+        "201":
+          description: "Done"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/operations/{id}/detach:
+    post:
+      summary: Take every bank line off an operation, which is an ordinary entry again
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer } } }
+      responses:
+        "200":
+          description: "Done"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/operations/{id}/split:
+    post:
+      summary: Put some of the bank lines of an operation on a new one; no balance moves
+      description: >
+        A side of a transfer is not separated (409 `split_transfer`).
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [version, line_ids], properties: { version: { type: integer }, line_ids: { type: array, minItems: 1, items: { type: string, format: uuid } } } }
+      responses:
+        "200":
+          description: "The one that stays, then the new one"
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [operations], properties: { operations: { type: array, items: { $ref: "#/components/schemas/Operation" } } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/categories/{id}/merge:
+    get:
+      summary: What a merge would touch
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }, { name: into, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200":
+          description: "Done"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MergePreview" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Refused" }
+    post:
+      summary: Merge into another, as any member; « undo » takes it back
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [into], properties: { into: { type: string, format: uuid } } }
+      responses:
+        "204": { description: "Done" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/payees/{id}/merge:
+    get:
+      summary: What a merge would touch
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }, { name: into, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200":
+          description: "Done"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MergePreview" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Refused" }
+    post:
+      summary: Merge into another, as one who sees both; « undo » takes it back
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [into], properties: { into: { type: string, format: uuid } } }
+      responses:
+        "204": { description: "Done" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/payees/all:
+    get:
+      summary: The payees one made or meets in the operations one reads, by name, with their uses and category
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: "Done"
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [payees], properties: { payees: { type: array, items: { $ref: "#/components/schemas/PayeeSummary" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/payees/{id}:
+    patch:
+      summary: Rename a payee, as one who sees it
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+      responses:
+        "204": { description: "Done" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/undo:
     get:
       summary: The next of one's own actions on operations that can be taken back
@@ -1867,10 +2095,10 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked` or `statement_period`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private` or `statement_period`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address; for logos, 20 searches and 60 images per hour and person, 8 requests at a time"
@@ -1922,11 +2150,23 @@ components:
           description: "On the answer of one operation that a bank line is linked to; the file and its day are for who imported it"
           type: object
           additionalProperties: false
-          required: [text]
+          required: [text, left, lines]
           properties:
             text: { type: string }
             file_name: { type: string }
             date: { type: string, format: date }
+            left: { $ref: "#/components/schemas/Money", description: "What no bank line accounts for" }
+            lines:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, date, amount, text]
+                properties:
+                  id: { type: string, format: uuid }
+                  date: { type: string, format: date }
+                  amount: { $ref: "#/components/schemas/Money" }
+                  text: { type: string }
     TransferState: { type: string, enum: [complete, awaiting] }
     TransferRef:
       type: object
@@ -1990,7 +2230,7 @@ components:
         at: { type: string, format: date-time }
         author: { type: string }
         former: { type: boolean, description: The author is no longer a member }
-        action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, link, unlink, undo] }
+        action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, link, unlink, undo, match, detach, split] }
         before: { $ref: "#/components/schemas/Operation", description: "Absent when there was none, or on an account one does not read" }
         after: { $ref: "#/components/schemas/Operation" }
     LogoProposal:
@@ -2038,6 +2278,67 @@ components:
       properties:
         expense: { type: string, format: uuid }
         income: { type: string, format: uuid }
+    OpenLine:
+      type: object
+      additionalProperties: false
+      required: [id, account_id, date, amount, left, text]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        amount: { $ref: "#/components/schemas/Money" }
+        left: { $ref: "#/components/schemas/Money" }
+        text: { type: string }
+        payee: { type: string, description: "A name to start an operation from" }
+    LineView:
+      type: object
+      additionalProperties: false
+      required: [line, candidates]
+      properties:
+        line: { $ref: "#/components/schemas/OpenLine" }
+        candidates:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, left]
+            properties:
+              operation: { $ref: "#/components/schemas/Operation" }
+              left: { $ref: "#/components/schemas/Money" }
+    LineLink:
+      type: object
+      additionalProperties: false
+      required: [id, version, amount]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        amount: { $ref: "#/components/schemas/Money", description: "The part of the line that goes to this operation" }
+        correct:
+          type: object
+          additionalProperties: false
+          required: [amount]
+          properties:
+            amount: { $ref: "#/components/schemas/Money" }
+            splits: { type: array, items: { $ref: "#/components/schemas/SplitInput" } }
+    MergePreview:
+      type: object
+      additionalProperties: false
+      required: [operations, becomes_shared]
+      properties:
+        operations: { type: integer, description: "Those one reads; there may always be others" }
+        becomes_shared: { type: boolean }
+    PayeeSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, shared, uses, key]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        shared: { type: boolean }
+        uses: { type: integer }
+        category_id: { type: string, format: uuid }
+        logo: { type: string, format: uuid }
+        key: { type: string, description: "The same for names that look alike" }
     PayeeSuggestion:
       type: object
       additionalProperties: false
@@ -2140,6 +2441,15 @@ components:
             id: { type: string, format: uuid }
             file_name: { type: string }
             operations: { type: integer, description: How many operations the undo changes or removes }
+        merge:
+          description: "Present when the action is a merge"
+          type: object
+          additionalProperties: false
+          required: [kind, from, into]
+          properties:
+            kind: { type: string, enum: [category, payee] }
+            from: { type: string }
+            into: { type: string }
         operation:
           type: object
           additionalProperties: false
@@ -2155,7 +2465,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
+    ImportReason: { type: string, enum: [above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -2190,6 +2500,8 @@ components:
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
+        changed: { type: array, items: { $ref: "#/components/schemas/PreviewRow" }, description: "In the answer to choices about rows alone, the rows they changed, the answered ones included" }
+        moved: { type: boolean, description: "A row of changed left its decision: lists of one decision are to be asked again" }
         needs_mapping:
           type: object
           additionalProperties: false
@@ -2497,6 +2809,19 @@ components:
         in_total: { type: boolean }
         logo: { type: string, format: uuid }
         logo_site: { type: string, description: "Where the logo was found" }
+    Copy:
+      type: object
+      additionalProperties: false
+      required: [user, accounts, totals, categories, payees, operations, from]
+      properties:
+        user: { type: string, format: uuid, description: Whose copy it is }
+        accounts: { type: array, items: { $ref: "#/components/schemas/Account" } }
+        totals: { type: array, items: { $ref: "#/components/schemas/Money" } }
+        totals_out_of_range: { type: array, items: { type: string } }
+        categories: { type: array, items: { $ref: "#/components/schemas/Category" } }
+        payees: { type: array, items: { $ref: "#/components/schemas/PayeeSuggestion" } }
+        operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
+        from: { type: string, format: date, description: Every operation from this day on is there }
     Accounts:
       type: object
       additionalProperties: false

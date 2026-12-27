@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, FileUp, Plus } from 'lucide-react'
+import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
+import { Estimate, ImportLink, NetworkLink, useOffline } from '../offline/Offline'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -22,6 +23,7 @@ export function Accounts() {
   const query = useQuery(accountsQuery(space.id))
   const refresh = useRefresh()
   const [ordering, setOrdering] = useState(false)
+  const offline = useOffline()
   const { busy, error, run } = useAction()
   const data = query.data
   const list = data?.accounts ?? []
@@ -42,14 +44,11 @@ export function Accounts() {
         <Pending queries={[query]} />
       ) : (
         <>
-          <Link to="/accounts/new" className="button primary">
+          <NetworkLink to="/accounts/new" className="button primary">
             <Plus aria-hidden="true" />
             {t('newAccount')}
-          </Link>
-          <Link to="/import" className="button plain">
-            <FileUp aria-hidden="true" />
-            {t('import')}
-          </Link>
+          </NetworkLink>
+          <ImportLink />
           {list.length === 0 && (
             <Card className="empty">
               <p>{t('noAccount')}</p>
@@ -66,7 +65,7 @@ export function Accounts() {
                   {accounts.map((account, i) => (
                     <li key={account.id} className="account">
                       <Row account={account} space={space.id} />
-                      {ordering && (
+                      {ordering && !offline && (
                         <span className="order">
                           {([-1, 1] as const).map((by) => {
                             const Arrow = by < 0 ? ArrowUp : ArrowDown
@@ -93,7 +92,7 @@ export function Accounts() {
             )
           })}
           {list.length > 1 && (
-            <Button variant="link" onPress={() => setOrdering(!ordering)}>
+            <Button variant="link" isDisabled={offline} onPress={() => setOrdering(!ordering)}>
               <ArrowDownUp aria-hidden="true" />
               {t(ordering ? 'orderDone' : 'changeOrder')}
             </Button>
@@ -114,6 +113,7 @@ function Row({ account, space }: { account: Account; space: string }) {
       <span className="name">{account.name}</span>
       <Balance currency={account.currency} amount={balance?.amount} />
       <span className="sub">{hints.filter(Boolean).join(' · ')}</span>
+      <Estimate account={account} />
       {cleared && cleared.amount !== balance?.amount && (
         <span className="cleared">
           {t('cleared')} <Balance currency={account.currency} amount={cleared.amount} />

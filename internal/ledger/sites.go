@@ -368,11 +368,11 @@ func (s *Service) ChooseLogos(ctx context.Context, who store.Who, choices []Logo
 		batch := &pgx.Batch{}
 		for _, c := range choices {
 			if c.Site == "" {
-				batch.Queue("UPDATE payee SET site_refused = true WHERE space_id = "+curSpace+" AND id IN ("+seenPayee+
+				batch.Queue("UPDATE payee SET site_refused = true WHERE space_id = "+curSpace+" AND id IN ("+seenPayee+ownName+
 					" AND id = ANY($1))", c.Payees)
 			} else {
 				batch.Queue("INSERT INTO logo (space_id, id, payee_id, site, image) SELECT "+curSpace+", uuidv7(), id, $2, $3 FROM ("+
-					seenPayee+" AND id = ANY($1)) p ON CONFLICT (space_id, payee_id) DO NOTHING", c.Payees, c.Site, c.Image)
+					seenPayee+ownName+" AND id = ANY($1)) p ON CONFLICT (space_id, payee_id) DO NOTHING", c.Payees, c.Site, c.Image)
 			}
 			if c.Family {
 				batch.Queue("INSERT INTO known_site (space_id, label, site, image) VALUES ("+curSpace+

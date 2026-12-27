@@ -27,7 +27,7 @@ est absent.
 | `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`, `shops` et `people` (guident la recherche des logos). |
 | `known_labels[]` | Noms connus : `kind` (`name` ou `word`), `sense`, `label`, `category_id`, `position` (entre deux mots trouvés, le plus petit l'emporte). |
 | `known_sites[]` | Sites des commerçants : `label`, `site` (absent : refusé), `file` (le logo dans le ZIP). |
-| `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`. |
+| `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`, `merged_into` (un ancien nom, fusionné dans ce tiers, qui y mène toujours). |
 | `accounts[]` | Voir ci-dessous. |
 | `imports[]` | Vos imports : `id`, `file_name`, `format`, `file_hash` (SHA-256), `done_at`, `rows` (nombre de lignes par sort : `new`, `link`, `known`, `ignored`, `rejected`, `check`), `action_ref` (son action dans l'historique). |
 | `statements[]` | Contrôles avec la banque des comptes que vous lisez : `id`, `account_id`, `state` (`draft`, `done`), `from`, `to`, `opening`, `closing`, `author`, `done_at`, `author_done`, `ticks[]` (`operation_id`, `ticked`). Les opérations d'un relevé validé portent son `statement_id`. |
@@ -92,4 +92,7 @@ Ce qui change :
 - la personne devient titulaire de chacun de ces comptes ;
 - les liens avec les lignes de banque sont datés du jour de la reprise ;
 - un import repris ne peut plus être annulé ;
+- une fusion de catégories ou de tiers faite avant ne peut plus être défaite : « Défaire » passe à
+  l'action précédente ; une action qui portait une catégorie disparue dans la fusion n'est plus
+  proposée ;
 - les colonnes mémorisées pour un CSV sont à choisir de nouveau.

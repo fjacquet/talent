@@ -7,6 +7,8 @@ import { api, ApiError } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
+import { LinesLink } from '../linking/LinesLink'
+import { Estimate, NeedsNetwork, NetworkLink } from '../offline/Offline'
 import { canEdit } from '../operations/actions'
 import { Operations } from '../operations/OperationList'
 import { Page } from '../shell/Page'
@@ -60,6 +62,9 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
       <p className="hero-figure">
         <Balance currency={account.currency} amount={balance?.amount} emphasis />
       </p>
+      <p>
+        <Estimate account={account} />
+      </p>
       {/* The balance level has no cleared balance: there it is absent for that reason. */}
       {(cleared ? cleared.amount !== balance?.amount : account.balance_out_of_range && account.level !== 'balance') && (
         <p>
@@ -76,6 +81,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
         {edit ? account.name : t('navAccounts')}
       </Link>
       {account.closed && (
+        <NeedsNetwork>
         <Card>
           <p>{t('closedText')}</p>
           {holder && (
@@ -94,19 +100,20 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
           )}
           <ErrorMessage error={error} />
         </Card>
+        </NeedsNetwork>
       )}
       {!edit && (
         <>
           <div className="actions account-actions">
-            <Link to={`/accounts/${account.id}/edit`} className="button plain">
+            <NetworkLink to={`/accounts/${account.id}/edit`}>
               <Settings2 aria-hidden="true" />
               {t('editAccount')}
-            </Link>
+            </NetworkLink>
             {holder && (
-              <Link to={`/accounts/${account.id}/share`} className="button plain">
+              <NetworkLink to={`/accounts/${account.id}/share`}>
                 <UsersRound aria-hidden="true" />
                 {t('sharing')}
-              </Link>
+              </NetworkLink>
             )}
             {canEdit(account) && (
               <Link to={`/operations/new?account=${account.id}`} className="button plain">
@@ -115,6 +122,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
               </Link>
             )}
             {account.level !== 'balance' && <StatementLink accountId={account.id} />}
+            {account.level !== 'balance' && <LinesLink accountId={account.id} />}
           </div>
           {account.level === 'balance' ? <p className="card">{t('balanceOnly')}</p> : <Operations account={account} />}
         </>

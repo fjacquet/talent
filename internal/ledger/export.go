@@ -116,6 +116,8 @@ type ExportPayee struct {
 	Logo   *ExportLogo `json:"logo,omitempty"`
 	// SiteRefused: no site is to be looked for.
 	SiteRefused bool `json:"site_refused,omitempty"`
+	// MergedInto: this name was merged into that payee, and still leads to it.
+	MergedInto *uuid.UUID `json:"merged_into,omitempty"`
 }
 
 // ExportAccount holds, at the balance level, the balance and the arrangement only.
@@ -354,7 +356,9 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		logos = append(logos, l)
 		return l
 	}
-	// The payees of the operations the person reads, now or in their history, and their own private ones.
+	// The payees of the operations the person reads, now or in their history, and their own. A merged name
+	// comes only to who made it, merged it or reads it in the history: a merge into a common payee makes
+	// the name common in the database, and the app still shows it to nobody else.
 	seen := ""
 	if !s.SkipAccessChecks {
 		seen = " AND (p.shared OR p.owner_id = " + curUser + ")"
@@ -364,8 +368,11 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		var id *uuid.UUID
 		var site string
 		doc.Payees = []ExportPayee{}
-		_, err := pgx.ForEachRow(rows, []any{&p.ID, &p.Name, &p.Shared, &p.SiteRefused, &id, &site}, func() error {
-			p.Logo = logo(id, site)
+		_, err := pgx.ForEachRow(rows, []any{&p.ID, &p.Name, &p.Shared, &p.SiteRefused, &p.MergedInto, &id, &site}, func() error {
+			p.Logo = nil
+			if p.MergedInto == nil {
+				p.Logo = logo(id, site)
+			}
 			doc.Payees = append(doc.Payees, p)
 			return nil
 		})
@@ -374,11 +381,17 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		  SELECT o.payee_id AS id FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+`
 		  UNION
 		  SELECT (side.data ->> 'payee_id')::uuid FROM change_log c CROSS JOIN LATERAL (VALUES (c.before), (c.after)) side (data)
-		  WHERE c.space_id = `+curSpace+` AND c.object = 'operation'`+s.visibleHistory()+`)
-		SELECT p.id, p.name, p.shared, p.site_refused, l.id, coalesce(l.site, '') FROM payee p
+		  WHERE c.space_id = `+curSpace+` AND c.object = 'operation'`+s.visibleHistory()+`
+		  UNION
+		  SELECT c.object_id FROM change_log c
+		  WHERE c.space_id = `+curSpace+` AND c.object = 'payee' AND c.action = 'merge' AND c.owner_id = `+curUser+`),
+		chosen AS (
+		  SELECT p.id, p.merged_into FROM payee p WHERE p.space_id = `+curSpace+seen+`
+		    AND (p.id IN (SELECT id FROM used) OR p.owner_id = `+curUser+` AND (NOT p.shared OR p.merged_into IS NOT NULL)))
+		SELECT p.id, p.name, p.shared, p.site_refused, p.merged_into, l.id, coalesce(l.site, '') FROM payee p
 		LEFT JOIN logo l ON l.space_id = p.space_id AND l.payee_id = p.id
 		WHERE p.space_id = `+curSpace+seen+`
-		  AND (p.id IN (SELECT id FROM used) OR NOT p.shared AND p.owner_id = `+curUser+`)
+		  AND p.id IN (SELECT id FROM chosen UNION SELECT merged_into FROM chosen)
 		ORDER BY p.name, p.id`)
 
 	accounts, e := s.accounts(ctx, tx, uuid.Nil())

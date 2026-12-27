@@ -25,6 +25,7 @@ const unusable = (error: unknown) => error instanceof ApiError && error.code ===
 export const unanswered = (error: unknown) =>
   error instanceof ApiError && (error.status === 0 || error.status >= 500 || error.code === 'bad_answer')
 const leave = () => location.assign('/')
+export const privacyPage = 'https://fjacquet.github.io/talent/vie-privee/'
 
 export function Invitation() {
   const token = useInviteToken()
@@ -234,6 +235,10 @@ function Notice({ offer: { operator } }: { offer: Announcement }) {
           {item(CalendarClock, 'indigo', t('noticeHowLong'), t('noticeRetention', { operator }))}
           {item(Power, 'slate', t('noticeIfStops'), t('noticeStops'))}
         </dl>
+        {/* A new window: the link of the invitation is kept by this page only. */}
+        <a href={privacyPage} target="_blank" rel="noopener">
+          {t('privacyLink')}
+        </a>
       </Card>
     </>
   )

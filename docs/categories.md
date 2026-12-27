@@ -7,6 +7,23 @@ Une nouvelle famille reçoit une liste de départ, celle de
 supprimez dans **Réglages > Catégories**. Tous les membres voient les mêmes catégories, sous les mêmes
 noms, quelle que soit la langue de leur application.
 
+## Fusionner deux catégories
+
+Ouvrez une catégorie, puis **Fusionner avec…**. Tout ce qu'elle contient passe dans l'autre : les
+opérations, les noms connus et les sous-catégories. Une dépense ne se fusionne pas dans un revenu.
+L'aperçu compte les opérations que vous voyez, « et peut-être d'autres, non visibles ». **Défaire**
+remet ce qui est encore là où la fusion l'a mis ; ce qui a changé depuis reste comme maintenant.
+
+## Les tiers
+
+**Réglages > Tiers** les liste : recherche, nombre d'opérations, catégorie habituelle, nom, logo. Les
+noms semblables sont rapprochés en tête de liste.
+
+**Fusionner avec…** fait passer les opérations d'un tiers dans un autre, qui garde son logo, sinon
+prend celui du premier. L'ancien nom reste reconnu : un prochain import le range dans le bon tiers. Si
+un tiers à vous seul rejoint un tiers commun, son nom devient commun ; l'écran le dit avant. Un tiers
+commun ne rejoint jamais un tiers à vous seul.
+
 ## Les noms connus
 
 Un nom connu relie un texte à une catégorie : « Boulangerie du Pont » à Alimentation. Dans

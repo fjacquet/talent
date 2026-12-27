@@ -19,6 +19,8 @@ navigateur, sur téléphone comme sur ordinateur.
 - [Exporter toutes ses données](export.md) en JSON et CSV.
 - [Classer ses dépenses](categories.md) et importer les noms déjà connus de
   [camt-csv](https://fjacquet.github.io/camt-csv/).
+- [Sans réseau](hors-ligne.md) : lire ses comptes et saisir une dépense sans connexion, avec
+  l'application installée.
 - [Partager](partager.md) : inviter une personne dans sa famille et choisir, compte par compte, ce
   qu'elle voit.
 
@@ -27,7 +29,7 @@ Des réponses courtes sont dans les [questions fréquentes](faq.md). Le projet e
 
 ## Pas encore
 
-- La saisie sans réseau.
+- La reprise de l'historique d'une autre application.
 
 ## Trois principes
 

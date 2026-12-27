@@ -261,9 +261,20 @@ func (s *Service) replay(ctx context.Context, tx pgx.Tx, want Operation) (*Opera
 	}
 	// The payee kept the spelling of the one that was reused.
 	if first.Account != want.Account || !sameMoney(&first.Amount, &want.Amount) || !same(first.OperatedOn, want.OperatedOn) ||
-		!same(first.BookedOn, want.BookedOn) || !same(first.ValueOn, want.ValueOn) || !strings.EqualFold(first.Payee, want.Payee) ||
+		!same(first.BookedOn, want.BookedOn) || !same(first.ValueOn, want.ValueOn) ||
 		first.Note != want.Note || !sameMoney(first.Original, want.Original) || !sameLines(first.Splits, want.Splits) {
 		return nil, conflict("id_reused")
+	}
+	// The payee may have been sent under a name that has since been merged into another.
+	if !strings.EqualFold(first.Payee, want.Payee) {
+		var merged bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM payee WHERE space_id = "+curSpace+
+			" AND lower(name) = lower($1) AND merged_into = $2)", want.Payee, first.PayeeID).Scan(&merged); err != nil {
+			return nil, err
+		}
+		if !merged {
+			return nil, conflict("id_reused")
+		}
 	}
 	cur.replayed = true
 	return cur, nil
@@ -277,7 +288,7 @@ func (s *Service) GetOperation(ctx context.Context, who store.Who, id uuid.UUID)
 			return err
 		}
 		out = *o
-		out.Bank, err = bankText(ctx, tx, id)
+		out.Bank, err = bankText(ctx, tx, out)
 		return err
 	})
 	return out, err

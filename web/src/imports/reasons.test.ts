@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import en from '../i18n/en.json'
 import fr from '../i18n/fr.json'
-import { booked, reasonKeys, type Row } from './model'
+import { booked, patched, reasonKeys, type Row } from './model'
 
 const contract = readFileSync(new URL('../../../api/openapi.yaml', import.meta.url), 'utf8')
 const enumOf = (name: string) => new RegExp(`\\n    ${name}:.*enum: \\[([^\\]]*)\\]`).exec(contract)![1].split(', ')
@@ -27,4 +27,11 @@ test('a row says what will be written', () => {
   expect(row({ decision: 'link' })).toBe('link')
   expect(row({ decision: 'link', choice: { new: true } })).toBe('category')
   expect(row({ decision: 'known', reason: 'edge_day' })).toBe('none')
+})
+
+test('an answer takes the place of its rows, but not of one still being answered', () => {
+  const row = (position: number, more: Partial<Row> = {}): Row => ({ position, account_key: '', decision: 'new', ...more })
+  const shown = [row(1), row(2, { choice: { ignore: true } }), row(3)]
+  const rows = patched(shown, [row(1, { decision: 'rejected' }), row(2, { decision: 'rejected' })], new Set([2]))
+  expect(rows.map((r) => [r.decision, !!r.choice?.ignore])).toEqual([['rejected', false], ['rejected', true], ['new', false]])
 })

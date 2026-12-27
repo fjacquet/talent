@@ -58,3 +58,34 @@ func TestImportVolume(t *testing.T) {
 		})
 	}
 }
+
+// What one answer costs: itself, and one look at the preview, which is what each page of rows costs.
+func TestImportAnswerVolume(t *testing.T) {
+	for _, rows := range []int{1000, 5000} {
+		t.Run(fmt.Sprint(rows), func(t *testing.T) {
+			b := newBook(t)
+			list := make([]bankEntry, rows)
+			for i := range list {
+				list[i] = bankEntry{1 + i%28, -100 - i%700, fmt.Sprintf("R%d", i), fmt.Sprintf("PMT CARTE SHOP %c%c", 'A'+i%26, 'A'+i/26%26)}
+			}
+			p := b.makeAccounts(b.Alice, b.preview(b.Alice, camt(ibanJoint, 100_000_000, 1, 31, list)))
+			timed := func(what string, f func()) {
+				start := time.Now()
+				f()
+				t.Logf("%s: %v", what, time.Since(start).Round(time.Millisecond))
+			}
+			for i := range 3 {
+				timed("answer", func() {
+					p = b.choose(b.Alice, ledger.RowChoice{Position: 10 + i, Choice: ledger.Choice{Category: ledger.Set(&b.Fees)}})
+				})
+				if len(p.Changed) != 1 || p.Moved {
+					t.Fatalf("changed %d rows", len(p.Changed))
+				}
+				timed("one look (a page of rows)", func() {
+					_, err := b.CurrentPreview(ctx, b.Alice)
+					b.must(err)
+				})
+			}
+		})
+	}
+}
