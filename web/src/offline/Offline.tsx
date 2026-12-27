@@ -23,7 +23,7 @@ import { useToast } from '../ui/Toast'
 import { writtenDate } from '../operations/fields'
 import { copyOf, onCopy, renew } from './copy'
 import { canKeep } from './db'
-import { erase, flush, onQueue, queued, sending, stuck, type Queued } from './queue'
+import { discard, erase, flush, onQueue, queued, retryStuck, sending, stuck, type Queued } from './queue'
 
 export const useOffline = () => useSyncExternalStore(connection.subscribe, connection.down)
 
@@ -40,14 +40,17 @@ export function Sync() {
     // So that the system does not take the entries back. The answer is shown in the settings.
     void navigator.storage?.persist?.().catch(() => {})
     const back = () => {
-      if (document.visibilityState === 'visible') void contact()
+      if (document.visibilityState !== 'visible') return
+      // An installed app is resumed, not opened again.
+      retryStuck()
+      void contact()
     }
     const online = () => void contact().then(() => queries.invalidateQueries())
     const offline = () => connection.set(true)
     // A server in trouble says nothing when it is better: asked again while something waits.
     const retry = setInterval(() => {
       void queued().then(async (list) => {
-        if (list.some((e) => e.user === me.id && !e.sent && !e.refused)) await contact()
+        if (list.some((e) => e.user === me.id && !e.sent && !e.refused && !stuck(e))) await contact()
       })
     }, 60_000)
     const stops = [
@@ -297,7 +300,9 @@ export function SignOutButton({ children }: { children: React.ReactNode }) {
             onPress={() =>
               run(() =>
                 signOut(async () => {
-                  for (const e of await mine()) await erase(e.id)
+                  // Open in a form elsewhere too: the person asked. One on its way reaches the books.
+                  const away = await sending()
+                  for (const e of await mine()) if (!away.has(e.id)) await discard(e.id)
                 }),
               )
             }

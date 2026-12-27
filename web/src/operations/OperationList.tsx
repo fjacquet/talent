@@ -153,7 +153,8 @@ export function Operations({ account }: { account?: Account }) {
     },
     d: () => {
       const o = focused()
-      if (o && !o.transfer && editable(o)) navigate(`/operations/new?copy=${o.id}`)
+      // As the button of the detail, which is not there without network.
+      if (o && !offline && !o.transfer && editable(o)) navigate(`/operations/new?copy=${o.id}`)
     },
     p: () => {
       const o = focused()

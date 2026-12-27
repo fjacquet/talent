@@ -44,6 +44,8 @@ export const refusal = (error: ApiError) => permanent.includes(error.status) && 
 const failures = new Map<string, number>()
 const failureKey = (e: Queued) => `${e.id}@${e.rev}`
 export const stuck = (e: Queued) => (failures.get(failureKey(e)) ?? 0) >= 3
+/** A new opening, or a return to the app: what was set aside is tried again. */
+export const retryStuck = () => failures.clear()
 
 // One tab at a time. Without the Locks API, the revisions still keep a correction from being lost.
 const locked = async <T>(name: string, work: () => Promise<T>): Promise<T> =>
@@ -75,6 +77,8 @@ export function hold(id: string, granted?: () => void): () => void {
 /** Erases an entry that nobody is sending; false when it is on its way, or in an open form. */
 export const erase = (id: string) =>
   unlessHeld(lockOf(id), false, async () => {
+    // A form that was left during its own send no longer holds it.
+    if ((await sending()).has(id)) return false
     await unsent(id)
     tell('changed')
     return true
@@ -133,31 +137,38 @@ export function flush(user: string, own?: string): Promise<Map<string, Operation
   })
 }
 
+/** The entry as the form knows it in the queue: it moves with each correction that is written. */
+export type Correcting = { id: string; rev: number }
+
 /** Writes the entry: false when it corrects one that has been sent or changed since it was opened. */
-async function keep(entry: Queued, correcting?: { id: string; rev: number }) {
+async function keep(entry: Queued, correcting?: Correcting) {
   if (!correcting) {
     await put('queue', entry)
     return true
   }
   // After the send that may be running.
   return locked('talent-queue', async () => {
-    let taken = false
-    await update(correcting.id, (e) => {
-      if (!e || e.sent || e.rev !== correcting.rev) return
-      taken = true
-      return correcting.id === entry.id ? { ...entry, rev: e.rev + 1 } : null
-    })
-    // A new id: the deleted one cannot come back.
-    if (taken && correcting.id !== entry.id) await put('queue', entry)
-    return taken
+    const old = await one(correcting.id)
+    if (!old || old.sent || old.rev !== correcting.rev) return false
+    if (correcting.id === entry.id) {
+      entry.rev = old.rev + 1
+      await update(entry.id, () => entry)
+    } else {
+      // A new id, as the deleted one cannot come back. Written first: never neither.
+      await put('queue', entry)
+      await unsent(correcting.id)
+    }
+    Object.assign(correcting, { id: entry.id, rev: entry.rev })
+    return true
   })
 }
 
 /**
  * Keeps the entry, then tries to send it. Answers what the server saved, or undefined when it waits.
- * `correcting` is the entry, as it was opened, that this one replaces. The caller holds `input.id`.
+ * `correcting` is the entry that this one replaces, and is brought up to date for the next press. The
+ * caller holds `input.id`.
  */
-export async function enter(user: string, space: string, input: Input, correcting?: { id: string; rev: number }): Promise<Operation | undefined> {
+export async function enter(user: string, space: string, input: Input, correcting?: Correcting): Promise<Operation | undefined> {
   // Nothing can be kept, or the first version has left: sent as it is, and the answer is said.
   if (!(await keep({ id: input.id, user, space, input, rev: 1 }, correcting).catch(() => false))) return post(user, space, input)
   tell('changed')

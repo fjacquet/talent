@@ -85,6 +85,18 @@ describe('the copy', () => {
     expect(await names()).toBe('2')
   })
 
+  it('stays when the 404 is not the server’s, as a proxy gives during a deployment', async () => {
+    const first = refresh(me, 's')
+    await asked(1)
+    gets[0](later, 'mine')
+    await first
+    const lost = refresh(me, 's')
+    await asked(2)
+    gets[1]('', undefined, new ApiError(404, 'bad_answer'))
+    await lost
+    expect(await names()).toBe('mine')
+  })
+
   it('goes at once when the family is no longer one’s own', async () => {
     const first = refresh(me, 's')
     await asked(1)

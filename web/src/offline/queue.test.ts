@@ -90,6 +90,34 @@ describe('an entry being sent', () => {
   })
 })
 
+describe('a waiting entry corrected twice from the same form', () => {
+  // The form holds one object for as long as it is open.
+  const twice = async (second?: unknown) => {
+    keep('1', '-9')
+    const correcting = { id: '1', rev: 1 }
+    const first = enter('u', 's', input('1', '-10'), correcting)
+    await sending()
+    posts[0].answer(refused)
+    await expect(first).rejects.toBe(refused)
+    const next = enter('u', 's', input('1', '-11'), correcting)
+    await sending(2)
+    posts[1].answer(second)
+    return next
+  }
+
+  it('leaves nothing waiting once the second is accepted', async () => {
+    await twice()
+    expect(rows.get('1')).toMatchObject({ sent: true, input: { amount: { amount: '-11' } } })
+    expect(rows.get('1')).not.toHaveProperty('refused')
+  })
+
+  it('keeps the second when it cannot be sent', async () => {
+    expect(await twice(new ApiError(0, 'offline'))).toBeUndefined()
+    expect(rows.get('1')).toMatchObject({ input: { amount: { amount: '-11' } } })
+    expect(rows.get('1')).not.toHaveProperty('refused')
+  })
+})
+
 describe('an entry that the server fails on', () => {
   it('lets the others pass after three failures, until the next opening', async () => {
     keep('1', '-9')

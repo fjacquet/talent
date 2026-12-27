@@ -48,6 +48,9 @@ export const readFromDevice = (read: typeof kept) => {
   kept = read
 }
 
+/** How long unused data stays in memory. */
+export const keptFor = 4 * 60 * 60_000
+
 // What this page was answered and wrote: the copy never replaces something newer on screen.
 const answered = new Map<string, number>()
 let wrote = 0
@@ -116,7 +119,8 @@ async function unanswered(request: Request, failure: ApiError): Promise<Response
   const found = request.method === 'GET' ? await kept?.(new URL(request.url)).catch(() => undefined) : undefined
   const shown = answered.get(request.url)
   // One lost reading of something on screen: it stays, and is said to be perhaps old.
-  if (shown !== undefined && !(found && wrote > shown && found.asked >= wrote)) throw failure
+  // Past `keptFor` it may be gone from memory: the copy then.
+  if (shown !== undefined && Date.now() - shown < keptFor && !(found && wrote > shown && found.asked >= wrote)) throw failure
   connection.set(true)
   if (!found) throw failure
   return new Response(JSON.stringify(found.body), { headers: { 'Content-Type': 'application/json' } })

@@ -100,6 +100,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   // What the fields start with.
   const [source] = useState(initial ?? copy)
   const [entry] = useState(correcting)
+  const queuedAs = useRef(entry && { id: entry.id, rev: entry.rev })
   const { t, i18n } = useTranslation()
   const { me, space } = useSession()
   const offline = useOffline()
@@ -299,10 +300,14 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
       if (initial) saved = await change(wanted)
       else {
         try {
-          const data = await enter(me.id, space.id, { id, ...wanted }, entry && { id: entry.id, rev: entry.rev })
+          const data = await enter(me.id, space.id, { id, ...wanted }, queuedAs.current)
           if (data) saved = { operation: data, written: 'yes' }
         } catch (error) {
-          if (!entry && error instanceof ApiError && error.code === 'unauthenticated') abandoned.current = id
+          if (!entry && error instanceof ApiError && error.code === 'unauthenticated') {
+            // Left before the answer: given up at once, as closing the form afterwards would.
+            if (gone.current) void discard(id)
+            else abandoned.current = id
+          }
           throw error
         }
         abandoned.current = undefined

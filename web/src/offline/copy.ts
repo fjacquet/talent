@@ -107,7 +107,8 @@ async function fetchCopy(me: Profile, space: string): Promise<boolean> {
     return written
   } catch (error) {
     // Removed from the family: its books go at once.
-    if (error instanceof ApiError && error.status === 404) {
+    // Only the server's own 404: a proxy answers one too while the server restarts.
+    if (error instanceof ApiError && error.code === 'not_found') {
       await remove('copy', key).catch(() => {})
       tell(true)
     }
