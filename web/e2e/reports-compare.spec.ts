@@ -104,6 +104,9 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   await expect(head).toContainText('comparé à')
   await expect(head).toContainText('Comptes : Commun')
   await expect(head).toContainText('Imprimé le')
+  // The report alone: the net worth of every account is not for who the page is handed to.
+  await expect(page.getByRole('heading', { name: 'Patrimoine net' })).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Patrimoine en CHF' })).toBeHidden()
   await expect(page.locator('.topbar')).toBeHidden()
   await expect(page.getByLabel('Comparer avec')).toBeHidden()
   await expect(button(page, 'Imprimer')).toBeHidden()
@@ -129,9 +132,57 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   await noe.page.getByRole('button', { name: 'Chez Noé', exact: true }).click()
   await expect(noe.page.getByText('Rien sur cette période.')).toBeVisible()
   await expect(noe.page.locator('.page-body')).not.toContainText('Commun')
+  await expect(noe.page.locator('.print-head')).not.toContainText('Comptes')
+  await expect(button(noe.page, 'Enregistrer le rapport')).toBeDisabled()
   await noe.context.close()
 
   await button(page, 'Supprimer « Ménage »').click()
   await expect(page.locator('.saved-reports')).toHaveCount(0)
   await expect(title(page, 'Rapports')).toBeVisible()
+})
+
+test('unticking, loading, eight digits, and how figures look', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  const { space, courant } = await books(page, server)
+  const c = await categories(page, space)
+  await operation(page, space, courant, '-12345678', 'CHF', { category: c['Alimentation'] })
+  await operation(page, space, courant, '-23456789', 'CHF', { category: c['Alimentation'], date: lastMonth() })
+  await page.goto('/reports')
+  await expect(card(page, 'CHF')).toBeVisible()
+
+  // The last account unticked is all accounts again.
+  await page.getByText('Tous les comptes', { exact: true }).click()
+  const box = page.getByRole('checkbox', { name: 'Courant' })
+  await box.click()
+  await expect(box).toBeChecked()
+  await box.click()
+  await expect(box).not.toBeChecked()
+  await expect(page.locator('.report-accounts summary')).toHaveText('Tous les comptes')
+  await expect(card(page, 'CHF').locator('.total')).toContainText(amount('12’345’800,00'))
+
+  // While the answers are on their way, no figure stands for another.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/reports/spending*', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByLabel('Comparer avec').selectOption('previous')
+  await expect(page.locator('.compared')).toBeVisible()
+  await expect(page.locator('.compare')).toHaveCount(0)
+  release()
+  await expect(row(page, 'Alimentation')).toContainText(amount('23’456’849,00'))
+
+  // Eight digits on a phone: nothing to scroll sideways, the name on one line of its own.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  const name = (await row(page, 'Alimentation').getByRole('rowheader').boundingBox())!
+  expect(name.width).toBeGreaterThan(200)
+  const figure = row(page, 'Alimentation').getByRole('link').first()
+  await expect(figure).toHaveCSS('color', 'rgb(15, 92, 77)')
+  // More or less spent is neither good nor bad news.
+  const text = await row(page, 'Sport').getByRole('rowheader').evaluate((e) => getComputedStyle(e).color)
+  await expect(row(page, 'Sport').locator('td .money').last()).toHaveCSS('color', text)
+  await expect(row(page, 'Sport').locator('td .money').last()).toHaveClass('money')
+  if (shots) await page.screenshot({ path: `${shots}/eight-digits-phone.png`, fullPage: true })
+  await accessible(page, 'large comparison')
 })

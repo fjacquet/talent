@@ -28,7 +28,7 @@ export function Comparison({
     <div className="reports">
       {report.currencies.map(({ currency, rows, total: sum }) => {
         const cell = (value: string | undefined, to?: string) => (
-          <td>
+          <td role="cell">
             {value === undefined ? (
               <>
                 <span aria-hidden="true">–</span>
@@ -44,13 +44,13 @@ export function Comparison({
           </td>
         )
         const difference = (value: string) => (
-          <td>
-            <Money value={value} currency={currency} signed />
+          <td role="cell">
+            <Money value={value} currency={currency} signed neutral />
           </td>
         )
         const line = (r: ComparedRow, child: boolean) => [
-          <tr key={`${r.row.id} ${r.row.direct}`} className={child ? 'child' : undefined}>
-            <th scope="row">{nameOf(r.row)}</th>
+          <tr role="row" key={`${r.row.id} ${r.row.direct}`} className={child ? 'child' : undefined}>
+            <th scope="row" role="rowheader">{nameOf(r.row)}</th>
             {cell(r.now, operations(r.row, currency, 'current'))}
             {cell(r.before, operations(r.row, currency, 'other'))}
             {difference(r.difference)}
@@ -59,19 +59,20 @@ export function Comparison({
         return (
           <Card key={currency} className="report">
             <h2>{currency}</h2>
-            <table className="compare">
+            {/* The roles are said again: a phone lays the rows out as grids, which drops them in some browsers. */}
+            <table className="compare" role="table">
               <caption className="sr-only">{t('comparisonIn', { currency })}</caption>
-              <thead>
-                <tr>
+              <thead role="rowgroup">
+                <tr role="row">
                   <td />
-                  <th scope="col">{heads[0]}</th>
-                  <th scope="col">{heads[1]}</th>
-                  <th scope="col">{t('difference')}</th>
+                  <th scope="col" role="columnheader">{heads[0]}</th>
+                  <th scope="col" role="columnheader">{heads[1]}</th>
+                  <th scope="col" role="columnheader">{t('difference')}</th>
                 </tr>
               </thead>
-              <tbody>
-                <tr className="sum">
-                  <th scope="row">{total}</th>
+              <tbody role="rowgroup">
+                <tr role="row" className="sum">
+                  <th scope="row" role="rowheader">{total}</th>
                   {cell(sum.now)}
                   {cell(sum.before)}
                   {difference(sum.difference)}

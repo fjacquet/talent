@@ -26,7 +26,7 @@ export function NetWorth() {
       (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space: space.id }, query: { step } } })).data!,
   })
   return (
-    <section aria-labelledby="net-worth">
+    <section aria-labelledby="net-worth" className="no-print">
       <h2 id="net-worth">{t('netWorth')}</h2>
       <Segments
         label={t('netWorthStep')}

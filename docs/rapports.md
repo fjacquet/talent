@@ -46,6 +46,7 @@ pour le renommer, la corbeille pour le supprimer. Vous seul les voyez.
 
 **Imprimer** ouvre l'impression du navigateur, qui sait aussi en faire un PDF : une page A4 en noir
 et blanc, avec la période et la date d'impression.
+Le rapport est imprimé seul : le patrimoine net, qui porte sur tous les comptes, n'y est pas.
 
 ## Patrimoine net
 

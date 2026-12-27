@@ -2815,7 +2815,7 @@ td small.hint {
   padding-left: 0;
   font-weight: 500;
   text-align: left;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .compare thead :is(th, td) {
@@ -2825,6 +2825,44 @@ td small.hint {
 
 .compare .money {
   white-space: nowrap;
+}
+
+.compare a {
+  color: var(--link);
+  font-weight: 600;
+}
+
+/* On a phone the name takes a line of its own, and the three figures the one under it. */
+@media screen and (max-width: 599px) {
+  .compare,
+  .compare thead,
+  .compare tbody {
+    display: block;
+  }
+
+  .compare tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+  }
+
+  .compare thead tr {
+    border-top: 0;
+  }
+
+  .compare thead td {
+    display: none;
+  }
+
+  .compare th,
+  .compare td {
+    border-top: 0;
+  }
+
+  .compare tbody th[scope='row'] {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
 }
 
 /* The card says the currency. */
@@ -2872,16 +2910,8 @@ td small.hint {
     display: block;
   }
 
-  body:has(.print-head) :is(rect, circle) {
+  body:has(.print-head) rect {
     fill: #000 !important;
-  }
-
-  body:has(.print-head) :is(polyline, line) {
-    stroke: #000 !important;
-  }
-
-  body:has(.print-head) .line-chart {
-    max-height: 40mm;
   }
 
   body:has(.print-head) .card {
@@ -2893,7 +2923,13 @@ td small.hint {
     break-after: avoid;
   }
 
-  body:has(.print-head) :is(tr, .report-rows li > a, .history-card) {
+  body:has(.print-head) :is(tr, .report-rows li > a) {
     break-inside: avoid;
   }
+}
+
+/* The net worth under the report wraps too: eight digits must not scroll a phone sideways. */
+.history-card .money.big {
+  font-size: clamp(2rem, 11vw, 3.1rem);
+  white-space: normal;
 }
