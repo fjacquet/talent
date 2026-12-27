@@ -444,6 +444,15 @@ func (s *Service) dividendLines(ctx context.Context, tx pgx.Tx, d draftTrade, wa
 			var category uuid.UUID
 			err := tx.QueryRow(ctx, "SELECT id FROM category WHERE space_id = "+curSpace+
 				" AND lower(name) = ANY($1) AND sense <> $2 ORDER BY parent_id IS NOT NULL, id LIMIT 1", names, never).Scan(&category)
+			// A family whose categories have other names: that of the last dividend of the account.
+			if errors.Is(err, pgx.ErrNoRows) {
+				err = tx.QueryRow(ctx, `SELECT c.id FROM trade t
+					JOIN split x ON x.space_id = t.space_id AND x.operation_id = t.operation_id
+					JOIN category c ON c.space_id = x.space_id AND c.id = x.category_id
+					WHERE t.space_id = `+curSpace+s.readable("t")+` AND t.account_id = $1 AND t.kind = 'dividend' AND NOT t.cancelled
+					AND sign(x.amount) = $2 AND c.sense <> $3 ORDER BY t.day DESC, t.entered DESC, t.id DESC LIMIT 1`,
+					d.account, amount.Amount.Sign(), never).Scan(&category)
+			}
 			switch {
 			case err == nil:
 				l.Category = &category

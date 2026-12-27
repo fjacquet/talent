@@ -9,6 +9,7 @@ import { dateText } from '../lib/dateInput'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
+import { runs } from './runs'
 import { Segments } from './Segments'
 
 type Line = components['schemas']['NetWorthReport']['currencies'][number]
@@ -71,7 +72,7 @@ function History({ line }: { line: Line }) {
   const values = known.map((p) => Number(p.balance.amount))
   const low = Math.min(...values)
   const high = Math.max(...values)
-  const x = (i: number) => (known.length < 2 ? width / 2 : margin + (i * (width - 2 * margin)) / (known.length - 1))
+  const x = (i: number) => (points.length < 2 ? width / 2 : margin + (i * (width - 2 * margin)) / (points.length - 1))
   const y = (v: number) => (high === low ? height / 2 : margin + ((high - v) * (height - 2 * margin)) / (high - low))
   const last = points[points.length - 1]
   const unpriced = last.unpriced && <p className="hint">{t('unpriced', { what: last.unpriced.join(', ') })}</p>
@@ -103,9 +104,14 @@ function History({ line }: { line: Line }) {
         aria-label={t('chartLabel', { currency, from: day(points[0].date), to: day(last.date) })}
       >
         {low < 0 && high > 0 && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
-        <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
-        {values.map((v, i) => (
-          <circle key={known[i].date} cx={x(i)} cy={y(v)} r={3} />
+        {/* A day without a figure leaves a gap. */}
+        {runs(points.map((p) => (p.balance ? Number(p.balance.amount) : undefined))).map((run) => (
+          <g key={run[0][0]}>
+            <polyline points={run.map(([i, v]) => `${x(i)},${y(v)}`).join(' ')} />
+            {run.map(([i, v]) => (
+              <circle key={points[i].date} cx={x(i)} cy={y(v)} r={3} />
+            ))}
+          </g>
         ))}
       </svg>
       <p className="hint">

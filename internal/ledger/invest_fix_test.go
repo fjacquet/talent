@@ -311,3 +311,92 @@ func pow(n int) int {
 	}
 	return p
 }
+
+// positions_worth goes round row-level security: its own check is the only barrier.
+func TestPositionsWorthAsksForARight(t *testing.T) {
+	b, h := investBook(t)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "1", "10.00", ""))
+	rows := func(who store.Who) (n int) {
+		t.Helper()
+		b.must(b.db.App.Read(ctx, who, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, "SELECT count(*) FROM positions_worth($1, '2026-04-15')", b.Joint).Scan(&n)
+		}))
+		return n
+	}
+	if n := rows(b.Alice); n != 1 {
+		t.Fatalf("the holder gets %d rows", n)
+	}
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Chloe.User, ledger.LevelNone))
+	outside := b.David
+	outside.Space = b.Alice.Space
+	for name, who := range map[string]store.Who{"no right": b.Chloe, "another family": b.David, "another family asking in this one": outside} {
+		if n := rows(who); n != 0 {
+			t.Errorf("%s: %d rows", name, n)
+		}
+	}
+}
+
+func TestPricesOfAFileStayOutOfAClosedAccount(t *testing.T) {
+	b, h := investBook(t)
+	_, err := b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = now() WHERE id = $1", b.Joint)
+	b.must(err)
+	out, err := b.ImportPrices(ctx, b.Alice, "symbol;day;price;currency\nSMPL;2026-02-02;4;CHF\n")
+	b.must(err)
+	if n := b.rowCount("SELECT count(*) FROM talent.price WHERE holding_id = $1", h.ID); n != 0 || out.Prices != 0 || !slices.Equal(out.Unmatched, []int{2}) {
+		t.Fatalf("%d prices, %+v", n, out)
+	}
+}
+
+// A family whose categories have other names files a dividend as the last one of the account was.
+func TestDividendFiledAsTheLastOfItsAccount(t *testing.T) {
+	b, h := investBook(t)
+	category := func(name, sense string) uuid.UUID {
+		c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: sense})
+		b.must(err)
+		return c.ID
+	}
+	coupons, withheld, secret := category("Coupons", "income"), category("Retenue", "expense"), category("Autre", "income")
+	kind := "invest"
+	_, err := b.UpdateAccount(ctx, b.Alice, b.Private, ledger.AccountPatch{Type: &kind})
+	b.must(err)
+	hidden := b.holding(b.Alice, b.Private, "Sample Coin", "COIN", "CHF")
+	lines := func(d ledger.Trade) (out []uuid.UUID) {
+		for _, l := range b.get(b.Alice, *d.Operation).Splits {
+			id := uuid.Nil()
+			if l.Category != nil {
+				id = *l.Category
+			}
+			out = append(out, id)
+		}
+		return out
+	}
+	file := func(d ledger.Trade, categories ...uuid.UUID) {
+		t.Helper()
+		op := b.get(b.Alice, *d.Operation)
+		var in []ledger.SplitInput
+		for i, l := range op.Splits {
+			in = append(in, ledger.SplitInput{Category: &categories[i], Amount: l.Amount})
+		}
+		b.patch(b.Alice, op.ID, op.Version, ledger.OperationPatch{Splits: in})
+	}
+	file(b.trade(b.Alice, deal(hidden, "2026-03-09", "dividend", "", "9.00", "")), secret)
+	// Nothing yet on this account, and nothing from another one.
+	first := b.trade(b.Alice, deal(h, "2026-02-09", "dividend", "", "10.00", "1.00"))
+	if got := lines(first); !slices.Equal(got, []uuid.UUID{uuid.Nil(), uuid.Nil()}) {
+		t.Fatalf("first = %v", got)
+	}
+	file(first, coupons, withheld)
+	if got := lines(b.trade(b.Bruno, deal(h, "2026-03-09", "dividend", "", "10.00", "1.00"))); !slices.Equal(got, []uuid.UUID{coupons, withheld}) {
+		t.Fatalf("second = %v", got)
+	}
+	// One without tax in between: the tax is still that of the last that had some.
+	b.trade(b.Alice, deal(h, "2026-03-10", "dividend", "", "10.00", ""))
+	if got := lines(b.trade(b.Alice, deal(h, "2026-03-11", "dividend", "", "10.00", "1.00"))); !slices.Equal(got, []uuid.UUID{coupons, withheld}) {
+		t.Fatalf("after one without tax = %v", got)
+	}
+	// The names of the file come first.
+	named := category("Revenus Financiers", "income")
+	if got := lines(b.trade(b.Alice, deal(h, "2026-03-12", "dividend", "", "10.00", ""))); !slices.Equal(got, []uuid.UUID{named}) {
+		t.Fatalf("named = %v", got)
+	}
+}
