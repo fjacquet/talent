@@ -345,7 +345,9 @@ func TestBudgetLineOpensWhatItCounts(t *testing.T) {
 	b.add(b.Joint, "2026-04-06", "-500.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
 	b.add(b.Joint, "2026-04-07", "-25.00", &b.Fees)
 	b.add(b.Private, "2026-04-08", "-300.00", &b.Food)
-	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00"), envelope(&b.veg, "spent", "50.00")}, b.Joint)
+	carried := envelope(&b.Food, "spent", "400.00")
+	carried.Carry = true
+	id := b.budget(b.Alice, []ledger.LineInput{carried, envelope(&b.veg, "spent", "50.00")}, b.Joint)
 	lines := b.seen(b.Alice, "2026-04-15")[0].Lines
 	list := func(who store.Who, line *uuid.UUID) (ledger.Page, error) {
 		return b.ListOperations(ctx, who, ledger.ListFilter{Budget: &id, Line: line, Date: "2026-04-15"})

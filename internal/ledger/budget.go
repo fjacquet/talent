@@ -316,6 +316,10 @@ func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID
 	if err != nil {
 		return nil, err
 	}
+	// A list is of one period: what is carried into it need not be read. b is this call's own.
+	for i := range b.lines {
+		b.lines[i].Carry = false
+	}
 	entries, splits, err := s.budgetEntries(ctx, tx, b, asOf, true)
 	if err != nil {
 		return nil, err
