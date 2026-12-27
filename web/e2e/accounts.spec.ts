@@ -228,7 +228,8 @@ test.describe(() => {
     }).toPass()
     await expect(title(page, 'Courant')).toBeVisible()
     await page.unroute('**/api/v1/spaces/*/accounts')
-    await button(page, 'Réessayer').click()
+    // The page also asks again by itself: the button may be gone before it is pressed.
+    await button(page, 'Réessayer').click({ timeout: 2000 }).catch(() => {})
     await expect(stale).toHaveCount(0)
   })
 })
