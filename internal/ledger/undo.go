@@ -236,12 +236,8 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 	} else if merge != nil {
 		return s.takeBackMerge(ctx, tx, next, seq, *merge)
 	}
-	if yes, err := isTradeAction(ctx, tx, seq); err != nil {
-		return err
-	} else if yes {
-		return s.takeBackTrade(ctx, tx, next, seq)
-	}
-	// An import is taken back in sets: it also leaves bank lines, and may have moved an opening.
+	// An import is taken back in sets: it also leaves bank lines, may have moved an opening, and may
+	// have written movements.
 	id, moved, err := importOf(ctx, tx, seq)
 	if err != nil {
 		return err
@@ -251,6 +247,11 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 			return err
 		}
 		return s.takeBackImport(ctx, tx, next, seq, *id, moved, steps)
+	}
+	if yes, err := isTradeAction(ctx, tx, seq); err != nil {
+		return err
+	} else if yes {
+		return s.takeBackTrade(ctx, tx, next, seq)
 	}
 	// The links of the action leave, and those it found come back once the operations are as they were.
 	links, err := linkedBy(ctx, tx, seq)
@@ -316,16 +317,16 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		}
 		return p, nil, err
 	}
+	if id, _, err := importOf(ctx, tx, seq); err != nil {
+		return p, nil, err
+	} else if id != nil {
+		return s.checkImport(ctx, tx, seq, *id)
+	}
 	if yes, err := isTradeAction(ctx, tx, seq); err != nil {
 		return p, nil, err
 	} else if yes {
 		p, u, err := s.checkTrade(ctx, tx, seq)
 		return p, u.operations, err
-	}
-	if id, _, err := importOf(ctx, tx, seq); err != nil {
-		return p, nil, err
-	} else if id != nil {
-		return s.checkImport(ctx, tx, seq, *id)
 	}
 	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after, action_ref FROM change_log
 		WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = 'operation'

@@ -15,6 +15,8 @@ describe('several files', () => {
       { counts: { check: 1 } },
       { counts: { rejected: 1 } },
       { edge_day: 1 },
+      // A position to create is shown before anything is written.
+      { positions: [{ account_key: '', name: 'X', currency: 'CHF' }] },
       { unlinked: 1 },
       { accounts: [{ key: '', currency: 'CHF', account_id: 'x', unsure: true }] },
     ]
@@ -46,4 +48,15 @@ describe('several files', () => {
     })
     expect(together(together(together(undefined, file('9.00')), file('10.00')), file('10.00')).gaps).toBe(1)
   })
+})
+
+it('gives no figure for the refused money of several files, which may overlap', () => {
+  const one = (amount?: string): Outcome => ({
+    taken: { id: 'x', file_name: 'x', added: 0, linked: 0, known: 0, ignored: 0, rejected: 1 },
+    result: { id: 'x', added: 0, linked: 0, known: 0, ignored: 0, rejected: 1, uncategorised: 0, awaiting: 0, accounts: [], ...(amount && { missing: [{ amount, currency: 'CHF' }] }) },
+  })
+  const both = together(one('120'), one())
+  expect(both.lacking).toBe(true)
+  expect(both.result!.missing).toBeUndefined()
+  expect(together(one(), one()).lacking).toBeFalsy()
 })
