@@ -323,3 +323,18 @@ func TestUndoEndOfSchedule(t *testing.T) {
 		t.Fatalf("until = %v", *list[0].Until)
 	}
 }
+
+func TestConfirmWithAnotherAmount(t *testing.T) {
+	b, _ := clocked(t, "2027-01-01")
+	b.series(b.Alice, b.rent(b.Joint, "2027-01-01"))
+	ops, _ := b.occurrences(b.Alice, b.Joint)
+	paid := amount("CHF", "-104.50")
+	op, err := b.Confirm(ctx, b.Alice, ops[0].ID, 1, &paid)
+	b.must(err)
+	if op.State != "posted" || op.Amount.String() != "-104.50" || op.Splits[0].Amount.String() != "-104.50" {
+		t.Fatalf("op = %+v", op)
+	}
+	// One « Défaire » takes back both.
+	b.undo(b.Alice)
+	b.wantWritten(b.Joint, "2027-01-01 planned -100.00", "2027-02-01 planned -100.00")
+}

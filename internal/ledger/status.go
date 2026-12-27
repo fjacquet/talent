@@ -2,9 +2,11 @@ package ledger
 
 import (
 	"context"
+	"slices"
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -65,7 +67,23 @@ func (s *Service) latest(ctx context.Context, tx pgx.Tx) (Date, error) {
 var actions = map[string]bool{"confirm": true, "clear": true, "unclear": true, "cancel": true, "restore": true}
 
 // Transition applies confirm, clear, unclear, cancel or restore.
-func (s *Service) Transition(ctx context.Context, who store.Who, id uuid.UUID, version int, action string) (out Operation, err error) {
+func (s *Service) Transition(ctx context.Context, who store.Who, id uuid.UUID, version int, action string) (Operation, error) {
+	return s.transition(ctx, who, id, version, action, nil)
+}
+
+// Confirm is the transition confirm; amount, when given, is what was really paid.
+func (s *Service) Confirm(ctx context.Context, who store.Who, id uuid.UUID, version int, amount *money.Money) (Operation, error) {
+	return s.transition(ctx, who, id, version, "confirm", amount)
+}
+
+// reamount gives next the amount a of its single line.
+func reamount(next *Operation, a money.Money) {
+	next.Amount = a
+	next.Splits = slices.Clone(next.Splits)
+	next.Splits[0].Amount = a
+}
+
+func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, version int, action string, amount *money.Money) (out Operation, err error) {
 	if !actions[action] {
 		return out, ErrNotFound
 	}
@@ -129,13 +147,33 @@ func (s *Service) Transition(ctx context.Context, who store.Who, id uuid.UUID, v
 				return err
 			}
 		}
+		var both Operation
+		together := other != nil && other.State == "planned" && other.effective() <= latest
+		if together {
+			both = *other
+			both.Version++
+			both.State = "posted"
+		}
+		if amount != nil && !sameMoney(amount, &cur.Amount) {
+			switch {
+			case amount.Currency != cur.Amount.Currency:
+				return &ErrRule{Code: "currency_mismatch"}
+			case cur.transferLine() == nil && len(cur.Splits) != 1:
+				return &ErrRule{Code: "several_lines"}
+			case cur.transferLine() == nil:
+				reamount(&next, *amount)
+			// Both sides move the same money, or the change goes through the transfer.
+			case !together || len(cur.Splits) != 1 || len(other.Splits) != 1 || other.Amount.Currency != amount.Currency:
+				return conflict("transfer_other_side")
+			default:
+				reamount(&next, *amount)
+				reamount(&both, amount.Neg())
+			}
+		}
 		if err := s.apply(ctx, tx, seq, action, cur, &next, 0); err != nil {
 			return err
 		}
-		if other != nil && other.State == "planned" && other.effective() <= latest {
-			both := *other
-			both.Version++
-			both.State = "posted"
+		if together {
 			if err := s.apply(ctx, tx, seq, action, other, &both, 0); err != nil {
 				return err
 			}
