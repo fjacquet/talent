@@ -21,6 +21,10 @@ test('accept invitation', async ({ page, server, authenticator }) => {
   ]) {
     await expect(page.getByText(text)).toBeVisible()
   }
+  // A new window, so that the token stays in this one.
+  const privacy = page.getByRole('link', { name: 'Vie privée : ce qui est gardé, et qui peut le lire' })
+  await expect(privacy).toHaveAttribute('href', 'https://fjacquet.github.io/talent/vie-privee/')
+  await expect(privacy).toHaveAttribute('target', '_blank')
   expect(await authenticator.count()).toBe(0)
 
   // The token is read, then gone from the address bar, the history and every request.

@@ -1,0 +1,89 @@
+# Vie privée
+
+Talent tourne sur le serveur de la personne qui l'héberge. Cette page dit ce que ce serveur garde, qui
+peut le lire et ce qui en sort.
+
+## Ce que Talent garde
+
+- Votre prénom, ou le nom que vous avez donné. Aucune adresse e-mail, aucun numéro de téléphone,
+  aucun mot de passe.
+- La partie publique de vos clés d'accès, et vos codes de secours sous une forme qui ne permet pas de
+  les relire.
+- Pour chaque appareil connecté : le navigateur, le système et les dates. Une connexion s'arrête après
+  30 jours sans utilisation.
+- Ce que vous saisissez ou importez : comptes, IBAN, opérations, tiers, notes, catégories, images, et
+  le texte des lignes de banque.
+- L'historique des changements. **Une opération supprimée ou modifiée y reste**, avec ses anciennes
+  valeurs.
+
+Un relevé importé n'est pas gardé comme fichier : restent son nom, son empreinte et les lignes lues.
+Talent ne demande aucun identifiant de banque.
+
+## Qui peut lire
+
+- **Vous et votre famille.** Un nouveau compte n'est visible que de vous. Sur un compte partagé, chacun
+  voit ce que [son droit](partager.md#partager-un-compte) permet : avec « Solde seul », le nom et le
+  solde ; à partir de « Lecture », tout l'historique.
+- **Ce qui est commun à la famille** : les noms des membres, les catégories, les noms connus, les sites
+  et logos retenus, et les tiers utilisés sur un compte partagé.
+- **Un administrateur** invite et retire des membres. Ce rôle ne donne accès à aucun compte.
+- **Une autre famille** du même serveur ne voit rien de la vôtre.
+- **La personne qui héberge le serveur peut techniquement tout lire**, comptes privés compris : la base
+  et ses sauvegardes sont entre ses mains. Elle peut aussi créer un lien de secours, et qui ouvre ce
+  lien entre à votre place. N'utilisez que le serveur de quelqu'un en qui vous avez confiance.
+
+## Ce qui sort du serveur
+
+**Pour les logos**, le serveur visite des sites :
+
+- celui que vous saisissez pour un compte ou un tiers ;
+- celui de votre banque, si vous laissez le champ **Site de la banque** rempli en créant un compte ;
+- quand vous lancez [la recherche des logos](categories.md#sites-et-logos) : les sites connus des
+  commerçants, et des adresses devinées à partir de leur nom (`nom.ch`, `nom.com`, `nom.fr`).
+
+Le site visité, et le service de noms (DNS) du serveur, apprennent quel site ce serveur demande, donc
+parfois le nom d'un commerçant. La demande ne porte que sur ce site : aucun montant, aucun compte, aucun
+identifiant.
+
+**Les sauvegardes** partent chiffrées vers un autre espace de stockage, choisi par la personne qui
+héberge.
+
+Talent ne va chercher aucun taux de change, et n'envoie rien à l'auteur du projet : ni statistiques, ni
+rapports d'erreur, ni données des autres installations. L'interface ne charge rien d'un autre site. Le
+guide que vous lisez est publié sur GitHub Pages : l'ouvrir, c'est visiter un site de GitHub.
+
+## Sur votre appareil
+
+- **Application installée** : une copie de vos comptes, non chiffrée, et les ajouts pas encore envoyés.
+  La copie est effacée à la déconnexion ; les ajouts restent si vous choisissez de les garder. Voir
+  [Sans réseau](hors-ligne.md#ce-que-garde-lappareil).
+- **Onglet du navigateur** : pas de copie de vos comptes.
+- **Dans les deux cas** : un témoin de connexion (cookie), quelques préférences (langue, thème,
+  raccourcis, famille affichée, dernier compte utilisé) et, dans le cache du navigateur, les images des
+  logos déjà affichés, qui peuvent y rester après la déconnexion.
+
+## Journaux
+
+Pour chaque requête, Talent note la méthode, le chemin, le code de réponse et la durée : ni montant, ni
+libellé, ni jeton, ni adresse IP. En cas de panne, il note aussi le message d'erreur. L'adresse IP sert,
+en mémoire seulement, à limiter les essais. Un serveur placé devant Talent tient ses propres journaux :
+mal réglé, il peut garder les noms et les mots cherchés.
+
+## Sauvegardes : combien de temps
+
+Avec les réglages fournis, une sauvegarde a lieu toutes les heures. Sont gardées : toutes celles des 7
+derniers jours, puis une par jour sur 14 jours, une par semaine sur 8 semaines et une par mois sur 12
+mois. La personne qui héberge peut changer ces réglages, et les copies qu'elle fait à la main (avant une
+mise à jour, pendant une restauration) restent jusqu'à ce qu'elle les supprime.
+
+## Exporter et effacer
+
+- [Exporter](export.md) : tout ce que vous voyez, en JSON et CSV, après une nouvelle vérification de
+  votre clé d'accès. Le fichier est en clair : gardez-le en lieu sûr.
+- Effacer une famille : un administrateur le demande dans l'application, après une nouvelle
+  vérification de sa clé et en tapant le nom de la famille. Elle devient aussitôt inaccessible à tous.
+  Pendant 30 jours, la personne qui héberge peut la reprendre ; ensuite, elle est effacée du serveur.
+  Les sauvegardes la perdent au plus douze mois après.
+- Effacer votre compte : quand vous n'avez plus de famille, « Supprimer mon compte » retire votre
+  personne, vos clés, vos connexions et vos codes. Votre nom reste dans l'historique des autres familles
+  dont vous avez été membre.

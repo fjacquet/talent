@@ -9,7 +9,7 @@ import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { addPasskey } from '../auth/passkey'
 import { useReauth } from '../auth/reauth'
-import { unanswered } from '../auth/Invitation'
+import { privacyPage, unanswered } from '../auth/Invitation'
 import { chooseSpace, useSession } from '../auth/session'
 import { dateText, shiftDate, today } from '../lib/dateInput'
 import { DeviceStorage, NeedsNetwork, SignOutButton } from '../offline/Offline'
@@ -126,6 +126,11 @@ export function Settings() {
         <a href="https://fjacquet.github.io/talent/" target="_blank" rel="noopener">
           {t('documentation')}
         </a>
+        <p>
+          <a href={privacyPage} target="_blank" rel="noopener">
+            {t('privacyLink')}
+          </a>
+        </p>
         <details className="licence">
           <summary>{t('iconLicence')}</summary>
           <pre lang="en" tabIndex={0}>{iconLicence}</pre>
