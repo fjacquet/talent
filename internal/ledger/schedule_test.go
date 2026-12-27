@@ -244,7 +244,6 @@ func TestScheduleOfTransfers(t *testing.T) {
 	b.wantWritten(b.Joint, "2027-01-05 planned 60.00", "2027-02-05 planned 60.00")
 }
 
-
 // A series made from an operation starts after it, and never writes what is past.
 func TestScheduleFromOperation(t *testing.T) {
 	b, _ := clocked(t, "2027-03-10")
@@ -362,5 +361,38 @@ func TestRunSchedules(t *testing.T) {
 		if o.Schedule.ID != stopped.ID && o.CreatedBy != b.Alice.User {
 			t.Fatalf("written by %v", o.CreatedBy)
 		}
+	}
+}
+
+// A planned occurrence is matched like any planned operation; within its tolerance it is asked about,
+// and linking it confirms it at the bank's amount, without a second one.
+func TestImportMeetsSchedule(t *testing.T) {
+	b, _ := clocked(t, "2026-01-10")
+	in := b.rent(b.Joint, "2026-01-05")
+	in.Tolerance, in.Count = ptr(amount("CHF", "10.00")), 1
+	b.series(b.Alice, in)
+	for i, c := range []struct {
+		cents  int
+		reason string
+	}{{-15000, ""}, {-10400, "about_amount"}} {
+		p := b.onto(b.Alice, b.preview(b.Alice, camt(ibanJoint, 50000, 1, 31, []bankEntry{{day: 6, cents: c.cents, ref: francs(c.cents)}})), b.Joint)
+		row := p.Rows[0]
+		if i == 0 {
+			if row.Decision != "new" || len(row.Targets) != 0 {
+				t.Fatalf("out of tolerance: %+v", row)
+			}
+			continue
+		}
+		if row.Decision != "check" || row.Reason != c.reason || len(row.Targets) != 1 {
+			t.Fatalf("row = %+v", row)
+		}
+		p = b.choose(b.Alice, ledger.RowChoice{Position: row.Position, Choice: ledger.Choice{Link: row.Targets[0].Operation}})
+		b.commit(b.Alice, p)
+	}
+	got := b.wantWritten(b.Joint, "2026-01-05 posted -104.00")
+	b.undo(b.Alice)
+	got = b.wantWritten(b.Joint, "2026-01-05 planned -100.00")
+	if got[0].Schedule == nil {
+		t.Fatal("no longer an occurrence")
 	}
 }

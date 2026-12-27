@@ -195,6 +195,10 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		row, next := r.data.Row, *cur
 		next.Version++
 		takeBank(&next, row.OperatedOn, row.BookedOn, row.ValueOn, Date(rowDate(row)), latest)
+		// Only an occurrence asked about within its tolerance differs: the bank's amount is what was paid.
+		if !sameMoney(&next.Amount, r.amount) && len(next.Splits) == 1 && next.transferLine() == nil {
+			reamount(&next, *r.amount)
+		}
 		if next.ClearedBy == nil {
 			next.ClearedBy, next.ClearedAt = &who.User, &at
 		}

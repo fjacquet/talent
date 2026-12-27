@@ -706,6 +706,8 @@ type candidate struct {
 	awaiting, simple    bool
 	history             bool // made by a history
 	category            *uuid.UUID
+	// How far a bank line may be from the amount of an occurrence of a series; zero otherwise.
+	tolerance money.Money
 	// Of the bank lines linked to it: their fingerprints, sources and seconds.
 	fingerprints, sources, seconds []string
 	lineDates, lineTexts           []string // the text of a line of another's import stays empty
@@ -743,7 +745,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		  coalesce(s.transfer IS NOT NULL AND transfer_state(s.transfer) = 'awaiting', false), s.lines = 1 AND s.plain = 1,
 		  EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id AND h.operation_id = o.id),
 		  s.category, coalesce(b.fingerprints, '{}'), coalesce(b.sources, '{}'), coalesce(b.seconds, '{}'),
-		  coalesce(b.dates, '{}'), coalesce(b.texts, '{}')
+		  coalesce(b.dates, '{}'), coalesce(b.texts, '{}'), coalesce(t.tolerance::text, '0')
 		FROM operation o
 		LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
 		CROSS JOIN LATERAL (SELECT count(*) AS lines, count(*) FILTER (WHERE kind = 'category') AS plain,
@@ -758,9 +760,13 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		      AND i.author = `+curUser+`) THEN l.text ELSE '' END ORDER BY l.id) AS texts
 		  FROM allocation a JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)
 		  WHERE a.space_id = o.space_id AND a.operation_id = o.id) b ON true
+		LEFT JOIN LATERAL (SELECT c.tolerance FROM schedule_occurrence m
+		  JOIN schedule c ON c.space_id = m.space_id AND c.id = m.schedule_id
+		  WHERE m.space_id = o.space_id AND m.operation_id = o.id LIMIT 1) t ON true
 		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled'
 		  AND o.op_date BETWEEN $2::text::date - 3 AND $3::text::date + 3
-		  AND (abs(o.amount) = ANY($4::text[]::numeric[]) OR s.transfer IS NOT NULL
+		  AND (abs(o.amount) = ANY($4::text[]::numeric[]) OR t.tolerance > 0 AND EXISTS (
+		    SELECT FROM unnest($4::text[]::numeric[]) f WHERE abs(abs(o.amount) - f) <= t.tolerance) OR s.transfer IS NOT NULL
 		    AND ($5 OR abs(s.transferred) = ANY($4::text[]::numeric[])))
 		ORDER BY o.op_date, o.id`, accounts, from, to, slices.Collect(maps.Keys(figures)), exchange)
 	if err != nil {
@@ -768,14 +774,17 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*candidate, error) {
 		c := &candidate{}
-		var currency, amount, transferred string
+		var currency, amount, transferred, tolerance string
 		err := row.Scan(&c.id, &c.account, &currency, &amount, &c.date, &c.state, &c.locked, &c.payee, &c.transfer,
-			&transferred, &c.awaiting, &c.simple, &c.history, &c.category, &c.fingerprints, &c.sources, &c.seconds, &c.lineDates, &c.lineTexts)
+			&transferred, &c.awaiting, &c.simple, &c.history, &c.category, &c.fingerprints, &c.sources, &c.seconds, &c.lineDates, &c.lineTexts, &tolerance)
 		if err != nil {
 			return nil, err
 		}
 		c.day = dayNumber(c.date)
 		if c.amount, err = money.Parse(amount, currency); err != nil {
+			return nil, err
+		}
+		if c.tolerance, err = money.Parse(tolerance, currency); err != nil {
 			return nil, err
 		}
 		c.transferred, err = money.Parse(transferred, currency)
@@ -885,6 +894,7 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 			r.decision, r.reason = "check", "several"
 		}
 	}
+	about(d, list, claimed)
 	shared(d.rows, "link")
 	for _, k := range keys {
 		lots(rows[k], entries[k], claimed)
@@ -898,6 +908,34 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 	}
 	nearHistory(d, list)
 	return claimed
+}
+
+// about asks of every row still to be written whether it is an occurrence of a series at another
+// amount, within the tolerance of the series. An amount that differs is never sure.
+func about(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
+	for _, r := range d.rows {
+		if r.decision != "new" || r.account == uuid.Nil() {
+			continue
+		}
+		for _, c := range list {
+			if c.account != r.account || c.tolerance.Amount.IsZero() || !c.simple || c.locked || len(c.fingerprints) > 0 ||
+				c.amount.Currency != r.amount.Currency || c.amount.Amount.Sign() != r.amount.Amount.Sign() || apart(c.day, r.day) > 3 {
+				continue
+			}
+			gap, err := minus(*r.amount, c.amount)
+			if err != nil {
+				continue
+			}
+			if gap.Amount.Abs(&gap.Amount).Cmp(&c.tolerance.Amount) > 0 {
+				continue
+			}
+			r.targets = append(r.targets, c.target("link"))
+			claimed[c.id] = true
+		}
+		if len(r.targets) > 0 {
+			r.decision, r.reason = "check", "about_amount"
+		}
+	}
 }
 
 // nearHistory asks about every row still to be written that may be an entry of a history: same
