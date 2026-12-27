@@ -69,7 +69,7 @@ func translate(err error) error {
 	case "split_space_id_category_id_fkey":
 		return invalid("category_id")
 	// An id that exists, seen or not.
-	case "operation_pkey":
+	case "operation_pkey", "schedule_pkey":
 		return conflict("id_reused")
 	case "statement_one_draft":
 		return conflict("statement_draft")

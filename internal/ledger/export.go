@@ -555,7 +555,7 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 
 	err = list("operations", func() error {
 		return s.eachOperation(ctx, tx, doc.Accounts, func(_ ExportAccount, o *Operation) error {
-			o.Logo = nil
+			o.Logo, o.Schedule = nil, nil
 			return item(o)
 		})
 	})

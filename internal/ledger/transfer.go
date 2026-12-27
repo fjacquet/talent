@@ -78,6 +78,9 @@ func (s *Service) decorate(ctx context.Context, tx pgx.Tx, ops ...*Operation) er
 	if err := s.payeeLogos(ctx, tx, ops); err != nil {
 		return err
 	}
+	if err := s.decorateSeries(ctx, tx, ops); err != nil {
+		return err
+	}
 	if len(ids) == 0 {
 		return nil
 	}

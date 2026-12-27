@@ -137,13 +137,13 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string
 	// The history keeps what the books hold, never what one person saw of a transfer or of a logo.
 	if old != nil {
 		o := *old
-		o.Transfer, o.Logo = nil, nil
+		o.Transfer, o.Logo, o.Schedule = nil, nil, nil
 		old = &o
 	}
 	if next != nil {
 		next.Status = next.label()
 		o := *next
-		o.Transfer, o.Logo = nil, nil
+		o.Transfer, o.Logo, o.Schedule = nil, nil, nil
 		next = &o
 	}
 	one := func(sql string, args ...any) error {

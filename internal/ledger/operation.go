@@ -42,6 +42,8 @@ type Operation struct {
 	Transfer *TransferRef `json:"transfer,omitempty"`
 	// Bank is given when one operation is asked for; the history does not keep it.
 	Bank *BankText `json:"bank,omitempty"`
+	// Schedule is computed for who asks; the history does not keep it.
+	Schedule *ScheduleRef `json:"schedule,omitempty"`
 	// MatchingAmount is what the lines of the category that a list is filtered on add up to.
 	MatchingAmount *money.Money `json:"matching_amount,omitempty"`
 
