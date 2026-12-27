@@ -57,7 +57,7 @@ func TestOperationRoundTrip(t *testing.T) {
 		}
 	}
 	// Sent twice, a delete says that it is done.
-	for i, want := range []int{204, 410} {
+	for i, want := range []int{200, 410} {
 		if res := alice.do("DELETE", path("/operations/"+id), `{"version":2}`); res.Code != want {
 			t.Fatalf("delete %d: %d %s", i+1, res.Code, res.Body)
 		}

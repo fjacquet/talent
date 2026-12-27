@@ -1,0 +1,296 @@
+package ledger
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// What acts on the two sides of a transfer at once.
+
+// sides are the operations of a transfer that the caller reads, cancelled ones included.
+func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]Operation, error) {
+	rows, err := tx.Query(ctx, `SELECT s.operation_id FROM split s WHERE s.space_id = `+curSpace+
+		` AND s.transfer_id = $1`+s.readable("s")+` ORDER BY s.operation_id`, transfer)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	return s.operations(ctx, tx, ids)
+}
+
+// partner is the other live side of the transfer of o that the caller may change too: nil when there
+// is none, or when it is out of sight, out of reach, cleared, locked or on a closed account.
+func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operation, error) {
+	l := o.transferLine()
+	if l == nil || o.State == "cancelled" {
+		return nil, nil
+	}
+	list, err := s.sides(ctx, tx, *l.Transfer)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range list {
+		if x.ID == o.ID || x.State == "cancelled" || x.StatementID != nil || x.ClearedBy != nil {
+			continue
+		}
+		err := s.require(ctx, tx, x.Account, LevelEdit)
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var closed bool
+		if err := tx.QueryRow(ctx, "SELECT closed_at IS NOT NULL FROM account WHERE space_id = "+curSpace+" AND id = $1",
+			x.Account).Scan(&closed); err != nil || closed {
+			return nil, err
+		}
+		return &x, nil
+	}
+	return nil, nil
+}
+
+// removal is what deleting cur removes: it, and its partner when the caller may delete both.
+func (s *Service) removal(ctx context.Context, tx pgx.Tx, cur *Operation) ([]*Operation, error) {
+	switch {
+	case cur.StatementID != nil:
+		return nil, conflict("operation_locked")
+	case cur.ClearedBy != nil:
+		return nil, conflict("invalid_state")
+	}
+	other, err := s.partner(ctx, tx, cur)
+	if err != nil || other == nil {
+		return []*Operation{cur}, err
+	}
+	return []*Operation{cur, other}, nil
+}
+
+func idsOf(ops []*Operation) []uuid.UUID {
+	ids := make([]uuid.UUID, len(ops))
+	for i, o := range ops {
+		ids[i] = o.ID
+	}
+	return ids
+}
+
+// Deletion names what DeleteOperation would delete now, and writes nothing.
+func (s *Service) Deletion(ctx context.Context, who store.Who, id uuid.UUID) (ids []uuid.UUID, err error) {
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		cur, err := s.visible(ctx, tx, id, LevelEdit)
+		if err != nil {
+			return err
+		}
+		ops, err := s.removal(ctx, tx, cur)
+		ids = idsOf(ops)
+		return err
+	})
+	return ids, err
+}
+
+// DeleteOperation removes an operation, and the other side of its transfer when the caller may; the
+// history stays. It answers what it deleted and says nothing of what else there may be.
+func (s *Service) DeleteOperation(ctx context.Context, who store.Who, id uuid.UUID, version int) (ids []uuid.UUID, err error) {
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		cur, err := s.editable(ctx, tx, id, version)
+		if err != nil {
+			return err
+		}
+		ops, err := s.removal(ctx, tx, cur)
+		if err != nil {
+			return err
+		}
+		for _, o := range ops {
+			if err := s.apply(ctx, tx, seq, "delete", o, nil, 0); err != nil {
+				return err
+			}
+		}
+		ids = idsOf(ops)
+		return nil
+	})
+	return ids, err
+}
+
+// TransferPatch changes both sides. Sent includes the fee. A fee replaces the category lines of the
+// departure, null removes them; those of the arrival stay.
+type TransferPatch struct {
+	Sent        *money.Money          `json:"sent"`
+	Received    *money.Money          `json:"received"`
+	Fee         Nullable[money.Money] `json:"fee"`
+	FeeCategory Nullable[uuid.UUID]   `json:"fee_category_id"`
+	Date        *Date                 `json:"date"`
+	Note        *string               `json:"note"`
+}
+
+func (p TransferPatch) check() error {
+	for field, m := range map[string]*money.Money{"sent": p.Sent, "received": p.Received, "fee": p.Fee.Value} {
+		if m != nil {
+			if err := positive(field, *m); err != nil {
+				return err
+			}
+		}
+	}
+	if p.FeeCategory.Present && p.Fee.Value == nil {
+		return invalid("fee_category_id")
+	}
+	if p.Date != nil {
+		if err := checkDate(string(*p.Date), "date"); err != nil {
+			return err
+		}
+	}
+	if p.Note != nil {
+		return checkNote(*p.Note)
+	}
+	return nil
+}
+
+// amounts puts what p gives into the lines of the two sides, and their sum into the sides.
+func (p TransferPatch) amounts(out, in *Operation) error {
+	for _, c := range []struct {
+		m        *money.Money
+		currency string
+	}{{p.Sent, out.Amount.Currency}, {p.Fee.Value, out.Amount.Currency}, {p.Received, in.Amount.Currency}} {
+		if c.m != nil && c.m.Currency != c.currency {
+			return &ErrRule{Code: "currency_mismatch"}
+		}
+	}
+	out.Splits, in.Splits = slices.Clone(out.Splits), slices.Clone(in.Splits)
+	if p.Fee.Present {
+		out.Splits = []Split{*out.transferLine()}
+		if fee := p.Fee.Value; fee != nil {
+			out.Splits = append(out.Splits, Split{ID: uuid.NewV7(), Kind: "category", Category: p.FeeCategory.Value, Amount: fee.Neg()})
+		}
+	}
+	// others is what a side holds beside its transfer line.
+	others := func(o *Operation) (sum money.Money, err error) {
+		sum = money.Money{Currency: o.Amount.Currency}
+		for _, l := range o.Splits {
+			if l.Kind != "transfer" {
+				if sum, err = sum.Add(l.Amount); err != nil {
+					return sum, &ErrRule{Code: "amount_range"}
+				}
+			}
+		}
+		return sum, nil
+	}
+	leaving, arriving := out.transferLine(), in.transferLine()
+	fees, err := others(out)
+	if err != nil {
+		return err
+	}
+	if p.Sent != nil {
+		// sent = moved + fees, and the fee lines are negative.
+		moved, err := p.Sent.Add(fees)
+		if err != nil {
+			return &ErrRule{Code: "amount_range"}
+		}
+		if moved.Amount.Sign() <= 0 {
+			return invalid("sent")
+		}
+		leaving.Amount = moved.Neg()
+	}
+	if p.Received != nil {
+		arriving.Amount = *p.Received
+	}
+	if back := leaving.Amount.Neg(); back.Currency == arriving.Amount.Currency && !sameMoney(&back, &arriving.Amount) {
+		return &ErrRule{Code: "transfer_amounts"}
+	}
+	if out.Amount, err = minus(leaving.Amount, fees.Neg()); err != nil {
+		return err
+	}
+	rest, err := others(in)
+	if err != nil {
+		return err
+	}
+	in.Amount, err = minus(arriving.Amount, rest.Neg())
+	return err
+}
+
+// UpdateTransfer changes both sides in one action, on the versions of the departure and of the
+// arrival that the caller saw. It needs both, and is refused as a whole.
+func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUID, versions [2]int, p TransferPatch) (result Transfer, err error) {
+	if err := p.check(); err != nil {
+		return result, err
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		list, err := s.sides(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			return ErrNotFound
+		}
+		var live []*Operation
+		var reach bool
+		for i := range list {
+			err := s.require(ctx, tx, list[i].Account, LevelEdit)
+			if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			reach = true
+			if list[i].State != "cancelled" {
+				live = append(live, &list[i])
+			}
+		}
+		if !reach {
+			return ErrForbidden
+		}
+		// Awaiting, hidden or read only: the same answer.
+		if len(live) != 2 {
+			return conflict("transfer_other_side")
+		}
+		if live[0].Amount.Amount.Sign() > 0 {
+			live[0], live[1] = live[1], live[0]
+		}
+		for _, o := range live {
+			if o.StatementID != nil || o.ClearedBy != nil {
+				return conflict("transfer_side_locked")
+			}
+		}
+		for i, o := range live {
+			if o.Version != versions[i] {
+				return &ErrConflict{Code: "version_conflict", Current: *o}
+			}
+		}
+		out, in := *live[0], *live[1]
+		if err := p.amounts(&out, &in); err != nil {
+			return err
+		}
+		latest, err := s.latest(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for i, next := range []*Operation{&out, &in} {
+			next.Version++
+			if p.Date != nil {
+				next.OperatedOn = p.Date
+				if next.State == "posted" && next.effective() > latest {
+					return &ErrRule{Code: "date_in_future"}
+				}
+			}
+			if p.Note != nil {
+				next.Note = *p.Note
+			}
+			if err := s.apply(ctx, tx, seq, "update", live[i], next, 0); err != nil {
+				return err
+			}
+		}
+		if err := s.decorate(ctx, tx, &out, &in); err != nil {
+			return err
+		}
+		result = transferOf(id, out, in)
+		return nil
+	})
+	return result, err
+}

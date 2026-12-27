@@ -106,13 +106,28 @@ func (s *Service) Transition(ctx context.Context, who store.Who, id uuid.UUID, v
 		default:
 			return conflict("invalid_state")
 		}
+		// Both sides of a planned transfer happen together, for who may say so of both.
+		var other *Operation
+		if action == "confirm" {
+			if other, err = s.partner(ctx, tx, cur); err != nil {
+				return err
+			}
+		}
 		if err := s.apply(ctx, tx, seq, action, cur, &next, 0); err != nil {
 			return err
 		}
+		if other != nil && other.State == "planned" && other.effective() <= latest {
+			both := *other
+			both.Version++
+			both.State = "posted"
+			if err := s.apply(ctx, tx, seq, action, other, &both, 0); err != nil {
+				return err
+			}
+		}
 		out = next
-		return nil
+		return s.decorate(ctx, tx, &out)
 	})
-	return out, err
+	return out, otherSide(err)
 }
 
 // stateBeforeCancel reads from the history what the cancellation replaced. Posted when the history

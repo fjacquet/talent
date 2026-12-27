@@ -32,6 +32,16 @@ func (e *ErrRule) Error() string { return e.Code }
 func invalid(field string) error { return &ErrRule{"invalid_request", field} }
 func conflict(code string) error { return &ErrConflict{Code: code} }
 
+// otherSide is the refusal of a change on one side that the books do not accept of the transfer: the
+// reason may be on a side out of sight, so none is given.
+func otherSide(err error) error {
+	var rule *ErrRule
+	if errors.As(err, &rule) && rule.Code == "transfer_invalid" {
+		return conflict("transfer_other_side")
+	}
+	return err
+}
+
 // translate is the one place where a refusal of the database gets its code. Anything not listed
 // stays as it is: a failure, which the API reveals nothing about.
 func translate(err error) error {

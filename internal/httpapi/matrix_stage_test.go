@@ -26,6 +26,8 @@ type secret struct {
 	id, name, currency, iban, note, payee, opening, amount, balance string
 	closed                                                          bool
 	levels                                                          [people]int
+	// more texts that who does not read the account must never get.
+	more []string
 }
 
 type stage struct {
@@ -93,9 +95,9 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			levels                                  [people]int
 		}{
 			{f.Private, "CHF", "CH9300762011623852957", "71000.13", "-41.57", "70958.56", onlyAlice},
-			{f.Joint, "CHF", "DE89370400440532013000", "82000.13", "-42.57", "81957.56", [people]int{4, 3, 2, 1}},
-			{f.Savings, "CHF", "GB82WEST12345698765432", "93000.13", "-43.57", "92956.56", [people]int{4, 1}},
-			{f.Euros, "EUR", "FR1420041010050500013M02606", "64000.13", "", "64000.13", onlyAlice},
+			{f.Joint, "CHF", "DE89370400440532013000", "82000.13", "-42.57", "82015.75", [people]int{4, 3, 2, 1}},
+			{f.Savings, "CHF", "GB82WEST12345698765432", "93000.13", "-43.57", "92999.13", [people]int{4, 1}},
+			{f.Euros, "EUR", "FR1420041010050500013M02606", "64000.13", "-61.77", "63938.36", onlyAlice},
 			{f.Dollars, "USD", "IT60X0542811101000000123456", "55000.13", "", "55000.13", onlyAlice},
 		} {
 			n := string(rune('1' + i))
@@ -122,13 +124,45 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	// Through the service, so that they have a history. Private last: the next that Alice can undo.
 	ops := map[string]string{}
+	day := ledger.Date("2026-02-01")
+	// An exchange from an account of Alice alone to the shared one: 60.44 EUR and 1.33 of fee leave.
+	transfer, out, in := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	chf := func(a string) money.Money {
+		t.Helper()
+		m, err := money.Parse(a, "CHF")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	sent, err1 := money.Parse("61.77", "EUR")
+	fee, err2 := money.Parse("1.33", "EUR")
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	if _, err := w.ledger.CreateTransfer(ctx, f.Alice, ledger.TransferInput{ID: transfer, OutID: out, InID: in,
+		From: f.Euros, To: f.Joint, Sent: sent, Received: chf("58.19"), Fee: &fee, Date: day}); err != nil {
+		t.Fatal(err)
+	}
+	note, payee := "hidden-note-transfer", "Hidden-payee-4"
+	if _, err := w.ledger.UpdateOperation(ctx, f.Alice, out, 1, ledger.OperationPatch{Note: &note, Payee: &payee}); err != nil {
+		t.Fatal(err)
+	}
+	s.secrets[3].payee = payee
+	// The rate is 58.19 / 60.44.
+	s.secrets[3].more = []string{out.String(), note, "60.44", "1.33", "0.96277"}
+	linkIn := uuid.NewV7()
+	if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: linkIn, Account: f.Savings,
+		Amount: chf("42.57"), OperatedOn: &day}); err != nil {
+		t.Fatal(err)
+	}
 	for _, i := range []int{1, 2, 0} {
 		x := s.secrets[i]
 		m, err := money.Parse(x.amount, "CHF")
 		if err != nil {
 			t.Fatal(err)
 		}
-		day, id := ledger.Date("2026-02-01"), uuid.NewV7()
+		id := uuid.NewV7()
 		ops[x.id] = id.String()
 		_, err = w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: id, Account: uuid.MustParse(x.id), Amount: m,
 			OperatedOn: &day, Payee: x.payee, Splits: []ledger.SplitInput{{Category: &f.Food, Amount: m}}})
@@ -156,7 +190,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	s.values = map[string]string{"invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
-		"newOp": uuid.NewV7().String(), "seq": seq, "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String()}
+		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "seq": seq,
+		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String()}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
 	for i := range people {
@@ -229,6 +264,9 @@ func (s *stage) leaks(t *testing.T, person int, body string) {
 		// Never a whole number, even to the holder.
 		if x.iban != "" {
 			hidden = append(hidden, x.iban, x.iban[4:14])
+		}
+		if x.levels[person] < 2 {
+			hidden = append(hidden, x.more...)
 		}
 		if level := x.levels[person]; level < 2 && x.iban != "" {
 			hidden = append(hidden, x.note, x.payee, x.opening, x.amount, strings.TrimPrefix(x.amount, "-"), `"`+x.iban[len(x.iban)-4:]+`"`)

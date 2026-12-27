@@ -96,7 +96,7 @@ func TestIDOutOfSight(t *testing.T) {
 	other.ID = in.ID
 	_, err := b.CreateOperation(ctx, b.Bruno, other)
 	code(t, err, "id_reused")
-	b.must(b.DeleteOperation(ctx, b.Alice, in.ID, 1))
+	b.remove(b.Alice, in.ID, 1)
 	_, err = b.CreateOperation(ctx, b.Bruno, other)
 	code(t, err, "id_reused")
 	_, err = b.GetOperation(ctx, b.Bruno, in.ID)
@@ -107,7 +107,7 @@ func TestRecreateDeleted(t *testing.T) {
 	b := newBook(t)
 	in := b.spend(b.Joint, "-20.00")
 	b.create(b.Bruno, in)
-	b.must(b.DeleteOperation(ctx, b.Bruno, in.ID, 1))
+	b.remove(b.Bruno, in.ID, 1)
 	_, err := b.CreateOperation(ctx, b.Bruno, in)
 	if !errors.Is(err, ledger.ErrGone) {
 		t.Fatalf("err = %v", err)
@@ -120,7 +120,7 @@ func TestRecreateDeleted(t *testing.T) {
 	if !errors.Is(err, ledger.ErrGone) {
 		t.Fatalf("err = %v", err)
 	}
-	if err := b.DeleteOperation(ctx, b.Bruno, in.ID, 1); !errors.Is(err, ledger.ErrGone) {
+	if _, err := b.DeleteOperation(ctx, b.Bruno, in.ID, 1); !errors.Is(err, ledger.ErrGone) {
 		t.Fatalf("deleted twice: %v", err)
 	}
 }
@@ -207,7 +207,7 @@ func TestVersionConflict(t *testing.T) {
 	if got := b.get(b.Alice, op.ID); got.Version != 2 || got.Amount.String() != "-21.00" {
 		t.Fatalf("overwritten: %+v", got)
 	}
-	code(t, b.DeleteOperation(ctx, b.Alice, op.ID, 1), "version_conflict")
+	code(t, b.drop(b.Alice, op.ID, 1), "version_conflict")
 	_, err = b.Transition(ctx, b.Alice, op.ID, 1, "clear")
 	code(t, err, "version_conflict")
 }
@@ -238,7 +238,7 @@ func TestStatusLabels(t *testing.T) {
 	}
 	refused(op, "clear", "invalid_state")
 	refused(op, "cancel", "invalid_state")
-	code(t, b.DeleteOperation(ctx, b.Alice, op.ID, op.Version), "invalid_state")
+	code(t, b.drop(b.Alice, op.ID, op.Version), "invalid_state")
 	op = b.move(b.Alice, op, "unclear")
 	is(op, "entered", "480.00")
 	op = b.move(b.Alice, op, "cancel")
@@ -263,7 +263,7 @@ func TestStatusLabels(t *testing.T) {
 	p = b.move(b.Alice, b.move(b.Alice, p, "cancel"), "restore")
 	is(p, "planned", "480.00")
 	is(b.move(b.Alice, p, "confirm"), "entered", "475.00")
-	b.must(b.DeleteOperation(ctx, b.Alice, p.ID, p.Version+1))
+	b.remove(b.Alice, p.ID, p.Version+1)
 
 	// Locked: a validated statement, which no service writes yet.
 	_, err := b.db.Super.Exec(ctx, "UPDATE talent.operation SET statement_id = $1 WHERE id = $2", uuid.NewV7(), op.ID)
@@ -273,7 +273,7 @@ func TestStatusLabels(t *testing.T) {
 	for _, action := range []string{"clear", "unclear", "cancel", "restore", "confirm"} {
 		refused(op, action, "operation_locked")
 	}
-	code(t, b.DeleteOperation(ctx, b.Alice, op.ID, op.Version), "operation_locked")
+	code(t, b.drop(b.Alice, op.ID, op.Version), "operation_locked")
 	more := amount("CHF", "-1.00")
 	_, err = b.UpdateOperation(ctx, b.Alice, op.ID, op.Version, ledger.OperationPatch{Amount: &more})
 	code(t, err, "operation_locked")
@@ -419,7 +419,7 @@ func TestChangeAccount(t *testing.T) {
 			_, err := b.UpdateOperation(ctx, b.Bruno, op.ID, 2, ledger.OperationPatch{})
 			return err
 		},
-		func() error { return b.DeleteOperation(ctx, b.Bruno, op.ID, 2) },
+		func() error { return b.drop(b.Bruno, op.ID, 2) },
 	} {
 		code(t, f(), "not_found")
 	}
@@ -580,7 +580,7 @@ func TestOperationRightsWithoutGoChecks(t *testing.T) {
 		_, err := b.CreateOperation(ctx, b.Chloe, b.spend(b.Joint, "-1.00"))
 		refusal := map[bool]string{false: "forbidden", true: "not_found"}[skip]
 		code(t, err, refusal)
-		code(t, b.DeleteOperation(ctx, b.Chloe, op.ID, 1), refusal)
+		code(t, b.drop(b.Chloe, op.ID, 1), refusal)
 		_, err = b.Transition(ctx, b.Chloe, op.ID, 1, "clear")
 		code(t, err, refusal)
 		_, err = b.UpdateOperation(ctx, b.Chloe, op.ID, 1, ledger.OperationPatch{})

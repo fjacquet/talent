@@ -98,8 +98,8 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{privateOp}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{jointOp}", `{"version":1,"note":"n"}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{privateOp}", `{"version":1,"account_id":"{joint}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
-	{"DELETE /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{jointOp}", `{"version":1}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
-	{"DELETE /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{privateOp}", `{"version":1}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{jointOp}", `{"version":1}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{privateOp}", `{"version":1}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/operations/{id}/{action}", "/spaces/{space}/operations/{jointOp}/clear", `{"version":1}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/operations/{id}/{action}", "/spaces/{space}/operations/{privateOp}/cancel", `{"version":1}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/operations/{id}/history", "/spaces/{space}/operations/{jointOp}/history", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
@@ -109,6 +109,27 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// {seq} is Alice's last action: to anyone else it is not theirs to undo.
 	{"POST /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", `{"seq":{seq}}`, [people]int{200, 409, 409, 409, 409, 409, 409, 404, 404, 401}},
+
+	// {transferIn} is the arrival, on the shared account, of a transfer from {transferOut}, on an
+	// account of Alice alone: whoever reads the arrival learns nothing of the departure.
+	{"GET /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{transferIn}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{transferOut}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}/history", "/spaces/{space}/operations/{transferIn}/history", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{transferIn}", `{"version":1,"amount":{"amount":"1.00","currency":"CHF"}}`, [people]int{409, 409, 403, 404, 404, 404, 404, 404, 404, 401}},
+	// Database only: the dry run of a reader names the operation that they read, and no other.
+	{"GET /api/v1/spaces/{space}/operations/{id}/deletion", "/spaces/{space}/operations/{transferIn}/deletion", "", [people]int{200, 200, 403 + empty, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}/deletion", "/spaces/{space}/operations/{transferOut}/deletion", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/operations/{id}", "/spaces/{space}/operations/{transferIn}", `{"version":1}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/{id}/unlink", "/spaces/{space}/operations/{transferIn}/unlink", `{"version":1}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/{id}/unlink", "/spaces/{space}/operations/{transferOut}/unlink", `{"version":2}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// Bruno and Chloe have rights on the spare account {empty} too.
+	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{newOut}","in_id":"{newIn}","from":"{joint}","to":"{empty}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{newOut}","in_id":"{newIn}","from":"{private}","to":"{joint}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// The hidden departure's id answers like any id in use.
+	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{transferOut}","in_id":"{newIn}","from":"{joint}","to":"{empty}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{409, 409, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/transfers/{id}", "/spaces/{space}/transfers/{transfer}", `{"out_version":2,"in_version":1,"note":"n"}`, [people]int{200, 409, 403, 404, 404, 404, 404, 404, 404, 401}},
+	// {linkOut} is on the shared account, {linkIn} on the savings, which Bruno sees only the balance of.
+	{"POST /api/v1/spaces/{space}/transfers/link", "/spaces/{space}/transfers/link", `{"operation_ids":["{jointOp}","{linkIn}"]}`, [people]int{200, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
 }
 
 func TestEveryRouteIsInMatrix(t *testing.T) {

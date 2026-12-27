@@ -32,7 +32,7 @@ func (b book) undo(who store.Who) ledger.UndoResult {
 // facts is an operation without its version, which only goes up.
 func facts(t *testing.T, op ledger.Operation) string {
 	t.Helper()
-	op.Version = 0
+	op.Version, op.Transfer = 0, nil
 	out, err := json.Marshal(op)
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestUndoEachAction(t *testing.T) {
 	check("update", current, "480.00")
 	// Delete: the same id, lines and dates.
 	current = b.get(b.Alice, op.ID)
-	b.must(b.DeleteOperation(ctx, b.Alice, op.ID, current.Version))
+	b.remove(b.Alice, op.ID, current.Version)
 	check("delete", current, "480.00")
 	// Clear and cancel.
 	current = b.get(b.Alice, op.ID)
@@ -231,7 +231,7 @@ func TestUndoBlockedReasons(t *testing.T) {
 func TestUndoRestoresAuthor(t *testing.T) {
 	b := newBook(t)
 	op := b.create(b.Alice, b.spend(b.Joint, "-1.00"))
-	b.must(b.DeleteOperation(ctx, b.Bruno, op.ID, 1))
+	b.remove(b.Bruno, op.ID, 1)
 	b.undo(b.Bruno)
 	if got := b.get(b.Bruno, op.ID); got.CreatedBy != b.Alice.User || got.Version != 3 {
 		t.Fatalf("got = %+v", got)
@@ -262,4 +262,16 @@ func TestSentTwiceAtOnce(t *testing.T) {
 	if operations != 0 || rows != 2 {
 		t.Fatalf("%d operations, %d history rows", operations, rows)
 	}
+}
+
+func (b book) remove(who store.Who, id uuid.UUID, version int) {
+	b.t.Helper()
+	_, err := b.DeleteOperation(ctx, who, id, version)
+	b.must(err)
+}
+
+// drop is the refusal of a deletion.
+func (b book) drop(who store.Who, id uuid.UUID, version int) error {
+	_, err := b.DeleteOperation(ctx, who, id, version)
+	return err
 }

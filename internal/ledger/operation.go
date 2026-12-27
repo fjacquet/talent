@@ -36,6 +36,8 @@ type Operation struct {
 	CreatedBy   uuid.UUID  `json:"created_by"`
 	Version     int        `json:"version"`
 	Splits      []Split    `json:"splits"`
+	// Transfer is computed for who asks; the history does not keep it.
+	Transfer *TransferRef `json:"transfer,omitempty"`
 
 	replayed bool
 }
@@ -91,8 +93,9 @@ func checkDates(dates ...*Date) error {
 	return nil
 }
 
-// lines checks what a person gives and makes the lines of an operation.
-func lines(in []SplitInput) ([]Split, error) {
+// lines checks what a person gives and makes the lines of an operation. A patch may name the transfer
+// line that is there; only the routes of transfers make one.
+func lines(in []SplitInput, patch bool) ([]Split, error) {
 	if len(in) == 0 || len(in) > maxSplits {
 		return nil, invalid("splits")
 	}
@@ -101,8 +104,8 @@ func lines(in []SplitInput) ([]Split, error) {
 		if l.Kind == "" {
 			l.Kind = "category"
 		}
-		// A transfer is made of two operations, by its own route.
-		if l.Kind != "category" && l.Kind != "adjustment" || l.Kind != "category" && l.Category != nil {
+		if l.Kind != "category" && l.Kind != "adjustment" && !(patch && l.Kind == "transfer") ||
+			l.Kind != "category" && l.Category != nil || l.Kind == "transfer" && l.Refund {
 			return nil, invalid("splits")
 		}
 		if l.Amount.Currency == "" {
@@ -154,7 +157,7 @@ func (in OperationInput) draft() (o Operation, err error) {
 	if in.Splits == nil {
 		in.Splits = []SplitInput{{Amount: in.Amount}}
 	}
-	o.Splits, err = lines(in.Splits)
+	o.Splits, err = lines(in.Splits, false)
 	return o, err
 }
 
@@ -300,6 +303,22 @@ func (n Nullable[T]) or(old *T) *T {
 	return old
 }
 
+// keepTransfer makes the transfer line of the patch the one that is there.
+func keepTransfer(split []Split, line *Split) error {
+	seen := false
+	for i := range split {
+		if split[i].Kind != "transfer" {
+			continue
+		}
+		if line == nil || seen {
+			return invalid("splits")
+		}
+		seen = true
+		split[i].ID, split[i].Transfer = line.ID, line.Transfer
+	}
+	return nil
+}
+
 // UpdateOperation changes an operation of version version. Who may change what follows its state:
 // the database refuses on a locked one anything but the payee, the note and the categories.
 func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UUID, version int, p OperationPatch) (out Operation, err error) {
@@ -308,7 +327,7 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 	}
 	var split []Split
 	if p.Splits != nil {
-		if split, err = lines(p.Splits); err != nil {
+		if split, err = lines(p.Splits, true); err != nil {
 			return out, err
 		}
 	}
@@ -341,14 +360,27 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 		if p.Amount != nil {
 			next.Amount = *p.Amount
 		}
-		switch {
-		case split != nil:
-			if !sameLines(split, cur.Splits) {
-				next.Splits = split
+		line := cur.transferLine()
+		if split != nil {
+			given := slices.Clone(split)
+			if err := keepTransfer(given, line); err != nil {
+				return err
 			}
-		case p.Amount != nil && len(cur.Splits) == 1:
+			if !sameLines(given, cur.Splits) {
+				next.Splits = given
+			}
+		} else if p.Amount != nil && len(cur.Splits) == 1 {
 			next.Splits = slices.Clone(cur.Splits)
 			next.Splits[0].Amount = next.Amount
+		}
+		// Another amount of the transfer goes through both sides. A cancelled side may come back into
+		// its transfer, so its amount stays too; an awaiting one may stop being a transfer.
+		if line != nil {
+			now := next.transferLine()
+			if (now == nil && cur.Transfer.State == "complete") || (now != nil && !sameMoney(&now.Amount, &line.Amount) &&
+				(cur.Transfer.State == "complete" || cur.State == "cancelled")) {
+				return conflict("transfer_other_side")
+			}
 		}
 		// An amount never changes currency: another one is deleted and entered again.
 		currency := cur.Amount.Currency
@@ -388,24 +420,7 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 			return err
 		}
 		out = next
-		return nil
+		return s.decorate(ctx, tx, &out)
 	})
-	return out, err
-}
-
-// DeleteOperation removes an operation; its history stays.
-func (s *Service) DeleteOperation(ctx context.Context, who store.Who, id uuid.UUID, version int) error {
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		cur, err := s.editable(ctx, tx, id, version)
-		if err != nil {
-			return err
-		}
-		switch {
-		case cur.StatementID != nil:
-			return conflict("operation_locked")
-		case cur.ClearedBy != nil:
-			return conflict("invalid_state")
-		}
-		return s.apply(ctx, tx, seq, "delete", cur, nil, 0)
-	})
+	return out, otherSide(err)
 }

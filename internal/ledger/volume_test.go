@@ -151,6 +151,10 @@ func TestVolume(t *testing.T) {
 		_, err := b.CreateOperation(ctx, b.Bruno, in)
 		return err
 	})
+	measure("create a transfer", func() error {
+		_, err := b.CreateTransfer(ctx, b.Bruno, chf(accounts[0], accounts[1], "1.00"))
+		return err
+	})
 	measure("undo", func() error {
 		p, err := b.NextUndo(ctx, b.Bruno)
 		if err == nil {

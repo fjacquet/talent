@@ -88,7 +88,14 @@ func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 			l = Split{}
 			return nil
 		})
-	return list, err
+	if err != nil {
+		return nil, err
+	}
+	all := make([]*Operation, len(list))
+	for i := range list {
+		all[i] = &list[i]
+	}
+	return list, s.decorate(ctx, tx, all...)
 }
 
 // operation is one of them, nil when the caller does not see it.
@@ -127,8 +134,17 @@ func (s *Service) editable(ctx context.Context, tx pgx.Tx, id uuid.UUID, version
 // apply is the one way an operation and its history are written: nil old enters it, nil next removes
 // it. next holds its new version. A row that row-level security leaves untouched is a refusal.
 func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
+	// The history keeps what the books hold, never what one person saw of a transfer.
+	if old != nil {
+		o := *old
+		o.Transfer = nil
+		old = &o
+	}
 	if next != nil {
 		next.Status = next.label()
+		o := *next
+		o.Transfer = nil
+		next = &o
 	}
 	one := func(sql string, args ...any) error {
 		tag, err := tx.Exec(ctx, sql, args...)
@@ -167,23 +183,15 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string
 	if err != nil {
 		return err
 	}
-	// Unchanged lines stay: a locked or closed operation accepts no rewrite of its frozen ones.
-	if next != nil && (old == nil || !slices.EqualFunc(old.Splits, next.Splits, func(a, b Split) bool {
-		return a.ID == b.ID && sameLines([]Split{a}, []Split{b})
-	})) {
+	// Unchanged lines stay: a locked or closed operation accepts no rewrite of its frozen ones, and a
+	// transfer line written again would ask for rights on both sides.
+	if next != nil {
+		var before []Split
 		if old != nil {
-			if _, err := tx.Exec(ctx, "DELETE FROM split WHERE space_id = "+curSpace+" AND operation_id = $1", next.ID); err != nil {
-				return err
-			}
+			before = old.Splits
 		}
-		for i, l := range next.Splits {
-			_, err := tx.Exec(ctx, `INSERT INTO split
-				(space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id, refund, position, note)
-				VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''))`,
-				l.ID, next.ID, next.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note)
-			if err != nil {
-				return err
-			}
+		if err := writeLines(ctx, tx, next, before); err != nil {
+			return err
 		}
 	}
 
@@ -205,4 +213,44 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string
 		c.ID, c.Account, c.Before, c.After, c.Version = next.ID, next.Account, old, next, next.Version
 	}
 	return record(ctx, tx, seq, c)
+}
+
+// writeLines makes the lines of o what o says, from before, touching only those that differ.
+func writeLines(ctx context.Context, tx pgx.Tx, o *Operation, before []Split) error {
+	at := map[uuid.UUID]int{}
+	for i, l := range before {
+		at[l.ID] = i
+	}
+	kept := make([]uuid.UUID, len(o.Splits))
+	for i, l := range o.Splits {
+		kept[i] = l.ID
+	}
+	if slices.ContainsFunc(before, func(l Split) bool { return !slices.Contains(kept, l.ID) }) {
+		if _, err := tx.Exec(ctx, "DELETE FROM split WHERE space_id = "+curSpace+" AND operation_id = $1 AND id <> ALL($2)",
+			o.ID, kept); err != nil {
+			return err
+		}
+	}
+	for i, l := range o.Splits {
+		sql := `INSERT INTO split
+			(space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id, refund, position, note)
+			VALUES (` + curSpace + `, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''))`
+		args := []any{l.ID, o.ID, o.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note}
+		if j, ok := at[l.ID]; ok {
+			if i == j && sameLines([]Split{before[j]}, []Split{l}) {
+				continue
+			}
+			sql = `UPDATE split SET amount = $2::text::numeric, kind = $3, category_id = $4, transfer_id = $5, refund = $6,
+				position = $7, note = nullif($8, '') WHERE space_id = ` + curSpace + ` AND id = $1`
+			args = []any{l.ID, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note}
+		}
+		tag, err := tx.Exec(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+	}
+	return nil
 }

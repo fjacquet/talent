@@ -52,8 +52,19 @@ func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (lis
 			last, e = seq, Entry{}
 			return nil
 		})
-		if err != nil || len(list) > 0 {
+		if err != nil {
 			return err
+		}
+		var ops []*Operation
+		for _, e := range list {
+			for _, o := range []*Operation{e.Before, e.After} {
+				if o != nil {
+					ops = append(ops, o)
+				}
+			}
+		}
+		if len(list) > 0 {
+			return s.decorate(ctx, tx, ops...)
 		}
 		_, err = s.visible(ctx, tx, id, LevelRead)
 		return err
@@ -315,6 +326,11 @@ func (s *Service) Undo(ctx context.Context, who store.Who, seq int64) (out UndoR
 			}
 			if target != nil {
 				out.Operations = append(out.Operations, *target)
+			}
+		}
+		for i := range out.Operations {
+			if err := s.decorate(ctx, tx, &out.Operations[i]); err != nil {
+				return err
 			}
 		}
 		return nil

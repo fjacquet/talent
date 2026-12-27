@@ -711,11 +711,15 @@ paths:
         "410": { $ref: "#/components/responses/Gone" }
         "422": { $ref: "#/components/responses/Refused" }
     delete:
-      summary: Delete an operation; its history stays
+      summary: "Delete an operation, and the other side of its transfer when one may; the history stays"
       parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
       requestBody: { $ref: "#/components/requestBodies/Version" }
       responses:
-        "204": { description: "Deleted" }
+        "200":
+          description: What was deleted
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [deleted], properties: { deleted: { type: array, items: { type: string, format: uuid } } } }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -757,6 +761,143 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "410": { $ref: "#/components/responses/Gone" }
+  /spaces/{space}/operations/{id}/deletion:
+    get:
+      summary: What deleting the operation would delete now; writes nothing
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: The operations
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [ids], properties: { ids: { type: array, items: { type: string, format: uuid } } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+  /spaces/{space}/operations/{id}/unlink:
+    post:
+      summary: Give this side a transfer id of its own, so that both sides await another one
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody: { $ref: "#/components/requestBodies/Version" }
+      responses:
+        "200":
+          description: This side
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/transfers:
+    post:
+      summary: Enter both sides of a transfer; sent again with the same content, it answers the transfer as it is now
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, out_id, in_id, from, to, sent, received, date]
+              properties:
+                id: { type: string, format: uuid, description: "Of the transfer, chosen by the client like the two that follow" }
+                out_id: { type: string, format: uuid }
+                in_id: { type: string, format: uuid }
+                from: { type: string, format: uuid }
+                to: { type: string, format: uuid }
+                sent: { $ref: "#/components/schemas/Money", description: "Positive, fee included" }
+                received: { $ref: "#/components/schemas/Money", description: "Positive; in one currency, sent minus the fee" }
+                fee: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+                fee_category_id: { type: [string, "null"], format: uuid }
+                date: { type: string, format: date }
+                note: { type: string, maxLength: 2000, description: On both sides }
+      responses:
+        "200":
+          description: Already entered with this content
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transfer" }
+        "201":
+          description: Entered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transfer" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/transfers/link:
+    post:
+      summary: Make one transfer of two operations of one line, which loses its category
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operation_ids]
+              properties:
+                operation_ids: { type: array, minItems: 2, maxItems: 2, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The transfer, departure first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transfer" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/transfers/{id}:
+    patch:
+      summary: Change both sides at once; needs edit on both accounts
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [out_version, in_version]
+              properties:
+                out_version: { type: integer, minimum: 1 }
+                in_version: { type: integer, minimum: 1 }
+                sent: { $ref: "#/components/schemas/Money" }
+                received: { $ref: "#/components/schemas/Money" }
+                fee: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Replaces the category lines of the departure; null removes them" }
+                fee_category_id: { type: [string, "null"], format: uuid, description: With fee }
+                date: { type: string, format: date }
+                note: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: The transfer, departure first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transfer" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
   /spaces/{space}/payees:
     get:
       summary: Up to ten payees of the operations one reads, the most used first
@@ -939,10 +1080,10 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated` or `version_conflict`, the last with the operation as it is now in `current`"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated` or `version_conflict`, the last with the operation as it is now in `current`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `currency_mismatch` or `date_in_future`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `currency_mismatch` or `date_in_future`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address"
@@ -987,6 +1128,27 @@ components:
         created_by: { type: string, format: uuid }
         version: { type: integer }
         splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
+        transfer: { $ref: "#/components/schemas/TransferRef", description: "On a side of a transfer, as the caller sees it now" }
+    TransferState: { type: string, enum: [complete, awaiting] }
+    TransferRef:
+      type: object
+      additionalProperties: false
+      required: [id, state, counterpart]
+      properties:
+        id: { type: string, format: uuid }
+        state: { $ref: "#/components/schemas/TransferState" }
+        counterpart: { type: string, description: "The account of the other side, `not_shared` when it is out of sight, or `awaited`" }
+        counterpart_amount: { $ref: "#/components/schemas/Money", description: "The transfer line of the other side, when one reads it" }
+        rate: { type: string, description: "Received ÷ sent without the fee, 12 significant digits; an exchange of which one reads both sides" }
+    Transfer:
+      type: object
+      additionalProperties: false
+      required: [id, state, operations]
+      properties:
+        id: { type: string, format: uuid }
+        state: { $ref: "#/components/schemas/TransferState" }
+        rate: { type: string }
+        operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
     Split:
       type: object
       additionalProperties: false
@@ -1004,7 +1166,7 @@ components:
       additionalProperties: false
       required: [amount]
       properties:
-        kind: { type: string, enum: [category, adjustment], description: category when absent }
+        kind: { type: string, enum: [category, adjustment, transfer], description: "category when absent; transfer only in a change, to keep the transfer line that is there" }
         category_id: { type: [string, "null"], format: uuid }
         amount: { $ref: "#/components/schemas/Money" }
         refund: { type: boolean }
@@ -1029,7 +1191,7 @@ components:
       properties:
         at: { type: string, format: date-time }
         author: { type: string }
-        action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, undo] }
+        action: { type: string, enum: [create, update, delete, confirm, clear, unclear, cancel, restore, moved, link, unlink, undo] }
         before: { $ref: "#/components/schemas/Operation", description: "Absent when there was none, or on an account one does not read" }
         after: { $ref: "#/components/schemas/Operation" }
     PayeeSuggestion:

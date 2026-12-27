@@ -244,6 +244,18 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
+-- A transfer id is never used twice, out of sight included: says no more than that.
+-- +goose StatementBegin
+CREATE FUNCTION talent.transfer_id_used(p_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+  SELECT is_member() AND (EXISTS (SELECT FROM split
+      WHERE space_id = nullif(current_setting('app.space_id', true), '')::uuid AND transfer_id = p_id)
+    OR EXISTS (SELECT FROM change_log, jsonb_build_object('splits', jsonb_build_array(jsonb_build_object('transfer_id', p_id))) x
+      WHERE space_id = nullif(current_setting('app.space_id', true), '')::uuid
+        AND object = 'operation' AND (after @> x OR before @> x)))
+$$;
+-- +goose StatementEnd
+
 -- The number of the caller's next action to undo, and how many rows it has, those they may no longer
 -- read included: fewer visible rows mean a lost right.
 -- +goose StatementBegin
@@ -495,7 +507,8 @@ END $$;
 -- +goose StatementEnd
 
 -- At most two sides not cancelled; two sides need edit rights on both, two accounts, opposite signs,
--- and equal amounts in one currency.
+-- and equal amounts in one currency. A side that comes back needs no right on the other one: the
+-- history shows that it was in this transfer, on this account and with this amount, before this action.
 -- +goose StatementBegin
 CREATE FUNCTION talent.check_transfer() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
@@ -503,14 +516,17 @@ DECLARE
   sid uuid := NEW.space_id;
   ids uuid[];
   tid uuid;
+  side uuid;
   r record;
 BEGIN
   PERFORM require_read_committed();
   PERFORM pg_advisory_xact_lock(hashtextextended(sid::text, 0));
   IF TG_TABLE_NAME = 'operation' THEN
+    side := NEW.id;
     SELECT array_agg(transfer_id) INTO ids FROM split
       WHERE space_id = sid AND operation_id = NEW.id AND transfer_id IS NOT NULL;
   ELSE
+    side := NEW.operation_id;
     ids := ARRAY[NEW.transfer_id];
   END IF;
   FOREACH tid IN ARRAY coalesce(ids, '{}') LOOP
@@ -519,6 +535,16 @@ BEGIN
            bool_and(s.account_id IN (SELECT accounts_at(3::smallint))) mine INTO r
     FROM split s JOIN operation o ON (o.space_id, o.id) = (s.space_id, s.operation_id)
     WHERE s.space_id = sid AND s.transfer_id = tid AND o.state <> 'cancelled';
+    IF r.n = 2 AND NOT r.mine THEN
+      r.mine := EXISTS (SELECT FROM split s
+        JOIN space sp ON sp.id = s.space_id
+        JOIN change_log c ON c.space_id = s.space_id AND c.object = 'operation' AND c.object_id = s.operation_id
+          AND c.account_id = s.account_id AND c.seq < sp.last_seq
+        WHERE s.space_id = sid AND s.operation_id = side AND s.transfer_id = tid
+          AND s.account_id IN (SELECT accounts_at(3::smallint))
+          AND c.before @> jsonb_build_object('splits', jsonb_build_array(jsonb_build_object(
+            'transfer_id', tid, 'amount', jsonb_build_object('amount', s.amount::text)))));
+    END IF;
     IF r.n > 2 OR (r.n = 2 AND (NOT r.mine OR r.a <> 2 OR r.lo >= 0 OR r.hi <= 0
                                 OR (r.c = 1 AND r.t <> 0))) THEN
       RAISE EXCEPTION 'transfer_invalid' USING ERRCODE = '23514';
@@ -624,12 +650,13 @@ REVOKE ALL ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid),
   talent.check_amount(), talent.check_payee(), talent.keep_shared(), talent.check_category(),
   talent.check_locked(), talent.check_operation(), talent.check_transfer(), talent.check_last_holder(),
   talent.share_payees(), talent.delete_category(uuid, uuid), talent.require_read_committed(),
-  talent.operation_id_used(uuid), talent.last_undoable() FROM PUBLIC;
+  talent.operation_id_used(uuid), talent.transfer_id_used(uuid), talent.last_undoable() FROM PUBLIC;
 -- The checks call it as their own role: talent_policy, or the caller for check_category.
 GRANT EXECUTE ON FUNCTION talent.require_read_committed() TO talent_app, talent_policy;
 GRANT EXECUTE ON FUNCTION talent.accounts_at(smallint), talent.balance_today(uuid), talent.transfer_state(uuid),
   talent.next_seq(), talent.create_account(uuid, text, text, text, text, text, numeric, date),
-  talent.delete_category(uuid, uuid), talent.operation_id_used(uuid), talent.last_undoable() TO talent_app;
+  talent.delete_category(uuid, uuid), talent.operation_id_used(uuid), talent.transfer_id_used(uuid),
+  talent.last_undoable() TO talent_app;
 ALTER FUNCTION talent.accounts_at(smallint) OWNER TO talent_policy;
 ALTER FUNCTION talent.balance_today(uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.transfer_state(uuid) OWNER TO talent_policy;
@@ -643,11 +670,12 @@ ALTER FUNCTION talent.share_payees() OWNER TO talent_policy;
 ALTER FUNCTION talent.delete_category(uuid, uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.operation_id_used(uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.last_undoable() OWNER TO talent_policy;
+ALTER FUNCTION talent.transfer_id_used(uuid) OWNER TO talent_policy;
 
 -- currency and account: create_account fires check_amount as talent_policy.
 GRANT SELECT ON talent.currency, talent.space, talent.account, talent.account_private,
   talent.account_access, talent.operation, talent.split, talent.payee TO talent_policy;
-GRANT SELECT (space_id, account_id, seq, object, object_id, author, undoes) ON talent.change_log TO talent_policy;
+GRANT SELECT (space_id, account_id, seq, object, object_id, author, undoes, before, after) ON talent.change_log TO talent_policy;
 GRANT INSERT ON talent.account, talent.account_private, talent.account_access TO talent_policy;
 GRANT UPDATE (last_seq) ON talent.space TO talent_policy;
 GRANT UPDATE (shared) ON talent.payee TO talent_policy;

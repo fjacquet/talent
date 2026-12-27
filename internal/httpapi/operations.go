@@ -105,7 +105,8 @@ func versioned(w http.ResponseWriter, r *http.Request) (uuid.UUID, int, bool) {
 
 func (a *api) deleteOperation(w http.ResponseWriter, r *http.Request) {
 	if id, v, ok := versioned(w, r); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteOperation(r.Context(), membership(r).who, id, v))
+		ids, err := a.ledger.DeleteOperation(r.Context(), membership(r).who, id, v)
+		a.reply(w, http.StatusOK, map[string]any{"deleted": ids}, err)
 	}
 }
 
