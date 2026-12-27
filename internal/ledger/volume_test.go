@@ -122,6 +122,8 @@ func TestVolume(t *testing.T) {
 	list := func(f ledger.ListFilter) func() error {
 		return func() error { _, err := b.ListOperations(ctx, b.Bruno, f); return err }
 	}
+	measureExport(t, &b, "of all 100 000 operations", b.Alice)
+	measureExport(t, &b, "of the operations Bruno reads", b.Bruno)
 	first, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{})
 	b.must(err)
 	t.Logf("Bruno reads %d operations", first.Count)

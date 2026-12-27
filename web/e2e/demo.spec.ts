@@ -7,6 +7,7 @@ test('enters the demonstration without a key', async ({ page, server }) => {
   await button(page, 'Entrer comme Alix').click()
   await expect(title(page, 'Famille Exemple')).toBeVisible()
   await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await expect(title(page, 'Comptes')).toBeVisible()
   await expect(page.getByText('Compte euros')).toBeVisible()
   await expect(page.getByText('Compte de Sacha')).toHaveCount(0)
 

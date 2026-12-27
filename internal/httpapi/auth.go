@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
@@ -38,6 +39,9 @@ type api struct {
 	visit   func(context.Context, string) ([]byte, []string, error)
 	// runs are the searches for the sites of many names, one per space.
 	runs logoRuns
+	// exporting holds one place for each export being sent, exporters who has one.
+	exporting chan struct{}
+	exporters sync.Map
 }
 
 type route struct {
@@ -140,6 +144,7 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/statements/{id}/close", a.requireSpace(a.closeStatement)},
 		{"POST /api/v1/spaces/{space}/statements/{id}/unlock", a.requireSpace(a.unlockStatement)},
 		{"POST /api/v1/spaces/{space}/statements/{id}/adjust", a.requireSpace(a.adjustStatement)},
+		{"POST /api/v1/spaces/{space}/export", a.requireSpace(a.requireRecent(a.export))},
 		{"GET /api/v1/spaces/{space}/undo", a.requireSpace(a.nextUndo)},
 		{"POST /api/v1/spaces/{space}/undo", a.requireSpace(a.undo)},
 	}

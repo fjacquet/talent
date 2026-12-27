@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, KeyRound, LogOut, MonitorSmartphone, Plus, Shapes, ShieldCheck, UsersRound } from 'lucide-react'
+import { ChevronRight, Download, KeyRound, LogOut, MonitorSmartphone, Plus, Shapes, ShieldCheck, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -83,6 +83,16 @@ export function Settings() {
             <Shapes />
           </span>
           <span>{t('categories')}</span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
+      </Card>
+      <h2>{t('yourData')}</h2>
+      <Card className="links">
+        <Link to="/settings/export" className="link-row">
+          <span className="disc disc-blue" aria-hidden="true">
+            <Download />
+          </span>
+          <span>{t('exportTitle')}</span>
           <ChevronRight aria-hidden="true" />
         </Link>
       </Card>

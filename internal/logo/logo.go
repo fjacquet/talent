@@ -47,7 +47,7 @@ var (
 const (
 	// maxBytes bounds a page and a picture.
 	maxBytes = 512 << 10
-	maxSide  = 1024
+	MaxSide  = 1024
 	// maxScans bounds the time a JPEG takes: each scan of a progressive one walks every block,
 	// and a few bytes make a scan.
 	maxScans     = 100
@@ -336,7 +336,7 @@ func Render(ctx context.Context, data []byte) ([]byte, error) {
 	// The dimensions first: a small file may claim a picture that no memory holds.
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || !slices.Contains([]string{"png", "jpeg", "gif", "webp"}, format) ||
-		min(config.Width, config.Height) < 1 || max(config.Width, config.Height) > maxSide {
+		min(config.Width, config.Height) < 1 || max(config.Width, config.Height) > MaxSide {
 		return nil, ErrImage
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))

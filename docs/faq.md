@@ -57,7 +57,7 @@ Voir [Sans réseau](hors-ligne.md).
 
 ## Comment quitter Talent ?
 
-- Il n'y a pas encore d'export complet. Vous pouvez exporter les [noms connus et catégories](categories.md).
+- [Exportez toutes vos données](export.md) depuis les réglages, en JSON et en CSV.
   Gardez vos relevés de banque.
 - Vous pouvez [quitter une famille](partager.md#quitter-ou-retirer) où il reste quelqu'un d'autre.
 - Un compte sans opération peut être supprimé. Aucun bouton ne supprime un utilisateur ni une famille :

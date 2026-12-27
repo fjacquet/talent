@@ -50,12 +50,13 @@ func New(d Deps) http.Handler {
 	if d.Auth != nil {
 		a := &api{runs: logoRuns{now: d.Auth.Now, of: map[uuid.UUID]*logoRun{}}, visit: d.visit,
 			auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, find: d.find,
-			limiter:  &limiter{max: attempts, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			searches: &limiter{max: searches, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			uploads:  &limiter{max: uploads, window: uploadWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			puts:     make(chan struct{}, puts),
-			imports:  &limiter{max: imports, window: importWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			reading:  make(chan struct{}, reading)}
+			limiter:   &limiter{max: attempts, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			searches:  &limiter{max: searches, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			uploads:   &limiter{max: uploads, window: uploadWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			puts:      make(chan struct{}, puts),
+			imports:   &limiter{max: imports, window: importWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			reading:   make(chan struct{}, reading),
+			exporting: make(chan struct{}, exporting)}
 		if a.find == nil {
 			a.find = new(logo.Finder).Find
 		}
