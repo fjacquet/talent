@@ -396,3 +396,28 @@ func TestImportMeetsSchedule(t *testing.T) {
 		t.Fatal("no longer an occurrence")
 	}
 }
+
+// A merged category leaves its series the target; a closed account stops its series.
+func TestScheduleFollowsMergeAndClosing(t *testing.T) {
+	b, at := clocked(t, "2027-01-01")
+	s := b.series(b.Alice, b.rent(b.Joint, "2027-01-01"))
+	b.must(b.MergeCategory(ctx, b.Alice, b.Food, b.Fees))
+	at("2027-02-20")
+	b.run(b.Alice, s.ID)
+	list, _ := b.occurrences(b.Alice, b.Joint)
+	last := list[len(list)-1]
+	if len(list) != 4 || last.Splits[0].Category == nil || *last.Splits[0].Category != b.Fees {
+		t.Fatalf("written = %+v", list)
+	}
+	idle := b.rent(b.Euros, "2100-01-01")
+	idle.Amount, idle.Splits = amount("EUR", "-1.00"), nil
+	b.series(b.Alice, idle)
+	b.exec(b.Alice, "UPDATE account SET closed_at = now() WHERE id = $1", b.Euros)
+	all, err := b.Schedules(ctx, b.Alice, "")
+	b.must(err)
+	for _, x := range all {
+		if x.Stopped != (x.Account == b.Euros) {
+			t.Fatalf("stopped = %+v", x)
+		}
+	}
+}
