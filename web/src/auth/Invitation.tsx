@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, Eye, MapPin, Power, Server, type LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../api/client'
 import type { components } from '../api/schema'
@@ -15,10 +15,14 @@ import { useInviteToken } from './inviteToken'
 import { register } from './passkey'
 import { RecoveryCodes } from './RecoveryCodes'
 import { meQuery } from './session'
+import { announceSignIn } from './tabs'
 
 type Announcement = components['schemas']['Announcement']
 
 const unusable = (error: unknown) => error instanceof ApiError && error.code === 'invitation_unusable'
+/** No clear answer: the server may have done what was asked. */
+const unanswered = (error: unknown) =>
+  error instanceof ApiError && (error.status === 0 || error.status >= 500 || error.code === 'bad_answer')
 const leave = () => location.assign('/')
 
 export function Invitation() {
@@ -30,6 +34,9 @@ function Offer({ token }: { token: string }) {
   const { t, i18n } = useTranslation()
   const [codes, setCodes] = useState<string[]>()
   const [dead, setDead] = useState(!token)
+  // How a registration ended whose answer was lost, and whether one was.
+  const [lost, setLost] = useState<'ready' | 'unsure'>()
+  const unsettled = useRef(false)
   const me = useQuery(meQuery)
   // Once: the link is used up by accepting it, and must not be asked about again.
   const offer = useQuery({
@@ -45,6 +52,18 @@ function Offer({ token }: { token: string }) {
     return (
       <AuthScreen title={t('codesTitle')} step={t('step2')}>
         <RecoveryCodes codes={codes} onDone={leave} />
+      </AuthScreen>
+    )
+  }
+  if (lost) {
+    return (
+      <AuthScreen title={t(lost === 'ready' ? 'readyTitle' : 'unsureTitle')}>
+        <Card>
+          <p>{t(lost === 'ready' ? 'readyText' : 'unsureText')}</p>
+          <Button variant="primary" onPress={leave}>
+            {t(lost === 'ready' ? 'openApp' : 'toSignIn')}
+          </Button>
+        </Card>
       </AuthScreen>
     )
   }
@@ -87,7 +106,23 @@ function Offer({ token }: { token: string }) {
     )
   }
 
+  // A person other than the one who was here before means that the registration went through.
+  async function findOut(before: string | undefined) {
+    try {
+      const { data } = await api.GET('/me')
+      if (data!.id !== before) {
+        announceSignIn()
+        return setLost('ready')
+      }
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === 'unauthenticated')) throw error
+    }
+    setLost('unsure')
+  }
+
   async function accept(name: string, spaceName: string) {
+    const before = me.data?.id
+    let finishing = false
     try {
       const begun = await api.POST('/invitations/accept/begin', {
         body: {
@@ -97,11 +132,22 @@ function Offer({ token }: { token: string }) {
         },
       })
       const credential = await register(begun.data!.publicKey)
+      finishing = true
       const done = await api.POST('/invitations/accept/finish', {
         body: { credential, language: i18n.language as 'fr' | 'en' },
       })
+      announceSignIn()
       setCodes(done.data!.recovery_codes)
     } catch (error) {
+      const unclear = finishing && unanswered(error)
+      unsettled.current ||= unclear
+      // After an unclear answer, a used link is most likely used by oneself.
+      if (unclear || (unsettled.current && unusable(error))) {
+        // If the profile cannot be read either, say why the first request failed, and allow another try.
+        return findOut(before).catch(() => {
+          throw error
+        })
+      }
       if (!unusable(error)) throw error
       setDead(true)
     }

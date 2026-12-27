@@ -6,6 +6,7 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser'
 import { api } from '../api/client'
+import { announceSignIn } from './tabs'
 
 // The contract only says "object" for these.
 export const assert = async (options: unknown) =>
@@ -18,6 +19,7 @@ export async function signIn() {
   const { data } = await api.POST('/auth/login/begin')
   const credential = await assert(data!.publicKey)
   await api.POST('/auth/login/finish', { body: { credential } })
+  announceSignIn()
 }
 
 export async function verifyAgain() {

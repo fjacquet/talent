@@ -9,8 +9,9 @@ type Props = Omit<TextFieldProps, 'className' | 'children'> & {
 }
 
 export function Field({ label, hint, error, inputProps, ...props }: Props) {
+  // A server error must not become the browser's own, which would block the corrected form.
   return (
-    <TextField className="field" isInvalid={error ? true : undefined} {...props}>
+    <TextField className="field" isInvalid={error ? true : undefined} validationBehavior={error ? 'aria' : undefined} {...props}>
       <Label>{label}</Label>
       <Input {...inputProps} />
       {hint && <Text slot="description">{hint}</Text>}

@@ -1,5 +1,5 @@
 import { Copy, Download, Printer } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -12,12 +12,22 @@ export function RecoveryCodes({ codes, done, onDone }: { codes: string[]; done?:
   const [kept, setKept] = useState(false)
   const text = codes.join('\n') + '\n'
 
+  // Leaving now would lose them.
+  useEffect(() => {
+    if (kept) return
+    const guard = (event: Event) => event.preventDefault()
+    addEventListener('beforeunload', guard)
+    return () => removeEventListener('beforeunload', guard)
+  }, [kept])
+
   function download() {
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
     link.download = t('codesFile')
     link.click()
-    URL.revokeObjectURL(link.href)
+    // Not at once: the browser may not have read the file yet.
+    const url = link.href
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
 
   return (

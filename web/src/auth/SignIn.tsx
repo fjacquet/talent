@@ -9,6 +9,7 @@ import { Field } from '../ui/Field'
 import { useAction } from '../ui/useAction'
 import { AuthScreen } from './AuthScreen'
 import { signIn } from './passkey'
+import { announceSignIn } from './tabs'
 
 export function SignInButton({ onDone }: { onDone: () => unknown }) {
   const { t } = useTranslation()
@@ -33,20 +34,13 @@ export function SignInButton({ onDone }: { onDone: () => unknown }) {
   )
 }
 
-/** `problem` is why one's own profile could not be read, other than not being signed in. */
-export function SignIn({ problem, onDone }: { problem?: unknown; onDone: () => unknown }) {
+export function SignIn({ onDone }: { onDone: () => unknown }) {
   const { t } = useTranslation()
   const [withCode, setWithCode] = useState(false)
   const [code, setCode] = useState('')
   const { busy, error, run } = useAction()
   return (
     <AuthScreen title={t('title')} welcome>
-      {problem ? (
-        <Card>
-          <ErrorMessage error={problem} />
-          <Button onPress={() => void onDone()}>{t('retry')}</Button>
-        </Card>
-      ) : null}
       {withCode ? (
         <Card>
           <form
@@ -54,6 +48,7 @@ export function SignIn({ problem, onDone }: { problem?: unknown; onDone: () => u
               event.preventDefault()
               void run(async () => {
                 await api.POST('/auth/recovery', { body: { code } })
+                announceSignIn()
                 await onDone()
               })
             }}

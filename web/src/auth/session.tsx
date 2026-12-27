@@ -1,15 +1,18 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, onSessionLost } from '../api/client'
 import type { components } from '../api/schema'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Dialog } from '../ui/Dialog'
+import { ErrorMessage } from '../ui/ErrorMessage'
+import { useAction } from '../ui/useAction'
 import { AddPasskey } from './AddPasskey'
 import { AuthScreen } from './AuthScreen'
 import { SignIn, SignInButton } from './SignIn'
 import { signOut } from './signOut'
+import { onSignInElsewhere } from './tabs'
 
 export type Profile = components['schemas']['Profile']
 export type Space = components['schemas']['Space']
@@ -42,11 +45,22 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const [expired, setExpired] = useState(false)
   const signedIn = !!me
   useEffect(() => (signedIn ? onSessionLost(() => setExpired(true)) : undefined), [signedIn])
+  const { refetch } = query
+  useEffect(() => (signedIn ? onSignInElsewhere(() => void refetch()) : undefined), [signedIn, refetch])
+  // Whoever this page was opened for. Another person gets another page, with nothing of this one.
+  const first = useRef<string>(undefined)
+  first.current ??= me?.id
+  const other = !!me && me.id !== first.current
+  useEffect(() => {
+    if (other) location.assign('/')
+  }, [other])
 
+  if (other) return <div className="splash" />
   if (!me) {
     if (query.isPending) return <div className="splash" />
     const signedOut = query.error instanceof ApiError && query.error.code === 'unauthenticated'
-    return <SignIn problem={signedOut ? undefined : query.error} onDone={() => query.refetch()} />
+    if (!signedOut) return <Unreachable error={query.error} retry={() => void refetch()} />
+    return <SignIn onDone={() => refetch()} />
   }
 
   async function back() {
@@ -63,14 +77,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
       {me.passkey_required ? (
         <AddPasskey codesLeft={me.recovery_codes_left} onDone={() => query.refetch()} />
       ) : !space ? (
-        <AuthScreen title={t('noSpaceTitle')}>
-          <Card>
-            <p>{t('noSpaceText')}</p>
-            <Button variant="primary" onPress={() => void signOut()}>
-              {t('signOut')}
-            </Button>
-          </Card>
-        </AuthScreen>
+        <NoSpace />
       ) : (
         <Context.Provider value={{ me, space }}>{children}</Context.Provider>
       )}
@@ -84,5 +91,41 @@ export function SessionGate({ children }: { children: ReactNode }) {
         </Dialog>
       )}
     </>
+  )
+}
+
+/** Nothing says who this is: the server was not reached, or answered badly. */
+function Unreachable({ error, retry }: { error: unknown; retry: () => void }) {
+  const { t } = useTranslation()
+  useEffect(() => {
+    addEventListener('online', retry)
+    return () => removeEventListener('online', retry)
+  }, [retry])
+  return (
+    <AuthScreen title={t('title')}>
+      <Card>
+        {error instanceof ApiError && error.code === 'offline' && <h2>{t('offlineTitle')}</h2>}
+        <ErrorMessage error={error} />
+        <Button variant="primary" onPress={retry}>
+          {t('retry')}
+        </Button>
+      </Card>
+    </AuthScreen>
+  )
+}
+
+function NoSpace() {
+  const { t } = useTranslation()
+  const { busy, error, run } = useAction()
+  return (
+    <AuthScreen title={t('noSpaceTitle')}>
+      <Card>
+        <p>{t('noSpaceText')}</p>
+        <ErrorMessage error={error} />
+        <Button variant="primary" isPending={busy} onPress={() => run(signOut)}>
+          {t('signOut')}
+        </Button>
+      </Card>
+    </AuthScreen>
   )
 }

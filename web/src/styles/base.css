@@ -55,6 +55,22 @@ dd {
   padding: 0;
 }
 
+/* The status bar of an installed iPhone app writes in white over the page: green stays under it. */
+body::before {
+  content: '';
+  position: fixed;
+  z-index: 30;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  background: var(--green);
+}
+
+/* Focused when the screen changes, but not something to operate. */
+h1[tabindex]:focus,
+h1[tabindex]:focus-visible {
+  outline: none;
+}
+
 h1 {
   font-size: 1.75rem;
   line-height: 1.15;

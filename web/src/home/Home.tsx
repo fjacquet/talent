@@ -9,7 +9,8 @@ import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, today } from '../lib/dateInput'
 import { OperationDays } from '../operations/OperationRow'
-import { Page, useTitle } from '../shell/Page'
+import { Page } from '../shell/Page'
+import { useScreenTitle } from '../shell/useScreenTitle'
 import { Card } from '../ui/Card'
 import { Disc } from '../ui/Disc'
 import { Pending } from '../ui/Pending'
@@ -34,7 +35,6 @@ export function Home() {
     // Up to today: what is planned for later has not happened.
     queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path, query: { to: now, limit: lastOperations } } })).data!,
   })
-  useTitle(space.name)
 
   if (accounts.data?.accounts.length === 0) {
     return (
@@ -68,7 +68,7 @@ export function Home() {
     <div className="home">
       <div className="home-side">
         <div className="hero home-head">
-          <h1 className="sr-only">{space.name}</h1>
+          <HiddenTitle title={space.name} />
           <p className="eyebrow">{t('spentIn', { month: name })}</p>
           {spent.map((figure, i) => (
             <p key={figure.currency} className={i ? 'spent second' : 'spent'}>
@@ -131,5 +131,15 @@ export function Home() {
         )}
       </div>
     </div>
+  )
+}
+
+// Its own component: it takes the focus once the figures have replaced the loading screen.
+function HiddenTitle({ title }: { title: string }) {
+  const heading = useScreenTitle(title)
+  return (
+    <h1 className="sr-only" ref={heading} tabIndex={-1}>
+      {title}
+    </h1>
   )
 }

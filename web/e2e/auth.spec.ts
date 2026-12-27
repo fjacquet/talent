@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { accessible } from './app'
-import { button, expect, openApp, register, signIn, signOut, test, title, type Authenticator, type Server } from './fixtures'
+import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator, type Authenticator, type Server } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -270,4 +270,187 @@ test.describe('first paint', () => {
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light')
     await expect(page.getByRole('heading')).toHaveCount(0)
   })
+})
+
+const finish = '**/api/v1/invitations/accept/finish'
+
+async function fillInvitation(page: Page, link: string) {
+  await page.goto(link)
+  await page.getByLabel('Votre prénom').fill('Alix')
+  await page.getByLabel('Nom de votre famille').fill('Famille Exemple')
+}
+
+test('a refused name can be corrected', async ({ page, server, authenticator: _ }) => {
+  await page.goto(server.talent('invite-space'))
+  await page.getByLabel('Votre prénom').fill('   ')
+  await page.getByLabel('Nom de votre famille').fill('Famille Exemple')
+  await button(page, 'Créer ma clé d’accès').click()
+  await expect(page.getByText('Une information n’est pas acceptée.')).toBeVisible()
+  await page.getByLabel('Votre prénom').fill('Alix')
+  await button(page, 'Créer ma clé d’accès').click()
+  await expect(title(page, 'Vos dix codes de secours')).toBeVisible()
+})
+
+// The server does the work, and its answer never arrives.
+for (const signedIn of [true, false]) {
+  test(`answer lost after registering, ${signedIn ? 'session kept' : 'no session'}`, async ({ page, server, context, authenticator: _ }) => {
+    await fillInvitation(page, server.talent('invite-space'))
+    await page.route(finish, async (route) => {
+      await route.fetch()
+      if (!signedIn) await context.clearCookies()
+      await route.abort()
+    })
+    await button(page, 'Créer ma clé d’accès').click()
+    if (signedIn) {
+      await expect(title(page, 'Votre accès est prêt')).toBeVisible()
+      await expect(page.getByText('dans les Réglages')).toBeVisible()
+      await button(page, 'Ouvrir Talent').click()
+    } else {
+      await expect(title(page, 'Vérifiez votre compte')).toBeVisible()
+      await expect(page.getByText('Votre compte existe peut-être déjà')).toBeVisible()
+      await button(page, 'Aller à la connexion').click()
+      await signIn(page)
+    }
+    await expect(title(page, 'Famille Exemple')).toBeVisible()
+  })
+}
+
+test('answer lost, then no network to check: trying again does not call the link dead', async ({ page, server, authenticator: _ }) => {
+  await fillInvitation(page, server.talent('invite-space'))
+  await page.route(finish, async (route) => {
+    await route.fetch()
+    await page.route('**/api/v1/me', (me) => me.abort())
+    await route.abort()
+  })
+  await button(page, 'Créer ma clé d’accès').click()
+  await expect(page.getByRole('alert')).toContainText('Le serveur ne répond pas')
+  await page.unroute('**/api/v1/me')
+  await button(page, 'Créer ma clé d’accès').click()
+  await expect(title(page, 'Votre accès est prêt')).toBeVisible()
+})
+
+// The second tab has its own virtual authenticator; both share the cookies.
+for (const told of [true, false]) {
+  test(`another person signs in in a second tab${told ? '' : ', unheard'}`, async ({ page, server, context, authenticator: _ }) => {
+    // Without the message between tabs, the next look at the profile must be enough.
+    if (!told) await page.addInitScript(() => Object.assign(window, { BroadcastChannel: undefined }))
+    await register(page, server, 'Alix')
+    await openApp(page)
+    const { spaces } = await (await page.request.get('/api/v1/me')).json()
+    const { url } = await (await page.request.post(`/api/v1/spaces/${spaces[0].id}/invitations`, { data: {} })).json()
+    await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+    await page.evaluate(() => Object.assign(window, { old: true }))
+
+    const second = await context.newPage()
+    await virtualAuthenticator(second)
+    await second.goto('/settings')
+    await button(second, 'Se déconnecter').click()
+    await expect(title(second, 'Budget familial')).toBeVisible()
+    await second.goto(url)
+    await second.getByLabel('Votre prénom').fill('Sam')
+    await button(second, 'Créer ma clé d’accès').click()
+    await expect(title(second, 'Vos dix codes de secours')).toBeVisible()
+
+    if (!told) await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await page.waitForFunction(() => !('old' in window))
+    await expect(page.getByText('Alix')).toHaveCount(0)
+    await expect(title(page, 'Famille Exemple')).toBeVisible()
+    await expect(page.getByText('Bonjour Sam')).toBeVisible()
+  })
+}
+
+test('focus returns where it was when the dialog closes', async ({ page, server, authenticator: _ }) => {
+  await register(page, server)
+  await openApp(page)
+  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await button(page, 'Se déconnecter').focus()
+  await expire(page, server)
+  await signIn(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button(page, 'Se déconnecter')).toBeFocused()
+})
+
+test('a change of screen moves the focus to its title', async ({ page, server, authenticator: _ }) => {
+  await register(page, server)
+  await expect(title(page, 'Vos dix codes de secours')).toBeFocused()
+  await openApp(page)
+  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await expect(title(page, 'Réglages')).toBeFocused()
+  // Another language is not another screen.
+  await page.getByLabel('Langue').focus()
+  await page.getByLabel('Langue').selectOption('en')
+  await expect(page.getByLabel('Language')).toBeFocused()
+  await page.getByRole('navigation').getByRole('link', { name: 'Transactions' }).click()
+  await expect(title(page, 'Transactions')).toBeFocused()
+  await page.getByRole('navigation').getByRole('link', { name: 'Accounts' }).click()
+  await expect(title(page, 'Accounts')).toBeFocused()
+})
+
+test('codes are guarded, downloaded and printed alone', async ({ page, server, authenticator: _ }) => {
+  const guarded = () =>
+    page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+  await register(page, server)
+  expect(await guarded()).toBe(true)
+
+  // Revoked at once, the file could be gone before the browser has read it.
+  await page.evaluate(() => Object.assign(URL, { revokeObjectURL: () => Object.assign(window, { revoked: true }) }))
+  await button(page, 'Télécharger').click()
+  expect(await page.evaluate(() => 'revoked' in window)).toBe(false)
+
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('.codes li').first()).toBeVisible()
+  await expect(title(page, 'Vos dix codes de secours')).toBeHidden()
+  await page.emulateMedia({ media: 'screen' })
+
+  await page.getByLabel('J’ai mis ces codes en lieu sûr').check({ force: true })
+  expect(await guarded()).toBe(false)
+  await openApp(page)
+  await page.emulateMedia({ media: 'print' })
+  await expect(title(page, 'Famille Exemple')).toBeVisible()
+})
+
+test('safe areas', async ({ page, server, authenticator: _ }) => {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 40, left: 30, right: 30 } })
+  await register(page, server)
+  await openApp(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const brand = (await page.locator('.topbar .brand').boundingBox())!
+  expect(brand.x).toBeGreaterThanOrEqual(54)
+  expect(brand.y).toBeGreaterThanOrEqual(40)
+
+  // The status bar text is white: what scrolls under it must stay green.
+  const strip = await page.evaluate(() => {
+    const style = getComputedStyle(document.body, '::before')
+    return [style.position, style.height, style.backgroundColor]
+  })
+  expect(strip).toEqual(['fixed', '40px', 'rgb(15, 92, 77)'])
+})
+
+test('opening without network says so, and comes back by itself', async ({ page, server, context, authenticator: _ }) => {
+  await register(page, server)
+  await openApp(page)
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Hors ligne' })).toBeVisible()
+  await expect(button(page, 'Réessayer')).toBeVisible()
+  await expect(button(page, 'Se connecter avec ma clé d’accès')).toHaveCount(0)
+  await context.setOffline(false)
+  // Chromium's emulation forgets, after a reload, that it was offline: it sends no event of its own.
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(title(page, 'Famille Exemple')).toBeVisible()
+})
+
+test('leaving a family that is gone says why it fails', async ({ page, server, authenticator: _ }) => {
+  await register(page, server)
+  await openApp(page)
+  // As no screen removes a member yet. The replica role skips the rule that keeps an administrator.
+  const me = await (await page.request.get('/api/v1/me')).json()
+  server.sql(`SET session_replication_role = replica; DELETE FROM talent.membership WHERE user_id = '${me.id}'`)
+  await page.reload()
+  await expect(title(page, 'Aucune famille')).toBeVisible()
+  await page.route('**/api/v1/auth/logout', (route) => route.abort())
+  await button(page, 'Se déconnecter').click()
+  await expect(page.getByRole('alert')).toContainText('Le serveur ne répond pas')
 })
