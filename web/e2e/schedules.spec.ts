@@ -197,3 +197,31 @@ test('nothing to come is said, and the screen stands without network', async ({ 
   if (shots) await page.screenshot({ path: `${shots}/offline.png`, fullPage: true })
   await accessible(page, 'schedules without network')
 })
+
+test('a change of the amount of a series keeps the budget marks of its line', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const amount = { amount: '-30.00', currency: 'CHF' }
+  const source = await call(page, 'POST', `/spaces/${space}/operations`, {
+    id: crypto.randomUUID(),
+    account_id: courant,
+    amount,
+    operated_on: day(),
+    payee: 'Cotisation',
+    splits: [{ amount, excluded: true, budget_shift: -1 }],
+  })
+  await call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), from_operation: source.id, every: 1, unit: 'month' })
+
+  await page.goto('/schedules')
+  await page.getByRole('list', { name: 'Ce qui se répète' }).getByRole('button', { name: 'Cotisation' }).click()
+  await page.getByRole('dialog').getByLabel('Montant').fill('40')
+  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('40,00')
+
+  const { operations } = await call<{ operations: { splits: object[] }[] }>(page, 'GET', `/spaces/${space}/operations?state=planned`)
+  expect(operations.length).toBeGreaterThan(0)
+  for (const o of operations) {
+    expect(o.splits).toEqual([expect.objectContaining({ amount: { amount: '-40.00', currency: 'CHF' }, excluded: true, budget_shift: -1 })])
+  }
+})

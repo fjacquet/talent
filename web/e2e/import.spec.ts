@@ -434,6 +434,8 @@ for (const width of [390, 1100]) {
     await page.setViewportSize({ width, height: 844 })
     const { space, courant } = await books(page, server)
     const file = await withDoubt(page, space, courant)
+    // Listened to from the start: asked for together with the key, the chooser is at times not caught.
+    page.on('filechooser', () => {})
     await page.goto('/import')
     // The screen gives the focus to its title once: not after this test has moved it.
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
