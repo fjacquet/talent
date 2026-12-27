@@ -170,19 +170,26 @@ func TestUndoIsOwn(t *testing.T) {
 	}
 }
 
+// A right taken away skips the actions that need it, and only those.
 func TestUndoAfterAccessLost(t *testing.T) {
 	b := newBook(t)
-	op := b.create(b.Bruno, b.spend(b.Joint, "-20.00"))
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelEdit))
+	older := b.create(b.Bruno, b.spend(b.Savings, "-1.00"))
+	newer := b.create(b.Bruno, b.spend(b.Joint, "-20.00"))
+	lost := b.next(b.Bruno).Seq
 	for _, level := range []int{ledger.LevelRead, ledger.LevelNone} {
 		b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, level))
-		p := b.next(b.Bruno)
-		if p.Possible || p.Reason != "access_lost" || level == ledger.LevelNone && p.Operation != nil {
+		if p := b.next(b.Bruno); !p.Possible || p.Operation.ID != older.ID {
 			t.Fatalf("level %d: %+v", level, p)
 		}
-		_, err := b.Undo(ctx, b.Bruno, p.Seq)
-		code(t, err, "undo_blocked")
+		_, err := b.Undo(ctx, b.Bruno, lost)
+		code(t, err, "undo_outdated")
 	}
-	b.get(b.Alice, op.ID)
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelNone))
+	if p := b.next(b.Bruno); p.Possible || p.Seq != 0 || p.Reason != "nothing" {
+		t.Fatalf("nothing left: %+v", p)
+	}
+	b.get(b.Alice, newer.ID)
 }
 
 func TestUndoBlockedReasons(t *testing.T) {

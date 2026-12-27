@@ -46,9 +46,10 @@ func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 // Close releases the connections.
 func (s *Store) Close() { s.pool.Close() }
 
-// Read runs fn in a read-only transaction on behalf of who.
+// Read runs fn in a read-only transaction on behalf of who, on one snapshot: what several statements
+// read agrees. The checks of the database that refuse a snapshot concern writes only.
 func (s *Store) Read(ctx context.Context, who Who, fn func(pgx.Tx) error) error {
-	return s.tx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, who, fn)
+	return s.tx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, who, fn)
 }
 
 // Write runs fn in a transaction on behalf of who, committed if fn returns nil.

@@ -1128,6 +1128,7 @@ components:
         created_by: { type: string, format: uuid }
         version: { type: integer }
         splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
+        matching_amount: { $ref: "#/components/schemas/Money", description: "In a list filtered on a category: what the lines of that category add up to" }
         transfer: { $ref: "#/components/schemas/TransferRef", description: "On a side of a transfer, as the caller sees it now" }
     TransferState: { type: string, enum: [complete, awaiting] }
     TransferRef:
@@ -1179,7 +1180,7 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
         count: { type: integer, description: Of the whole selection }
         totals:
-          description: One per currency, over the posted operations of the whole selection
+          description: "One per currency, over the posted operations of the whole selection; with a category, over its lines only"
           type: array
           items: { $ref: "#/components/schemas/Money" }
         totals_out_of_range: { type: array, items: { type: string } }
@@ -1226,7 +1227,7 @@ components:
         seq: { type: integer, description: Absent when there is nothing to undo }
         action: { type: string }
         possible: { type: boolean }
-        reason: { type: string, enum: [nothing, changed, access_lost, locked, account_closed, account_changed, category_missing] }
+        reason: { type: string, enum: [nothing, changed, locked, account_closed, account_changed, category_missing] }
         operation:
           type: object
           additionalProperties: false
@@ -1237,6 +1238,10 @@ components:
             amount: { $ref: "#/components/schemas/Money" }
             payee: { type: string }
             date: { type: string, format: date }
+        restores:
+          description: "What will be there after the undo, one per operation and side; one that will disappear is absent"
+          type: array
+          items: { $ref: "#/components/schemas/Operation" }
     Announcement:
       type: object
       additionalProperties: false

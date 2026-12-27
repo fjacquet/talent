@@ -38,6 +38,8 @@ type Operation struct {
 	Splits      []Split    `json:"splits"`
 	// Transfer is computed for who asks; the history does not keep it.
 	Transfer *TransferRef `json:"transfer,omitempty"`
+	// MatchingAmount is what the lines of the category that a list is filtered on add up to.
+	MatchingAmount *money.Money `json:"matching_amount,omitempty"`
 
 	replayed bool
 }
@@ -117,6 +119,13 @@ func lines(in []SplitInput, patch bool) ([]Split, error) {
 		out[i] = Split{ID: uuid.NewV7(), Kind: l.Kind, Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note}
 	}
 	return out, nil
+}
+
+// unchanged reports that b says nothing that a does not, of what a patch may change.
+func unchanged(a, b *Operation) bool {
+	return a.Account == b.Account && sameMoney(&a.Amount, &b.Amount) && same(a.OperatedOn, b.OperatedOn) &&
+		same(a.BookedOn, b.BookedOn) && same(a.ValueOn, b.ValueOn) && same(a.PayeeID, b.PayeeID) && a.Note == b.Note &&
+		sameMoney(a.Original, b.Original) && sameLines(a.Splits, b.Splits)
 }
 
 // sameLines compares what lines say, not which rows they are.
@@ -415,6 +424,11 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 			if next.PayeeID, next.Payee, err = resolvePayee(ctx, tx, payee); err != nil {
 				return err
 			}
+		}
+		// A patch that changes nothing writes nothing: it would block the undo of who wrote last.
+		if unchanged(cur, &next) {
+			out = *cur
+			return nil
 		}
 		if err := s.apply(ctx, tx, seq, "update", cur, &next, 0); err != nil {
 			return err

@@ -130,11 +130,17 @@ func (s *Service) Transition(ctx context.Context, who store.Who, id uuid.UUID, v
 	return out, otherSide(err)
 }
 
-// stateBeforeCancel reads from the history what the cancellation replaced. Posted when the history
-// is out of sight, which the date then corrects.
+// stateBeforeCancel reads from the history what the cancellation replaced. An operation that came in
+// from out of the caller's sight may have been cancelled there: then, as when nothing tells, it was
+// planned, so that nothing enters a balance without a confirmation.
 func stateBeforeCancel(ctx context.Context, tx pgx.Tx, id uuid.UUID) (state string, err error) {
-	err = tx.QueryRow(ctx, `SELECT coalesce((SELECT before->>'state' FROM change_log
-		WHERE space_id = `+curSpace+` AND object = 'operation' AND object_id = $1 AND after->>'state' = 'cancelled'
-		AND before->>'state' <> 'cancelled' ORDER BY seq DESC LIMIT 1), 'posted')`, id).Scan(&state)
+	err = tx.QueryRow(ctx, `SELECT coalesce((SELECT CASE WHEN c.after->>'state' = 'cancelled' AND c.before->>'state' <> 'cancelled'
+		  THEN c.before->>'state' ELSE 'planned' END
+		FROM change_log c WHERE c.space_id = `+curSpace+` AND c.object = 'operation' AND c.object_id = $1
+		AND (c.after->>'state' = 'cancelled' AND c.before->>'state' <> 'cancelled'
+		  -- A move whose other side is not there to read.
+		  OR c.action = 'moved' AND c.before IS NULL AND NOT EXISTS (SELECT FROM change_log d
+		    WHERE d.space_id = c.space_id AND d.seq = c.seq AND d.object_id = c.object_id AND d.before IS NOT NULL))
+		ORDER BY c.seq DESC LIMIT 1), 'planned')`, id).Scan(&state)
 	return state, err
 }

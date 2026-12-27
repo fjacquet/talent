@@ -9,6 +9,7 @@ import (
 	"github.com/fjacquet/talent/internal/label"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/unicode/norm"
 )
 
 // cleanPayee accepts an empty name, which means no payee.
@@ -57,6 +58,7 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 	if !searchable(prefix) {
 		return nil, invalid("prefix")
 	}
+	prefix = norm.NFC.String(prefix)
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
 		// Two payees may share a name: they are one suggestion.
 		rows, err := tx.Query(ctx, `WITH used AS (

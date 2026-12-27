@@ -89,6 +89,9 @@ type UndoPreview struct {
 	Possible  bool           `json:"possible"`
 	Reason    string         `json:"reason,omitempty"`
 	Operation *UndoOperation `json:"operation,omitempty"`
+	// Restores is what will be there after the undo, one per operation; an operation that will
+	// disappear is not in it.
+	Restores []Operation `json:"restores,omitempty"`
 }
 
 // UndoResult is what an undo left; an operation that it removed is not in it.
@@ -97,24 +100,21 @@ type UndoResult struct {
 	Operations []Operation `json:"operations"`
 }
 
-// reversal brings one operation from what it is to what it was.
+// reversal brings one operation from what it is to what it will be, nil when it will be gone.
 type reversal struct {
-	id           uuid.UUID
-	current, was *Operation
-	// version of the last state of the operation, which counts when it is gone.
-	version int
+	current, target *Operation
 }
 
 // plan finds the next action to undo and checks all of it: one failure blocks the whole.
 func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []reversal, err error) {
-	var size int
-	err = tx.QueryRow(ctx, "SELECT seq, size FROM last_undoable()").Scan(&p.Seq, &size)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return UndoPreview{Reason: "nothing"}, nil, nil
-	}
-	if err != nil {
+	var next *int64
+	if err := tx.QueryRow(ctx, "SELECT last_undoable()").Scan(&next); err != nil {
 		return p, nil, err
 	}
+	if next == nil {
+		return UndoPreview{Reason: "nothing"}, nil, nil
+	}
+	p.Seq = *next
 
 	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after FROM change_log
 		WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = 'operation'
@@ -126,13 +126,13 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []r
 	before, after, versions := map[uuid.UUID]*Operation{}, map[uuid.UUID]*Operation{}, map[uuid.UUID]int{}
 	var ids, accounts []uuid.UUID
 	var id uuid.UUID
-	var version, seen int
+	var version int
 	var b, a *Operation
 	_, err = pgx.ForEachRow(rows, []any{&id, &p.Action, &version, &b, &a}, func() error {
 		if _, ok := versions[id]; !ok {
 			ids = append(ids, id)
 		}
-		seen, versions[id] = seen+1, version
+		versions[id] = version
 		if b != nil {
 			before[id], accounts = b, append(accounts, b.Account)
 		}
@@ -150,27 +150,22 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []r
 		p.Reason = reason
 		return p, nil, nil
 	}
-	// A row out of sight: nothing of the operation is shown.
-	if seen < size {
-		return block("access_lost")
-	}
 	o := after[ids[0]]
 	if o == nil {
 		o = before[ids[0]]
 	}
 	p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.effective()}
+	// last_undoable answers only what the caller may still edit: this says it again.
 	for _, account := range accounts {
-		err := s.require(ctx, tx, account, LevelEdit)
-		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-			return block("access_lost")
-		}
-		if err != nil {
+		if err := s.require(ctx, tx, account, LevelEdit); err != nil {
 			return p, nil, err
 		}
 	}
 
+	// latest is the version to go on from, for an operation that is gone.
+	latest := map[uuid.UUID]int{}
 	for _, id := range ids {
-		step := reversal{id: id, was: before[id], version: versions[id]}
+		var step reversal
 		if step.current, err = s.operation(ctx, tx, id); err != nil {
 			return p, nil, err
 		}
@@ -179,9 +174,10 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []r
 		case after[id] == nil && step.current == nil:
 			err = tx.QueryRow(ctx, `SELECT max(version) FROM change_log WHERE space_id = `+curSpace+`
 				AND object = 'operation' AND object_id = $1`, id).Scan(&now)
-			step.version = now
+			latest[id] = now
 		case after[id] != nil && step.current != nil:
 			now = step.current.Version
+			latest[id] = now
 		}
 		if err != nil {
 			return p, nil, err
@@ -211,8 +207,8 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []r
 	if closed {
 		return block("account_closed")
 	}
-	for _, step := range steps {
-		was := step.was
+	for _, id := range ids {
+		was := before[id]
 		if was == nil {
 			continue
 		}
@@ -240,6 +236,14 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx) (p UndoPreview, steps []r
 		}
 	}
 	p.Possible = true
+	for i, id := range ids {
+		if was := before[id]; was != nil {
+			o := *was
+			o.Version, o.Status = latest[id]+1, o.label()
+			steps[i].target = &o
+			p.Restores = append(p.Restores, o)
+		}
+	}
 	return p, steps, nil
 }
 
@@ -312,20 +316,11 @@ func (s *Service) Undo(ctx context.Context, who store.Who, seq int64) (out UndoR
 			return conflict("undo_blocked")
 		}
 		for _, step := range steps {
-			var target *Operation
-			if step.was != nil {
-				o := *step.was
-				o.Version = step.version + 1
-				if step.current != nil {
-					o.Version = step.current.Version + 1
-				}
-				target = &o
-			}
-			if err := s.apply(ctx, tx, next, "undo", step.current, target, seq); err != nil {
+			if err := s.apply(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
 				return err
 			}
-			if target != nil {
-				out.Operations = append(out.Operations, *target)
+			if step.target != nil {
+				out.Operations = append(out.Operations, *step.target)
 			}
 		}
 		for i := range out.Operations {

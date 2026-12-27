@@ -14,6 +14,7 @@ import (
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/unicode/norm"
 )
 
 // What people find: operations, and what they add up to.
@@ -107,6 +108,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	if !searchable(f.Text) {
 		return out, invalid("text")
 	}
+	f.Text = norm.NFC.String(f.Text) // as the names are stored
 	w, err := s.selection(f.From, f.To)
 	if err != nil {
 		return out, err
@@ -114,8 +116,13 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	if f.Account != nil {
 		w.add("o.account_id = ?", *f.Account)
 	}
+	// With a category, the sums are those of its lines and not of the whole operations.
+	source, value := "operation o", "o.amount"
 	if f.Category != nil {
-		w.add(`EXISTS (SELECT FROM split s WHERE s.space_id = o.space_id AND s.operation_id = o.id AND s.category_id = ?)`, *f.Category)
+		w.args = append(w.args, *f.Category)
+		source += " JOIN (SELECT operation_id, sum(amount) AS amount FROM split WHERE space_id = " + curSpace +
+			" AND category_id = $" + strconv.Itoa(len(w.args)) + " GROUP BY operation_id) m ON m.operation_id = o.id"
+		value = "m.amount"
 	}
 	switch f.State {
 	case "":
@@ -138,8 +145,8 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 
 	out.Operations = []Operation{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT o.currency, count(*), coalesce(sum(o.amount) FILTER (WHERE o.state = 'posted'), 0)::text
-			FROM operation o WHERE `+w.sql.String()+` GROUP BY o.currency`, w.args...)
+		rows, err := tx.Query(ctx, `SELECT o.currency, count(*), coalesce(sum(`+value+`) FILTER (WHERE o.state = 'posted'), 0)::text
+			FROM `+source+` WHERE `+w.sql.String()+` GROUP BY o.currency`, w.args...)
 		if err != nil {
 			return err
 		}
@@ -164,7 +171,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 				strconv.Itoa(len(page.args)) + ")")
 		}
 		// One more than asked tells whether there is a next page.
-		rows, err = tx.Query(ctx, "SELECT o.id FROM operation o WHERE "+page.sql.String()+
+		rows, err = tx.Query(ctx, "SELECT o.id FROM "+source+" WHERE "+page.sql.String()+
 			" ORDER BY o.op_date DESC, o.id DESC LIMIT "+strconv.Itoa(f.Limit+1), page.args...)
 		if err != nil {
 			return err
@@ -178,13 +185,32 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 		if out.Operations, err = s.operations(ctx, tx, ids); err != nil {
 			return err
 		}
-		if more {
+		if f.Category != nil {
+			for i := range out.Operations {
+				out.Operations[i].MatchingAmount = matching(&out.Operations[i], *f.Category)
+			}
+		}
+		if more && len(out.Operations) > 0 {
 			o := out.Operations[len(out.Operations)-1]
 			out.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(string(o.effective()) + " " + o.ID.String()))
 		}
 		return nil
 	})
 	return out, err
+}
+
+// matching is what the lines of category add up to; nil when no amount can hold it.
+func matching(o *Operation, category uuid.UUID) *money.Money {
+	sum := money.Money{Currency: o.Amount.Currency}
+	for _, l := range o.Splits {
+		if l.Category != nil && *l.Category == category {
+			var err error
+			if sum, err = sum.Add(l.Amount); err != nil {
+				return nil
+			}
+		}
+	}
+	return &sum
 }
 
 func parseCursor(cursor string) (string, uuid.UUID, error) {

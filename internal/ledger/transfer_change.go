@@ -275,12 +275,17 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 			next.Version++
 			if p.Date != nil {
 				next.OperatedOn = p.Date
-				if next.State == "posted" && next.effective() > latest {
+				if next.State == "posted" && next.effective() > latest && next.effective() != live[i].effective() {
 					return &ErrRule{Code: "date_in_future"}
 				}
 			}
 			if p.Note != nil {
 				next.Note = *p.Note
+			}
+			// A side that nothing changes keeps its version.
+			if unchanged(live[i], next) {
+				next.Version--
+				continue
 			}
 			if err := s.apply(ctx, tx, seq, "update", live[i], next, 0); err != nil {
 				return err

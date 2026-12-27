@@ -256,18 +256,20 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
--- The number of the caller's next action to undo, and how many rows it has, those they may no longer
--- read included: fewer visible rows mean a lost right.
+-- The number of the caller's next action to undo. An action on an account that they may no longer edit,
+-- or that is gone, is passed over, so that it does not hold back the older ones.
 -- +goose StatementBegin
-CREATE FUNCTION talent.last_undoable() RETURNS TABLE (seq bigint, size bigint)
+CREATE FUNCTION talent.last_undoable() RETURNS bigint
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
-  SELECT c.seq, count(*) FROM change_log c
+  SELECT c.seq FROM change_log c
   WHERE c.space_id = nullif(current_setting('app.space_id', true), '')::uuid AND is_member()
     AND c.author = nullif(current_setting('app.user_id', true), '')::uuid
     AND c.object = 'operation' AND c.undoes IS NULL
     AND NOT EXISTS (SELECT FROM change_log u
       WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)
-  GROUP BY c.seq ORDER BY c.seq DESC LIMIT 1
+    AND NOT EXISTS (SELECT FROM change_log x
+      WHERE x.space_id = c.space_id AND x.seq = c.seq AND x.account_id NOT IN (SELECT accounts_at(3::smallint)))
+  ORDER BY c.seq DESC LIMIT 1
 $$;
 -- +goose StatementEnd
 

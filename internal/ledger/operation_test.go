@@ -440,7 +440,8 @@ func TestPayeeStaysPrivate(t *testing.T) {
 	// The one a caller sees is reused.
 	in = b.spend(b.Private, "-2.00")
 	in.Payee = "dentist"
-	if again := b.create(b.Alice, in); again.Payee != "DENTIST" && *again.PayeeID != *mine.PayeeID {
+	// The common one first: Bruno's became so when he used it where Alice reads.
+	if again := b.create(b.Alice, in); again.Payee != "DENTIST" || *again.PayeeID != *theirs.PayeeID {
 		t.Fatalf("again = %+v", again)
 	}
 	empty := ""
@@ -583,7 +584,7 @@ func TestOperationRightsWithoutGoChecks(t *testing.T) {
 		code(t, b.drop(b.Chloe, op.ID, 1), refusal)
 		_, err = b.Transition(ctx, b.Chloe, op.ID, 1, "clear")
 		code(t, err, refusal)
-		_, err = b.UpdateOperation(ctx, b.Chloe, op.ID, 1, ledger.OperationPatch{})
+		_, err = b.UpdateOperation(ctx, b.Chloe, op.ID, 1, ledger.OperationPatch{Note: new("x")})
 		code(t, err, refusal)
 		_, err = b.GetOperation(ctx, b.David, op.ID)
 		code(t, err, "not_found")

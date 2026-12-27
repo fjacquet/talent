@@ -125,15 +125,19 @@ func TestOtherChecksNeedReadCommitted(t *testing.T) {
 	}
 }
 
-// The server does not depend on the default of the instance.
-func TestStoreSetsReadCommitted(t *testing.T) {
+// The server does not depend on the default of the instance. A read takes one snapshot, so that its
+// statements agree; a write reads what the others committed, which the checks require.
+func TestStoreSetsIsolation(t *testing.T) {
 	s := open(t, testdb.New(t).AppURL+"?default_transaction_isolation=serializable")
-	for name, run := range map[string]func(context.Context, store.Who, func(pgx.Tx) error) error{"Read": s.Read, "Write": s.Write} {
+	for name, c := range map[string]struct {
+		run  func(context.Context, store.Who, func(pgx.Tx) error) error
+		want string
+	}{"Read": {s.Read, "repeatable read"}, "Write": {s.Write, "read committed"}} {
 		var level string
-		must(t, run(t.Context(), store.Who{}, func(tx pgx.Tx) error {
+		must(t, c.run(t.Context(), store.Who{}, func(tx pgx.Tx) error {
 			return tx.QueryRow(t.Context(), "SHOW transaction_isolation").Scan(&level)
 		}))
-		if level != "read committed" {
+		if level != c.want {
 			t.Errorf("%s runs %s", name, level)
 		}
 	}
