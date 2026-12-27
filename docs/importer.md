@@ -41,6 +41,9 @@ attendent leur autre côté.
 
 Le détail d'une opération montre le texte de la banque.
 
+Si l'import a relié une ligne à la mauvaise saisie, ouvrez celle-ci, **Détacher de la banque**, puis
+reliez la ligne à la bonne depuis **À traiter** : voir [Contrôler avec la banque](controler.md).
+
 ## Revenir en arrière
 
 **Annuler cet import**, ou **Annuler** dans la liste des imports, retire tout le fichier : les opérations
