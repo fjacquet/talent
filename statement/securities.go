@@ -1,9 +1,11 @@
 package statement
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/shopspring/decimal"
 )
@@ -20,6 +22,17 @@ type Movement struct {
 	ISIN, Symbol, Name string `json:",omitempty"`
 	Quantity           decimal.Decimal
 	Crypto             bool `json:",omitempty"`
+	// Label names money alone: "transfer", "fee", "duty", "withholding", "tax_back", "dividend_back" or
+	// "compensation".
+	Label string `json:",omitempty"`
+	// Attached are the charges that the fee of the movement holds, as each would be alone.
+	Attached []Charge `json:",omitempty"`
+}
+
+// Charge is a duty or a tax joined to its movement: what identifies its row, and its money.
+type Charge struct {
+	Key    string
+	Amount decimal.Decimal
 }
 
 var (
@@ -51,12 +64,22 @@ func movement(b *builder, line int, day, cur, text string, amount, fee decimal.D
 	}
 	row := Row{Kind: kind, Line: line, OperatedOn: day, Amount: amount, Fee: fee, Currency: cur, Text: text, Security: &m,
 		// What the movement is, whatever the language of the file.
-		Key: key(append([]string{day, cur, m.Kind, m.Charge, m.ISIN, m.Symbol, m.Quantity.String(), amount.Add(fee).String()}, keys...)...)}
+		Key: movementKey(day, cur, m, amount.Add(fee), keys...)}
 	b.add("", cur, row)
 }
 
-func isinOf(s string) bool {
-	return len(s) == 12 && !strings.ContainsFunc(s, func(r rune) bool { return (r < 'A' || r > 'Z') && (r < '0' || r > '9') })
+func movementKey(day, cur string, m Movement, gross decimal.Decimal, keys ...string) string {
+	return key(append([]string{day, cur, m.Kind, m.Charge, m.ISIN, m.Symbol, m.Quantity.String(), gross.String()}, keys...)...)
+}
+
+// What the books take: an ISIN as they check it, a quantity of 15 digits and 18 decimals at most.
+var (
+	isin        = regexp.MustCompile(`^[A-Z]{2}[A-Z0-9]{9}[0-9]$`)
+	maxQuantity = decimal.New(1, 15)
+)
+
+func fits(q decimal.Decimal) bool {
+	return !q.IsNegative() && q.LessThan(maxQuantity) && q.Equal(q.Truncate(18))
 }
 
 func parseSelma(b *builder, data []byte) error {
@@ -71,12 +94,19 @@ func parseSelma(b *builder, data []byte) error {
 		isin, name            string
 		amount, quantity, fee decimal.Decimal
 		attached              bool
+		charges               []Charge
 	}
 	var lines []*line
 	err := readNamed(b, data, columns, required, func(h header, rec record) {
 		get := func(column string) string { return strings.TrimSpace(h.get(rec.fields, column)) }
-		reject := func(reason string) { b.reject(rec.line, rec.raw, reason) }
-		l := &line{line: rec.line, raw: rec.raw, kind: get("Description"), isin: get(fund), name: get(name)}
+		var l *line
+		reject := func(reason string) {
+			b.reject(rec.line, rec.raw, reason)
+			if l.cur != "" {
+				b.money(l.amount, l.cur)
+			}
+		}
+		l = &line{line: rec.line, raw: rec.raw, kind: get("Description"), isin: get(fund), name: get(name)}
 		var ok bool
 		if l.day, _, ok = parseTime(get("Date")); !ok {
 			reject("date")
@@ -91,7 +121,8 @@ func parseSelma(b *builder, data []byte) error {
 			return
 		}
 		if s := get(sharesName); s != "" {
-			if l.quantity, ok = parseAmount(s, "."); !ok || l.quantity.IsNegative() {
+			// The files write a point: a comma would be read as thousands.
+			if l.quantity, ok = parseAmount(s, "."); !ok || strings.Contains(s, ",") || !fits(l.quantity) {
 				reject("quantity")
 				return
 			}
@@ -99,7 +130,7 @@ func parseSelma(b *builder, data []byte) error {
 		switch l.kind {
 		case "cash_transfer", "selma_fee":
 		case "trade", "stamp_duty", "dividend", "withholding_tax", "corporate_action_cash_compensation":
-			if !isinOf(l.isin) {
+			if !isin.MatchString(l.isin) {
 				reject("row")
 				return
 			}
@@ -118,46 +149,52 @@ func parseSelma(b *builder, data []byte) error {
 		return err
 	}
 
-	// A charge is the fee of its trade or dividend when the file leaves no doubt: one of each on a day,
-	// for a position and, for a duty, a quantity.
+	// A duty is the fee of its trade, a tax that of its dividend, when the file leaves no doubt: all the
+	// duties of a day with one trade of the security; with several, one duty and one trade of a quantity;
+	// one tax and one dividend.
 	type of struct{ day, isin, cur, kind, quantity string }
 	groups := map[of][]*line{}
-	at := func(l *line, kind string) of {
-		k := of{day: l.day, isin: l.isin, cur: l.cur, kind: kind}
-		if kind == "trade" || kind == "stamp_duty" {
+	at := func(l *line, kind, quantity string) []*line { return groups[of{l.day, l.isin, l.cur, kind, quantity}] }
+	for _, l := range lines {
+		k := of{day: l.day, isin: l.isin, cur: l.cur, kind: l.kind}
+		groups[k] = append(groups[k], l)
+		if l.kind == "trade" || l.kind == "stamp_duty" {
 			k.quantity = l.quantity.String()
+			groups[k] = append(groups[k], l)
 		}
-		return k
 	}
 	for _, l := range lines {
-		groups[at(l, l.kind)] = append(groups[at(l, l.kind)], l)
-	}
-	for _, l := range lines {
-		var host string
+		var host []*line
 		switch l.kind {
 		case "stamp_duty":
-			host = "trade"
+			if host = at(l, "trade", ""); len(host) > 1 {
+				host = nil
+				if q := l.quantity.String(); !l.quantity.IsZero() && len(at(l, "stamp_duty", q)) == 1 {
+					host = at(l, "trade", q)
+				}
+			}
 		case "withholding_tax":
-			host = "dividend"
-		default:
-			continue
+			if len(at(l, "withholding_tax", "")) == 1 {
+				host = at(l, "dividend", "")
+			}
 		}
-		hosts := groups[at(l, host)]
-		if len(groups[at(l, l.kind)]) != 1 || len(hosts) != 1 || !l.amount.IsNegative() || host == "trade" && l.quantity.IsZero() {
+		if len(host) != 1 || !l.amount.IsNegative() {
 			continue
 		}
 		// What is left must still be money the right way round.
-		if h := hosts[0]; h.amount.Sign() != h.amount.Add(l.amount).Sign() || host == "dividend" && !h.amount.IsPositive() {
+		h := host[0]
+		if h.amount.Sign() != h.amount.Add(l.amount).Sign() || h.kind == "dividend" && !h.amount.IsPositive() {
 			continue
 		}
-		hosts[0].amount, hosts[0].fee, l.attached = hosts[0].amount.Add(l.amount), l.amount.Neg(), true
+		h.amount, h.fee, l.attached = h.amount.Add(l.amount), h.fee.Sub(l.amount), true
+		h.charges = append(h.charges, Charge{movementKey(l.day, l.cur, Movement{Charge: "tax", ISIN: l.isin, Symbol: l.isin}, l.amount, l.kind), l.amount})
 	}
 
 	for _, l := range lines {
 		if l.attached {
 			continue
 		}
-		m := Movement{ISIN: l.isin, Symbol: l.isin, Name: l.name}
+		m := Movement{ISIN: l.isin, Symbol: l.isin, Name: l.name, Attached: l.charges}
 		if l.isin == "" {
 			m = Movement{}
 		}
@@ -171,11 +208,20 @@ func parseSelma(b *builder, data []byte) error {
 		case l.kind == "dividend" && l.amount.IsPositive():
 			m.Kind = "dividend"
 		case l.kind == "selma_fee":
-			m.Charge = "fee"
-		case l.kind == "stamp_duty", l.kind == "withholding_tax":
-			m.Charge = "tax"
-		case l.kind != "cash_transfer":
-			m.Charge = "income"
+			m.Charge, m.Label = "fee", "fee"
+		case l.kind == "stamp_duty":
+			m.Charge, m.Label = "tax", "duty"
+		case l.kind == "withholding_tax":
+			m.Charge, m.Label = "tax", "withholding"
+			if l.amount.IsPositive() {
+				m.Label = "tax_back"
+			}
+		case l.kind == "dividend":
+			m.Charge, m.Label = "income", "dividend_back"
+		case l.kind == "corporate_action_cash_compensation":
+			m.Charge, m.Label = "income", "compensation"
+		default:
+			m.Label = "transfer"
 		}
 		text := strings.TrimSpace(l.kind + " " + l.isin)
 		movement(b, l.line, l.day, l.cur, text, l.amount, l.fee, m, l.kind)
@@ -206,7 +252,8 @@ func money(s string) (decimal.Decimal, bool) {
 
 func symbolOf(s string) (string, bool) {
 	s = strings.ToUpper(strings.TrimSpace(s))
-	return s, s != "" && len([]rune(s)) <= 40
+	control := func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) }
+	return s, s != "" && len([]rune(s)) <= 40 && !strings.ContainsFunc(s, control)
 }
 
 func parseInvest(b *builder, data []byte) error {
@@ -239,20 +286,33 @@ func parseInvest(b *builder, data []byte) error {
 				return
 			}
 		case kind == "CUSTODY FEE", kind == "CUSTODY_FEE":
-			m.Charge = "fee"
+			m.Charge, m.Label = "fee", "fee"
 		case kind == "CASH TOP-UP", kind == "CASH WITHDRAWAL":
+			m.Label = "transfer"
 		default:
 			reject("kind")
 			return
 		}
+		// A dividend taken back or a top-up cancelled is not known to be written with a sign: nothing is
+		// turned round. A fee and a withdrawal leave the account whatever their sign: the sign the
+		// files give them is not known.
+		out := m.Charge == "fee" || kind == "CASH WITHDRAWAL"
+		if amount.IsNegative() && !out {
+			reject("amount")
+			return
+		}
 		if m.Kind == "buy" || m.Kind == "sell" {
-			if m.Quantity, ok = parseAmount(get("Quantity"), "."); !ok || !m.Quantity.IsPositive() {
+			if m.Quantity, ok = parseAmount(get("Quantity"), "."); !ok || !m.Quantity.IsPositive() || !fits(m.Quantity) {
 				reject("quantity")
+				if m.Kind == "buy" {
+					amount = amount.Neg()
+				}
+				b.money(amount, cur)
 				return
 			}
 		}
 		amount = amount.Abs()
-		if m.Kind == "buy" || m.Charge == "fee" || kind == "CASH WITHDRAWAL" {
+		if m.Kind == "buy" || out {
 			amount = amount.Neg()
 		}
 		movement(b, rec.line, when.UTC().Format(time.DateOnly), cur, strings.TrimSpace(kind+" "+m.Symbol), amount,
@@ -323,7 +383,7 @@ func parseCrypto(b *builder, data []byte) error {
 			reject("row")
 			return
 		}
-		if m.Quantity, ok = parseAmount(get("Quantity"), ","); !ok || !m.Quantity.IsPositive() {
+		if m.Quantity, ok = parseAmount(get("Quantity"), ","); !ok || !m.Quantity.IsPositive() || !fits(m.Quantity) {
 			reject("quantity")
 			return
 		}

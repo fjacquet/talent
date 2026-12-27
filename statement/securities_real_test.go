@@ -54,6 +54,9 @@ func TestRealSecurities(t *testing.T) {
 		for _, st := range res.Statements {
 			for _, r := range st.Rows {
 				mine[format+" "+r.Security.Kind+r.Security.Charge+r.Kind+" "+r.Key]++
+				for _, c := range r.Security.Attached {
+					mine[format+" attached to a "+r.Security.Kind+" "+c.Key]++
+				}
 			}
 		}
 		for k, n := range mine {

@@ -77,8 +77,7 @@ func TestSelma(t *testing.T) {
 		"2024-01-02 transfer  0 500 fee 0 CHF",
 		// The duty of the same day, position and quantity is the fee of the trade.
 		"2024-01-03 buy XX0000000001XX0000000001 4 -100.65 fee 0.15 CHF",
-		"2024-01-04 buy XX0000000001XX0000000001 2 -50 fee 0 CHF",
-		"2024-01-04 tax XX0000000001XX0000000001 0 -0.1 fee 0 CHF",
+		"2024-01-04 buy XX0000000001XX0000000001 2 -50.1 fee 0.1 CHF",
 		"2024-02-01 sell XX0000000001XX0000000001 2 59.91 fee 0.09 CHF",
 		"2024-03-01 dividend XX0000000001XX0000000001 0 6.5 fee 3.5 CHF",
 		"2024-03-02 income XX0000000001XX0000000001 0 -1 fee 0 CHF",
@@ -163,5 +162,49 @@ BTC,Achat,"0,00001",,"1,00 CHF",,"4 nope 2024, 09:00:00"
 	alone := parse(t, "revolut-crypto", coinHed+`ETH,Récompense de staking,"1",,,,"3 déc. 2024, 09:00:00"`+"\n", nil)
 	if got := reasons(alone); got != "currency" || len(alone.Statements) != 0 {
 		t.Errorf("rewards alone: %q, %s statements", got, strconv.Itoa(len(alone.Statements)))
+	}
+}
+
+// A day with one trade: every duty of that security is its fee, whatever quantity it repeats.
+func TestSelmaDutiesOfTheOnlyTradeOfADay(t *testing.T) {
+	res := parse(t, "selma", selmaEN+`2024-03-02,trade,1,XX0000000001,-10,CHF,1
+2024-03-02,stamp_duty,2,XX0000000001,-0.1,CHF,
+2024-03-02,stamp_duty,3,XX0000000001,-0.2,CHF,0
+`, nil)
+	same(t, movements(t, res), "2024-03-02 buy XX0000000001XX0000000001 1 -10.3 fee 0.3 CHF")
+	row := res.Statements[0].Rows[0]
+	// What was attached is named, so that the books can tell a duty they hold already.
+	alone := parse(t, "selma", selmaEN+"2024-03-02,stamp_duty,2,XX0000000001,-0.1,CHF,\n", nil).Statements[0].Rows[0]
+	if len(row.Security.Attached) != 2 || row.Security.Attached[0].Key != alone.Key || alone.Security.Label != "duty" {
+		t.Fatalf("attached = %+v, alone = %+v", row.Security.Attached, alone.Security)
+	}
+}
+
+func TestSecuritiesValuesTheBooksCannotHold(t *testing.T) {
+	res := parse(t, "selma", selmaEN+`2024-01-02,trade,1,123456789012,-1,CHF,1
+2024-01-02,trade,2,XX0000000001,-1,CHF,0.0000000000000000001
+2024-01-02,trade,3,XX0000000001,-1,CHF,1000000000000000
+2024-01-02,trade,4,XX0000000001,-1,CHF,"1,234"
+`, nil)
+	if got := reasons(res); got != "row,quantity,quantity,quantity" || len(res.Statements) != 0 {
+		t.Errorf("rejected = %q", got)
+	}
+	res = parse(t, "revolut-invest", invHead+"2024-01-03T10:00:00Z,A\x00B,BUY - MARKET,1,$1,$1,USD,1\n"+
+		// Which way such a sign goes is not known: nothing is turned round.
+		"2024-01-03T10:00:00Z,ABC,DIVIDEND,,,-USD 5,USD,1\n"+
+		"2024-01-03T10:00:00Z,,CASH TOP-UP,,,-USD 100,USD,1\n"+
+		"2024-01-03T10:00:00Z,ABC,SELL - MARKET,1,$1,-$1,USD,1\n"+
+		"2024-01-03T10:00:00Z,ABC,BUY - MARKET,1,$1,-$1,USD,1\n", nil)
+	if got := reasons(res); got != "row,amount,amount,amount,amount" || len(res.Statements) != 0 {
+		t.Errorf("rejected = %q", got)
+	}
+}
+
+// The money of a row that the reader refuses is missing from the balance: it says how much.
+func TestSecuritiesRefusedMoneyIsSaid(t *testing.T) {
+	res := parse(t, "selma", selmaEN+"2024-01-02,trade,1,XX0000000001,-7.50,CHF,\n", nil)
+	r := res.Rejected[0]
+	if r.Currency != "CHF" || r.Amount == nil || r.Amount.String() != "-7.5" {
+		t.Errorf("rejected = %+v", r)
 	}
 }

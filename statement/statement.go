@@ -42,6 +42,9 @@ var ErrTooLarge = errors.New("statement: file too large")
 type Rejection struct {
 	Line        int
 	Raw, Reason string
+	// The money of the row, when a file of securities gives it and its way is known.
+	Amount   *decimal.Decimal
+	Currency string
 }
 
 // Part is one payment of a grouped entry.
@@ -188,6 +191,12 @@ func (b *builder) next() error {
 
 func (b *builder) reject(line int, raw, reason string) {
 	b.res.Rejected = append(b.res.Rejected, Rejection{Line: line, Raw: raw, Reason: reason})
+}
+
+// money says that of the row just rejected.
+func (b *builder) money(amount decimal.Decimal, cur string) {
+	r := &b.res.Rejected[len(b.res.Rejected)-1]
+	r.Amount, r.Currency = &amount, cur
 }
 
 func (b *builder) add(account, cur string, row Row) {
