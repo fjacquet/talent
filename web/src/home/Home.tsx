@@ -4,7 +4,7 @@ import { ArrowDownLeft, ChevronRight, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
-import { Balance, Totals } from '../accounts/Balance'
+import { Balance, Positions, Totals } from '../accounts/Balance'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
@@ -114,12 +114,13 @@ export function Home() {
                   </span>
                   <Balance currency={account.currency} amount={account.balance?.amount} />
                   <Estimate account={account} />
+                  <Positions account={account} />
                   {!account.in_total && <span className="hint">{t('excluded')}</span>}
                 </Link>
               </li>
             ))}
           </ul>
-          <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} />
+          <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />
         </div>
       </div>
       <div className="home-main">

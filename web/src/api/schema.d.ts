@@ -4765,6 +4765,509 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/accounts/{id}/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The positions of an account of securities, computed now; for who reads it */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Portfolio"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/holdings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an empty position to an account of securities */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Holding"];
+                };
+            };
+            responses: {
+                /** @description Done */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Holding"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/holdings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One position with its movements and prices */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HoldingDetail"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete a position without movement */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change the name, symbol or ISIN */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        symbol?: string;
+                        isin?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Holding"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/spaces/{space}/holdings/{id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give the price of a day, to every position alike that the caller edits */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        day: string;
+                        price: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        /** Remove the price of a day */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        day: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take prices from a CSV with the columns ISIN or symbol, day, price, currency */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        data: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PriceImport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter a movement with its money; sent again, 200 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TradeInput"];
+                };
+            };
+            responses: {
+                /** @description Already there */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Trades"];
+                    };
+                };
+                /** @description Done */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Trades"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/trades/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace what a movement says; its kind and positions stay */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TradeUpdate"];
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Trades"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        /** Delete a movement, its other side and its operation */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["Version"];
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/trades/{id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a movement or restore it, with its operation */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                    action: "cancel" | "restore";
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["Version"];
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Trades"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4825,6 +5328,14 @@ export interface components {
             matching_amount?: components["schemas"]["Money"];
             /** @description On a side of a transfer, as the caller sees it now */
             transfer?: components["schemas"]["TransferRef"];
+            trade?: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                holding_id: string;
+                name: string;
+                kind: string;
+            };
             /** @description On the answer of one operation that a bank line is linked to; the file and its day are for who imported it */
             bank?: {
                 text: string;
@@ -4867,7 +5378,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "category" | "transfer" | "adjustment";
+            kind: "category" | "transfer" | "adjustment" | "trade";
             /** Format: uuid */
             category_id?: string;
             /** Format: uuid */
@@ -5061,6 +5572,8 @@ export interface components {
                     /** Format: date */
                     date: string;
                     balance: components["schemas"]["Money"];
+                    /** @description Holdings without a price on that day */
+                    unpriced?: string[];
                 }[];
             }[];
             out_of_range?: string[];
@@ -5077,6 +5590,13 @@ export interface components {
             possible: boolean;
             /** @enum {string} */
             reason?: "nothing" | "changed" | "locked" | "account_closed" | "account_changed";
+            trade?: {
+                name: string;
+                kind: string;
+                /** Format: date */
+                day: string;
+                quantity: string;
+            };
             /** @description Present when the action is an import: the undo takes back all of it */
             import?: {
                 /** Format: uuid */
@@ -5460,8 +5980,168 @@ export interface components {
             amount: string;
             currency: string;
         };
+        Holding: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            name: string;
+            symbol: string;
+            isin?: string;
+            /** @enum {string} */
+            nature: "security" | "crypto";
+            currency: string;
+        };
+        Position: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            name: string;
+            symbol: string;
+            isin?: string;
+            /** @enum {string} */
+            nature: "security" | "crypto";
+            currency: string;
+            quantity: string;
+            average_cost?: string;
+            cost?: components["schemas"]["Money"];
+            value?: components["schemas"]["Money"];
+            unrealised?: components["schemas"]["Money"];
+            realised?: components["schemas"]["Money"];
+            dividends?: components["schemas"]["Money"];
+            withheld_tax?: components["schemas"]["Money"];
+            rewards?: components["schemas"]["Money"];
+            price?: string;
+            /** Format: date */
+            price_day?: string;
+            old_price?: boolean;
+            unpriced_reward?: boolean;
+        };
+        Portfolio: {
+            positions: components["schemas"]["Position"][];
+        };
+        HoldingDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            name: string;
+            symbol: string;
+            isin?: string;
+            /** @enum {string} */
+            nature: "security" | "crypto";
+            currency: string;
+            quantity: string;
+            average_cost?: string;
+            cost?: components["schemas"]["Money"];
+            value?: components["schemas"]["Money"];
+            unrealised?: components["schemas"]["Money"];
+            realised?: components["schemas"]["Money"];
+            dividends?: components["schemas"]["Money"];
+            withheld_tax?: components["schemas"]["Money"];
+            rewards?: components["schemas"]["Money"];
+            price?: string;
+            /** Format: date */
+            price_day?: string;
+            old_price?: boolean;
+            unpriced_reward?: boolean;
+            trades: components["schemas"]["Trade"][];
+            prices: {
+                /** Format: date */
+                day: string;
+                price: string;
+                /** @enum {string} */
+                source: "manual" | "file";
+            }[];
+        };
+        Trade: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            holding_id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            kind: "buy" | "sell" | "dividend" | "split" | "in" | "out" | "reward" | "fee";
+            quantity: string;
+            per?: string;
+            amount: components["schemas"]["Money"];
+            /** @description For a dividend, the tax withheld from the gross amount */
+            fee: components["schemas"]["Money"];
+            money?: components["schemas"]["Money"];
+            /** Format: uuid */
+            operation_id?: string;
+            /** Format: uuid */
+            swap_id?: string;
+            cancelled: boolean;
+            version: number;
+            /** Format: date-time */
+            entered: string;
+        };
+        Trades: {
+            trades: components["schemas"]["Trade"][];
+        };
+        TradeInput: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            holding_id: string;
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            kind: "buy" | "sell" | "dividend" | "split" | "in" | "out" | "reward" | "fee" | "swap";
+            /** @description Empty for a dividend; for a split, the new units */
+            quantity?: string;
+            /** @description For a split, the old units */
+            per?: string;
+            /** @description In the currency of the holding, before the fee */
+            amount?: components["schemas"]["Money"];
+            /** @description For a dividend, the tax withheld from the gross amount */
+            fee?: components["schemas"]["Money"];
+            /** @description What the account paid or received, when its currency is not that of the holding */
+            money?: components["schemas"]["Money"];
+            /** Format: uuid */
+            to_holding_id?: string;
+            to_quantity?: string;
+        };
+        TradeUpdate: {
+            version: number;
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            holding_id: string;
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            kind: "buy" | "sell" | "dividend" | "split" | "in" | "out" | "reward" | "fee" | "swap";
+            /** @description Empty for a dividend; for a split, the new units */
+            quantity?: string;
+            /** @description For a split, the old units */
+            per?: string;
+            /** @description In the currency of the holding, before the fee */
+            amount?: components["schemas"]["Money"];
+            /** @description For a dividend, the tax withheld from the gross amount */
+            fee?: components["schemas"]["Money"];
+            /** @description What the account paid or received, when its currency is not that of the holding */
+            money?: components["schemas"]["Money"];
+            /** Format: uuid */
+            to_holding_id?: string;
+            to_quantity?: string;
+        };
+        PriceImport: {
+            prices: number;
+            unmatched: number[];
+            rejected: {
+                line: number;
+                /** @enum {string} */
+                reason: "columns" | "holding" | "day" | "price" | "currency";
+            }[];
+        };
         /** @enum {string} */
-        AccountType: "current" | "savings" | "cash" | "card" | "asset";
+        AccountType: "current" | "savings" | "cash" | "card" | "asset" | "invest";
         /** @enum {string} */
         Sense: "expense" | "income" | "both";
         /** @enum {string} */
@@ -5498,6 +6178,13 @@ export interface components {
             logo?: string;
             /** @description Where the logo was found */
             logo_site?: string;
+            /** @description Of an account of securities: the value of its positions per currency, beside the money */
+            values?: components["schemas"]["Money"][];
+            /** @description What has no price, and is not counted: the holding, or the account below the read level */
+            unpriced?: {
+                currency: string;
+                name?: string;
+            }[];
         };
         Copy: {
             /**
@@ -5505,6 +6192,11 @@ export interface components {
              * @description Whose copy it is
              */
             user: string;
+            /** @description What has no price, and is not counted: the holding, or the account below the read level */
+            unpriced?: {
+                currency: string;
+                name?: string;
+            }[];
             accounts: components["schemas"]["Account"][];
             totals: components["schemas"]["Money"][];
             totals_out_of_range?: string[];
@@ -5521,6 +6213,11 @@ export interface components {
             accounts: components["schemas"]["Account"][];
             /** @description One per currency, over the open accounts that are in_total */
             totals: components["schemas"]["Money"][];
+            /** @description What has no price, and is not counted: the holding, or the account below the read level */
+            unpriced?: {
+                currency: string;
+                name?: string;
+            }[];
             /** @description The currencies whose total is too large for an amount, and left out of totals */
             totals_out_of_range?: string[];
         };
@@ -5741,7 +6438,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `preview_changed`, `operation_of_trade`, `has_positions`, `holding_in_use` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -5750,7 +6447,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private` or `statement_period` */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `oversold`, `not_invest` or `statement_period` */
         Refused: {
             headers: {
                 [name: string]: unknown;

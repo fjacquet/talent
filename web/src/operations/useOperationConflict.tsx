@@ -19,7 +19,8 @@ export type Values = Required<Omit<Wanted, 'state' | 'cleared' | 'original'>>
 export const valuesOf = (o: Operation): Values => ({
   account_id: o.account_id,
   amount: o.amount,
-  splits: o.splits.map((s) => ({ kind: s.kind, category_id: s.category_id ?? null, amount: s.amount, refund: s.refund, note: s.note })),
+  // A trade line is never sent back: the server refuses to change its operation here.
+  splits: o.splits.map((s) => ({ kind: s.kind as Exclude<typeof s.kind, 'trade'>, category_id: s.category_id ?? null, amount: s.amount, refund: s.refund, note: s.note })),
   operated_on: o.operated_on ?? null,
   booked_on: o.booked_on ?? null,
   value_on: o.value_on ?? null,

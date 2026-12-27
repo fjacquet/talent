@@ -7,6 +7,7 @@ import { api, ApiError } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
+import { Portfolio } from '../invest/Portfolio'
 import { LinesLink } from '../linking/LinesLink'
 import { Estimate, NeedsNetwork, NetworkLink } from '../offline/Offline'
 import { canEdit } from '../operations/actions'
@@ -24,7 +25,7 @@ import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { arrangement } from './arrange'
-import { Balance } from './Balance'
+import { Balance, Positions } from './Balance'
 import { AccountFields, type Draft } from './fields'
 
 /** The balance and the operations of an account; with `edit`, the forms that change it. */
@@ -59,9 +60,11 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
 
   const head = (
     <>
+      {account.type === 'invest' && <p className="eyebrow">{t('investCash')}</p>}
       <p className="hero-figure">
         <Balance currency={account.currency} amount={balance?.amount} emphasis />
       </p>
+      <Positions account={account} />
       <p>
         <Estimate account={account} />
       </p>
@@ -124,6 +127,11 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
             {account.level !== 'balance' && <StatementLink accountId={account.id} />}
             {account.level !== 'balance' && <LinesLink accountId={account.id} />}
           </div>
+          {account.level !== 'balance' && account.type === 'invest' && (
+            <NeedsNetwork>
+              <Portfolio account={account} />
+            </NeedsNetwork>
+          )}
           {account.level === 'balance' ? <p className="card">{t('balanceOnly')}</p> : <Operations account={account} />}
         </>
       )}

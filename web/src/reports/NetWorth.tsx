@@ -80,6 +80,7 @@ function History({ line }: { line: Line }) {
       <p className="now">
         <Money value={last.balance.amount} currency={currency} emphasis />
       </p>
+      {last.unpriced && <p className="hint">{t('unpriced', { what: last.unpriced.join(', ') })}</p>}
       <p className="hint">
         {t('highest')} <Money value={highest.amount} currency={currency} />
       </p>
@@ -118,6 +119,7 @@ function History({ line }: { line: Line }) {
                 <th scope="row">{day(p.date)}</th>
                 <td>
                   <Money value={p.balance.amount} currency={currency} />
+                  {p.unpriced && <small className="hint">{t('unpriced', { what: p.unpriced.join(', ') })}</small>}
                 </td>
               </tr>
             ))}

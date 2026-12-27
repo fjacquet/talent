@@ -1,0 +1,265 @@
+// One form for every movement, which asks only what its kind needs. Enter saves.
+import { useQuery } from '@tanstack/react-query'
+import { ChevronLeft } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { amountError } from '../accounts/fields'
+import { api } from '../api/client'
+import { accountsQuery, useRefresh, type Account } from '../api/queries'
+import { useSession } from '../auth/session'
+import { parseAmountInput } from '../lib/amountInput'
+import { today } from '../lib/dateInput'
+import { newId } from '../lib/newId'
+import { canEdit } from '../operations/actions'
+import { useUndo } from '../operations/UndoDialog'
+import { Page } from '../shell/Page'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { ErrorMessage } from '../ui/ErrorMessage'
+import { Field } from '../ui/Field'
+import { Pending } from '../ui/Pending'
+import { useToast } from '../ui/Toast'
+import { useAction } from '../ui/useAction'
+import { atPrice, decimalText, parseDecimal } from './format'
+import { holdingQuery, portfolioQuery, type Kind, type Position, type Trade } from './queries'
+
+const securityKinds: Kind[] = ['buy', 'sell', 'dividend', 'split', 'in', 'out']
+const cryptoKinds: Kind[] = ['buy', 'sell', 'swap', 'reward', 'fee', 'dividend', 'split', 'in', 'out']
+const lastHolding = (account: string) => `talent.holding.${account}`
+
+export function TradeScreen() {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const { id = '', trade } = useParams()
+  const [search] = useSearchParams()
+  const accounts = useQuery(accountsQuery(space.id))
+  const positions = useQuery(portfolioQuery(space.id, id))
+  // Only an edit needs the movement as it is.
+  const holding = useQuery({ ...holdingQuery(space.id, search.get('holding') ?? ''), enabled: !!trade })
+  const account = accounts.data?.accounts.find((a) => a.id === id)
+  const current = trade ? holding.data?.trades.find((x) => x.id === trade) : undefined
+  if (accounts.data && !canEdit(account)) return <Navigate to="/accounts" replace />
+  if (positions.data && !positions.data.length) return <Navigate to={`/accounts/${id}`} replace />
+  if (trade && holding.data && !current) return <Navigate to={`/accounts/${id}`} replace />
+  const ready = account && positions.data && (!trade || current)
+  return (
+    <Page title={t(trade ? 'editTrade' : 'newTrade')}>
+      {ready ? (
+        <Form key={current?.version ?? 'new'} account={account} positions={positions.data!} trade={current} />
+      ) : (
+        <Pending queries={trade ? [accounts, positions, holding] : [accounts, positions]} />
+      )}
+    </Page>
+  )
+}
+
+function Form({ account, positions, trade }: { account: Account; positions: Position[]; trade?: Trade }) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const navigate = useNavigate()
+  const refresh = useRefresh()
+  const toast = useToast()
+  const undo = useUndo()
+  const [search] = useSearchParams()
+  const { busy, error, run } = useAction()
+  const written = (value?: string) => (value ? (i18n.language === 'fr' ? value.replace('.', ',') : value) : '')
+  const given = (m?: { amount: string }) => (m && /[1-9]/.test(m.amount) ? written(m.amount) : '')
+  const [holdingId, setHolding] = useState(() => {
+    const known = (value: string | null) => positions.find((p) => p.id === value)?.id
+    return trade?.holding_id ?? known(search.get('holding')) ?? known(localStorage.getItem(lastHolding(account.id))) ?? positions[0].id
+  })
+  const holding = positions.find((p) => p.id === holdingId)!
+  const currency = holding.currency
+  const [kind, setKind] = useState<Kind>(trade?.kind ?? 'buy')
+  const [day, setDay] = useState(trade?.day ?? today)
+  const [quantity, setQuantity] = useState(written(trade?.kind === 'dividend' ? '' : trade?.quantity))
+  const [per, setPer] = useState(written(trade?.per) || '1')
+  const [amount, setAmount] = useState(given(trade?.amount))
+  const [fee, setFee] = useState(given(trade?.fee))
+  const [paid, setPaid] = useState(written(trade?.money?.amount.replace('-', '')))
+  const [to, setTo] = useState('')
+  const [toQuantity, setToQuantity] = useState('')
+  // One id for this form: pressed again after a lost answer, it enters nothing twice.
+  const [id] = useState(newId)
+
+  const others = positions.filter((p) => p.id !== holding.id && p.nature === 'crypto' && p.currency === currency)
+  const kinds = (holding.nature === 'crypto' ? cryptoKinds : securityKinds).filter((k) => k !== 'swap' || (!trade && others.length > 0))
+  const cash = kind === 'buy' || kind === 'sell' || kind === 'dividend'
+  const priced = cash || kind === 'in' || kind === 'swap'
+  const foreign = cash && currency !== account.currency
+  const typed = parseDecimal(quantity)
+  // Proposed, never written unless taken.
+  const proposal = (kind === 'buy' || kind === 'sell' || kind === 'swap') && holding.price && typed ? atPrice(typed, holding.price, currency) : undefined
+
+  /** The amount typed, when it can be read. */
+  const read = (text: string, code: string) => {
+    const parsed = parseAmountInput(text, code, 'income')
+    return 'error' in parsed ? undefined : parsed.amount
+  }
+  const validAmount = (code: string) => (text: string) => {
+    if (!text) return true
+    const parsed = parseAmountInput(text, code, 'income')
+    return 'error' in parsed ? amountError(t, parsed.error, text, code) : true
+  }
+  const validDecimal = (text: string) => (parseDecimal(text) ? true : t('decimalUnreadable'))
+
+  async function save() {
+    const body = {
+      holding_id: holding.id,
+      day,
+      kind,
+      ...(kind !== 'dividend' && { quantity: typed ?? '' }),
+      ...(kind === 'split' && { per: parseDecimal(per) ?? '' }),
+      ...(priced && { amount: read(amount, currency) }),
+      ...(cash && fee && { fee: read(fee, currency) }),
+      ...(foreign && { money: read(paid, account.currency) }),
+      ...(kind === 'swap' && { to_holding_id: to || others[0]?.id, to_quantity: parseDecimal(toQuantity) ?? '' }),
+    }
+    const path = { space: space.id }
+    if (trade) await api.PUT('/spaces/{space}/trades/{id}', { params: { path: { ...path, id: trade.id } }, body: { ...body, id: trade.id, version: trade.version } })
+    else await api.POST('/spaces/{space}/trades', { params: { path }, body: { ...body, id } })
+    localStorage.setItem(lastHolding(account.id), holding.id)
+    navigate(`/holdings/${holding.id}`, { replace: true })
+    toast({ message: t('saved'), action: { label: t('undo'), run: undo } })
+    await refresh()
+  }
+
+  async function change(action: 'cancel' | 'restore' | 'delete') {
+    const path = { space: space.id, id: trade!.id }
+    const body = { version: trade!.version }
+    if (action === 'delete') await api.DELETE('/spaces/{space}/trades/{id}', { params: { path }, body })
+    else await api.POST('/spaces/{space}/trades/{id}/{action}', { params: { path: { ...path, action } }, body })
+    navigate(`/holdings/${holding.id}`, { replace: true })
+    toast({ message: t(action === 'delete' ? 'tradeDeleted' : 'saved'), action: { label: t('undo'), run: undo } })
+    await refresh()
+  }
+
+  const decimal = { inputMode: 'decimal' as const, autoComplete: 'off' }
+  // The two sides of a swap are not changed apart: it is deleted and entered again.
+  const swapped = !!trade?.swap_id
+  return (
+    <>
+      <Link to={trade || search.get('holding') ? `/holdings/${holding.id}` : `/accounts/${account.id}`} className="back">
+        <ChevronLeft aria-hidden="true" />
+        {t('cancel')}
+      </Link>
+      {!swapped && !trade?.cancelled && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            void run(save)
+          }}
+        >
+          <Card>
+            <label className="field">
+              <span>{t('holding')}</span>
+              <select value={holding.id} disabled={!!trade} onChange={(event) => (setHolding(event.target.value), setKind('buy'))}>
+                {positions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.currency})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>{t('tradeKind')}</span>
+              <select value={kind} disabled={!!trade} onChange={(event) => setKind(event.target.value as Kind)}>
+                {kinds.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`trade_${k}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {kind !== 'dividend' && (
+              <Field
+                label={t(kind === 'split' ? 'splitNew' : kind === 'swap' ? 'swapGiven' : 'quantity')}
+                hint={kind === 'sell' || kind === 'out' || kind === 'fee' ? t('heldNow', { quantity: decimalText(holding.quantity, i18n.language) }) : undefined}
+                value={quantity}
+                onChange={setQuantity}
+                isRequired
+                validate={validDecimal}
+                autoFocus
+                inputProps={decimal}
+              />
+            )}
+            {kind === 'split' && <Field label={t('splitOld')} hint={t('splitHint')} value={per} onChange={setPer} isRequired validate={validDecimal} inputProps={decimal} />}
+            {kind === 'swap' && (
+              <>
+                <label className="field">
+                  <span>{t('swapFor')}</span>
+                  <select value={to} onChange={(event) => setTo(event.target.value)}>
+                    {others.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Field label={t('swapReceived')} value={toQuantity} onChange={setToQuantity} isRequired validate={validDecimal} inputProps={decimal} />
+              </>
+            )}
+            {priced && (
+              <>
+                <Field
+                  label={t(`amountOf_${kind}`, { currency })}
+                  value={amount}
+                  onChange={setAmount}
+                  isRequired
+                  autoFocus={kind === 'dividend'}
+                  validate={validAmount(currency)}
+                  inputProps={decimal}
+                />
+                {proposal && (
+                  <Button variant="link" onPress={() => setAmount(written(proposal))}>
+                    {t('atLastPrice', { amount: `${decimalText(proposal, i18n.language, 2)} ${currency}` })}
+                  </Button>
+                )}
+              </>
+            )}
+            {cash && (
+              <Field
+                label={t(kind === 'dividend' ? 'taxWithheld' : 'tradeFee', { currency })}
+                hint={t('optional')}
+                value={fee}
+                onChange={setFee}
+                validate={validAmount(currency)}
+                inputProps={decimal}
+              />
+            )}
+            {foreign && (
+              <Field
+                label={t(kind === 'buy' ? 'paidIn' : 'receivedIn', { currency: account.currency })}
+                value={paid}
+                onChange={setPaid}
+                isRequired
+                validate={validAmount(account.currency)}
+                inputProps={decimal}
+              />
+            )}
+            <Field label={t('date')} value={day} onChange={setDay} isRequired inputProps={{ type: 'date' }} />
+            <ErrorMessage error={error} />
+            <Button variant="primary" type="submit" isPending={busy}>
+              {t('save')}
+            </Button>
+          </Card>
+        </form>
+      )}
+      {swapped && <p className="card">{t('swapFrozen')}</p>}
+      {trade && (
+        <>
+          {(swapped || trade.cancelled) && <ErrorMessage error={error} />}
+          <div className="actions">
+            <Button isDisabled={busy} onPress={() => void run(() => change(trade.cancelled ? 'restore' : 'cancel'))}>
+              {t(trade.cancelled ? 'restore' : 'markCancelled')}
+            </Button>
+            <Button variant="link" className="danger" isDisabled={busy} onPress={() => void run(() => change('delete'))}>
+              {t('delete')}
+            </Button>
+          </div>
+        </>
+      )}
+    </>
+  )
+}

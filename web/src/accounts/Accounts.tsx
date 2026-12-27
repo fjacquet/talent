@@ -15,7 +15,7 @@ import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { AccountMark } from './AccountMark'
 import { arrangement, moved, sections } from './arrange'
-import { Balance, Totals } from './Balance'
+import { Balance, Positions, Totals } from './Balance'
 
 export function Accounts() {
   const { t } = useTranslation()
@@ -54,7 +54,7 @@ export function Accounts() {
               <p>{t('noAccount')}</p>
             </Card>
           )}
-          <Totals totals={data.totals} outOfRange={data.totals_out_of_range} />
+          <Totals totals={data.totals} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />
           <ErrorMessage error={error} />
           {found.map(({ kind, group, accounts }) => {
             const heading = kind === 'hidden' ? t('hiddenAccounts') : kind === 'closed' ? t('closedAccounts') : group || (named ? t('noGroup') : '')
@@ -114,6 +114,7 @@ function Row({ account, space }: { account: Account; space: string }) {
       <Balance currency={account.currency} amount={balance?.amount} />
       <span className="sub">{hints.filter(Boolean).join(' · ')}</span>
       <Estimate account={account} />
+      <Positions account={account} />
       {cleared && cleared.amount !== balance?.amount && (
         <span className="cleared">
           {t('cleared')} <Balance currency={account.currency} amount={cleared.amount} />
