@@ -127,6 +127,7 @@ func (s *Service) writtenSince(ctx context.Context, tx pgx.Tx, c *scheduleChange
 // are back. Occurrences written since the change follow the series.
 func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64, c *scheduleChange) error {
 	var who uuid.UUID
+	of := c.series()
 	if err := tx.QueryRow(ctx, "SELECT "+curUser).Scan(&who); err != nil {
 		return err
 	}
@@ -140,6 +141,14 @@ func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64
 	default:
 		x := *was
 		x.Author = who
+		today, err := s.day(ctx, tx)
+		if err != nil {
+			return err
+		}
+		// What comes back never makes up the months since it was ended.
+		if is == nil || is.Rule.ended(today) {
+			x.WriteFrom = max(x.WriteFrom, today)
+		}
 		if is != nil {
 			list, err := s.loadSeries(ctx, tx, c.id)
 			if err != nil || len(list) != 1 {
@@ -157,10 +166,6 @@ func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64
 			return err
 		}
 		if is != nil {
-			today, err := s.day(ctx, tx)
-			if err != nil {
-				return err
-			}
 			removed, err := s.revise(ctx, tx, next, "undo", seq, who, is, &x, today)
 			if err != nil {
 				return err
@@ -169,5 +174,5 @@ func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64
 		}
 		restored = &x
 	}
-	return recordSeries(ctx, tx, next, who, c.id, "undo", seriesState{is, c.after.Marks}, seriesState{Series: restored, Marks: c.before.Marks}, seq)
+	return recordSeries(ctx, tx, next, of, "undo", seriesState{Series: is, Marks: c.after.Marks}, seriesState{Series: restored, Marks: c.before.Marks}, seq)
 }

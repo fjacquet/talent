@@ -223,7 +223,10 @@ func (s *Service) visibleHistory() string {
 	if s.SkipAccessChecks {
 		return ""
 	}
-	return " AND (c.account_id IS NULL AND (c.owner_id IS NULL OR c.owner_id = " + curUser + ")" +
+	to := "coalesce(c.after ->> 'to_account_id', c.before ->> 'to_account_id')"
+	return " AND (c.object <> 'schedule' OR " + to + " IS NULL OR " + to + "::uuid IN (SELECT account_id FROM account_access" +
+		" WHERE space_id = " + curSpace + " AND user_id = " + curUser + " AND level >= 2))" +
+		" AND (c.account_id IS NULL AND (c.owner_id IS NULL OR c.owner_id = " + curUser + ")" +
 		" OR c.account_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace + " AND user_id = " + curUser +
 		" AND level >= CASE WHEN c.object = 'access' THEN 4 ELSE 2 END))"
 }
@@ -401,6 +404,8 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		  SELECT (side.data ->> 'payee_id')::uuid FROM change_log c CROSS JOIN LATERAL (VALUES (c.before), (c.after)) side (data)
 		  WHERE c.space_id = `+curSpace+` AND c.object = 'operation'`+s.visibleHistory()+`
 		  UNION
+		  SELECT (s.template ->> 'payee_id')::uuid FROM schedule s WHERE s.space_id = `+curSpace+s.readableSeries("s")+`
+		  UNION
 		  SELECT c.object_id FROM change_log c
 		  WHERE c.space_id = `+curSpace+` AND c.object = 'payee' AND c.action = 'merge' AND c.owner_id = `+curUser+`),
 		chosen AS (
@@ -468,6 +473,9 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		if all, err = s.loadSeries(ctx, tx, uuid.Nil()); err == nil {
 			for _, se := range all {
 				x := ExportSchedule{series: se}
+				if x.Template, err = current(ctx, tx, se.Template); err != nil {
+					break
+				}
 				if x.Occurrences, err = marksOf(ctx, tx, se.ID); err != nil {
 					break
 				}

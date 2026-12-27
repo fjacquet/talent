@@ -158,6 +158,9 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 			switch {
 			case amount.Currency != cur.Amount.Currency:
 				return &ErrRule{Code: "currency_mismatch"}
+			// The other sign would turn a payment, or a whole transfer, round.
+			case amount.Amount.Sign() != cur.Amount.Amount.Sign():
+				return invalid("amount")
 			case cur.transferLine() == nil && len(cur.Splits) != 1:
 				return &ErrRule{Code: "several_lines"}
 			case cur.transferLine() == nil:

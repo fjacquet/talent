@@ -151,7 +151,14 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 			break
 		}
 		p, steps, err = s.check(ctx, tx, *found)
-		if err == nil && p.Merge != nil && !p.Possible {
+		// A merge, or what the server has since confirmed, that nobody can take back any more.
+		stuck := p.Merge != nil
+		if err == nil && !stuck && !p.Possible && p.Reason == "changed" {
+			if stuck, err = confirmedByServer(ctx, tx, *found); err != nil {
+				return p, 0, nil, err
+			}
+		}
+		if err == nil && stuck && !p.Possible {
 			if refused == nil {
 				first := p
 				refused, refusedSeq = &first, *found
@@ -192,6 +199,18 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 		return *refused, refusedSeq, nil, nil
 	}
 	return UndoPreview{Reason: "nothing"}, 0, nil, nil
+}
+
+// confirmedByServer reports that the daily task has confirmed an operation of the action seq since:
+// nothing takes that back, so the action can never be undone.
+func confirmedByServer(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log mine
+		JOIN change_log later ON later.space_id = mine.space_id AND later.object = 'operation'
+		  AND later.object_id = mine.object_id AND later.seq > mine.seq AND later.action = 'confirm'
+		JOIN change_log run ON run.space_id = later.space_id AND run.seq = later.seq AND run.object = 'schedule'
+		  AND run.action = 'run'
+		WHERE mine.space_id = `+curSpace+` AND mine.seq = $1 AND mine.object = 'operation')`, seq).Scan(&yes)
+	return yes, err
 }
 
 // takeBack writes the undo of the action seq under the number next, and runs at once the checks that

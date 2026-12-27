@@ -913,12 +913,14 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 // about asks of every row still to be written whether it is an occurrence of a series at another
 // amount, within the tolerance of the series. An amount that differs is never sure.
 func about(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
+	// What a line at the exact amount has taken is offered to no other.
+	exact := maps.Clone(claimed)
 	for _, r := range d.rows {
 		if r.decision != "new" || r.account == uuid.Nil() {
 			continue
 		}
 		for _, c := range list {
-			if c.account != r.account || c.tolerance.Amount.IsZero() || !c.simple || c.locked || len(c.fingerprints) > 0 ||
+			if c.account != r.account || exact[c.id] || c.tolerance.Amount.IsZero() || !c.simple || c.locked || len(c.fingerprints) > 0 ||
 				c.amount.Currency != r.amount.Currency || c.amount.Amount.Sign() != r.amount.Amount.Sign() || apart(c.day, r.day) > 3 {
 				continue
 			}

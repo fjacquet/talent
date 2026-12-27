@@ -2288,6 +2288,7 @@ components:
         fee: { $ref: "#/components/schemas/Money" }
         fee_category_id: { type: string, format: uuid }
         payee: { type: string }
+        payee_id: { type: string, format: uuid, description: "Set by the server, ignored in a request" }
         note: { type: string, maxLength: 2000 }
         received_note: { type: string, maxLength: 2000 }
         splits:
@@ -2321,6 +2322,7 @@ components:
         fee: { $ref: "#/components/schemas/Money" }
         fee_category_id: { type: string, format: uuid }
         payee: { type: string }
+        payee_id: { type: string, format: uuid, description: "Set by the server, ignored in a request" }
         note: { type: string, maxLength: 2000 }
         received_note: { type: string, maxLength: 2000 }
         splits:
@@ -2346,19 +2348,21 @@ components:
     Schedule:
       type: object
       additionalProperties: false
-      required: [id, account_id, amount, every, unit, start, tolerance, auto_confirm, remind_days, version, stopped, later]
+      required: [id, account_id, amount, every, unit, start, tolerance, auto_confirm, remind_days, version, stopped, ended, later]
       properties:
         id: { type: string, format: uuid }
         account_id: { type: string, format: uuid }
         to_account_id: { type: string, format: uuid }
         version: { type: integer }
         stopped: { type: boolean, description: "Its author may no longer write it: somebody has to take it up" }
+        ended: { type: boolean, description: "The rule has no day left" }
         later: { type: array, items: { type: string, format: date } }
         amount: { $ref: "#/components/schemas/Money", description: "Signed; on transfers, what is sent, positive" }
         received: { $ref: "#/components/schemas/Money", description: "On transfers: what arrives" }
         fee: { $ref: "#/components/schemas/Money" }
         fee_category_id: { type: string, format: uuid }
         payee: { type: string }
+        payee_id: { type: string, format: uuid, description: "Set by the server, ignored in a request" }
         note: { type: string, maxLength: 2000 }
         received_note: { type: string, maxLength: 2000 }
         splits:
@@ -2418,6 +2422,7 @@ components:
             id: { type: string, format: uuid }
             day: { type: string, format: date }
             remind_days: { type: integer }
+            apart: { type: boolean, description: "Planned, and no longer what the series writes" }
         bank:
           description: "On the answer of one operation that a bank line is linked to; the file and its day are for who imported it"
           type: object

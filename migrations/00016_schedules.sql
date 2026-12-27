@@ -124,18 +124,61 @@ CREATE TRIGGER stop_schedules AFTER UPDATE OR DELETE ON talent.account_access
 CREATE TRIGGER stop_schedules AFTER UPDATE OF closed_at ON talent.account
   FOR EACH ROW WHEN (NEW.closed_at IS NOT NULL) EXECUTE FUNCTION talent.stop_schedules();
 
--- A merged category leaves its series the target. A payee is kept by name, which a merge leads on.
+-- A series keeps the category it was given, and what is written follows what became of it: the target
+-- of a merge, chains of merges included. A merge taken back brings the category back, and nothing else
+-- is needed. Null when nothing is left of it.
 -- +goose StatementBegin
-CREATE FUNCTION talent.merge_schedules() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+CREATE FUNCTION talent.follow_category(p_id uuid) RETURNS uuid
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+DECLARE
+  sid uuid := nullif(current_setting('app.space_id', true), '')::uuid;
+  c uuid := p_id;
 BEGIN
-  UPDATE schedule SET template = replace(template::text, NEW.source::text, NEW.target::text)::jsonb
-    WHERE space_id = NEW.space_id AND strpos(template::text, NEW.source::text) > 0;
+  IF NOT is_member() THEN
+    RETURN NULL;
+  END IF;
+  -- Bounded: merges taken back and made the other way round could lead in a circle.
+  FOR step IN 1 .. 100 LOOP
+    IF c IS NULL OR EXISTS (SELECT FROM category WHERE space_id = sid AND id = c) THEN
+      RETURN c;
+    END IF;
+    SELECT target INTO c FROM merge WHERE space_id = sid AND kind = 'category' AND source = c ORDER BY seq DESC LIMIT 1;
+  END LOOP;
   RETURN NULL;
 END $$;
 -- +goose StatementEnd
-CREATE TRIGGER merge_schedules AFTER INSERT ON talent.merge
-  FOR EACH ROW WHEN (NEW.kind = 'category') EXECUTE FUNCTION talent.merge_schedules();
+
+-- A deletion with a replacement is written nowhere that could be followed: the series take it here,
+-- before delete_category, those out of the caller's sight included, as that function does the lines.
+-- +goose StatementBegin
+CREATE FUNCTION talent.replace_schedule_category(p_from uuid, p_to uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+DECLARE
+  sid uuid := nullif(current_setting('app.space_id', true), '')::uuid;
+  old uuid;
+BEGIN
+  IF NOT is_member() THEN
+    RAISE EXCEPTION 'not_found' USING ERRCODE = '42501';
+  END IF;
+  FOR old IN
+    SELECT v FROM (
+      SELECT (l ->> 'category_id')::uuid AS v FROM schedule s, jsonb_array_elements(coalesce(s.template -> 'splits', '[]')) l
+        WHERE s.space_id = sid
+      UNION SELECT (s.template ->> 'fee_category_id')::uuid FROM schedule s WHERE s.space_id = sid) x
+    WHERE v IS NOT NULL AND follow_category(v) = p_from
+  LOOP
+    UPDATE schedule SET template = replace(template::text, '"' || old || '"', coalesce('"' || p_to || '"', 'null'))::jsonb
+      WHERE space_id = sid AND strpos(template::text, old::text) > 0;
+  END LOOP;
+END $$;
+-- +goose StatementEnd
+
+-- The history of a series is on its account, and follows the rights on it (droits.md). One of transfers
+-- names a second account, which has to be read too.
+CREATE POLICY series ON talent.change_log AS RESTRICTIVE FOR SELECT TO talent_app
+  USING (object <> 'schedule'
+    OR coalesce(after ->> 'to_account_id', before ->> 'to_account_id') IS NULL
+    OR coalesce(after ->> 'to_account_id', before ->> 'to_account_id')::uuid IN (SELECT talent.accounts_at(2::smallint)));
 
 -- What the daily task has to go through, in every family: ids alone, for the auth pool.
 CREATE FUNCTION talent.schedules_to_run() RETURNS TABLE (space_id uuid, schedule_id uuid, author uuid)
@@ -145,10 +188,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
   ORDER BY s.space_id, s.id
 $$;
 
-REVOKE ALL ON FUNCTION talent.stop_schedules(), talent.merge_schedules(), talent.schedules_to_run() FROM PUBLIC;
+REVOKE ALL ON FUNCTION talent.stop_schedules(), talent.follow_category(uuid),
+  talent.replace_schedule_category(uuid, uuid), talent.schedules_to_run() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.follow_category(uuid), talent.replace_schedule_category(uuid, uuid) TO talent_app;
 GRANT EXECUTE ON FUNCTION talent.schedules_to_run() TO talent_auth;
 ALTER FUNCTION talent.stop_schedules() OWNER TO talent_policy;
-ALTER FUNCTION talent.merge_schedules() OWNER TO talent_policy;
+ALTER FUNCTION talent.follow_category(uuid) OWNER TO talent_policy;
+ALTER FUNCTION talent.replace_schedule_category(uuid, uuid) OWNER TO talent_policy;
 ALTER FUNCTION talent.schedules_to_run() OWNER TO talent_policy;
 GRANT SELECT, DELETE ON talent.schedule, talent.schedule_occurrence TO talent_policy;
 GRANT UPDATE (stopped_at, template) ON talent.schedule TO talent_policy;

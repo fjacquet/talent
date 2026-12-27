@@ -32,6 +32,15 @@ func (r Rule) interval() int {
 	return r.Every * map[string]int{"day": 1, "week": 7, "month": 30, "year": 365}[r.Unit]
 }
 
+// ended reports that no day of the rule is left on or after day.
+func (r Rule) ended(day Date) bool {
+	if r.Until != nil && *r.Until < day {
+		return true
+	}
+	start, err := time.Parse(time.DateOnly, string(r.Start))
+	return err == nil && r.Count > 0 && Date(r.nth(start, r.Count-1).Format(time.DateOnly)) < day
+}
+
 // Days lists the days of the rule from from to to, both included.
 func (r Rule) Days(from, to Date) (days []Date) {
 	start, err := time.Parse(time.DateOnly, string(r.Start))

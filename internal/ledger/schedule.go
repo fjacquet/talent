@@ -28,11 +28,14 @@ const (
 // Template is what each occurrence of a series is. Amount is signed; on a series of transfers it is
 // what is sent, positive, and Received what arrives.
 type Template struct {
-	Amount       money.Money  `json:"amount"`
-	Received     *money.Money `json:"received,omitempty"`
-	Fee          *money.Money `json:"fee,omitempty"`
-	FeeCategory  *uuid.UUID   `json:"fee_category_id,omitempty"`
-	Payee        string       `json:"payee,omitempty"`
+	Amount      money.Money  `json:"amount"`
+	Received    *money.Money `json:"received,omitempty"`
+	Fee         *money.Money `json:"fee,omitempty"`
+	FeeCategory *uuid.UUID   `json:"fee_category_id,omitempty"`
+	Payee       string       `json:"payee,omitempty"`
+	// PayeeID is the server's: a rename or a merge keeps the series on the same payee. The name serves
+	// without it.
+	PayeeID      *uuid.UUID   `json:"payee_id,omitempty"`
 	Note         string       `json:"note,omitempty"`
 	ReceivedNote string       `json:"received_note,omitempty"`
 	Splits       []SplitInput `json:"splits,omitempty"`
@@ -65,8 +68,10 @@ type Schedule struct {
 	Remind      int         `json:"remind_days"`
 	Version     int         `json:"version"`
 	// Stopped: its author may no longer write it, and somebody who may has to take it over.
-	Stopped bool   `json:"stopped"`
-	Later   []Date `json:"later"`
+	Stopped bool `json:"stopped"`
+	// Ended: its rule has no day left.
+	Ended bool   `json:"ended"`
+	Later []Date `json:"later"`
 
 	replayed bool
 }
@@ -81,6 +86,8 @@ type ScheduleRef struct {
 	// Day is the day of the rule, which the operation may have left.
 	Day    Date `json:"day"`
 	Remind int  `json:"remind_days"`
+	// Apart: still planned, and no longer what the series writes.
+	Apart bool `json:"apart,omitempty"`
 }
 
 // series is a row of schedule, as the history and the export keep it.
@@ -117,8 +124,9 @@ type mark struct {
 // seriesState is one side of a change of a series in the history: the row, nil when there is none, and
 // the marks that the change removed (before) or added (after).
 type seriesState struct {
-	Series *series `json:"schedule"`
-	Marks  []mark  `json:"marks,omitempty"`
+	To     *uuid.UUID `json:"to_account_id,omitempty"`
+	Series *series    `json:"schedule"`
+	Marks  []mark     `json:"marks,omitempty"`
 }
 
 // day is today as a Date.
@@ -249,28 +257,17 @@ func dropSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	return err
 }
 
-// recordSeries puts a change of a series in the history of who made it, and of nobody else: its row
-// may name an account that the readers of the other one must not learn of.
-func recordSeries(ctx context.Context, tx pgx.Tx, seq int64, who uuid.UUID, id uuid.UUID, action string,
-	before, after seriesState, undoes int64) error {
+// recordSeries puts a change of the series se in the history of its account, which follows the rights
+// on it. A second account is named on both sides of the change, for the policy that asks for it too.
+func recordSeries(ctx context.Context, tx pgx.Tx, seq int64, se *series, action string, before, after seriesState,
+	undoes int64) error {
 	version := 0
 	if after.Series != nil {
 		version = after.Series.Version
 	}
-	return record(ctx, tx, seq, Change{Object: "schedule", ID: id, Owner: who, Action: action, Before: before, After: after,
-		Version: version, Undoes: undoes})
-}
-
-// categoriesThere are the categories of the space, to leave out one that a series names and is gone.
-func categoriesThere(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]bool, error) {
-	rows, err := tx.Query(ctx, "SELECT id FROM category WHERE space_id = "+curSpace)
-	if err != nil {
-		return nil, err
-	}
-	there := map[uuid.UUID]bool{}
-	var id uuid.UUID
-	_, err = pgx.ForEachRow(rows, []any{&id}, func() error { there[id] = true; return nil })
-	return there, err
+	before.To, after.To = se.To, se.To
+	return record(ctx, tx, seq, Change{Object: "schedule", ID: se.ID, Account: se.Account, Action: action, Before: before,
+		After: after, Version: version, Undoes: undoes})
 }
 
 // drafts are the operations of an occurrence of day, checked as far as they can be without the books:
@@ -300,31 +297,97 @@ func drafts(se *series, day Date) ([]*Operation, error) {
 	return []*Operation{&o}, err
 }
 
-// wanted are those drafts as the books will hold them now.
-func (s *Service) wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date, there map[uuid.UUID]bool) ([]*Operation, error) {
-	ops, err := drafts(se, day)
+// current is t as the books name things now: a category merged or replaced, a payee renamed or merged.
+func current(ctx context.Context, tx pgx.Tx, t Template) (Template, error) {
+	out := t
+	out.Splits = slices.Clone(t.Splits)
+	follow := func(c *uuid.UUID) (now *uuid.UUID, err error) {
+		if c == nil {
+			return nil, nil
+		}
+		return now, tx.QueryRow(ctx, "SELECT follow_category($1)", c).Scan(&now)
+	}
+	var err error
+	if out.FeeCategory, err = follow(t.FeeCategory); err != nil {
+		return out, err
+	}
+	for i := range out.Splits {
+		if out.Splits[i].Category, err = follow(out.Splits[i].Category); err != nil {
+			return out, err
+		}
+	}
+	// By its id, under the caller's sight; else by its name; else it is still to be made.
+	if t.PayeeID != nil {
+		err = tx.QueryRow(ctx, "SELECT t.id, t.name FROM payee p JOIN payee t ON t.space_id = p.space_id AND t.id = "+
+			"coalesce(p.merged_into, p.id) WHERE p.space_id = "+curSpace+" AND p.id = $1", t.PayeeID).Scan(&out.PayeeID, &out.Payee)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return out, err
+		}
+		out.PayeeID = nil
+	}
+	if out.Payee != "" {
+		var id uuid.UUID
+		err = tx.QueryRow(ctx, payeeByName("$1"), out.Payee).Scan(&id, &out.Payee)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return out, nil
+		}
+		out.PayeeID = &id
+		return out, err
+	}
+	return out, nil
+}
+
+// expected are those drafts as the books would hold them now. It writes nothing.
+func expected(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date) ([]*Operation, error) {
+	now := *se
+	var err error
+	if now.Template, err = current(ctx, tx, se.Template); err != nil {
+		return nil, err
+	}
+	ops, err := drafts(&now, day)
 	if err != nil {
 		return nil, err
 	}
 	for _, o := range ops {
-		o.State, o.CreatedBy = "planned", who
-		for i := range o.Splits {
-			if c := o.Splits[i].Category; c != nil && !there[*c] {
-				o.Splits[i].Category = nil
+		o.State, o.CreatedBy, o.PayeeID = "planned", who, now.Template.PayeeID
+	}
+	return ops, nil
+}
+
+// wanted is expected with the payee made when there is none of that name yet.
+func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date) ([]*Operation, error) {
+	ops, err := expected(ctx, tx, who, se, day)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range ops {
+		if o.PayeeID == nil {
+			if o.PayeeID, o.Payee, err = resolvePayee(ctx, tx, o.Payee); err != nil {
+				return nil, err
 			}
-		}
-		if o.PayeeID, o.Payee, err = resolvePayee(ctx, tx, o.Payee); err != nil {
-			return nil, err
 		}
 	}
 	return ops, nil
 }
 
-// covered reports that day needs nothing: the series wrote it, or an earlier rule wrote one so close
-// to it that it is the same occurrence, which must not be there twice.
+// covered reports that day needs nothing: the series wrote it, or an earlier rule wrote the same
+// occurrence under another day, which must not be there twice. Of months and years it is the month or
+// the year that says so, of days and weeks the distance.
 func covered(rule Rule, marks []mark, day Date) bool {
 	return slices.ContainsFunc(marks, func(m mark) bool {
-		return m.Day == day || daysApart(m.Day, day)*2 < rule.interval() && len(rule.Days(m.Day, m.Day)) == 0
+		if m.Day == day {
+			return true
+		}
+		var same bool
+		switch rule.Unit {
+		case "month":
+			same = m.Day[:7] == day[:7]
+		case "year":
+			same = m.Day[:4] == day[:4]
+		default:
+			same = daysApart(m.Day, day)*2 < rule.interval()
+		}
+		return same && len(rule.Days(m.Day, m.Day)) == 0
 	})
 }
 
@@ -337,15 +400,11 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 	if err != nil {
 		return nil, err
 	}
-	there, err := categoriesThere(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
 	for _, day := range se.Rule.Days(se.WriteFrom, addDays(today, horizon)) {
 		if covered(se.Rule, marks, day) {
 			continue
 		}
-		ops, err := s.wanted(ctx, tx, who, se, day, there)
+		ops, err := wanted(ctx, tx, who, se, day)
 		if err != nil {
 			return nil, err
 		}
@@ -425,15 +484,11 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 	if err != nil {
 		return nil, err
 	}
-	there, err := categoriesThere(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
 	for _, d := range days {
 		if !d.planned() {
 			continue
 		}
-		was, err := s.wanted(ctx, tx, who, old, d.day, there)
+		was, err := wanted(ctx, tx, who, old, d.day)
 		if err != nil {
 			return nil, err
 		}
@@ -464,7 +519,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 			removed = append(removed, d.marks...)
 			continue
 		}
-		becomes, err := s.wanted(ctx, tx, who, cur, d.day, there)
+		becomes, err := wanted(ctx, tx, who, cur, d.day)
 		if err != nil {
 			return nil, err
 		}
@@ -490,9 +545,15 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 	return removed, removeMarks(ctx, tx, cur.ID, removed)
 }
 
-// describe checks what a person says of a series and puts it into se.
-func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in ScheduleInput) error {
+// describe checks what a person says of a series and puts it into se. had is what the series, or the
+// operation it starts from, held: what is said as it was served keeps the ids it has, so that a later
+// undo of a merge or a rename still reaches it.
+func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in ScheduleInput, had *Template) error {
 	se.Template, se.Rule, se.Auto, se.Remind = in.Template, in.Rule, in.AutoConfirm, in.Remind
+	se.Template.PayeeID = nil
+	if slices.ContainsFunc(in.Splits, func(l SplitInput) bool { return l.Kind == "adjustment" }) {
+		return &ErrRule{Code: "adjustment_repeated"}
+	}
 	r := se.Rule
 	switch {
 	case r.Every < 1 || r.Every > 1000:
@@ -519,10 +580,6 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 	if err != nil {
 		return err
 	}
-	there, err := categoriesThere(ctx, tx)
-	if err != nil {
-		return err
-	}
 	// Refused now, not on the day the first one is written.
 	for _, o := range ops {
 		currency, err := accountCurrency(ctx, tx, o.Account)
@@ -534,8 +591,15 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 		}
 		sum := money.Money{Currency: currency}
 		for _, l := range o.Splits {
-			if l.Category != nil && !there[*l.Category] {
-				return invalid("category_id")
+			if l.Category != nil {
+				var there bool
+				if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+curSpace+" AND id = $1)",
+					l.Category).Scan(&there); err != nil {
+					return err
+				}
+				if !there {
+					return invalid("category_id")
+				}
 			}
 			if sum, err = sum.Add(l.Amount); err != nil {
 				return &ErrRule{Code: "amount_range"}
@@ -551,6 +615,40 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 			return invalid("tolerance")
 		}
 		se.Tolerance = t.String()
+	}
+	return keep(ctx, tx, se, had, ops[0].Payee)
+}
+
+// keep gives se the ids that had held for what is said unchanged, and the payee its id. payee is the
+// name as cleaned.
+func keep(ctx context.Context, tx pgx.Tx, se *series, had *Template, payee string) error {
+	t := &se.Template
+	t.Splits = slices.Clone(t.Splits)
+	t.Payee = payee
+	if had != nil {
+		now, err := current(ctx, tx, *had)
+		if err != nil {
+			return err
+		}
+		if t.FeeCategory != nil && same(t.FeeCategory, now.FeeCategory) {
+			t.FeeCategory = had.FeeCategory
+		}
+		for i := range t.Splits {
+			if i < len(had.Splits) && t.Splits[i].Category != nil && same(t.Splits[i].Category, now.Splits[i].Category) {
+				t.Splits[i].Category = had.Splits[i].Category
+			}
+		}
+		if payee != "" && payee == now.Payee {
+			t.PayeeID = had.PayeeID
+			if t.PayeeID == nil {
+				t.PayeeID = now.PayeeID
+			}
+		}
+	}
+	if payee != "" && t.PayeeID == nil {
+		var err error
+		t.PayeeID, t.Payee, err = resolvePayee(ctx, tx, payee)
+		return err
 	}
 	return nil
 }
@@ -577,17 +675,19 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 		}
 		se := &series{ID: in.ID, Account: in.Account, To: in.To, Author: who.User, AutoFrom: today, Version: 1}
 		var source []mark
+		var had *Template
 		if in.From != nil {
 			if source, err = s.fromOperation(ctx, tx, se, &in); err != nil {
 				return err
 			}
+			had = &in.Template
 		}
 		for _, account := range se.accounts() {
 			if err := s.require(ctx, tx, account, LevelEdit); err != nil {
 				return err
 			}
 		}
-		if err := s.describe(ctx, tx, se, in); err != nil {
+		if err := s.describe(ctx, tx, se, in, had); err != nil {
 			return err
 		}
 		se.WriteFrom = max(se.Rule.Start, addDays(today, -backdate))
@@ -605,7 +705,7 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 		if err != nil {
 			return err
 		}
-		if err := recordSeries(ctx, tx, seq, who.User, se.ID, "create", seriesState{}, seriesState{se, append(source, added...)}, 0); err != nil {
+		if err := recordSeries(ctx, tx, seq, se, "create", seriesState{}, seriesState{Series: se, Marks: append(source, added...)}, 0); err != nil {
 			return err
 		}
 		out, err = s.answer(ctx, tx, se)
@@ -655,7 +755,7 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 	}
 	out := ops[0]
 	se.Account, se.To = out.Account, nil
-	in.Template = Template{Amount: out.Amount, Payee: out.Payee, Note: out.Note}
+	in.Template = Template{Amount: out.Amount, Payee: out.Payee, PayeeID: out.PayeeID, Note: out.Note}
 	for _, l := range out.Splits {
 		switch l.Kind {
 		case "adjustment":
@@ -716,7 +816,11 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until D
 		if err != nil {
 			return nil, err
 		}
-		out[i] = Schedule{ID: se.ID, Account: se.Account, To: se.To, Template: se.Template, Rule: se.Rule, Tolerance: tolerance,
+		template, err := current(ctx, tx, se.Template)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = Schedule{ID: se.ID, Account: se.Account, To: se.To, Ended: se.Rule.ended(today), Template: template, Rule: se.Rule, Tolerance: tolerance,
 			AutoConfirm: se.Auto, Remind: se.Remind, Version: se.Version, Stopped: se.Stopped != nil, Later: []Date{}}
 		if se.Stopped != nil {
 			continue
@@ -773,7 +877,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 			return err
 		}
 		cur := *old
-		if err := s.describe(ctx, tx, &cur, in); err != nil {
+		if err := s.describe(ctx, tx, &cur, in, &old.Template); err != nil {
 			return err
 		}
 		cur.Author, cur.Version, cur.Stopped = who.User, old.Version+1, nil
@@ -783,6 +887,10 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		}
 		if cur.Auto && !old.Auto {
 			cur.AutoFrom = today
+		}
+		// Nor the months since it ended.
+		if old.Rule.ended(today) {
+			cur.WriteFrom = max(cur.WriteFrom, today)
 		}
 		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit || cur.Rule.Start != old.Rule.Start {
 			cur.WriteFrom = max(cur.Rule.Start, today)
@@ -798,7 +906,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		if err := recordSeries(ctx, tx, seq, who.User, id, "update", seriesState{old, removed}, seriesState{&cur, added}, 0); err != nil {
+		if err := recordSeries(ctx, tx, seq, old, "update", seriesState{Series: old, Marks: removed}, seriesState{Series: &cur, Marks: added}, 0); err != nil {
 			return err
 		}
 		out, err = s.answer(ctx, tx, &cur)
@@ -861,7 +969,7 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 			if err := dropSeries(ctx, tx, id); err != nil {
 				return err
 			}
-			return recordSeries(ctx, tx, seq, who.User, id, "delete", seriesState{old, removed}, seriesState{}, 0)
+			return recordSeries(ctx, tx, seq, old, "delete", seriesState{Series: old, Marks: removed}, seriesState{}, 0)
 		}
 		// An end before the start says that none is left.
 		if until < addDays(cur.Rule.Start, -1) {
@@ -871,7 +979,7 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		if err := saveSeries(ctx, tx, &cur, false); err != nil {
 			return err
 		}
-		return recordSeries(ctx, tx, seq, who.User, id, "delete", seriesState{old, removed}, seriesState{Series: &cur}, 0)
+		return recordSeries(ctx, tx, seq, old, "delete", seriesState{Series: old, Marks: removed}, seriesState{Series: &cur}, 0)
 	}))
 }
 
@@ -884,6 +992,10 @@ var errNothingDue = errors.New("nothing due")
 func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) (written, confirmed int, err error) {
 	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		se, err := s.ownSeries(ctx, tx, id)
+		// Deleted since the task listed it.
+		if errors.Is(err, ErrNotFound) {
+			return errNothingDue
+		}
 		if err != nil {
 			return err
 		}
@@ -904,7 +1016,8 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 			if err != nil {
 				return err
 			}
-			marks = slices.DeleteFunc(marks, func(m mark) bool { return m.Day < se.AutoFrom })
+			// Those written just now wait for the next run: one action writes an operation once.
+			marks = slices.DeleteFunc(marks, func(m mark) bool { return m.Day < se.AutoFrom || slices.Contains(added, m) })
 			days, err := s.occurrences(ctx, tx, marks)
 			if err != nil {
 				return err
@@ -914,6 +1027,14 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 					// One given a day of the bank is a person's to confirm.
 					if op == nil || op.State != "planned" || op.BookedOn != nil || op.effective() > today || op.effective() < se.AutoFrom {
 						continue
+					}
+					// Moved to where the author may no longer write: a person confirms it, the series goes on.
+					err := s.require(ctx, tx, op.Account, LevelEdit)
+					if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+						continue
+					}
+					if err != nil {
+						return err
 					}
 					next := *op
 					next.Version, next.State = next.Version+1, "posted"
@@ -928,7 +1049,7 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 			return errNothingDue
 		}
 		// It marks the action as the server's: « Défaire » passes over it.
-		return recordSeries(ctx, tx, seq, who.User, id, "run", seriesState{}, seriesState{Marks: added}, 0)
+		return recordSeries(ctx, tx, seq, se, "run", seriesState{}, seriesState{Marks: added}, 0)
 	})
 	if errors.Is(err, errNothingDue) {
 		err = nil
@@ -979,10 +1100,36 @@ func (s *Service) decorateSeries(ctx context.Context, tx pgx.Tx, ops []*Operatio
 	}); err != nil {
 		return err
 	}
+	// What each series writes, asked once however many of its occurrences are listed.
+	writes := map[uuid.UUID][]*Operation{}
 	for _, o := range ops {
-		if r, ok := refs[o.ID]; ok {
-			o.Schedule = &r
+		r, ok := refs[o.ID]
+		if !ok {
+			continue
 		}
+		if o.State == "planned" {
+			want, ok := writes[r.ID]
+			if !ok {
+				list, err := s.loadSeries(ctx, tx, r.ID)
+				if err != nil {
+					return err
+				}
+				if len(list) == 1 {
+					if want, err = expected(ctx, tx, list[0].Author, &list[0], r.Day); err != nil {
+						return err
+					}
+				}
+				writes[r.ID] = want
+			}
+			if i := slices.IndexFunc(want, func(w *Operation) bool { return w.Account == o.Account }); i >= 0 {
+				w := *want[i]
+				w.OperatedOn = &r.Day
+				r.Apart = !asWritten(o, &w)
+			} else {
+				r.Apart = want != nil
+			}
+		}
+		o.Schedule = &r
 	}
 	return nil
 }
