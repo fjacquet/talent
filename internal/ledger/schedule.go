@@ -239,6 +239,16 @@ func saveSeries(ctx context.Context, tx pgx.Tx, se *series, isNew bool) error {
 	return err
 }
 
+// dropSeries removes a series with its marks. A row that row-level security leaves untouched is a
+// refusal, not a success.
+func dropSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	tag, err := tx.Exec(ctx, "DELETE FROM schedule WHERE space_id = "+curSpace+" AND id = $1", id)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrNotFound
+	}
+	return err
+}
+
 // recordSeries puts a change of a series in the history of who made it, and of nobody else: its row
 // may name an account that the readers of the other one must not learn of.
 func recordSeries(ctx context.Context, tx pgx.Tx, seq int64, who uuid.UUID, id uuid.UUID, action string,
@@ -848,7 +858,7 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		}
 		cur.Author, cur.Version = who.User, old.Version+1
 		if until < cur.Rule.Start && len(removed) == len(marks) {
-			if _, err := tx.Exec(ctx, "DELETE FROM schedule WHERE space_id = "+curSpace+" AND id = $1", id); err != nil {
+			if err := dropSeries(ctx, tx, id); err != nil {
 				return err
 			}
 			return recordSeries(ctx, tx, seq, who.User, id, "delete", seriesState{old, removed}, seriesState{}, 0)

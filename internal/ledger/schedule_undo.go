@@ -134,7 +134,7 @@ func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64
 	var restored *series
 	switch {
 	case was == nil:
-		if _, err := tx.Exec(ctx, "DELETE FROM schedule WHERE space_id = "+curSpace+" AND id = $1", c.id); err != nil {
+		if err := dropSeries(ctx, tx, c.id); err != nil {
 			return err
 		}
 	default:
