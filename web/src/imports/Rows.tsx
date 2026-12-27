@@ -229,7 +229,7 @@ function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; 
         {rowDay(row) && `${dayWords(rowDay(row), i18n.language)} · `}
         {row.amount && <Money value={row.amount.amount} currency={row.amount.currency} signed />}
       </p>
-      {row.text && <p className="hint bank-text">{row.text}</p>}
+      {row.text && row.text !== titleOf(row, t) && <p className="hint bank-text">{row.text}</p>}
       {!leftOut && (
         <Select
           label={t('category')}

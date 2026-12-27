@@ -1856,7 +1856,8 @@ details > summary {
   grid-column: 1 / -1;
 }
 
-.sub.warn {
+.op .sub.warn {
+  flex-wrap: nowrap;
   color: var(--danger);
 }
 
@@ -1999,12 +2000,22 @@ fieldset.card.doubt.answered {
   accent-color: var(--green);
 }
 
-/* Above the bottom bar, wherever one is in a long preview. */
+/* On a phone the button ends the screen and stays above the bottom bar, wherever one is in a long
+   preview. The side column steps aside, so that the button can go after the rows. */
+@media (max-width: 899px) {
+  .review-side {
+    display: contents;
+  }
+}
+
 .commit {
   position: sticky;
   z-index: 5;
-  bottom: calc(5.5rem + var(--safe-bottom));
+  order: 1;
+  bottom: calc(3.8rem + var(--safe-bottom));
   display: grid;
+  padding-block: 0.5rem 1.3rem;
+  background: var(--bg);
 }
 
 .button.primary[aria-disabled='true'] {
@@ -2099,7 +2110,7 @@ fieldset.card.doubt.answered {
   }
 
   .commit {
-    bottom: 1rem;
+    position: static;
   }
 }
 
