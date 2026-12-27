@@ -185,7 +185,7 @@ func TestSeriesHistoryAfterTheRightIsLost(t *testing.T) {
 		transfer := b.series(b.Bruno, ledger.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, To: &b.Savings,
 			Template: ledger.Template{Amount: amount("CHF", "17.31"), Received: ptr(amount("CHF", "17.31")),
 				ReceivedNote: "Transfer-note"},
-			Rule:     ledger.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
+			Rule: ledger.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
 		at("2027-02-20")
 		b.run(b.Bruno, s.ID)
 		b.run(b.Bruno, transfer.ID)
