@@ -119,21 +119,22 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (list []Goal, err error)
 	if !s.SkipAccessChecks {
 		mine = " AND g.owner_id = " + curUser
 	}
-	rows, err := tx.Query(ctx, `SELECT g.id, g.name, g.account_id, g.currency, g.target::text, g.due::text,
+	// An account that changed currency keeps its goal, without figures.
+	rows, err := tx.Query(ctx, `SELECT g.id, g.name, g.account_id, g.currency, a.currency, g.target::text, g.due::text,
 		balance_today(g.account_id)::text,
 		(SELECT p.opening_balance + coalesce((SELECT sum(o.amount) FROM operation o WHERE o.space_id = g.space_id
 		  AND o.account_id = g.account_id AND o.state = 'posted' AND o.op_date <= $1::date), 0)
 		  FROM account_private p WHERE p.space_id = g.space_id AND p.account_id = g.account_id AND p.opening_date <= $1::date)::text
-		FROM goal g JOIN account a ON a.space_id = g.space_id AND a.id = g.account_id AND a.currency = g.currency
+		FROM goal g JOIN account a ON a.space_id = g.space_id AND a.id = g.account_id
 		WHERE g.space_id = `+curSpace+mine+s.readable("g")+` ORDER BY g.due NULLS LAST, g.name, g.id`, addMonths(today, -3))
 	if err != nil {
 		return nil, err
 	}
 	list = []Goal{}
 	var g Goal
-	var currency, target, balance string
+	var currency, of, target, balance string
 	var due, past *string
-	_, err = pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &g.Account, &currency, &target, &due, &balance, &past}, func() (err error) {
+	_, err = pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &g.Account, &currency, &of, &target, &due, &balance, &past}, func() (err error) {
 		row := Goal{ID: g.ID, Name: g.Name, Account: g.Account}
 		if row.Target, err = money.Parse(target, currency); err != nil {
 			return err
@@ -141,6 +142,10 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (list []Goal, err error)
 		if due != nil {
 			d := Date(*due)
 			row.Due = &d
+		}
+		if of != currency {
+			list = append(list, row)
+			return nil
 		}
 		saved, _, err := apd.NewFromString(balance)
 		if err != nil {

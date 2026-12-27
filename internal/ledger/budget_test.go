@@ -544,3 +544,19 @@ func TestTransferFeeKeepsItsMarks(t *testing.T) {
 		}
 	}
 }
+
+// An account that changed currency while it had no operation: its goal stays listed, without figures,
+// and can be deleted.
+func TestGoalOfAnAccountOfAnotherCurrency(t *testing.T) {
+	b := newBudgetBook(t)
+	id, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), ledger.GoalInput{Name: "Trip", Account: b.Savings, Target: amount("CHF", "100.00"), Due: date("2026-12-31")})
+	b.must(err)
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET currency = 'EUR' WHERE id = $1", b.Savings)
+	b.must(err)
+	goals, err := b.Goals(ctx, b.Alice)
+	b.must(err)
+	if len(goals) != 1 || goals[0].Saved != nil || goals[0].Monthly != nil || goals[0].Arrival != nil || goals[0].Reached {
+		t.Fatalf("goals = %+v", goals)
+	}
+	b.must(b.DeleteGoal(ctx, b.Alice, id))
+}
