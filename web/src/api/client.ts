@@ -26,9 +26,31 @@ export function onSessionLost(listener: () => void): () => void {
   return () => void lost.delete(listener)
 }
 
+// Whether the server last failed to answer, for the screens to say it.
+let down = false
+const watching = new Set<() => void>()
+export const connection = {
+  subscribe: (changed: () => void) => {
+    watching.add(changed)
+    return () => void watching.delete(changed)
+  },
+  down: () => down,
+  set(value: boolean) {
+    if (value === down) return
+    down = value
+    watching.forEach((changed) => changed())
+  },
+}
+
+/** What a reading answers from the device when the server does not: undefined when nothing was kept. */
+let kept: ((url: URL) => Promise<unknown>) | undefined
+export const readFromDevice = (read: typeof kept) => {
+  kept = read
+}
+
 const patience = 10_000
 // Reading, writing and taking back a bank file of thousands of rows takes the server tens of seconds.
-const slow = /\/(imports|undo)(\/|\?|$)/
+const slow = /\/(imports|undo|copy)(\/|\?|$)/
 // The client chooses the id of these, so the server answers a second sending like the first.
 const ownId = /\/spaces\/[^/]+\/(operations|transfers)$/
 
@@ -43,17 +65,30 @@ async function send(request: Request): Promise<Response> {
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(slow.test(request.url) ? 6 * patience : patience)]),
       })
       // Read here: a connection lost in the middle of the body is a network failure too.
-      return check(response, await response.text())
+      const text = await response.text()
+      // A proxy that cannot reach the server answers for it.
+      if (response.status === 502 || response.status === 504) return await unanswered(request, new ApiError(response.status, 'bad_answer'))
+      connection.set(false)
+      return check(response, text)
     } catch (error) {
       if (error instanceof ApiError) throw error
       request.signal.throwIfAborted() // given up by the caller: not a failure
-      if (n === attempts) throw new ApiError(0, 'offline')
+      if (n === attempts) return unanswered(request, new ApiError(0, 'offline'))
     }
   }
 }
 
+/** Without an answer: a reading comes from what the device kept, else this is the failure. */
+async function unanswered(request: Request, failure: ApiError): Promise<Response> {
+  connection.set(true)
+  const body = request.method === 'GET' ? await kept?.(new URL(request.url)).catch(() => undefined) : undefined
+  if (body === undefined) throw failure
+  return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+}
+
 export function check({ status, ok, headers }: Pick<Response, 'status' | 'ok' | 'headers'>, text: string): Response {
-  if (status === 204) return new Response(null, { status })
+  // 304: the copy of the device is still the right one.
+  if (status === 204 || status === 304) return new Response(null, { status })
   let body: unknown
   try {
     body = JSON.parse(text)

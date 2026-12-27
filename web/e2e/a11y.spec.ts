@@ -248,7 +248,8 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
         const held = new Promise<void>((resolve) => (lose = resolve))
         await page.route('**/operations?*', async (route) => {
           await held
-          await route.abort()
+          // An answer that is an error: without an answer at all, the copy of the device would be read.
+          await route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"type":"about:blank","title":"","status":500,"code":"internal"}' })
         })
         await nav(page, 'navOperations').click()
         await expect(page.getByRole('status').filter({ hasText: t('loadingOperations') })).toBeVisible()

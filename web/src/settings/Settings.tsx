@@ -11,8 +11,8 @@ import { addPasskey } from '../auth/passkey'
 import { useReauth } from '../auth/reauth'
 import { unanswered } from '../auth/Invitation'
 import { useSession } from '../auth/session'
-import { signOut } from '../auth/signOut'
 import { dateText, shiftDate, today } from '../lib/dateInput'
+import { DeviceStorage, SignOutButton } from '../offline/Offline'
 import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
 import { useShowCodes } from '../shell/Shell'
@@ -42,7 +42,6 @@ export function Settings() {
   const { t } = useTranslation()
   const { me } = useSession()
   const [chosen, setChosen] = useState(theme)
-  const { busy, error, run } = useAction()
 
   return (
     <Page title={t('navSettings')} eyebrow={me.name}>
@@ -61,6 +60,8 @@ export function Settings() {
           <ChevronRight aria-hidden="true" />
         </Link>
       </Card>
+      <h2>{t('onThisDevice')}</h2>
+      <DeviceStorage />
       <h2>{t('display')}</h2>
       <Card>
         <LanguageSelect />
@@ -98,11 +99,10 @@ export function Settings() {
           {t('thirdPartyLicences')}
         </a>
       </Card>
-      <ErrorMessage error={error} />
-      <Button isPending={busy} onPress={() => run(signOut)}>
+      <SignOutButton>
         <LogOut aria-hidden="true" />
         {t('signOut')}
-      </Button>
+      </SignOutButton>
     </Page>
   )
 }

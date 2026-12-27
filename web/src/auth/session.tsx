@@ -10,6 +10,8 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { useAction } from '../ui/useAction'
 import { AddPasskey } from './AddPasskey'
 import { AuthScreen } from './AuthScreen'
+import { keepOnly } from '../offline/copy'
+import { Sync } from '../offline/Offline'
 import { SignIn, SignInButton } from './SignIn'
 import { signOut } from './signOut'
 import { onSignInElsewhere } from './tabs'
@@ -55,6 +57,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
     if (other) location.assign('/')
   }, [other])
 
+  useEffect(() => {
+    if (me && !other) void keepOnly(me.id)
+  }, [me?.id, other])
+
   if (other) return <div className="splash" />
   if (!me) {
     if (query.isPending) return <div className="splash" />
@@ -79,7 +85,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
       ) : !space ? (
         <NoSpace />
       ) : (
-        <Context.Provider value={{ me, space }}>{children}</Context.Provider>
+        <Context.Provider value={{ me, space }}>
+          <Sync />
+          {children}
+        </Context.Provider>
       )}
       {expired && (
         <Dialog title={t('expiredTitle')}>

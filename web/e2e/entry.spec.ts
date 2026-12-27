@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
-import { button, expect, signIn, test, title } from './fixtures'
+import { button, keepNothing, expect, signIn, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -204,6 +204,8 @@ test('category picker', async ({ page, server, authenticator: _ }) => {
 })
 
 test('double submit', async ({ page, server, authenticator: _ }) => {
+  // Where nothing can be kept, a lost answer is said and the form stays; with a queue see offline.spec.ts.
+  await keepNothing(page)
   const { space } = await books(page, server)
   await open(page)
   await amountField(page).fill('7')
@@ -396,6 +398,8 @@ test('direction and back keeps the choice, and the refund follows', async ({ pag
 })
 
 test('a changed retry after a lost answer leads to what was saved', async ({ page, server, authenticator: _ }) => {
+  // Where nothing can be kept, a lost answer is said and the form stays; with a queue see offline.spec.ts.
+  await keepNothing(page)
   const { space } = await books(page, server)
   await open(page)
   await amountField(page).fill('9')
@@ -465,7 +469,8 @@ test('cancel during a save goes back once, and a failure is still said', async (
   const lose = await holdSaving(page)
   await enter()
   lose(false)
-  await expect(page.getByText('Non enregistré. Le serveur ne répond pas.')).toBeVisible()
+  // Kept and sent later, instead of lost.
+  await expect(page.getByText('Gardé sur cet appareil.')).toBeVisible()
   await expect(title(page, 'Comptes')).toBeVisible()
 })
 

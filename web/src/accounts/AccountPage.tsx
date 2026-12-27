@@ -7,6 +7,7 @@ import { api, ApiError } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
+import { Estimate } from '../offline/Offline'
 import { canEdit } from '../operations/actions'
 import { Operations } from '../operations/OperationList'
 import { Page } from '../shell/Page'
@@ -58,6 +59,9 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
     <>
       <p className="hero-figure">
         <Balance currency={account.currency} amount={balance?.amount} emphasis />
+      </p>
+      <p>
+        <Estimate account={account} />
       </p>
       {/* The balance level has no cleared balance: there it is absent for that reason. */}
       {(cleared ? cleared.amount !== balance?.amount : account.balance_out_of_range && account.level !== 'balance') && (

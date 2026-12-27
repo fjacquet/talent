@@ -421,6 +421,9 @@ test('empty, loading, error', async ({ page, server, authenticator: _ }) => {
   await expect(page.getByText('Aucune opération pour l’instant')).toBeVisible()
 })
 
+// An error that answers: without any answer at all, the copy of the device would be read.
+const broken = { status: 500, contentType: 'application/problem+json', body: '{"status":500,"code":"internal"}' }
+
 // Without a service worker, so that the test can hold and lose a request.
 test.describe(() => {
   test.use({ serviceWorkers: 'block' })
@@ -431,13 +434,13 @@ test.describe(() => {
     let lose = true
     await page.route('**/operations?*', async (route) => {
       await held
-      return lose ? route.abort() : route.continue()
+      return lose ? route.fulfill(broken) : route.continue()
     })
     await nav(page, 'Opérations').click()
     await expect(page.getByRole('status').filter({ hasText: 'Chargement des opérations…' })).toBeVisible()
     answer()
     await expect(page.getByRole('heading', { name: 'Les opérations n’ont pas pu être chargées' })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('Le serveur ne répond pas.')
+    await expect(page.getByRole('alert')).toBeVisible()
     lose = false
     await button(page, 'Réessayer').click()
     await expect(page.getByText('Aucune opération pour l’instant')).toBeVisible()
@@ -538,8 +541,8 @@ test.describe(() => {
     const op = await operation(page, space, courant, '-20', 'CHF', { payee: 'Kiosque' })
     await page.goto(`/operations/${op.id}`)
     await expect(title(page, 'Kiosque')).toBeVisible()
-    await page.route(`**/operations/${op.id}`, (route) => route.abort())
-    const failed = page.waitForEvent('requestfailed', (request) => request.url().endsWith(op.id))
+    await page.route(`**/operations/${op.id}`, (route) => route.fulfill(broken))
+    const failed = page.waitForResponse((response) => response.url().endsWith(op.id))
     await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
     await failed
     await expect(page.getByText('Les chiffres affichés ne sont peut-être plus à jour')).toBeVisible()

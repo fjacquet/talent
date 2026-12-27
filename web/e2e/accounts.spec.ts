@@ -220,7 +220,10 @@ test.describe(() => {
 
     const stale = page.getByText('ne sont peut-être plus à jour')
     await expect(stale).toHaveCount(0)
-    await page.route('**/api/v1/spaces/*/accounts', (route) => route.abort())
+    // An error that answers: without any answer the copy of the device is read.
+    await page.route('**/api/v1/spaces/*/accounts', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"status":500,"code":"internal"}' }),
+    )
     // Again until it takes: the first return may join a request that was already under way.
     await expect(async () => {
       await comeBack(page)

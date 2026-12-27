@@ -1,6 +1,6 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { FileUp, Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
@@ -9,6 +9,8 @@ import { useBooks, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { today } from '../lib/dateInput'
 import { useKeys } from '../lib/shortcuts'
+import { ImportLink, useOffline, Waiting } from '../offline/Offline'
+import { copyOf } from '../offline/copy'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -26,10 +28,7 @@ export function OperationsScreen() {
   const { t } = useTranslation()
   return (
     <Page title={t('allOperationsTitle')}>
-      <Link to="/import" className="button plain import-link">
-        <FileUp aria-hidden="true" />
-        {t('import')}
-      </Link>
+      <ImportLink className="button plain import-link" />
       <Operations />
     </Page>
   )
@@ -58,6 +57,9 @@ export function Operations({ account }: { account?: Account }) {
   const toast = useToast()
   const undo = useUndo()
   const searchField = useRef<HTMLInputElement>(null)
+  const { me } = useSession()
+  const offline = useOffline()
+  const kept = useQuery({ queryKey: ['kept', me.id, space.id], queryFn: async () => (await copyOf(me.id, space.id)) ?? null, enabled: offline })
 
   const filters = Object.fromEntries(
     [...names, 'subcategories'].map((n) => [n, (n === 'account' && account?.id) || params.get(n) || '']),
@@ -189,6 +191,8 @@ export function Operations({ account }: { account?: Account }) {
           {t('undo')}
         </Button>
       </div>
+      <Waiting account={account?.id} />
+      {offline && kept.data && <p className="hint">{t('olderNeedsNetwork', { date: writtenDate(kept.data.data.from) })}</p>}
       {books && <Filters filters={filters} set={set} books={books} fixedAccount={!!account} payee={operations[0]?.payee} />}
       {!books || !first ? (
         failure ? (

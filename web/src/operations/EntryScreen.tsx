@@ -2,11 +2,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, type Operation } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
 import { formatMoney } from '../money/money'
+import { hold, queued, type Queued } from '../offline/queue'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { LogoPicker } from '../ui/LogoPicker'
@@ -34,7 +35,19 @@ function Screen({ id }: { id?: string }) {
   const [logoFor, setLogoFor] = useState<Operation>()
   const copy = id ? null : search.get('copy')
   const source = id ?? copy
-  const title = t(id ? 'editOperation' : 'newOperation')
+  const waiting = id ? null : search.get('queued')
+  const { me } = useSession()
+  // Held while it is corrected, so that it is not sent from under the form.
+  useEffect(() => (waiting ? hold(waiting) : undefined), [waiting])
+  const entry = useQuery({
+    queryKey: ['entry-queued', waiting, key],
+    // Read once: the form keeps what it starts with.
+    queryFn: async () => (await queued()).find((e) => e.id === waiting && e.user === me.id && !e.sent) ?? null,
+    enabled: !!waiting,
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+  const title = t(id || waiting ? 'editOperation' : 'newOperation')
   useEffect(() => {
     document.title = `${title} · ${t('appName')}`
   }, [title, t])
@@ -99,6 +112,9 @@ function Screen({ id }: { id?: string }) {
       <main>
         {logoFor ? (
           <NewLogo operation={logoFor} onAgain={again} onDone={back} />
+        ) : waiting && !entry.data ? (
+          // Sent or erased meanwhile: nothing left to correct.
+          entry.data === null ? <Navigate to="/operations" replace /> : null
         ) : source && !operation.data ? (
           <div className="entry-body">
             <Pending queries={[operation]} />
@@ -106,7 +122,9 @@ function Screen({ id }: { id?: string }) {
         ) : (
           <EntryForm
             initial={id ? operation.data : undefined}
-            copy={copy ? operation.data : undefined}
+            copy={entry.data ? asOperation(entry.data) : copy ? operation.data : undefined}
+            queued={entry.data ?? undefined}
+            onQueued={back}
             account={search.get('account') ?? undefined}
             empty={search.get('empty') ?? undefined}
             onSaved={saved}
@@ -116,6 +134,16 @@ function Screen({ id }: { id?: string }) {
     </div>
   )
 }
+
+/** A waiting entry, as the form reads an operation that it copies. */
+const asOperation = ({ input }: Queued) =>
+  ({
+    account_id: input.account_id,
+    amount: input.amount,
+    payee: input.payee,
+    note: input.note,
+    splits: (input.splits ?? []).map((s) => ({ ...s, kind: s.kind ?? 'category', refund: s.refund ?? false })),
+  }) as Operation
 
 function NewLogo({ operation, onAgain, onDone }: { operation: Operation; onAgain: () => void; onDone: () => void }) {
   const { t } = useTranslation()

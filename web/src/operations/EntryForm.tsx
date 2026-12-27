@@ -11,6 +11,8 @@ import { useSession } from '../auth/session'
 import { parseAmountInput, type Direction } from '../lib/amountInput'
 import { parseDateInput, today } from '../lib/dateInput'
 import { newId } from '../lib/newId'
+import { useOffline } from '../offline/Offline'
+import { enter, type Queued } from '../offline/queue'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -46,6 +48,10 @@ type Props = {
   initial?: Operation
   /** A new one that starts as this one, dated today. */
   copy?: Operation
+  /** An entry that waits on the device, to correct it; `copy` holds what it says. */
+  queued?: Queued
+  /** Called when a new entry is kept on the device, to be sent later. */
+  onQueued: () => void
   /** The account to start with. */
   account?: string
   /** The account to empty: opens on a transfer. */
@@ -86,15 +92,17 @@ export function EntryForm(props: Props) {
 
 type FormProps = Props & { accounts: Account[]; categories: Category[]; recent: Operation[]; sides?: Sides; why?: Why }
 
-function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
+function Form({ initial: given, copy, queued: correcting, onQueued, account: asGiven, empty, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
   // As the person saw it: a later reading would pass their change for one made on it, and overwrite the other.
   const [initial] = useState(given)
   const [sides] = useState(found)
   const [why] = useState(reason)
   // What the fields start with.
   const [source] = useState(initial ?? copy)
+  const [entry] = useState(correcting)
   const { t, i18n } = useTranslation()
-  const { space } = useSession()
+  const { me, space } = useSession()
+  const offline = useOffline()
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
   const form = useRef<HTMLFormElement>(null)
@@ -122,7 +130,8 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
   const [ordered] = useState(() => categoryOrder(categories, recent))
 
   const [opened] = useState(today)
-  const [id] = useState(newId)
+  // The same id: what may have been saved is not entered twice. A deleted one cannot come back.
+  const [id] = useState(() => (entry && entry.refused !== 'gone' ? entry.id : newId()))
   const startWay: Direction =
     source && !source.amount.amount.startsWith('-') && /[1-9]/.test(source.amount.amount) ? 'income' : 'expense'
   const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied || sides ? 'transfer' : startWay))
@@ -131,7 +140,7 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
     const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? sides?.out.amount.amount ?? source?.amount.amount)
     return amount ? typed(amount.replace('-', ''), i18n.language) : ''
   })
-  const [dateText, setDateText] = useState(() => writtenDate(initial?.operated_on ?? initial?.booked_on ?? opened))
+  const [dateText, setDateText] = useState(() => writtenDate(initial?.operated_on ?? initial?.booked_on ?? entry?.input.operated_on ?? opened))
   const [payee, setPayee] = useState(source?.payee ?? '')
   const [chosenAccount, setAccount] = useState(() => initial?.account_id ?? usable.find((a) => a.id === (source?.account_id ?? asGiven))?.id)
   // Undefined: not chosen, a known payee may propose. A null id: no category, by choice.
@@ -140,7 +149,7 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
   )
   const setCategory = (id: string | null) => setChosen({ id, way: direction })
   const [note, setNote] = useState(source?.note ?? '')
-  const [valueOn, setValueOn] = useState(initial?.value_on ?? '')
+  const [valueOn, setValueOn] = useState(initial?.value_on ?? entry?.input.value_on ?? '')
   const [mode, setMode] = useState<Mode>('amounts')
   const [lines, setLines] = useState<Line[] | undefined>(() => {
     if (!source || side || source.splits.length < 2) return undefined
@@ -273,13 +282,18 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
       if (!wanted) return
       if (initial) saved = await change(wanted)
       else {
-        const { data } = await api.POST('/spaces/{space}/operations', { params: { path: { space: space.id } }, body: { id, ...wanted } })
-        saved = { operation: data!, written: 'yes' }
+        const data = await enter(me.id, space.id, { id, ...wanted }, entry?.id)
+        if (data) saved = { operation: data, written: 'yes' }
       }
       try {
         localStorage.setItem(lastAccount, wanted.account_id)
       } catch {
         // Not remembered.
+      }
+      if (!initial && !saved) {
+        toast({ message: t('keptForLater') })
+        if (!gone.current) onQueued()
+        return
       }
     }
     if (!saved) return
@@ -365,12 +379,14 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
             <fieldset>
               <legend className="sr-only">{t('sense')}</legend>
               <div className="segments">
-                {(initial ? (['expense', 'income'] as const) : (['expense', 'income', 'transfer'] as const)).map((value) => (
+                {(initial || entry ? (['expense', 'income'] as const) : (['expense', 'income', 'transfer'] as const)).map((value) => (
                   <label key={value}>
                     <input
                       type="radio"
                       name="kind"
                       checked={kind === value}
+                      // A transfer cannot wait in the queue.
+                      disabled={value === 'transfer' && offline}
                       onChange={() => {
                         setKind(value)
                         setAsked(false)
@@ -382,6 +398,7 @@ function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts
               </div>
             </fieldset>
           )}
+          {offline && !side && !entry && <p className="entry-note">{t('transfer')} : {t('needsNetwork')}</p>}
           <label className="sr-only" htmlFor="amount">
             {t(kind === 'transfer' ? 'sentAmount' : 'amount')}
           </label>

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expire, tour } from './app'
-import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator } from './fixtures'
+import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator, keepNothing } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -364,7 +364,8 @@ test('safe areas', async ({ page, server, authenticator: _ }) => {
   expect(strip).toEqual(['fixed', '40px', 'rgb(15, 92, 77)'])
 })
 
-test('opening without network says so, and comes back by itself', async ({ page, server, context, authenticator: _ }) => {
+test('opening without network and nothing kept says so, and comes back by itself', async ({ page, server, context, authenticator: _ }) => {
+  await keepNothing(page)
   await register(page, server)
   await openApp(page)
   await page.evaluate(() => navigator.serviceWorker.ready)

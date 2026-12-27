@@ -119,6 +119,10 @@ async function serve(port: number, use: (server: Server) => Promise<void>) {
 // The server counts attempts per client address: each test is another client.
 let client = 0
 
+/** As private browsing or a refused storage do: the app keeps nothing on the device. */
+export const keepNothing = (page: Page) =>
+  page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { get: () => undefined }))
+
 export const test = base.extend<Fixtures, { server: Server }>({
   server: [
     // One container for each worker.

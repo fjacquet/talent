@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, FileUp, Plus } from 'lucide-react'
+import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
+import { Estimate, ImportLink } from '../offline/Offline'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -46,10 +47,7 @@ export function Accounts() {
             <Plus aria-hidden="true" />
             {t('newAccount')}
           </Link>
-          <Link to="/import" className="button plain">
-            <FileUp aria-hidden="true" />
-            {t('import')}
-          </Link>
+          <ImportLink />
           {list.length === 0 && (
             <Card className="empty">
               <p>{t('noAccount')}</p>
@@ -114,6 +112,7 @@ function Row({ account, space }: { account: Account; space: string }) {
       <span className="name">{account.name}</span>
       <Balance currency={account.currency} amount={balance?.amount} />
       <span className="sub">{hints.filter(Boolean).join(' · ')}</span>
+      <Estimate account={account} />
       {cleared && cleared.amount !== balance?.amount && (
         <span className="cleared">
           {t('cleared')} <Balance currency={account.currency} amount={cleared.amount} />
