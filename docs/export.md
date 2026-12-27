@@ -35,11 +35,12 @@ est absent.
 | `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois), `source` (le genre de fichier). |
 | `history_entries[]` | Les opérations reprises d'une autre application, sur les comptes que vous lisez : `operation_id`, `account_id`, `import_id` (seulement pour vos imports), `fingerprint` (évite de reprendre deux fois). |
 | `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
+| `schedules[]` | Les échéances que vous voyez : compte (et second compte d'un virement), modèle, rythme (`every`, `unit`, `start`, `until`, `count`), tolérance, confirmation automatique, rappel, et `occurrences[]`, les jours déjà écrits avec leur opération. À la reprise, les échéances d'une autre personne sont « à reprendre ». |
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
 
 **Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`), `currency`,
 `closed`, `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
-`note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total` (votre
+`note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total`, `minimum` (votre
 rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux des comptes dont vous
 êtes titulaire). Avec le droit `balance`, ni IBAN, ni note, ni ouverture, ni opérations.
 

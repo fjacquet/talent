@@ -1668,6 +1668,227 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/accounts/{id}/minimum": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or remove one's own minimum balance of an account */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        minimum: components["schemas"]["Money"] | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Set */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The series that one sees, with their days beyond the 45 that are written */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Last day of later, two years ahead at most */
+                    until?: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The series */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            schedules: components["schemas"]["Schedule"][];
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Repeat an operation or a transfer; sent again, it answers the series as it is now */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ScheduleInput"];
+                };
+            };
+            responses: {
+                /** @description Already there */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Schedule"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Schedule"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End a series before a day, today when absent; confirmed occurrences stay */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** Format: date */
+                        from?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Ended */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change a series, all of it said again; who does it becomes its author, which takes up a stopped one */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ScheduleChange"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Schedule"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        trace?: never;
+    };
     "/spaces/{space}/categories": {
         parameters: {
             query?: never;
@@ -2401,7 +2622,16 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["Version"];
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The version one saw */
+                        version: number;
+                        /** @description With confirm alone: what was really paid */
+                        amount?: components["schemas"]["Money"];
+                    };
+                };
+            };
             responses: {
                 /** @description Done */
                 200: {
@@ -4777,6 +5007,121 @@ export interface components {
             field?: string;
             current?: components["schemas"]["Operation"] | components["schemas"]["Preview"];
         };
+        ScheduleInput: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Takes accounts, amounts and first day from this operation
+             */
+            from_operation?: string;
+            /** Format: uuid */
+            account_id?: string;
+            /** Format: uuid */
+            to_account_id?: string;
+            /** @description Signed; on transfers, what is sent, positive */
+            amount?: components["schemas"]["Money"];
+            /** @description On transfers: what arrives */
+            received?: components["schemas"]["Money"];
+            fee?: components["schemas"]["Money"];
+            /** Format: uuid */
+            fee_category_id?: string;
+            payee?: string;
+            note?: string;
+            received_note?: string;
+            splits?: {
+                kind?: string;
+                category_id?: string | null;
+                amount: components["schemas"]["Money"];
+                refund?: boolean;
+                note?: string;
+            }[];
+            every: number;
+            /** @enum {string} */
+            unit: "day" | "week" | "month" | "year";
+            /** Format: date */
+            start?: string;
+            /** Format: date */
+            until?: string;
+            count?: number;
+            /** @description How far a bank line may be from the amount and still be asked about */
+            tolerance?: components["schemas"]["Money"];
+            auto_confirm?: boolean;
+            remind_days?: number;
+        };
+        ScheduleChange: {
+            version: number;
+            /** @description Signed; on transfers, what is sent, positive */
+            amount: components["schemas"]["Money"];
+            /** @description On transfers: what arrives */
+            received?: components["schemas"]["Money"];
+            fee?: components["schemas"]["Money"];
+            /** Format: uuid */
+            fee_category_id?: string;
+            payee?: string;
+            note?: string;
+            received_note?: string;
+            splits?: {
+                kind?: string;
+                category_id?: string | null;
+                amount: components["schemas"]["Money"];
+                refund?: boolean;
+                note?: string;
+            }[];
+            every: number;
+            /** @enum {string} */
+            unit: "day" | "week" | "month" | "year";
+            /** Format: date */
+            start: string;
+            /** Format: date */
+            until?: string;
+            count?: number;
+            /** @description How far a bank line may be from the amount and still be asked about */
+            tolerance?: components["schemas"]["Money"];
+            auto_confirm?: boolean;
+            remind_days?: number;
+        };
+        Schedule: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** Format: uuid */
+            to_account_id?: string;
+            version: number;
+            /** @description Its author may no longer write it: somebody has to take it up */
+            stopped: boolean;
+            later: string[];
+            /** @description Signed; on transfers, what is sent, positive */
+            amount: components["schemas"]["Money"];
+            /** @description On transfers: what arrives */
+            received?: components["schemas"]["Money"];
+            fee?: components["schemas"]["Money"];
+            /** Format: uuid */
+            fee_category_id?: string;
+            payee?: string;
+            note?: string;
+            received_note?: string;
+            splits?: {
+                kind?: string;
+                category_id?: string | null;
+                amount: components["schemas"]["Money"];
+                refund?: boolean;
+                note?: string;
+            }[];
+            every: number;
+            /** @enum {string} */
+            unit: "day" | "week" | "month" | "year";
+            /** Format: date */
+            start: string;
+            /** Format: date */
+            until?: string;
+            count?: number;
+            /** @description How far a bank line may be from the amount and still be asked about */
+            tolerance: components["schemas"]["Money"];
+            auto_confirm: boolean;
+            remind_days: number;
+        };
         /** @enum {string} */
         State: "planned" | "posted" | "cancelled";
         Operation: {
@@ -4825,6 +5170,14 @@ export interface components {
             matching_amount?: components["schemas"]["Money"];
             /** @description On a side of a transfer, as the caller sees it now */
             transfer?: components["schemas"]["TransferRef"];
+            /** @description On an occurrence of a series that the caller sees; day is that of the rule */
+            schedule?: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date */
+                day: string;
+                remind_days: number;
+            };
             /** @description On the answer of one operation that a bank line is linked to; the file and its day are for who imported it */
             bank?: {
                 text: string;
@@ -5085,6 +5438,15 @@ export interface components {
                 /** @description How many operations the undo changes or removes */
                 operations: number;
             };
+            /** @description Present when the action is on a series */
+            schedule?: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                action: "create" | "update" | "delete";
+                payee?: string;
+                amount: components["schemas"]["Money"];
+            };
             /** @description Present when the action is a merge */
             merge?: {
                 /** @enum {string} */
@@ -5108,7 +5470,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
+        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -5498,6 +5860,13 @@ export interface components {
             logo?: string;
             /** @description Where the logo was found */
             logo_site?: string;
+            /** @description The caller's own minimum balance */
+            minimum?: components["schemas"]["Money"];
+            /**
+             * @description The minimum is crossed, now or by what is planned
+             * @enum {string}
+             */
+            below?: "now" | "ahead";
         };
         Copy: {
             /**
@@ -5741,7 +6110,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -5750,7 +6119,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private` or `statement_period` */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated` or `statement_period` */
         Refused: {
             headers: {
                 [name: string]: unknown;

@@ -155,6 +155,21 @@ var matrix = []row{
 	// {linkOut} is on the shared account, {linkIn} on the savings, which Bruno sees only the balance of.
 	{"POST /api/v1/spaces/{space}/transfers/link", "/spaces/{space}/transfers/link", `{"operation_ids":["{jointOp}","{linkIn}"]}`, [people]int{200, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
 
+	// {jointSeries} is on the shared account, {privateSeries} on Alice's private one, {transferSeries} goes
+	// from the private one to the shared one: whoever reads one side learns nothing of it. Database only:
+	// an outsider of the space gets no list at all.
+	{"GET /api/v1/spaces/{space}/schedules", "/spaces/{space}/schedules?until=2100-06-01", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/schedules", "/spaces/{space}/schedules", `{"id":"{newOp}","account_id":"{joint}","amount":{"amount":"-1.00","currency":"CHF"},"every":1,"unit":"month","start":"2100-01-01"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/schedules", "/spaces/{space}/schedules", `{"id":"{newOp}","from_operation":"{privateOp}","every":1,"unit":"month"}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/schedules/{id}", "/spaces/{space}/schedules/{jointSeries}", `{"version":1,"amount":{"amount":"-2.00","currency":"CHF"},"every":1,"unit":"month","start":"2100-01-01"}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/schedules/{id}", "/spaces/{space}/schedules/{privateSeries}", `{"version":1,"amount":{"amount":"-2.00","currency":"CHF"},"every":1,"unit":"month","start":"2100-01-01"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/schedules/{id}", "/spaces/{space}/schedules/{transferSeries}", `{"version":1,"amount":{"amount":"2.00","currency":"CHF"},"received":{"amount":"2.00","currency":"CHF"},"every":1,"unit":"month","start":"2100-01-01"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/schedules/{id}", "/spaces/{space}/schedules/{jointSeries}", `{"version":1}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/schedules/{id}", "/spaces/{space}/schedules/{transferSeries}", `{"version":1}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// A minimum is personal: whoever sees the balance sets one.
+	{"PUT /api/v1/spaces/{space}/accounts/{id}/minimum", "/spaces/{space}/accounts/{joint}/minimum", `{"minimum":{"amount":"10.00","currency":"CHF"}}`, [people]int{204, 204, 204, 204, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/accounts/{id}/minimum", "/spaces/{space}/accounts/{private}/minimum", `{"minimum":null}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+
 	// The copy that a device keeps. Database only: an outsider gets an empty one.
 	{"GET /api/v1/spaces/{space}/copy", "/spaces/{space}/copy", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 

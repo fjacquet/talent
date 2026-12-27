@@ -2587,3 +2587,21 @@ fieldset.card.doubt.answered {
   padding-left: 2.1rem;
   text-decoration: underline;
 }
+
+/* Scheduled operations, and the minimum of an account. */
+.below {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.below svg {
+  width: 1rem;
+  height: 1rem;
+}
+h2.late {
+  color: var(--danger);
+}
+.dialog form {
+  display: grid;
+  gap: 0.75rem;
+}

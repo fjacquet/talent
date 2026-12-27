@@ -29,6 +29,9 @@ export function OperationsScreen() {
   return (
     <Page title={t('allOperationsTitle')}>
       <ImportLink className="button plain import-link" />
+      <Link to="/schedules" className="button plain import-link">
+        {t('schedules')}
+      </Link>
       <Operations />
     </Page>
   )

@@ -61,6 +61,18 @@ func answers(t *testing.T, person, hidden int) string {
 				Account: uuid.MustParse(s.values["private"]), Amount: m, OperatedOn: &day}); err != nil {
 				t.Fatal(err)
 			}
+			// A series that writes, changes and ends, and a minimum.
+			series := ledger.ScheduleInput{ID: uuid.NewV7(), Account: uuid.MustParse(s.values["private"]),
+				Template: ledger.Template{Amount: m}, Rule: ledger.Rule{Every: 1, Unit: "week", Start: "2026-02-01"}}
+			if _, err := s.ledger.CreateSchedule(ctx, alice, series); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := s.ledger.RunSchedule(ctx, alice, series.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.ledger.SetMinimum(ctx, alice, series.Account, &m); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 
@@ -88,6 +100,13 @@ func answers(t *testing.T, person, hidden int) string {
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
+	series := uuid.NewV7().String()
+	rule := `"amount":{"amount":"-1.00","currency":"CHF"},"every":1,"unit":"month","start":"2100-01-01"`
+	call("POST", "/spaces/{space}/schedules", `{"id":"`+series+`","account_id":"`+account+`",`+rule+`}`)
+	call("GET", "/spaces/{space}/schedules?until=2100-06-01", "")
+	call("PATCH", "/spaces/{space}/schedules/"+series, `{"version":1,`+rule+`,"auto_confirm":true}`)
+	call("PUT", "/spaces/{space}/accounts/"+account+"/minimum", `{"minimum":{"amount":"5.00","currency":"CHF"}}`)
+	call("DELETE", "/spaces/{space}/schedules/"+series, `{"version":2}`)
 	preview := call("GET", "/spaces/{space}/undo", "")
 	call("POST", "/spaces/{space}/undo", undoBody(t, preview))
 	call("GET", "/spaces/{space}/undo", "")

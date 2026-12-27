@@ -155,6 +155,29 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	s.secrets[3].payee = payee
 	// The rate is 58.19 / 60.44.
 	s.secrets[3].more = []string{out.String(), note, "hidden-note-created", "60.44", "1.33", "0.96277"}
+	// Series on the private account, on the shared one and from one to the other, too far ahead to write
+	// anything. Made before the operations, so that the next action that Alice can undo stays an operation.
+	series := map[string]string{}
+	for _, x := range []struct {
+		name     string
+		from     uuid.UUID
+		to       *uuid.UUID
+		template ledger.Template
+	}{
+		{"privateSeries", f.Private, nil, ledger.Template{Amount: chf("-17.31"), Payee: "Hidden-series-private"}},
+		{"jointSeries", f.Joint, nil, ledger.Template{Amount: chf("-18.31"), Payee: "Hidden-series-joint"}},
+		{"transferSeries", f.Private, &f.Joint, ledger.Template{Amount: chf("19.31"), Received: ptr(chf("19.31")), Note: "hidden-note-series"}},
+	} {
+		id := uuid.NewV7()
+		series[x.name] = id.String()
+		if _, err := w.ledger.CreateSchedule(ctx, f.Alice, ledger.ScheduleInput{ID: id, Account: x.from, To: x.to,
+			Template: x.template, Rule: ledger.Rule{Every: 1, Unit: "month", Start: "2100-01-01"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.secrets[0].more = append(s.secrets[0].more, series["privateSeries"], series["transferSeries"], "hidden-note-series", "19.31")
+	s.secrets[1].more = append(s.secrets[1].more, "Hidden-series-joint", series["jointSeries"])
+	s.secrets[0].more = append(s.secrets[0].more, "Hidden-series-private", "17.31")
 	linkIn := uuid.NewV7()
 	if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: linkIn, Account: f.Savings,
 		Amount: chf("42.57"), OperatedOn: &day}); err != nil {
@@ -301,7 +324,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"privatePayee": privatePayee, "sharedPayee": sharedPayee, "payeeLogo": payeeLogo, "sharedLogo": sharedLogo,
 		"privateLogo": privateLogo, "jointLogo": jointLogo, "line": line.String(), "linkedOp": linkedOp.String(),
 		"splitLine": lineB.String(), "done": done.ID.String(), "digest": pending.Digest,
-		"camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
+		"privateSeries": series["privateSeries"], "jointSeries": series["jointSeries"],
+		"transferSeries": series["transferSeries"], "camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
 	for i := range people {
@@ -354,7 +378,7 @@ func (s *stage) fill(text string, person int) string {
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
-		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge"} {
+		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)
@@ -458,3 +482,5 @@ func (s *stage) exactAccounts(t *testing.T, person int, body []byte) {
 		t.Errorf("totals = %v, want %v", totals, wantTotals)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

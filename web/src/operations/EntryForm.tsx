@@ -13,6 +13,8 @@ import { parseDateInput, today } from '../lib/dateInput'
 import { newId } from '../lib/newId'
 import { useOffline } from '../offline/Offline'
 import { discard, enter, hold, type Queued } from '../offline/queue'
+import type { Unit } from '../schedules/model'
+import { units } from '../schedules/RuleFields'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -163,6 +165,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const setCategory = (id: string | null) => setChosen({ id, way: direction })
   const [note, setNote] = useState(source?.note ?? '')
   const [valueOn, setValueOn] = useState(initial?.value_on ?? entry?.input.value_on ?? '')
+  const [repeat, setRepeat] = useState<Unit | ''>('')
   const [mode, setMode] = useState<Mode>('amounts')
   const [lines, setLines] = useState<Line[] | undefined>(() => {
     if (!source || side || source.splits.length < 2) return undefined
@@ -324,8 +327,19 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
       }
     }
     if (!saved) return
-    void refresh()
     const { operation, written } = saved
+    // The entry is the first occurrence; the series goes on from it.
+    if (repeat && !initial && kind !== 'transfer') {
+      try {
+        await api.POST('/spaces/{space}/schedules', {
+          params: { path: { space: space.id } },
+          body: { id: newId(), from_operation: operation.id, every: 1, unit: repeat },
+        })
+      } catch (failure) {
+        toast({ message: t('repeatFailed', { error: errorText(t, failure) }) })
+      }
+    }
+    void refresh()
     onSaved(operation, kind !== 'transfer' && !known && !!operation.payee_id && !operation.logo, written)
   }
 
@@ -537,6 +551,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                   </button>
                 )}
               </div>
+              {!initial && !entry && !offline && <RepeatRow value={repeat} onChange={setRepeat} />}
               <Details>
                 <label className="field">
                   <span>{t('note')}</span>
@@ -574,6 +589,23 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
       {/* Outside the form: the picker has one of its own. */}
       {logoFor && <PayeeLogo name={logoFor} onClose={() => setLogoFor(undefined)} />}
     </>
+  )
+}
+
+function RepeatRow({ value, onChange }: { value: Unit | ''; onChange: (unit: Unit | '') => void }) {
+  const { t } = useTranslation()
+  return (
+    <label className="card field">
+      <span>{t('repeatField')}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value as Unit | '')}>
+        <option value="">{t('repeatNever')}</option>
+        {units.map((unit) => (
+          <option key={unit} value={unit}>
+            {t(`rhythm_${unit}`, { count: 1 })}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 

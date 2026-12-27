@@ -26,6 +26,7 @@ import { Settings } from './settings/Settings'
 import { Shell } from './shell/Shell'
 import { StatementPage } from './statements/StatementPage'
 import { StatementsPage } from './statements/StatementsPage'
+import { Schedules } from './schedules/Schedules'
 import { UpdatePrompt } from './UpdatePrompt'
 
 const online = (screen: React.ReactNode) => <NeedsNetwork>{screen}</NeedsNetwork>
@@ -52,6 +53,7 @@ export function App() {
                           <Route path="/" element={<Home />} />
                           <Route path="/operations" element={<OperationsScreen />} />
                           <Route path="/operations/:id" element={<OperationDetail />} />
+                          <Route path="/schedules" element={<Schedules />} />
                           <Route path="/accounts" element={<Accounts />} />
                           <Route path="/accounts/new" element={online(<NewAccount />)} />
                           <Route path="/accounts/:id" element={<AccountPage />} />

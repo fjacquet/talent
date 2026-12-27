@@ -5,12 +5,14 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
 import { Balance, Totals } from '../accounts/Balance'
+import { Below } from '../accounts/Minimum'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, today } from '../lib/dateInput'
 import { Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
 import { OperationDays } from '../operations/OperationRow'
+import { Due } from '../schedules/Due'
 import { Page } from '../shell/Page'
 import { useScreenTitle } from '../shell/useScreenTitle'
 import { Card } from '../ui/Card'
@@ -114,6 +116,7 @@ export function Home() {
                   </span>
                   <Balance currency={account.currency} amount={account.balance?.amount} />
                   <Estimate account={account} />
+                  <Below account={account} />
                   {!account.in_total && <span className="hint">{t('excluded')}</span>}
                 </Link>
               </li>
@@ -124,6 +127,12 @@ export function Home() {
       </div>
       <div className="home-main">
         <Waiting />
+        <Due
+          space={space.id}
+          today={now}
+          accounts={new Map(accounts.data.accounts.map((a) => [a.id, a]))}
+          categories={new Map(categories.data.map((c) => [c.id, c]))}
+        />
         <div className="section-head">
           <h2>{t('lastOperations')}</h2>
           <Link to="/operations" aria-label={t('allOperations')}>

@@ -655,6 +655,106 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/accounts/{id}/minimum:
+    put:
+      summary: Set or remove one's own minimum balance of an account
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [minimum]
+              properties:
+                minimum: { anyOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+      responses:
+        "204": { description: "Set" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/schedules:
+    get:
+      summary: The series that one sees, with their days beyond the 45 that are written
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: until, in: query, schema: { type: string, format: date }, description: "Last day of later, two years ahead at most" }
+      responses:
+        "200":
+          description: The series
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [schedules], properties: { schedules: { type: array, items: { $ref: "#/components/schemas/Schedule" } } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Repeat an operation or a transfer; sent again, it answers the series as it is now
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScheduleInput" }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/Schedule" } } }
+        "200":
+          description: Already there
+          content: { application/json: { schema: { $ref: "#/components/schemas/Schedule" } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/schedules/{id}:
+    patch:
+      summary: Change a series, all of it said again; who does it becomes its author, which takes up a stopped one
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScheduleChange" }
+      responses:
+        "200":
+          description: Changed
+          content: { application/json: { schema: { $ref: "#/components/schemas/Schedule" } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: End a series before a day, today when absent; confirmed occurrences stay
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, minimum: 1 }
+                from: { type: string, format: date }
+      responses:
+        "204": { description: "Ended" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
   /spaces/{space}/categories:
     get:
       summary: The categories, common to the space
@@ -1006,7 +1106,17 @@ paths:
         - { $ref: "#/components/parameters/Space" }
         - { $ref: "#/components/parameters/ID" }
         - { name: action, in: path, required: true, schema: { type: string, enum: [confirm, clear, unclear, cancel, restore] } }
-      requestBody: { $ref: "#/components/requestBodies/Version" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, minimum: 1, description: The version one saw }
+                amount: { $ref: "#/components/schemas/Money", description: "With confirm alone: what was really paid" }
       responses:
         "200":
           description: Done
@@ -2141,10 +2251,10 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private` or `statement_period`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated` or `statement_period`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address; for logos, 20 searches and 60 images per hour and person, 8 requests at a time"
@@ -2164,6 +2274,113 @@ components:
         code: { type: string }
         field: { type: string }
         current: { anyOf: [{ $ref: "#/components/schemas/Operation" }, { $ref: "#/components/schemas/Preview" }] }
+    ScheduleInput:
+      type: object
+      additionalProperties: false
+      required: [id, every, unit]
+      properties:
+        id: { type: string, format: uuid }
+        from_operation: { type: string, format: uuid, description: "Takes accounts, amounts and first day from this operation" }
+        account_id: { type: string, format: uuid }
+        to_account_id: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money", description: "Signed; on transfers, what is sent, positive" }
+        received: { $ref: "#/components/schemas/Money", description: "On transfers: what arrives" }
+        fee: { $ref: "#/components/schemas/Money" }
+        fee_category_id: { type: string, format: uuid }
+        payee: { type: string }
+        note: { type: string, maxLength: 2000 }
+        received_note: { type: string, maxLength: 2000 }
+        splits:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [amount]
+            properties:
+              kind: { type: string }
+              category_id: { anyOf: [{ type: string, format: uuid }, { type: "null" }] }
+              amount: { $ref: "#/components/schemas/Money" }
+              refund: { type: boolean }
+              note: { type: string }
+        every: { type: integer, minimum: 1, maximum: 1000 }
+        unit: { type: string, enum: [day, week, month, year] }
+        start: { type: string, format: date }
+        until: { type: string, format: date }
+        count: { type: integer, minimum: 0, maximum: 1000 }
+        tolerance: { $ref: "#/components/schemas/Money", description: "How far a bank line may be from the amount and still be asked about" }
+        auto_confirm: { type: boolean }
+        remind_days: { type: integer, minimum: 0, maximum: 14 }
+    ScheduleChange:
+      type: object
+      additionalProperties: false
+      required: [version, amount, every, unit, start]
+      properties:
+        version: { type: integer, minimum: 1 }
+        amount: { $ref: "#/components/schemas/Money", description: "Signed; on transfers, what is sent, positive" }
+        received: { $ref: "#/components/schemas/Money", description: "On transfers: what arrives" }
+        fee: { $ref: "#/components/schemas/Money" }
+        fee_category_id: { type: string, format: uuid }
+        payee: { type: string }
+        note: { type: string, maxLength: 2000 }
+        received_note: { type: string, maxLength: 2000 }
+        splits:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [amount]
+            properties:
+              kind: { type: string }
+              category_id: { anyOf: [{ type: string, format: uuid }, { type: "null" }] }
+              amount: { $ref: "#/components/schemas/Money" }
+              refund: { type: boolean }
+              note: { type: string }
+        every: { type: integer, minimum: 1, maximum: 1000 }
+        unit: { type: string, enum: [day, week, month, year] }
+        start: { type: string, format: date }
+        until: { type: string, format: date }
+        count: { type: integer, minimum: 0, maximum: 1000 }
+        tolerance: { $ref: "#/components/schemas/Money", description: "How far a bank line may be from the amount and still be asked about" }
+        auto_confirm: { type: boolean }
+        remind_days: { type: integer, minimum: 0, maximum: 14 }
+    Schedule:
+      type: object
+      additionalProperties: false
+      required: [id, account_id, amount, every, unit, start, tolerance, auto_confirm, remind_days, version, stopped, later]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        to_account_id: { type: string, format: uuid }
+        version: { type: integer }
+        stopped: { type: boolean, description: "Its author may no longer write it: somebody has to take it up" }
+        later: { type: array, items: { type: string, format: date } }
+        amount: { $ref: "#/components/schemas/Money", description: "Signed; on transfers, what is sent, positive" }
+        received: { $ref: "#/components/schemas/Money", description: "On transfers: what arrives" }
+        fee: { $ref: "#/components/schemas/Money" }
+        fee_category_id: { type: string, format: uuid }
+        payee: { type: string }
+        note: { type: string, maxLength: 2000 }
+        received_note: { type: string, maxLength: 2000 }
+        splits:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [amount]
+            properties:
+              kind: { type: string }
+              category_id: { anyOf: [{ type: string, format: uuid }, { type: "null" }] }
+              amount: { $ref: "#/components/schemas/Money" }
+              refund: { type: boolean }
+              note: { type: string }
+        every: { type: integer, minimum: 1, maximum: 1000 }
+        unit: { type: string, enum: [day, week, month, year] }
+        start: { type: string, format: date }
+        until: { type: string, format: date }
+        count: { type: integer, minimum: 0, maximum: 1000 }
+        tolerance: { $ref: "#/components/schemas/Money", description: "How far a bank line may be from the amount and still be asked about" }
+        auto_confirm: { type: boolean }
+        remind_days: { type: integer, minimum: 0, maximum: 14 }
     State: { type: string, enum: [planned, posted, cancelled] }
     Operation:
       type: object
@@ -2192,6 +2409,15 @@ components:
         splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
         matching_amount: { $ref: "#/components/schemas/Money", description: "In a list filtered on a category: what the lines of that category add up to" }
         transfer: { $ref: "#/components/schemas/TransferRef", description: "On a side of a transfer, as the caller sees it now" }
+        schedule:
+          description: "On an occurrence of a series that the caller sees; day is that of the rule"
+          type: object
+          additionalProperties: false
+          required: [id, day, remind_days]
+          properties:
+            id: { type: string, format: uuid }
+            day: { type: string, format: date }
+            remind_days: { type: integer }
         bank:
           description: "On the answer of one operation that a bank line is linked to; the file and its day are for who imported it"
           type: object
@@ -2487,6 +2713,16 @@ components:
             id: { type: string, format: uuid }
             file_name: { type: string }
             operations: { type: integer, description: How many operations the undo changes or removes }
+        schedule:
+          description: "Present when the action is on a series"
+          type: object
+          additionalProperties: false
+          required: [id, action, amount]
+          properties:
+            id: { type: string, format: uuid }
+            action: { type: string, enum: [create, update, delete] }
+            payee: { type: string }
+            amount: { $ref: "#/components/schemas/Money" }
         merge:
           description: "Present when the action is a merge"
           type: object
@@ -2511,7 +2747,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
+    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -2888,6 +3124,8 @@ components:
         in_total: { type: boolean }
         logo: { type: string, format: uuid }
         logo_site: { type: string, description: "Where the logo was found" }
+        minimum: { $ref: "#/components/schemas/Money", description: "The caller's own minimum balance" }
+        below: { type: string, enum: [now, ahead], description: "The minimum is crossed, now or by what is planned" }
     Copy:
       type: object
       additionalProperties: false

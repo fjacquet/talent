@@ -162,6 +162,7 @@ export function booked(r: Row): 'none' | 'link' | 'transfer' | 'parts' | 'catego
 
 /** Every reason the server gives, and the sentence that says it. */
 export const reasonKeys: Record<components['schemas']['ImportReason'], string> = {
+  about_amount: 'importAskAbout',
   in_books: 'importAskBooks',
   match: 'importTagLinked',
   several: 'importAskSame',

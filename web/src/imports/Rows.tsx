@@ -76,7 +76,7 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
   // « Add it » is the next to last.
   if (held) options.unshift(...options.splice(-2, 1))
   const question =
-    row.reason === 'in_books' ? 'importAskBooks' : row.reason === 'other_source' ? 'importAskOther' : transfer ? 'importAskTransfer' : 'importAskSame'
+    row.reason === 'about_amount' ? 'importAskAbout' : row.reason === 'in_books' ? 'importAskBooks' : row.reason === 'other_source' ? 'importAskOther' : transfer ? 'importAskTransfer' : 'importAskSame'
   return (
     <fieldset
       id={`doubt-${row.position}`}

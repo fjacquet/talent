@@ -305,6 +305,12 @@ func TestExportReadBack(t *testing.T) {
 	c := s.clients[holder]
 	preview := c.do("GET", s.fill("/spaces/{space}/undo", holder), "")
 	c.want(c.do("POST", s.fill("/spaces/{space}/undo", holder), undoBody(t, preview.Body.String())), http.StatusOK)
+	// A series, and a minimum.
+	c.want(c.do("POST", s.fill("/spaces/{space}/schedules", holder), s.fill(`{"id":"01920000-0000-7000-8000-00000000000a",`+
+		`"account_id":"{joint}","amount":{"amount":"-9.00","currency":"CHF"},"every":1,"unit":"month","start":"2026-03-01"}`, holder)),
+		http.StatusCreated)
+	c.want(c.do("PUT", s.fill("/spaces/{space}/accounts/{joint}/minimum", holder), `{"minimum":{"amount":"10.00","currency":"CHF"}}`),
+		http.StatusNoContent)
 	// Lines of the bank linked to operations, a closed account that was used, a cleared operation.
 	c.want(c.do("POST", s.fill("/spaces/{space}/operations/{jointOp}/clear", holder), `{"version":1}`), http.StatusOK)
 	sent := c.want(c.do("POST", s.fill("/spaces/{space}/imports", holder), s.fill(`{"name":"linked.xml","data":"`+
@@ -354,7 +360,7 @@ func TestExportReadBack(t *testing.T) {
 	a, b := unzip(t, first), unzip(t, res.Body.Bytes())
 	one, two := comparable(t, a["talent.json"]), comparable(t, b["talent.json"])
 	// Nothing is equal for want of being there.
-	for _, key := range []string{"accounts", "payees", "operations", "bank_lines", "allocations", "history_entries", "imports", "history"} {
+	for _, key := range []string{"accounts", "payees", "operations", "bank_lines", "allocations", "history_entries", "imports", "history", "schedules"} {
 		if list, _ := one[key].([]any); len(list) == 0 {
 			t.Errorf("the export holds no %s", key)
 		}

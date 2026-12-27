@@ -1,0 +1,152 @@
+// « Échéances » : what is late, what comes, month by month, and the series behind it.
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { api } from '../api/client'
+import { useBooks, useRefresh } from '../api/queries'
+import { useSession } from '../auth/session'
+import { dateText, shiftDate, today } from '../lib/dateInput'
+import { useOffline } from '../offline/Offline'
+import { canEdit } from '../operations/actions'
+import { writtenDate } from '../operations/fields'
+import { OperationDays } from '../operations/OperationRow'
+import { Page } from '../shell/Page'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { ErrorMessage } from '../ui/ErrorMessage'
+import { Money } from '../ui/Money'
+import { Pending } from '../ui/Pending'
+import { useAction } from '../ui/useAction'
+import { byMonth, isLate, type Schedule } from './model'
+import { usePlanned } from './queries'
+import { said, SeriesDialog } from './SeriesDialog'
+
+export function Schedules() {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const { books, queries } = useBooks(space.id)
+  const offline = useOffline()
+  const planned = usePlanned(space.id)
+  const now = today()
+  const series = useQuery({
+    queryKey: ['schedules', space.id, now],
+    queryFn: async () =>
+      (await api.GET('/spaces/{space}/schedules', { params: { path: { space: space.id }, query: { until: shiftDate(now, 365) } } })).data!.schedules,
+  })
+  const refresh = useRefresh()
+  const { busy, error, run } = useAction()
+  const [open, setOpen] = useState<string>()
+
+  if (!books || !planned.data) {
+    return (
+      <Page title={t('schedules')}>
+        <Pending queries={[planned, ...queries]} />
+      </Page>
+    )
+  }
+  const list = planned.data.operations
+  const late = list.filter((o) => isLate(o, now)).reverse()
+  const title = (s: Schedule) =>
+    s.payee ||
+    (s.to_account_id
+      ? t('transferTo', { account: books.accounts.get(s.to_account_id)?.name })
+      : (books.categories.get(s.splits?.[0]?.category_id ?? '')?.name ?? t('noCategory')))
+  const later = (series.data ?? []).flatMap((s) => s.later.map((day) => ({ day, series: s })))
+  const rows = { today: now, space: space.id, accounts: books.accounts, categories: books.categories }
+  const shown = series.data?.find((s) => s.id === open)
+
+  return (
+    <Page title={t('schedules')}>
+      {late.length > 0 && (
+        <section aria-labelledby="late">
+          <h2 id="late" className="late">
+            {t('late')}
+          </h2>
+          <OperationDays operations={late} {...rows} />
+        </section>
+      )}
+      {byMonth(
+        list.filter((o) => !isLate(o, now)),
+        later,
+      ).map((m) => (
+        <section key={m.month}>
+          <h2>{dateText(`${m.month}-01`, i18n.language, { month: 'long', year: 'numeric' })}</h2>
+          {m.operations.length > 0 && <OperationDays operations={m.operations} {...rows} />}
+          {m.later.length > 0 && (
+            <ul className="card list lines" aria-label={t('laterList')}>
+              {m.later.map(({ day, series: s }) => (
+                <li key={`${s.id}-${day}`}>
+                  <span>
+                    {title(s)}
+                    <small className="hint">{[writtenDate(day), books.accounts.get(s.account_id)?.name, t('laterList')].join(' · ')}</small>
+                  </span>
+                  <Money value={s.to_account_id ? `-${s.amount.amount}` : s.amount.amount} currency={s.amount.currency} signed />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+      {list.length === 0 && later.length === 0 && (
+        <Card className="empty">
+          <h2>{t('noSchedule')}</h2>
+          <p>{t('noScheduleText')}</p>
+        </Card>
+      )}
+
+      <h2>{t('series')}</h2>
+      {offline && !series.data ? (
+        <p className="hint">{t('needsNetwork')}</p>
+      ) : !series.data ? (
+        <Pending queries={[series]} />
+      ) : (
+        <ul className="card list lines" aria-label={t('series')}>
+          {series.data.map((s) => {
+            const editable = canEdit(books.accounts.get(s.account_id)) && (!s.to_account_id || canEdit(books.accounts.get(s.to_account_id)))
+            const rhythm = t(`rhythm_${s.unit}`, { count: s.every })
+            return (
+              <li key={s.id}>
+                <span>
+                  {editable ? (
+                    <Button variant="link" isDisabled={offline} onPress={() => setOpen(s.id)}>
+                      {title(s)}
+                    </Button>
+                  ) : (
+                    title(s)
+                  )}
+                  <small className="hint">
+                    {[rhythm, books.accounts.get(s.account_id)?.name, s.until && t('repeatEnds', { date: writtenDate(s.until) })].filter(Boolean).join(' · ')}
+                  </small>
+                  {s.stopped && (
+                    <>
+                      <small className="error">{t('toResume')}</small>
+                      {editable && (
+                        <Button
+                          isDisabled={busy || offline}
+                          onPress={() =>
+                            void run(async () => {
+                              try {
+                                await api.PATCH('/spaces/{space}/schedules/{id}', { params: { path: { space: space.id, id: s.id } }, body: said(s) })
+                              } finally {
+                                await refresh()
+                              }
+                            })
+                          }
+                        >
+                          {t('resume')}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </span>
+                <Money value={s.amount.amount} currency={s.amount.currency} signed />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <ErrorMessage error={error} />
+      {shown && <SeriesDialog series={shown} title={title(shown)} categories={[...books.categories.values()]} onClose={() => setOpen(undefined)} />}
+    </Page>
+  )
+}

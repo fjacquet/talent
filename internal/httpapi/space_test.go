@@ -141,7 +141,7 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	tickAll := func(statement uuid.UUID) {
 		t.Helper()
 		var ids []uuid.UUID
-		for _, id := range w.texts("SELECT id::text FROM talent.operation WHERE space_id = $1 AND account_id = $2 AND statement_id IS NULL", who.Space, account.ID) {
+		for _, id := range w.texts("SELECT id::text FROM talent.operation WHERE space_id = $1 AND account_id = $2 AND statement_id IS NULL AND state = 'posted'", who.Space, account.ID) {
 			ids = append(ids, uuid.MustParse(id))
 		}
 		_, err := w.ledger.Tick(ctx, who, statement, ids, true)
@@ -152,6 +152,11 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	must(err)
 	tickAll(v.ID)
 	_, err = w.ledger.CloseStatement(ctx, who, v.ID)
+	must(err)
+	// A series with one occurrence, today, after the statement above.
+	_, err = w.ledger.CreateSchedule(ctx, who, ledger.ScheduleInput{ID: uuid.NewV7(), Account: account.ID,
+		Template: ledger.Template{Amount: chf("-1.00")},
+		Rule:     ledger.Rule{Every: 1, Unit: "year", Start: ledger.Date(time.Now().Format(time.DateOnly)), Count: 1}})
 	must(err)
 	// An import links a bank line to an operation; then a preview stays.
 	preview := func(name, day, amount string) ledger.Preview {

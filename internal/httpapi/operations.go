@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
 )
 
 // queryID reads an optional id of the query; false answers the request.
@@ -124,8 +125,26 @@ func (a *api) deleteOperation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) transition(w http.ResponseWriter, r *http.Request) {
-	if id, v, ok := versioned(w, r); ok {
-		op, err := a.ledger.Transition(r.Context(), membership(r).who, id, v, r.PathValue("action"))
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		version
+		// Amount is what was really paid, for confirm alone.
+		Amount *money.Money `json:"amount"`
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	action := r.PathValue("action")
+	switch {
+	case body.Version < 1:
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+	case body.Amount == nil:
+		op, err := a.ledger.Transition(r.Context(), membership(r).who, id, body.Version, action)
+		a.reply(w, http.StatusOK, op, err)
+	case action != "confirm":
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "amount")
+	default:
+		op, err := a.ledger.Confirm(r.Context(), membership(r).who, id, body.Version, body.Amount)
 		a.reply(w, http.StatusOK, op, err)
 	}
 }

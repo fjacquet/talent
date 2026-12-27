@@ -25,6 +25,7 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { arrangement } from './arrange'
 import { Balance } from './Balance'
+import { Below, MinimumForm } from './Minimum'
 import { AccountFields, type Draft } from './fields'
 
 /** The balance and the operations of an account; with `edit`, the forms that change it. */
@@ -65,6 +66,11 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
       <p>
         <Estimate account={account} />
       </p>
+      {account.below && (
+        <p>
+          <Below account={account} />
+        </p>
+      )}
       {/* The balance level has no cleared balance: there it is absent for that reason. */}
       {(cleared ? cleared.amount !== balance?.amount : account.balance_out_of_range && account.level !== 'balance') && (
         <p>
@@ -149,6 +155,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
         <>
           <h2>{t('arrangement')}</h2>
           <Arrange account={account} accounts={accounts} />
+          <MinimumForm account={account} />
         </>
       )}
       {edit && holder && (

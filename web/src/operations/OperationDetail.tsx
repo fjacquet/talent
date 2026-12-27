@@ -13,6 +13,7 @@ import { BankActions } from '../linking/BankActions'
 import { isZero } from '../linking/queries'
 import { formatMoney, type Money as Amount } from '../money/money'
 import { useOffline } from '../offline/Offline'
+import { OccurrenceActions } from '../schedules/OccurrenceActions'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -96,6 +97,7 @@ function Detail({ id }: { id: string }) {
       <Back />
       <Content operation={o} books={books} />
       <Actions operation={o} editable={canEdit(account)} />
+      {canEdit(account) && <Schedule operation={o} />}
       <History id={id} books={books} />
     </Page>
   )
@@ -321,6 +323,11 @@ function Actions({ operation: o, editable }: { operation: Operation; editable: b
       )}
     </>
   )
+}
+
+// Neither can wait in the queue.
+function Schedule({ operation }: { operation: Operation }) {
+  return useOffline() ? null : <OccurrenceActions operation={operation} />
 }
 
 /** « 26.12.2026, 12:03 » */
