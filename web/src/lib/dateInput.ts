@@ -1,0 +1,46 @@
+// Civil dates as YYYY-MM-DD. All arithmetic is in UTC, so that no time zone can move a day.
+
+const format = (year: number, month: number, day: number) =>
+  `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+
+const parts = (date: string) => date.split('-').map(Number) as [number, number, number]
+
+function utc(year: number, month: number, day: number): Date {
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day) // Date.UTC would take year 26 for 1926
+  return date
+}
+
+// Day 0 of the next month is the last of this one.
+const daysIn = (year: number, month: number) => utc(year, month + 1, 0).getUTCDate()
+
+/** "18", "1804", "180426", "18.4", "18/04", "18.04.2026"; what is not said is that of today. */
+export function parseDateInput(input: string, today: string): string | null {
+  const text = input.trim()
+  const m =
+    /^([0-9]{1,2})()()$/.exec(text) ??
+    /^([0-9]{2})([0-9]{2})([0-9]{2})?$/.exec(text) ??
+    /^([0-9]{1,2})[.]([0-9]{1,2})(?:[.]([0-9]{2}|[0-9]{4}))?$/.exec(text) ??
+    /^([0-9]{1,2})[/]([0-9]{1,2})(?:[/]([0-9]{2}|[0-9]{4}))?$/.exec(text)
+  if (!m) return null
+  const [thisYear, thisMonth] = parts(today)
+  const day = Number(m[1])
+  const month = m[2] ? Number(m[2]) : thisMonth
+  const year = m[3] ? Number(m[3]) + (m[3].length === 2 ? 2000 : 0) : thisYear
+  if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month)) return null
+  return format(year, month, day)
+}
+
+export function shiftDate(date: string, days: number): string {
+  const [year, month, day] = parts(date)
+  const d = utc(year, month, day + days)
+  return format(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate())
+}
+
+/** The same day of another month, or its last day when it is shorter. */
+export function shiftMonth(date: string, months: number): string {
+  const [year, month, day] = parts(date)
+  const first = utc(year, month + months, 1)
+  const [y, m] = [first.getUTCFullYear(), first.getUTCMonth() + 1]
+  return format(y, m, Math.min(day, daysIn(y, m)))
+}

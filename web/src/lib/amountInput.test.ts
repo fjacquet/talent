@@ -1,0 +1,38 @@
+import { describe, expect, test } from 'vitest'
+import { parseAmountInput } from './amountInput'
+
+describe('accepted', () => {
+  test.each([
+    ['48.2', 'CHF', 'expense', '-48.20', false, false],
+    ['48,2', 'CHF', 'income', '48.20', false, false],
+    ["1'234.50", 'CHF', 'income', '1234.50', false, false],
+    ['1 234', 'JPY', 'expense', '-1234', false, false],
+    ['1.250', 'KWD', 'income', '1.250', false, false],
+    ['12,50*3', 'CHF', 'expense', '-37.50', true, false],
+    ['100/3', 'CHF', 'expense', '-33.33', true, true],
+    ['0.125+0', 'CHF', 'income', '0.12', true, true],
+    ['1000*1.077', 'CHF', 'income', '1077.00', true, false],
+    ['0', 'CHF', 'expense', '0.00', false, false],
+  ] as const)('%j %s %s', (text, currency, direction, amount, calculated, rounded) => {
+    expect(parseAmountInput(text, currency, direction)).toEqual({ amount: { amount, currency }, calculated, rounded })
+  })
+})
+
+describe('refused', () => {
+  test.each([
+    ['1,200', 'CHF', 'scale'],
+    ['1.200', 'CHF', 'scale'],
+    ['(1,200)', 'CHF', 'scale'],
+    ['1,0', 'JPY', 'scale'],
+    ['-5', 'CHF', 'minus'],
+    [' −5', 'CHF', 'minus'],
+    ['10-20', 'CHF', 'negative'],
+    ['48 EUR', 'CHF', 'amount'],
+    ['', 'CHF', 'amount'],
+    ['1/0', 'CHF', 'zero'],
+    ['1000000000000000', 'CHF', 'amount'],
+    ['5', 'XXX', 'currency'],
+  ] as const)('%j %s is %s', (text, currency, error) => {
+    expect(parseAmountInput(text, currency, 'expense')).toEqual({ error })
+  })
+})
