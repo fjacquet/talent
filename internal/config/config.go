@@ -17,6 +17,8 @@ type Config struct {
 	CategoriesFile string
 	// MerchantsFile lists the brands and their sites; empty means those of the program.
 	MerchantsFile string
+	// The AI service that suggests categories, of the OpenAI-compatible form; without a key nothing is sent.
+	AIURL, AIModel, AIKey string
 	// Demo fills the server with a fictitious family that anybody enters without a key.
 	Demo bool
 }
@@ -28,6 +30,8 @@ func Load(getenv func(string) string) (Config, error) {
 		Operator:       strings.TrimSpace(getenv("TALENT_OPERATOR")),
 		CategoriesFile: getenv("TALENT_CATEGORIES_FILE"),
 		MerchantsFile:  getenv("TALENT_MERCHANTS_FILE"),
+		AIURL:          getenv("TALENT_AI_URL"),
+		AIModel:        getenv("TALENT_AI_MODEL"),
 	}
 	if c.Addr == "" {
 		c.Addr = ":8080"
@@ -59,6 +63,7 @@ func Load(getenv func(string) string) (Config, error) {
 		"TALENT_DATABASE_URL":      &c.DatabaseURL,
 		"TALENT_AUTH_DATABASE_URL": &c.AuthDatabaseURL,
 		"TALENT_MIGRATE_URL":       &c.MigrateURL,
+		"TALENT_AI_KEY":            &c.AIKey,
 	} {
 		*dst = getenv(name)
 		if path := getenv(name + "_FILE"); path != "" {
@@ -70,6 +75,11 @@ func Load(getenv func(string) string) (Config, error) {
 			if *dst == "" {
 				return Config{}, fmt.Errorf("%s_FILE: the file is empty", name)
 			}
+		}
+	}
+	if c.AIKey != "" {
+		if u, err := url.Parse(c.AIURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || c.AIModel == "" {
+			return Config{}, errors.New("with TALENT_AI_KEY_FILE, TALENT_AI_URL (http or https) and TALENT_AI_MODEL must be set")
 		}
 	}
 	return c, nil

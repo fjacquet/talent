@@ -7,6 +7,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +49,7 @@ type Document struct {
 	Budgets    []ExportBudget     `json:"budgets"`
 	Goals      []ExportGoal       `json:"goals"`
 	Reports    []SavedReport      `json:"saved_reports"`
+	Rules      []ImportRule       `json:"import_rules"`
 	Holdings   []Holding          `json:"holdings,omitempty"`
 	Trades     []Trade            `json:"trades,omitempty"`
 	Prices     []ExportPrice      `json:"prices,omitempty"`
@@ -636,6 +638,14 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	if err == nil {
 		doc.Reports, err = s.savedReports(ctx, tx)
 	}
+	if err == nil {
+		doc.Rules, err = rules(ctx, tx)
+		// A rule may name an account that its author reads no longer: it is not in the export, and a
+		// family could not be made again with it.
+		doc.Rules = slices.DeleteFunc(doc.Rules, func(r ImportRule) bool {
+			return r.Account != nil && s.require(ctx, tx, *r.Account, LevelRead) != nil
+		})
+	}
 	return doc, logos, err
 }
 
@@ -960,7 +970,7 @@ func readme(language string) string {
 What is here
 - talent.json: everything you see in Talent: the family and its members, accounts (with full IBAN),
   categories, known names, payees, operations, bank lines, your imports, the budgets you see, your
-  savings goals, your saved reports and the history.
+  savings goals, your saved reports, your import rules and the history.
 - comptes/: one CSV file per account, for a spreadsheet. UTF-8, separator ";".
   A text that starts like a formula is preceded by an apostrophe.
 - logos/ and sites/: the pictures of accounts, payees and merchants.
@@ -980,7 +990,8 @@ Ce qu'il y a ici
 - talent.json : tout ce que vous voyez dans Talent : la famille et ses membres, les comptes (IBAN
   complet), les catégories, les noms connus, les tiers, les opérations, les lignes de banque,
   vos imports, les budgets que vous voyez, vos objectifs,
-  vos rapports enregistrés et l'historique.
+  vos rapports enregistrés, vos
+  règles d'import et l'historique.
 - comptes/ : un fichier CSV par compte, pour un tableur. UTF-8, séparateur « ; ».
   Un texte qui commence comme une formule est précédé d'une apostrophe.
 - logos/ et sites/ : les images des comptes, des tiers et des commerçants.

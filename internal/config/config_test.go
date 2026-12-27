@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,5 +107,20 @@ func TestDemoStaysOnOneMachine(t *testing.T) {
 	}
 	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "http://localhost:8080", "TALENT_DEMO": "yes"})); err == nil {
 		t.Error("TALENT_DEMO=yes: want an error")
+	}
+}
+
+// A key alone says nothing of where the names would go: refused rather than guessed.
+func TestLoadAI(t *testing.T) {
+	all := map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_AI_KEY": "k", "TALENT_AI_URL": "https://ai.example/v1", "TALENT_AI_MODEL": "m"}
+	if c, err := Load(env(all)); err != nil || c.AIKey != "k" || c.AIURL == "" {
+		t.Fatal(c, err)
+	}
+	for _, missing := range []string{"TALENT_AI_URL", "TALENT_AI_MODEL"} {
+		m := maps.Clone(all)
+		delete(m, missing)
+		if _, err := Load(env(m)); err == nil {
+			t.Error("accepted without " + missing)
+		}
 	}
 }

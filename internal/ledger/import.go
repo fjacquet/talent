@@ -65,6 +65,8 @@ type Preview struct {
 	Missing []money.Money `json:"missing,omitempty"`
 	// Rows of a history dated after today, which would be written as done.
 	Future int `json:"future,omitempty"`
+	// Suggest is how many merchants have no category and could be asked about.
+	Suggest int `json:"suggest,omitempty"`
 	// Of a peek alone.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
@@ -140,9 +142,11 @@ type PreviewRow struct {
 	Reason     string       `json:"reason,omitempty"`
 	Category   *uuid.UUID   `json:"category_id,omitempty"`
 	// CategoryName is that of a category the commit would make.
-	CategoryName string         `json:"category_name,omitempty"`
-	Targets      []ImportTarget `json:"targets,omitempty"`
-	Choice       *Choice        `json:"choice,omitempty"`
+	CategoryName string `json:"category_name,omitempty"`
+	// Rule is the text of the rule of the caller that files the row.
+	Rule    string         `json:"rule,omitempty"`
+	Targets []ImportTarget `json:"targets,omitempty"`
+	Choice  *Choice        `json:"choice,omitempty"`
 	// Kind is "transfer" or "exchange" for a row that is booked as one unless an answer says not.
 	Kind  string `json:"kind,omitempty"`
 	Parts int    `json:"parts,omitempty"` // of a grouped entry, each in its own category

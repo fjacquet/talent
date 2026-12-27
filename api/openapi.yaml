@@ -2005,6 +2005,116 @@ paths:
         "422":
           description: "`undo_changed`, `undo_locked`, `undo_account_closed`, or `undo_blocked` when an account of the import is out of reach: nothing was taken back"
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /spaces/{space}/imports/preview/suggestions:
+    post:
+      summary: Asks the AI service for the category of the merchants of one's preview that have none
+      description: "Only the names of merchants and the names of categories leave the server. Nothing is stored. Not found without a service."
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Suggestions
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [suggestions]
+                additionalProperties: false
+                properties:
+                  suggestions: { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429":
+          description: "`rate_limited`: the questions of the day are spent"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "502":
+          description: "`ai_failed`"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /spaces/{space}/import-rules:
+    get:
+      summary: The import rules of the caller, the one that wins first
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Rules
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [rules]
+                additionalProperties: false
+                properties:
+                  rules: { type: array, items: { $ref: "#/components/schemas/ImportRule" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Makes a rule, private to the caller, and with apply changes the operations it matches
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRuleSave" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedRule" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`too_many_rules`, `too_large`, or a rule of the books"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /spaces/{space}/import-rules/preview:
+    post:
+      summary: What saving a rule would change; writes nothing
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRuleSave" }
+      responses:
+        "200":
+          description: The operations that would change, the latest hundred
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RulePreview" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/import-rules/{id}:
+    parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+    put:
+      summary: Changes a rule of the caller; with apply, what was filed by hand since the rule was made stays
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRuleSave" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedRule" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`too_large`, or a rule of the books"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    delete:
+      summary: Forgets a rule of the caller; what it filed stays
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/export:
     post:
       summary: Everything one sees, as a ZIP written as it is read, after a recent verification
@@ -3268,6 +3378,69 @@ components:
       properties:
         total: { $ref: "#/components/schemas/Money" }
         rows: { type: array, items: { $ref: "#/components/schemas/ReportRow" } }
+    ImportRule:
+      type: object
+      required: [text, sense]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        text: { type: string, maxLength: 200, description: "What the text of the bank or the payee contains, whatever case and accents" }
+        sense: { type: string, enum: [expense, income] }
+        min: { $ref: "#/components/schemas/Money" }
+        max: { $ref: "#/components/schemas/Money" }
+        account_id: { type: string, format: uuid }
+        payee: { type: string, maxLength: 100 }
+        category_id: { type: string, format: uuid }
+        excluded: { type: boolean, description: Out of reports and budgets }
+    ImportRuleSave:
+      type: object
+      required: [rule]
+      additionalProperties: false
+      properties:
+        rule: { $ref: "#/components/schemas/ImportRule" }
+        apply: { type: boolean, description: Change the operations it matches too }
+        id: { type: string, format: uuid, description: "Of a preview: the rule being changed" }
+    SavedRule:
+      type: object
+      required: [rule, changed]
+      additionalProperties: false
+      properties:
+        rule: { $ref: "#/components/schemas/ImportRule" }
+        changed: { type: integer }
+    Filing:
+      type: object
+      additionalProperties: false
+      properties:
+        payee: { type: string }
+        category_id: { type: string, format: uuid }
+        excluded: { type: boolean }
+    RulePreview:
+      type: object
+      required: [count, operations]
+      additionalProperties: false
+      properties:
+        count: { type: integer }
+        operations:
+          type: array
+          items:
+            type: object
+            required: [id, account_id, date, amount, before, after]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid }
+              account_id: { type: string, format: uuid }
+              date: { type: string, format: date }
+              amount: { $ref: "#/components/schemas/Money" }
+              before: { $ref: "#/components/schemas/Filing" }
+              after: { $ref: "#/components/schemas/Filing" }
+    Suggestion:
+      type: object
+      required: [name, category_id, positions]
+      additionalProperties: false
+      properties:
+        name: { type: string, description: "The payee as the file writes it" }
+        category_id: { type: string, format: uuid }
+        positions: { type: array, items: { type: integer } }
     ReportSettings:
       type: object
       required: [name, period, side, by]
@@ -3439,6 +3612,7 @@ components:
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
         history: { type: boolean }
+        suggest: { type: integer, description: "Merchants without category that an AI service could be asked about; absent without a service" }
         securities: { type: boolean, description: "A file of securities or crypto: it goes to an account of securities" }
         missing:
           type: array
@@ -3544,6 +3718,7 @@ components:
         parts: { type: integer, description: "Lines of a grouped entry, each with its own category" }
         category_id: { type: string, format: uuid }
         category_name: { type: string, description: "Of a category that the commit would make" }
+        rule: { type: string, description: "The text of the rule of the caller that files the row" }
         kept: { type: boolean, description: "A side of a transfer of a history that is asked about: adding it keeps the transfer" }
         targets: { type: array, items: { $ref: "#/components/schemas/ImportTarget" } }
         choice: { $ref: "#/components/schemas/Choice" }

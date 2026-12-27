@@ -138,6 +138,7 @@ type importRow struct {
 	pair               *importRow
 	kept               bool // a side of a transfer of a history that was asked: adding it keeps the pair
 	holding            *importPosition
+	rule               *ImportRule  // the rule of the caller that files the row
 	short              *money.Money // what the books lack of a row known with another amount
 	owed               []owedCharge // charges of a movement to write by themselves
 }
@@ -205,6 +206,9 @@ type importDraft struct {
 	categories       map[uuid.UUID]Category
 	ordered          []Category // by id
 	rules            []knownRule
+	own              []ImportRule    // those of the caller, the winner first
+	members          map[string]bool // words of the names of the family, when suggestions are offered
+	suggestable      int             // merchants without category, when suggestions are offered
 
 	// Of a history file: what was said of its categories, what they are, and the entries of the books
 	// that rows of the file are known to be.
@@ -369,6 +373,14 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		if c.Icon == "receipt" && d.fees == uuid.Nil() {
 			d.fees = c.ID
 		}
+	}
+	if s.Suggests {
+		if d.members, err = memberWords(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
+	if d.own, err = rules(ctx, tx); err != nil {
+		return nil, err
 	}
 	return d, d.loadRules(ctx, tx)
 }
@@ -1188,10 +1200,33 @@ func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 	if r.category == nil {
 		r.category = r.known
 	}
+	// A rule of the caller wins over the file, the last use and the known names.
+	if r.rule != nil && r.rule.Category != nil {
+		r.category = r.rule.Category
+	}
 	if id, ok := d.chosenCategory(r.given); ok {
 		r.category = id
 	}
 	r.refund = r.category != nil && sense == "income" && d.categories[*r.category].Sense == "expense"
+}
+
+// ruleFor gives a row the rule that files it. A history says its own categories, and a movement has
+// none to say.
+func (d *importDraft) ruleFor(r *importRow) {
+	r.rule = nil
+	if d.history || r.movement() != nil || securitiesFormats[d.format] != "" {
+		return
+	}
+	for i, x := range d.own {
+		// An expense category takes an income as a refund, never the other way round.
+		if x.Category != nil && x.Sense == "expense" && d.categories[*x.Category].Sense == "income" {
+			continue
+		}
+		if r.account != uuid.Nil() && x.matches(r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee) {
+			r.rule = &d.own[i]
+			return
+		}
+	}
 }
 
 // chosenCategory is the category a choice names, nil for none. One that was deleted since counts as
@@ -1256,6 +1291,10 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 			r.payee = *r.given.Payee
 		}
 		r.known = d.guess(r.data.Row.Text, r.data.Row.Payee, *r.amount)
+		d.ruleFor(r)
+		if r.rule != nil && r.rule.Payee != "" && (r.given == nil || r.given.Payee == nil) {
+			r.payee = r.rule.Payee
+		}
 		if r.payee != "" {
 			payees = append(payees, strings.ToLower(r.payee))
 		}
@@ -1340,6 +1379,15 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if d.history {
 		d.planCategories()
 	}
+	if s.Suggests {
+		var merchants []string
+		for _, x := range s.askable(d) {
+			if !slices.Contains(merchants, x.merchant) {
+				merchants = append(merchants, x.merchant)
+			}
+		}
+		d.suggestable = len(merchants)
+	}
 	return d, nil
 }
 
@@ -1383,6 +1431,8 @@ func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 func (d *importDraft) digest(shown Preview) string {
 	h := sha256.New()
 	w := json.NewEncoder(h)
+	// What could be asked of an AI service is not written: a change of it alone changes nothing to confirm.
+	shown.Suggest = 0
 	_ = w.Encode(shown)
 	for _, r := range d.rows {
 		var splits []Split
@@ -1403,7 +1453,7 @@ func (d *importDraft) digest(shown Preview) string {
 func (d *importDraft) preview() Preview {
 	p := Preview{ID: d.id, FileName: d.fileName, Format: d.format, Counts: map[string]int{},
 		History: d.history, Categories: d.previewCategories(),
-		Securities: securitiesFormats[d.format] != "", Positions: d.newPositions(),
+		Securities: securitiesFormats[d.format] != "", Positions: d.newPositions(), Suggest: d.suggestable,
 		Accounts: []PreviewAccount{}, Rows: []PreviewRow{}}
 	for _, a := range d.accounts {
 		out := PreviewAccount{Key: a.masked, Currency: a.currency, Name: a.name, From: a.from, To: a.to, Opening: a.opening,
@@ -1437,6 +1487,10 @@ func (d *importDraft) preview() Preview {
 		}
 		if r.open() {
 			d.booked(r, &out)
+		}
+		// Said only of a row that will be written: a link keeps what its entry has.
+		if r.rule != nil && r.writes() {
+			out.Rule = r.rule.Text
 		}
 		switch {
 		case r.decision == "known" && r.reason == "edge_day":

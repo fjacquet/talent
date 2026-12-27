@@ -429,6 +429,10 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 	case !r.moved.Amount.IsZero():
 		add("category", r.category, *r.moved, "")
 	}
+	// Before the fee, which a rule does not file.
+	for i := range out {
+		out[i].Excluded = out[i].Kind == "category" && r.rule != nil && r.rule.Excluded
+	}
 	if r.fee != nil {
 		var fees *uuid.UUID
 		if d.fees != uuid.Nil() {
@@ -532,10 +536,11 @@ func insertOperations(ctx context.Context, tx pgx.Tx, seq int64, ops []*Operatio
 		  (o->>'cleared_at')::timestamptz, (o->>'payee_id')::uuid, o->>'note', 1, (o->>'created_by')::uuid
 		FROM jsonb_array_elements($1) o`,
 		`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id,
-		  refund, position, note)
+		  refund, position, note, excluded)
 		SELECT ` + curSpace + `, (l->>'id')::uuid, (o->>'id')::uuid, (o->>'account_id')::uuid, o->'amount'->>'currency',
 		  (l->'amount'->>'amount')::numeric, l->>'kind', (l->>'category_id')::uuid, (l->>'transfer_id')::uuid,
-		  (l->>'refund')::boolean, n - 1, l->>'note'
+		  (l->>'refund')::boolean, n - 1, l->>'note',
+		  coalesce((l->>'excluded')::boolean, false)
 		FROM jsonb_array_elements($1) o, jsonb_array_elements(o->'splits') WITH ORDINALITY x(l, n)`,
 	} {
 		if _, err := tx.Exec(ctx, sql, ops); err != nil {

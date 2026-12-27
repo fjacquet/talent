@@ -56,8 +56,13 @@ func worldOn(t *testing.T, db *testdb.DB, now time.Time) *world {
 	svc.Log = slog.New(slog.NewTextHandler(w.log, nil))
 	w.svc = svc
 	w.ledger = ledger.New(w.db.App, svc.Now)
-	w.h = New(Deps{find: fakeFind, visit: fakeVisit, Ledger: w.ledger, Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
+	w.h = New(Deps{find: fakeFind, visit: fakeVisit, Ledger: w.ledger, Suggest: fakeSuggest, Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
 	return w
+}
+
+// fakeSuggest stands for the AI service: no test calls a real one.
+func fakeSuggest(context.Context, []string, []string) (map[int]string, error) {
+	return map[int]string{0: "Food"}, nil
 }
 
 func (w *world) pass(d time.Duration) {

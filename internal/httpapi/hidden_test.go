@@ -110,6 +110,10 @@ func answers(t *testing.T, person, hidden int) string {
 		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
+	made := `{"rule":{"text":"shop","sense":"expense","excluded":true},"apply":true}`
+	call("POST", "/spaces/{space}/import-rules/preview", made)
+	call("POST", "/spaces/{space}/import-rules", made)
+	call("GET", "/spaces/{space}/import-rules", "")
 	call("POST", "/spaces/{space}/reports/saved", `{"name":"Own","period":"month","back":0,"side":"spent","by":"category","account_ids":["`+account+`"]}`)
 	call("GET", "/spaces/{space}/reports/saved", "")
 	series := uuid.NewV7().String()

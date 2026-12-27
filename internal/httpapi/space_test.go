@@ -127,6 +127,10 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	must(err)
 	child, err := w.ledger.CreateCategory(ctx, who, ledger.CategoryInput{Name: "Child", Sense: "expense", Parent: &parent.ID})
 	must(err)
+	low := chf("1.00")
+	_, err = w.ledger.SaveImportRule(ctx, who, uuid.Nil(), ledger.ImportRule{Text: "shop", Sense: "expense", Min: &low,
+		Account: &account.ID, Category: &child.ID}, false)
+	must(err)
 	day := ledger.Date("2026-02-01")
 	_, err = w.ledger.CreateOperation(ctx, who, ledger.OperationInput{ID: uuid.NewV7(), Account: account.ID,
 		Amount: chf("-1.00"), OperatedOn: &day, BookedOn: &day, Payee: "Shop",

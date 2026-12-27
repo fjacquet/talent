@@ -211,6 +211,13 @@ var matrix = []row{
 	{"PATCH /api/v1/spaces/{space}/imports/preview", "/spaces/{space}/imports/preview", `{"rows":[{"position":1,"choice":{"ignore":true}}]}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/imports/preview/commit", "/spaces/{space}/imports/preview/commit", `{"digest":"{digest}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/imports/{id}", "/spaces/{space}/imports/{done}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/imports/preview/suggestions", "/spaces/{space}/imports/preview/suggestions", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// Rules are their author's alone: the one of the stage is Alice's.
+	{"GET /api/v1/spaces/{space}/import-rules", "/spaces/{space}/import-rules", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"POST /api/v1/spaces/{space}/import-rules", "/spaces/{space}/import-rules", `{"rule":{"text":"shop","sense":"expense","category_id":"{food}"},"apply":true}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/import-rules/preview", "/spaces/{space}/import-rules/preview", `{"rule":{"text":"shop","sense":"expense","category_id":"{food}"},"apply":true}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/import-rules/{id}", "/spaces/{space}/import-rules/{rule}", `{"rule":{"text":"shop","sense":"expense","category_id":"{food}"},"apply":true}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/import-rules/{id}", "/spaces/{space}/import-rules/{rule}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 
 	// The shared account has a validated statement {jointDone}, then a draft {jointDraft}; the spare one a
 	// draft {emptyDraft}; Alice's savings, of which Dana sees the balance, a validated one {savingsDone}.

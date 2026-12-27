@@ -25,6 +25,8 @@ type Deps struct {
 	Auth   *auth.Service
 	App    *store.Store
 	Ledger *ledger.Service
+	// Suggest asks an AI service to file merchants under categories; without it nothing is offered or sent.
+	Suggest func(ctx context.Context, categories, merchants []string) (map[int]string, error)
 	// find stands for the web in the tests; the server has none and searches.
 	find func(context.Context, string) ([]byte, error)
 	// visit is find for the search of many names, which also reads what the page calls itself.
@@ -56,7 +58,12 @@ func New(d Deps) http.Handler {
 			puts:      make(chan struct{}, puts),
 			imports:   &limiter{max: imports, window: importWindow, now: d.Auth.Now, clients: map[string]*window{}},
 			reading:   make(chan struct{}, reading),
-			exporting: make(chan struct{}, exporting)}
+			exporting: make(chan struct{}, exporting),
+			suggest:   d.Suggest,
+			suggested: &limiter{max: suggestions, window: suggestionWindow, now: d.Auth.Now, clients: map[string]*window{}}}
+		if d.Suggest != nil {
+			d.Ledger.Suggests = true
+		}
 		if a.find == nil {
 			a.find = new(logo.Finder).Find
 		}

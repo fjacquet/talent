@@ -568,6 +568,18 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 
+		// The first wins: the others are written before it, so that it stays the newest. Nothing of what was
+		// filed by hand is known again: since 0 leaves every change by hand as it is.
+		for _, x := range slices.Backward(d.Rules) {
+			if err := x.check(); err != nil {
+				return fmt.Errorf("rule %s: %w", x.ID, err)
+			}
+			low, high, currency := x.bounds()
+			exec(`INSERT INTO import_rule (space_id, id, owner_id, text, sense, min_amount, max_amount, currency, account_id,
+				payee, category_id, excluded, since) VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4::text::numeric,
+				$5::text::numeric, $6, $7, $8, $9, $10, 0)`, x.ID, x.Text, x.Sense, low, high, currency, x.Account, x.Payee, x.Category, x.Excluded)
+		}
+
 		for _, c := range d.History {
 			var undoes *int64
 			if c.UndoOf != nil {

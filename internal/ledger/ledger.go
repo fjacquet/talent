@@ -45,6 +45,8 @@ type Service struct {
 	now       func() time.Time
 	starting  []startingCategory
 	merchants []merchant
+	// Suggests says that an AI service is set: previews then say how many merchants it could be asked about.
+	Suggests bool
 }
 
 // New returns the service on the talent_app pool.

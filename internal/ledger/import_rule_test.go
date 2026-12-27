@@ -1,0 +1,213 @@
+package ledger_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+func francsOf(a string) *money.Money { m := amount("CHF", a); return &m }
+
+func (b book) rule(who store.Who, in ledger.ImportRule, apply bool) (ledger.ImportRule, int) {
+	b.t.Helper()
+	out, err := b.SaveImportRule(ctx, who, uuid.Nil(), in, apply)
+	b.must(err)
+	return out.Rule, out.Changed
+}
+
+func (b book) paid(who store.Who, account uuid.UUID, value, payee string) ledger.Operation {
+	b.t.Helper()
+	in := b.spend(account, value)
+	in.Payee = payee
+	return b.create(who, in)
+}
+
+func line(o ledger.Operation) ledger.Split { return o.Splits[0] }
+
+func TestImportRuleTouchesWhatItMatches(t *testing.T) {
+	b := newBook(t)
+	hit := b.paid(b.Alice, b.Joint, "-12.00", "Kiosque Du Lac")
+	small := b.paid(b.Alice, b.Joint, "-2.00", "kiosque du lac")
+	elsewhere := b.paid(b.Alice, b.Private, "-12.00", "Kiosque du Lac")
+	other := b.paid(b.Alice, b.Joint, "-12.00", "Boulangerie")
+	locked := b.paid(b.Alice, b.Joint, "-13.00", "Kiosque du Lac")
+	b.exec(b.Alice, "UPDATE operation SET cleared_by = created_by, cleared_at = now() WHERE id = $1", locked.ID)
+
+	in := ledger.ImportRule{Text: "KIOSQUE", Sense: "expense", Min: francsOf("10"), Account: &b.Joint,
+		Payee: "Kiosk", Category: &b.Fees, Excluded: true}
+	preview, err := b.PreviewImportRule(ctx, b.Alice, uuid.Nil(), in)
+	b.must(err)
+	ids := []uuid.UUID{}
+	for _, c := range preview.Operations {
+		ids = append(ids, c.ID)
+	}
+	if preview.Count != 2 || !slices.Contains(ids, hit.ID) || !slices.Contains(ids, locked.ID) {
+		t.Fatalf("%+v", preview)
+	}
+	if got := b.get(b.Alice, hit.ID); got.Version != hit.Version {
+		t.Fatal("a preview wrote")
+	}
+
+	_, changed := b.rule(b.Alice, in, true)
+	got := b.get(b.Alice, hit.ID)
+	if changed != 2 || got.Payee != "Kiosk" || *line(got).Category != b.Fees || !line(got).Excluded || got.Amount.String() != "-12.00" {
+		t.Fatalf("%d %+v", changed, got)
+	}
+	for _, o := range []ledger.Operation{small, elsewhere, other} {
+		if after := b.get(b.Alice, o.ID); after.Version != o.Version {
+			t.Fatalf("touched: %+v", after)
+		}
+	}
+
+	// The change is one action, taken back as a whole.
+	undo, err := b.NextUndo(ctx, b.Alice)
+	b.must(err)
+	_, err = b.Undo(ctx, b.Alice, undo.ActionRef)
+	b.must(err)
+	if got := b.get(b.Alice, hit.ID); got.Payee != "Kiosque Du Lac" || *line(got).Category != b.Food || line(got).Excluded {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestImportRuleLeavesWhatWasFiledByHand(t *testing.T) {
+	b := newBook(t)
+	first := b.paid(b.Alice, b.Joint, "-12.00", "Kiosque")
+	second := b.paid(b.Alice, b.Joint, "-13.00", "Kiosque")
+	saved, _ := b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Fees}, true)
+	b.patch(b.Alice, first.ID, b.get(b.Alice, first.ID).Version,
+		ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &b.Food, Amount: first.Amount}}})
+
+	saved.Excluded = true
+	again, err := b.SaveImportRule(ctx, b.Alice, saved.ID, saved, true)
+	b.must(err)
+	if again.Changed != 1 || *line(b.get(b.Alice, first.ID)).Category != b.Food || line(b.get(b.Alice, first.ID)).Excluded ||
+		!line(b.get(b.Alice, second.ID)).Excluded {
+		t.Fatal(again.Changed, b.get(b.Alice, first.ID), b.get(b.Alice, second.ID))
+	}
+}
+
+func TestImportRuleIsItsAuthorsAlone(t *testing.T) {
+	b := newBook(t)
+	o := b.paid(b.Alice, b.Private, "-12.00", "Kiosque")
+	saved, _ := b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food}, false)
+
+	list, err := b.ImportRules(ctx, b.Bruno)
+	b.must(err)
+	if len(list) != 0 {
+		t.Fatalf("%+v", list)
+	}
+	if _, err := b.SaveImportRule(ctx, b.Bruno, saved.ID, saved, true); !errors.Is(err, ledger.ErrNotFound) {
+		t.Fatal(err)
+	}
+	if err := b.DeleteImportRule(ctx, b.Bruno, saved.ID); !errors.Is(err, ledger.ErrNotFound) {
+		t.Fatal(err)
+	}
+	// Bruno's rule changes what he may edit, and says nothing of the rest.
+	preview, err := b.PreviewImportRule(ctx, b.Bruno, uuid.Nil(), ledger.ImportRule{Text: "kiosque", Sense: "expense", Payee: "X"})
+	b.must(err)
+	if preview.Count != 0 || b.get(b.Alice, o.ID).Version != o.Version {
+		t.Fatalf("%+v", preview)
+	}
+	hidden := ledger.ImportRule{Text: "kiosque", Sense: "expense", Payee: "X", Account: &b.Private}
+	if _, err := b.SaveImportRule(ctx, b.Bruno, uuid.Nil(), hidden, false); !errors.Is(err, ledger.ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestImportRuleFilesThePreview(t *testing.T) {
+	b := newBook(t)
+	b.must(b.SetKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "word", Sense: "both", Label: "kiosque", Category: b.Fees}))
+	// The older, narrower rule wins over the newer one; both win over the known word.
+	b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Max: francsOf("20"), Category: &b.Food, Payee: "Kiosk", Excluded: true}, false)
+	b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Payee: "Broad"}, false)
+
+	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("05.01.2026;Kiosque du lac;-12,00;CHF", "06.01.2026;Kiosque du lac;-32,00;CHF")), b.Joint)
+	narrow, broad := p.Rows[0], p.Rows[1]
+	if narrow.Payee != "Kiosk" || *narrow.Category != b.Food || narrow.Rule != "kiosque" {
+		t.Fatalf("%+v", narrow)
+	}
+	if broad.Payee != "Broad" || *broad.Category != b.Fees || broad.Rule != "kiosque" {
+		t.Fatalf("%+v", broad)
+	}
+	// What the person answers wins over the rule.
+	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Category: ledger.Set(&b.Fees)}})
+	if *p.Changed[0].Category != b.Fees {
+		t.Fatalf("%+v", p.Changed)
+	}
+	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{}})
+	b.commit(b.Alice, p)
+	list, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Account: &b.Joint})
+	b.must(err)
+	for _, o := range list.Operations {
+		if o.Amount.String() == "-12.00" && (o.Payee != "Kiosk" || !line(o).Excluded || *line(o).Category != b.Food) {
+			t.Fatalf("%+v", o)
+		}
+	}
+}
+
+func TestImportRuleFollowsItsCategory(t *testing.T) {
+	b := newBook(t)
+	b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food}, false)
+	of := func() *uuid.UUID {
+		list, err := b.ImportRules(ctx, b.Alice)
+		b.must(err)
+		if len(list) == 0 {
+			return nil
+		}
+		return list[0].Category
+	}
+	// Merged by another member, and back.
+	b.must(b.MergeCategory(ctx, b.Bruno, b.Food, b.Fees))
+	if got := of(); got == nil || *got != b.Fees {
+		t.Fatal(got)
+	}
+	undo, err := b.NextUndo(ctx, b.Bruno)
+	b.must(err)
+	_, err = b.Undo(ctx, b.Bruno, undo.ActionRef)
+	b.must(err)
+	if got := of(); got == nil || *got != b.Food {
+		t.Fatal(got)
+	}
+	b.must(b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees))
+	if got := of(); got == nil || *got != b.Fees {
+		t.Fatal(got)
+	}
+	b.must(b.DeleteCategory(ctx, b.Bruno, b.Fees, nil))
+	if got := of(); got != nil {
+		t.Fatal(got)
+	}
+}
+
+// A rule on an account that its author reads no longer would keep a family from being made again.
+func TestImportRuleOfAnUnreadAccountIsNotExported(t *testing.T) {
+	b := newBook(t)
+	b.rule(b.Bruno, ledger.ImportRule{Text: "kiosque", Sense: "expense", Account: &b.Joint, Excluded: true}, false)
+	exported := func() string {
+		var file bytes.Buffer
+		b.must(b.Export(ctx, b.Bruno, "fr", &file))
+		z, err := zip.NewReader(bytes.NewReader(file.Bytes()), int64(file.Len()))
+		b.must(err)
+		r, err := z.Open("talent.json")
+		b.must(err)
+		text, err := io.ReadAll(r)
+		b.must(err)
+		return string(text)
+	}
+	if !strings.Contains(exported(), "kiosque") {
+		t.Fatal("the rule is not there")
+	}
+	_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.account_access WHERE account_id = $1 AND user_id = $2", b.Joint, b.Bruno.User)
+	b.must(err)
+	if strings.Contains(exported(), "kiosque") {
+		t.Fatal("exported")
+	}
+}

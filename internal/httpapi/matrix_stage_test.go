@@ -263,6 +263,12 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-report", saved.String())
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-budget\"", budget.String(), goal.String())
 	s.secrets[0].more = append(s.secrets[0].more, "Hidden-budget-private", privateBudget.String())
+	rule, err := w.ledger.SaveImportRule(ctx, f.Alice, uuid.Nil(), ledger.ImportRule{Text: "Hidden-rule", Sense: "expense",
+		Account: &f.Private, Payee: "Hidden-ruled"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.secrets[1].more = append(s.secrets[1].more, "Hidden-rule", "Hidden-ruled", rule.Rule.ID.String())
 	// Logos last, so that the suggestions and lists of the matrix hold their ids.
 	payeeOf := func(op string) (id string) {
 		t.Helper()
@@ -395,6 +401,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"privateSeries": series["privateSeries"], "jointSeries": series["jointSeries"],
 		"transferSeries": series["transferSeries"],
 		"budget":         budget.String(), "budgetLine": budgetLine, "goal": goal.String(), "savedReport": saved.String(),
+		"rule": rule.Rule.ID.String(),
 		"camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
@@ -463,7 +470,7 @@ func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
-		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "saved_report", "saved_report_account"} {
+		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "saved_report", "saved_report_account", "import_rule"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

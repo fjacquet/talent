@@ -15,6 +15,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ai"
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/config"
 	"github.com/fjacquet/talent/internal/demo"
@@ -249,6 +250,10 @@ func serve(cfg config.Config) error {
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	signer.Log = log
+	var suggest func(context.Context, []string, []string) (map[int]string, error)
+	if cfg.AIKey != "" {
+		suggest = ai.New(cfg.AIURL, cfg.AIModel, cfg.AIKey).Suggest
+	}
 	if signer.Demo = cfg.Demo; cfg.Demo {
 		if err := demo.Fill(context.Background(), signer, book, time.Now()); err != nil {
 			return fmt.Errorf("TALENT_DEMO: %w", err)
@@ -257,12 +262,13 @@ func serve(cfg config.Config) error {
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{
-			Ping:   func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
-			Log:    log,
-			Web:    dist,
-			Auth:   signer,
-			App:    app,
-			Ledger: book,
+			Ping:    func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
+			Log:     log,
+			Web:     dist,
+			Auth:    signer,
+			App:     app,
+			Ledger:  book,
+			Suggest: suggest,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
