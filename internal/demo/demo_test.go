@@ -64,8 +64,8 @@ func TestFill(t *testing.T) {
 			people := signer.DemoPeople()
 			alix, first := count(people[0].ID)
 			sacha, _ := count(people[1].ID)
-			if alix != 4 || sacha != 4 || first < 100 {
-				t.Errorf("Alix has %d accounts and %d operations, Sacha %d accounts; want 4, 100 or more, and 4", alix, first, sacha)
+			if alix != 5 || sacha != 4 || first < 100 {
+				t.Errorf("Alix has %d accounts and %d operations, Sacha %d accounts; want 5, 100 or more, and 4", alix, first, sacha)
 			}
 			// The next start changes nothing.
 			if err := Fill(ctx, signer, book, now()); err != nil {

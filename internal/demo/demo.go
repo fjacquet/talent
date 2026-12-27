@@ -91,6 +91,8 @@ func (b *books) write(alix, sacha store.Who) {
 		b.move(alix, joint, card, m, 28, "350 CHF", "350 CHF")
 	}
 
+	b.securities(alix)
+
 	b.move(alix, joint, euros, 2, 10, "480 CHF", "500 EUR")
 	b.spend(alix, euros, 2, 16, "Hôtel de la Plage", "Vacances", "-312.00 EUR")
 	b.spend(alix, euros, 2, 18, "Trattoria del Porto", "Restaurants", "-64.50 EUR")
@@ -102,6 +104,58 @@ func (b *books) write(alix, sacha store.Who) {
 	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Marché du Pont", Amount: b.money("-23.40 CHF")}, b.today)
 	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Garage du Lac", Note: "Service annuel", Amount: b.money("-640 CHF"),
 		Splits: []ledger.SplitInput{b.line("Voiture", "-640 CHF")}}, b.today.AddDate(0, 0, 10))
+}
+
+// securities is an account of Alix alone, with invented holdings: a fund, a foreign share that pays a
+// taxed dividend, and a token that gives rewards.
+func (b *books) securities(alix store.Who) {
+	account := b.account(alix, "Titres et crypto", "invest", "12000 CHF")
+	fund := b.holding(alix, account, "Fonds Monde Exemple", "EXM", "security", "CHF")
+	share := b.holding(alix, account, "Société Exemple", "SEXA", "security", "USD")
+	token := b.holding(alix, account, "Jeton Exemple", "JEX", "crypto", "CHF")
+	b.trade(alix, fund, "buy", 5, 4, "20", "2000 CHF", "9 CHF", "")
+	b.trade(alix, fund, "buy", 3, 4, "15", "1605 CHF", "9 CHF", "")
+	b.trade(alix, fund, "sell", 1, 8, "5", "560 CHF", "9 CHF", "")
+	b.trade(alix, share, "buy", 4, 11, "12.5", "1500 USD", "", "1340 CHF")
+	b.trade(alix, share, "dividend", 1, 15, "", "18 USD", "2.70 USD", "13.60 CHF")
+	b.trade(alix, token, "buy", 2, 19, "0.04", "900 CHF", "4.50 CHF", "")
+	b.trade(alix, token, "reward", 1, 19, "0.000125", "", "", "")
+	for _, price := range []struct {
+		holding uuid.UUID
+		price   string
+	}{{fund, "112.40"}, {share, "128.75"}, {token, "24150"}} {
+		if b.err == nil {
+			b.keep(b.ledger.SetPrice(b.ctx, alix, price.holding, ledger.Date(b.today.Format(time.DateOnly)), price.price))
+		}
+	}
+}
+
+func (b *books) holding(who store.Who, account uuid.UUID, name, symbol, nature, currency string) uuid.UUID {
+	if b.err != nil {
+		return uuid.Nil()
+	}
+	h, err := b.ledger.CreateHolding(b.ctx, who, ledger.Holding{ID: uuid.NewV7(), Account: account, Name: name, Symbol: symbol,
+		Nature: nature, Currency: currency})
+	b.keep(err)
+	return h.ID
+}
+
+// trade enters one movement; "" leaves an amount out, and paid is what the account paid or received.
+func (b *books) trade(who store.Who, holding uuid.UUID, kind string, back, day int, quantity, amount, fee, paid string) {
+	on := b.day(back, day)
+	if on.After(b.today) || b.err != nil {
+		return
+	}
+	given := func(text string) *money.Money {
+		if text == "" {
+			return nil
+		}
+		m := b.money(text)
+		return &m
+	}
+	_, err := b.ledger.CreateTrade(b.ctx, who, ledger.TradeInput{ID: uuid.NewV7(), Holding: holding, Kind: kind,
+		Day: ledger.Date(on.Format(time.DateOnly)), Quantity: quantity, Amount: given(amount), Fee: given(fee), Money: given(paid)})
+	b.keep(err)
 }
 
 // day is one day of the month that is back months ago.
