@@ -446,6 +446,59 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 
+		// A budget of someone else that the person saw was shared with them.
+		members := map[uuid.UUID]bool{}
+		for _, m := range d.Members {
+			members[m.ID] = true
+		}
+		for _, x := range d.Budgets {
+			name, err := cleanName(x.Name, "name")
+			if err != nil {
+				return err
+			}
+			if !members[x.Owner] {
+				continue
+			}
+			exec("INSERT INTO budget (space_id, id, owner_id, name, currency) VALUES ("+curSpace+", $1, $2, $3, $4)",
+				x.ID, x.Owner, name, x.Currency)
+			for _, account := range x.Accounts {
+				exec("INSERT INTO budget_account (space_id, budget_id, account_id) VALUES ("+curSpace+", $1, $2)", x.ID, account)
+			}
+			shared := x.SharedWith
+			if x.Owner != who.User {
+				shared = []uuid.UUID{who.User}
+			}
+			for _, user := range shared {
+				if members[user] {
+					exec("INSERT INTO budget_share (space_id, budget_id, user_id) VALUES ("+curSpace+", $1, $2)", x.ID, user)
+				}
+			}
+			for _, l := range x.Lines {
+				if err := checkDates(&l.Starts, l.Ends, nil); err != nil {
+					return fmt.Errorf("budget %s: %w", x.ID, err)
+				}
+				exec(`INSERT INTO budget_line (space_id, id, budget_id, category_id, side, every, unit, starts, ends, carry)
+					VALUES (`+curSpace+`, $1, $2, $3, $4, $5, $6, $7::text::date, nullif($8, '')::date, $9)`,
+					l.ID, x.ID, l.Category, l.Side, l.Every, l.Unit, string(l.Starts), l.Ends.text(), l.Carry)
+				for _, a := range l.Amounts {
+					if err := checkDates(&a.From); err != nil {
+						return fmt.Errorf("budget %s: %w", x.ID, err)
+					}
+					exec("INSERT INTO budget_amount (space_id, line_id, from_on, amount) VALUES ("+curSpace+
+						", $1, $2::text::date, $3::text::numeric)", l.ID, string(a.From), a.Amount.String())
+				}
+			}
+		}
+		for _, g := range d.Goals {
+			name, err := cleanName(g.Name, "name")
+			if err != nil {
+				return err
+			}
+			exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due)
+				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date)`,
+				g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text())
+		}
+
 		for _, c := range d.History {
 			var undoes *int64
 			if c.UndoOf != nil {
