@@ -1,4 +1,8 @@
 import type { Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { account, call, categories, operation, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
 
@@ -170,4 +174,37 @@ test('licence of the icons', async ({ page, server, authenticator: _ }) => {
   await settings(page)
   await page.getByText('Icônes Lucide, licence ISC').click()
   await expect(page.getByText('Permission to use, copy, modify')).toBeVisible()
+})
+
+test('licences of the third-party software', async ({ page, server, authenticator: _ }) => {
+  // The committed file is what the image serves: it must follow the dependencies.
+  const web = fileURLToPath(new URL('..', import.meta.url))
+  const current = execFileSync('node', ['licences.mjs'], { cwd: web, encoding: 'utf8', maxBuffer: 1 << 24 })
+  expect(readFileSync(join(web, 'public/third-party-licences.txt'), 'utf8') === current, 'run `npm run licences`').toBe(true)
+
+  await start(page, server)
+  await settings(page)
+  // With the service worker in charge, which must not answer with the application.
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  for (const [language, name] of [['fr', 'Licences des logiciels tiers'], ['en', 'Third-party licences']]) {
+    await page.getByRole('combobox', { name: /^(Langue|Language)$/ }).selectOption(language)
+    const [opened] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name }).click()])
+    await expect(opened.locator('body')).toContainText('licences of the third-party software')
+    await expect(opened.locator('body')).toContainText('react-aria-components')
+    await expect(opened.locator('body')).toContainText('github.com/jackc/pgx/v5')
+    await opened.close()
+  }
+})
+
+test('what the opening balance means', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await page.goto('/accounts/new')
+  await expect(page.getByLabel('Date de départ')).toHaveAccessibleDescription(/avant les opérations que vous saisirez/)
+  await page.goto('/settings')
+  await page.getByLabel('Langue').selectOption('en')
+  const space = await spaceId(page)
+  const { id } = await account(page, space, 'Courant')
+  await page.goto(`/accounts/${id}/edit`)
+  await expect(page.getByLabel('Start date')).toHaveAccessibleDescription(/before the operations you will enter/)
 })

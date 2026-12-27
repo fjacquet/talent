@@ -90,6 +90,10 @@ export function Settings() {
           <summary>{t('iconLicence')}</summary>
           <pre lang="en" tabIndex={0}>{iconLicence}</pre>
         </details>
+        {/* A new window: an installed app has no way back from a plain text file. */}
+        <a href="/third-party-licences.txt" target="_blank" rel="noopener">
+          {t('thirdPartyLicences')}
+        </a>
       </Card>
       <ErrorMessage error={error} />
       <Button isPending={busy} onPress={() => run(signOut)}>

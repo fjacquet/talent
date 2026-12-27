@@ -108,10 +108,17 @@ got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {
 docker top "$app" -eo uid,pid | awk 'NR > 1 && $1 != "65532" {bad=1} END {exit bad || NR < 2}' || fail "the process is not uid 65532"
 
 # No port is published: ask for the interface from a neighbour on the shared network.
-page=$(docker exec "$pg" bash -c 'exec 3<>/dev/tcp/talent/8080; printf "GET / HTTP/1.0\r\nHost: talent\r\n\r\n" >&3; cat <&3')
+get() { docker exec "$pg" bash -c 'exec 3<>/dev/tcp/talent/8080; printf "GET %s HTTP/1.0\r\nHost: talent\r\n\r\n" "$0" >&3; cat <&3' "$1"; }
+page=$(get /)
 case $page in
 *"200 OK"*'<div id='*) ;;
 *) fail "the interface is not in the image: $page" ;;
+esac
+# The text itself, not the interface answering for a missing file.
+licences=$(get /third-party-licences.txt)
+case $licences in
+*"200 OK"*"text/plain"*"licences of the third-party software"*"Copyright"*) ;;
+*) fail "the third-party licences are not served" ;;
 esac
 
 docker stats --no-stream --format 'app memory: {{.MemUsage}}' "$app"

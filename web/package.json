@@ -10,6 +10,7 @@
     "test": "vitest run",
     "build": "vite build",
     "e2e": "vite build && playwright test",
+    "licences": "node licences.mjs > public/third-party-licences.txt",
     "api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
