@@ -18,7 +18,7 @@ import { RuleFields } from './RuleFields'
 
 /** Everything a change says again, as the series has it. */
 export function said(s: Schedule) {
-  const { id, account_id, to_account_id, stopped, later, ...rest } = s
+  const { id, account_id, to_account_id, stopped, ended, later, ...rest } = s
   return rest
 }
 

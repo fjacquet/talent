@@ -5027,6 +5027,11 @@ export interface components {
             /** Format: uuid */
             fee_category_id?: string;
             payee?: string;
+            /**
+             * Format: uuid
+             * @description Set by the server, ignored in a request
+             */
+            payee_id?: string;
             note?: string;
             received_note?: string;
             splits?: {
@@ -5059,6 +5064,11 @@ export interface components {
             /** Format: uuid */
             fee_category_id?: string;
             payee?: string;
+            /**
+             * Format: uuid
+             * @description Set by the server, ignored in a request
+             */
+            payee_id?: string;
             note?: string;
             received_note?: string;
             splits?: {
@@ -5091,6 +5101,8 @@ export interface components {
             version: number;
             /** @description Its author may no longer write it: somebody has to take it up */
             stopped: boolean;
+            /** @description The rule has no day left */
+            ended: boolean;
             later: string[];
             /** @description Signed; on transfers, what is sent, positive */
             amount: components["schemas"]["Money"];
@@ -5100,6 +5112,11 @@ export interface components {
             /** Format: uuid */
             fee_category_id?: string;
             payee?: string;
+            /**
+             * Format: uuid
+             * @description Set by the server, ignored in a request
+             */
+            payee_id?: string;
             note?: string;
             received_note?: string;
             splits?: {
@@ -5177,6 +5194,8 @@ export interface components {
                 /** Format: date */
                 day: string;
                 remind_days: number;
+                /** @description Planned, and no longer what the series writes */
+                apart?: boolean;
             };
             /** @description On the answer of one operation that a bank line is linked to; the file and its day are for who imported it */
             bank?: {

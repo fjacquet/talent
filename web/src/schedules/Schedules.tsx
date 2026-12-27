@@ -52,6 +52,9 @@ export function Schedules() {
       ? t('transferTo', { account: books.accounts.get(s.to_account_id)?.name })
       : (books.categories.get(s.splits?.[0]?.category_id ?? '')?.name ?? t('noCategory')))
   const later = (series.data ?? []).flatMap((s) => s.later.map((day) => ({ day, series: s })))
+  // One that has ended repeats nothing: what it wrote is above.
+  const repeating = series.data?.filter((s) => !s.ended) ?? []
+  const monthName = (month: string) => dateText(`${month}-01`, i18n.language, { month: 'long', year: 'numeric' })
   const rows = { today: now, space: space.id, accounts: books.accounts, categories: books.categories }
   const shown = series.data?.find((s) => s.id === open)
 
@@ -67,24 +70,11 @@ export function Schedules() {
       )}
       {byMonth(
         list.filter((o) => !isLate(o, now)),
-        later,
+        [],
       ).map((m) => (
         <section key={m.month}>
-          <h2>{dateText(`${m.month}-01`, i18n.language, { month: 'long', year: 'numeric' })}</h2>
-          {m.operations.length > 0 && <OperationDays operations={m.operations} {...rows} />}
-          {m.later.length > 0 && (
-            <ul className="card list lines" aria-label={t('laterList')}>
-              {m.later.map(({ day, series: s }) => (
-                <li key={`${s.id}-${day}`}>
-                  <span>
-                    {title(s)}
-                    <small className="hint">{[writtenDate(day), books.accounts.get(s.account_id)?.name, t('laterList')].join(' · ')}</small>
-                  </span>
-                  <Money value={s.to_account_id ? `-${s.amount.amount}` : s.amount.amount} currency={s.amount.currency} signed />
-                </li>
-              ))}
-            </ul>
-          )}
+          <h2>{monthName(m.month)}</h2>
+          <OperationDays operations={m.operations} {...rows} />
         </section>
       ))}
       {list.length === 0 && later.length === 0 && (
@@ -99,18 +89,18 @@ export function Schedules() {
         <p className="hint">{t('needsNetwork')}</p>
       ) : !series.data ? (
         <Pending queries={[series]} />
-      ) : series.data.length === 0 ? (
+      ) : repeating.length === 0 ? (
         <p className="hint">{t('noSeries')}</p>
       ) : (
         <ul className="card list lines" aria-label={t('series')}>
-          {series.data.map((s) => {
+          {repeating.map((s) => {
             const editable = canEdit(books.accounts.get(s.account_id)) && (!s.to_account_id || canEdit(books.accounts.get(s.to_account_id)))
             const rhythm = t(`rhythm_${s.unit}`, { count: s.every })
             return (
               <li key={s.id}>
                 <span>
                   {editable ? (
-                    <Button variant="link" isDisabled={offline} onPress={() => setOpen(s.id)}>
+                    <Button variant="link" className="series-name" isDisabled={offline} onPress={() => setOpen(s.id)}>
                       {title(s)}
                     </Button>
                   ) : (
@@ -148,6 +138,27 @@ export function Schedules() {
         </ul>
       )}
       <ErrorMessage error={error} />
+      {later.length > 0 && (
+        <details className="later">
+          <summary>{t('laterList')}</summary>
+          {byMonth([], later).map((m) => (
+            <section key={m.month}>
+              <h2>{monthName(m.month)}</h2>
+              <ul className="card list lines">
+                {m.later.map(({ day, series: s }) => (
+                  <li key={`${s.id}-${day}`}>
+                    <span>
+                      {title(s)}
+                      <small className="hint">{[writtenDate(day), books.accounts.get(s.account_id)?.name].join(' · ')}</small>
+                    </span>
+                    <Money value={s.to_account_id ? `-${s.amount.amount}` : s.amount.amount} currency={s.amount.currency} signed />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </details>
+      )}
       {shown && <SeriesDialog series={shown} title={title(shown)} categories={[...books.categories.values()]} onClose={() => setOpen(undefined)} />}
     </Page>
   )

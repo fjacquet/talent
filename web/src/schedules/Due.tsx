@@ -11,7 +11,7 @@ type Props = { space: string; today: string; accounts: Map<string, Account>; cat
 export function Due(props: Props) {
   const { t } = useTranslation()
   const planned = usePlanned(props.space)
-  // Nothing to say while it is not known: the screen is whole without it.
+  // Nothing is said while it is not known.
   const list = due(planned.data?.operations ?? [], props.today)
   return (
     <>
@@ -21,7 +21,7 @@ export function Due(props: Props) {
           {t('seeAll')}
         </Link>
       </div>
-      {list.length > 0 && <OperationDays operations={list} {...props} />}
+      {list.length > 0 ? <OperationDays operations={list} {...props} /> : planned.data && <p className="hint">{t('nothingDue')}</p>}
     </>
   )
 }

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { api, type Operation } from '../api/client'
+import { api, ApiError, type Operation } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
@@ -44,12 +44,12 @@ export function OccurrenceActions({ operation: o }: { operation: Operation }) {
   async function endHere() {
     const list = (await api.GET('/spaces/{space}/schedules', { params: { path: { space: space.id } } })).data!.schedules
     const series = list.find((s) => s.id === o.schedule!.id)
-    if (series) {
-      await api.DELETE('/spaces/{space}/schedules/{id}', {
-        params: { path: { space: space.id, id: series.id } },
-        body: { version: series.version, from: o.schedule!.day },
-      })
-    }
+    // Ended or out of reach since this screen was read: said, not silent.
+    if (!series) throw new ApiError(404, 'not_found')
+    await api.DELETE('/spaces/{space}/schedules/{id}', {
+      params: { path: { space: space.id, id: series.id } },
+      body: { version: series.version, from: o.schedule!.day },
+    })
     await refresh()
   }
 
@@ -58,7 +58,7 @@ export function OccurrenceActions({ operation: o }: { operation: Operation }) {
       {o.schedule && (
         <p className="hint">
           <Link to="/schedules">
-            {t(o.schedule.day === dayOf(o) ? 'occurrenceOf' : 'occurrenceMoved', { date: writtenDate(o.schedule.day) })}
+            {t(o.schedule.day === dayOf(o) && !o.schedule.apart ? 'occurrenceOf' : 'occurrenceMoved', { date: writtenDate(o.schedule.day) })}
           </Link>
         </p>
       )}

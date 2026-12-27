@@ -1138,6 +1138,7 @@
   "allSchedules": "See all scheduled operations",
   "late": "Late",
   "laterList": "Later",
+  "nothingDue": "Nothing coming up",
   "noSchedule": "Nothing scheduled",
   "noScheduleText": "Open an operation and choose “Repeat…”, or pick a rhythm as you enter one.",
   "noSeries": "Nothing repeats yet.",

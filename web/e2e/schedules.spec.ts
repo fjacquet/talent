@@ -1,6 +1,7 @@
 // Repeating operations: from the entry and from an operation, the calendar, the home, the minimum.
 import { accessible, account, call, categories, day, spaceId, start } from './app'
-import { button, expect, test, title } from './fixtures'
+import { button, expect, installed, test, title } from './fixtures'
+import type { Locator } from '@playwright/test'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -14,6 +15,8 @@ test('a rent that comes back, and a floor under the account', async ({ page, ser
   const c = await categories(page, space)
   await account(page, space, 'Épargne', 'CHF', '0', 'savings')
   const shot = async (name: string) => {
+    // The checks of accessibility leave the window wide.
+    await page.setViewportSize({ width: 390, height: name === 'schedules' ? 1100 : 844 })
     if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true })
   }
 
@@ -49,6 +52,25 @@ test('a rent that comes back, and a floor under the account', async ({ page, ser
   await expect(page.getByRole('heading', { name: 'En retard' })).toBeVisible()
   await shot('schedules')
   await accessible(page, 'schedules')
+  // What repeats comes before the far months, which are folded away and say nothing twice.
+  const far = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Plus tard' }) })
+  await expect(far).not.toHaveAttribute('open')
+  await expect(page.getByText('Prévu plus tard')).toHaveCount(0)
+  const top = async (locator: Locator) => (await locator.boundingBox())!.y
+  expect(await top(page.getByRole('heading', { name: 'Ce qui se répète' }))).toBeLessThan(await top(far))
+  // A name starts where the line under it does.
+  const [name, under] = await page
+    .getByRole('list', { name: 'Ce qui se répète' })
+    .getByRole('listitem')
+    .first()
+    .evaluate((li) =>
+      [li.querySelector('button')!, li.querySelector('small')!].map((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        return range.getBoundingClientRect().x
+      }),
+    )
+  expect(name).toBeCloseTo(under, 0)
 
   // Paid at another amount.
   await page.locator('section[aria-labelledby="late"] a').first().click()
@@ -83,6 +105,38 @@ test('a rent that comes back, and a floor under the account', async ({ page, ser
   await page.getByRole('dialog').getByRole('button', { name: 'Répéter', exact: true }).click()
   await expect(page.getByText(/Échéance du/)).toBeVisible()
 
+  // An occurrence changed on its own says so, though its day stayed.
+  const planned = async (payee: string) =>
+    (await call<{ operations: { id: string; version: number; payee: string }[] }>(page, 'GET', `/spaces/${space}/operations?state=planned`)).operations.find(
+      (o) => o.payee === payee,
+    )!
+  const changed = await planned('Abonnement')
+  await call(page, 'PATCH', `/spaces/${space}/operations/${changed.id}`, { version: changed.version, note: 'plus cher' })
+  await page.goto(`/operations/${changed.id}`)
+  await expect(page.getByText(/modifiée à part/)).toBeVisible()
+  // Its series gone from elsewhere: said, not silent.
+  const series = (await call<{ schedules: { id: string; version: number; payee?: string }[] }>(page, 'GET', `/spaces/${space}/schedules`)).schedules.find(
+    (x) => x.payee === 'Abonnement',
+  )!
+  await call(page, 'DELETE', `/spaces/${space}/schedules/${series.id}`, { version: series.version, from: day(-40) })
+  await button(page, 'Supprimer celle-ci et les suivantes').click()
+  await expect(page.getByRole('alert')).toBeVisible()
+
+  // A series that has ended is no longer among what repeats.
+  await call(page, 'POST', `/spaces/${space}/schedules`, {
+    id: crypto.randomUUID(),
+    account_id: courant,
+    amount,
+    payee: 'Terminée',
+    every: 1,
+    unit: 'month',
+    start: day(-3),
+    count: 1,
+  })
+  await page.goto('/schedules')
+  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Régie du Lac')
+  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).not.toContainText('Terminée')
+
   await page.goto(`/accounts/${courant}/edit`)
   await page.getByLabel(/Solde minimal/).fill('5000')
   const set = page.waitForResponse((r) => r.url().endsWith('/minimum'))
@@ -93,4 +147,53 @@ test('a rent that comes back, and a floor under the account', async ({ page, ser
   await expect(page.getByRole('heading', { name: 'Échéances' })).toBeVisible()
   await shot('home')
   await accessible(page, 'home with what is due')
+})
+
+test('nothing to come is said, and the screen stands without network', async ({ page, context, server, authenticator: _ }) => {
+  await installed(context)
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  await page.goto('/')
+  await expect(page.getByText('Rien à venir')).toBeVisible()
+  if (shots) await page.screenshot({ path: `${shots}/home-nothing.png`, fullPage: true })
+
+  await call(page, 'POST', `/spaces/${space}/schedules`, {
+    id: crypto.randomUUID(),
+    account_id: courant,
+    amount: { amount: '-30.00', currency: 'CHF' },
+    payee: 'Forfait du Pont',
+    every: 1,
+    unit: 'month',
+    start: day(3),
+  })
+  await page.goto('/')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  // The copy that the device keeps holds the planned operation.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<string>((resolve) => {
+            const open = indexedDB.open('talent', 1)
+            open.onsuccess = () => {
+              const all = open.result.transaction('copy').objectStore('copy').getAll()
+              all.onsuccess = () => {
+                open.result.close()
+                resolve(JSON.stringify(all.result))
+              }
+            }
+          }),
+      ),
+    )
+    .toContain('Forfait du Pont')
+  await context.setOffline(true)
+  await page.reload()
+  await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
+  await page.getByRole('link', { name: 'Échéances' }).click()
+  await expect(title(page, 'Échéances')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Forfait du Pont/ }).first()).toBeVisible()
+  await expect(page.getByText('Cela demande le réseau.').first()).toBeVisible()
+  if (shots) await page.screenshot({ path: `${shots}/offline.png`, fullPage: true })
+  await accessible(page, 'schedules without network')
 })
