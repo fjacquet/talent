@@ -1,11 +1,11 @@
 // The conflict of one operation: what its fields are called, and how they are written again.
-import { flags } from './entry'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, type Operation } from '../api/client'
 import { same, type Wanted } from '../api/conflict'
 import type { Account, Category } from '../api/queries'
 import type { paths } from '../api/schema'
+import { flags } from './entry'
 import { useSession } from '../auth/session'
 import { newId } from '../lib/newId'
 import { formatMoney } from '../money/money'
