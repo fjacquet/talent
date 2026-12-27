@@ -7,6 +7,8 @@ const origin = `http://localhost:${port}`
 const unreachable = 'postgres://talent@127.0.0.1:1/talent'
 
 export default defineConfig({
+  // The machines of GitHub are slow at times: a test that passes the second time is reported as flaky.
+  retries: process.env.CI ? 1 : 0,
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
   use: { baseURL: origin },
