@@ -31,7 +31,11 @@ func (b book) served(who store.Who) ledger.Schedule {
 func (b book) again(who store.Who, s ledger.Schedule, change func(*ledger.ScheduleInput)) ledger.Schedule {
 	b.t.Helper()
 	in := ledger.ScheduleInput{Account: s.Account, To: s.To, Template: s.Template, Rule: s.Rule, AutoConfirm: s.AutoConfirm,
-		Remind: s.Remind, Tolerance: &s.Tolerance}
+		Remind: s.Remind}
+	// As the dialog does: none where there is none.
+	if !s.Tolerance.Amount.IsZero() {
+		in.Tolerance = &s.Tolerance
+	}
 	if change != nil {
 		change(&in)
 	}

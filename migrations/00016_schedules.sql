@@ -192,9 +192,12 @@ BEGIN
   UPDATE payee p SET shared = true
   FROM schedule s
   JOIN account_access a ON a.space_id = s.space_id AND a.account_id = s.account_id
+  -- Who left may keep a right on a closed account, and reads nothing.
+  JOIN membership m ON m.space_id = a.space_id AND m.user_id = a.user_id
   JOIN payee named ON named.space_id = s.space_id AND named.id = (s.template ->> 'payee_id')::uuid
   WHERE p.space_id = NEW.space_id AND NOT p.shared AND s.space_id = p.space_id AND s.account_id = NEW.account_id
-    AND p.id = coalesce(named.merged_into, named.id) AND a.user_id <> p.owner_id AND a.level >= 2;
+    -- The name that the series holds and, after a merge, the one it leads to: both are needed to follow it.
+    AND p.id IN (named.id, named.merged_into) AND a.user_id <> p.owner_id AND a.level >= 2;
   RETURN NULL;
 END $$;
 -- +goose StatementEnd

@@ -381,7 +381,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.effective()}
 	}
 	if change != nil {
-		stands, err := s.seriesStands(ctx, tx, change)
+		stands, err := s.seriesStands(ctx, tx, seq, change)
 		if err != nil {
 			return p, nil, err
 		}

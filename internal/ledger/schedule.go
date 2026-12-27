@@ -377,31 +377,22 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date)
 }
 
 // covered reports that day needs nothing: the series wrote it, or an earlier rule wrote the same
-// occurrence under another day, which must not be there twice. Of months and years, one pays for the
-// whole step of the rule, counted in calendar months; of days and weeks the distance says so.
+// occurrence under another day, which must not be there twice. Such a day is one less than half a step
+// away; at half a step or more it is written. Of a single month the calendar says it: the same month,
+// or a few days into the next one.
 func covered(rule Rule, marks []mark, day Date) bool {
 	return slices.ContainsFunc(marks, func(m mark) bool {
 		if m.Day == day {
 			return true
 		}
 		var same bool
-		switch rule.Unit {
-		case "month":
-			same = monthsApart(m.Day, day) < rule.Every
-		case "year":
-			same = monthsApart(m.Day, day) < 12*rule.Every
-		default:
+		if rule.Unit == "month" && rule.Every == 1 {
+			same = m.Day[:7] == day[:7] || daysApart(m.Day, day) <= 7
+		} else {
 			same = daysApart(m.Day, day)*2 < rule.interval()
 		}
 		return same && len(rule.Days(m.Day, m.Day)) == 0
 	})
-}
-
-// monthsApart is how many calendar months are between the months of two days.
-func monthsApart(a, b Date) int {
-	x, _ := time.Parse(time.DateOnly, string(a))
-	y, _ := time.Parse(time.DateOnly, string(b))
-	return apart(x.Year()*12+int(x.Month()), y.Year()*12+int(y.Month()))
 }
 
 // writeDue writes the occurrences of se that are due within the horizon and not yet written.
@@ -597,6 +588,14 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 		return err
 	}
 	// Refused now, not on the day the first one is written.
+	var closed bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+curSpace+
+		" AND id = ANY($1) AND closed_at IS NOT NULL)", se.accounts()).Scan(&closed); err != nil {
+		return err
+	}
+	if closed {
+		return conflict("account_closed")
+	}
 	for _, o := range ops {
 		currency, err := accountCurrency(ctx, tx, o.Account)
 		if err != nil {

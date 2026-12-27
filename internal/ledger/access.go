@@ -48,8 +48,11 @@ func (s *Service) SharePreview(ctx context.Context, who store.Who, account uuid.
 		if err := s.require(ctx, tx, account, LevelHolder); err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, `SELECT count(DISTINCT p.id) FROM account a
-			LEFT JOIN operation o ON o.space_id = a.space_id AND o.account_id = a.id
+		// A name and the one it was merged into are one payee. A series names one too.
+		err := tx.QueryRow(ctx, `SELECT count(DISTINCT coalesce(p.merged_into, p.id)) FROM account a
+			LEFT JOIN (SELECT space_id, account_id, payee_id FROM operation UNION ALL
+			  SELECT space_id, account_id, (template ->> 'payee_id')::uuid FROM schedule) o
+			  ON o.space_id = a.space_id AND o.account_id = a.id
 			LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id AND NOT p.shared AND p.owner_id = `+curUser+`
 			WHERE a.space_id = `+curSpace+` AND a.id = $1 GROUP BY a.id`, account).Scan(&payees)
 		if errors.Is(err, pgx.ErrNoRows) {
