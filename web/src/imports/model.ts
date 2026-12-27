@@ -16,7 +16,7 @@ export type Reason = components['schemas']['ImportReason']
 
 /** Something to look at before writing: a batch stops there. */
 export const needsLooking = (p: Preview) =>
-  !!(p.accounts?.some((a) => !a.account_id) || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
+  !!(p.accounts?.some((a) => !a.account_id || a.unsure) || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
 
 /** Oldest first, by name when two begin the same day. One with no period goes first: it says why at once. */
 export const byPeriod = <T extends { name: string; from?: string }>(files: T[]) =>

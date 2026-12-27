@@ -579,3 +579,64 @@ func day(s string) time.Time {
 	}
 	return t
 }
+
+// A file that names no account takes that of the last file of its titles. With several accounts of the
+// currency that is a guess, which a batch may not write unseen.
+func TestAccountThatNothingInTheFileNamesIsUnsure(t *testing.T) {
+	b := newBook(t)
+	// The family of the tests has other accounts: only those of francs count.
+	m := statement.Mapping{Encoding: "utf-8", Separator: ";", Header: true, Date: 1, Amount: 2, Text: 3,
+		DateFormat: "2006-01-02", Decimal: ".", Money: "CHF"}
+	read := func(who store.Who, day string) ledger.PreviewAccount {
+		p, err := b.PreviewImport(ctx, who, ledger.ImportFile{Name: "f.csv", Mapping: &m, Data: []byte("Date;Amount;Text\n" + day + ";-5.00;x\n")})
+		b.must(err)
+		return p.Accounts[0]
+	}
+	first := b.bankAccount("Joint", ibanJoint, 0, "2025-12-01")
+	choose := func() {
+		p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Currency: "CHF", Account: &first}}})
+		b.must(err)
+		b.commit(b.Alice, p)
+	}
+	read(b.Alice, "2026-01-05")
+	choose()
+	list := b.accounts(b.Alice)
+	francs := 0
+	for _, a := range list.Accounts {
+		if a.Currency == "CHF" && !a.Closed && (a.Level == "edit" || a.Level == "holder") {
+			francs++
+		}
+	}
+	if francs < 2 {
+		t.Fatalf("%d accounts in francs: the test proves nothing", francs)
+	}
+	if a := read(b.Alice, "2026-01-06"); a.Account == nil || *a.Account != first || !a.Unsure {
+		t.Fatalf("account = %+v", a)
+	}
+	// Named by its number, it is no guess.
+	p := b.preview(b.Alice, monthly(ibanJoint, "2026-01", 0, nil))
+	if p.Accounts[0].Account == nil || p.Accounts[0].Unsure {
+		t.Fatalf("camt = %+v", p.Accounts[0])
+	}
+}
+
+func TestOnlyAccountOfItsCurrencyIsSure(t *testing.T) {
+	b := newBook(t)
+	a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "Yen", Type: "current", Currency: "JPY",
+		OpeningBalance: amount("JPY", "0"), OpeningDate: "2025-12-01"})
+	b.must(err)
+	m := statement.Mapping{Encoding: "utf-8", Separator: ";", Header: true, Date: 1, Amount: 2, Text: 3,
+		DateFormat: "2006-01-02", Decimal: ".", Money: "JPY"}
+	file := ledger.ImportFile{Name: "f.csv", Mapping: &m, Data: []byte("Date;Amount;Text\n2026-01-05;-5;x\n")}
+	_, err = b.PreviewImport(ctx, b.Alice, file)
+	b.must(err)
+	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Currency: "JPY", Account: &a.ID}}})
+	b.must(err)
+	b.commit(b.Alice, p)
+	file.Data = []byte("Date;Amount;Text\n2026-01-06;-5;x\n")
+	p, err = b.PreviewImport(ctx, b.Alice, file)
+	b.must(err)
+	if got := p.Accounts[0]; got.Account == nil || got.Unsure {
+		t.Fatalf("account = %+v", got)
+	}
+}

@@ -5201,6 +5201,8 @@ export interface components {
              * @description Null while it is to be named or created
              */
             account_id: string | null;
+            /** @description Nothing in the file names the account and one may write to several of its currency: several files stop here */
+            unsure?: boolean;
             suggested?: {
                 name: string;
                 type: string;

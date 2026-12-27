@@ -2588,6 +2588,7 @@ components:
         opening: { $ref: "#/components/schemas/Money" }
         closing: { $ref: "#/components/schemas/Money" }
         account_id: { type: [string, "null"], format: uuid, description: Null while it is to be named or created }
+        unsure: { type: boolean, description: "Nothing in the file names the account and one may write to several of its currency: several files stop here" }
         suggested:
           type: object
           additionalProperties: false

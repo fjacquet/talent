@@ -1283,6 +1283,15 @@ func (d *importDraft) preview() Preview {
 			Closing: a.closing, Account: a.account}
 		if a.account == nil {
 			out.Suggested = d.suggest(a)
+		} else if a.key == "" {
+			// Only the account used last for these titles says which it is.
+			open := 0
+			for _, e := range d.editable {
+				if !e.closed && e.currency == a.currency {
+					open++
+				}
+			}
+			out.Unsure = open > 1
 		}
 		p.Accounts = append(p.Accounts, out)
 	}

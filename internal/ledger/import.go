@@ -94,6 +94,9 @@ type PreviewAccount struct {
 	Closing   *money.Money       `json:"closing,omitempty"`
 	Account   *uuid.UUID         `json:"account_id"`
 	Suggested *AccountSuggestion `json:"suggested,omitempty"`
+	// Unsure: nothing in the file names the account, and the caller may write to several of its
+	// currency. It is shown; several files are not written one after the other onto it.
+	Unsure bool `json:"unsure,omitempty"`
 }
 
 // AccountSuggestion fills the form that creates an unknown account.

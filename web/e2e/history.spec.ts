@@ -143,3 +143,30 @@ test('a period that cannot be read now writes nothing and says so', async ({ pag
   await expect(button(page, 'Revenir aux fichiers')).toBeVisible()
   await expect(page.getByRole('button', { name: /Fichier suivant/ })).toHaveCount(0)
 })
+
+// Nothing in these files says which of the two accounts they are: in one press, the second is shown first.
+test('a file whose account is a guess stops the run', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const account = async (name: string) =>
+    (await call(page, 'POST', `/spaces/${space}/accounts`, {
+      name, type: 'current', currency: 'CHF', opening_balance: { amount: '0', currency: 'CHF' }, opening_date: '2024-01-01',
+    })).id
+  const joint = await account('Joint')
+  await account('Vacances')
+  await page.goto('/import')
+  await page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles([csv('1-joint.csv', [[5, '-10.00', 'Kiosque']]), csv('2-vacances.csv', [[4, '-20.00', 'Librairie']])])
+  await page.getByLabel('Devise du fichier').selectOption('CHF')
+  await button(page, 'C’est juste, continuer').click()
+  await button(page, 'Ce compte existe déjà : le choisir').click()
+  await page.getByLabel('Compte', { exact: true }).selectOption({ label: 'Joint' })
+  await button(page, 'Continuer').click()
+  await button(page, 'Importer les 2 fichiers sans doute').click()
+  // Shown with the account proposed, not written.
+  await expect(title(page, 'Vérifier')).toBeVisible()
+  await expect(page.getByText('Fichier 2 sur 2')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Joint' })).toBeVisible()
+  const { operations } = await call<{ operations: { account_id: string }[] }>(page, 'GET', `/spaces/${space}/operations`)
+  expect(operations.map((o) => o.account_id)).toEqual([joint])
+})

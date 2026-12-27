@@ -16,6 +16,7 @@ describe('several files', () => {
       { counts: { rejected: 1 } },
       { edge_day: 1 },
       { unlinked: 1 },
+      { accounts: [{ key: '', currency: 'CHF', account_id: 'x', unsure: true }] },
     ]
     for (const doubt of doubts)
       expect(needsLooking({ ...fine, ...doubt })).toBe(true)
