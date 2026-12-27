@@ -205,8 +205,7 @@ func TestUndoBlockedReasons(t *testing.T) {
 	t.Run("locked", func(t *testing.T) {
 		b := newBook(t)
 		op := b.create(b.Alice, b.spend(b.Joint, "-20.00"))
-		_, err := b.db.Super.Exec(ctx, "UPDATE talent.operation SET statement_id = $1 WHERE id = $2", uuid.NewV7(), op.ID)
-		b.must(err)
+		b.db.Lock(t, op.ID)
 		blocked(t, b, "locked")
 	})
 	t.Run("closed", func(t *testing.T) {

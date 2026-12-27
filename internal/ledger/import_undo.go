@@ -150,6 +150,13 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 	case moved:
 		return block("account_changed")
 	}
+	for _, step := range steps {
+		if locked, err := bookingLocked(ctx, tx, step.current, step.target); err != nil {
+			return p, nil, err
+		} else if locked {
+			return block("locked")
+		}
+	}
 	p.Possible = true
 	return p, steps, nil
 }
