@@ -24,6 +24,11 @@ if [ -n "${BACKUP_PING_URL:-}" ]; then
     echo "AVERTISSEMENT : sauvegarde réussie, mais l'appel à BACKUP_PING_URL a échoué." >&2
 fi
 
+# The time shown in the settings. A database older than the function only draws the warning.
+docker exec "$PG_CONTAINER" psql -qtA -v ON_ERROR_STOP=1 -U talent_backup -d talent \
+  -c 'SELECT talent.record_backup()' >/dev/null ||
+  echo "AVERTISSEMENT : sauvegarde réussie, mais elle n'est pas notée dans la base (Réglages)." >&2
+
 # --keep-within: a manual backup after an incident must not replace the good snapshot of the same day.
 restic forget --tag talent --keep-within 7d --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune || {
   echo "Sauvegarde RÉUSSIE, mais ÉCHEC de la conservation (restic forget --prune) : les anciens instantanés restent." >&2
