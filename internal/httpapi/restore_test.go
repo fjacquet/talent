@@ -14,6 +14,8 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // restorable is a stage whose export can be read back: its logos are pictures.
@@ -427,5 +429,46 @@ func TestRestoreOfEveryPerson(t *testing.T) {
 				t.Errorf("accounts = %v, want %v", is, was)
 			}
 		})
+	}
+}
+
+// Budgets come back with their lines and amounts, that of another member with them, shared as it was.
+func TestRestoreBudgets(t *testing.T) {
+	s := restorable(t)
+	ctx := context.Background()
+	var alice, bruno store.Who
+	for who, id := range map[*store.Who]int{&alice: holder, &bruno: editor} {
+		if err := s.db.Super.QueryRow(ctx, "SELECT space_id, id FROM talent.app_user, talent.account_access WHERE user_id = id AND account_id = $1 AND name LIKE $2",
+			s.values["joint"], "%"+[]string{"Alice", "Bruno"}[id]).Scan(&who.Space, &who.User); err != nil {
+			t.Fatal(err)
+		}
+	}
+	amount, err := money.Parse("10.00", "CHF")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.ledger.CreateBudget(ctx, bruno, ledger.BudgetInput{Name: "His", Currency: "CHF",
+		Accounts: []uuid.UUID{uuid.MustParse(s.values["joint"])},
+		Lines:    []ledger.LineInput{{Side: "spent", Amount: amount, Every: 2, Unit: "week", Starts: "2026-01-05", Carry: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ledger.ShareBudget(ctx, bruno, id, []uuid.UUID{alice.User}); err != nil {
+		t.Fatal(err)
+	}
+	export := s.export(t, holder, "fr")
+	other := newWorld(t)
+	if _, err := other.restore(export); err != nil {
+		t.Fatal(err)
+	}
+	for sql, want := range map[string]int{
+		"SELECT count(*) FROM talent.budget": 3, "SELECT count(*) FROM talent.budget_line": 3,
+		"SELECT count(*) FROM talent.budget_amount": 3, "SELECT count(*) FROM talent.goal": 1,
+		"SELECT count(*) FROM talent.budget_share":                                                           3,
+		"SELECT count(*) FROM talent.budget WHERE name = 'His' AND owner_id = '" + bruno.User.String() + "'": 1,
+	} {
+		if n := other.count(sql); n != want {
+			t.Errorf("%s = %d, want %d", sql, n, want)
+		}
 	}
 }

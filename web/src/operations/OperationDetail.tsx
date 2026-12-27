@@ -25,7 +25,8 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { canEdit, transition, type Action } from './actions'
 import { DeleteDialog } from './DeleteDialog'
-import { writtenDate } from './fields'
+import { flags, type Flags } from './entry'
+import { BudgetFlags, Details, writtenDate } from './fields'
 import { dayOf, operationTitle } from './OperationRow'
 import { useUndo } from './UndoDialog'
 
@@ -96,6 +97,7 @@ function Detail({ id }: { id: string }) {
     >
       <Back />
       <Content operation={o} books={books} />
+      {canEdit(account) && <LineOptions operation={o} books={books} />}
       <Actions operation={o} editable={canEdit(account)} />
       {canEdit(account) && <Schedule operation={o} />}
       <History id={id} books={books} />
@@ -152,7 +154,16 @@ function Content({ operation: o, books }: { operation: Operation; books: Books }
             <li key={line.id}>
               <span>
                 {category(line)}
-                {(line.refund || line.note) && <small className="hint">{[line.refund && t('refund'), line.note].filter(Boolean).join(' · ')}</small>}
+                <small className="hint">
+                  {[
+                    line.refund && t('refund'),
+                    line.note,
+                    line.excluded && t('excludedLine'),
+                    !line.excluded && line.budget_shift && t(line.budget_shift < 0 ? 'shiftedBefore' : 'shiftedAfter'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
               </span>
               {money(line.amount)}
             </li>
@@ -211,6 +222,58 @@ function Content({ operation: o, books }: { operation: Operation; books: Books }
         </Card>
       )}
     </>
+  )
+}
+
+/** Behind « Plus »: what each category line counts in. */
+function LineOptions({ operation: o, books }: { operation: Operation; books: Books }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const refresh = useRefresh()
+  const offline = useOffline()
+  const { busy, error, run } = useAction()
+  const lines = o.splits.filter((s) => s.kind === 'category')
+  if (!lines.length || offline) return null
+
+  const set = (id: string, part: Flags) =>
+    run(async () => {
+      try {
+        await api.PATCH('/spaces/{space}/operations/{id}', {
+          params: { path: { space: space.id, id: o.id } },
+          body: {
+            version: o.version,
+            splits: o.splits.map((s) => {
+              const next = s.id === id ? { ...s, ...part } : s
+              return {
+                kind: next.kind,
+                ...(next.kind === 'category' && { category_id: next.category_id ?? null }),
+                amount: next.amount,
+                refund: next.refund,
+                ...(next.note && { note: next.note }),
+                ...flags(next),
+              }
+            }),
+          },
+        })
+      } catch (failure) {
+        throw failure instanceof ApiError && failure.current ? new ApiError(409, 'changed_meanwhile') : failure
+      } finally {
+        await refresh()
+      }
+    })
+
+  return (
+    <Details>
+      {lines.map((line) => (
+        <fieldset key={line.id} className="ticks" disabled={busy}>
+          <legend>
+            {books.categories.get(line.category_id ?? '')?.name ?? t('noCategory')} <Money value={line.amount.amount} currency={line.amount.currency} signed />
+          </legend>
+          <BudgetFlags excluded={!!line.excluded} shift={line.budget_shift ?? 0} onChange={(chosen) => void set(line.id, chosen)} />
+        </fieldset>
+      ))}
+      <ErrorMessage error={error} />
+    </Details>
   )
 }
 

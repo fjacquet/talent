@@ -190,6 +190,16 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	old, err := w.ledger.CreateCategory(ctx, who, ledger.CategoryInput{Name: "Old", Sense: "expense"})
 	must(err)
 	must(w.ledger.MergeCategory(ctx, who, old.ID, parent.ID))
+	// A budget, shared with whoever else is there, and a goal.
+	budget, err := w.ledger.CreateBudget(ctx, who, ledger.BudgetInput{Name: "Home", Currency: "CHF", Accounts: []uuid.UUID{account.ID},
+		Lines: []ledger.LineInput{{Category: &parent.ID, Side: "spent", Amount: chf("100.00"), Every: 1, Unit: "month", Starts: "2026-01-01"}}})
+	must(err)
+	others := w.texts("SELECT user_id::text FROM talent.membership WHERE space_id = $1 AND user_id <> $2 LIMIT 1", who.Space, who.User)
+	for _, other := range others {
+		must(w.ledger.ShareBudget(ctx, who, budget, []uuid.UUID{uuid.MustParse(other)}))
+	}
+	_, err = w.ledger.SetGoal(ctx, who, uuid.Nil(), ledger.GoalInput{Name: "Trip", Account: account.ID, Target: chf("500.00")})
+	must(err)
 	// A closed account refuses the deletion of what it holds: the purge must get past that too.
 	closed, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Old", Type: "cash", Currency: "CHF",
 		OpeningBalance: chf("1.00"), OpeningDate: "2026-01-01"})

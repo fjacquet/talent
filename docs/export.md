@@ -34,6 +34,8 @@ est absent.
 | `operations[]` | Voir ci-dessous. |
 | `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois), `source` (le genre de fichier). |
 | `history_entries[]` | Les opérations reprises d'une autre application, sur les comptes que vous lisez : `operation_id`, `account_id`, `import_id` (seulement pour vos imports), `fingerprint` (évite de reprendre deux fois). |
+| `budgets[]` | Budgets que vous voyez : `id`, `owner_id`, `name`, `currency`, `account_ids`, `shared_with` (pour vos budgets), `lines[]` (`id`, `category_id` absent pour les autres catégories, `side` (`spent`, `received`), `every`, `unit` (`week`, `month`, `year`), `starts_on`, `ends_on`, `carry`, `amounts[]` : `from_on`, `amount`). Ce qui est dépensé n'y est pas : il se calcule. |
+| `goals[]` | Vos objectifs d'épargne : `id`, `name`, `account_id`, `target`, `due_on`. |
 | `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
 | `schedules[]` | Les échéances que vous voyez : compte (et second compte d'un virement), modèle, rythme (`every`, `unit`, `start`, `until`, `count`), tolérance, confirmation automatique, rappel, et `occurrences[]`, les jours déjà écrits avec leur opération. À la reprise, les échéances d'une autre personne sont « à reprendre ». |
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
@@ -52,7 +54,7 @@ rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux d
 `statement_id`, `created_by`, `version`, `splits[]` et `transfer`.
 
 - `splits[]` : `id`, `kind` (`category`, `transfer`, `adjustment`), `category_id`, `transfer_id`,
-  `amount`, `refund`, `note`. La somme des lignes est le montant de l'opération.
+  `amount`, `refund`, `note`, `excluded` (hors des rapports et des budgets), `budget_shift` (-1 ou 1 : comptée dans la période de budget précédente ou suivante). La somme des lignes est le montant de l'opération.
 - `transfer` : `id` (commun aux deux côtés), `state` (`complete`, `awaiting`), `counterpart`
   (l'identifiant de l'autre compte, `not_shared` ou `awaited`), `counterpart_amount`, `rate`.
   L'autre côté n'est dit que si vous lisez son compte.

@@ -61,7 +61,8 @@ inscription publique.
 | Robustesse | Suppression d'une famille depuis l'application | Pas fait |
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
 | Pilotage | Échéances : opérations et virements qui se répètent, calendrier, rappel, rapprochement à l'import ; solde minimal | Fait |
-| Plus tard | Budgets, objectifs, titres, dépenses communes, prêts, autres formats | Pas fait |
+| Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
+| Plus tard | Titres, dépenses communes, prêts, autres formats | Pas fait |
 
 L'interface est en français et en anglais, avec thèmes clair et sombre et raccourcis clavier. La cible
 d'accessibilité est WCAG 2.2 AA.

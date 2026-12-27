@@ -13,7 +13,8 @@ rien n'est converti ni additionné d'une devise à l'autre.
   apparaissent sous « Sans sous-catégorie ».
 - Un remboursement diminue la dépense ; il ne compte pas comme un revenu.
 - Les virements entre comptes ne sont pas comptés, mais leurs frais le sont.
-- Les ajustements de solde et les opérations prévues ou annulées ne sont pas comptés.
+- Les ajustements de solde et les opérations prévues ou annulées ne sont pas comptés, ni les lignes
+  mises [hors des rapports et des budgets](budgets.md#une-operation-a-part).
 
 Toucher une ligne ouvre la liste des opérations qui la composent. Le total de la liste est celui de
 la ligne.

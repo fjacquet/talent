@@ -73,6 +73,10 @@ func translate(err error) error {
 		return conflict("id_reused")
 	case "statement_one_draft":
 		return conflict("statement_draft")
+	case "budget_line_one":
+		return conflict("budget_line_taken")
+	case "budget_share_space_id_user_id_fkey":
+		return invalid("user_ids")
 	}
 	// A row that row-level security does not let the caller write.
 	if pg.Code == "42501" && strings.HasPrefix(pg.Message, "new row violates row-level security") {

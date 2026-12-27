@@ -419,7 +419,7 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 	next := *cur
 	next.Version++
 	l := cur.Splits[0]
-	l.Kind, l.Category, l.Transfer, l.Refund = "transfer", nil, &transfer, false
+	l.Kind, l.Category, l.Transfer, l.Refund, l.Excluded, l.BudgetShift = "transfer", nil, &transfer, false, false, 0
 	next.Splits = []Split{l}
 	wrote(cur.Account)
 	return &transfer, s.apply(ctx, tx, seq, "link", cur, &next, 0)

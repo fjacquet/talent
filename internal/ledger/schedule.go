@@ -468,7 +468,8 @@ func asWritten(op, want *Operation) bool {
 		op.BookedOn == nil && op.ValueOn == nil && op.Note == want.Note && same(op.PayeeID, want.PayeeID) &&
 		slices.EqualFunc(op.Splits, want.Splits, func(x, y Split) bool {
 			return x.Kind == y.Kind && same(x.Category, y.Category) && sameMoney(&x.Amount, &y.Amount) &&
-				x.Refund == y.Refund && x.Note == y.Note
+				x.Refund == y.Refund && x.Note == y.Note &&
+				x.Excluded == y.Excluded && x.BudgetShift == y.BudgetShift
 		})
 }
 
@@ -761,7 +762,8 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 		case "adjustment":
 			return nil, &ErrRule{Code: "adjustment_repeated"}
 		case "category":
-			in.Splits = append(in.Splits, SplitInput{Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note})
+			in.Splits = append(in.Splits, SplitInput{Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note,
+				Excluded: l.Excluded, BudgetShift: l.BudgetShift})
 		}
 	}
 	if len(ops) == 2 {

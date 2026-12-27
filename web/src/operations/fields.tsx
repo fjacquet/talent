@@ -1,4 +1,5 @@
 // Parts that the form of an operation and that of a transfer share.
+import type { Flags } from './entry'
 import { Calendar, ChevronRight } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -80,6 +81,28 @@ export function AccountRow({ label, accounts, value, onChange }: { label: string
         ))}
       </select>
       <ChevronRight aria-hidden="true" />
+    </label>
+  )
+}
+
+/** Of category lines: the budget period it counts in, or out of reports and budgets. One list: a tick is too small a target. */
+export function BudgetFlags({ excluded, shift, onChange }: { excluded: boolean; shift: number; onChange: (flags: Required<Flags>) => void }) {
+  const { t } = useTranslation()
+  return (
+    <label className="field">
+      <span>{t('budgetShift')}</span>
+      <select
+        value={excluded ? 'out' : shift}
+        onChange={(event) => {
+          const chosen = event.target.value
+          onChange({ excluded: chosen === 'out', budget_shift: chosen === 'out' ? 0 : (Number(chosen) as -1 | 0 | 1) })
+        }}
+      >
+        <option value={0}>{t('shiftNone')}</option>
+        <option value={-1}>{t('shiftBefore')}</option>
+        <option value={1}>{t('shiftAfter')}</option>
+        <option value="out">{t('excludeLine')}</option>
+      </select>
     </label>
   )
 }

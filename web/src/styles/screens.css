@@ -2613,3 +2613,71 @@ h2.late {
   display: grid;
   gap: 0.75rem;
 }
+
+/* Budgets and goals */
+.budget-lines a,
+.warnings a {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  min-height: 44px;
+  padding-block: 0.6rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.budget-lines .name,
+.warnings .name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.budget-lines .left {
+  font-size: 0.9rem;
+}
+
+.budget-lines .over,
+.warnings .over {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.gauge {
+  width: 100%;
+  height: 0.6rem;
+  flex: none;
+  overflow: visible;
+}
+
+.gauge .track {
+  fill: var(--line);
+}
+
+.gauge .fill {
+  fill: var(--link);
+}
+
+.gauge.near .fill {
+  fill: var(--gold);
+}
+
+.gauge.over .fill {
+  fill: var(--danger);
+}
+
+.gauge .now {
+  fill: var(--text);
+}
+
+.budget {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ticks {
+  display: flex;
+  flex-direction: column;
+}

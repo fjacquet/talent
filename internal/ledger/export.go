@@ -34,15 +34,18 @@ type Document struct {
 	Family     ExportFamily `json:"family"`
 	Members    []Member     `json:"members"`
 	// Former are those who left and whose names the history still shows.
-	Former     []ExportPerson     `json:"former_members"`
-	Categories []ExportCategory   `json:"categories"`
-	Known      []ExportKnownRow   `json:"known_labels"`
-	Sites      []ExportSite       `json:"known_sites"`
-	Payees     []ExportPayee      `json:"payees"`
-	Accounts   []ExportAccount    `json:"accounts"`
-	Imports    []ExportImport     `json:"imports"`
-	Statements []ExportStatement  `json:"statements"`
-	Schedules  []ExportSchedule   `json:"schedules"`
+	Former     []ExportPerson    `json:"former_members"`
+	Categories []ExportCategory  `json:"categories"`
+	Known      []ExportKnownRow  `json:"known_labels"`
+	Sites      []ExportSite      `json:"known_sites"`
+	Payees     []ExportPayee     `json:"payees"`
+	Accounts   []ExportAccount   `json:"accounts"`
+	Imports    []ExportImport    `json:"imports"`
+	Statements []ExportStatement `json:"statements"`
+	Schedules  []ExportSchedule  `json:"schedules"`
+	// Budgets are those the person sees, and Goals their own.
+	Budgets    []ExportBudget     `json:"budgets"`
+	Goals      []ExportGoal       `json:"goals"`
 	Operations []Operation        `json:"operations,omitempty"`
 	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
 	Links      []ExportAllocation `json:"allocations,omitempty"`
@@ -88,6 +91,45 @@ type ExportStatement struct {
 	DoneAt     *time.Time   `json:"done_at,omitempty"`
 	AuthorDone *uuid.UUID   `json:"author_done,omitempty"`
 	Ticks      []ExportTick `json:"ticks,omitempty"`
+}
+
+// ExportBudget is a budget with every amount of its lines. SharedWith is told of one's own.
+type ExportBudget struct {
+	ID         uuid.UUID          `json:"id"`
+	Owner      uuid.UUID          `json:"owner_id"`
+	Name       string             `json:"name"`
+	Currency   string             `json:"currency"`
+	Accounts   []uuid.UUID        `json:"account_ids"`
+	SharedWith []uuid.UUID        `json:"shared_with,omitempty"`
+	Lines      []ExportBudgetLine `json:"lines"`
+}
+
+// ExportBudgetLine is a line of one.
+type ExportBudgetLine struct {
+	ID       uuid.UUID      `json:"id"`
+	Category *uuid.UUID     `json:"category_id,omitempty"`
+	Side     string         `json:"side"`
+	Every    int            `json:"every"`
+	Unit     string         `json:"unit"`
+	Starts   Date           `json:"starts_on"`
+	Ends     *Date          `json:"ends_on,omitempty"`
+	Carry    bool           `json:"carry"`
+	Amounts  []ExportAmount `json:"amounts"`
+}
+
+// ExportAmount is the amount of each period from the one that starts on From.
+type ExportAmount struct {
+	From   Date        `json:"from_on"`
+	Amount money.Money `json:"amount"`
+}
+
+// ExportGoal is a savings goal.
+type ExportGoal struct {
+	ID      uuid.UUID   `json:"id"`
+	Name    string      `json:"name"`
+	Account uuid.UUID   `json:"account_id"`
+	Target  money.Money `json:"target"`
+	Due     *Date       `json:"due_on,omitempty"`
 }
 
 // ExportTick is what a person said of one operation in a statement.
@@ -551,7 +593,56 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		FROM import i LEFT JOIN import_row r ON r.space_id = i.space_id AND r.import_id = i.id
 		WHERE i.space_id = `+curSpace+` AND i.author = `+curUser+` AND i.state = 'done'
 		GROUP BY i.space_id, i.id, r.decision ORDER BY i.done_at, i.id, r.decision`)
+	if err == nil {
+		doc.Budgets, err = s.exportBudgets(ctx, tx, who)
+	}
+	if err == nil {
+		var goals []Goal
+		goals, err = s.goals(ctx, tx)
+		doc.Goals = []ExportGoal{}
+		for _, g := range goals {
+			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due})
+		}
+	}
 	return doc, logos, err
+}
+
+func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) ([]ExportBudget, error) {
+	list, err := s.budgets(ctx, tx, uuid.Nil())
+	if err != nil {
+		return nil, err
+	}
+	out := []ExportBudget{}
+	for _, b := range list {
+		x := ExportBudget{ID: b.ID, Owner: b.Owner, Name: b.Name, Currency: b.Currency, Accounts: b.accounts, Lines: []ExportBudgetLine{}}
+		if b.Owner == who.User {
+			shares, err := s.shares(ctx, tx, b)
+			if err != nil {
+				return nil, err
+			}
+			for _, share := range shares {
+				x.SharedWith = append(x.SharedWith, share.User)
+			}
+		}
+		for _, l := range b.lines {
+			line := ExportBudgetLine{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit,
+				Starts: day2date(l.starts), Carry: l.Carry, Amounts: []ExportAmount{}}
+			if l.ends != nil {
+				end := day2date(*l.ends)
+				line.Ends = &end
+			}
+			for _, a := range l.amounts {
+				m, err := money.Parse(a.amount.Text('f'), b.Currency)
+				if err != nil {
+					return nil, err
+				}
+				line.Amounts = append(line.Amounts, ExportAmount{day2date(a.from), m})
+			}
+			x.Lines = append(x.Lines, line)
+		}
+		out = append(out, x)
+	}
+	return out, nil
 }
 
 // exportJSON writes the head, then each long list as it is read.
@@ -836,7 +927,8 @@ func readme(language string) string {
 
 What is here
 - talent.json: everything you see in Talent: the family and its members, accounts (with full IBAN),
-  categories, known names, payees, operations, bank lines, your imports and the history.
+  categories, known names, payees, operations, bank lines, your imports, the budgets you see, your
+  savings goals and the history.
 - comptes/: one CSV file per account, for a spreadsheet. UTF-8, separator ";".
   A text that starts like a formula is preceded by an apostrophe.
 - logos/ and sites/: the pictures of accounts, payees and merchants.
@@ -855,7 +947,7 @@ The person who runs a Talent server can make your family again from this file.
 Ce qu'il y a ici
 - talent.json : tout ce que vous voyez dans Talent : la famille et ses membres, les comptes (IBAN
   complet), les catégories, les noms connus, les tiers, les opérations, les lignes de banque,
-  vos imports et l'historique.
+  vos imports, les budgets que vous voyez, vos objectifs et l'historique.
 - comptes/ : un fichier CSV par compte, pour un tableur. UTF-8, séparateur « ; ».
   Un texte qui commence comme une formule est précédé d'une apostrophe.
 - logos/ et sites/ : les images des comptes, des tiers et des commerçants.

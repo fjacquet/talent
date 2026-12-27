@@ -81,6 +81,24 @@ func TestFill(t *testing.T) {
 			if len(series) != 2 {
 				t.Errorf("%d series, want the rent and a salary", len(series))
 			}
+			// Both see the budget of the shared account, and Alix a goal.
+			space := func(user uuid.UUID) store.Who { return store.Who{User: user, Space: spaceOf(user)} }
+			for _, p := range people {
+				budgets, err := book.Budgets(ctx, space(p.ID), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(budgets) != 1 || len(budgets[0].Lines) < 3 {
+					t.Errorf("budgets of %s = %+v", p.Name, budgets)
+				}
+			}
+			goals, err := book.Goals(ctx, space(people[0].ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(goals) != 1 || goals[0].Monthly == nil {
+				t.Errorf("goals = %+v", goals)
+			}
 			// The next start changes nothing.
 			if err := Fill(ctx, signer, book, now()); err != nil {
 				t.Fatal(err)

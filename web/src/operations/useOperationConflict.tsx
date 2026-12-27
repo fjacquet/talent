@@ -5,6 +5,7 @@ import { api, type Operation } from '../api/client'
 import { same, type Wanted } from '../api/conflict'
 import type { Account, Category } from '../api/queries'
 import type { paths } from '../api/schema'
+import { flags } from './entry'
 import { useSession } from '../auth/session'
 import { newId } from '../lib/newId'
 import { formatMoney } from '../money/money'
@@ -19,7 +20,7 @@ export type Values = Required<Omit<Wanted, 'state' | 'cleared' | 'original'>>
 export const valuesOf = (o: Operation): Values => ({
   account_id: o.account_id,
   amount: o.amount,
-  splits: o.splits.map((s) => ({ kind: s.kind, category_id: s.category_id ?? null, amount: s.amount, refund: s.refund, note: s.note })),
+  splits: o.splits.map((s) => ({ kind: s.kind, category_id: s.category_id ?? null, amount: s.amount, refund: s.refund, note: s.note, ...flags(s) })),
   operated_on: o.operated_on ?? null,
   booked_on: o.booked_on ?? null,
   value_on: o.value_on ?? null,

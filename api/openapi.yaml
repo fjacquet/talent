@@ -971,6 +971,9 @@ paths:
         - { name: payee, in: query, schema: { type: string }, description: "A payee id, or none" }
         - { name: currency, in: query, schema: { type: string } }
         - { name: side, in: query, schema: { type: string, enum: [spent, received] }, description: "The category lines of one side, as the reports have them; the totals are theirs" }
+        - { name: budget, in: query, schema: { type: string, format: uuid }, description: "With line: what that line of the budget counts in the period that holds date" }
+        - { name: line, in: query, schema: { type: string }, description: "A line of the budget, or none for what was spent in the month and no line takes" }
+        - { name: date, in: query, schema: { type: string, format: date }, description: "The day of the budget period; absent: today" }
         - { name: from, in: query, schema: { type: string, format: date }, description: "By effective date, the day of the operation or else of the booking" }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: state, in: query, schema: { $ref: "#/components/schemas/State" } }
@@ -1517,6 +1520,228 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/NetWorthReport" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/budgets:
+    get:
+      summary: "The budgets one sees, as they stand on a day: each line in its period that holds it"
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: date, in: query, schema: { type: string, format: date }, description: "Absent: today" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [budgets], properties: { budgets: { type: array, items: { $ref: "#/components/schemas/Budget" } } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Make a budget on accounts one reads, all of its currency
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetInput" }
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string, format: uuid } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/budgets/proposal:
+    get:
+      summary: "The average spent per month and main category, from three months of data"
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: currency, in: query, required: true, schema: { type: string } }
+        - { name: account, in: query, required: true, schema: { type: array, items: { type: string, format: uuid } } }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BudgetProposal" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/budgets/{id}:
+    patch:
+      summary: Rename a budget or change its accounts (owner)
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { name: { type: string }, account_ids: { type: array, items: { type: string, format: uuid } } } }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Delete a budget (owner)
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/budgets/{id}/lines:
+    post:
+      summary: Add a line (owner)
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LineInput" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/budgets/{id}/lines/{line}:
+    patch:
+      summary: Change the amount, the carry-over or the end of a line (owner)
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: line, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinePatch" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Remove a line (owner)
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: line, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/budgets/{id}/shares:
+    put:
+      summary: "Set who the budget is shared with; each sees it while they read all its accounts (owner)"
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [user_ids], properties: { user_ids: { type: array, items: { type: string, format: uuid } } } }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/goals:
+    get:
+      summary: The savings goals of the caller
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [goals], properties: { goals: { type: array, items: { $ref: "#/components/schemas/Goal" } } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Make a goal on an account one reads
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalInput" }
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string, format: uuid } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/goals/{id}:
+    patch:
+      summary: Change a goal
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalInput" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Delete a goal
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Done }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2251,7 +2476,7 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `budget_line_taken`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
       description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated` or `statement_period`"
@@ -2464,6 +2689,102 @@ components:
         state: { $ref: "#/components/schemas/TransferState" }
         rate: { type: string }
         operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
+    BudgetInput:
+      type: object
+      additionalProperties: false
+      required: [name, currency, account_ids]
+      properties:
+        name: { type: string }
+        currency: { type: string }
+        account_ids: { type: array, items: { type: string, format: uuid } }
+        lines: { type: array, items: { $ref: "#/components/schemas/LineInput" } }
+    LineInput:
+      type: object
+      additionalProperties: false
+      required: [side, amount, every, unit, starts_on]
+      properties:
+        category_id: { type: [string, "null"], format: uuid, description: "Absent or null: the line of the other categories" }
+        side: { type: string, enum: [spent, received] }
+        amount: { $ref: "#/components/schemas/Money" }
+        every: { type: integer, minimum: 1, maximum: 120 }
+        unit: { type: string, enum: [week, month, year] }
+        starts_on: { type: string, format: date }
+        ends_on: { type: [string, "null"], format: date, description: A day of the last period }
+        carry: { type: boolean }
+    LinePatch:
+      type: object
+      additionalProperties: false
+      properties:
+        amount: { $ref: "#/components/schemas/Money" }
+        scope: { type: string, enum: [period, from, all], description: "The period that holds date, it and those after (the default), or all" }
+        date: { type: string, format: date }
+        carry: { type: boolean }
+        ends_on: { type: [string, "null"], format: date }
+    BudgetLine:
+      type: object
+      additionalProperties: false
+      required: [id, side, every, unit, starts_on, carry, active, from, to, amount]
+      properties:
+        id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        side: { type: string, enum: [spent, received] }
+        every: { type: integer }
+        unit: { type: string, enum: [week, month, year] }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date }
+        carry: { type: boolean }
+        active: { type: boolean, description: The line has a period that holds the day }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        amount: { $ref: "#/components/schemas/Money" }
+        carried: { $ref: "#/components/schemas/Money" }
+        spent: { $ref: "#/components/schemas/Money" }
+        left: { $ref: "#/components/schemas/Money" }
+    Budget:
+      type: object
+      additionalProperties: false
+      required: [id, name, currency, owner_id, mine, account_ids, lines]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        currency: { type: string }
+        owner_id: { type: string, format: uuid }
+        mine: { type: boolean }
+        account_ids: { type: array, items: { type: string, format: uuid } }
+        shares: { type: array, items: { type: object, additionalProperties: false, required: [user_id], properties: { user_id: { type: string, format: uuid }, has: { type: boolean, description: "Whether they see it now; told to an owner who holds every account" } } } }
+        lines: { type: array, items: { $ref: "#/components/schemas/BudgetLine" } }
+        outside: { $ref: "#/components/schemas/Money", description: Spent in the month of the day and taken by no line }
+    BudgetProposal:
+      type: object
+      additionalProperties: false
+      required: [months, lines]
+      properties:
+        months: { type: integer }
+        lines: { type: array, items: { type: object, additionalProperties: false, required: [amount], properties: { category_id: { type: string, format: uuid }, amount: { $ref: "#/components/schemas/Money" } } } }
+    GoalInput:
+      type: object
+      additionalProperties: false
+      required: [name, account_id, target]
+      properties:
+        name: { type: string }
+        account_id: { type: string, format: uuid }
+        target: { $ref: "#/components/schemas/Money" }
+        due_on: { type: [string, "null"], format: date }
+    Goal:
+      type: object
+      additionalProperties: false
+      required: [id, name, account_id, target, reached, late]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        account_id: { type: string, format: uuid }
+        target: { $ref: "#/components/schemas/Money" }
+        due_on: { type: string, format: date }
+        saved: { $ref: "#/components/schemas/Money" }
+        monthly: { $ref: "#/components/schemas/Money" }
+        arrival_on: { type: string, format: date }
+        reached: { type: boolean }
+        late: { type: boolean }
     Split:
       type: object
       additionalProperties: false
@@ -2476,6 +2797,8 @@ components:
         amount: { $ref: "#/components/schemas/Money" }
         refund: { type: boolean }
         note: { type: string }
+        excluded: { type: boolean, description: Out of reports and budgets }
+        budget_shift: { type: integer, enum: [-1, 1], description: Counted in the budget period before or after }
     SplitInput:
       type: object
       additionalProperties: false
@@ -2486,6 +2809,8 @@ components:
         amount: { $ref: "#/components/schemas/Money" }
         refund: { type: boolean }
         note: { type: string, maxLength: 2000 }
+        excluded: { type: boolean, description: "Out of reports and budgets; category lines only" }
+        budget_shift: { type: integer, enum: [-1, 0, 1], description: "Counted in the budget period before or after; category lines only" }
     Page:
       type: object
       additionalProperties: false

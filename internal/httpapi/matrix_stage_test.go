@@ -197,6 +197,31 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			t.Fatal(err)
 		}
 	}
+	// A budget on the shared account, shared with those who read it, one on the private one, and a goal.
+	budgetOf := func(name string, account uuid.UUID) (uuid.UUID, string) {
+		t.Helper()
+		id, err := w.ledger.CreateBudget(ctx, f.Alice, ledger.BudgetInput{Name: name, Currency: "CHF", Accounts: []uuid.UUID{account},
+			Lines: []ledger.LineInput{{Category: &f.Food, Side: "spent", Amount: chf("500.00"), Every: 1, Unit: "month", Starts: "2026-01-01"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var line string
+		if err := w.db.Super.QueryRow(ctx, "SELECT id::text FROM talent.budget_line WHERE budget_id = $1", id).Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		return id, line
+	}
+	budget, budgetLine := budgetOf("Hidden-budget", f.Joint)
+	privateBudget, _ := budgetOf("Hidden-budget-private", f.Private)
+	if err := w.ledger.ShareBudget(ctx, f.Alice, budget, []uuid.UUID{f.Bruno.User, f.Chloe.User}); err != nil {
+		t.Fatal(err)
+	}
+	goal, err := w.ledger.SetGoal(ctx, f.Alice, uuid.Nil(), ledger.GoalInput{Name: "Hidden-goal", Account: f.Joint, Target: chf("90000.00")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.secrets[1].more = append(s.secrets[1].more, "Hidden-budget\"", budget.String(), goal.String())
+	s.secrets[0].more = append(s.secrets[0].more, "Hidden-budget-private", privateBudget.String())
 	// Logos last, so that the suggestions and lists of the matrix hold their ids.
 	payeeOf := func(op string) (id string) {
 		t.Helper()
@@ -325,7 +350,9 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"privateLogo": privateLogo, "jointLogo": jointLogo, "line": line.String(), "linkedOp": linkedOp.String(),
 		"splitLine": lineB.String(), "done": done.ID.String(), "digest": pending.Digest,
 		"privateSeries": series["privateSeries"], "jointSeries": series["jointSeries"],
-		"transferSeries": series["transferSeries"], "camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
+		"transferSeries": series["transferSeries"],
+		"budget":         budget.String(), "budgetLine": budgetLine, "goal": goal.String(),
+		"camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
 
 	users := [people]uuid.UUID{f.Alice.User, f.Bruno.User, f.Chloe.User, dana, erin, frank, f.David.User, f.David.User, gina}
 	for i := range people {
@@ -392,7 +419,8 @@ func (s *stage) fill(text string, person int) string {
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
-		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence"} {
+		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
+		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

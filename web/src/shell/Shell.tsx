@@ -64,6 +64,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <Wallet aria-hidden="true" />
             {t('navAccounts')}
           </NavLink>
+          {/* On a phone, from the home screen: no sixth tab. */}
+          <NavLink to="/budgets" className="wide">
+            {t('budgets')}
+          </NavLink>
           <NavLink to="/reports" className="wide">
             {t('reports')}
           </NavLink>

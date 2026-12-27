@@ -227,3 +227,65 @@ func TestVolume(t *testing.T) {
 		return err
 	})
 }
+
+// A year of 100 000 operations: the page of budgets and the list behind a line stay under 500 ms.
+func TestVolumeBudgets(t *testing.T) {
+	b := newBook(t)
+	accounts, _, _ := seedVolume(t, b)
+	var categories []uuid.UUID
+	for i := range 30 {
+		c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "C" + strconv.Itoa(i), Sense: "expense"})
+		b.must(err)
+		categories = append(categories, c.ID)
+	}
+	year := time.Now().Year() - 1
+	for _, sql := range []string{
+		"SET session_replication_role = replica",
+		fmt.Sprintf("UPDATE talent.operation SET operated_on = date '%d-01-01' + mod(abs(hashtext(id::text)), 365)", year),
+		"SET session_replication_role = origin",
+	} {
+		_, err := b.db.Super.Exec(ctx, sql)
+		b.must(err)
+	}
+	_, err := b.db.Super.Exec(ctx, "UPDATE talent.split SET category_id = ($1::uuid[])[1 + mod(abs(hashtext(id::text)), 30)]", categories)
+	b.must(err)
+	_, err = b.db.Super.Exec(ctx, "VACUUM ANALYZE")
+	b.must(err)
+	var lines []ledger.LineInput
+	for _, c := range append(categories[:20], uuid.Nil()) {
+		id := &c
+		if c == uuid.Nil() {
+			id = nil
+		}
+		lines = append(lines, ledger.LineInput{Category: id, Side: "spent", Amount: amount("CHF", "1000"), Every: 1, Unit: "month",
+			Starts: ledger.Date(fmt.Sprintf("%d-01-01", year)), Carry: true})
+	}
+	id, err := b.CreateBudget(ctx, b.Bruno, ledger.BudgetInput{Name: "All", Currency: "CHF", Accounts: accounts[:15], Lines: lines})
+	b.must(err)
+	day := ledger.Date(fmt.Sprintf("%d-12-15", year))
+	var line uuid.UUID
+	measure := func(name string, f func() error) {
+		t.Helper()
+		var worst time.Duration
+		for range 8 {
+			begin := time.Now()
+			b.must(f())
+			worst = max(worst, time.Since(begin))
+		}
+		t.Logf("%-36s %4d ms", name, worst.Milliseconds())
+		if worst > budget {
+			t.Errorf("%s takes %v, more than %v", name, worst, budget)
+		}
+	}
+	measure("budgets, a year carried over", func() error {
+		list, err := b.Budgets(ctx, b.Bruno, day)
+		if err == nil {
+			line = list[0].Lines[0].ID
+		}
+		return err
+	})
+	measure("list of a budget line", func() error {
+		_, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Budget: &id, Line: &line, Date: day})
+		return err
+	})
+}

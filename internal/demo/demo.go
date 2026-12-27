@@ -104,6 +104,42 @@ func (b *books) write(alix, sacha store.Who) {
 	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Marché du Pont", Amount: b.money("-23.40 CHF")}, b.today)
 	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Garage du Lac", Note: "Service annuel", Amount: b.money("-640 CHF"),
 		Splits: []ledger.SplitInput{b.line("Voiture", "-640 CHF")}}, b.today.AddDate(0, 0, 10))
+	b.budget(alix, joint, sacha)
+	b.goal(alix, savings)
+}
+
+// budget is the one of the household, on the shared account, which both read.
+func (b *books) budget(who store.Who, account uuid.UUID, with store.Who) {
+	start := ledger.Date(b.day(months-1, 1).Format(time.DateOnly))
+	in := ledger.BudgetInput{Name: "Ménage", Currency: "CHF", Accounts: []uuid.UUID{account}}
+	line := func(category, amount string) {
+		id := b.category(category)
+		if category != "" && id == nil {
+			return // TALENT_CATEGORIES_FILE may name others.
+		}
+		in.Lines = append(in.Lines, ledger.LineInput{Category: id, Side: "spent", Amount: b.money(amount), Every: 1, Unit: "month", Starts: start})
+	}
+	line("Courses", "450 CHF")
+	line("Logement", "1900 CHF")
+	line("Transports Publics", "80 CHF")
+	line("", "800 CHF")
+	if b.err != nil {
+		return
+	}
+	id, err := b.ledger.CreateBudget(b.ctx, who, in)
+	b.keep(err)
+	if b.err == nil {
+		b.keep(b.ledger.ShareBudget(b.ctx, who, id, []uuid.UUID{with.User}))
+	}
+}
+
+func (b *books) goal(who store.Who, account uuid.UUID) {
+	due := ledger.Date(b.today.AddDate(0, 8, 0).Format(time.DateOnly))
+	in := ledger.GoalInput{Name: "Vacances d’été", Account: account, Target: b.money("20000 CHF"), Due: &due}
+	if b.err == nil {
+		_, err := b.ledger.SetGoal(b.ctx, who, uuid.Nil(), in)
+		b.keep(err)
+	}
 }
 
 // day is one day of the month that is back months ago.

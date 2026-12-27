@@ -7,7 +7,13 @@ import { add, D, MoneyError, parseMoney, rate, round, split, type Money } from '
 
 export type SplitInput = components['schemas']['SplitInput']
 
-export type Line = { category: string | null; text: string; kind?: 'category' | 'adjustment'; refund?: boolean; note?: string }
+export type Line = { category: string | null; text: string; kind?: 'category' | 'adjustment'; refund?: boolean; note?: string } & Flags
+
+/** Out of reports and budgets, or counted in the period before or after. */
+export type Flags = Pick<SplitInput, 'excluded' | 'budget_shift'>
+
+/** What is set, and nothing else: a line without them is written as before. */
+export const flags = ({ excluded, budget_shift }: Flags): Flags => ({ ...(excluded && { excluded }), ...(budget_shift && { budget_shift }) })
 
 export type Mode = 'amounts' | 'percent'
 
@@ -63,6 +69,7 @@ export function divide(lines: Line[], mode: Mode, total: Money | undefined, dire
         amount: amounts[i]!,
         refund: refunds(lines[i], direction, senses),
         ...(note && { note }),
+        ...flags(lines[i]),
       }
     })
 

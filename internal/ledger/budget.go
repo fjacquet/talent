@@ -1,0 +1,857 @@
+package ledger
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+	"uuid"
+
+	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// Budgets. A budget is seen by its owner and those it is shared with while they read all its accounts,
+// and written by its owner. Nothing of what is spent is stored: budget_period.go computes it.
+
+const (
+	maxBudgetAccounts = 100
+	maxBudgetLines    = 200
+)
+
+// BudgetInput creates a budget.
+type BudgetInput struct {
+	Name     string      `json:"name"`
+	Currency string      `json:"currency"`
+	Accounts []uuid.UUID `json:"account_ids"`
+	Lines    []LineInput `json:"lines"`
+}
+
+// LineInput is a new line; without a category, that of the others.
+type LineInput struct {
+	Category *uuid.UUID  `json:"category_id"`
+	Side     string      `json:"side"`
+	Amount   money.Money `json:"amount"`
+	Every    int         `json:"every"`
+	Unit     string      `json:"unit"`
+	Starts   Date        `json:"starts_on"`
+	Ends     *Date       `json:"ends_on"`
+	Carry    bool        `json:"carry"`
+}
+
+// BudgetPatch changes the name or the accounts of a budget.
+type BudgetPatch struct {
+	Name     *string     `json:"name"`
+	Accounts []uuid.UUID `json:"account_ids"`
+}
+
+// LinePatch changes a line. Amount applies to the period that holds Date and, by Scope, to those that
+// follow ("from", the default), to it alone ("period") or to every one ("all").
+type LinePatch struct {
+	Amount *money.Money   `json:"amount"`
+	Scope  string         `json:"scope"`
+	Date   Date           `json:"date"`
+	Carry  *bool          `json:"carry"`
+	Ends   Nullable[Date] `json:"ends_on"`
+}
+
+// BudgetShare is one person a budget is shared with. Has is told to an owner who holds every account,
+// and so already knows who reads them.
+type BudgetShare struct {
+	User uuid.UUID `json:"user_id"`
+	Has  *bool     `json:"has,omitempty"`
+}
+
+// LineStatus is a line in the period that holds the day asked for. The figures are absent when no
+// amount can hold one of them.
+type LineStatus struct {
+	ID       uuid.UUID  `json:"id"`
+	Category *uuid.UUID `json:"category_id,omitempty"`
+	Side     string     `json:"side"`
+	Every    int        `json:"every"`
+	Unit     string     `json:"unit"`
+	Starts   Date       `json:"starts_on"`
+	Ends     *Date      `json:"ends_on,omitempty"`
+	Carry    bool       `json:"carry"`
+	// Active: the line has a period that holds the day.
+	Active  bool         `json:"active"`
+	From    Date         `json:"from"`
+	To      Date         `json:"to"`
+	Amount  money.Money  `json:"amount"`
+	Carried *money.Money `json:"carried,omitempty"`
+	Spent   *money.Money `json:"spent,omitempty"`
+	Left    *money.Money `json:"left,omitempty"`
+}
+
+// Budget is a budget with what its lines have on one day.
+type Budget struct {
+	ID       uuid.UUID     `json:"id"`
+	Name     string        `json:"name"`
+	Currency string        `json:"currency"`
+	Owner    uuid.UUID     `json:"owner_id"`
+	Mine     bool          `json:"mine"`
+	Accounts []uuid.UUID   `json:"account_ids"`
+	Shares   []BudgetShare `json:"shares,omitempty"`
+	Lines    []LineStatus  `json:"lines"`
+	// Outside is what was spent in the month of the day and that no line takes.
+	Outside *money.Money `json:"outside,omitempty"`
+}
+
+// seenBudget states for the budget alias b what the policies ask budgets_seen: owned, or shared with
+// the caller, and every account of it read. It does not call that function, so that one wrong does not
+// open both.
+func (s *Service) seenBudget(b string) string {
+	if s.SkipAccessChecks {
+		return ""
+	}
+	return " AND (" + b + ".owner_id = " + curUser + " OR budget_shared_with_me(" + b + ".id)" +
+		" AND EXISTS (SELECT FROM budget_account ba WHERE ba.space_id = " + b + ".space_id AND ba.budget_id = " + b + ".id))" +
+		" AND NOT EXISTS (SELECT FROM budget_account ba WHERE ba.space_id = " + b + ".space_id AND ba.budget_id = " + b + ".id" +
+		" AND ba.account_id NOT IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
+		" AND user_id = " + curUser + " AND level >= 2))"
+}
+
+// budgetRow is a budget as the tables hold it.
+type budgetRow struct {
+	ID       uuid.UUID
+	Owner    uuid.UUID
+	Name     string
+	Currency string
+	accounts []uuid.UUID
+	lines    []budgetLine
+}
+
+// budgets reads the budgets that the caller sees, or only the one asked for.
+func (s *Service) budgets(ctx context.Context, tx pgx.Tx, only uuid.UUID) (list []*budgetRow, err error) {
+	rows, err := tx.Query(ctx, "SELECT b.id, b.owner_id, b.name, b.currency FROM budget b WHERE b.space_id = "+curSpace+
+		" AND ($1 = '00000000-0000-0000-0000-000000000000'::uuid OR b.id = $1)"+s.seenBudget("b")+" ORDER BY b.name, b.id", only)
+	if err != nil {
+		return nil, err
+	}
+	at := map[uuid.UUID]*budgetRow{}
+	var b budgetRow
+	if _, err := pgx.ForEachRow(rows, []any{&b.ID, &b.Owner, &b.Name, &b.Currency}, func() error {
+		row := b
+		list, at[b.ID] = append(list, &row), &row
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(list))
+	for i, b := range list {
+		ids[i] = b.ID
+	}
+	rows, err = tx.Query(ctx, "SELECT budget_id, account_id FROM budget_account WHERE space_id = "+curSpace+
+		" AND budget_id = ANY($1) ORDER BY account_id", ids)
+	if err != nil {
+		return nil, err
+	}
+	var budget, account uuid.UUID
+	if _, err := pgx.ForEachRow(rows, []any{&budget, &account}, func() error {
+		at[budget].accounts = append(at[budget].accounts, account)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	lines, err := readLines(ctx, tx, ids)
+	for id, l := range lines {
+		at[id].lines = l
+	}
+	return list, err
+}
+
+// readLines gives the lines of the budgets, with their amounts.
+func readLines(ctx context.Context, tx pgx.Tx, budgets []uuid.UUID) (map[uuid.UUID][]budgetLine, error) {
+	// The side follows a category of one sense, unless the budget has a line for that side already.
+	rows, err := tx.Query(ctx, `SELECT l.budget_id, l.id, l.category_id,
+		CASE WHEN c.sense IN ('expense', 'income') AND NOT EXISTS (SELECT FROM budget_line o WHERE o.space_id = l.space_id
+		  AND o.budget_id = l.budget_id AND o.category_id = l.category_id AND o.id <> l.id)
+		THEN CASE c.sense WHEN 'expense' THEN 'spent' ELSE 'received' END ELSE l.side END, l.every, l.unit, l.carry, l.starts, l.ends,
+		a.from_on, a.amount::text FROM budget_line l
+		JOIN budget_amount a ON a.space_id = l.space_id AND a.line_id = l.id
+		LEFT JOIN category c ON c.space_id = l.space_id AND c.id = l.category_id
+		WHERE l.space_id = `+curSpace+` AND l.budget_id = ANY($1) ORDER BY l.budget_id, l.side DESC, l.category_id NULLS LAST, l.id, a.from_on`, budgets)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]budgetLine{}
+	var budget uuid.UUID
+	var l budgetLine
+	var from time.Time
+	var amount string
+	_, err = pgx.ForEachRow(rows, []any{&budget, &l.ID, &l.Category, &l.Side, &l.Every, &l.Unit, &l.Carry, &l.starts, &l.ends, &from, &amount}, func() error {
+		lines := out[budget]
+		if n := len(lines); n == 0 || lines[n-1].ID != l.ID {
+			row := l
+			row.Category = clone(l.Category)
+			if l.ends != nil {
+				end := *l.ends
+				row.ends = &end
+			}
+			lines = append(lines, row)
+		}
+		d, _, err := apd.NewFromString(amount)
+		if err != nil {
+			return err
+		}
+		lines[len(lines)-1].amounts = append(lines[len(lines)-1].amounts, budgetAmount{from, *d})
+		out[budget] = lines
+		return nil
+	})
+	return out, err
+}
+
+// parentsOf maps each subcategory to its parent.
+func parentsOf(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, "SELECT id, parent_id FROM category WHERE space_id = "+curSpace+" AND parent_id IS NOT NULL")
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID]uuid.UUID{}
+	var id, parent uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&id, &parent}, func() error { out[id] = parent; return nil })
+	return out, err
+}
+
+// window is the days whose entries can show in the periods that hold asOf, or be carried into them,
+// a shift from a neighbouring period included.
+func window(lines []budgetLine, asOf time.Time) (from, to time.Time) {
+	month := budgetLine{Every: 1, Unit: "month", starts: time.Date(asOf.Year(), asOf.Month(), 1, 0, 0, 0, 0, time.UTC)}
+	from, to = month.periodStart(-1), month.periodStart(2)
+	for _, l := range lines {
+		k := l.shown(asOf)
+		first := k - 1
+		if l.Carry {
+			first = -1
+		}
+		if d := l.periodStart(first); d.Before(from) {
+			from = d
+		}
+		if d := l.periodStart(k + 2); d.After(to) {
+			to = d
+		}
+	}
+	return from, to
+}
+
+// budgetEntries reads what the budget counts: the category lines, not excluded, of the posted
+// operations of its accounts. With ids, one entry per line and its id.
+func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, asOf time.Time, ids bool) (list []budgetEntry, splits []uuid.UUID, err error) {
+	id := "'00000000-0000-0000-0000-000000000000'::uuid"
+	if ids {
+		id = "s.id"
+	}
+	from, to := window(b.lines, asOf)
+	rows, err := tx.Query(ctx, `SELECT `+id+`, s.category_id, x.spent, o.op_date, s.budget_shift,
+		(CASE WHEN x.spent THEN -sum(s.amount) ELSE sum(s.amount) END)::text
+		FROM operation o
+		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
+		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
+		CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
+		WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.account_id = ANY($1) AND o.currency = $2 AND o.state = 'posted'
+		AND o.op_date >= $3::date AND o.op_date < $4::date
+		GROUP BY 1, 2, 3, 4, 5`, b.accounts, b.Currency, from, to)
+	if err != nil {
+		return nil, nil, err
+	}
+	var split uuid.UUID
+	var e budgetEntry
+	var value string
+	_, err = pgx.ForEachRow(rows, []any{&split, &e.category, &e.spent, &e.day, &e.shift, &value}, func() error {
+		d, _, err := apd.NewFromString(value)
+		if err != nil {
+			return err
+		}
+		row := e
+		row.category, row.value = clone(e.category), *d
+		list = append(list, row)
+		if ids {
+			splits = append(splits, split)
+		}
+		return nil
+	})
+	return list, splits, err
+}
+
+// asMoney is nil when no amount can hold d.
+func asMoney(d *apd.Decimal, currency string) *money.Money {
+	m, err := money.Parse(d.Text('f'), currency)
+	if err != nil {
+		return nil
+	}
+	return &m
+}
+
+func day2date(t time.Time) Date { return Date(t.Format(time.DateOnly)) }
+
+// shown is the period a line shows for asOf: before its start its first, after its end its last.
+func (l budgetLine) shown(asOf time.Time) int {
+	k := l.periodAt(asOf)
+	for k > 0 && !l.activeAt(k) {
+		k--
+	}
+	return max(k, 0)
+}
+
+// countedSplits are the splits that the line of a budget counts in the period of the day; without a
+// line, those spent in the month that no line takes. It is what status adds up.
+func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID, line *uuid.UUID, date Date) ([]uuid.UUID, error) {
+	b, err := s.budget(ctx, tx, budget)
+	if err != nil {
+		return nil, err
+	}
+	asOf, err := s.asOf(ctx, tx, date)
+	if err != nil {
+		return nil, err
+	}
+	want := -1
+	if line != nil {
+		if want = slices.IndexFunc(b.lines, func(l budgetLine) bool { return l.ID == *line }); want < 0 {
+			return nil, ErrNotFound
+		}
+	}
+	parents, err := parentsOf(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	// A list is of one period: what is carried into it need not be read. b is this call's own.
+	for i := range b.lines {
+		b.lines[i].Carry = false
+	}
+	entries, splits, err := s.budgetEntries(ctx, tx, b, asOf, true)
+	if err != nil {
+		return nil, err
+	}
+	out := []uuid.UUID{}
+	for n, e := range entries {
+		i, k := assign(b.lines, parents, e)
+		if want >= 0 && i == want && k == b.lines[want].shown(asOf) ||
+			want < 0 && i < 0 && e.spent && monthNumber(e.day)+e.shift == monthNumber(asOf) {
+			out = append(out, splits[n])
+		}
+	}
+	return out, nil
+}
+
+// status computes the lines of b on the day asOf.
+func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents map[uuid.UUID]uuid.UUID, asOf time.Time) (out Budget, err error) {
+	out = Budget{ID: b.ID, Name: b.Name, Currency: b.Currency, Owner: b.Owner, Accounts: b.accounts, Lines: []LineStatus{}}
+	if out.Accounts == nil {
+		out.Accounts = []uuid.UUID{}
+	}
+	entries, _, err := s.budgetEntries(ctx, tx, b, asOf, false)
+	if err != nil {
+		return out, err
+	}
+	spent := spread(b.lines, parents, entries)
+	for i, l := range b.lines {
+		active, k := l.activeAt(l.periodAt(asOf)), l.shown(asOf)
+		amount := l.amountAt(k)
+		m := asMoney(&amount, b.Currency)
+		if m == nil {
+			return out, errors.New("budget amount out of range")
+		}
+		v := LineStatus{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit, Starts: day2date(l.starts),
+			Carry: l.Carry, Active: active, From: day2date(l.periodStart(k)), To: day2date(l.periodStart(k+1).AddDate(0, 0, -1)), Amount: *m}
+		if l.ends != nil {
+			end := day2date(*l.ends)
+			v.Ends = &end
+		}
+		carried := l.carried(k, spent.lines[i])
+		var used, left apd.Decimal
+		if u := spent.lines[i][k]; u != nil {
+			used.Set(u)
+		}
+		if _, err := sum.Add(&left, &amount, &carried); err != nil {
+			return out, err
+		}
+		if _, err := sum.Sub(&left, &left, &used); err != nil {
+			return out, err
+		}
+		v.Carried, v.Spent, v.Left = asMoney(&carried, b.Currency), asMoney(&used, b.Currency), asMoney(&left, b.Currency)
+		out.Lines = append(out.Lines, v)
+	}
+	var outside apd.Decimal
+	if v := spent.outside["spent"][monthNumber(asOf)]; v != nil {
+		outside.Set(v)
+	}
+	out.Outside = asMoney(&outside, b.Currency)
+	return out, nil
+}
+
+// asOf is the day given, or today in the space.
+func (s *Service) asOf(ctx context.Context, tx pgx.Tx, date Date) (time.Time, error) {
+	if date == "" {
+		return s.today(ctx, tx)
+	}
+	if err := checkDate(string(date), "date"); err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(time.DateOnly, string(date))
+}
+
+// shares gives who a budget of the caller is shared with.
+func (s *Service) shares(ctx context.Context, tx pgx.Tx, b *budgetRow) (list []BudgetShare, err error) {
+	rows, err := tx.Query(ctx, "SELECT user_id FROM budget_share WHERE space_id = "+curSpace+" AND budget_id = $1 ORDER BY user_id", b.ID)
+	if err != nil {
+		return nil, err
+	}
+	users, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil || len(users) == 0 {
+		return nil, err
+	}
+	var holds int
+	if err := tx.QueryRow(ctx, "SELECT count(*) FROM account_access WHERE space_id = "+curSpace+
+		" AND user_id = "+curUser+" AND level = 4 AND account_id = ANY($1)", b.accounts).Scan(&holds); err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		share := BudgetShare{User: u}
+		if len(b.accounts) > 0 && holds == len(b.accounts) {
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM account_access x JOIN membership m USING (space_id, user_id)
+				WHERE x.space_id = `+curSpace+` AND x.user_id = $1 AND x.level >= 2 AND x.account_id = ANY($2)`,
+				u, b.accounts).Scan(&n); err != nil {
+				return nil, err
+			}
+			has := n == len(b.accounts)
+			share.Has = &has
+		}
+		list = append(list, share)
+	}
+	return list, nil
+}
+
+// Budgets gives the budgets the caller sees, as they stand on the day given; today without one.
+func (s *Service) Budgets(ctx context.Context, who store.Who, date Date) (out []Budget, err error) {
+	out = []Budget{}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		asOf, err := s.asOf(ctx, tx, date)
+		if err != nil {
+			return err
+		}
+		list, err := s.budgets(ctx, tx, uuid.Nil())
+		if err != nil {
+			return err
+		}
+		parents, err := parentsOf(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, b := range list {
+			v, err := s.status(ctx, tx, b, parents, asOf)
+			if err != nil {
+				return err
+			}
+			if v.Mine = b.Owner == who.User; v.Mine {
+				if v.Shares, err = s.shares(ctx, tx, b); err != nil {
+					return err
+				}
+			}
+			out = append(out, v)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// budget is the one budget, or not_found when the caller does not see it.
+func (s *Service) budget(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*budgetRow, error) {
+	if id == uuid.Nil() {
+		return nil, ErrNotFound
+	}
+	list, err := s.budgets(ctx, tx, id)
+	if err != nil || len(list) == 0 {
+		if err == nil {
+			err = ErrNotFound
+		}
+		return nil, err
+	}
+	return list[0], nil
+}
+
+// ownBudget is budget for a change: forbidden to who only sees it.
+func (s *Service) ownBudget(ctx context.Context, tx pgx.Tx, who store.Who, id uuid.UUID) (*budgetRow, error) {
+	b, err := s.budget(ctx, tx, id)
+	if err == nil && !s.SkipAccessChecks && b.Owner != who.User {
+		err = ErrForbidden
+	}
+	return b, err
+}
+
+// one runs a statement that must touch a row: one that row-level security leaves untouched is a refusal.
+func one(ctx context.Context, tx pgx.Tx, sql string, args ...any) error {
+	tag, err := tx.Exec(ctx, sql, args...)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// setBudgetAccounts replaces the accounts of a budget: of its currency, and read by the caller.
+func (s *Service) setBudgetAccounts(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency string, accounts []uuid.UUID) error {
+	slices.SortFunc(accounts, uuid.UUID.Compare)
+	accounts = slices.Compact(accounts)
+	if len(accounts) == 0 || len(accounts) > maxBudgetAccounts {
+		return invalid("account_ids")
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM budget_account WHERE space_id = "+curSpace+" AND budget_id = $1", budget); err != nil {
+		return err
+	}
+	for _, account := range accounts {
+		if err := s.require(ctx, tx, account, LevelRead); err != nil {
+			return err
+		}
+		of, err := accountCurrency(ctx, tx, account)
+		if err != nil {
+			return err
+		}
+		if of != currency {
+			return &ErrRule{Code: "currency_mismatch"}
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO budget_account (space_id, budget_id, account_id) VALUES ("+curSpace+", $1, $2)",
+			budget, account); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkAmount(m money.Money, currency string) error {
+	if m.Currency != currency {
+		return &ErrRule{Code: "currency_mismatch"}
+	}
+	if m.Amount.Sign() < 0 {
+		return invalid("amount")
+	}
+	return nil
+}
+
+func dayOfDate(d Date, field string) (time.Time, error) {
+	if err := checkDate(string(d), field); err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(time.DateOnly, string(d))
+}
+
+// checkEnds gives the end of a line that starts on starts, nil without one.
+func checkEnds(ends *Date, starts time.Time) (*time.Time, error) {
+	if ends == nil {
+		return nil, nil
+	}
+	end, err := dayOfDate(*ends, "ends_on")
+	if err == nil && end.Before(starts) {
+		err = invalid("ends_on")
+	}
+	return &end, err
+}
+
+func addBudgetLine(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency string, in LineInput) error {
+	if in.Side != "spent" && in.Side != "received" {
+		return invalid("side")
+	}
+	if in.Every < 1 || in.Every > 120 {
+		return invalid("every")
+	}
+	if in.Unit != "week" && in.Unit != "month" && in.Unit != "year" {
+		return invalid("unit")
+	}
+	if err := checkAmount(in.Amount, currency); err != nil {
+		return err
+	}
+	starts, err := dayOfDate(in.Starts, "starts_on")
+	if err != nil {
+		return err
+	}
+	ends, err := checkEnds(in.Ends, starts)
+	if err != nil {
+		return err
+	}
+	if in.Category != nil {
+		c, err := category(ctx, tx, *in.Category)
+		if errors.Is(err, ErrNotFound) {
+			return invalid("category_id")
+		} else if err != nil {
+			return err
+		}
+		// A line that nothing could ever reach.
+		if c.Sense == "expense" && in.Side != "spent" || c.Sense == "income" && in.Side != "received" {
+			return invalid("side")
+		}
+	}
+	id := uuid.NewV7()
+	if _, err := tx.Exec(ctx, `INSERT INTO budget_line (space_id, id, budget_id, category_id, side, every, unit, starts, ends, carry)
+		VALUES (`+curSpace+`, $1, $2, $3, $4, $5, $6, $7, $8, $9)`, id, budget, in.Category, in.Side, in.Every, in.Unit, starts, ends, in.Carry); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO budget_amount (space_id, line_id, from_on, amount) VALUES ("+curSpace+
+		", $1, $2, $3::text::numeric)", id, starts, in.Amount.String())
+	return err
+}
+
+// recordOwn writes the history of a budget or a goal: its owner's alone.
+func recordOwn(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, object string, id uuid.UUID, action string, after any) error {
+	return record(ctx, tx, seq, Change{Object: object, ID: id, Owner: who.User, Action: action, After: after})
+}
+
+// CreateBudget makes a budget, the caller's.
+func (s *Service) CreateBudget(ctx context.Context, who store.Who, in BudgetInput) (id uuid.UUID, err error) {
+	name, err := cleanName(in.Name, "name")
+	if err != nil {
+		return id, err
+	}
+	if _, err := money.Parse("0", in.Currency); err != nil {
+		return id, invalid("currency")
+	}
+	if len(in.Lines) > maxBudgetLines {
+		return id, invalid("lines")
+	}
+	id = uuid.NewV7()
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO budget (space_id, id, owner_id, name, currency) VALUES ("+curSpace+
+			", $1, "+curUser+", $2, $3)", id, name, in.Currency); err != nil {
+			return err
+		}
+		if err := s.setBudgetAccounts(ctx, tx, id, in.Currency, slices.Clone(in.Accounts)); err != nil {
+			return err
+		}
+		for _, l := range in.Lines {
+			if err := addBudgetLine(ctx, tx, id, in.Currency, l); err != nil {
+				return err
+			}
+		}
+		return recordOwn(ctx, tx, seq, who, "budget", id, "create", in)
+	})
+	return id, err
+}
+
+// changeBudget runs fn on a budget of the caller.
+func (s *Service) changeBudget(ctx context.Context, who store.Who, id uuid.UUID, after any, fn func(pgx.Tx, *budgetRow) error) error {
+	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		b, err := s.ownBudget(ctx, tx, who, id)
+		if err != nil {
+			return err
+		}
+		if err := fn(tx, b); err != nil {
+			return err
+		}
+		return recordOwn(ctx, tx, seq, who, "budget", id, "update", after)
+	})
+}
+
+// UpdateBudget renames a budget or changes its accounts.
+func (s *Service) UpdateBudget(ctx context.Context, who store.Who, id uuid.UUID, p BudgetPatch) error {
+	if p.Name != nil {
+		name, err := cleanName(*p.Name, "name")
+		if err != nil {
+			return err
+		}
+		p.Name = &name
+	}
+	return s.changeBudget(ctx, who, id, p, func(tx pgx.Tx, b *budgetRow) error {
+		// The name first, so that who may not change the budget changes nothing.
+		if err := one(ctx, tx, "UPDATE budget SET name = coalesce($2, name) WHERE space_id = "+curSpace+" AND id = $1", id, p.Name); err != nil {
+			return err
+		}
+		if p.Accounts == nil {
+			return nil
+		}
+		return s.setBudgetAccounts(ctx, tx, id, b.Currency, slices.Clone(p.Accounts))
+	})
+}
+
+// DeleteBudget removes a budget of the caller.
+func (s *Service) DeleteBudget(ctx context.Context, who store.Who, id uuid.UUID) error {
+	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		b, err := s.ownBudget(ctx, tx, who, id)
+		if err != nil {
+			return err
+		}
+		if err := one(ctx, tx, "DELETE FROM budget WHERE space_id = "+curSpace+" AND id = $1", id); err != nil {
+			return err
+		}
+		return recordOwn(ctx, tx, seq, who, "budget", id, "delete", map[string]any{"name": b.Name})
+	})
+}
+
+// AddBudgetLine adds a line to a budget.
+func (s *Service) AddBudgetLine(ctx context.Context, who store.Who, id uuid.UUID, in LineInput) error {
+	return s.changeBudget(ctx, who, id, in, func(tx pgx.Tx, b *budgetRow) error {
+		if len(b.lines) >= maxBudgetLines {
+			return invalid("lines")
+		}
+		return addBudgetLine(ctx, tx, id, b.Currency, in)
+	})
+}
+
+func (b *budgetRow) line(id uuid.UUID) (budgetLine, error) {
+	i := slices.IndexFunc(b.lines, func(l budgetLine) bool { return l.ID == id })
+	if i < 0 {
+		return budgetLine{}, ErrNotFound
+	}
+	return b.lines[i], nil
+}
+
+// UpdateBudgetLine changes the amount of a line, its carry-over or its end.
+func (s *Service) UpdateBudgetLine(ctx context.Context, who store.Who, id, line uuid.UUID, p LinePatch) error {
+	if p.Scope == "" {
+		p.Scope = "from"
+	}
+	if p.Scope != "from" && p.Scope != "period" && p.Scope != "all" {
+		return invalid("scope")
+	}
+	return s.changeBudget(ctx, who, id, p, func(tx pgx.Tx, b *budgetRow) error {
+		l, err := b.line(line)
+		if err != nil {
+			return err
+		}
+		ends := l.ends
+		if p.Ends.Present {
+			if ends, err = checkEnds(p.Ends.Value, l.starts); err != nil {
+				return err
+			}
+		}
+		if err := one(ctx, tx, "UPDATE budget_line SET carry = coalesce($2, carry), ends = $3 WHERE space_id = "+curSpace+" AND id = $1",
+			line, p.Carry, ends); err != nil {
+			return err
+		}
+		if p.Amount == nil {
+			return nil
+		}
+		if err := checkAmount(*p.Amount, b.Currency); err != nil {
+			return err
+		}
+		asOf, err := s.asOf(ctx, tx, p.Date)
+		if err != nil {
+			return err
+		}
+		k := l.periodAt(asOf)
+		// Before the start, the first period.
+		k = max(k, 0)
+		if _, err := tx.Exec(ctx, "DELETE FROM budget_amount WHERE space_id = "+curSpace+" AND line_id = $1", line); err != nil {
+			return err
+		}
+		for _, a := range setAmount(l, k, p.Amount.Amount, p.Scope) {
+			if _, err := tx.Exec(ctx, "INSERT INTO budget_amount (space_id, line_id, from_on, amount) VALUES ("+curSpace+
+				", $1, $2, $3::text::numeric)", line, a.from, a.amount.Text('f')); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// DeleteBudgetLine removes a line; what it took goes to the parent, the others or outside.
+func (s *Service) DeleteBudgetLine(ctx context.Context, who store.Who, id, line uuid.UUID) error {
+	return s.changeBudget(ctx, who, id, map[string]any{"deleted_line": line}, func(tx pgx.Tx, b *budgetRow) error {
+		if _, err := b.line(line); err != nil {
+			return err
+		}
+		return one(ctx, tx, "DELETE FROM budget_line WHERE space_id = "+curSpace+" AND id = $1", line)
+	})
+}
+
+// ShareBudget sets who sees a budget of the caller: those of them who read all its accounts.
+func (s *Service) ShareBudget(ctx context.Context, who store.Who, id uuid.UUID, users []uuid.UUID) error {
+	slices.SortFunc(users, uuid.UUID.Compare)
+	users = slices.Compact(users)
+	return s.changeBudget(ctx, who, id, map[string]any{"shares": users}, func(tx pgx.Tx, b *budgetRow) error {
+		if slices.Contains(users, b.Owner) {
+			return invalid("user_ids")
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM budget_share WHERE space_id = "+curSpace+" AND budget_id = $1", id); err != nil {
+			return err
+		}
+		for _, u := range users {
+			if _, err := tx.Exec(ctx, "INSERT INTO budget_share (space_id, budget_id, user_id) VALUES ("+curSpace+", $1, $2)", id, u); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// BudgetProposal is the average spent per month and main category over the months before this one.
+type BudgetProposal struct {
+	Months int `json:"months"`
+	// Lines is empty below three months of data.
+	Lines []ProposedLine `json:"lines"`
+}
+
+// ProposedLine is one of them; without a category, the others.
+type ProposedLine struct {
+	Category *uuid.UUID  `json:"category_id,omitempty"`
+	Amount   money.Money `json:"amount"`
+}
+
+// ProposeBudget averages what the accounts spent, over 12 months at most.
+func (s *Service) ProposeBudget(ctx context.Context, who store.Who, currency string, accounts []uuid.UUID) (out BudgetProposal, err error) {
+	out.Lines = []ProposedLine{}
+	if _, err := money.Parse("0", currency); err != nil {
+		return out, invalid("currency")
+	}
+	if len(accounts) == 0 || len(accounts) > maxBudgetAccounts {
+		return out, invalid("account_ids")
+	}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		for _, a := range accounts {
+			if err := s.require(ctx, tx, a, LevelRead); err != nil {
+				return err
+			}
+		}
+		today, err := s.today(ctx, tx)
+		if err != nil {
+			return err
+		}
+		month := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
+		const from = ` FROM operation o
+			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
+			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
+			CROSS JOIN LATERAL (SELECT ` + spentSide + ` AS spent) x
+			WHERE o.state = 'posted' AND o.space_id = ` + curSpace + " AND o.account_id = ANY($1) AND o.currency = $2 AND o.op_date < $3::date"
+		var first *time.Time
+		if err := tx.QueryRow(ctx, "SELECT min(o.op_date)"+from+s.readable("o"), accounts, currency, month).Scan(&first); err != nil {
+			return err
+		}
+		if first == nil {
+			return nil
+		}
+		// A month entered part of the way would lower every average: the count starts at the first whole one.
+		start := monthNumber(*first)
+		if first.Day() > 1 {
+			start++
+		}
+		out.Months = max(min(monthNumber(month)-start, 12), 0)
+		if out.Months < 3 {
+			return nil
+		}
+		rows, err := tx.Query(ctx, "SELECT coalesce(c.parent_id, c.id), (-sum(s.amount))::text"+from+s.readable("o")+
+			" AND x.spent AND o.op_date >= $4::date GROUP BY 1 ORDER BY sum(s.amount), 1",
+			accounts, currency, month, addMonths(month, -out.Months))
+		if err != nil {
+			return err
+		}
+		var category *uuid.UUID
+		var total string
+		_, err = pgx.ForEachRow(rows, []any{&category, &total}, func() error {
+			d, _, err := apd.NewFromString(total)
+			if err != nil {
+				return err
+			}
+			var average apd.Decimal
+			if _, err := sum.Quo(&average, d, apd.New(int64(out.Months), 0)); err != nil {
+				return err
+			}
+			m, err := money.Round(average, currency)
+			if errors.Is(err, money.ErrAmount) || err == nil && m.Amount.Sign() <= 0 {
+				return nil
+			}
+			out.Lines = append(out.Lines, ProposedLine{clone(category), m})
+			return err
+		})
+		return err
+	})
+	return out, err
+}

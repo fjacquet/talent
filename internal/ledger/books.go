@@ -70,14 +70,14 @@ func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 		at[list[i].ID] = &list[i]
 	}
 	rows, err = tx.Query(ctx, `SELECT operation_id, id, kind, category_id, transfer_id, amount::text, currency, refund,
-		coalesce(note, '') FROM split WHERE space_id = `+curSpace+` AND operation_id = ANY($1) ORDER BY position, id`, ids)
+		coalesce(note, ''), excluded, budget_shift FROM split WHERE space_id = `+curSpace+` AND operation_id = ANY($1) ORDER BY position, id`, ids)
 	if err != nil {
 		return nil, err
 	}
 	var id uuid.UUID
 	var l Split
 	var amount, currency string
-	_, err = pgx.ForEachRow(rows, []any{&id, &l.ID, &l.Kind, &l.Category, &l.Transfer, &amount, &currency, &l.Refund, &l.Note},
+	_, err = pgx.ForEachRow(rows, []any{&id, &l.ID, &l.Kind, &l.Category, &l.Transfer, &amount, &currency, &l.Refund, &l.Note, &l.Excluded, &l.BudgetShift},
 		func() (err error) {
 			if l.Amount, err = money.Parse(amount, currency); err != nil {
 				return err
@@ -233,16 +233,17 @@ func writeLines(ctx context.Context, tx pgx.Tx, o *Operation, before []Split) er
 	}
 	for i, l := range o.Splits {
 		sql := `INSERT INTO split
-			(space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id, refund, position, note)
-			VALUES (` + curSpace + `, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''))`
-		args := []any{l.ID, o.ID, o.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note}
+			(space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id, refund, position, note,
+			excluded, budget_shift) VALUES (` + curSpace + `, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''), $12, $13)`
+		args := []any{l.ID, o.ID, o.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note,
+			l.Excluded, l.BudgetShift}
 		if j, ok := at[l.ID]; ok {
 			if i == j && sameLines([]Split{before[j]}, []Split{l}) {
 				continue
 			}
 			sql = `UPDATE split SET amount = $2::text::numeric, kind = $3, category_id = $4, transfer_id = $5, refund = $6,
-				position = $7, note = nullif($8, '') WHERE space_id = ` + curSpace + ` AND id = $1`
-			args = []any{l.ID, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note}
+				position = $7, note = nullif($8, ''), excluded = $9, budget_shift = $10 WHERE space_id = ` + curSpace + ` AND id = $1`
+			args = []any{l.ID, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note, l.Excluded, l.BudgetShift}
 		}
 		tag, err := tx.Exec(ctx, sql, args...)
 		if err != nil {

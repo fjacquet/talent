@@ -356,7 +356,7 @@ func (s *Service) LinkTransfer(ctx context.Context, who store.Who, a, b uuid.UUI
 			o := *cur
 			o.Version++
 			l := cur.Splits[0]
-			l.Kind, l.Category, l.Transfer, l.Refund = "transfer", nil, &id, false
+			l.Kind, l.Category, l.Transfer, l.Refund, l.Excluded, l.BudgetShift = "transfer", nil, &id, false, false, 0
 			o.Splits = []Split{l}
 			if err := s.apply(ctx, tx, seq, "link", cur, &o, 0); err != nil {
 				return err
