@@ -36,6 +36,13 @@ func TestFill(t *testing.T) {
 			if err := Fill(ctx, signer, book, now()); err != nil {
 				t.Fatal(err)
 			}
+			spaceOf := func(user uuid.UUID) (space uuid.UUID) {
+				t.Helper()
+				if err := db.Super.QueryRow(ctx, "SELECT space_id FROM talent.membership WHERE user_id = $1", user).Scan(&space); err != nil {
+					t.Fatal(err)
+				}
+				return space
+			}
 			count := func(user uuid.UUID) (accounts, operations int) {
 				t.Helper()
 				token, err := signer.OpenDemo(ctx, user, "")
@@ -66,6 +73,13 @@ func TestFill(t *testing.T) {
 			sacha, _ := count(people[1].ID)
 			if alix != 4 || sacha != 4 || first < 100 {
 				t.Errorf("Alix has %d accounts and %d operations, Sacha %d accounts; want 4, 100 or more, and 4", alix, first, sacha)
+			}
+			series, err := book.Schedules(ctx, store.Who{User: people[0].ID, Space: spaceOf(people[0].ID)}, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(series) != 2 {
+				t.Errorf("%d series, want the rent and a salary", len(series))
 			}
 			// The next start changes nothing.
 			if err := Fill(ctx, signer, book, now()); err != nil {

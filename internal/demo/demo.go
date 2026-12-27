@@ -70,10 +70,8 @@ func (b *books) write(alix, sacha store.Who) {
 	b.share(alix, savings, sacha, ledger.LevelBalance)
 
 	for m := months - 1; m >= 0; m-- {
-		b.spend(alix, joint, m, 1, "Régie du Lac", "Logement", "-1850 CHF")
 		b.spend(alix, joint, m, 3, "Assurance Exemple", "Assurance Maladie", "-412.35 CHF")
 		b.spend(alix, joint, m, 5, "Swisscom", "Abonnements", "-79.90 CHF")
-		b.spend(alix, joint, m, 25, "Atelier Nord", "Salaire", "5200 CHF")
 		b.spend(sacha, own, m, 25, "Librairie du Pont", "Salaire", "3100 CHF")
 		b.move(alix, joint, savings, m, 26, "1500 CHF", "1500 CHF")
 		b.move(sacha, own, joint, m, 26, "1200 CHF", "1200 CHF")
@@ -90,6 +88,10 @@ func (b *books) write(alix, sacha store.Who) {
 		b.spend(sacha, own, m, 14, "Escalade du Nord", "Sport", "-85 CHF")
 		b.move(alix, joint, card, m, 28, "350 CHF", "350 CHF")
 	}
+
+	// The rent and a salary come back by themselves: written from the oldest month, then ahead.
+	b.repeat(alix, joint, 1, "Régie du Lac", "Logement", "-1850 CHF")
+	b.repeat(alix, joint, 25, "Atelier Nord", "Salaire", "5200 CHF")
 
 	b.move(alix, joint, euros, 2, 10, "480 CHF", "500 EUR")
 	b.spend(alix, euros, 2, 16, "Hôtel de la Plage", "Vacances", "-312.00 EUR")
@@ -154,26 +156,43 @@ func (b *books) share(who store.Who, account uuid.UUID, with store.Who, level in
 }
 
 // spend enters an amount of one category, and nothing for a day still to come.
-func (b *books) spend(who store.Who, account uuid.UUID, back, day int, payee, category, amount string) {
+func (b *books) spend(who store.Who, account uuid.UUID, back, day int, payee, category, amount string) uuid.UUID {
 	on := b.day(back, day)
 	if on.After(b.today) || b.err != nil {
-		return
+		return uuid.Nil()
 	}
 	m := b.money(amount)
-	b.enter(who, ledger.OperationInput{Account: account, Payee: payee, Amount: m,
+	return b.enter(who, ledger.OperationInput{Account: account, Payee: payee, Amount: m,
 		Splits: []ledger.SplitInput{{Category: b.category(category), Amount: m}}}, on)
 }
 
-// enter writes one operation.
-func (b *books) enter(who store.Who, in ledger.OperationInput, on time.Time) {
-	if b.err != nil {
+// repeat enters what has happened of a monthly operation, as spend does, and makes a series of the last.
+func (b *books) repeat(who store.Who, account uuid.UUID, day int, payee, category, amount string) {
+	var last uuid.UUID
+	for m := months - 1; m >= 0; m-- {
+		if id := b.spend(who, account, m, day, payee, category, amount); id != uuid.Nil() {
+			last = id
+		}
+	}
+	if b.err != nil || last == uuid.Nil() {
 		return
+	}
+	_, err := b.ledger.CreateSchedule(b.ctx, who, ledger.ScheduleInput{ID: uuid.NewV7(), From: &last,
+		Rule: ledger.Rule{Every: 1, Unit: "month"}, Remind: 5})
+	b.keep(err)
+}
+
+// enter writes one operation.
+func (b *books) enter(who store.Who, in ledger.OperationInput, on time.Time) uuid.UUID {
+	if b.err != nil {
+		return uuid.Nil()
 	}
 	date := ledger.Date(on.Format(time.DateOnly))
 	in.ID, in.OperatedOn = uuid.NewV7(), &date
 	_, err := b.ledger.CreateOperation(b.ctx, who, in)
 	b.keep(err)
 	b.clear(who, in.ID, on)
+	return in.ID
 }
 
 // clear marks as seen at the bank what is older than three weeks.
