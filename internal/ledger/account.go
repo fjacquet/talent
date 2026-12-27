@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -66,14 +67,20 @@ type Account struct {
 	BalanceOutOfRange bool       `json:"balance_out_of_range,omitempty"`
 	Logo              *uuid.UUID `json:"logo,omitempty"`
 	LogoSite          string     `json:"logo_site,omitempty"`
+	// Values are those of the positions of an account of securities, per currency of quotation, beside
+	// the money, which is the balance. Unpriced says what they lack.
+	Values   []money.Money `json:"values,omitempty"`
+	Unpriced []Unpriced    `json:"unpriced,omitempty"`
 }
 
-// Accounts is the list of a person, with one total per currency of the open accounts in the total.
+// Accounts is the list of a person, with one total per currency of the open accounts in the total: the
+// balances and the values of the positions. What has no price is named in Unpriced, not counted.
 // A currency whose total no amount can hold has none and is named in TotalsOutOfRange.
 type Accounts struct {
 	Accounts         []Account     `json:"accounts"`
 	Totals           []money.Money `json:"totals"`
 	TotalsOutOfRange []string      `json:"totals_out_of_range,omitempty"`
+	Unpriced         []Unpriced    `json:"unpriced,omitempty"`
 }
 
 // accounts reads in one query the accounts the caller sees, or only the one of id only.
@@ -135,6 +142,9 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 	if err == nil && only != uuid.Nil() && len(list) == 0 {
 		err = ErrNotFound
 	}
+	if err == nil {
+		err = s.addValues(ctx, tx, list)
+	}
 	return list, err
 }
 
@@ -155,7 +165,7 @@ func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts
 	if err != nil {
 		return Accounts{}, err
 	}
-	out.Totals, out.TotalsOutOfRange, err = totals(out.Accounts)
+	out.Totals, out.TotalsOutOfRange, out.Unpriced, err = totals(out.Accounts)
 	if err != nil {
 		return Accounts{}, err
 	}
@@ -163,11 +173,22 @@ func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts
 }
 
 // totals adds up per currency. The sum is exact, so that only the result has to fit.
-func totals(accounts []Account) (sums []money.Money, outOfRange []string, err error) {
+func totals(accounts []Account) (sums []money.Money, outOfRange []string, missing []Unpriced, err error) {
 	exact, unknown := map[string]*apd.Decimal{}, map[string]bool{}
 	for _, a := range accounts {
 		if a.Closed || !a.InTotal {
 			continue
+		}
+		for _, u := range a.Unpriced {
+			missing = append(missing, Unpriced{u.Currency, cmp.Or(u.Name, a.Name)})
+		}
+		for _, v := range a.Values {
+			if exact[v.Currency] == nil {
+				exact[v.Currency] = new(apd.Decimal)
+			}
+			if _, err := apd.BaseContext.WithPrecision(38).Add(exact[v.Currency], exact[v.Currency], &v.Amount); err != nil {
+				return nil, nil, nil, err
+			}
 		}
 		if exact[a.Currency] == nil {
 			exact[a.Currency] = new(apd.Decimal)
@@ -175,9 +196,11 @@ func totals(accounts []Account) (sums []money.Money, outOfRange []string, err er
 		if a.Balance == nil {
 			unknown[a.Currency] = true
 		} else if _, err := apd.BaseContext.WithPrecision(38).Add(exact[a.Currency], exact[a.Currency], &a.Balance.Amount); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
+	slices.SortFunc(missing, compareUnpriced)
+	missing = slices.Compact(missing)
 	sums = []money.Money{}
 	for _, currency := range slices.Sorted(maps.Keys(exact)) {
 		m, err := money.Parse(exact[currency].Text('f'), currency)
@@ -185,12 +208,12 @@ func totals(accounts []Account) (sums []money.Money, outOfRange []string, err er
 		case unknown[currency] || errors.Is(err, money.ErrAmount):
 			outOfRange = append(outOfRange, currency)
 		case err != nil:
-			return nil, nil, err
+			return nil, nil, nil, err
 		default:
 			sums = append(sums, m)
 		}
 	}
-	return sums, outOfRange, nil
+	return sums, outOfRange, missing, nil
 }
 
 // snapshot is what the history keeps of an account: what a reader may see, and nothing personal.

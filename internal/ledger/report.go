@@ -209,6 +209,8 @@ func bySize(a, b ReportRow) int {
 type NetWorthPoint struct {
 	Date    Date        `json:"date"`
 	Balance money.Money `json:"balance"`
+	// Unpriced names the holdings that the figure lacks on that day.
+	Unpriced []string `json:"unpriced,omitempty"`
 }
 
 // NetWorthLine is the history of one currency.
@@ -327,19 +329,87 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 		if err != nil {
 			return err
 		}
+		// Money and values per currency and day.
+		type point struct {
+			sum      apdSum
+			unpriced []string
+		}
+		points := map[string]map[string]*point{}
+		at := func(currency, day string) *point {
+			if points[currency] == nil {
+				points[currency] = map[string]*point{}
+			}
+			p := points[currency][day]
+			if p == nil {
+				p = &point{}
+				points[currency][day] = p
+			}
+			return p
+		}
 		lines, bad := map[string][]NetWorthPoint{}, map[string]bool{}
 		var currency, day, sum string
 		_, err = pgx.ForEachRow(rows, []any{&currency, &day, &sum}, func() error {
-			m, err := money.Parse(sum, currency)
-			if errors.Is(err, money.ErrAmount) {
-				bad[currency] = true
-				return nil
+			d, _, err := apd.BaseContext.WithPrecision(38).NewFromString(sum)
+			if err != nil {
+				return err
 			}
-			lines[currency] = append(lines[currency], NetWorthPoint{Date(day), m})
-			return err
+			at(currency, day).sum.sum.Set(d)
+			return nil
 		})
 		if err != nil {
 			return err
+		}
+
+		// The positions of the same accounts, over the days each was open.
+		rows, err = tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+closedOn+"::text, '')"+counted+
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+inTotal+level+" AND a.type = 'invest'")
+		if err != nil {
+			return err
+		}
+		open := map[uuid.UUID][2]string{}
+		var id uuid.UUID
+		var opened, closed string
+		if _, err := pgx.ForEachRow(rows, []any{&id, &opened, &closed}, func() error {
+			open[id] = [2]string{opened, closed}
+			return nil
+		}); err != nil {
+			return err
+		}
+		of, err := s.facts(ctx, tx, slices.Collect(maps.Keys(open)))
+		if err != nil {
+			return err
+		}
+		texts := make([]string, len(days))
+		for i, d := range days {
+			texts[i] = d.Format(time.DateOnly)
+		}
+		for account, holdings := range of {
+			for _, h := range holdings {
+				values, known := h.worth(texts)
+				for i, day := range texts {
+					if !known[i] || day < open[account][0] || open[account][1] != "" && open[account][1] <= day {
+						continue
+					}
+					p := at(h.currency, day)
+					if values[i] == nil {
+						p.unpriced = append(p.unpriced, h.name)
+					} else {
+						p.sum.add(*values[i])
+					}
+				}
+			}
+		}
+		for currency, byDay := range points {
+			for _, day := range sortedKeys(byDay) {
+				p := byDay[day]
+				m, ok := p.sum.money(currency)
+				if !ok {
+					bad[currency] = true
+					continue
+				}
+				slices.Sort(p.unpriced)
+				lines[currency] = append(lines[currency], NetWorthPoint{Date(day), m, p.unpriced})
+			}
 		}
 		for _, currency := range slices.Sorted(maps.Keys(lines)) {
 			if !bad[currency] {

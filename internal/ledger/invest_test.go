@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -268,6 +269,55 @@ func TestTradeInAnotherCurrencyAndDividend(t *testing.T) {
 	code(t, err, "operation_of_trade")
 }
 
+func TestTaxWithheldFromADividend(t *testing.T) {
+	b, h := investBook(t)
+	income, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Revenus Financiers", Sense: "income"})
+	b.must(err)
+	b.trade(b.Alice, deal(h, "2026-02-02", "in", "3", "30.00", ""))
+	lines := func(id uuid.UUID) (out []string) {
+		for _, l := range b.get(b.Alice, id).Splits {
+			name := "-"
+			if l.Category != nil {
+				name = "set"
+				if *l.Category == income.ID {
+					name = "income"
+				}
+			}
+			out = append(out, l.Amount.String()+" "+name)
+		}
+		return out
+	}
+	// No category of the name "Impôts": the line has none, and none is made.
+	d := b.trade(b.Alice, deal(h, "2026-02-09", "dividend", "", "10.00", "1.50"))
+	if got := lines(*d.Operation); !slices.Equal(got, []string{"10.00 income", "-1.50 -"}) || b.get(b.Alice, *d.Operation).Amount.String() != "8.50" {
+		t.Fatalf("lines = %v", got)
+	}
+	sum, err := b.Summary(ctx, b.Alice, "2026-01-01", "2026-12-31")
+	b.must(err)
+	if sum.Currencies[0].Received.String() != "10.00" || sum.Currencies[0].Spent.String() != "1.50" {
+		t.Fatalf("summary = %+v", sum)
+	}
+	// The lines say what the movement says, and change with it, the net the same or not.
+	m := amount("CHF", "8.50")
+	_, err = b.UpdateOperation(ctx, b.Alice, *d.Operation, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &income.ID, Amount: m}}})
+	code(t, err, "operation_of_trade")
+	_, err = b.UpdateTrade(ctx, b.Alice, d.ID, 1, deal(h, "2026-02-09", "dividend", "", "11.00", "2.50"))
+	b.must(err)
+	if got := lines(*d.Operation); !slices.Equal(got, []string{"11.00 income", "-2.50 -"}) {
+		t.Fatalf("lines = %v", got)
+	}
+	p, err := b.Portfolio(ctx, b.Alice, b.Joint)
+	b.must(err)
+	if x := p.Positions[0]; x.Dividends.String() != "11.00" || x.Withheld.String() != "2.50" {
+		t.Fatalf("position = %s %s", x.Dividends, x.Withheld)
+	}
+	_, err = b.UpdateTrade(ctx, b.Alice, d.ID, 2, deal(h, "2026-02-09", "dividend", "", "11.00", ""))
+	b.must(err)
+	if got := lines(*d.Operation); !slices.Equal(got, []string{"11.00 income"}) {
+		t.Fatalf("lines = %v", got)
+	}
+}
+
 func TestPricesGoToTheHoldingsOneMayChange(t *testing.T) {
 	b, h := investBook(t)
 	kind := "invest"
@@ -353,4 +403,60 @@ func TestStatementsAndBankLinesWorkOnTheMoneyOfAMovement(t *testing.T) {
 	code(t, b.DeleteTrade(ctx, b.Alice, buy.ID, 1), "operation_linked")
 	_, err = b.TransitionTrade(ctx, b.Alice, buy.ID, 1, "cancel")
 	code(t, err, "operation_locked")
+}
+
+func TestValueInTotalsAndNetWorth(t *testing.T) {
+	b, h := investBook(t) // the clock says 2026-04-15
+	coin := b.holding(b.Alice, b.Joint, "Sample Coin", "COIN", "USD")
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
+	b.trade(b.Alice, deal(coin, "2026-03-02", "in", "0.5", "10.00", ""))
+
+	list := b.accounts(b.Alice)
+	joint := find(t, list, b.Joint)
+	// Money 500 - 105, ten units at the price of the buy, and a coin without price.
+	if joint.Balance.String() != "395.00" || len(joint.Values) != 1 || joint.Values[0].String() != "100.00" ||
+		!slices.Equal(joint.Unpriced, []ledger.Unpriced{{Currency: "USD", Name: "Sample Coin"}}) {
+		t.Fatalf("joint = %+v", joint)
+	}
+	if !slices.Contains(totals(list), "3495.00 CHF") || !slices.Equal(list.Unpriced, joint.Unpriced) {
+		t.Fatalf("totals = %v, unpriced %v", totals(list), list.Unpriced)
+	}
+	b.must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-04-01", "30"))
+
+	// The balance level: money and total values, never a name.
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	seen := find(t, b.accounts(b.Bruno), b.Joint)
+	if len(seen.Values) != 2 || seen.Values[0].String() != "100.00" || seen.Values[1].String() != "15.00" || seen.Unpriced != nil {
+		t.Fatalf("balance level = %+v", seen)
+	}
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", "12"))
+	_, err := b.Portfolio(ctx, b.Bruno, b.Joint)
+	if !errors.Is(err, ledger.ErrForbidden) {
+		t.Fatalf("portfolio = %v", err)
+	}
+
+	// Change of net worth = category + adjustment + transfer + trade lines + change of the values.
+	report, err := b.NetWorth(ctx, b.Alice, "2026-01-31", "2026-04-15", "month")
+	b.must(err)
+	var got []string
+	for _, line := range report.Currencies {
+		if line.Currency == "EUR" {
+			continue
+		}
+		for _, p := range line.Points {
+			got = append(got, line.Currency+" "+string(p.Date)+" "+p.Balance.String()+" "+strings.Join(p.Unpriced, ","))
+		}
+	}
+	want := []string{
+		"CHF 2026-01-31 3500.00 ", "CHF 2026-02-28 3495.00 ", "CHF 2026-03-31 3495.00 ", "CHF 2026-04-15 3515.00 ",
+		// Alice's dollars, and the coin from its first movement.
+		"USD 2026-01-31 0.00 ", "USD 2026-02-28 0.00 ", "USD 2026-03-31 0.00 Sample Coin", "USD 2026-04-15 15.00 ",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("net worth = %q", got)
+	}
+	// 3515 - 3500 = lines of the period (-105 of trade) + values (120).
+	if n := b.rowCount("SELECT (sum(amount))::int FROM talent.split"); n != -105 || 3515-3500 != n+120 {
+		t.Fatalf("lines = %d", n)
+	}
 }

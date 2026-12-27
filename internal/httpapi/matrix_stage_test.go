@@ -126,6 +126,40 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A position on the private account and one on the shared one, which are accounts of securities, and an
+	// empty one. No money: the balances stay. Before the operations, which stay the last that Alice can undo.
+	super("UPDATE talent.account SET type = 'invest' WHERE id IN ($1, $2)", f.Private, f.Joint)
+	holding := func(account uuid.UUID, name, symbol string) string {
+		t.Helper()
+		h, err := w.ledger.CreateHolding(ctx, f.Alice, ledger.Holding{ID: uuid.NewV7(), Account: account, Name: name,
+			Symbol: symbol, Nature: "security", Currency: "CHF"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.ID.String()
+	}
+	held := func(id string) string {
+		t.Helper()
+		cost, err := money.Parse("5.00", "CHF")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := w.ledger.CreateTrade(ctx, f.Alice, ledger.TradeInput{ID: uuid.NewV7(), Holding: uuid.MustParse(id),
+			Day: "2026-02-01", Kind: "in", Quantity: "3", Amount: &cost})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Trades[0].ID.String()
+	}
+	privateHolding, jointHolding := holding(f.Private, "Hidden-holding-1", "HID1"), holding(f.Joint, "Hidden-holding-2", "HID2")
+	emptyHolding := holding(f.Joint, "Hidden-holding-3", "HID3")
+	privateTrade, jointTrade := held(privateHolding), held(jointHolding)
+	// A price to remove, on the empty position: it values nothing.
+	if err := w.ledger.SetPrice(ctx, f.Alice, uuid.MustParse(emptyHolding), "2026-02-02", "2"); err != nil {
+		t.Fatal(err)
+	}
+	s.secrets[0].more = append(s.secrets[0].more, "Hidden-holding-1", "HID1", privateHolding, privateTrade)
+	s.secrets[1].more = append(s.secrets[1].more, "Hidden-holding-2", "HID2", jointHolding, jointTrade, "Hidden-holding-3", emptyHolding)
 	// Through the service, so that they have a history. Private last: the next that Alice can undo.
 	ops := map[string]string{}
 	day := ledger.Date("2026-02-01")
@@ -293,7 +327,9 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	super(`INSERT INTO talent.invitation (token_hash, kind, space_id, created_by, expires_at)
 		VALUES ('\x01', 'member', $1, $2, $3::timestamptz + interval '1 day')`, space, f.Alice.User, w.now)
 
-	s.values = map[string]string{"memberInvitation": "01", "invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
+	s.values = map[string]string{"privateHolding": privateHolding, "jointHolding": jointHolding, "emptyHolding": emptyHolding,
+		"privateTrade": privateTrade, "jointTrade": jointTrade, "newHolding": uuid.NewV7().String(), "newTrade": uuid.NewV7().String(),
+		"memberInvitation": "01", "invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
@@ -354,7 +390,7 @@ func (s *stage) fill(text string, person int) string {
 func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
-		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge"} {
+		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "holding", "trade", "price"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

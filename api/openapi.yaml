@@ -1989,6 +1989,207 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/accounts/{id}/portfolio:
+    get:
+      summary: The positions of an account of securities, computed now; for who reads it
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Portfolio" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/holdings:
+    post:
+      summary: Add an empty position to an account of securities
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Holding" }
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Holding" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/holdings/{id}:
+    get:
+      summary: One position with its movements and prices
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HoldingDetail" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      summary: Change the name, symbol or ISIN
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [], properties: { name: { type: string }, symbol: { type: string }, isin: { type: string } } }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Holding" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      summary: Delete a position without movement
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/holdings/{id}/prices:
+    put:
+      summary: Give the price of a day, to every position alike that the caller edits
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [day, price], properties: { day: { type: string, format: date }, price: { type: string } } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Remove the price of a day
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [day], properties: { day: { type: string, format: date } } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+  /spaces/{space}/prices:
+    post:
+      summary: Take prices from a CSV with the columns ISIN or symbol, day, price, currency
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [data], properties: { data: { type: string } } }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PriceImport" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+  /spaces/{space}/trades:
+    post:
+      summary: Enter a movement with its money; sent again, 200
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TradeInput" }
+      responses:
+        "200":
+          description: Already there
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trades" }
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trades" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/trades/{id}:
+    put:
+      summary: Replace what a movement says; its kind and positions stay
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TradeUpdate" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trades" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Delete a movement, its other side and its operation
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody: { $ref: "#/components/requestBodies/Version" }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/trades/{id}/{action}:
+    post:
+      summary: Cancel a movement or restore it, with its operation
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }, { name: action, in: path, required: true, schema: { type: string, enum: [cancel, restore] } }]
+      requestBody: { $ref: "#/components/requestBodies/Version" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trades" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: __Host-talent }
@@ -2192,6 +2393,7 @@ components:
         splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
         matching_amount: { $ref: "#/components/schemas/Money", description: "In a list filtered on a category: what the lines of that category add up to" }
         transfer: { $ref: "#/components/schemas/TransferRef", description: "On a side of a transfer, as the caller sees it now" }
+        trade: { type: object, additionalProperties: false, required: [id, holding_id, name, kind], properties: { id: { type: string, format: uuid }, holding_id: { type: string, format: uuid }, name: { type: string }, kind: { type: string } } }
         bank:
           description: "On the answer of one operation that a bank line is linked to; the file and its day are for who imported it"
           type: object
@@ -2239,7 +2441,7 @@ components:
       required: [id, kind, amount, refund]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [category, transfer, adjustment] }
+        kind: { type: string, enum: [category, transfer, adjustment, trade] }
         category_id: { type: string, format: uuid }
         transfer_id: { type: string, format: uuid }
         amount: { $ref: "#/components/schemas/Money" }
@@ -2467,6 +2669,7 @@ components:
                   properties:
                     date: { type: string, format: date }
                     balance: { $ref: "#/components/schemas/Money" }
+                    unpriced: { type: array, items: { type: string }, description: Holdings without a price on that day, not counted }
         out_of_range: { type: array, items: { type: string } }
         left_out: { type: integer, description: Accounts of which one sees the balance alone }
     UndoPreview:
@@ -2478,6 +2681,7 @@ components:
         action: { type: string }
         possible: { type: boolean }
         reason: { type: string, enum: [nothing, changed, locked, account_closed, account_changed] }
+        trade: { type: object, additionalProperties: false, required: [name, kind, day, quantity], properties: { name: { type: string }, kind: { type: string }, day: { type: string, format: date }, quantity: { type: string } } }
         import:
           description: "Present when the action is an import: the undo takes back all of it"
           type: object
@@ -2857,7 +3061,66 @@ components:
       properties:
         amount: { type: string, pattern: "^-?[0-9]+(\\.[0-9]+)?$" }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
-    AccountType: { type: string, enum: [current, savings, cash, card, asset] }
+    Holding: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string } } }
+    Position: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, unpriced_reward: { type: boolean } } }
+    Portfolio: { type: object, additionalProperties: false, required: [positions], properties: { positions: { type: array, items: { $ref: "#/components/schemas/Position" } } } }
+    HoldingDetail: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity, trades, prices], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, unpriced_reward: { type: boolean }, trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }, prices: { type: array, items: { type: object, additionalProperties: false, required: [day, price, source], properties: { day: { type: string, format: date }, price: { type: string }, source: { type: string, enum: [manual, file] } } } } } }
+    Trade:
+      type: object
+      additionalProperties: false
+      required: [id, holding_id, account_id, day, kind, quantity, amount, fee, cancelled, version, entered]
+      properties:
+        id: { type: string, format: uuid }
+        holding_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        day: { type: string, format: date }
+        kind: { type: string, enum: [buy, sell, dividend, split, in, out, reward, fee] }
+        quantity: { type: string }
+        per: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        fee: { $ref: "#/components/schemas/Money", description: "For a dividend, the tax withheld from the gross amount" }
+        money: { $ref: "#/components/schemas/Money" }
+        operation_id: { type: string, format: uuid }
+        swap_id: { type: string, format: uuid }
+        cancelled: { type: boolean }
+        version: { type: integer }
+        entered: { type: string, format: date-time }
+    Trades: { type: object, additionalProperties: false, required: [trades], properties: { trades: { type: array, items: { $ref: "#/components/schemas/Trade" } } } }
+    TradeInput:
+      type: object
+      additionalProperties: false
+      required: [id, holding_id, day, kind]
+      properties:
+        id: { type: string, format: uuid }
+        holding_id: { type: string, format: uuid }
+        day: { type: string, format: date }
+        kind: { type: string, enum: [buy, sell, dividend, split, in, out, reward, fee, swap] }
+        quantity: { type: string, description: "Empty for a dividend; for a split, the new units" }
+        per: { type: string, description: "For a split, the old units" }
+        amount: { $ref: "#/components/schemas/Money", description: "In the currency of the holding, before the fee" }
+        fee: { $ref: "#/components/schemas/Money", description: "For a dividend, the tax withheld from the gross amount" }
+        money: { $ref: "#/components/schemas/Money", description: "What the account paid or received, when its currency is not that of the holding" }
+        to_holding_id: { type: string, format: uuid }
+        to_quantity: { type: string }
+    TradeUpdate:
+      type: object
+      additionalProperties: false
+      required: [version, holding_id, day, kind]
+      properties:
+        version: { type: integer }
+        id: { type: string, format: uuid }
+        holding_id: { type: string, format: uuid }
+        day: { type: string, format: date }
+        kind: { type: string, enum: [buy, sell, dividend, split, in, out, reward, fee, swap] }
+        quantity: { type: string, description: "Empty for a dividend; for a split, the new units" }
+        per: { type: string, description: "For a split, the old units" }
+        amount: { $ref: "#/components/schemas/Money", description: "In the currency of the holding, before the fee" }
+        fee: { $ref: "#/components/schemas/Money", description: "For a dividend, the tax withheld from the gross amount" }
+        money: { $ref: "#/components/schemas/Money", description: "What the account paid or received, when its currency is not that of the holding" }
+        to_holding_id: { type: string, format: uuid }
+        to_quantity: { type: string }
+    PriceImport: { type: object, additionalProperties: false, required: [prices, unmatched, rejected], properties: { prices: { type: integer }, unmatched: { type: array, items: { type: integer } }, rejected: { type: array, items: { type: object, additionalProperties: false, required: [line, reason], properties: { line: { type: integer }, reason: { type: string, enum: [columns, holding, day, price, currency] } } } } } }
+    AccountType: { type: string, enum: [current, savings, cash, card, asset, invest] }
     Sense: { type: string, enum: [expense, income, both] }
     Icon:
       type: string
@@ -2888,12 +3151,15 @@ components:
         in_total: { type: boolean }
         logo: { type: string, format: uuid }
         logo_site: { type: string, description: "Where the logo was found" }
+        values: { type: array, items: { $ref: "#/components/schemas/Money" }, description: "Of an account of securities: the value of its positions per currency, beside the money" }
+        unpriced: { type: array, items: { type: object, additionalProperties: false, required: [currency], properties: { currency: { type: string }, name: { type: string } } }, description: "What has no price, and is not counted: the holding, or the account below the read level" }
     Copy:
       type: object
       additionalProperties: false
       required: [user, accounts, totals, categories, payees, operations, from]
       properties:
         user: { type: string, format: uuid, description: Whose copy it is }
+        unpriced: { type: array, items: { type: object, additionalProperties: false, required: [currency], properties: { currency: { type: string }, name: { type: string } } }, description: "What has no price, and is not counted: the holding, or the account below the read level" }
         accounts: { type: array, items: { $ref: "#/components/schemas/Account" } }
         totals: { type: array, items: { $ref: "#/components/schemas/Money" } }
         totals_out_of_range: { type: array, items: { type: string } }
@@ -2913,6 +3179,7 @@ components:
           description: One per currency, over the open accounts that are in_total
           type: array
           items: { $ref: "#/components/schemas/Money" }
+        unpriced: { type: array, items: { type: object, additionalProperties: false, required: [currency], properties: { currency: { type: string }, name: { type: string } } }, description: "What has no price, and is not counted: the holding, or the account below the read level" }
         totals_out_of_range:
           description: The currencies whose total is too large for an amount, and left out of totals
           type: array

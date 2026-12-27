@@ -26,6 +26,7 @@ type Position struct {
 	Unrealised *money.Money `json:"unrealised,omitempty"`
 	Realised   *money.Money `json:"realised,omitempty"`
 	Dividends  *money.Money `json:"dividends,omitempty"`
+	Withheld   *money.Money `json:"withheld_tax,omitempty"`
 	Rewards    *money.Money `json:"rewards,omitempty"`
 	Price      string       `json:"price,omitempty"`
 	PriceDay   Date         `json:"price_day,omitempty"`
@@ -97,6 +98,7 @@ func (s *Service) position(ctx context.Context, tx pgx.Tx, h Holding, day, today
 	}
 	out.Cost, out.Realised = rounded(p.Cost, h.Currency), rounded(p.Realised, h.Currency)
 	out.Dividends, out.Rewards = rounded(p.Dividends, h.Currency), rounded(p.Rewards, h.Currency)
+	out.Withheld = rounded(p.Withheld, h.Currency)
 	price, ok := invest.Latest(list, prices, string(day))
 	if ok {
 		out.Price, out.PriceDay = invest.Text(price.Price), Date(price.Day)
@@ -136,6 +138,10 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account uuid.UUI
 	out.Positions = []Position{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
 		if err := s.require(ctx, tx, account, LevelRead); err != nil {
+			return err
+		}
+		// The database answers whether the account is there at all.
+		if _, err := accountCurrency(ctx, tx, account); err != nil {
 			return err
 		}
 		day, today, err := s.valueDays(ctx, tx)

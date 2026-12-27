@@ -95,7 +95,8 @@ func TestFeeInKindIsARealisedLoss(t *testing.T) {
 	is(t, "quantity", p.Quantity, "2")
 	is(t, "cost", p.Cost, "50")
 	is(t, "realised", p.Realised, "-25")
-	is(t, "dividends", p.Dividends, "10")
+	is(t, "dividends", p.Dividends, "12")
+	is(t, "withheld", p.Withheld, "2")
 }
 
 func TestSplitKeepsTheCostAndComesFirstInItsDay(t *testing.T) {

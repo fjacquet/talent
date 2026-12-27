@@ -20,8 +20,12 @@ import (
 // The holdings of an account and their movements. A movement and its money operation are written,
 // changed and removed together, here and in the undo, and nowhere else.
 
-// dividendCategory is the category of the starting list that a dividend takes, when the family has it.
-const dividendCategory = "Revenus Financiers"
+// The categories of the starting list, in either language, that the lines of a dividend take when the
+// family has them. None is ever created here.
+var (
+	dividendCategory = []string{"revenus financiers", "financial income"}
+	taxCategory      = []string{"impôts", "income tax"}
+)
 
 // Holding is one security or crypto of one account.
 type Holding struct {
@@ -431,26 +435,58 @@ func recordTrade(ctx context.Context, tx pgx.Tx, seq int64, action string, old, 
 	return record(ctx, tx, seq, c)
 }
 
-// tradeOperation is the money of a movement that has some.
-func (s *Service) tradeOperation(ctx context.Context, tx pgx.Tx, who store.Who, d draftTrade) (Operation, error) {
-	day := d.rows[0].Day
-	o := Operation{ID: uuid.NewV7(), Account: d.account, Amount: *d.paid, OperatedOn: &day, Original: d.original,
-		State: "posted", CreatedBy: who.User, Version: 1,
-		Splits: []Split{{ID: uuid.NewV7(), Kind: "trade", Amount: *d.paid}}}
-	// A dividend is income, under its category.
-	if d.rows[0].Kind == "dividend" {
-		o.Splits[0].Kind = "category"
-		var category uuid.UUID
-		err := tx.QueryRow(ctx, "SELECT id FROM category WHERE space_id = "+curSpace+
-			" AND lower(name) = lower($1) AND sense <> 'expense' ORDER BY parent_id IS NOT NULL, id LIMIT 1", dividendCategory).Scan(&category)
-		switch {
-		case err == nil:
-			o.Splits[0].Category = &category
-		case !errors.Is(err, pgx.ErrNoRows):
-			return o, err
+// dividendLines are the lines of the money of a dividend: the gross as income and the tax withheld as
+// an expense. With no tax, or with money in another currency than the holding's, where neither would be
+// known without converting, one line of what was received. was are the lines to keep the categories of.
+func dividendLines(ctx context.Context, tx pgx.Tx, d draftTrade, was []Split) (out []Split, err error) {
+	line := func(amount money.Money, names []string, never string) error {
+		l := Split{ID: uuid.NewV7(), Kind: "category", Amount: amount}
+		i := slices.IndexFunc(was, func(x Split) bool { return x.Amount.Amount.Sign() == amount.Amount.Sign() })
+		if i >= 0 {
+			l.Category = was[i].Category
+		} else {
+			var category uuid.UUID
+			err := tx.QueryRow(ctx, "SELECT id FROM category WHERE space_id = "+curSpace+
+				" AND lower(name) = ANY($1) AND sense <> $2 ORDER BY parent_id IS NOT NULL, id LIMIT 1", names, never).Scan(&category)
+			switch {
+			case err == nil:
+				l.Category = &category
+			case !errors.Is(err, pgx.ErrNoRows):
+				return err
+			}
 		}
+		out = append(out, l)
+		return nil
 	}
-	return o, nil
+	t := d.rows[0]
+	if t.Fee.IsZero() || d.original != nil {
+		return out, line(*d.paid, dividendCategory, "expense")
+	}
+	if err := line(t.Amount, dividendCategory, "expense"); err != nil {
+		return nil, err
+	}
+	return out, line(t.Fee.Neg(), taxCategory, "income")
+}
+
+// moneyLines are those of the operation of a movement.
+func moneyLines(ctx context.Context, tx pgx.Tx, d draftTrade, was []Split) ([]Split, error) {
+	if d.rows[0].Kind == "dividend" {
+		return dividendLines(ctx, tx, d, was)
+	}
+	l := Split{ID: uuid.NewV7(), Kind: "trade", Amount: *d.paid}
+	if len(was) == 1 {
+		l.ID = was[0].ID
+	}
+	return []Split{l}, nil
+}
+
+// tradeOperation is the money of a movement that has some.
+func (s *Service) tradeOperation(ctx context.Context, tx pgx.Tx, who store.Who, d draftTrade) (o Operation, err error) {
+	day := d.rows[0].Day
+	o = Operation{ID: uuid.NewV7(), Account: d.account, Amount: *d.paid, OperatedOn: &day, Original: d.original,
+		State: "posted", CreatedBy: who.User, Version: 1}
+	o.Splits, err = moneyLines(ctx, tx, d, nil)
+	return o, err
 }
 
 // Trades answers the movements that a write made or left, the one asked for first.
@@ -599,9 +635,11 @@ func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 			next := *was
 			next.Version++
 			next.OperatedOn, next.Amount, next.Original = &d.rows[0].Day, *d.paid, d.original
-			if !sameMoney(&was.Amount, d.paid) {
-				next.Splits = []Split{was.Splits[0]}
-				next.Splits[0].Amount = *d.paid
+			if !sameMoney(&was.Amount, d.paid) || !sameMoney(&cur[0].Amount, &d.rows[0].Amount) ||
+				!sameMoney(&cur[0].Fee, &d.rows[0].Fee) {
+				if next.Splits, err = moneyLines(ctx, tx, d, was.Splits); err != nil {
+					return err
+				}
 			}
 			if !unchanged(was, &next) {
 				if err := s.applyOwned(ctx, tx, seq, "update", was, &next, 0); err != nil {
@@ -885,6 +923,11 @@ func (s *Service) writePrice(ctx context.Context, tx pgx.Tx, seq int64, list []H
 				return err
 			}
 			if tag.RowsAffected() == 0 {
+				// The first is the holding asked for: with no price of that day, or none that may go,
+				// nothing is written.
+				if h.ID == list[0].ID {
+					return ErrNotFound
+				}
 				continue
 			}
 		} else if _, err := tx.Exec(ctx, `INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source)
@@ -1059,16 +1102,17 @@ func guardTrade(ctx context.Context, tx pgx.Tx, action string, old, next *Operat
 	if next != nil && action != "update" && action != "undo" {
 		next.OperatedOn = old.OperatedOn
 	}
-	kinds := func(o *Operation) (k []string) {
+	// What each line moves; the categories of a dividend are free.
+	moved := func(o *Operation) (out []string) {
 		for _, l := range o.Splits {
-			k = append(k, l.Kind)
+			out = append(out, l.Kind+" "+l.Amount.String())
 		}
-		slices.Sort(k)
-		return slices.Compact(k)
+		slices.Sort(out)
+		return out
 	}
 	if next == nil || next.Account != old.Account || !sameMoney(&next.Amount, &old.Amount) || !same(next.OperatedOn, old.OperatedOn) ||
 		!sameMoney(next.Original, old.Original) || (next.State == "cancelled") != (old.State == "cancelled") ||
-		!slices.Equal(kinds(next), kinds(old)) {
+		!slices.Equal(moved(next), moved(old)) {
 		return conflict("operation_of_trade")
 	}
 	return nil

@@ -50,8 +50,17 @@ func answers(t *testing.T, person, hidden int) string {
 		s.values["private"]).Scan(&alice.Space, &alice.User); err != nil {
 		t.Fatal(err)
 	}
+	// A position of Alice alone, on which she acts while nobody sees, under a symbol that person uses too.
+	private := uuid.MustParse(s.values["privateHolding"])
 	busy := func() {
 		for i := range hidden {
+			if _, err := s.ledger.CreateTrade(ctx, alice, ledger.TradeInput{ID: uuid.NewV7(), Holding: private,
+				Day: "2026-02-01", Kind: "reward", Quantity: "1"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.ledger.SetPrice(ctx, alice, private, ledger.Date("2026-02-0"+strconv.Itoa(i+1)), "7"); err != nil {
+				t.Fatal(err)
+			}
 			m, err := money.Parse("-"+strconv.Itoa(i+1)+".00", "CHF")
 			if err != nil {
 				t.Fatal(err)
@@ -86,6 +95,17 @@ func answers(t *testing.T, person, hidden int) string {
 		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01",
 		"/operations?category=none&side=spent", "/operations?payee=none&side=received",
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy"} {
+		call("GET", "/spaces/{space}"+path, "")
+	}
+	invest := field(t, call("POST", "/spaces/{space}/accounts",
+		`{"name":"Own broker","type":"invest","currency":"CHF","opening_balance":{"amount":"100","currency":"CHF"},"opening_date":"2026-01-01"}`), "id")
+	holding := uuid.NewV7().String()
+	call("POST", "/spaces/{space}/holdings", `{"id":"`+holding+`","account_id":"`+invest+`","name":"Own","symbol":"HID1","nature":"security","currency":"CHF"}`)
+	call("POST", "/spaces/{space}/trades", `{"id":"`+uuid.NewV7().String()+`","holding_id":"`+holding+`","day":"2026-02-01","kind":"buy","quantity":"1","amount":{"amount":"2","currency":"CHF"}}`)
+	call("PUT", "/spaces/{space}/holdings/"+holding+"/prices", `{"day":"2026-02-02","price":"3"}`)
+	call("POST", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-03;4;CHF\n"}`)
+	for _, path := range []string{"/accounts", "/accounts/" + invest + "/portfolio", "/holdings/" + holding,
+		"/reports/net-worth?step=month&from=2026-01-01"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	preview := call("GET", "/spaces/{space}/undo", "")

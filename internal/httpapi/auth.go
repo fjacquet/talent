@@ -162,6 +162,18 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/export", a.requireSpace(a.requireRecent(a.export))},
 		{"GET /api/v1/spaces/{space}/undo", a.requireSpace(a.nextUndo)},
 		{"POST /api/v1/spaces/{space}/undo", a.requireSpace(a.undo)},
+		{"GET /api/v1/spaces/{space}/accounts/{id}/portfolio", a.requireSpace(a.portfolio)},
+		{"POST /api/v1/spaces/{space}/holdings", a.requireSpace(a.createHolding)},
+		{"GET /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.holding)},
+		{"PATCH /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.updateHolding)},
+		{"DELETE /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.deleteHolding)},
+		{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", a.requireSpace(a.setPrice)},
+		{"DELETE /api/v1/spaces/{space}/holdings/{id}/prices", a.requireSpace(a.deletePrice)},
+		{"POST /api/v1/spaces/{space}/prices", a.requireSpace(a.importPrices)},
+		{"POST /api/v1/spaces/{space}/trades", a.requireSpace(a.createTrade)},
+		{"PUT /api/v1/spaces/{space}/trades/{id}", a.requireSpace(a.updateTrade)},
+		{"DELETE /api/v1/spaces/{space}/trades/{id}", a.requireSpace(a.deleteTrade)},
+		{"POST /api/v1/spaces/{space}/trades/{id}/{action}", a.requireSpace(a.transitionTrade)},
 	}
 }
 

@@ -42,7 +42,9 @@ type Price struct {
 
 // Position is what the movements add up to. All exact: round only to show.
 type Position struct {
-	Quantity, Cost, Realised, Dividends, Rewards *big.Rat
+	Quantity, Cost, Realised, Rewards *big.Rat
+	// Dividends are gross; Withheld is the tax taken from them.
+	Dividends, Withheld *big.Rat
 	// UnpricedReward: a reward entered at no cost, for want of a price of its day.
 	UnpricedReward bool
 }
@@ -83,7 +85,7 @@ func cut(r *big.Rat) *big.Rat {
 
 // Compute adds up the movements in their order. prices are those given by hand or by a file.
 func Compute(trades []Trade, prices []Price) (Position, error) {
-	p := Position{Quantity: new(big.Rat), Cost: new(big.Rat), Realised: new(big.Rat), Dividends: new(big.Rat), Rewards: new(big.Rat)}
+	p := Position{Quantity: new(big.Rat), Cost: new(big.Rat), Realised: new(big.Rat), Dividends: new(big.Rat), Withheld: new(big.Rat), Rewards: new(big.Rat)}
 	// removed takes q units out, and their share of the cost.
 	removed := func(q *big.Rat) (*big.Rat, error) {
 		if q.Cmp(p.Quantity) > 0 {
@@ -129,7 +131,8 @@ func Compute(trades []Trade, prices []Price) (Position, error) {
 				p.Realised.Sub(p.Realised, cost)
 			}
 		case "dividend":
-			p.Dividends.Add(p.Dividends, t.Amount).Sub(p.Dividends, t.Fee)
+			p.Dividends.Add(p.Dividends, t.Amount)
+			p.Withheld.Add(p.Withheld, t.Fee)
 		case "split":
 			p.Quantity = cut(new(big.Rat).Quo(new(big.Rat).Mul(p.Quantity, t.Quantity), t.Per))
 		default:
