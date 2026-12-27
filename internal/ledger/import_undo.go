@@ -157,6 +157,11 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 			return block("locked")
 		}
 	}
+	if _, ok, err := s.checkImportedTrades(ctx, tx, seq); err != nil {
+		return p, nil, err
+	} else if !ok {
+		return block("changed")
+	}
 	p.Possible = true
 	return p, steps, nil
 }
@@ -206,6 +211,9 @@ func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64
 			  (o->>'version')::int + 1, $3 FROM jsonb_array_elements($1) o`, made, next, seq); err != nil {
 			return err
 		}
+	}
+	if err := s.takeBackTrades(ctx, tx, next, seq); err != nil {
+		return err
 	}
 	for _, m := range moved {
 		if err := s.moveOpening(ctx, tx, next, m.account, m.before.Balance, m.before.Date); err != nil {

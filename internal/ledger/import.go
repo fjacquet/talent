@@ -56,6 +56,10 @@ type Preview struct {
 	// Of the history of another application: its categories, and what becomes of each.
 	History    bool              `json:"history,omitempty"`
 	Categories []PreviewCategory `json:"categories,omitempty"`
+	// Of a file of securities or crypto: it goes to an account of securities, and these positions are
+	// created by it.
+	Securities bool              `json:"securities,omitempty"`
+	Positions  []PreviewPosition `json:"positions,omitempty"`
 	// Rows of a history dated after today, which would be written as done.
 	Future int `json:"future,omitempty"`
 	// Of a peek alone.
@@ -130,7 +134,8 @@ type PreviewRow struct {
 	Kind  string `json:"kind,omitempty"`
 	Parts int    `json:"parts,omitempty"` // of a grouped entry, each in its own category
 	// Kept: one side of a transfer of a history, asked about. Adding it does not make it a plain entry.
-	Kept bool `json:"kept,omitempty"`
+	Kept  bool          `json:"kept,omitempty"`
+	Trade *PreviewTrade `json:"trade,omitempty"`
 }
 
 // ImportTarget is what a row may join: an operation of the books, or another row of the file.
@@ -677,6 +682,9 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 				if !ok {
 					return ErrNotFound
 				}
+				if securitiesFormats[d.format] != "" && !to.invest {
+					return &ErrRule{Code: "not_invest", Field: "accounts"}
+				}
 				if to.currency != a.currency {
 					return &ErrRule{Code: "currency_mismatch", Field: "accounts"}
 				}
@@ -684,6 +692,9 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 				// An account that is known already is not made again.
 				if a.account != nil {
 					return invalid("accounts")
+				}
+				if securitiesFormats[d.format] != "" && c.Create.Type != "invest" {
+					return &ErrRule{Code: "not_invest", Field: "accounts"}
 				}
 				if id, err = s.accountFor(ctx, tx, seq, d, a, *c.Create); err != nil {
 					return err

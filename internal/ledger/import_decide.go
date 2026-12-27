@@ -27,6 +27,7 @@ type editableAccount struct {
 	opening              money.Money
 	openingDate          string
 	closed, holder       bool
+	invest               bool // of securities and crypto
 }
 
 // editableAccounts are those the caller may edit, the only ones an import knows of.
@@ -36,7 +37,7 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 		level = ""
 	}
 	rows, err := tx.Query(ctx, `SELECT a.id, a.currency, coalesce(p.iban, ''), p.opening_balance::text, p.opening_date::text,
-		a.closed_at IS NOT NULL, x.level >= 4,
+		a.closed_at IS NOT NULL, x.level >= 4, a.type = 'invest',
 		coalesce((SELECT min(s.from_on)::text FROM statement s WHERE s.space_id = a.space_id AND s.account_id = a.id AND s.state = 'done'), ''),
 		coalesce((SELECT max(s.to_on)::text FROM statement s WHERE s.space_id = a.space_id AND s.account_id = a.id AND s.state = 'done'), '')
 		FROM account a
@@ -50,7 +51,7 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 	var id uuid.UUID
 	var a editableAccount
 	var opening string
-	_, err = pgx.ForEachRow(rows, []any{&id, &a.currency, &a.iban, &opening, &a.openingDate, &a.closed, &a.holder, &a.lockedFrom, &a.lockedTo}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &a.currency, &a.iban, &opening, &a.openingDate, &a.closed, &a.holder, &a.invest, &a.lockedFrom, &a.lockedTo}, func() error {
 		m, err := money.Parse(opening, a.currency)
 		a.opening = m
 		out[id] = a
@@ -86,6 +87,11 @@ func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source stri
 // matchAccount is the account of a key: by IBAN or account number, else the one chosen last, else none.
 // A pocket or a card number may name accounts of several people: only the holder's own is taken.
 func matchAccount(editable map[uuid.UUID]editableAccount, format, key, currency string, last uuid.UUID) *uuid.UUID {
+	// A file of securities goes to an account of securities.
+	if securitiesFormats[format] != "" {
+		editable = maps.Clone(editable)
+		maps.DeleteFunc(editable, func(_ uuid.UUID, a editableAccount) bool { return !a.invest })
+	}
 	iban := strings.ToUpper(separators.Replace(key))
 	own := format != "camt053" && !ibanShape.MatchString(iban)
 	var found []uuid.UUID
@@ -130,6 +136,7 @@ type importRow struct {
 	targets            []ImportTarget
 	pair               *importRow
 	kept               bool // a side of a transfer of a history that was asked: adding it keeps the pair
+	holding            *importPosition
 }
 
 // transfers reports a row that the bank marks as one side of a transfer, with money to move.
@@ -190,6 +197,7 @@ type importDraft struct {
 	rows             []*importRow
 	editable         map[uuid.UUID]editableAccount
 	moves            []openingMove
+	positions        []*importPosition
 	categories       map[uuid.UUID]Category
 	ordered          []Category // by id
 	rules            []knownRule
@@ -284,7 +292,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 			x.closing = &m
 		}
 		if x.account != nil {
-			if e, ok := d.editable[*x.account]; !ok || e.currency != x.currency {
+			if e, ok := d.editable[*x.account]; !ok || e.currency != x.currency || securitiesFormats[d.format] != "" && !e.invest {
 				x.account = nil
 			}
 		}
@@ -408,7 +416,8 @@ func (r *importRow) read() {
 			reason = "other"
 		}
 		r.decision, r.reason = "ignored", reason
-	case r.amount.Amount.IsZero():
+	// A reward moves no money and is a movement all the same.
+	case r.amount.Amount.IsZero() && (r.movement() == nil || r.movement().Kind != "reward"):
 		r.decision, r.reason = "ignored", "zero"
 	default:
 		r.decision, r.day = "new", dayNumber(rowDate(row))
@@ -706,6 +715,7 @@ type candidate struct {
 	transfer            *uuid.UUID
 	awaiting, simple    bool
 	history             bool // made by a history
+	trade               bool // the money of a movement
 	category            *uuid.UUID
 	// How far a bank line may be from the amount of an occurrence of a series; zero otherwise.
 	tolerance money.Money
@@ -745,6 +755,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		  o.statement_id IS NOT NULL, coalesce(p.name, ''), s.transfer, coalesce(s.transferred::text, '0'),
 		  coalesce(s.transfer IS NOT NULL AND transfer_state(s.transfer) = 'awaiting', false), s.lines = 1 AND s.plain = 1 AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id),
 		  EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id AND h.operation_id = o.id),
+		  EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id),
 		  s.category, coalesce(b.fingerprints, '{}'), coalesce(b.sources, '{}'), coalesce(b.seconds, '{}'),
 		  coalesce(b.dates, '{}'), coalesce(b.texts, '{}'), coalesce(t.tolerance::text, '0')
 		FROM operation o
@@ -777,7 +788,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		c := &candidate{}
 		var currency, amount, transferred, tolerance string
 		err := row.Scan(&c.id, &c.account, &currency, &amount, &c.date, &c.state, &c.locked, &c.payee, &c.transfer,
-			&transferred, &c.awaiting, &c.simple, &c.history, &c.category, &c.fingerprints, &c.sources, &c.seconds, &c.lineDates, &c.lineTexts, &tolerance)
+			&transferred, &c.awaiting, &c.simple, &c.history, &c.trade, &c.category, &c.fingerprints, &c.sources, &c.seconds, &c.lineDates, &c.lineTexts, &tolerance)
 		if err != nil {
 			return nil, err
 		}
@@ -852,7 +863,7 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 	var keys []amountKey
 	elsewhere := map[*importRow]bool{}
 	for _, r := range d.rows {
-		if r.decision != "new" || r.account == uuid.Nil() {
+		if r.decision != "new" || r.account == uuid.Nil() || r.movement() != nil {
 			continue
 		}
 		k := amountKey{account: r.account, amount: r.amount.String()}
@@ -860,7 +871,8 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 		lot := slices.ContainsFunc(entries[k], func(c *candidate) bool { return apart(c.day, r.day) <= 3 })
 		other := false
 		for _, c := range same[k] {
-			if apart(c.day, r.day) > 3 {
+			// The money of a movement is not a deposit or a fee.
+			if apart(c.day, r.day) > 3 || c.trade && securitiesFormats[d.format] != "" {
 				continue
 			}
 			if len(c.fingerprints) == 0 {
@@ -1012,7 +1024,7 @@ func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 	var asked []*importRow
 	for _, r := range d.rows {
 		row := r.data.Row
-		if r.decision != "new" || r.account == uuid.Nil() || len(row.Parts) > 0 || r.moved.Amount.IsZero() {
+		if r.decision != "new" || r.account == uuid.Nil() || r.movement() != nil || len(row.Parts) > 0 || r.moved.Amount.IsZero() {
 			continue
 		}
 		opposite := r.moved.Neg()
@@ -1252,6 +1264,14 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	} else {
 		halves(d, list, link(d, list, held))
 	}
+	if securitiesFormats[d.format] != "" {
+		if err := s.positions(ctx, tx, d); err != nil {
+			return nil, err
+		}
+		if err := s.apartFromTrades(ctx, tx, d, list); err != nil {
+			return nil, err
+		}
+	}
 	// Held on a doubt, and added all the same.
 	for _, r := range d.rows {
 		if r.spare != "" && r.given != nil && r.given.New {
@@ -1266,6 +1286,13 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		r.fits()
 		if r.open() {
 			d.propose(r, used)
+			if sec := r.data.Row.Security; sec != nil {
+				if sec.Kind != "" {
+					r.category = nil
+				} else if _, chosen := d.chosenCategory(r.given); !chosen && sec.Charge != "" {
+					r.category = s.chargeCategory(d, sec.Charge)
+				}
+			}
 		}
 	}
 	// Halves of the file, one of which is said to be no transfer, are not a pair.
@@ -1278,6 +1305,14 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	d.validated()
 	// Last: whether an opening moves depends on the answers.
 	d.openings()
+	if securitiesFormats[d.format] != "" {
+		if err := s.refuseAhead(ctx, tx, d); err != nil {
+			return nil, err
+		}
+		if err := s.sellWhatIsHeld(ctx, tx, d); err != nil {
+			return nil, err
+		}
+	}
 	if d.history {
 		d.planCategories()
 	}
@@ -1294,6 +1329,9 @@ func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 		if t, err := time.Parse(time.DateOnly, a.from); err == nil {
 			out.OpeningDate = t.AddDate(0, 0, -3).Format(time.DateOnly)
 		}
+	}
+	if name := securitiesFormats[d.format]; name != "" {
+		out.Type, out.Name = "invest", name+" "+a.currency
 	}
 	switch {
 	case d.format == "viseca":
@@ -1341,6 +1379,7 @@ func (d *importDraft) digest(shown Preview) string {
 func (d *importDraft) preview() Preview {
 	p := Preview{ID: d.id, FileName: d.fileName, Format: d.format, Counts: map[string]int{},
 		History: d.history, Categories: d.previewCategories(),
+		Securities: securitiesFormats[d.format] != "", Positions: d.newPositions(),
 		Accounts: []PreviewAccount{}, Rows: []PreviewRow{}}
 	for _, a := range d.accounts {
 		out := PreviewAccount{Key: a.masked, Currency: a.currency, Name: a.name, From: a.from, To: a.to, Opening: a.opening,
@@ -1351,7 +1390,7 @@ func (d *importDraft) preview() Preview {
 			// Only the account used last for these titles says which it is.
 			open := 0
 			for _, e := range d.editable {
-				if !e.closed && e.currency == a.currency {
+				if !e.closed && e.currency == a.currency && (e.invest || !p.Securities) {
 					open++
 				}
 			}
@@ -1368,6 +1407,7 @@ func (d *importDraft) preview() Preview {
 		if row := r.data.Row; row != nil {
 			out.OperatedOn, out.BookedOn, out.Text = row.OperatedOn, row.BookedOn, plainText(row.Text, 2000)
 		}
+		out.Trade = d.previewTrade(r)
 		if r.open() {
 			d.booked(r, &out)
 		}
@@ -1390,6 +1430,10 @@ func (d *importDraft) preview() Preview {
 // booked makes a row of the preview say what the commit would write: a link keeps the category of its
 // operation, a transfer has none.
 func (d *importDraft) booked(r *importRow, out *PreviewRow) {
+	if r.movement() != nil {
+		out.Category = nil
+		return
+	}
 	linking := r.choice != nil && r.choice.Link != nil || r.decision == "link" && !r.saysNew()
 	if linking {
 		out.Category = nil

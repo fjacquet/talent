@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -238,8 +239,25 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	paired := map[*importRow]uuid.UUID{}
 	var ops []*Operation
 	var entries []entry
+	if err := namePositions(ctx, tx, seq, d, wrote); err != nil {
+		return out, err
+	}
+	var moved []uuid.UUID
+	move := func(r *importRow, o *Operation) error {
+		// Rows of one day keep the order of the file.
+		h, err := s.writeMovement(ctx, tx, seq, r, o, at.Add(time.Duration(r.position)*time.Microsecond))
+		moved = append(moved, h)
+		return err
+	}
 	for _, r := range creating {
 		row := r.data.Row
+		if r.movement() != nil && r.amount.Amount.IsZero() {
+			if err := move(r, nil); err != nil {
+				return out, err
+			}
+			wrote(r.account)
+			continue
+		}
 		o := &Operation{ID: uuid.NewV7(), Account: r.account, Amount: *r.amount, State: "posted", CreatedBy: who.User,
 			Version: 1, ClearedBy: &who.User, ClearedAt: &at, Original: r.original()}
 		for _, x := range []struct {
@@ -285,6 +303,14 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 			out.Awaiting++
 		}
 		o.Splits = d.splits(r, transfer)
+		if r.movement() != nil {
+			if o.Splits, err = s.movementLines(ctx, tx, r); err != nil {
+				return out, err
+			}
+			if err := move(r, o); err != nil {
+				return out, err
+			}
+		}
 		if slices.ContainsFunc(o.Splits, func(l Split) bool { return l.Kind == "category" && l.Category == nil }) {
 			out.Uncategorised++
 		}
@@ -300,6 +326,11 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	}
 
 	if err := insertOperations(ctx, tx, seq, ops); err != nil {
+		return out, err
+	}
+	// Two files read meanwhile say nothing: what was written is checked once more, under the lock.
+	slices.SortFunc(moved, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	if err := s.checkHeld(ctx, tx, slices.Compact(moved)...); err != nil {
 		return out, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO bank_line (space_id, id, account_id, import_id, currency, amount, operated_on,
@@ -362,6 +393,10 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 		sense := senseOf(amount)
 		out = append(out, Split{ID: uuid.NewV7(), Kind: kind, Category: category, Amount: amount, Note: note,
 			Refund: category != nil && sense == "income" && d.categories[*category].Sense == "expense"})
+	}
+	if r.movement() != nil {
+		add("trade", nil, *r.amount, "")
+		return out
 	}
 	switch {
 	case transfer != nil:
