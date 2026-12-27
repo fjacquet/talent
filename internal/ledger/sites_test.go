@@ -12,7 +12,7 @@ func TestWhatANameMayBeTurnedInto(t *testing.T) {
 	if err := s.UseMerchants([]byte("# comment\nmigros;www.migros.ch\nMigros Bank;www.migrosbank.ch\nsbb;www.sbb.ch\n")); err != nil {
 		t.Fatal(err)
 	}
-	shop := []seenIn{{name: "Courses", sense: "expense"}}
+	shop := []seenIn{{shops: true}}
 	sites := func(l lookup) (out []string) {
 		out = append(out, l.sure...)
 		for _, g := range l.guess {
@@ -32,6 +32,16 @@ func TestWhatANameMayBeTurnedInto(t *testing.T) {
 		"Dr Zorblat":               nil,
 		"jean.zorblat@example.com": nil,
 		"42":                       nil,
+		// Two or three capitalised words may be a person, filed under a shop by mistake or not.
+		"Jeanne Zorblat":       nil,
+		"ZORBLAT Jeanne":       nil,
+		"Zorblat, Jeanne":      nil,
+		"Jean-Pierre Zorblat":  nil,
+		"Jean de la Zorblat":   nil,
+		"jeanne zorblat":       nil,
+		"TWINT Jeanne Zorblat": nil,
+		"Zorblat 24":           {"zorblat.ch", "zorblat.com", "zorblat.fr"},
+		"Zorblat":              {"zorblat.ch", "zorblat.com", "zorblat.fr"},
 	} {
 		got := sites(s.lookup(name, shop, false))
 		if name == "jean.zorblat@example.com" {
@@ -42,29 +52,49 @@ func TestWhatANameMayBeTurnedInto(t *testing.T) {
 		}
 	}
 
-	// A person's name in a category of persons: nothing at all, not even what the text or the list say.
-	for _, category := range []string{"Transferts", "Virements", "Famille", "Family", "Salaire", "Pension", "Prêts",
-		"Allocations", "Cadeaux", "Dons", "Revenus Locatifs", "Enfants", "Épargne", "Salary", "Loans", "Gifts"} {
-		for _, name := range []string{"Zorblat Quimper", "zorblat.ch", "Migros"} {
-			seen := append([]seenIn{{name: category, sense: "both"}}, shop...)
-			if got := sites(s.lookup(name, seen, false)); got != nil {
-				t.Errorf("%q in %q: %v", name, category, got)
-			}
+	// In a category of persons: nothing at all, not even what the text or the list say.
+	for _, name := range []string{"Zorblat", "zorblat.ch", "Migros"} {
+		if got := sites(s.lookup(name, []seenIn{{shops: true}, {people: true}}, false)); got != nil {
+			t.Errorf("%q: %v", name, got)
 		}
 	}
 	// A transfer between accounts carries no category: nothing either.
-	if got := sites(s.lookup("Zorblat Quimper", nil, true)); got != nil {
+	if got := sites(s.lookup("Zorblat", nil, true)); got != nil {
 		t.Errorf("a transfer: %v", got)
 	}
-	// No guess without a category of spending: the name may be that of anyone.
-	for _, seen := range [][]seenIn{nil, {{name: "Divers", sense: "both"}}, {{name: "Intérêts", sense: "income"}}} {
-		l := s.lookup("Zorblat Quimper", seen, false)
-		if len(l.guess) != 0 {
+	// No guess without a category, or with one that does not say shops.
+	for _, seen := range [][]seenIn{nil, {{}}, {{shops: true}, {}}} {
+		if l := s.lookup("Zorblat", seen, false); len(l.guess) != 0 {
 			t.Errorf("seen in %v: %v", seen, l.guess)
 		}
 		if got := s.lookup("Migros", seen, false).sure; len(got) != 1 {
 			t.Errorf("a brand seen in %v: %v", seen, got)
 		}
+	}
+}
+
+// The marks of the starting categories, as ruled.
+func TestCategoryMarks(t *testing.T) {
+	var shops, people []string
+	for _, c := range New(nil, nil).starting {
+		if c.Shops != nil && *c.Shops {
+			shops = append(shops, c.Name)
+		}
+		if c.People != nil && *c.People {
+			people = append(people, c.Name)
+		}
+	}
+	slices.Sort(shops)
+	slices.Sort(people)
+	wantShops := []string{"Abonnements", "Activités", "Alimentation", "Animaux", "Courses", "Divertissement", "Loisirs",
+		"Mobilier", "Restaurants", "Shopping", "Sport", "Séjours", "Transport Privé", "Transports Publics", "Utilités",
+		"Vacances", "Voiture", "Voyages", "Équipement Maison"}
+	wantPeople := []string{"Allocations", "Cadeaux", "Dons", "Enfants", "Famille", "Pension", "Prêts", "Revenus Locatifs",
+		"Revenus Professionnels", "Salaire", "Transferts", "Virements", "Épargne"}
+	slices.Sort(wantShops)
+	slices.Sort(wantPeople)
+	if !slices.Equal(shops, wantShops) || !slices.Equal(people, wantPeople) {
+		t.Errorf("shops %v\npeople %v", shops, people)
 	}
 }
 

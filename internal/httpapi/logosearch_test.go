@@ -160,7 +160,7 @@ func (s *searchWorld) logoOf(c *client, prefix string) any {
 func TestSearchProposesAndApplies(t *testing.T) {
 	web := &asked{}
 	s := newSearchWorld(t, web.visit)
-	s.spend(s.joint, "Zorblat Quimper", "Courses")
+	s.spend(s.joint, "Zorblat Quimper SA", "Courses")
 	s.spend(s.joint, "MIGROS Lausanne", "Courses")
 	s.spend(s.joint, "MIGROS Lausanne", "Courses")
 	s.spend(s.joint, "Migros Geneve", "Courses")
@@ -168,6 +168,15 @@ func TestSearchProposesAndApplies(t *testing.T) {
 	s.spend(s.joint, "Jeanne Exemple", "Famille")
 	s.spend(s.joint, "Paul Exemple", "")
 	s.spend(s.joint, "Luc Exemple", "Courses")
+	// A person under an ordinary category, or a shop one: no guess.
+	s.spend(s.joint, "Zorblat Medecin", "Santé")
+	s.spend(s.joint, "Zorblat Marthe", "Courses")
+	// A renamed category keeps its mark, one that the family made has none.
+	s.ann.want(s.ann.do("PATCH", s.base+"/categories/"+s.categories["Animaux"], `{"name":"Nos bêtes"}`), 200)
+	s.spend(s.joint, "Zorblat", "Animaux")
+	made := s.ann.want(s.ann.do("POST", s.base+"/categories", `{"name":"Jardinage","sense":"expense"}`), 201)["id"].(string)
+	s.categories["Jardinage"] = made
+	s.spend(s.joint, "Zorblatte", "Jardinage")
 	s.ann.want(s.ann.do("PUT", s.base+"/known-labels",
 		`{"kind":"name","sense":"expense","label":"luc exemple","category_id":"`+s.categories["Virements"]+`"}`), 204)
 	s.ann.want(s.ann.do("PUT", s.base+"/known-labels",
@@ -182,17 +191,20 @@ func TestSearchProposesAndApplies(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	// Sure ones first, by number of operations; the guess last.
-	if want := []string{"MIGROS Lausanne", "Migros Geneve", "SBB Exemple", "Zorblat Quimper"}; !slices.Equal(got.names(), want) {
+	if want := []string{"MIGROS Lausanne", "Migros Geneve", "SBB Exemple", "Zorblat", "Zorblat Quimper SA"}; !slices.Equal(got.names(), want) {
 		t.Fatalf("%v, want %v", got.names(), want)
 	}
 	if i := got.Items[0]; !i.Sure || i.Site != "www.migros.ch" || i.Operations != 2 {
 		t.Fatalf("%+v", i)
 	}
-	if i := got.Items[3]; i.Sure || i.Site != "zorblat.ch" {
+	if i := got.Items[4]; i.Sure || i.Site != "zorblat.ch" {
 		t.Fatalf("%+v", i)
 	}
 	sites := web.all()
 	for _, site := range sites {
+		if strings.Contains(site, "medecin") || strings.Contains(site, "marthe") || strings.Contains(site, "zorblatte") {
+			t.Errorf("a person, or a category without the mark: %s", site)
+		}
 		if strings.Contains(site, "exemple") && !strings.HasPrefix(site, "sbb") {
 			t.Errorf("a person was looked up: %s", site)
 		}
@@ -216,13 +228,13 @@ func TestSearchProposesAndApplies(t *testing.T) {
 	}
 
 	// Another address for the guess; then two applied, one refused.
-	path := s.base + "/logos/search/" + got.Items[3].ID
+	path := s.base + "/logos/search/" + got.Items[4].ID
 	s.ann.problem(s.ann.do("PUT", path, `{"site":"localhost"}`), 422, "site_invalid")
 	s.ann.problem(s.ann.do("PUT", path, `{"site":"missing.example.org"}`), 422, "logo_not_found")
 	if p := s.ann.want(s.ann.do("PUT", path, `{"site":"found.example.org"}`), 200); p["sure"] != true || p["site"] != "found.example.org" {
 		t.Fatalf("%v", p)
 	}
-	body := map[string]any{"apply": []string{got.Items[0].ID, got.Items[2].ID, got.Items[3].ID}, "refuse": []string{got.Items[1].ID}}
+	body := map[string]any{"apply": []string{got.Items[0].ID, got.Items[2].ID, got.Items[4].ID}, "refuse": []string{got.Items[1].ID}}
 	// Another member can do nothing with the items of Ann.
 	if r := s.bea.want(s.bea.do("POST", s.base+"/logos/search/apply", body), 200); r["applied"] != 0.0 || r["refused"] != 0.0 {
 		t.Fatalf("%v", r)
@@ -249,7 +261,7 @@ func TestSearchProposesAndApplies(t *testing.T) {
 
 	// The fourth file: out, and in again.
 	out := s.ann.do("GET", s.base+"/known-labels/sites.yaml", nil)
-	for _, line := range []string{"migros lausanne: www.migros.ch", "sbb exemple: www.sbb.ch", "zorblat quimper: found.example.org"} {
+	for _, line := range []string{"migros lausanne: www.migros.ch", "sbb exemple: www.sbb.ch", "zorblat quimper sa: found.example.org"} {
 		if !strings.Contains(out.Body.String(), line) {
 			t.Errorf("sites.yaml lacks %q: %s", line, out.Body)
 		}

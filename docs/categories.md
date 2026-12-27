@@ -61,12 +61,20 @@ adresses, trouvées dans cet ordre :
 3. à défaut, une adresse composée d'un ou deux mots du nom, gardée seulement si la page porte les mêmes
    mots. Elle est marquée **à vérifier** et n'est pas cochée.
 
-Un nom peut être celui d'une personne. Un nom rangé dans une catégorie de transferts, virements,
-famille, enfants, salaire, revenus professionnels ou locatifs, pension, prêts, allocations, cadeaux,
-dons ou épargne n'est donc jamais transformé en adresse, pas plus qu'un virement entre comptes.
-L'adresse composée (point 3) n'est essayée que pour un nom rangé dans une catégorie de dépense. Une
-catégorie que vous avez renommée autrement n'est plus reconnue comme personnelle : seule la règle de la
-dépense s'applique alors.
+Un nom peut être celui d'une personne. Deux règles tiennent à la catégorie, qui les garde même si vous
+la renommez :
+
+- Transferts, virements, famille, enfants, salaire, revenus professionnels et locatifs, pension, prêts,
+  allocations, cadeaux, dons et épargne : un nom qui s'y trouve n'est jamais transformé en adresse, pas
+  plus qu'un virement entre comptes.
+- L'adresse composée (point 3) n'est essayée que là où l'on paie d'ordinaire un commerce : courses,
+  alimentation, restaurants, shopping, voiture, transports, abonnements, loisirs, divertissement,
+  activités, sport, vacances, voyages, séjours, mobilier, équipement de la maison, animaux et utilités.
+  Jamais pour la santé, le bien-être, les soins, les services, la formation, sans catégorie, ni dans une
+  catégorie que vous avez créée.
+
+Même là, un nom de deux ou trois mots avec des majuscules, sans chiffre ni mot de métier
+(« boulangerie », « SA »…), est pris pour un nom de personne : pas d'adresse composée.
 
 La visite d'une adresse composée fait savoir à votre résolveur DNS, et à qui tient ce domaine, que le
 serveur l'a demandée.

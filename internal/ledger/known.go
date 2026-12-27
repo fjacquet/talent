@@ -125,6 +125,9 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 			if err := addCategory(ctx, tx, seq, c); err != nil {
 				return err
 			}
+			if err := markCategory(ctx, tx, c.ID, x); err != nil {
+				return err
+			}
 			know(c.Name, c.ID)
 			out.Categories++
 		}

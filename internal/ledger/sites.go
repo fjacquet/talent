@@ -52,29 +52,55 @@ func (s *Service) UseMerchants(file []byte) error {
 	return nil
 }
 
-// seenIn is a category that a name was seen in; a subcategory counts as its parent too.
-type seenIn struct{ name, sense string }
-
-// The categories that hold names of persons, as labelKey writes them.
-var personal = map[string]bool{
-	"transferts": true, "transfers": true, "virements": true, "bank transfers": true, "famille": true, "family": true,
-	"enfants": true, "children": true, "salaire": true, "salary": true, "revenus professionnels": true,
-	"professional income": true, "revenus locatifs": true, "rental income": true, "pension": true, "pensions": true,
-	"prets": true, "loans": true, "allocations": true, "allowances": true, "cadeaux": true, "gifts": true, "dons": true,
-	"donations": true, "epargne": true, "savings": true,
-}
+// seenIn is what the marks say of a category that a name was seen in; no category has none.
+type seenIn struct{ shops, people bool }
 
 // Before a name, these say that a person follows: no guess.
 var titles = map[string]bool{"m": true, "mr": true, "mrs": true, "ms": true, "mme": true, "mlle": true, "monsieur": true,
 	"madame": true, "mademoiselle": true, "dr": true, "docteur": true, "doctor": true, "me": true, "maitre": true, "famille": true, "family": true}
 
-// Alone, these are no one's name: a guess from them would be another's site.
-var generic = map[string]bool{"le": true, "la": true, "les": true, "the": true, "de": true, "des": true, "du": true,
-	"au": true, "aux": true, "chez": true, "boulangerie": true, "boucherie": true, "pharmacie": true, "restaurant": true,
-	"cafe": true, "bar": true, "hotel": true, "garage": true, "station": true, "parking": true, "cabinet": true,
-	"centre": true, "center": true, "kiosque": true, "kiosk": true, "coiffure": true, "librairie": true, "epicerie": true,
-	"marche": true, "market": true, "shop": true, "magasin": true, "societe": true, "association": true, "club": true,
-	"commune": true, "ville": true, "paiement": true, "achat": true, "twint": true, "paypal": true}
+// Words of a trade or of a company: with one, a name is not taken for that of a person.
+var trade = set("chez the au aux boulangerie boucherie pharmacie restaurant cafe bar hotel garage station parking " +
+	"cabinet centre center kiosque kiosk coiffure librairie epicerie marche market shop store boutique magasin societe " +
+	"association club atelier institut salon brasserie pizzeria kebab sushi auberge bistro tabac presse fleurs optique " +
+	"cinema theatre musee piscine camping bio sport auto fils cie co sa sarl sas ag gmbh inc ltd llc")
+
+// Words that stand between those of a name, in capitals or not.
+var particles = set("de du des d le la les l van von der den da di del y et und")
+
+// Alone, these name no one in particular: a guess from one would be another's site.
+var generic = set("commune ville paiement achat twint paypal")
+
+func set(words string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		out[w] = true
+	}
+	return out
+}
+
+// personLike says whether a text may be a given name and family names: two or three words with a
+// capital, no digit and no word of trade. A text without any capital says nothing: it counts too.
+func personLike(name string) bool {
+	if strings.ContainsFunc(name, unicode.IsDigit) {
+		return false
+	}
+	capitals := strings.ContainsFunc(name, unicode.IsUpper)
+	n := 0
+	for _, w := range strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || r == ',' }) {
+		parts := strings.Fields(labelKey(w))
+		switch {
+		case slices.ContainsFunc(parts, func(p string) bool { return trade[p] }):
+			return false
+		case len(parts) == 0 || len(parts) == 1 && particles[parts[0]]:
+		case capitals && !unicode.IsUpper([]rune(w)[0]):
+			return false
+		default:
+			n++
+		}
+	}
+	return n == 2 || n == 3
+}
 
 // An address written in a text: after "www.", or with an ending that no name of a person has.
 var address = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}@._-])((?:www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+)|(?:(?:[a-z0-9-]{2,}\.)+(?:com|ch|fr|net|org|io|de|eu|uk|li|app|ai|shop)))($|[^\p{L}\p{N}@_-])`)
@@ -92,7 +118,7 @@ type lookup struct {
 }
 
 func (s *Service) lookup(name string, seen []seenIn, transfer bool) (l lookup) {
-	if transfer || slices.ContainsFunc(seen, func(c seenIn) bool { return personal[labelKey(c.name)] }) {
+	if transfer || slices.ContainsFunc(seen, func(c seenIn) bool { return c.people }) {
 		return l
 	}
 	add := func(site string) {
@@ -112,11 +138,11 @@ func (s *Service) lookup(name string, seen []seenIn, transfer bool) (l lookup) {
 			break
 		}
 	}
-	// Guesses only where nothing sure is known and all says it is a shop: a name without a category
-	// may be anyone's.
+	// Guesses only where nothing sure is known, every category says shops and the text is not like the
+	// name of a person.
 	words := strings.Fields(key)
-	if len(l.sure) > 0 || mail || len(seen) == 0 || slices.ContainsFunc(seen, func(c seenIn) bool { return c.sense != "expense" }) ||
-		slices.ContainsFunc(words, func(w string) bool { return titles[w] }) {
+	if len(l.sure) > 0 || mail || len(seen) == 0 || slices.ContainsFunc(seen, func(c seenIn) bool { return !c.shops }) ||
+		slices.ContainsFunc(words, func(w string) bool { return titles[w] }) || personLike(name) {
 		return l
 	}
 	word := func(w string, least int) bool { return len(w) >= least && strings.ContainsFunc(w, unicode.IsLetter) }
@@ -134,7 +160,7 @@ func (s *Service) lookup(name string, seen []seenIn, transfer bool) (l lookup) {
 	if two {
 		try(words[0], words[1])
 	}
-	if !generic[words[0]] {
+	if !generic[words[0]] && !trade[words[0]] && !particles[words[0]] {
 		try(words[0])
 	}
 	return l
@@ -185,27 +211,31 @@ func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, 
 		if !member {
 			return ErrNotFound
 		}
-		rows, err := tx.Query(ctx, selectCategories)
+		rows, err := tx.Query(ctx, "SELECT id, parent_id, shops, people FROM category WHERE space_id = "+curSpace)
 		if err != nil {
 			return err
 		}
-		list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
-		if err != nil {
-			return err
+		type marked struct {
+			parent        *uuid.UUID
+			shops, people bool
 		}
-		categories := map[uuid.UUID]Category{}
-		for _, c := range list {
-			categories[c.ID] = c
+		categories := map[uuid.UUID]marked{}
+		var cid uuid.UUID
+		var c marked
+		if _, err := pgx.ForEachRow(rows, []any{&cid, &c.parent, &c.shops, &c.people}, func() error {
+			categories[cid] = c
+			return nil
+		}); err != nil {
+			return err
 		}
 		see := func(n *name, id uuid.UUID) {
 			c, there := categories[id]
-			if !there {
-				return
+			// A subcategory is of persons if its mother is.
+			if there && c.parent != nil {
+				c.people = c.people || categories[*c.parent].people
 			}
-			n.seen = append(n.seen, seenIn{c.Name, c.Sense})
-			if c.Parent != nil {
-				parent := categories[*c.Parent]
-				n.seen = append(n.seen, seenIn{parent.Name, c.Sense})
+			if there {
+				n.seen = append(n.seen, seenIn{c.shops, c.people})
 			}
 		}
 
@@ -214,7 +244,8 @@ func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, 
 			  EXISTS (SELECT FROM logo g WHERE g.space_id = p.space_id AND g.payee_id = p.id),
 			  count(DISTINCT o.id),
 			  coalesce(array_agg(DISTINCT l.category_id) FILTER (WHERE l.category_id IS NOT NULL), '{}'),
-			  coalesce(bool_or(l.kind = 'transfer'), false)
+			  coalesce(bool_or(l.kind = 'transfer'), false),
+			  coalesce(bool_or(l.kind = 'category' AND l.category_id IS NULL), false)
 			FROM payee p
 			JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id AND o.state <> 'cancelled' `+s.readable("o")+`
 			LEFT JOIN split l ON l.space_id = o.space_id AND l.operation_id = o.id
@@ -225,12 +256,15 @@ func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, 
 		}
 		var id uuid.UUID
 		var text string
-		var shared, refused, has, transfer bool
+		var shared, refused, has, transfer, unfiled bool
 		var count int
 		var used []uuid.UUID
-		if _, err := pgx.ForEachRow(rows, []any{&id, &text, &shared, &refused, &has, &count, &used, &transfer}, func() error {
+		if _, err := pgx.ForEachRow(rows, []any{&id, &text, &shared, &refused, &has, &count, &used, &transfer, &unfiled}, func() error {
 			n := at(text)
 			n.transfer = n.transfer || transfer
+			if unfiled {
+				n.seen = append(n.seen, seenIn{})
+			}
 			for _, c := range used {
 				see(n, c)
 			}
@@ -292,10 +326,10 @@ func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, 
 		// Who pays the family may well be a person: no guess.
 		seen := n.seen
 		if n.income {
-			seen = append(seen, seenIn{sense: "income"})
+			seen = append(seen, seenIn{})
 		}
 		l := s.lookup(n.w.Name, seen, n.transfer)
-		if n.stored != "" && !n.transfer && !slices.ContainsFunc(seen, func(c seenIn) bool { return personal[labelKey(c.name)] }) {
+		if n.stored != "" && !n.transfer && !slices.ContainsFunc(seen, func(c seenIn) bool { return c.people }) {
 			l.sure = []string{n.stored}
 		}
 		n.w.Sure = l.sure
