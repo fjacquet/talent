@@ -1,11 +1,14 @@
 package ledger_test
 
 import (
+	"encoding/json"
+	"regexp"
 	"slices"
 	"testing"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // books is the whole content of the tables a merge touches.
@@ -68,16 +71,115 @@ func Test34MergingCategoriesTellsNothingAndComesBack(t *testing.T) {
 		t.Fatalf("not as it was:\n%s\n%s", before, now)
 	}
 
-	// A change since, even out of sight, blocks the whole.
+	// What changed since stays as it is now, and blocks nothing (test 34).
 	b.must(b.MergeCategory(ctx, b.Bruno, b.Food, other))
 	b.patch(b.Alice, hidden.ID, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &child, Amount: amount("CHF", "-20.00")}}})
-	next, err = b.NextUndo(ctx, b.Bruno)
+	b.undo(b.Bruno)
+	if got := b.get(b.Alice, hidden.ID); *got.Splits[0].Category != child {
+		t.Fatalf("a later change was taken back: %+v", got)
+	}
+	if got := b.get(b.Alice, seen.ID); *got.Splits[0].Category != b.Food {
+		t.Fatalf("what stayed did not go back: %+v", got)
+	}
+}
+
+var ids = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// Nothing Bruno is told of a merge and its undo depends on what happens out of his sight.
+func Test34UndoingAMergeAnswersTheSame(t *testing.T) {
+	told := func(change string) string {
+		b := newBook(t)
+		b.create(b.Bruno, b.spend(b.Joint, "-10.00"))
+		hidden := b.create(b.Alice, b.spend(b.Private, "-20.00"))
+		other := b.category("Groceries", "expense", nil)
+		var out []any
+		p, err := b.PreviewCategoryMerge(ctx, b.Bruno, b.Food, other)
+		b.must(err)
+		b.must(b.MergeCategory(ctx, b.Bruno, b.Food, other))
+		switch change {
+		case "deleted":
+			b.remove(b.Alice, hidden.ID, 1)
+		case "reclassified":
+			b.patch(b.Alice, hidden.ID, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &b.Fees, Amount: amount("CHF", "-20.00")}}})
+		}
+		next, err := b.NextUndo(ctx, b.Bruno)
+		b.must(err)
+		done, err := b.Undo(ctx, b.Bruno, next.ActionRef)
+		b.must(err)
+		again, err := b.NextUndo(ctx, b.Bruno)
+		b.must(err)
+		out = append(out, p, next, done, again)
+		raw, err := json.Marshal(out)
+		b.must(err)
+		return ids.ReplaceAllString(string(raw), "*")
+	}
+	quiet := told("")
+	for _, change := range []string{"deleted", "reclassified"} {
+		if got := told(change); got != quiet {
+			t.Errorf("%s:\n%s\n%s", change, quiet, got)
+		}
+	}
+}
+
+// A merge that nothing of one's own can take back is passed over, as transitions.md says.
+func TestMergeMergedAgainIsPassedOver(t *testing.T) {
+	b := newBook(t)
+	pay := func(who store.Who, account uuid.UUID, payee string) ledger.Operation {
+		in := b.spend(account, "-5.00")
+		in.Payee = payee
+		return b.create(who, in)
+	}
+	coop, city := pay(b.Bruno, b.Joint, "Coop"), pay(b.Bruno, b.Joint, "City")
+	mine := pay(b.Alice, b.Private, "Mine")
+	b.must(b.MergePayee(ctx, b.Alice, *mine.PayeeID, *coop.PayeeID))
+	b.must(b.MergePayee(ctx, b.Bruno, *coop.PayeeID, *city.PayeeID))
+	next, err := b.NextUndo(ctx, b.Alice)
 	b.must(err)
-	if next.Possible || next.Reason != "changed" {
+	if !next.Possible || next.Action != "create" || next.Operation == nil || next.Operation.ID != mine.ID {
 		t.Fatalf("next = %+v", next)
 	}
 }
 
+// Every name made common by a merge is private again once it is taken back.
+func TestUndoingAMergeHidesEarlierNamesAgain(t *testing.T) {
+	b := newBook(t)
+	pay := func(account uuid.UUID, payee string) ledger.Operation {
+		in := b.spend(account, "-5.00")
+		in.Payee = payee
+		return b.create(b.Alice, in)
+	}
+	coop, first, second := pay(b.Joint, "Coop"), pay(b.Private, "First"), pay(b.Private, "Second")
+	b.must(b.MergePayee(ctx, b.Alice, *first.PayeeID, *second.PayeeID))
+	b.must(b.MergePayee(ctx, b.Alice, *second.PayeeID, *coop.PayeeID))
+	b.undo(b.Alice)
+	var common int
+	b.must(b.db.Super.QueryRow(ctx, "SELECT count(*) FROM talent.payee WHERE shared AND id <> $1", *coop.PayeeID).Scan(&common))
+	if common != 0 {
+		t.Fatalf("%d private names stay common", common)
+	}
+}
+
+// A screen opened before a merge gives a logo to the old payee: nothing takes it, and the undo works.
+func TestNoLogoForAMergedName(t *testing.T) {
+	b := newBook(t)
+	pay := func(payee string) ledger.Operation {
+		in := b.spend(b.Private, "-5.00")
+		in.Payee = payee
+		return b.create(b.Alice, in)
+	}
+	old, target := pay("Old"), pay("Target")
+	_, err := b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
+	b.must(err)
+	b.must(b.MergePayee(ctx, b.Alice, *old.PayeeID, *target.PayeeID))
+	_, err = b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
+	code(t, err, "not_found")
+	b.undo(b.Alice)
+	var logos int
+	b.must(b.db.Super.QueryRow(ctx, "SELECT count(*) FROM talent.logo WHERE payee_id = $1", *old.PayeeID).Scan(&logos))
+	if logos != 1 {
+		t.Fatalf("logos = %d", logos)
+	}
+}
 func TestMergingPayees(t *testing.T) {
 	b := newBook(t)
 	pay := func(account uuid.UUID, payee string) ledger.Operation {

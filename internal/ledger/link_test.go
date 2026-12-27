@@ -235,3 +235,45 @@ func TestLinkRefusals(t *testing.T) {
 		t.Fatalf("a locked link is undone: %+v", p)
 	}
 }
+
+// A side that awaits its other half is separated, each part its own transfer.
+func TestSplitAnAwaitedTransfer(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-150.00;CHF", "02.02.2026;Wire;-150.00;CHF")
+	move := chf(b.Joint, b.Savings, "300.00")
+	move.Date = "2026-01-30"
+	b.transfer(b.Alice, move)
+	for _, l := range lines {
+		b.match(l.ID, on(b.get(b.Alice, move.OutID), "-150.00"))
+	}
+	out := b.get(b.Alice, move.OutID)
+	_, err := b.SplitOperation(ctx, b.Alice, out.ID, out.Version, []uuid.UUID{lines[1].ID})
+	code(t, err, "split_transfer")
+	out, err = b.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
+	b.must(err)
+	parts, err := b.SplitOperation(ctx, b.Alice, out.ID, out.Version, []uuid.UUID{lines[1].ID})
+	b.must(err)
+	first, second := b.get(b.Alice, parts[0].ID), b.get(b.Alice, parts[1].ID)
+	if first.Amount.String() != "-150.00" || second.Amount.String() != "-150.00" || second.Transfer == nil ||
+		second.Transfer.State != "awaiting" || second.Transfer.ID == first.Transfer.ID {
+		t.Fatalf("parts = %+v %+v", first, second)
+	}
+	v := b.open(b.Joint, january31("350.00"))
+	if len(v.Lines) != 1 || v.Lines[0].Partial {
+		t.Fatalf("statement = %+v", v)
+	}
+	b.must(b.DropStatement(ctx, b.Alice, v.ID))
+	b.undo(b.Alice)
+	if got := b.get(b.Alice, out.ID); got.Amount.String() != "-300.00" || len(got.Bank.Lines) != 2 {
+		t.Fatalf("back = %+v", got)
+	}
+}
+
+// A detached line is asked about when a file of another layout brings the movement again.
+func TestDetachedLineAndAnotherLayout(t *testing.T) {
+	b := newBook(t)
+	b.imported("02.01.2026;Shop One;-50.00;CHF")
+	other := []byte("Datum;Buchung;Betrag;Währung\n02.01.2026;SHOP ONE AG;-50.00;CHF\n")
+	p := b.onto(b.Alice, b.previewCSV(b.Alice, other), b.Joint)
+	want(t, decisions(p), "check:other_source")
+}

@@ -17,6 +17,7 @@ export function BankActions({ operation: o }: { operation: Operation }) {
   const [asking, setAsking] = useState<'detach' | 'split'>()
   const [moved, setMoved] = useState<string[]>([])
   const bank = o.bank!
+  const separable = bank.lines.length > 1 || !isZero(bank.left)
   const params = { path: { space: space.id, id: o.id } }
   const said = (m: Money) => formatMoney(m, i18n.language).replace('-', '−')
   const second = sum(o.amount.currency, ...bank.lines.filter((l) => moved.includes(l.id)).map((l) => l.amount))
@@ -29,7 +30,12 @@ export function BankActions({ operation: o }: { operation: Operation }) {
   return (
     <>
       <Button onPress={() => setAsking('detach')}>{t('detach')}</Button>
-      {!o.transfer && (bank.lines.length > 1 || !isZero(bank.left)) && <Button onPress={() => setAsking('split')}>{t('splitTwo')}</Button>}
+      {separable &&
+        (o.transfer?.state === 'complete' ? (
+          <p className="hint">{t('error_split_transfer')}</p>
+        ) : (
+          <Button onPress={() => setAsking('split')}>{t('splitTwo')}</Button>
+        ))}
       {asking === 'detach' && (
         <Confirm
           title={t('detachTitle')}

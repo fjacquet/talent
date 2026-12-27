@@ -12,7 +12,7 @@ noms, quelle que soit la langue de leur application.
 Ouvrez une catégorie, puis **Fusionner avec…**. Tout ce qu'elle contient passe dans l'autre : les
 opérations, les noms connus et les sous-catégories. Une dépense ne se fusionne pas dans un revenu.
 L'aperçu compte les opérations que vous voyez, « et peut-être d'autres, non visibles ». **Défaire**
-revient en arrière, tant que rien de ce qui a été déplacé n'a changé.
+remet ce qui est encore là où la fusion l'a mis ; ce qui a changé depuis reste comme maintenant.
 
 ## Les tiers
 

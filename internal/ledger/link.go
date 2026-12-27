@@ -486,8 +486,8 @@ func (s *Service) SplitOperation(ctx context.Context, who store.Who, id uuid.UUI
 		switch {
 		case cur.StatementID != nil:
 			return conflict("operation_locked")
-		// A side of a transfer has one amount on the other account too.
-		case cur.transferLine() != nil:
+		// A complete transfer has one amount on the other account too.
+		case cur.transferLine() != nil && cur.Transfer.State == "complete":
 			return conflict("split_transfer")
 		}
 		links, err := linksOf(ctx, tx, id)
@@ -595,6 +595,11 @@ func divide(splits []Split, part money.Money) (kept, moved []Split, err error) {
 		}
 		m := l
 		m.ID, m.Amount = uuid.NewV7(), take
+		// Each part is its own transfer, as after breaking a link.
+		if m.Transfer != nil {
+			fresh := uuid.NewV7()
+			m.Transfer = &fresh
+		}
 		moved = append(moved, m)
 		if kept[i].Amount, err = l.Amount.Add(take.Neg()); err != nil {
 			return nil, nil, &ErrRule{Code: "amount_range"}

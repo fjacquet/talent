@@ -101,7 +101,7 @@ function UndoDialog({ onClose }: { onClose: () => void }) {
       ) : p.merge ? (
         <>
           <p>{t(`undoMerge_${p.merge.kind}`, { from: p.merge.from, into: p.merge.into })}</p>
-          {!p.possible && <p className="error">{t('undoMergeChanged')}</p>}
+          {p.possible ? <p className="hint">{t('undoMergeKept')}</p> : <p className="error">{t('undoMergeChanged')}</p>}
         </>
       ) : !p.operation ? (
         <p>{t('undo_nothing')}</p>

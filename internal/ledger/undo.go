@@ -138,6 +138,14 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 			break
 		}
 		p, steps, err = s.check(ctx, tx, *found)
+		if err == nil && p.Merge != nil && !p.Possible {
+			if refused == nil {
+				first := p
+				refused, refusedSeq = &first, *found
+			}
+			before = found
+			continue
+		}
 		if err != nil || !p.Possible {
 			return p, *found, nil, err
 		}

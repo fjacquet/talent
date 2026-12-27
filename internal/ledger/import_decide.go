@@ -161,6 +161,7 @@ type importDraft struct {
 	id, fees         uuid.UUID
 	format, fileName string
 	source           string // what its bank lines keep of where they come from
+	loose            []looseLine
 	mapping          any
 	accounts         []*importAccount
 	rows             []*importRow
@@ -380,7 +381,7 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 	}
 	rows, err := tx.Query(ctx, `SELECT l.account_id, l.fingerprint, l.amount::text, l.currency,
 		  coalesce(l.booked_on, l.operated_on, l.value_on)::text, EXISTS (SELECT FROM allocation a
-		  WHERE a.space_id = l.space_id AND a.line_id = l.id)
+		  WHERE a.space_id = l.space_id AND a.line_id = l.id), l.source
 		FROM bank_line l WHERE l.space_id = `+curSpace+` AND l.account_id = ANY($1)`, accounts)
 	if err != nil {
 		return nil, err
@@ -394,7 +395,7 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 	amounts := map[print]money.Money{}
 	dates := map[print]string{}
 	var p print
-	var amount, currency, date string
+	var amount, currency, date, source string
 	var has bool
 	base := func(f string) string {
 		if strings.HasPrefix(f, "row:") && strings.Count(f, ":") == 3 {
@@ -402,12 +403,15 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		}
 		return f
 	}
-	if _, err := pgx.ForEachRow(rows, []any{&p.account, &p.text, &amount, &currency, &date, &has}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&p.account, &p.text, &amount, &currency, &date, &has, &source}, func() error {
 		m, err := money.Parse(amount, currency)
 		if err != nil {
 			return err
 		}
 		linked[p], amounts[p], dates[p] = has, m, date
+		if !has {
+			d.loose = append(d.loose, looseLine{p.account, m.String(), dayNumber(date), source, p.text})
+		}
 		k := print{p.account, base(p.text)}
 		ranks[k] = append(ranks[k], p.text)
 		return nil
@@ -704,6 +708,14 @@ func shared(rows []*importRow, kind string) {
 	}
 }
 
+// looseLine is a bank line of the books that nothing is linked to.
+type looseLine struct {
+	account             uuid.UUID
+	amount              string
+	day                 int
+	source, fingerprint string
+}
+
 // link is step 4: an operation of the same account and amount, not linked, three days apart at most.
 func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool) (claimed map[uuid.UUID]bool) {
 	same := map[amountKey][]*candidate{}
@@ -733,6 +745,11 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 			for i, f := range c.fingerprints {
 				other = other || !held[r.account][f] && c.sources[i] != d.source
 			}
+		}
+		// A line that was detached is the same question: its operation is free again.
+		for _, l := range d.loose {
+			other = other || l.account == r.account && l.amount == r.amount.String() && apart(l.day, r.day) <= 3 &&
+				!held[r.account][l.fingerprint] && l.source != d.source
 		}
 		switch {
 		case other:

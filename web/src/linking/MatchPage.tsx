@@ -147,11 +147,14 @@ function Match({ view, books }: { view: View; books: Books }) {
     }))
     try {
       await api.POST('/spaces/{space}/bank-lines/{id}/link', { params: { path: { space: space.id, id: line.id } }, body: { operations } })
-    } finally {
+    } catch (failure) {
       await refresh()
+      throw failure
     }
     toast({ message: t('lineDone'), action: { label: t('undo'), run: undo } })
+    // Away first: asked again here, the line is linked and the form would show nothing left.
     navigate(`/accounts/${account}/lines`, { replace: true })
+    await refresh()
   }
 
   return (

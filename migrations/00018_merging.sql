@@ -108,6 +108,8 @@ DECLARE
   t payee;
   ops uuid[];
   aliases uuid[];
+  -- Those that were common before, which alone stay so if the merge is taken back.
+  common uuid[];
   logo_moved uuid;
 BEGIN
   PERFORM require_read_committed();
@@ -122,7 +124,8 @@ BEGIN
   IF p_from = p_into OR f.shared AND NOT t.shared THEN
     RAISE EXCEPTION 'merge_private' USING ERRCODE = '23514';
   END IF;
-  SELECT coalesce(array_agg(id), '{}') INTO aliases FROM payee WHERE space_id = sid AND merged_into = p_from;
+  SELECT coalesce(array_agg(id), '{}'), coalesce(array_agg(id) FILTER (WHERE shared), '{}') INTO aliases, common
+    FROM payee WHERE space_id = sid AND merged_into = p_from;
   UPDATE payee SET merged_into = p_into, shared = shared OR t.shared WHERE space_id = sid AND (id = p_from OR id = ANY(aliases));
   WITH moved AS (UPDATE operation SET payee_id = p_into WHERE space_id = sid AND payee_id = p_from RETURNING id)
     SELECT coalesce(array_agg(id), '{}') INTO ops FROM moved;
@@ -131,13 +134,14 @@ BEGIN
     UPDATE logo SET payee_id = p_into WHERE space_id = sid AND payee_id = p_from RETURNING id INTO logo_moved;
   END IF;
   INSERT INTO merge SELECT sid, s.last_seq, uid, 'payee', p_from, p_into,
-    jsonb_build_object('ops', ops, 'aliases', aliases, 'shared', f.shared, 'logo', logo_moved)
+    jsonb_build_object('ops', ops, 'aliases', aliases, 'common', common, 'shared', f.shared, 'logo', logo_moved)
   FROM space s WHERE s.id = sid;
 END $$;
 -- +goose StatementEnd
 
--- Takes back the caller's merge of the action p_seq, or only says whether it can be. Everything it moved
--- must still be where it put it: false otherwise, whether or not the caller sees what changed.
+-- Takes back the caller's merge of the action p_seq, or only says whether it can be. What is still where
+-- the merge put it goes back; what changed since stays. False, and nothing done, only for what every one
+-- who sees the merge can see: an operation never decides, so that the answer tells of none.
 -- +goose StatementBegin
 CREATE FUNCTION talent.unmerge(p_seq bigint, p_apply boolean) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
@@ -147,6 +151,7 @@ DECLARE
   m merge;
   ids uuid[];
   aliases uuid[];
+  f category;
 BEGIN
   PERFORM require_read_committed();
   IF NOT is_member() THEN
@@ -157,55 +162,51 @@ BEGIN
     RETURN false;
   END IF;
   IF m.kind = 'payee' THEN
-    ids := ARRAY(SELECT jsonb_array_elements_text(m.data -> 'ops'))::uuid[];
-    aliases := ARRAY(SELECT jsonb_array_elements_text(m.data -> 'aliases'))::uuid[];
-    IF NOT EXISTS (SELECT FROM payee WHERE space_id = sid AND id = m.source AND merged_into = m.target)
-       OR NOT EXISTS (SELECT FROM payee WHERE space_id = sid AND id = m.target AND merged_into IS NULL)
-       OR (SELECT count(*) FROM payee WHERE space_id = sid AND id = ANY(aliases) AND merged_into = m.target) <> cardinality(aliases)
-       OR (SELECT count(*) FROM operation WHERE space_id = sid AND id = ANY(ids) AND payee_id = m.target) <> cardinality(ids)
-       OR m.data ->> 'logo' IS NOT NULL AND NOT EXISTS
-         (SELECT FROM logo WHERE space_id = sid AND id = (m.data ->> 'logo')::uuid AND payee_id = m.target) THEN
+    -- The name has since gone on to another payee.
+    IF NOT EXISTS (SELECT FROM payee WHERE space_id = sid AND id = m.source AND merged_into = m.target) THEN
       RETURN false;
     END IF;
     IF NOT p_apply THEN
       RETURN true;
     END IF;
+    ids := ARRAY(SELECT jsonb_array_elements_text(m.data -> 'ops'))::uuid[];
+    aliases := ARRAY(SELECT jsonb_array_elements_text(m.data -> 'aliases'))::uuid[];
     UPDATE payee SET merged_into = NULL, shared = (m.data ->> 'shared')::boolean WHERE space_id = sid AND id = m.source;
-    UPDATE payee SET merged_into = m.source WHERE space_id = sid AND id = ANY(aliases);
-    UPDATE operation SET payee_id = m.source WHERE space_id = sid AND id = ANY(ids);
-    UPDATE logo SET payee_id = m.source WHERE space_id = sid AND id = (m.data ->> 'logo')::uuid;
+    UPDATE payee SET merged_into = m.source,
+        shared = id = ANY(ARRAY(SELECT jsonb_array_elements_text(m.data -> 'common'))::uuid[])
+      WHERE space_id = sid AND id = ANY(aliases) AND merged_into = m.target;
+    UPDATE operation SET payee_id = m.source WHERE space_id = sid AND id = ANY(ids) AND payee_id = m.target;
+    UPDATE logo SET payee_id = m.source WHERE space_id = sid AND id = (m.data ->> 'logo')::uuid AND payee_id = m.target
+      AND NOT EXISTS (SELECT FROM logo g WHERE g.space_id = sid AND g.payee_id = m.source);
     RETURN true;
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended('category:' || sid, 0));
-  ids := ARRAY(SELECT jsonb_array_elements_text(m.data -> 'splits'))::uuid[];
-  aliases := ARRAY(SELECT jsonb_array_elements_text(m.data -> 'children'))::uuid[];
-  IF EXISTS (SELECT FROM category WHERE space_id = sid AND id = m.source)
-     OR NOT EXISTS (SELECT FROM category WHERE space_id = sid AND id = m.target)
-     -- Its mother, which it goes back under.
-     OR m.data -> 'row' ->> 'parent_id' IS NOT NULL AND NOT EXISTS (SELECT FROM category
-       WHERE space_id = sid AND id = (m.data -> 'row' ->> 'parent_id')::uuid AND parent_id IS NULL)
-     OR (SELECT count(*) FROM split WHERE space_id = sid AND id = ANY(ids) AND category_id = m.target) <> cardinality(ids)
-     OR (SELECT count(*) FROM category WHERE space_id = sid AND id = ANY(aliases) AND parent_id = m.target) <> cardinality(aliases)
-     OR (SELECT count(*) FROM jsonb_array_elements(m.data -> 'labels') l JOIN known_label k ON k.space_id = sid
-           AND k.kind = l ->> 'kind' AND k.sense = l ->> 'sense' AND k.label = l ->> 'label' AND k.category_id = m.target)
-        <> jsonb_array_length(m.data -> 'labels')
-     -- A target that was raised takes its subcategory place back only with no child of its own.
-     OR (m.data ->> 'raised')::boolean AND EXISTS (SELECT FROM category
-       WHERE space_id = sid AND parent_id = m.target AND id <> ALL(aliases)) THEN
+  IF EXISTS (SELECT FROM category WHERE space_id = sid AND id = m.source) THEN
     RETURN false;
   END IF;
   IF NOT p_apply THEN
     RETURN true;
   END IF;
-  INSERT INTO category SELECT * FROM jsonb_populate_record(NULL::category, m.data -> 'row');
-  UPDATE category SET parent_id = m.source WHERE space_id = sid AND id = ANY(aliases);
-  IF (m.data ->> 'raised')::boolean THEN
-    UPDATE category SET parent_id = m.source WHERE space_id = sid AND id = m.target;
+  ids := ARRAY(SELECT jsonb_array_elements_text(m.data -> 'splits'))::uuid[];
+  aliases := ARRAY(SELECT jsonb_array_elements_text(m.data -> 'children'))::uuid[];
+  f := jsonb_populate_record(NULL::category, m.data -> 'row');
+  -- At the top when its mother is no longer one.
+  IF NOT EXISTS (SELECT FROM category WHERE space_id = sid AND id = f.parent_id AND parent_id IS NULL) THEN
+    f.parent_id := NULL;
   END IF;
-  UPDATE split SET category_id = m.source WHERE space_id = sid AND id = ANY(ids);
+  INSERT INTO category SELECT (f).*;
+  IF f.parent_id IS NULL THEN
+    UPDATE category SET parent_id = m.source WHERE space_id = sid AND id = ANY(aliases) AND parent_id = m.target;
+    -- A target that was raised from below goes back, if it has no subcategory of its own by now.
+    IF (m.data ->> 'raised')::boolean AND NOT EXISTS (SELECT FROM category WHERE space_id = sid AND parent_id = m.target) THEN
+      UPDATE category SET parent_id = m.source WHERE space_id = sid AND id = m.target AND parent_id IS NULL;
+    END IF;
+  END IF;
+  UPDATE split SET category_id = m.source WHERE space_id = sid AND id = ANY(ids) AND category_id = m.target;
   UPDATE known_label k SET category_id = m.source FROM jsonb_array_elements(m.data -> 'labels') l
-    WHERE k.space_id = sid AND k.kind = l ->> 'kind' AND k.sense = l ->> 'sense' AND k.label = l ->> 'label';
+    WHERE k.space_id = sid AND k.kind = l ->> 'kind' AND k.sense = l ->> 'sense' AND k.label = l ->> 'label'
+      AND k.category_id = m.target;
   RETURN true;
 END $$;
 -- +goose StatementEnd
