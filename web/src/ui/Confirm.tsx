@@ -11,12 +11,15 @@ export function Confirm({
   confirm,
   onConfirm,
   onClose,
+  keep,
   children,
 }: {
   title: string
   confirm: string
   onConfirm: () => Promise<unknown>
   onClose: () => void
+  /** What the way out is called, when « Annuler » would not say it. */
+  keep?: string
   children?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -29,7 +32,7 @@ export function Confirm({
         {confirm}
       </Button>
       <Button variant="link" onPress={onClose}>
-        {t('cancel')}
+        {keep ?? t('cancel')}
       </Button>
     </Dialog>
   )

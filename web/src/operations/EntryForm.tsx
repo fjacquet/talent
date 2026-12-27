@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { amountError } from '../accounts/fields'
 import { api, ApiError, type Operation } from '../api/client'
-import { resolveConflict, type Wanted } from '../api/conflict'
 import { accountsQuery, categoriesQuery, useRefresh, type Account, type Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput, type Direction } from '../lib/amountInput'
@@ -27,6 +26,8 @@ import { AccountRow, DateRow, Details, typed, writtenDate } from './fields'
 import { PayeeField, usePayees } from './PayeeField'
 import { SplitEditor } from './SplitEditor'
 import { useTransfer } from './TransferForm'
+import { useSides, type Sides, type Why } from './transferSides'
+import { useOperationConflict, valuesOf, type Values } from './useOperationConflict'
 
 const lastAccount = 'talent.account'
 
@@ -42,6 +43,10 @@ const remembered = () => {
 type Props = {
   /** The operation to change; without it, a new one. */
   initial?: Operation
+  /** A new one that starts as this one, dated today. */
+  copy?: Operation
+  /** The account to start with. */
+  account?: string
   /** The account to empty: opens on a transfer. */
   empty?: string
   /** Called once the server has it. `newPayee` when the name was not known. */
@@ -57,15 +62,36 @@ export function EntryForm(props: Props) {
     queryKey: ['operations', space.id, 'usage'],
     queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path: { space: space.id }, query: { limit: 200 } } })).data!,
   })
+  // As first given: a later reading must neither take the form away nor move its version.
+  const [initial] = useState(props.initial)
+  const transfer = useSides(initial, accounts.data?.accounts)
   // Once shown, the form stays: a failed reload must not take away what is typed.
   // The usual categories are a comfort: without them the others come in their own order.
-  if (!accounts.data || !categories.data || (!recent.data && !recent.isError)) return <Pending queries={[accounts, categories]} />
-  return <Form {...props} accounts={accounts.data.accounts} categories={categories.data} recent={recent.data?.operations ?? []} />
+  if (!accounts.data || !categories.data || (!recent.data && !recent.isError) || transfer.pending) {
+    return <Pending queries={[accounts, categories, ...transfer.queries]} />
+  }
+  return (
+    <Form
+      {...props}
+      initial={initial}
+      sides={transfer.sides}
+      why={transfer.why}
+      accounts={accounts.data.accounts}
+      categories={categories.data}
+      recent={recent.data?.operations ?? []}
+    />
+  )
 }
 
-function Form({ initial: given, empty, onSaved, accounts, categories, recent }: Props & { accounts: Account[]; categories: Category[]; recent: Operation[] }) {
+type FormProps = Props & { accounts: Account[]; categories: Category[]; recent: Operation[]; sides?: Sides; why?: Why }
+
+function Form({ initial: given, copy, account: asGiven, empty, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
   // As the person saw it: a later reading would pass their change for one made on it, and overwrite the other.
   const [initial] = useState(given)
+  const [sides] = useState(found)
+  const [why] = useState(reason)
+  // What the fields start with.
+  const [source] = useState(initial ?? copy)
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -97,28 +123,28 @@ function Form({ initial: given, empty, onSaved, accounts, categories, recent }: 
   const [opened] = useState(today)
   const [id] = useState(newId)
   const startWay: Direction =
-    initial && !initial.amount.amount.startsWith('-') && /[1-9]/.test(initial.amount.amount) ? 'income' : 'expense'
-  const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied ? 'transfer' : startWay))
+    source && !source.amount.amount.startsWith('-') && /[1-9]/.test(source.amount.amount) ? 'income' : 'expense'
+  const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied || sides ? 'transfer' : startWay))
   const direction: Direction = kind === 'income' ? 'income' : 'expense'
   const [amountText, setAmount] = useState(() => {
-    const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? initial?.amount.amount)
+    const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? sides?.out.amount.amount ?? source?.amount.amount)
     return amount ? typed(amount.replace('-', ''), i18n.language) : ''
   })
   const [dateText, setDateText] = useState(() => writtenDate(initial?.operated_on ?? initial?.booked_on ?? opened))
-  const [payee, setPayee] = useState(initial?.payee ?? '')
-  const [chosenAccount, setAccount] = useState(initial?.account_id)
+  const [payee, setPayee] = useState(source?.payee ?? '')
+  const [chosenAccount, setAccount] = useState(() => initial?.account_id ?? usable.find((a) => a.id === (source?.account_id ?? asGiven))?.id)
   // Undefined: not chosen, a known payee may propose. A null id: no category, by choice.
   const [chosen, setChosen] = useState<{ id: string | null; way: Direction } | undefined>(
-    initial ? { id: initial.splits.find((s) => s.kind === 'category')?.category_id ?? null, way: startWay } : undefined,
+    source ? { id: source.splits.find((s) => s.kind === 'category')?.category_id ?? null, way: startWay } : undefined,
   )
   const setCategory = (id: string | null) => setChosen({ id, way: direction })
-  const [note, setNote] = useState(initial?.note ?? '')
+  const [note, setNote] = useState(source?.note ?? '')
   const [valueOn, setValueOn] = useState(initial?.value_on ?? '')
   const [mode, setMode] = useState<Mode>('amounts')
   const [lines, setLines] = useState<Line[] | undefined>(() => {
-    if (!initial || side || initial.splits.length < 2) return undefined
-    const sign = initial.amount.amount.startsWith('-') ? -1 : 1
-    return initial.splits.map((s) => ({
+    if (!source || side || source.splits.length < 2) return undefined
+    const sign = source.amount.amount.startsWith('-') ? -1 : 1
+    return source.splits.map((s) => ({
       kind: s.kind === 'adjustment' ? 'adjustment' : 'category',
       category: s.category_id ?? null,
       // Written like the operation itself: without its sign.
@@ -153,8 +179,17 @@ function Form({ initial: given, empty, onSaved, accounts, categories, recent }: 
       : null
   const category = categories.find((c) => c.id === categoryId)
 
+  /** A conflict settled from its own screen. */
+  function settled(saved: Operation) {
+    void refresh()
+    onSaved(saved, false)
+  }
+
   const transfer = useTransfer({
-    accounts: usable,
+    // The other side of a correction may be in another currency.
+    accounts: sides ? accounts : usable,
+    sides,
+    done: settled,
     categories,
     first: accountId,
     empty: emptied,
@@ -201,23 +236,21 @@ function Form({ initial: given, empty, onSaved, accounts, categories, recent }: 
   }
   const [before] = useState(() => (initial ? body() : undefined))
 
+  const conflict = useOperationConflict({ initial, accounts, categories, wanted: body, done: settled })
+
   async function change(wanted: NonNullable<ReturnType<typeof body>>) {
     // Only what changed: the server refuses some fields by their presence alone.
-    const changed = Object.fromEntries(
+    const changed: Partial<Values> = Object.fromEntries(
       Object.entries(wanted).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before?.[key as keyof typeof wanted])),
-    ) as Wanted
+    )
     if (Object.keys(changed).length === 0) return initial!
-    try {
+    return conflict.save(initial!, { ...valuesOf(initial!), ...changed }, async () => {
       const { data } = await api.PATCH('/spaces/{space}/operations/{id}', {
         params: { path: { space: space.id, id: initial!.id } },
         body: { ...changed, version: initial!.version },
       })
       return data!
-    } catch (failure) {
-      // The same change sent twice, the first answer lost: it is done.
-      if (failure instanceof ApiError && failure.current && resolveConflict(changed, initial!, failure.current).done) return failure.current
-      throw failure
-    }
+    })
   }
 
   async function save() {
@@ -300,9 +333,9 @@ function Form({ initial: given, empty, onSaved, accounts, categories, recent }: 
         : undefined
   const sentAmount = kind === 'transfer' ? parseAmountInput(amountText, transfer.currency, 'income') : parsed
   const shown = 'error' in sentAmount ? undefined : sentAmount.amount
-  const locked = side && initial!.splits.length > 1
+  const locked = !sides && side && (initial!.splits.length > 1 || !!why)
   const blocked = kind !== 'transfer' && !!division && !division.splits
-  const lonely = kind === 'transfer' && usable.length < 2
+  const lonely = kind === 'transfer' && !sides && usable.length < 2
   const reused = !initial && error instanceof ApiError && error.code === 'id_reused'
   const adjustment = initial?.splits.length === 1 && initial.splits[0].kind === 'adjustment'
   const counterpart =
@@ -314,6 +347,11 @@ function Form({ initial: given, empty, onSaved, accounts, categories, recent }: 
         ref={form}
         className="entry-form"
         noValidate
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
+          event.preventDefault()
+          form.current?.requestSubmit()
+        }}
         onSubmit={(event) => {
           event.preventDefault()
           if (!blocked) submit()
@@ -374,6 +412,7 @@ function Form({ initial: given, empty, onSaved, accounts, categories, recent }: 
           )}
         </div>
         <div className="entry-body">
+          {why && !sides && <p className="card">{t(why === 'verified' ? 'amountVerified' : 'amountHidden')}</p>}
           {kind === 'transfer' ? (
             transfer.body
           ) : (
@@ -468,10 +507,12 @@ function Form({ initial: given, empty, onSaved, accounts, categories, recent }: 
             </p>
           )}
           <Button variant="primary" type="submit" isPending={busy || waiting} isDisabled={blocked || lonely} aria-describedby={lonely ? whyId : undefined}>
-            {t(kind === 'transfer' ? 'saveTransfer' : 'save')}
+            {t(kind === 'transfer' && !initial ? 'saveTransfer' : 'save')}
           </Button>
         </div>
       </form>
+      {conflict.dialog}
+      {transfer.dialog}
       {/* Outside the form: the picker has one of its own. */}
       {logoFor && <PayeeLogo name={logoFor} onClose={() => setLogoFor(undefined)} />}
     </>

@@ -17,7 +17,7 @@ type Line = NonNullable<Wanted['splits']>[number]
 const money = (m: Money | null | undefined) => (m ? `${m.currency} ${new D(m.amount).toFixed()}` : '')
 
 // Two values are the same when the server would store the same thing.
-function same(field: keyof Wanted, value: unknown): unknown {
+export function same(field: keyof Wanted, value: unknown): unknown {
   switch (field) {
     case 'amount':
     case 'original':
@@ -53,4 +53,18 @@ export function resolveConflict(wanted: Wanted, read: Operation, current: Operat
     })
     .map((field) => ({ field, mine: wanted[field], theirs: valueOf(current, field) ?? null }))
   return differences.length ? { done: false, differences } : { done: true }
+}
+
+/**
+ * Three ways, per group of fields written in one comparable form each: what only the person changed is
+ * applied, what both changed differently is asked.
+ */
+export function merge<K extends string>(read: Record<K, string>, mine: Record<K, string>, theirs: Record<K, string>) {
+  const ask: K[] = []
+  const apply: K[] = []
+  for (const key of Object.keys(mine) as K[]) {
+    if (mine[key] === read[key] || mine[key] === theirs[key]) continue
+    ;(theirs[key] === read[key] ? apply : ask).push(key)
+  }
+  return { ask, apply }
 }

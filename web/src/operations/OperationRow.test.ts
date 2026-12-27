@@ -1,6 +1,7 @@
 import i18n from 'i18next'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { initI18n } from '../i18n'
 import { OperationRow } from './OperationRow'
@@ -25,7 +26,7 @@ function render(more: Partial<Props['operation']>) {
     id: 'o', account_id: 'a', amount: { amount: '-500', currency: 'CHF' }, state: 'posted', status: 'entered',
     created_by: 'u', version: 1, splits: [line('f')], ...more,
   } as Props['operation']
-  const html = renderToStaticMarkup(h(OperationRow, { operation, accounts: names, categories, space: 's' }))
+  const html = renderToStaticMarkup(h(MemoryRouter, null, h(OperationRow, { operation, accounts: names, categories, space: 's' })))
   return { html, text: html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') }
 }
 const transfer = (counterpart: string, more = {}) => ({ id: 't', state: 'complete' as const, counterpart, ...more })

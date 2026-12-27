@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, spaceId, start } from './app'
+import { account, call, categories, day, member, share, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
@@ -83,7 +83,7 @@ test('never the same account twice', async ({ page, server, authenticator: _ }) 
 
 test('from the closing of an account', async ({ page, server, authenticator: _ }) => {
   const { epargne } = await books(page, server)
-  await page.goto(`/accounts/${epargne}`)
+  await page.goto(`/accounts/${epargne}/edit`)
   await button(page, 'Clôturer').click()
   await page.getByRole('link', { name: 'Faire un virement' }).click()
   await expect(title(page, 'Nouvelle opération')).toBeVisible()
@@ -94,16 +94,6 @@ test('from the closing of an account', async ({ page, server, authenticator: _ }
   // Back on the account, now empty.
   await expect(title(page, 'Épargne')).toBeVisible()
   await expect(page.locator('.hero-figure')).toContainText(amount('0,00 CHF'))
-})
-
-test('accessibility', async ({ page, server, authenticator: _ }) => {
-  const { euros } = await books(page, server)
-  await open(page)
-  await accessible(page, 'transfer')
-  await page.getByLabel('Vers').selectOption(euros)
-  await page.getByLabel('Montant envoyé').fill('500')
-  await page.getByLabel('Montant reçu').fill('532,10')
-  await accessible(page, 'exchange')
 })
 
 test('a debt is filled from an account of its currency', async ({ page, server, authenticator: _ }) => {
@@ -158,4 +148,52 @@ test('with one account the button says why', async ({ page, server, authenticato
   await open(page)
   await expect(save(page)).toBeDisabled()
   await expect(save(page)).toHaveAccessibleDescription('Il faut deux comptes que vous pouvez modifier pour faire un virement.')
+})
+
+test('correct an exchange from either side', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, euros } = await books(page, server)
+  const ids = { id: crypto.randomUUID(), out_id: crypto.randomUUID(), in_id: crypto.randomUUID() }
+  await call(page, 'POST', `/spaces/${space}/transfers`, {
+    ...ids, from: courant, to: euros, sent: { amount: '500', currency: 'CHF' }, received: { amount: '532.10', currency: 'EUR' }, date: day(),
+  })
+  const amounts = async () => (await entered(page, space)).map((o) => [o.account_id, o.amount.amount]).sort()
+
+  await page.goto(`/operations/${ids.out_id}/edit`)
+  await expect(page.getByLabel('Montant envoyé')).toHaveValue('500,00')
+  await expect(page.getByLabel('Montant reçu')).toHaveValue('532,10')
+  await page.getByLabel('Montant envoyé').fill('510')
+  await page.getByLabel('Frais', { exact: true }).fill('2')
+  await expect(preview(page)).toHaveText([amount('Courant.*−510,00 CHF'), amount('Euros.*+532,10 EUR')])
+  await button(page, 'Enregistrer').click()
+  await expect(page.locator('.toast')).toContainText('Enregistré')
+  expect(await amounts()).toEqual([[courant, '-510.00'], [euros, '532.10']].sort())
+
+  await page.goto(`/operations/${ids.in_id}/edit`)
+  await expect(page.getByLabel('Montant envoyé')).toHaveValue('510,00')
+  await expect(page.getByLabel('Frais', { exact: true })).toHaveValue('2,00')
+  await page.getByLabel('Montant reçu').fill('540')
+  await expect(preview(page)).toHaveText([amount('Courant.*−510,00 CHF'), amount('Euros.*+540,00 EUR')])
+  await button(page, 'Enregistrer').click()
+  await expect(page.locator('.toast')).toContainText('Enregistré')
+  expect(await amounts()).toEqual([[courant, '-510.00'], [euros, '540.00']].sort())
+})
+
+test('a side whose other account is not shared', async ({ page, server, browser, authenticator: _ }) => {
+  const { space, courant, epargne } = await books(page, server)
+  const ids = { id: crypto.randomUUID(), out_id: crypto.randomUUID(), in_id: crypto.randomUUID() }
+  const money = { amount: '40', currency: 'CHF' }
+  await call(page, 'POST', `/spaces/${space}/transfers`, { ...ids, from: courant, to: epargne, sent: money, received: money, date: day() })
+  const noe = await member(page, server, browser)
+  await share(page, space, epargne, noe.id)
+
+  await noe.page.goto(`/operations/${ids.in_id}/edit`)
+  const field = noe.page.getByLabel('Montant', { exact: true })
+  await expect(field).toHaveValue('40,00')
+  await expect(field).not.toBeEditable()
+  await expect(noe.page.getByText('Le montant ne peut pas être changé ici')).toBeVisible()
+  await noe.page.getByText('Plus de détails').click()
+  await noe.page.getByLabel('Note', { exact: true }).fill('reçu')
+  await button(noe.page, 'Enregistrer').click()
+  await expect(noe.page.locator('.toast')).toContainText('Enregistré')
+  await noe.context.close()
 })

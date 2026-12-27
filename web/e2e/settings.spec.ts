@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, operation, spaceId, start } from './app'
-import { button, expect, test, title, virtualAuthenticator } from './fixtures'
+import { account, call, categories, operation, spaceId, start } from './app'
+import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -171,37 +171,3 @@ test('licence of the icons', async ({ page, server, authenticator: _ }) => {
   await page.getByText('Icônes Lucide, licence ISC').click()
   await expect(page.getByText('Permission to use, copy, modify')).toBeVisible()
 })
-
-for (const [language, en] of [['fr', false], ['en', true]] as const) {
-  test.describe(language, () => {
-    test.use({ locale: en ? 'en-GB' : 'fr-CH' })
-
-    test(`accessibility (${language})`, async ({ page, server }) => {
-      test.slow()
-      await virtualAuthenticator(page)
-      const t = (fr: string, english: string) => (en ? english : fr)
-      await page.goto(server.talent('invite-space'))
-      await page.getByLabel(t('Votre prénom', 'Your first name')).fill('Alix')
-      await page.getByLabel(t('Nom de votre famille', 'Your family’s name')).fill('Famille Exemple')
-      await button(page, t('Créer ma clé d’accès', 'Create my passkey')).click()
-      await page.getByLabel(t('J’ai mis ces codes en lieu sûr', 'I have put these codes somewhere safe')).check({ force: true })
-      await button(page, t('Ouvrir Talent', 'Open Talent')).click()
-      await page.getByRole('navigation').getByRole('link', { name: t('Réglages', 'Settings') }).click()
-      await expect(page.getByRole('list', { name: t('Clés d’accès', 'Passkeys') }).getByRole('listitem')).toHaveCount(1)
-      await page.getByText(t('Icônes Lucide, licence ISC', 'Lucide icons, ISC licence')).click()
-      await accessible(page, 'settings')
-      await button(page, t('Nouveaux codes', 'New codes')).click()
-      await accessible(page, 'new codes')
-      await page.keyboard.press('Escape')
-      await page.getByRole('link', { name: t('Catégories', 'Categories') }).click()
-      await expect(page.getByRole('button', { name: t('Alimentation Dépense', 'Food Expense') })).toBeVisible()
-      await accessible(page, 'categories')
-      await button(page, t('Nouvelle catégorie', 'New category')).click()
-      await accessible(page, 'category')
-      await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: t('Alimentation Dépense', 'Food Expense') }).click()
-      await dialog(page).getByRole('button', { name: t('Supprimer', 'Delete') }).click()
-      await accessible(page, 'delete category')
-    })
-  })
-}

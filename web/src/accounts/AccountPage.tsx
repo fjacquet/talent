@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Plus, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
@@ -7,6 +7,8 @@ import { api, ApiError } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
+import { canEdit } from '../operations/actions'
+import { Operations } from '../operations/OperationList'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -22,7 +24,8 @@ import { arrangement } from './arrange'
 import { Balance } from './Balance'
 import { AccountFields, type Draft } from './fields'
 
-export function AccountPage() {
+/** The balance and the operations of an account; with `edit`, the forms that change it. */
+export function AccountPage({ edit }: { edit?: boolean }) {
   const { t } = useTranslation()
   const { space } = useSession()
   const { id } = useParams()
@@ -36,10 +39,10 @@ export function AccountPage() {
   }
   const account = query.data.accounts.find((a) => a.id === id)
   if (!account) return <Navigate to="/accounts" replace />
-  return <Details key={account.id} account={account} accounts={query.data.accounts} />
+  return <Details key={account.id} account={account} accounts={query.data.accounts} edit={edit} />
 }
 
-function Details({ account, accounts }: { account: Account; accounts: Account[] }) {
+function Details({ account, accounts, edit }: { account: Account; accounts: Account[]; edit?: boolean }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
@@ -67,9 +70,9 @@ function Details({ account, accounts }: { account: Account; accounts: Account[] 
 
   return (
     <Page title={account.name} eyebrow={t(`type_${account.type}`)} head={head}>
-      <Link to="/accounts" className="back">
+      <Link to={edit ? `/accounts/${account.id}` : '/accounts'} className="back">
         <ChevronLeft aria-hidden="true" />
-        {t('navAccounts')}
+        {edit ? account.name : t('navAccounts')}
       </Link>
       {account.closed && (
         <Card>
@@ -91,7 +94,24 @@ function Details({ account, accounts }: { account: Account; accounts: Account[] 
           <ErrorMessage error={error} />
         </Card>
       )}
-      {holder && !account.closed && (
+      {!edit && (
+        <>
+          <div className="actions account-actions">
+            <Link to={`/accounts/${account.id}/edit`} className="button plain">
+              <Settings2 aria-hidden="true" />
+              {t('editAccount')}
+            </Link>
+            {canEdit(account) && (
+              <Link to={`/operations/new?account=${account.id}`} className="button plain">
+                <Plus aria-hidden="true" />
+                {t('enterHere')}
+              </Link>
+            )}
+          </div>
+          {account.level === 'balance' ? <p className="card">{t('balanceOnly')}</p> : <Operations account={account} />}
+        </>
+      )}
+      {edit && holder && !account.closed && (
         <>
           <h2>{t('logo')}</h2>
           <Card>
@@ -109,9 +129,13 @@ function Details({ account, accounts }: { account: Account; accounts: Account[] 
           <Edit account={account} language={i18n.language} />
         </>
       )}
-      <h2>{t('arrangement')}</h2>
-      <Arrange account={account} accounts={accounts} />
-      {holder && (
+      {edit && (
+        <>
+          <h2>{t('arrangement')}</h2>
+          <Arrange account={account} accounts={accounts} />
+        </>
+      )}
+      {edit && holder && (
         <div className="danger-zone">
           {!account.closed && <Button onPress={() => setAsking('close')}>{t('closeAccount')}</Button>}
           <Button variant="link" className="danger" onPress={() => setAsking('delete')}>

@@ -13,6 +13,7 @@ import { LogoPicker } from '../ui/LogoPicker'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { EntryForm } from './EntryForm'
+import { useUndo } from './UndoDialog'
 
 export function EntryScreen() {
   const { id } = useParams()
@@ -28,16 +29,19 @@ function Screen({ id }: { id?: string }) {
   const { key } = useLocation()
   const [search] = useSearchParams()
   const toast = useToast()
+  const undo = useUndo()
   const [logoFor, setLogoFor] = useState<Operation>()
+  const copy = id ? null : search.get('copy')
+  const source = id ?? copy
   const title = t(id ? 'editOperation' : 'newOperation')
   useEffect(() => {
     document.title = `${title} · ${t('appName')}`
   }, [title, t])
   // Not from the cache: the form starts from what it is given, and keeps it.
   const operation = useQuery({
-    queryKey: ['operation', space.id, id],
-    queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}', { params: { path: { space: space.id, id: id! } } })).data!,
-    enabled: !!id,
+    queryKey: ['operation', space.id, source],
+    queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}', { params: { path: { space: space.id, id: source! } } })).data!,
+    enabled: !!source,
     gcTime: 0,
   })
 
@@ -59,7 +63,7 @@ function Screen({ id }: { id?: string }) {
   function saved(o: Operation, newPayee: boolean) {
     const sign = o.transfer ? '' : o.amount.amount.startsWith('-') ? '−' : '+'
     const amount = sign + formatMoney({ ...o.amount, amount: o.amount.amount.replace('-', '') }, i18n.language)
-    const message = o.transfer ? t('transferSaved', { amount }) : o.payee ? t('savedWith', { amount, payee: o.payee }) : t('savedAmount', { amount })
+    const message = o.transfer ? (id ? t('saved') : t('transferSaved', { amount })) : o.payee ? t('savedWith', { amount, payee: o.payee }) : t('savedAmount', { amount })
     if (left.current) return toast({ message })
     // Asked after the saving: the entry never waits for a logo.
     if (newPayee && !id) {
@@ -67,7 +71,7 @@ function Screen({ id }: { id?: string }) {
       toast({ message })
       return
     }
-    toast({ message, ...(!id && { action: { label: t('enterAnother'), run: () => navigate('/operations/new') } }) })
+    toast({ message, action: id ? { label: t('undo'), run: undo } : { label: t('enterAnother'), run: () => navigate('/operations/new') } })
     back()
   }
 
@@ -88,12 +92,18 @@ function Screen({ id }: { id?: string }) {
       <main>
         {logoFor ? (
           <NewLogo operation={logoFor} onAgain={again} onDone={back} />
-        ) : id && !operation.data ? (
+        ) : source && !operation.data ? (
           <div className="entry-body">
             <Pending queries={[operation]} />
           </div>
         ) : (
-          <EntryForm initial={operation.data} empty={search.get('empty') ?? undefined} onSaved={saved} />
+          <EntryForm
+            initial={id ? operation.data : undefined}
+            copy={copy ? operation.data : undefined}
+            account={search.get('account') ?? undefined}
+            empty={search.get('empty') ?? undefined}
+            onSaved={saved}
+          />
         )}
       </main>
     </div>

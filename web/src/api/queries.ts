@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import type { components } from './schema'
 import { api } from './client'
@@ -16,6 +16,25 @@ export const categoriesQuery = (space: string) => ({
   queryKey: ['categories', space],
   queryFn: async () => (await api.GET('/spaces/{space}/categories', { params: { path: { space } } })).data!.categories,
 })
+
+export const membersQuery = (space: string) => ({
+  queryKey: ['members', space],
+  queryFn: async () => (await api.GET('/spaces/{space}/members', { params: { path: { space } } })).data!.members,
+})
+
+/** The accounts and categories that name what an operation shows, by id. */
+export function useBooks(space: string) {
+  const accounts = useQuery(accountsQuery(space))
+  const categories = useQuery(categoriesQuery(space))
+  return {
+    queries: [accounts, categories],
+    books: accounts.data &&
+      categories.data && {
+        accounts: new Map(accounts.data.accounts.map((a) => [a.id, a])),
+        categories: new Map(categories.data.map((c) => [c.id, c])),
+      },
+  }
+}
 
 /** After a change: a change to one thing shows in many figures, so all are asked for again. */
 export const useRefresh = () => {

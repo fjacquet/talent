@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Operation } from './client'
-import { resolveConflict, type Wanted } from './conflict'
+import { merge, resolveConflict, type Wanted } from './conflict'
 
 const money = (amount: string) => ({ amount, currency: 'CHF' })
 const read: Operation = {
@@ -49,4 +49,13 @@ test('lines in another order differ', () => {
   const b = { amount: money('-2.00') }
   const splits = [b, a].map((l, i) => ({ id: `s${i}`, kind: 'category' as const, refund: false, ...l }))
   expect(resolveConflict({ splits: [a, b] }, read, now({ splits }))).toMatchObject({ done: false })
+})
+
+describe('merge', () => {
+  const read = { a: '1', b: '1', c: '1', d: '1' }
+  test('asks only where both changed, and differently', () => {
+    const mine = { a: '2', b: '2', c: '2', d: '1' }
+    const theirs = { a: '3', b: '1', c: '2', d: '9' }
+    expect(merge(read, mine, theirs)).toEqual({ ask: ['a'], apply: ['b'] })
+  })
 })

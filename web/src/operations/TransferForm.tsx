@@ -1,7 +1,7 @@
 // Money from one of one's accounts to another, with a fee and, between two currencies, both amounts.
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from '../api/client'
+import { api, type Operation } from '../api/client'
 import type { Account, Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
@@ -11,8 +11,10 @@ import { formatMoney, type Money as Amount } from '../money/money'
 import { Money } from '../ui/Money'
 import { amountError } from '../accounts/fields'
 import { tree } from './CategoryPicker'
+import { useConflict } from './ConflictDialog'
 import { negate, transferParts, unfinished } from './entry'
 import { AccountRow, DateRow, Details, typed } from './fields'
+import { feeOf, groupsOf, transferValues, useTransferTarget, type Sides, type TransferValues } from './transferSides'
 
 /** `empty` is the account that is being emptied: the transfer takes all it holds, or fills its debt. */
 export function useTransfer({
@@ -26,6 +28,8 @@ export function useTransfer({
   setDateText,
   opened,
   asked,
+  sides,
+  done,
 }: {
   accounts: Account[]
   categories: Category[]
@@ -39,12 +43,17 @@ export function useTransfer({
   setDateText: (text: string) => void
   opened: string
   asked: boolean
+  /** Both sides of the transfer that is being corrected: its accounts stay. */
+  sides?: Sides
+  /** Called once a conflict is settled. */
+  done: (saved: Operation) => void
 }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   // The same ids until the server has answered: sent again after a cut, nothing is written twice.
   const [ids] = useState(() => ({ id: newId(), out_id: newId(), in_id: newId() }))
   const [pair, setPair] = useState(() => {
+    if (sides) return { from: sides.out.account_id, to: sides.in.account_id }
     const start = empty?.id ?? first
     const currency = accounts.find((a) => a.id === start)?.currency
     const others = accounts.filter((a) => a.id !== start)
@@ -55,12 +64,17 @@ export function useTransfer({
     const other = ((debt ? (usual?.currency === currency ? usual : alike) : usual) ?? usual ?? alike ?? others[0])?.id ?? ''
     return debt ? { from: other, to: start } : { from: start, to: other }
   })
-  const [receivedText, setReceived] = useState(() => (elsewhere ? typed(empty!.balance!.amount.replace('-', ''), i18n.language) : ''))
+  const [was] = useState(() => sides && transferValues(sides))
+  const [receivedText, setReceived] = useState(() => {
+    if (sides && was!.sent.currency !== was!.received.currency) return typed(was!.received.amount, i18n.language)
+    return elsewhere ? typed(empty!.balance!.amount.replace('-', ''), i18n.language) : ''
+  })
   const receivedId = useId()
   const feeId = useId()
-  const [feeText, setFee] = useState('')
-  const [chosenFee, setFeeCategory] = useState<string>()
-  const [note, setNote] = useState('')
+  const [feeText, setFee] = useState(() => (sides && feeOf(sides.out) ? typed(feeOf(sides.out)!.amount, i18n.language) : ''))
+  const [chosenFee, setFeeCategory] = useState<string | undefined>(sides && feeOf(sides.out) ? (was!.fee_category_id ?? '') : undefined)
+  const [note, setNote] = useState(was?.note ?? '')
+  const [receivedNote, setReceivedNote] = useState(was?.received_note ?? '')
 
   const from = accounts.find((a) => a.id === pair.from)
   const to = accounts.find((a) => a.id === pair.to)
@@ -101,8 +115,25 @@ export function useTransfer({
     setPair(next)
   }
 
+  const target = useTransferTarget({ sides, categories, done })
+  const conflict = useConflict(target)
+
   async function save() {
     if (!from || !to || !sent.amount || !parts.received || !date || fee.error) return
+    if (sides) {
+      const mine: TransferValues = {
+        sent: sent.amount,
+        received: parts.received,
+        fee: fee.amount ?? null,
+        fee_category_id: fee.amount ? feeCategory || null : null,
+        date,
+        note,
+        received_note: receivedNote,
+      }
+      const keys = groupsOf.map((g) => g.key).filter((key) => target.canon(key, mine) !== target.canon(key, was!))
+      if (!keys.length) return target.own(sides)
+      return conflict.save(sides, mine, () => target.send(sides, mine, keys))
+    }
     const { data } = await api.POST('/spaces/{space}/transfers', {
       params: { path: { space: space.id } },
       body: {
@@ -125,10 +156,23 @@ export function useTransfer({
   // With fewer than two accounts, the save button says why.
   const body = accounts.length < 2 ? null : (
     <>
-      <div className="card rows">
-        <AccountRow label={t('from')} accounts={accounts} value={pair.from} onChange={(id) => choose('from', id)} />
-        <AccountRow label={t('to')} accounts={accounts} value={pair.to} onChange={(id) => choose('to', id)} />
-      </div>
+      {sides ? (
+        <dl className="card facts">
+          <div>
+            <dt>{t('from')}</dt>
+            <dd>{from?.name}</dd>
+          </div>
+          <div>
+            <dt>{t('to')}</dt>
+            <dd>{to?.name}</dd>
+          </div>
+        </dl>
+      ) : (
+        <div className="card rows">
+          <AccountRow label={t('from')} accounts={accounts} value={pair.from} onChange={(id) => choose('from', id)} />
+          <AccountRow label={t('to')} accounts={accounts} value={pair.to} onChange={(id) => choose('to', id)} />
+        </div>
+      )}
       <div className="card">
         {exchange && (
           <>
@@ -220,12 +264,18 @@ export function useTransfer({
       </div>
       <Details>
         <label className="field">
-          <span>{t('note')}</span>
+          <span>{t(sides ? 'noteFrom' : 'note')}</span>
           <input value={note} maxLength={2000} autoComplete="off" onChange={(event) => setNote(event.target.value)} />
         </label>
+        {sides && (
+          <label className="field">
+            <span>{t('noteTo')}</span>
+            <input value={receivedNote} maxLength={2000} autoComplete="off" onChange={(event) => setReceivedNote(event.target.value)} />
+          </label>
+        )}
       </Details>
     </>
   )
 
-  return { outId: ids.out_id, currency, amountError: amountText.trim() || asked ? sent.error : undefined, body, save }
+  return { outId: ids.out_id, currency, amountError: amountText.trim() || asked ? sent.error : undefined, body, save, dialog: conflict.dialog }
 }

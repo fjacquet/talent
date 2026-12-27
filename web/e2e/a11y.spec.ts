@@ -1,0 +1,195 @@
+// Every screen of the app: no violation of axe and no sideways scroll, light and dark, on both sizes.
+import type { Page } from '@playwright/test'
+import en from '../src/i18n/en.json' with { type: 'json' }
+import fr from '../src/i18n/fr.json' with { type: 'json' }
+import { accessible, account, call, categories, day, member, operation, share, spaceId, start, tour } from './app'
+import { button, expect, test, title, type Server } from './fixtures'
+
+const chf = (amount: string) => ({ amount, currency: 'CHF' })
+
+for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB']] as const) {
+  /** The text of the interface, with its values filled in. */
+  const t = (key: keyof typeof fr, values: Record<string, string> = {}) =>
+    texts[key].replace(/\{\{(\w+)\}\}/g, (_, name) => values[name])
+
+  test.describe(language, () => {
+    test.use({ locale })
+
+    async function books(page: Page, server: Server) {
+      // The fixtures sign up in French.
+      await page.addInitScript((chosen) => localStorage.getItem('talent.language') ?? localStorage.setItem('talent.language', chosen), 'fr')
+      await start(page, server)
+      await page.evaluate((chosen) => localStorage.setItem('talent.language', chosen), language)
+      await page.reload()
+      const space = await spaceId(page)
+      const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+      const epargne = (await account(page, space, 'Épargne', 'CHF', '0', 'savings')).id
+      const euros = (await account(page, space, 'Euros', 'EUR', '30', 'savings')).id
+      const c = await categories(page, space)
+      return { space, courant, epargne, euros, c }
+    }
+
+    const nav = (page: Page, key: 'navAccounts' | 'navSettings' | 'navOperations') =>
+      page.getByRole('navigation').getByRole('link', { name: t(key) })
+
+    test('before and around the app', async ({ page, server, authenticator }) => {
+      test.slow()
+      await tour(page, server, authenticator, language === 'en', (screen) => accessible(page, screen))
+    })
+
+    test('accounts and settings', async ({ page, server, authenticator: _ }) => {
+      test.slow()
+      const { space, courant } = await books(page, server)
+      await operation(page, space, courant, '-5', 'CHF', { payee: 'Marché' })
+      await page.goto('/')
+      await expect(page.locator('.account').first()).toBeVisible()
+      await accessible(page, 'home')
+      await nav(page, 'navAccounts').click()
+      await button(page, t('changeOrder')).click()
+      await accessible(page, 'accounts')
+      await page.getByRole('link', { name: t('newAccount') }).click()
+      await button(page, t('createAccount')).click()
+      await accessible(page, 'new account')
+      await page.goto(`/accounts/${courant}`)
+      await expect(page.locator('li.op')).toHaveCount(1)
+      await accessible(page, 'account')
+      await page.getByRole('link', { name: t('editAccount') }).click()
+      await expect(title(page, 'Courant')).toBeVisible()
+      await accessible(page, 'account forms')
+      await button(page, t('closeAccount')).first().click()
+      await accessible(page, 'close')
+      await page.keyboard.press('Escape')
+
+      await nav(page, 'navSettings').click()
+      await expect(page.getByRole('list', { name: t('passkeys') }).getByRole('listitem')).toHaveCount(1)
+      await page.getByText(t('iconLicence')).click()
+      await accessible(page, 'settings')
+      await button(page, t('showShortcuts')).click()
+      await accessible(page, 'shortcuts')
+      await page.keyboard.press('Escape')
+      await button(page, t('newCodes')).click()
+      await accessible(page, 'new codes')
+      await page.keyboard.press('Escape')
+      await page.getByRole('link', { name: t('categories') }).click()
+      const food = page.getByRole('button', { name: `Alimentation ${t('sense_expense')}` })
+      await expect(food).toBeVisible()
+      await accessible(page, 'categories')
+      await button(page, t('newCategory')).click()
+      await accessible(page, 'category')
+      await page.keyboard.press('Escape')
+      await food.click()
+      await page.getByRole('dialog').getByRole('button', { name: t('delete') }).click()
+      await accessible(page, 'delete category')
+    })
+
+    test('entry and transfer', async ({ page, server, authenticator: _ }) => {
+      test.slow()
+      const { space, courant, euros, c } = await books(page, server)
+      await operation(page, space, courant, '-20', 'CHF', { payee: 'Boulangerie', category: c['Alimentation'] })
+      const amount = page.locator('#amount')
+      await page.goto('/operations/new')
+      await expect(amount).toBeFocused()
+      await accessible(page, 'entry')
+      await amount.fill('48 EUR')
+      await page.getByText(t('moreDetails')).click()
+      await accessible(page, 'entry with an error and details')
+      await button(page, t('others')).click()
+      await accessible(page, 'category picker')
+      await page.keyboard.press('Escape')
+      await button(page, `${t('split')} ${t('oneCategory')}`).click()
+      await accessible(page, 'split')
+      await amount.fill('5')
+      await page.getByLabel(t('payeeExpense')).fill('Nouveau')
+      await button(page, t('oneCategory')).click()
+      await button(page, t('save')).click()
+      await expect(page.getByRole('heading', { name: t('logoQuestion', { name: 'Nouveau' }) })).toBeVisible()
+      await accessible(page, 'after saving')
+
+      await page.goto('/operations/new')
+      await page.getByRole('radio', { name: t('transfer') }).check({ force: true })
+      await accessible(page, 'transfer')
+      await page.getByRole('combobox', { name: new RegExp(`^${t('to')}`) }).selectOption(euros)
+      await amount.fill('500')
+      await page.getByLabel(t('received', { currency: 'EUR' })).fill('532,10'.replace(',', language === 'fr' ? ',' : '.'))
+      await accessible(page, 'exchange')
+    })
+
+    test('operations', async ({ page, server, browser, authenticator: _ }) => {
+      test.slow()
+      const { space, courant, epargne, c } = await books(page, server)
+      const noe = await member(page, server, browser)
+      await share(page, space, courant, noe.id)
+      const split = crypto.randomUUID()
+      await call(page, 'POST', `/spaces/${space}/operations`, {
+        id: split, account_id: courant, amount: chf('-100'), operated_on: day(), payee: 'Marché du Pont', note: 'Repas',
+        splits: [{ category_id: c['Alimentation'], amount: chf('-70') }, { category_id: c['Cadeaux'], amount: chf('-30') }],
+      })
+      await operation(page, space, courant, '-7', 'CHF', { payee: 'Loyer', date: day(3) })
+      const ids = { id: crypto.randomUUID(), out_id: crypto.randomUUID(), in_id: crypto.randomUUID() }
+      await call(page, 'POST', `/spaces/${space}/transfers`, { ...ids, from: courant, to: epargne, sent: chf('50'), received: chf('50'), date: day(-1) })
+
+      await page.goto('/operations?q=a')
+      await page.getByText(t('filters'), { exact: true }).click()
+      await accessible(page, 'operations')
+      await page.goto('/operations?q=rien')
+      await expect(page.getByRole('heading', { name: t('noMatch') })).toBeVisible()
+      await accessible(page, 'no match')
+      await page.goto(`/operations/${split}`)
+      await expect(page.locator('.history li')).not.toHaveCount(0)
+      await accessible(page, 'detail')
+      await page.goto(`/operations/${ids.out_id}`)
+      await expect(page.locator('.history li')).not.toHaveCount(0)
+      await accessible(page, 'transfer detail')
+      await button(page, t('delete')).click()
+      await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(2)
+      await accessible(page, 'delete')
+      await page.keyboard.press('Escape')
+      await page.goto('/operations')
+      await button(page, t('undo')).click()
+      await expect(page.getByRole('dialog').getByRole('button', { name: t('undo') })).toBeVisible()
+      await accessible(page, 'undo')
+      await page.goto(`/operations/${ids.in_id}/edit`)
+      await expect(page.locator('#amount')).toHaveValue(/50/)
+      await accessible(page, 'transfer correction')
+
+      await page.goto(`/operations/${split}/edit`)
+      await expect(page.locator('#amount')).toHaveValue(/100/)
+      await call(noe.page, 'PATCH', `/spaces/${space}/operations/${split}`, { version: 1, note: 'autre' })
+      await page.getByText(t('moreDetails')).click()
+      await page.getByLabel(t('note'), { exact: true }).fill('mienne')
+      await button(page, t('save')).click()
+      await expect(page.getByRole('dialog', { name: t('conflictBy', { name: 'Noé' }) })).toBeVisible()
+      await accessible(page, 'conflict')
+      await page.keyboard.press('Escape')
+      await call(noe.page, 'DELETE', `/spaces/${space}/operations/${split}`, { version: 2 })
+      await button(page, t('save')).click()
+      await expect(page.getByRole('dialog', { name: t('deletedMeanwhile') })).toBeVisible()
+      await accessible(page, 'deleted meanwhile')
+      await noe.context.close()
+    })
+
+    // Without a service worker, so that the test can hold and lose a request.
+    test.describe(() => {
+      test.use({ serviceWorkers: 'block' })
+      test('empty, loading and failed list', async ({ page, server, authenticator: _ }) => {
+        await books(page, server)
+        let lose = () => {}
+        const held = new Promise<void>((resolve) => (lose = resolve))
+        await page.route('**/operations?*', async (route) => {
+          await held
+          await route.abort()
+        })
+        await nav(page, 'navOperations').click()
+        await expect(page.getByRole('status').filter({ hasText: t('loadingOperations') })).toBeVisible()
+        await accessible(page, 'loading list')
+        lose()
+        await expect(page.getByRole('heading', { name: t('listFailed') })).toBeVisible()
+        await accessible(page, 'failed list')
+        await page.unroute('**/operations?*')
+        await button(page, t('retry')).click()
+        await expect(page.getByText(t('noOperation'))).toBeVisible()
+        await accessible(page, 'empty list')
+      })
+    })
+  })
+}

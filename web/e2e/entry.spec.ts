@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
+import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
 import { button, expect, signIn, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
@@ -326,38 +326,26 @@ test('editing', async ({ page, server, authenticator: _ }) => {
     id: crypto.randomUUID(), out_id: out, in_id: crypto.randomUUID(), from: courant, to: commun, sent: money, received: money, date: day(),
   })
   await page.goto(`/operations/${out}/edit`)
-  await expect(page.getByText('Virement vers Commun')).toBeVisible()
+  await expect(page.getByLabel('Montant envoyé')).toHaveValue('10,00')
+  await expect(page.getByRole('combobox')).toHaveCount(0)
   await expect(page.locator('.cats')).toHaveCount(0)
   await page.getByText('Plus de détails').click()
-  await page.getByLabel('Note').fill('Courses')
+  await page.getByLabel('Note du départ').fill('Courses')
   await save(page).click()
-  await expect(page.getByText('Enregistré', { exact: false })).toBeVisible()
+  await expect(page.locator('.toast')).toContainText('Enregistré')
   expect((await entered(page, space)).find((o) => o.id === out)!.note).toBe('Courses')
 })
 
-test('accessibility', async ({ page, server, authenticator: _ }) => {
-  const { space, courant, c } = await books(page, server)
-  await operation(page, space, courant, '-20', 'CHF', { payee: 'Boulangerie', category: c['Alimentation'] })
+test('targets of 44 pixels', async ({ page, server, authenticator: _ }) => {
+  await books(page, server)
   await open(page)
-  await accessible(page, 'entry')
   await amountField(page).fill('48 EUR')
   await page.getByText('Plus de détails').click()
-  await accessible(page, 'entry with an error and details')
-  await button(page, 'Autres').click()
-  await accessible(page, 'categories')
-  await page.keyboard.press('Escape')
   await button(page, 'Répartir Une seule catégorie').click()
-  await accessible(page, 'split')
   for (const target of await page.locator('.entry :is(button, input:not([type=radio]), select, summary)').all()) {
     const box = await target.boundingBox()
     if (box) expect(box.height, await target.evaluate((e) => e.outerHTML.slice(0, 120))).toBeGreaterThanOrEqual(43.5)
   }
-  await amountField(page).fill('5')
-  await payee(page).fill('Nouveau')
-  await button(page, 'Une seule catégorie').click()
-  await save(page).click()
-  await expect(page.getByRole('heading', { name: 'Un logo pour « Nouveau » ?' })).toBeVisible()
-  await accessible(page, 'after saving')
 })
 
 /** The page comes back to the front: what it shows is asked for again. */
@@ -375,7 +363,7 @@ test('a change made elsewhere is never overwritten', async ({ page, server, auth
   await call(page, 'PATCH', `/spaces/${space}/operations/${op.id}`, { version: 1, note: 'ailleurs', amount: { amount: '-30', currency: 'CHF' } })
   await refocus(page)
   await save(page).click()
-  await expect(page.getByText('Quelqu’un a modifié cette opération')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Cette opération a été modifiée pendant que vous la modifiiez' })).toBeVisible()
   const [after] = await entered(page, space)
   expect([after.amount.amount, after.note]).toEqual(['-30.00', 'ailleurs'])
 })

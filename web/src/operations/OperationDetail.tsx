@@ -1,0 +1,347 @@
+// One operation: what it is, what may be done with it, and what happened to it.
+import { useQuery } from '@tanstack/react-query'
+import { ArrowDown, ChevronLeft } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { api, ApiError, type Operation } from '../api/client'
+import { membersQuery, useBooks, useRefresh } from '../api/queries'
+import type { components } from '../api/schema'
+import { useSession } from '../auth/session'
+import { dateText, today } from '../lib/dateInput'
+import { formatMoney, type Money as Amount } from '../money/money'
+import { Page } from '../shell/Page'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { Confirm } from '../ui/Confirm'
+import { ErrorMessage } from '../ui/ErrorMessage'
+import { Money } from '../ui/Money'
+import { Pending } from '../ui/Pending'
+import { useToast } from '../ui/Toast'
+import { useAction } from '../ui/useAction'
+import { canEdit, transition, type Action } from './actions'
+import { DeleteDialog } from './DeleteDialog'
+import { writtenDate } from './fields'
+import { dayOf, operationTitle } from './OperationRow'
+import { useUndo } from './UndoDialog'
+
+type Entry = components['schemas']['Entry']
+type Books = NonNullable<ReturnType<typeof useBooks>['books']>
+
+export function OperationDetail() {
+  const { id } = useParams()
+  return <Detail key={id} id={id!} />
+}
+
+const useFromList = () => (useLocation().state as { fromList?: boolean } | null)?.fromList
+
+function Back() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const fromList = useFromList()
+  return (
+    <Link
+      to="/operations"
+      className="back"
+      // The way the browser goes, so that the list is where it was.
+      onClick={(event) => {
+        if (!fromList) return
+        event.preventDefault()
+        navigate(-1)
+      }}
+    >
+      <ChevronLeft aria-hidden="true" />
+      {t('navOperations')}
+    </Link>
+  )
+}
+
+function Detail({ id }: { id: string }) {
+  const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const { books, queries } = useBooks(space.id)
+  const query = useQuery({
+    queryKey: ['operation', space.id, id],
+    queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}', { params: { path: { space: space.id, id } } })).data!,
+  })
+  const o = query.data
+  // Gone or out of reach: an earlier answer is not shown as if it were still so.
+  if (!o || !books || query.error) {
+    return (
+      <Page title={t('operation')}>
+        <Back />
+        <Pending queries={[{ ...query, data: query.error ? undefined : o }, ...queries]} />
+      </Page>
+    )
+  }
+  const day = dateText(dayOf(o), i18n.language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const account = books.accounts.get(o.account_id)
+  return (
+    <Page
+      title={operationTitle(o, books.accounts, books.categories, t)}
+      head={
+        <>
+          <p className="hero-figure">
+            <Money value={o.amount.amount} currency={o.amount.currency} signed emphasis />
+          </p>
+          <p>{[day.charAt(0).toLocaleUpperCase() + day.slice(1), account?.name, t(`status_${o.status}`)].join(' · ')}</p>
+        </>
+      }
+    >
+      <Back />
+      <Content operation={o} books={books} />
+      <Actions operation={o} editable={canEdit(account)} />
+      <History id={id} books={books} />
+    </Page>
+  )
+}
+
+function Content({ operation: o, books }: { operation: Operation; books: Books }) {
+  const { t, i18n } = useTranslation()
+  const { transfer } = o
+  const out = o.amount.amount.startsWith('-')
+  const lines = o.splits.filter((s) => s.kind !== 'transfer')
+  const category = (line: Operation['splits'][number]) =>
+    line.kind === 'adjustment' ? t('adjustment') : (books.categories.get(line.category_id ?? '')?.name ?? t('noCategory'))
+  const money = (m: Amount) => <Money value={m.amount} currency={m.currency} signed />
+
+  let sides: { label: string; name: string; amount?: Amount }[] = []
+  if (transfer) {
+    const own = { name: books.accounts.get(o.account_id)?.name ?? '', amount: o.amount }
+    const other = {
+      name:
+        transfer.counterpart === 'awaited' ? t('awaited') : (books.accounts.get(transfer.counterpart)?.name ?? t('notShared')),
+      amount: transfer.counterpart_amount,
+    }
+    const [from, to] = out ? [own, other] : [other, own]
+    sides = [
+      { label: t('from'), ...from },
+      { label: t('to'), ...to },
+    ]
+  }
+
+  return (
+    <>
+      {transfer && (
+        <Card className="sides">
+          {sides.map((side, i) => (
+            <div key={side.label}>
+              {i === 1 && <ArrowDown aria-hidden="true" />}
+              <span className="hint">{side.label}</span>
+              <p>{side.name}</p>
+              {side.amount && money(side.amount)}
+            </div>
+          ))}
+          {transfer.rate && (
+            <p className="hint">
+              {t('rate')} : {new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 5 }).format(transfer.rate as `${number}`)}
+            </p>
+          )}
+        </Card>
+      )}
+      {(!transfer || lines.length > 0) && (
+        <ul className="card list lines" aria-label={t(transfer ? 'fee' : 'category')}>
+          {lines.map((line) => (
+            <li key={line.id}>
+              <span>
+                {category(line)}
+                {(line.refund || line.note) && <small className="hint">{[line.refund && t('refund'), line.note].filter(Boolean).join(' · ')}</small>}
+              </span>
+              {money(line.amount)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(o.note || o.value_on || o.original) && (
+        <Card>
+          <dl className="facts">
+            {o.note && (
+              <div>
+                <dt>{t('note')}</dt>
+                <dd>{o.note}</dd>
+              </div>
+            )}
+            {o.value_on && (
+              <div>
+                <dt>{t('valueDate')}</dt>
+                <dd>{writtenDate(o.value_on)}</dd>
+              </div>
+            )}
+            {o.original && (
+              <div>
+                <dt>{t('originalAmount')}</dt>
+                <dd>{formatMoney(o.original, i18n.language)}</dd>
+              </div>
+            )}
+          </dl>
+        </Card>
+      )}
+    </>
+  )
+}
+
+function Actions({ operation: o, editable }: { operation: Operation; editable: boolean }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const navigate = useNavigate()
+  const fromList = useFromList()
+  const refresh = useRefresh()
+  const toast = useToast()
+  const undo = useUndo()
+  const { busy, error, run } = useAction()
+  const [asking, setAsking] = useState<'delete' | 'unlink'>()
+  if (!editable) return null
+  // A dialog that was refused showed an old version: what holds now is asked for as it closes.
+  const close = () => {
+    setAsking(undefined)
+    void refresh()
+  }
+  const locked = o.status === 'locked'
+  const button = (action: Action, label: string) => (
+    <Button
+      isDisabled={busy}
+      onPress={() =>
+        void run(async () => {
+          try {
+            await transition(space.id, o, action)
+          } finally {
+            await refresh()
+          }
+        })
+      }
+    >
+      {t(label)}
+    </Button>
+  )
+  return (
+    <>
+      <div className="actions">
+        <Link to={`/operations/${o.id}/edit`} className="button plain">
+          {t('edit')}
+        </Link>
+        {!o.transfer && (
+          <Link to={`/operations/new?copy=${o.id}`} className="button plain">
+            {t('duplicate')}
+          </Link>
+        )}
+        {o.status === 'planned' && button('confirm', 'confirmPlanned')}
+        {o.status === 'entered' && button('clear', 'markCleared')}
+        {o.status === 'cleared' && button('unclear', 'markUncleared')}
+        {o.status === 'cancelled' ? button('restore', 'restore') : !locked && button('cancel', 'markCancelled')}
+        {o.transfer?.state === 'complete' && <Button onPress={() => setAsking('unlink')}>{t('unlink')}</Button>}
+        {!locked && (
+          <Button variant="link" className="danger" onPress={() => setAsking('delete')}>
+            {t('delete')}
+          </Button>
+        )}
+      </div>
+      <ErrorMessage error={error} />
+      {asking === 'unlink' && (
+        <Confirm
+          title={t('unlinkTitle')}
+          confirm={t('unlink')}
+          keep={t('keep')}
+          onClose={close}
+          onConfirm={async () => {
+            try {
+              await api.POST('/spaces/{space}/operations/{id}/unlink', { params: { path: { space: space.id, id: o.id } }, body: { version: o.version } })
+            } catch (failure) {
+              throw failure instanceof ApiError && failure.current ? new ApiError(409, 'changed_meanwhile') : failure
+            }
+            close()
+          }}
+        >
+          <p>{t('unlinkText')}</p>
+        </Confirm>
+      )}
+      {asking === 'delete' && (
+        <DeleteDialog
+          operation={o}
+          onClose={close}
+          onDeleted={(count) => {
+            toast({ message: t('deleted', { count }), action: { label: t('undo'), run: undo } })
+            // Away first: asked again here, the operation is gone.
+            if (fromList) navigate(-1)
+            else navigate('/operations')
+            void refresh()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** « 26.12.2026, 12:03 » */
+function moment(at: string, language: string) {
+  const date = new Date(at)
+  if (language !== 'fr') return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return `${writtenDate(today(date))}, ${new Intl.DateTimeFormat('fr-CH', { hour: '2-digit', minute: '2-digit' }).format(date)}`
+}
+
+function History({ id, books }: { id: string; books: Books }) {
+  const { t, i18n } = useTranslation()
+  const { me, space } = useSession()
+  const query = useQuery({
+    queryKey: ['history', space.id, id],
+    queryFn: async () => (await api.GET('/spaces/{space}/operations/{id}/history', { params: { path: { space: space.id, id } } })).data!.history,
+  })
+  const members = useQuery(membersQuery(space.id))
+  // The history gives names: two members of one name are not told apart, so neither is « vous ».
+  const alone = members.data?.filter((m) => m.name === me.name).length === 1
+
+  const money = (m: Amount) => (m.amount.startsWith('-') ? '−' : '+') + formatMoney({ ...m, amount: m.amount.replace('-', '') }, i18n.language)
+  /** Each thing that may change, as words. */
+  const words = (o: components['schemas']['Operation']) => ({
+    account: books.accounts.get(o.account_id)?.name ?? t('notShared'),
+    amount: money(o.amount),
+    category: o.splits
+      .filter((s) => s.kind === 'category')
+      .map((s) => books.categories.get(s.category_id ?? '')?.name ?? t('noCategory'))
+      .join(', '),
+    date: writtenDate(dayOf(o)),
+    valueDate: o.value_on ? writtenDate(o.value_on) : '',
+    payee: o.payee ?? '',
+    note: o.note ?? '',
+  })
+
+  function sentence(e: Entry) {
+    const who = e.author || t('somebody')
+    const created = e.action === 'create' && e.after ? words(e.after) : undefined
+    const what = created && [created.amount, created.category].filter(Boolean).join(', ')
+    let changed: string[] = []
+    let before = ''
+    if (e.action === 'update' && e.before && e.after) {
+      const [was, is] = [words(e.before), words(e.after)]
+      const keys = (Object.keys(was) as (keyof typeof was)[]).filter((k) => was[k] !== is[k])
+      changed = keys.map((k) => t(`changed_${k}`))
+      before = keys.map((k) => `${t(`changed_${k}`)} ${was[k] || t('nothing')}`).join(', ')
+    }
+    const key = e.action === 'update' && !changed.length ? 'history_changed' : `history_${e.action}`
+    return (
+      <>
+        <p>{t(alone && e.author === me.name ? `${key}_you` : key, { who, what, fields: changed.join(', ') })}</p>
+        {before && <p className="hint">{t('before', { values: before })}</p>}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <h2>{t('history')}</h2>
+      {!query.data ? (
+        <Pending queries={[query]} />
+      ) : (
+        <ul className="card list history">
+          {query.data.map((e, i) => (
+            <li key={i}>
+              <time className="hint" dateTime={e.at}>
+                {moment(e.at, i18n.language)}
+              </time>
+              {sentence(e)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}

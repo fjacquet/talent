@@ -7,25 +7,38 @@ type Toast = { message: string; action?: { label: string; run: () => void } }
 
 const Context = createContext<(toast: Toast) => void>(() => {})
 
-/** Says something briefly. With an action it stays until used or closed. */
+/** Says something briefly, then leaves; with an action it stays longer, and as long as it is in use. */
 export const useToast = () => useContext(Context)
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const [toast, setToast] = useState<Toast | null>(null)
-  const close = useCallback(() => setToast(null), [])
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const close = useCallback(() => {
+    setToast(null)
+    // A removed element says neither that the pointer left nor that the focus did.
+    setHovered(false)
+    setFocused(false)
+  }, [])
   useEffect(() => {
-    if (!toast || toast.action) return
-    const timer = setTimeout(close, 5000)
+    if (!toast || hovered || focused) return
+    const timer = setTimeout(close, toast.action ? 10_000 : 5000)
     return () => clearTimeout(timer)
-  }, [toast, close])
+  }, [toast, hovered, focused, close])
   return (
     <Context.Provider value={setToast}>
       {children}
       {/* The live region stays in the page so that screen readers announce what appears in it. */}
       <div role="status" className="toasts">
         {toast && (
-          <div className="toast">
+          <div
+            className="toast"
+            onPointerEnter={() => setHovered(true)}
+            onPointerLeave={() => setHovered(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setFocused(false)}
+          >
             <p>{toast.message}</p>
             {toast.action && (
               <Button

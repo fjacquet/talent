@@ -1,10 +1,13 @@
 import { House, List, Plus, Settings, Wallet } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, NavLink, useLocation } from 'react-router'
+import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { AuthScreen } from '../auth/AuthScreen'
 import { RecoveryCodes } from '../auth/RecoveryCodes'
+import { useKeys } from '../lib/shortcuts'
+import { useUndo } from '../operations/UndoDialog'
 import { Stale } from '../ui/Pending'
+import { ShortcutsHelp } from '../ui/ShortcutsHelp'
 import { Brand } from './Brand'
 
 const newOperation = '/operations/new'
@@ -20,9 +23,11 @@ export const useShowCodes = () => useContext(ShowCodes)
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
+  const navigation = useNavigationType()
   // Braces: scrollTo may answer a promise, which React would take for a clean-up.
   useEffect(() => {
-    window.scrollTo(0, 0)
+    // Back or forward keeps its place.
+    if (navigation !== 'POP') window.scrollTo(0, 0)
   }, [pathname])
   // Held here, above the routes: the browser's back button changes them and leaves the codes.
   const [shown, setShown] = useState<Codes>()
@@ -39,6 +44,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }
   return (
     <div className="shell">
+      <Shortcuts />
       <header className="topbar">
         <Brand />
         <nav aria-label={t('mainNavigation')}>
@@ -73,6 +79,25 @@ export function Shell({ children }: { children: ReactNode }) {
       </main>
     </div>
   )
+}
+
+/** The keys that work on every screen of the app. */
+function Shortcuts() {
+  const navigate = useNavigate()
+  const undo = useUndo()
+  const [help, setHelp] = useState(false)
+  useKeys({
+    n: () => navigate(newOperation),
+    // On a list already: its search, with the filters as they are.
+    r: () => {
+      const field = document.querySelector<HTMLInputElement>('.search input')
+      if (field) field.focus()
+      else navigate('/operations', { state: { search: true } })
+    },
+    z: undo,
+    '?': () => setHelp(true),
+  })
+  return help && <ShortcutsHelp onClose={() => setHelp(false)} />
 }
 
 function NewCodes({ codes, onDone }: Codes) {

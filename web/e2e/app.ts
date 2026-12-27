@@ -1,8 +1,8 @@
 // A signed-in person with books, entered through the API as the screens of this jalon cannot all do it yet.
 import AxeBuilder from '@axe-core/playwright'
 import { crc32, deflateSync } from 'node:zlib'
-import { expect, openApp, register, type Server } from './fixtures'
-import type { Page } from '@playwright/test'
+import { button, expect, openApp, register, title, virtualAuthenticator, type Authenticator, type Server } from './fixtures'
+import type { Browser, Page } from '@playwright/test'
 
 export async function start(page: Page, server: Server) {
   await register(page, server)
@@ -103,4 +103,77 @@ export async function accessible(page: Page, screen: string) {
     }
   }
   await page.emulateMedia({ colorScheme: 'light' })
+}
+
+/** Another member of the family, signed in on a device of their own. */
+export async function member(page: Page, server: Server, browser: Browser, name = 'Noé') {
+  const { url } = await call<{ url: string }>(page, 'POST', `/spaces/${await spaceId(page)}/invitations`)
+  const context = await browser.newContext({
+    baseURL: server.origin,
+    extraHTTPHeaders: { 'X-Forwarded-For': `10.8.${process.pid % 250}.${++members % 250}` },
+    locale: 'fr-CH',
+    viewport: page.viewportSize(),
+  })
+  const other = await context.newPage()
+  await virtualAuthenticator(other)
+  await other.goto(url)
+  await other.getByLabel('Votre prénom').fill(name)
+  await other.getByRole('button', { name: 'Créer ma clé d’accès' }).click()
+  await openApp(other)
+  const { id } = await call(other, 'GET', '/me')
+  return { page: other, context, id }
+}
+let members = 0
+
+/** Gives a member a right on an account. */
+export const share = async (page: Page, space: string, account_id: string, user: string, level = 'edit') =>
+  call(page, 'PUT', `/spaces/${space}/accounts/${account_id}/access/${user}`, { level })
+
+/** Ends every session, then lets the page notice it. */
+export async function expire(page: Page, server: Server) {
+  server.sql('DELETE FROM talent.session')
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByRole('dialog', { name: /Reconnectez-vous|Sign in again/ })).toBeVisible()
+}
+
+/** Every screen before and around the app, in one journey. */
+export async function tour(page: Page, server: Server, authenticator: Authenticator, en: boolean, visit: (screen: string) => Promise<void>) {
+  const t = (fr: string, english: string) => (en ? english : fr)
+  const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name })
+  const create = () => button(page, t('Créer ma clé d’accès', 'Create my passkey')).click()
+
+  await page.goto(server.talent('invite-space'))
+  await page.getByLabel(t('Votre prénom', 'Your first name')).fill('Alix')
+  await page.getByLabel(t('Nom de votre famille', 'Your family’s name')).fill('Famille Exemple')
+  await visit('invitation')
+  await create()
+  await expect(page.locator('.codes li')).toHaveCount(10)
+  const [code] = await page.locator('.codes li').allInnerTexts()
+  await visit('codes')
+  await button(page, t('Télécharger', 'Download')).click()
+  await page.getByLabel(t('J’ai mis ces codes en lieu sûr', 'I have put these codes somewhere safe')).check({ force: true })
+  await button(page, t('Ouvrir Talent', 'Open Talent')).click()
+  await expect(title(page, 'Famille Exemple')).toBeVisible()
+  await visit('home')
+  await nav(t('Opérations', 'Transactions')).click()
+  await visit('operations')
+  await nav(t('Réglages', 'Settings')).click()
+  await visit('settings')
+  await expire(page, server)
+  await visit('session-expired')
+  await button(page, t('Se connecter avec ma clé d’accès', 'Sign in with my passkey')).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await button(page, t('Se déconnecter', 'Sign out')).click()
+  await expect(title(page, t('Budget familial', 'Family budget'))).toBeVisible()
+  await visit('sign-in')
+  await button(page, t('Utiliser un code de secours', 'Use a recovery code')).click()
+  await visit('recovery-code')
+  await authenticator.replace()
+  await page.getByLabel(t('Code de secours', 'Recovery code')).fill(code)
+  await button(page, t('Entrer', 'Enter')).click()
+  await expect(title(page, t('Ajoutez une clé d’accès', 'Add a passkey'))).toBeVisible()
+  await visit('add-passkey')
+  await page.goto('/invitation#unknown')
+  await expect(title(page, t('Ce lien ne peut plus être utilisé', 'This link can no longer be used'))).toBeVisible()
+  await visit('dead-link')
 }

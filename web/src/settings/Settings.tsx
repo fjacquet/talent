@@ -22,6 +22,7 @@ import { Card } from '../ui/Card'
 import { Confirm } from '../ui/Confirm'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Pending } from '../ui/Pending'
+import { ShortcutsHelp, SingleKeysCheck } from '../ui/ShortcutsHelp'
 import { useAction } from '../ui/useAction'
 
 const themes: Record<Theme, string> = { system: 'themeSystem', light: 'themeLight', dark: 'themeDark' }
@@ -83,6 +84,7 @@ export function Settings() {
           </div>
         </fieldset>
       </Card>
+      <Keyboard />
       <Card>
         <details className="licence">
           <summary>{t('iconLicence')}</summary>
@@ -95,6 +97,30 @@ export function Settings() {
         {t('signOut')}
       </Button>
     </Page>
+  )
+}
+
+function Keyboard() {
+  const { t } = useTranslation()
+  const [help, setHelp] = useState(false)
+  // The list has the same box: seen again as it was left there.
+  const [seen, setSeen] = useState(0)
+  return (
+    <>
+      <h2>{t('shortcuts')}</h2>
+      <Card>
+        <SingleKeysCheck key={seen} />
+        <Button onPress={() => setHelp(true)}>{t('showShortcuts')}</Button>
+      </Card>
+      {help && (
+        <ShortcutsHelp
+          onClose={() => {
+            setHelp(false)
+            setSeen(seen + 1)
+          }}
+        />
+      )}
+    </>
   )
 }
 

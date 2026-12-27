@@ -613,12 +613,17 @@ h4 {
   padding-block: 0.25rem;
 }
 
-.op {
+.op a {
   display: grid;
   grid-template-columns: 42px 1fr auto;
   align-items: center;
   column-gap: 0.75rem;
   padding: 0.6rem 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 8px;
+  /* Walked by the arrows, a row stays clear of the bottom bar. */
+  scroll-margin-block: 1rem 6rem;
 }
 
 .op .disc {
@@ -1437,7 +1442,7 @@ input.row-value {
 }
 
 .toast p {
-  flex: 1 1 14rem;
+  flex: 1 1 11rem;
 }
 
 .entry-save .error {
@@ -1446,4 +1451,252 @@ input.row-value {
 
 .entry-save .error a {
   color: var(--link);
+}
+
+/* List of operations */
+.operations,
+.operations section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.toolbar {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0 0.8rem;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  color: var(--muted);
+}
+
+.search:focus-within {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+.search input {
+  width: 100%;
+  min-height: 46px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  outline: none;
+  text-overflow: ellipsis;
+}
+
+.filters summary {
+  list-style: none;
+  align-self: flex-start;
+  width: fit-content;
+}
+
+.filters summary::-webkit-details-marker {
+  display: none;
+}
+
+.filters .card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  margin-top: 0.5rem;
+}
+
+.filters input,
+.filters select {
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.button.chip {
+  border: 1.5px solid var(--link);
+  background: var(--card);
+  border-radius: 22px;
+}
+
+/* One day cut between two groups of rows is still one card. */
+.card.ops.continued {
+  margin-top: -0.75rem;
+  border-top: 1px solid var(--line);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.card.ops.continues {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.operations [data-chunk] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.more-rows,
+.end {
+  text-align: center;
+}
+
+.summary {
+  gap: 0.25rem;
+}
+
+.summary .count {
+  font-weight: 700;
+}
+
+.summary .values {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 1.25rem;
+  font-size: 1.15rem;
+}
+
+/* One operation */
+.lines li,
+.restores li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  min-height: 44px;
+  padding: 0.5rem 0;
+}
+
+.lines li > span:first-child,
+.restores li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lines small,
+.restores small {
+  display: block;
+}
+
+.sides {
+  text-align: center;
+}
+
+.sides div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.sides p {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.facts dt {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.facts dd {
+  overflow-wrap: anywhere;
+}
+
+.page-body .actions > * {
+  flex: 1 1 9rem;
+}
+
+.history li {
+  padding: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+
+.history time {
+  display: block;
+}
+
+/* Conflict */
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.choice label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 52px;
+  padding: 0.4rem 0.6rem;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.choice label:has(input:checked) {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--link);
+}
+
+.choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: var(--green);
+}
+
+.choice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.choice small {
+  display: block;
+  color: var(--muted);
+}
+
+/* Keyboard */
+.keys {
+  margin: 0.4rem 0 0;
+}
+
+.keys div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.75rem;
+  padding: 0.25rem 0;
+}
+
+kbd {
+  display: inline-block;
+  padding: 0 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: 0.85rem ui-monospace, monospace;
+}
+
+/* Two actions side by side on a phone. */
+.account-actions .button {
+  padding-inline: 0.5rem;
+  font-size: 0.95rem;
 }

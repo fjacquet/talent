@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { accessible } from './app'
-import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator, type Authenticator, type Server } from './fixtures'
+import { expire, tour } from './app'
+import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -151,13 +151,6 @@ test('keeps what is typed when the app comes back', async ({ page, server }) => 
   await expect(page.getByLabel('Votre prénom')).toHaveValue('Alix')
 })
 
-/** Ends every session, then lets the page notice it. */
-async function expire(page: Page, server: Server) {
-  server.sql('DELETE FROM talent.session')
-  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
-  await expect(page.getByRole('dialog', { name: /Reconnectez-vous|Sign in again/ })).toBeVisible()
-}
-
 test('session expired', async ({ page, server, authenticator: _ }) => {
   await register(page, server)
   await openApp(page)
@@ -176,48 +169,6 @@ test('session expired', async ({ page, server, authenticator: _ }) => {
   expect(await page.evaluate(() => (document.querySelector('main') as { untouched?: boolean }).untouched)).toBe(true)
 })
 
-/** Every screen of this task, in one journey. */
-async function tour(page: Page, server: Server, authenticator: Authenticator, en: boolean, visit: (screen: string) => Promise<void>) {
-  const t = (fr: string, english: string) => (en ? english : fr)
-  const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name })
-  const create = () => button(page, t('Créer ma clé d’accès', 'Create my passkey')).click()
-
-  await page.goto(server.talent('invite-space'))
-  await page.getByLabel(t('Votre prénom', 'Your first name')).fill('Alix')
-  await page.getByLabel(t('Nom de votre famille', 'Your family’s name')).fill('Famille Exemple')
-  await visit('invitation')
-  await create()
-  await expect(page.locator('.codes li')).toHaveCount(10)
-  const [code] = await page.locator('.codes li').allInnerTexts()
-  await visit('codes')
-  await button(page, t('Télécharger', 'Download')).click()
-  await page.getByLabel(t('J’ai mis ces codes en lieu sûr', 'I have put these codes somewhere safe')).check({ force: true })
-  await button(page, t('Ouvrir Talent', 'Open Talent')).click()
-  await expect(title(page, 'Famille Exemple')).toBeVisible()
-  await visit('home')
-  await nav(t('Opérations', 'Transactions')).click()
-  await visit('operations')
-  await nav(t('Réglages', 'Settings')).click()
-  await visit('settings')
-  await expire(page, server)
-  await visit('session-expired')
-  await button(page, t('Se connecter avec ma clé d’accès', 'Sign in with my passkey')).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await button(page, t('Se déconnecter', 'Sign out')).click()
-  await expect(title(page, t('Budget familial', 'Family budget'))).toBeVisible()
-  await visit('sign-in')
-  await button(page, t('Utiliser un code de secours', 'Use a recovery code')).click()
-  await visit('recovery-code')
-  await authenticator.replace()
-  await page.getByLabel(t('Code de secours', 'Recovery code')).fill(code)
-  await button(page, t('Entrer', 'Enter')).click()
-  await expect(title(page, t('Ajoutez une clé d’accès', 'Add a passkey'))).toBeVisible()
-  await visit('add-passkey')
-  await page.goto('/invitation#unknown')
-  await expect(title(page, t('Ce lien ne peut plus être utilisé', 'This link can no longer be used'))).toBeVisible()
-  await visit('dead-link')
-}
-
 test('content security policy', async ({ page, server, authenticator }) => {
   const violations: string[] = []
   page.on('console', (message) => {
@@ -229,19 +180,6 @@ test('content security policy', async ({ page, server, authenticator }) => {
   await tour(page, server, authenticator, false, async () => {})
   expect(violations).toEqual([])
 })
-
-for (const [language, en] of [['fr', false], ['en', true]] as const) {
-  test.describe(language, () => {
-    test.use({ locale: en ? 'en-GB' : 'fr-CH' })
-
-    test(`accessibility (${language})`, async ({ page, server, authenticator }) => {
-      test.slow()
-      await tour(page, server, authenticator, en, async (screen) => {
-        await accessible(page, screen)
-      })
-    })
-  })
-}
 
 // Without a service worker, so that the application script can be held back below.
 test.describe('first paint', () => {

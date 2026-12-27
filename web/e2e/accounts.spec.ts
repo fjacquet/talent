@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
+import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
@@ -131,6 +131,7 @@ test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
   await expect(names).toHaveText(['Beta', 'Alpha'])
 
   await card(page, 'Alpha').getByRole('link').click()
+  await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await page.getByLabel('Nom', { exact: true }).fill('Commun')
   await button(page, 'Enregistrer').click()
   await expect(title(page, 'Commun')).toBeVisible()
@@ -144,6 +145,7 @@ test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
   await expect(totals(page)).toHaveText([amount('20,00 CHF')])
 
   await card(page, 'Commun').getByRole('link').click()
+  await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await page.getByLabel('Masquer de l’accueil').check()
   await button(page, 'Enregistrer mon classement').click()
   await expect(page.getByRole('status').filter({ hasText: 'Enregistré' })).toBeVisible()
@@ -164,14 +166,15 @@ test('a change from elsewhere shows, what is typed stays', async ({ page, server
   await page.reload()
   await nav(page, 'Comptes').click()
   await card(page, 'Courant').getByRole('link').click()
-  await page.getByLabel('Note').fill('tapée ici')
+  await page.getByRole('link', { name: 'Modifier le compte' }).click()
+  await page.getByLabel('Note', { exact: true }).fill('tapée ici')
 
   await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { name: 'Ailleurs', note: 'écrite ailleurs' })
   await call(page, 'PUT', `/spaces/${space}/accounts/view`, { accounts: [{ account_id: id, group: 'Maison' }] })
   await comeBack(page)
   await expect(page.getByLabel('Nom', { exact: true })).toHaveValue('Ailleurs')
   await expect(page.getByLabel('Groupe')).toHaveValue('Maison')
-  await expect(page.getByLabel('Note')).toHaveValue('tapée ici')
+  await expect(page.getByLabel('Note', { exact: true })).toHaveValue('tapée ici')
 
   const sent = page.waitForResponse((r) => r.request().method() === 'PATCH')
   await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { name: 'Encore ailleurs' })
@@ -179,7 +182,7 @@ test('a change from elsewhere shows, what is typed stays', async ({ page, server
   await sent
   // The name changed elsewhere since it was shown is not written over.
   await expect(title(page, 'Encore ailleurs')).toBeVisible()
-  await expect(page.getByLabel('Note')).toHaveValue('tapée ici')
+  await expect(page.getByLabel('Note', { exact: true })).toHaveValue('tapée ici')
 })
 
 test('remove the account number', async ({ page, server, authenticator: _ }) => {
@@ -190,6 +193,7 @@ test('remove the account number', async ({ page, server, authenticator: _ }) => 
   await page.reload()
   await nav(page, 'Comptes').click()
   await card(page, 'Courant').getByRole('link').click()
+  await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await page.getByLabel('Retirer le numéro enregistré').check()
   await button(page, 'Enregistrer').click()
   await expect(page.getByLabel('Retirer le numéro enregistré')).toHaveCount(0)
@@ -211,6 +215,7 @@ test.describe(() => {
     await page.reload()
     await nav(page, 'Comptes').click()
     await card(page, 'Courant').getByRole('link').click()
+    await page.getByRole('link', { name: 'Modifier le compte' }).click()
     await expect(page.locator('.hero')).toContainText(/Pointé\s+Montant en CHF trop grand/)
 
     const stale = page.getByText('ne sont peut-être plus à jour')
@@ -249,6 +254,7 @@ test('close and reopen', async ({ page, server, authenticator: _ }) => {
   await page.reload()
   await nav(page, 'Comptes').click()
   await card(page, 'Livret').getByRole('link').click()
+  await page.getByRole('link', { name: 'Modifier le compte' }).click()
 
   await button(page, 'Clôturer').click()
   const dialog = page.getByRole('dialog', { name: 'Clôturer « Livret » ?' })
@@ -266,6 +272,7 @@ test('close and reopen', async ({ page, server, authenticator: _ }) => {
   await expect(page.getByRole('heading', { name: 'Clôturés' })).toBeVisible()
 
   await card(page, 'Livret').getByRole('link').click()
+  await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await button(page, 'Rouvrir').click()
   await expect(button(page, 'Clôturer')).toBeVisible()
   await nav(page, 'Comptes').click()
@@ -282,6 +289,7 @@ test('delete', async ({ page, server, authenticator: _ }) => {
   await nav(page, 'Comptes').click()
 
   await card(page, 'Utilisé').getByRole('link').click()
+  await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await button(page, 'Supprimer').click()
   const confirm = page.getByRole('dialog').getByRole('button', { name: 'Supprimer le compte' })
   await confirm.click()
@@ -290,6 +298,7 @@ test('delete', async ({ page, server, authenticator: _ }) => {
 
   await nav(page, 'Comptes').click()
   await card(page, 'Vide').getByRole('link').click()
+  await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await button(page, 'Supprimer').click()
   await expect(page.getByRole('dialog', { name: 'Supprimer « Vide » ?' })).toBeVisible()
   await confirm.click()
@@ -320,6 +329,7 @@ test.use({ serviceWorkers: 'block' })
     await page.reload()
     await nav(page, 'Comptes').click()
     await card(page, 'Courant').getByRole('link').click()
+    await page.getByRole('link', { name: 'Modifier le compte' }).click()
     const shown = page.locator('.logo-picker img')
     const width = () => shown.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])
 
@@ -361,6 +371,7 @@ test.use({ serviceWorkers: 'block' })
     await page.reload()
     await nav(page, 'Comptes').click()
     await card(page, 'Courant').getByRole('link').click()
+    await page.getByRole('link', { name: 'Modifier le compte' }).click()
     // A first search that finds nothing offers the file.
     await page.getByLabel('Site de la banque').fill('banque.invalid')
     await button(page, 'Chercher le logo').click()
@@ -378,40 +389,3 @@ test.use({ serviceWorkers: 'block' })
     answer()
   })
 })
-
-for (const [language, en] of [['fr', false], ['en', true]] as const) {
-  test.describe(language, () => {
-    test.use({ locale: en ? 'en-GB' : 'fr-CH' })
-
-    test(`accessibility (${language})`, async ({ page, server, authenticator: _ }) => {
-      test.slow()
-      const t = (fr: string, english: string) => (en ? english : fr)
-      await page.goto(server.talent('invite-space'))
-      await page.getByLabel(t('Votre prénom', 'Your first name')).fill('Alix')
-      await page.getByLabel(t('Nom de votre famille', 'Your family’s name')).fill('Famille Exemple')
-      await button(page, t('Créer ma clé d’accès', 'Create my passkey')).click()
-      await page.getByLabel(t('J’ai mis ces codes en lieu sûr', 'I have put these codes somewhere safe')).check({ force: true })
-      await button(page, t('Ouvrir Talent', 'Open Talent')).click()
-      await expect(title(page, 'Famille Exemple')).toBeVisible()
-      const space = await spaceId(page)
-      const id = (await account(page, space, 'Courant', 'CHF', '12')).id
-      await account(page, space, 'Euros', 'EUR', '3', 'savings')
-      await operation(page, space, id, '-5', 'CHF', { payee: 'Marché' })
-      await page.reload()
-      await expect(card(page, 'Courant')).toBeVisible()
-      await accessible(page, 'home')
-      await nav(page, t('Comptes', 'Accounts')).click()
-      await button(page, t('Changer l’ordre', 'Change the order')).click()
-      await accessible(page, 'accounts')
-      await page.getByRole('link', { name: t('Nouveau compte', 'New account') }).click()
-      await button(page, t('Créer le compte', 'Create the account')).click()
-      await accessible(page, 'new account')
-      await nav(page, t('Comptes', 'Accounts')).click()
-      await card(page, 'Courant').getByRole('link').click()
-      await expect(title(page, 'Courant')).toBeVisible()
-      await accessible(page, 'account')
-      await button(page, t('Clôturer', 'Close the account')).first().click()
-      await accessible(page, 'close')
-    })
-  })
-}

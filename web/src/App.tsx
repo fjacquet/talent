@@ -6,7 +6,9 @@ import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { Home } from './home/Home'
 import { EntryScreen } from './operations/EntryScreen'
-import { Soon } from './pages/Soon'
+import { OperationDetail } from './operations/OperationDetail'
+import { OperationsScreen } from './operations/OperationList'
+import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
 import { Settings } from './settings/Settings'
 import { Shell } from './shell/Shell'
@@ -21,28 +23,32 @@ export function App() {
           path="*"
           element={
             <SessionGate>
-              <Routes>
-                {/* On their own: nothing else to reach for while typing. */}
-                <Route path="/operations/new" element={<EntryScreen />} />
-                <Route path="/operations/:id/edit" element={<EntryScreen />} />
-                <Route
-                  path="*"
-                  element={
-                    <Shell>
-                      <Routes>
-                        <Route path="/" element={<Home />} />
-                        <Route path="/operations" element={<Soon title="navOperations" />} />
-                        <Route path="/accounts" element={<Accounts />} />
-                        <Route path="/accounts/new" element={<NewAccount />} />
-                        <Route path="/accounts/:id" element={<AccountPage />} />
-                        <Route path="/settings" element={<Settings />} />
-                        <Route path="/settings/categories" element={<Categories />} />
-                        <Route path="*" element={<Navigate to="/" replace />} />
-                      </Routes>
-                    </Shell>
-                  }
-                />
-              </Routes>
+              <UndoProvider>
+                <Routes>
+                  {/* On their own: nothing else to reach for while typing. */}
+                  <Route path="/operations/new" element={<EntryScreen />} />
+                  <Route path="/operations/:id/edit" element={<EntryScreen />} />
+                  <Route
+                    path="*"
+                    element={
+                      <Shell>
+                        <Routes>
+                          <Route path="/" element={<Home />} />
+                          <Route path="/operations" element={<OperationsScreen />} />
+                          <Route path="/operations/:id" element={<OperationDetail />} />
+                          <Route path="/accounts" element={<Accounts />} />
+                          <Route path="/accounts/new" element={<NewAccount />} />
+                          <Route path="/accounts/:id" element={<AccountPage />} />
+                          <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
+                          <Route path="/settings" element={<Settings />} />
+                          <Route path="/settings/categories" element={<Categories />} />
+                          <Route path="*" element={<Navigate to="/" replace />} />
+                        </Routes>
+                      </Shell>
+                    }
+                  />
+                </Routes>
+              </UndoProvider>
             </SessionGate>
           }
         />

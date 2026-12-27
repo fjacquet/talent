@@ -8,7 +8,7 @@ const contract = readFileSync(new URL('../../../api/openapi.yaml', import.meta.u
 // The other words that the contract writes between backticks. A new one is either listed here or translated.
 const notCodes = new Set(['code', 'field', 'current', 'balance', 'read', 'edit', 'holder', 'not_shared', 'awaited'])
 // What the client itself reports.
-const local = ['offline', 'bad_answer']
+const local = ['offline', 'bad_answer', 'changed_meanwhile']
 
 const codes = [...new Set([...contract.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]))].filter((c) => !notCodes.has(c))
 
