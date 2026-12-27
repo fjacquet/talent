@@ -273,3 +273,53 @@ func TestScheduleNewDay(t *testing.T) {
 	b.must(err)
 	b.wantWritten(b.Joint, "2027-01-01 posted -100.00", "2027-02-05 planned -100.00")
 }
+
+func TestUndoSchedule(t *testing.T) {
+	b, at := clocked(t, "2027-01-01")
+	in := b.rent(b.Joint, "2027-01-01")
+	s := b.series(b.Alice, in)
+	in.Amount, in.Splits[0].Amount = amount("CHF", "-150.00"), amount("CHF", "-150.00")
+	s, err := b.UpdateSchedule(ctx, b.Alice, s.ID, s.Version, in)
+	b.must(err)
+	// What the server writes in her name is not hers to take back.
+	at("2027-02-20")
+	b.run(b.Alice, s.ID)
+	p := b.next(b.Alice)
+	if p.Schedule == nil || p.Schedule.Action != "update" {
+		t.Fatalf("next = %+v", p)
+	}
+	b.undo(b.Alice)
+	b.wantWritten(b.Joint, "2027-01-01 planned -100.00", "2027-02-01 planned -100.00", "2027-03-01 planned -100.00",
+		"2027-04-01 planned -100.00")
+	// Then the creation: everything still planned goes, what the task wrote included.
+	b.undo(b.Alice)
+	b.wantWritten(b.Joint)
+	list, err := b.Schedules(ctx, b.Alice, "")
+	b.must(err)
+	if len(list) != 0 {
+		t.Fatalf("list = %+v", list)
+	}
+}
+
+func TestUndoEndOfSchedule(t *testing.T) {
+	b, _ := clocked(t, "2027-01-01")
+	s := b.series(b.Alice, b.rent(b.Joint, "2027-01-01"))
+	b.must(b.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, "2027-01-01"))
+	b.wantWritten(b.Joint)
+	b.undo(b.Alice)
+	b.wantWritten(b.Joint, "2027-01-01 planned -100.00", "2027-02-01 planned -100.00")
+	// An end far ahead writes no operation, and can still be taken back.
+	list, err := b.Schedules(ctx, b.Alice, "")
+	b.must(err)
+	b.must(b.DeleteSchedule(ctx, b.Alice, s.ID, list[0].Version, "2027-08-01"))
+	p := b.next(b.Alice)
+	if p.Schedule == nil || p.Operation != nil {
+		t.Fatalf("next = %+v", p)
+	}
+	b.undo(b.Alice)
+	list, err = b.Schedules(ctx, b.Alice, "")
+	b.must(err)
+	if list[0].Until != nil {
+		t.Fatalf("until = %v", *list[0].Until)
+	}
+}

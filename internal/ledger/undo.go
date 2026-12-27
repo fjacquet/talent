@@ -95,6 +95,8 @@ type UndoPreview struct {
 	Operation *UndoOperation `json:"operation,omitempty"`
 	// Import is set when the action is an import: the undo takes back all of it, not only Operation.
 	Import *UndoneImport `json:"import,omitempty"`
+	// Schedule is set when the action is on a series, which goes back with what it wrote.
+	Schedule *UndoneSchedule `json:"schedule,omitempty"`
 	// Merge is set when the action is a merge.
 	Merge *UndoneMerge `json:"merge,omitempty"`
 	// Restores is what will be there after the undo, one per operation; an operation that will
@@ -107,6 +109,14 @@ type UndoneImport struct {
 	ID         uuid.UUID `json:"id"`
 	FileName   string    `json:"file_name"`
 	Operations int       `json:"operations"`
+}
+
+// UndoneSchedule is the series an undo acts on, in short. Action is "create", "update" or "delete".
+type UndoneSchedule struct {
+	ID     uuid.UUID   `json:"id"`
+	Action string      `json:"action"`
+	Payee  string      `json:"payee,omitempty"`
+	Amount money.Money `json:"amount"`
 }
 
 // UndoResult is what an undo left; an operation that it removed is not in it.
@@ -133,8 +143,8 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 	var refusedSeq int64
 	var before *int64
 	for {
-		var found *int64
-		if err := tx.QueryRow(ctx, "SELECT last_undoable($1)", before).Scan(&found); err != nil {
+		found, err := s.nextUndoable(ctx, tx, before)
+		if err != nil {
 			return p, 0, nil, err
 		}
 		if found == nil {
@@ -222,6 +232,13 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 			return err
 		}
 	}
+	if change, err := scheduleChangeOf(ctx, tx, seq); err != nil {
+		return err
+	} else if change != nil {
+		if err := s.takeBackSeries(ctx, tx, next, seq, change); err != nil {
+			return err
+		}
+	}
 	for _, l := range links {
 		i := slices.IndexFunc(steps, func(step reversal) bool { return step.target != nil && step.target.ID == l.Operation })
 		if i < 0 {
@@ -291,16 +308,45 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 	if err != nil {
 		return p, nil, err
 	}
+	change, err := scheduleChangeOf(ctx, tx, seq)
+	if err != nil {
+		return p, nil, err
+	}
+	if change != nil {
+		p.Schedule = &UndoneSchedule{ID: change.id, Action: change.action, Payee: change.series().Template.Payee,
+			Amount: change.series().Template.Amount}
+		if len(ids) == 0 {
+			p.Action = change.action
+			if err := tx.QueryRow(ctx, "SELECT action_ref FROM change_log WHERE space_id = "+curSpace+
+				" AND seq = $1 AND author = "+curUser+" AND object = 'schedule'", seq).Scan(&p.ActionRef); err != nil {
+				return p, nil, err
+			}
+		}
+	}
 
 	block := func(reason string) (UndoPreview, []reversal, error) {
 		p.Reason = reason
 		return p, nil, nil
 	}
-	o := after[ids[0]]
-	if o == nil {
-		o = before[ids[0]]
+	if len(ids) > 0 {
+		o := after[ids[0]]
+		if o == nil {
+			o = before[ids[0]]
+		}
+		p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.effective()}
 	}
-	p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.effective()}
+	if change != nil {
+		stands, err := s.seriesStands(ctx, tx, change)
+		if err != nil {
+			return p, nil, err
+		}
+		if !stands {
+			return block("changed")
+		}
+		for _, account := range change.series().accounts() {
+			accounts = append(accounts, account)
+		}
+	}
 	// last_undoable answers only what the caller may still edit: this says it again.
 	for _, account := range accounts {
 		if err := s.require(ctx, tx, account, LevelEdit); err != nil {
@@ -411,6 +457,15 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		}
 	}
 	p.Possible = true
+	if change != nil && change.before.Series == nil {
+		later, err := s.writtenSince(ctx, tx, change, ids)
+		if err != nil {
+			return p, nil, err
+		}
+		for _, o := range later {
+			steps = append(steps, reversal{current: o})
+		}
+	}
 	for i, id := range ids {
 		if was := before[id]; was != nil {
 			o := *was
