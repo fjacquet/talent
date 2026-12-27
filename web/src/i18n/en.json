@@ -104,6 +104,7 @@
   "error_unsupported_media_type": "The server did not understand the request. Reload the page and try again.",
   "error_too_large": "This is too big to send. Shorten what you typed, or export the file in shorter periods.",
   "error_internal": "The server ran into a problem. Try again in a moment.",
+  "error_busy": "A large import is running in the family. Try again in a minute.",
   "error_rate_limited": "Too many attempts in a row. Wait a minute, then try again.",
   "error_invitation_unusable": "This link does not work: it was already used, has expired or is incomplete. Ask for a new one.",
   "error_already_member": "You already belong to this family. Open it from the home screen.",

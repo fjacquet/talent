@@ -12,6 +12,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -123,6 +124,7 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 	var refusal *auth.Error
 	var rule *ledger.ErrRule
 	var conflict *ledger.ErrConflict
+	var database *pgconn.PgError
 	switch {
 	case errors.As(err, &refusal):
 		WriteProblem(w, refusal.Status, refusal.Code, refusal.Field)
@@ -141,6 +143,10 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 			status = http.StatusBadRequest
 		}
 		WriteProblem(w, status, rule.Code, rule.Field)
+	// A statement cut for its time: nearly always a write that waited for a large import of the family.
+	case errors.As(err, &database) && database.Code == "57014":
+		a.log.Warn("request timed out in the database")
+		WriteProblem(w, http.StatusServiceUnavailable, "busy", "")
 	default:
 		a.log.Error("request failed", "error", err)
 		WriteProblem(w, http.StatusInternalServerError, "internal", "")

@@ -104,6 +104,7 @@
   "error_unsupported_media_type": "Le serveur n’a pas compris la demande. Rechargez la page et recommencez.",
   "error_too_large": "C’est trop gros pour être envoyé. Raccourcissez la saisie, ou exportez le fichier par périodes plus courtes.",
   "error_internal": "Le serveur a rencontré un problème. Réessayez dans un moment.",
+  "error_busy": "Un gros import est en cours dans la famille. Réessayez dans une minute.",
   "error_rate_limited": "Trop d’essais à la suite. Attendez une minute, puis recommencez.",
   "error_invitation_unusable": "Ce lien ne fonctionne pas : il a déjà servi, il a expiré ou il est incomplet. Demandez-en un nouveau.",
   "error_already_member": "Vous faites déjà partie de cette famille. Ouvrez-la depuis l’accueil.",
