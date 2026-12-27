@@ -103,6 +103,10 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 			read = append(read, a.ID)
 		}
 	}
+	// Asked only when there is something to value: an outsider's empty list has no space to read a day from.
+	if !slices.ContainsFunc(list, func(a Account) bool { return a.Type == "invest" }) {
+		return nil
+	}
 	day, err := s.latest(ctx, tx)
 	if err != nil {
 		return err
