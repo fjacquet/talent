@@ -61,11 +61,13 @@ dernier point étant aujourd'hui. **Tableau des chiffres** affiche les mêmes va
 ## Prévision
 
 Sous le patrimoine, **Prévision** dit ce que devrait devenir un solde dans 3, 6 ou 12 mois, pour
-chaque compte que vous lisez et pour tous ceux d'une devise comptés dans le total. C'est l'argent
+chaque compte que vous lisez et pour tous ceux d'une devise comptés dans le total (« Comptes du total »). C'est l'argent
 des comptes, sans la valeur des titres.
 
 Seul **Aujourd'hui** est un chiffre réel. Tout ce qui est marqué **Prévu**, en italique, et la courbe
-en tirets sont une estimation. Elle se compose de deux parts, montrées à part :
+en tirets sont une estimation. Aujourd'hui et ce qui est à venir restent au centime ; ce qui dépend des
+habitudes est arrondi et précédé d'« environ » : à la dizaine, à la centaine dès 10 000. Elle se compose
+de deux parts, montrées à part :
 
 - **Les opérations et séries à venir** : les opérations prévues et les jours suivants de vos
   [échéances](echeances.md). Une opération en retard est attendue demain.
@@ -75,20 +77,29 @@ en tirets sont une estimation. Elle se compose de deux parts, montrées à part 
 Les habitudes ne comptent que les lignes classées des opérations comptabilisées. N'y sont pas : les
 virements, les ajustements, les opérations sur titres, les lignes mises hors des rapports, ce qu'une
 échéance a écrit, et ce qui ressemble à une échéance en cours (même tiers, ou sans tiers mêmes
-catégories, et montant à 10 % près ou dans sa tolérance), pour ne pas compter deux fois un loyer.
+catégories, et montant à 10 % près ou dans sa tolérance), pour ne pas compter deux fois un loyer. Une
+échéance qui commence après la fin de la prévision n'écarte rien.
+
+Une échéance **à l'arrêt** n'ajoute aucun jour à venir ; la page dit combien il y en a.
 
 **Les montants exceptionnels** sont laissés de côté : une opération plus grosse qu'un mois ordinaire
 de toutes les autres (dépenses et revenus à part), sauf s'il y en a au moins trois d'au moins la
 moitié de sa taille en six mois. Une voiture achetée une fois ne devient pas une habitude ; un loyer
-payé chaque mois en reste une.
+payé chaque mois en reste une. Une opération écartée ne compte plus dans le jugement de la suivante.
+La page donne le total écarté et mène à chacune de ces opérations.
+
+Ces règles ont leurs limites : trois grosses dépenses différentes, la plus petite d'au moins la moitié de
+la plus grande, passent pour des habitudes ; un montant annuel plus petit qu'un mois ordinaire, une
+assurance par exemple, compte dans la moyenne.
 
 **Exemple.** De juillet à décembre (184 jours), 300 CHF de courses par mois et une voiture à
 8000 CHF : la voiture est écartée, les habitudes sont 1800 ÷ 184 = 9,78 CHF par jour, soit 880,43 CHF
-de dépenses sur 90 jours.
+de dépenses sur 90 jours, dit « environ 880 CHF ».
 
 Il faut **trois mois entiers** d'opérations sur un compte : le mois de sa première opération ne compte
 que si elle est du 1er. Sinon, la prévision ne contient que ce qui est à venir, et la page le dit.
 
 La page donne aussi le **point le plus bas** avec son jour et, pour un compte qui a un
-[solde minimal](echeances.md), le premier jour où il passerait dessous. D'un compte dont vous ne voyez
+[solde minimal](echeances.md), le premier jour où il passerait dessous : « vers le » quand ce sont les
+habitudes qui le décident. **Tableau des chiffres** donne les points de la courbe. D'un compte dont vous ne voyez
 que le solde, il n'y a pas de prévision. Rien n'est enregistré : tout est calculé à l'ouverture.
