@@ -50,6 +50,12 @@ describe('a copy', () => {
     expect(read('/spaces/s/operations?category=none').count).toBe(1)
     expect(read('/spaces/s/summary?from=2026-02-01&to=2026-02-28')).toEqual({ currencies: [{ spent: chf('1.00'), received: chf('0.00') }] })
   })
+  it('counts the money of a movement of securities neither as spent nor as received', () => {
+    const bought = operation('5', '-90.00', {}, { kind: 'trade', category_id: undefined })
+    const held = { ...copy, data: { ...copy.data, operations: [...copy.data.operations, bought] } } as Stored
+    const url = new URL('/spaces/s/summary?from=2026-02-01&to=2026-02-28', 'http://x')
+    expect(answer(held, url.pathname, url.searchParams)).toEqual({ currencies: [{ spent: chf('1.00'), received: chf('0.00') }] })
+  })
   it('compares amounts without sign, like the server', () => {
     const found = (query: string) => read(`/spaces/s/operations?${query}`).operations.map((o) => o.id)
     expect(found('amount_gt=2')).toEqual(['4', '1'])

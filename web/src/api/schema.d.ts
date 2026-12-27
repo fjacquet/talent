@@ -5572,7 +5572,7 @@ export interface components {
                     /** Format: date */
                     date: string;
                     balance: components["schemas"]["Money"];
-                    /** @description Holdings without a price on that day */
+                    /** @description Holdings without a price on that day, not counted */
                     unpriced?: string[];
                 }[];
             }[];

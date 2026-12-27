@@ -2669,7 +2669,7 @@ components:
                   properties:
                     date: { type: string, format: date }
                     balance: { $ref: "#/components/schemas/Money" }
-                    unpriced: { type: array, items: { type: string }, description: Holdings without a price on that day, not counted }
+                    unpriced: { type: array, items: { type: string }, description: "Holdings without a price on that day, not counted" }
         out_of_range: { type: array, items: { type: string } }
         left_out: { type: integer, description: Accounts of which one sees the balance alone }
     UndoPreview:
