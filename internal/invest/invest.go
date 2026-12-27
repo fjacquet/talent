@@ -1,0 +1,326 @@
+// Package invest computes positions, their cost and their value from their movements. It knows no
+// database, and nothing it answers is stored.
+package invest
+
+import (
+	"cmp"
+	"encoding/csv"
+	"errors"
+	"math/big"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/money"
+)
+
+const (
+	QuantityDecimals = 18
+	PriceDecimals    = 12
+)
+
+// ErrOversold: at some date the movements take more than what is held.
+var ErrOversold = errors.New("oversold")
+
+// Trade is one movement of a position. Kind is buy, sell, dividend, split, in, out, reward or fee. A
+// split turns Per old units into Quantity new ones. Amount and Fee are in the quote currency; the
+// amount of a buy or a sale is before its fee.
+type Trade struct {
+	ID                         string
+	Day, Kind                  string
+	Quantity, Per, Amount, Fee *big.Rat
+	Entered                    time.Time
+}
+
+// Price is the price of one unit on a day.
+type Price struct {
+	Day   string
+	Price *big.Rat
+}
+
+// Position is what the movements add up to. All exact: round only to show.
+type Position struct {
+	Quantity, Cost, Realised, Dividends, Rewards *big.Rat
+	// UnpricedReward: a reward entered at no cost, for want of a price of its day.
+	UnpricedReward bool
+}
+
+// Average is the cost of one unit held, zero when nothing is.
+func (p Position) Average() *big.Rat {
+	if p.Quantity.Sign() == 0 {
+		return new(big.Rat)
+	}
+	return new(big.Rat).Quo(p.Cost, p.Quantity)
+}
+
+// A split takes effect before the day's trading; then what comes in, then what goes out.
+func rank(kind string) int {
+	switch kind {
+	case "split":
+		return 0
+	case "sell", "out", "fee":
+		return 2
+	}
+	return 1
+}
+
+func order(trades []Trade) []Trade {
+	sorted := slices.Clone(trades)
+	slices.SortStableFunc(sorted, func(a, b Trade) int {
+		return cmp.Or(cmp.Compare(a.Day, b.Day), rank(a.Kind)-rank(b.Kind), a.Entered.Compare(b.Entered), cmp.Compare(a.ID, b.ID))
+	})
+	return sorted
+}
+
+// cut keeps the decimals a quantity may have, toward zero.
+func cut(r *big.Rat) *big.Rat {
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(QuantityDecimals), nil)
+	n := new(big.Int).Quo(new(big.Int).Mul(r.Num(), scale), r.Denom())
+	return new(big.Rat).SetFrac(n, scale)
+}
+
+// Compute adds up the movements in their order. prices are those given by hand or by a file.
+func Compute(trades []Trade, prices []Price) (Position, error) {
+	p := Position{Quantity: new(big.Rat), Cost: new(big.Rat), Realised: new(big.Rat), Dividends: new(big.Rat), Rewards: new(big.Rat)}
+	// removed takes q units out, and their share of the cost.
+	removed := func(q *big.Rat) (*big.Rat, error) {
+		if q.Cmp(p.Quantity) > 0 {
+			return nil, ErrOversold
+		}
+		cost := new(big.Rat)
+		if q.Sign() != 0 {
+			cost.Mul(p.Average(), q)
+		}
+		p.Quantity.Sub(p.Quantity, q)
+		p.Cost.Sub(p.Cost, cost)
+		return cost, nil
+	}
+	for _, t := range order(trades) {
+		switch t.Kind {
+		case "buy":
+			p.Quantity.Add(p.Quantity, t.Quantity)
+			p.Cost.Add(p.Cost, t.Amount).Add(p.Cost, t.Fee)
+		case "in":
+			p.Quantity.Add(p.Quantity, t.Quantity)
+			p.Cost.Add(p.Cost, t.Amount)
+		case "reward":
+			p.Quantity.Add(p.Quantity, t.Quantity)
+			if price, ok := Latest(trades, prices, t.Day); ok && price.Day == t.Day {
+				value := new(big.Rat).Mul(price.Price, t.Quantity)
+				p.Cost.Add(p.Cost, value)
+				p.Rewards.Add(p.Rewards, value)
+			} else {
+				p.UnpricedReward = true
+			}
+		case "sell":
+			cost, err := removed(t.Quantity)
+			if err != nil {
+				return p, err
+			}
+			p.Realised.Add(p.Realised, t.Amount).Sub(p.Realised, t.Fee).Sub(p.Realised, cost)
+		case "out", "fee":
+			cost, err := removed(t.Quantity)
+			if err != nil {
+				return p, err
+			}
+			if t.Kind == "fee" {
+				p.Realised.Sub(p.Realised, cost)
+			}
+		case "dividend":
+			p.Dividends.Add(p.Dividends, t.Amount).Sub(p.Dividends, t.Fee)
+		case "split":
+			p.Quantity = cut(new(big.Rat).Quo(new(big.Rat).Mul(p.Quantity, t.Quantity), t.Per))
+		default:
+			return p, errors.New("unknown movement " + t.Kind)
+		}
+	}
+	return p, nil
+}
+
+// Quantities is the quantity held at the end of each of days, which are in order. It does not look for
+// oversales: what was written has been checked.
+func Quantities(trades []Trade, days []string) []*big.Rat {
+	sorted, out := order(trades), make([]*big.Rat, len(days))
+	q, i := new(big.Rat), 0
+	for k, day := range days {
+		for ; i < len(sorted) && sorted[i].Day <= day; i++ {
+			switch t := sorted[i]; t.Kind {
+			case "buy", "in", "reward":
+				q.Add(q, t.Quantity)
+			case "sell", "out", "fee":
+				q.Sub(q, t.Quantity)
+			case "split":
+				q = cut(new(big.Rat).Quo(new(big.Rat).Mul(q, t.Quantity), t.Per))
+			}
+		}
+		out[k] = new(big.Rat).Set(q)
+	}
+	return out
+}
+
+// unit is the price a buy or a sale says.
+func unit(t Trade) (*big.Rat, bool) {
+	if t.Kind != "buy" && t.Kind != "sell" || t.Quantity.Sign() == 0 {
+		return nil, false
+	}
+	r := new(big.Rat).Quo(t.Amount, t.Quantity)
+	out, ok := new(big.Rat).SetString(r.FloatString(PriceDecimals))
+	return out, ok
+}
+
+// Latest is the last price known at the end of day. A buy or a sale says the price of its day, which
+// one given by hand or by a file replaces.
+func Latest(trades []Trade, prices []Price, day string) (best Price, ok bool) {
+	for _, t := range order(trades) {
+		if price, says := unit(t); says && t.Day <= day && t.Day >= best.Day {
+			best, ok = Price{t.Day, price}, true
+		}
+	}
+	for _, p := range prices {
+		if p.Day <= day && p.Day >= best.Day {
+			best, ok = p, true
+		}
+	}
+	return best, ok
+}
+
+// Old says that a price is to be flagged: more than five working days for a security, three days for
+// a crypto, which is quoted every day.
+func Old(day, today string, crypto bool) bool {
+	from, err1 := time.Parse(time.DateOnly, day)
+	to, err2 := time.Parse(time.DateOnly, today)
+	if err1 != nil || err2 != nil {
+		return true
+	}
+	if crypto {
+		return to.Sub(from) > 3*24*time.Hour
+	}
+	if to.Sub(from) > 30*24*time.Hour {
+		return true
+	}
+	n := 0
+	for d := from.AddDate(0, 0, 1); !d.After(to); d = d.AddDate(0, 0, 1) {
+		if d.Weekday() != time.Saturday && d.Weekday() != time.Sunday {
+			n++
+		}
+	}
+	return n > 5
+}
+
+var plain = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+
+// Decimal reads an unsigned decimal of at most places decimals, and at most 15 digits before the point.
+func Decimal(s string, places int) (*big.Rat, error) {
+	whole, frac, _ := strings.Cut(s, ".")
+	if len(s) > 64 || !plain.MatchString(s) || len(strings.TrimLeft(whole, "0")) > 15 ||
+		len(strings.TrimRight(frac, "0")) > places {
+		return nil, errors.New("decimal")
+	}
+	r, ok := new(big.Rat).SetString(s)
+	if !ok {
+		return nil, errors.New("decimal")
+	}
+	return r, nil
+}
+
+// Text writes a quantity or a price, without useless zeros.
+func Text(r *big.Rat) string {
+	s := r.FloatString(QuantityDecimals)
+	return strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
+}
+
+// Round rounds half to even to the decimals of the currency.
+func Round(r *big.Rat, currency string) (money.Money, error) {
+	// Far more decimals than a currency has: a tie, which ends, is written exactly.
+	d, _, err := apd.BaseContext.WithPrecision(80).NewFromString(r.FloatString(40))
+	if err != nil {
+		return money.Money{}, err
+	}
+	return money.Round(*d, currency)
+}
+
+// PriceRow is one readable line of a file of prices.
+type PriceRow struct {
+	Line                               int
+	ISIN, Symbol, Day, Price, Currency string
+}
+
+// Rejection is a line that was not read, and why: columns, holding, day, price or currency.
+type Rejection struct {
+	Line   int    `json:"line"`
+	Reason string `json:"reason"`
+}
+
+var columns = map[string]string{"isin": "isin", "symbol": "symbol", "symbole": "symbol", "day": "day", "date": "day",
+	"jour": "day", "price": "price", "cours": "price", "currency": "currency", "devise": "currency"}
+
+// ParsePrices reads a CSV whose first line names its columns: ISIN or symbol, day, price, currency,
+// separated by commas or semicolons. It guesses nothing: a line it cannot read is a Rejection.
+func ParsePrices(data string) (rows []PriceRow, rejected []Rejection) {
+	data = strings.TrimPrefix(data, "\ufeff")
+	first, _, _ := strings.Cut(data, "\n")
+	r := csv.NewReader(strings.NewReader(data))
+	if strings.Contains(first, ";") {
+		r.Comma = ';'
+	}
+	r.FieldsPerRecord, r.TrimLeadingSpace = -1, true
+	header, err := r.Read()
+	at := map[string]int{}
+	for i, name := range header {
+		if c, ok := columns[strings.ToLower(strings.TrimSpace(name))]; ok {
+			at[c] = i
+		}
+	}
+	_, isin := at["isin"]
+	_, symbol := at["symbol"]
+	_, day := at["day"]
+	_, price := at["price"]
+	_, currency := at["currency"]
+	if err != nil || !isin && !symbol || !day || !price || !currency {
+		return nil, []Rejection{{1, "columns"}}
+	}
+	for {
+		record, err := r.Read()
+		if record == nil && err != nil {
+			var bad *csv.ParseError
+			if errors.As(err, &bad) {
+				rejected = append(rejected, Rejection{bad.Line, "columns"})
+			}
+			return rows, rejected
+		}
+		line, _ := r.FieldPos(0)
+		get := func(name string) string {
+			if i, ok := at[name]; ok && i < len(record) {
+				return strings.TrimSpace(record[i])
+			}
+			return ""
+		}
+		row := PriceRow{Line: line, ISIN: strings.ToUpper(get("isin")), Symbol: strings.ToUpper(get("symbol")),
+			Price: get("price"), Currency: strings.ToUpper(get("currency"))}
+		// A comma is the decimal mark only where it cannot separate columns.
+		if r.Comma == ';' {
+			row.Price = strings.Replace(row.Price, ",", ".", 1)
+		}
+		on, err := time.Parse(time.DateOnly, get("day"))
+		if err != nil {
+			on, err = time.Parse("02.01.2006", get("day"))
+		}
+		value, bad := Decimal(row.Price, PriceDecimals)
+		_, unknown := money.Parse("0", row.Currency)
+		switch {
+		case row.ISIN == "" && row.Symbol == "":
+			rejected = append(rejected, Rejection{line, "holding"})
+		case err != nil || on.Year() < 1900 || on.Year() > 2200:
+			rejected = append(rejected, Rejection{line, "day"})
+		case bad != nil || value.Sign() == 0:
+			rejected = append(rejected, Rejection{line, "price"})
+		case unknown != nil:
+			rejected = append(rejected, Rejection{line, "currency"})
+		default:
+			row.Day = on.Format(time.DateOnly)
+			rows = append(rows, row)
+		}
+	}
+}
