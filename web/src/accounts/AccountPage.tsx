@@ -7,6 +7,7 @@ import { api, ApiError } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
+import { LinesLink } from '../linking/LinesLink'
 import { canEdit } from '../operations/actions'
 import { Operations } from '../operations/OperationList'
 import { Page } from '../shell/Page'
@@ -109,6 +110,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
               </Link>
             )}
             {account.level !== 'balance' && <StatementLink accountId={account.id} />}
+            {account.level !== 'balance' && <LinesLink accountId={account.id} />}
           </div>
           {account.level === 'balance' ? <p className="card">{t('balanceOnly')}</p> : <Operations account={account} />}
         </>

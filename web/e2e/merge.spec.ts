@@ -1,0 +1,73 @@
+// Merging categories and payees from the settings, and taking it back.
+import { accessible, account, call, categories, drawnPng, operation, spaceId, start } from './app'
+import { expect, test, title } from './fixtures'
+
+test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
+
+const shots = process.env.TALENT_SHOTS
+
+test('payees: search, rename, merge, undo; categories: merge', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const byName = await categories(page, space)
+  const [first] = Object.keys(byName)
+  await operation(page, space, courant, '-20', 'CHF', { payee: 'Coop', category: byName[first] })
+  const other = await operation(page, space, courant, '-30', 'CHF', { payee: 'COOP-2231 MONTREUX', category: byName[first] })
+  await operation(page, space, courant, '-8', 'CHF', { payee: 'Boulangerie Exemple' })
+  await call(page, 'PUT', `/spaces/${space}/payees/${other.payee_id}/logo`, { image: drawnPng(64, 64, [30, 110, 80]).toString('base64') })
+  const check = async (screen: string) => {
+    await accessible(page, screen)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    if (shots) await page.screenshot({ path: `${shots}/${screen}.png`, fullPage: true })
+  }
+  const dialog = page.getByRole('dialog')
+  const payees = async () => (await call<{ payees: { name: string }[] }>(page, 'GET', `/spaces/${space}/payees/all`)).payees.map((p) => p.name)
+
+  await page.goto('/settings')
+  await page.getByRole('link', { name: 'Tiers', exact: true }).click()
+  await expect(title(page, 'Tiers')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Noms semblables' })).toBeVisible()
+  await check('payees')
+  const search = page.getByRole('searchbox', { name: 'Chercher un tiers' })
+  await search.fill('boulang')
+  await expect(page.locator('.link-row')).toHaveCount(1)
+  await search.fill('')
+
+  await page.getByRole('button', { name: /Boulangerie/ }).click()
+  await check('payee')
+  await dialog.getByLabel('Nom', { exact: true }).fill('Boulangerie du Coin')
+  await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await page.getByRole('button', { name: /MONTREUX/ }).click()
+  await dialog.getByRole('button', { name: 'Fusionner avec…' }).click()
+  await dialog.getByLabel('Dans').selectOption({ label: 'Coop' })
+  await expect(dialog.getByText('1 opération visible, et peut-être d’autres, non visibles.')).toBeVisible()
+  await check('merge-payee')
+  await dialog.getByRole('button', { name: 'Fusionner', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await payees()).toEqual(['Boulangerie du Coin', 'Coop'])
+  await check('payees-merged')
+
+  await page.getByRole('button', { name: 'Défaire' }).click()
+  await expect(dialog.getByText('Fusion du tiers « COOP-2231 MONTREUX » dans « Coop ».')).toBeVisible()
+  await check('undo-merge')
+  await dialog.getByRole('button', { name: 'Défaire' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(payees).toHaveLength(3)
+
+  await page.goto('/settings/categories')
+  const count = async () => Object.keys(await categories(page, space)).length
+  const before = await count()
+  await page.getByRole('button', { name: new RegExp(`^${first}`) }).first().click()
+  await dialog.getByRole('button', { name: 'Fusionner avec…' }).click()
+  await dialog.getByLabel('Dans').selectOption({ index: 1 })
+  await expect(dialog.getByText('peut-être d’autres, non visibles', { exact: false })).toBeVisible()
+  await check('merge-category')
+  await dialog.getByRole('button', { name: 'Fusionner', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await count()).toBe(before - 1)
+})

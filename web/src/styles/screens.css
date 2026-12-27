@@ -2345,3 +2345,22 @@ fieldset.card.doubt.answered {
     display: flex;
   }
 }
+
+/* Bank lines to link. */
+.bank-lines > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding-block: 0.75rem;
+}
+
+.bank-lines > li > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+.bank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

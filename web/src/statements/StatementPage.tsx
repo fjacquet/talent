@@ -154,6 +154,9 @@ function Items({
               </li>
             ))}
           </ul>
+          <Link to={`/accounts/${view.account_id}/lines`} className="button plain">
+            {t('linesTitle')}
+          </Link>
         </>
       )}
       <h2>{t('statementOperations')}</h2>
@@ -207,6 +210,11 @@ function Items({
                       <Link to={`/operations/${r.operation.id}`} className="statement-item">
                         <Lock aria-hidden="true" />
                         {text}
+                      </Link>
+                    )}
+                    {editable && r.partial && (
+                      <Link to={`/operations/${r.operation.id}`} className="button link">
+                        {t('splitTwo')} : {r.title}
                       </Link>
                     )}
                   </li>

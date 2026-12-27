@@ -6,6 +6,8 @@ import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
 import { Home } from './home/Home'
 import { ImportFlow } from './imports/ImportFlow'
+import { LinesPage } from './linking/LinesPage'
+import { MatchPage } from './linking/MatchPage'
 import { EntryScreen } from './operations/EntryScreen'
 import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
@@ -13,6 +15,7 @@ import { Reports } from './reports/Reports'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
 import { KnownNames } from './settings/KnownNames'
+import { Payees } from './settings/Payees'
 import { Settings } from './settings/Settings'
 import { Shell } from './shell/Shell'
 import { StatementPage } from './statements/StatementPage'
@@ -47,6 +50,9 @@ export function App() {
                           <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
                           <Route path="/accounts/:id/statements" element={<StatementsPage />} />
                           <Route path="/accounts/:id/statements/:statement" element={<StatementPage />} />
+                          <Route path="/accounts/:id/lines" element={<LinesPage />} />
+                          <Route path="/accounts/:id/lines/:line" element={<MatchPage />} />
+                          <Route path="/settings/payees" element={<Payees />} />
                           <Route path="/reports" element={<Reports />} />
                           <Route path="/import/*" element={<ImportFlow />} />
                           <Route path="/settings" element={<Settings />} />

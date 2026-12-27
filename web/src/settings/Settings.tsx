@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, KeyRound, LogOut, MonitorSmartphone, Plus, Shapes, ShieldCheck } from 'lucide-react'
+import { ChevronRight, KeyRound, LogOut, MonitorSmartphone, Plus, Shapes, ShieldCheck, Store } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -58,6 +58,13 @@ export function Settings() {
             <Shapes />
           </span>
           <span>{t('categories')}</span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
+        <Link to="/settings/payees" className="link-row">
+          <span className="disc disc-amber" aria-hidden="true">
+            <Store />
+          </span>
+          <span>{t('payees')}</span>
           <ChevronRight aria-hidden="true" />
         </Link>
       </Card>
