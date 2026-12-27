@@ -13,6 +13,8 @@ import { Categories } from './settings/Categories'
 import { KnownNames } from './settings/KnownNames'
 import { Settings } from './settings/Settings'
 import { Shell } from './shell/Shell'
+import { StatementPage } from './statements/StatementPage'
+import { StatementsPage } from './statements/StatementsPage'
 import { UpdatePrompt } from './UpdatePrompt'
 
 export function App() {
@@ -41,6 +43,8 @@ export function App() {
                           <Route path="/accounts/new" element={<NewAccount />} />
                           <Route path="/accounts/:id" element={<AccountPage />} />
                           <Route path="/accounts/:id/edit" element={<AccountPage edit />} />
+                          <Route path="/accounts/:id/statements" element={<StatementsPage />} />
+                          <Route path="/accounts/:id/statements/:statement" element={<StatementPage />} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/categories" element={<Categories />} />
                           <Route path="/settings/known-names" element={<KnownNames />} />
