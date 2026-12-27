@@ -1344,11 +1344,10 @@ components:
     Announcement:
       type: object
       additionalProperties: false
-      required: [kind, operator, country]
+      required: [kind, operator]
       properties:
         kind: { type: string, enum: [space, member, recovery] }
         operator: { type: string }
-        country: { type: string }
         space_name: { type: string, description: For a member invitation }
     Space:
       type: object

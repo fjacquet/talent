@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, Eye, MapPin, Power, Server, type LucideIcon } from 'lucide-react'
+import { CalendarClock, Eye, Power, Server, type LucideIcon } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../api/client'
@@ -169,7 +169,7 @@ function Offer({ token }: { token: string }) {
 }
 
 /** SEC-8: who hosts, where, who reads and for how long, before anything is created. */
-function Notice({ offer: { operator, country } }: { offer: Announcement }) {
+function Notice({ offer: { operator } }: { offer: Announcement }) {
   const { t } = useTranslation()
   const item = (icon: LucideIcon, color: Color, title: string, text: ReactNode) => (
     <div>
@@ -184,7 +184,6 @@ function Notice({ offer: { operator, country } }: { offer: Announcement }) {
       <Card>
         <dl className="notice">
           {item(Server, 'green', t('noticeWhoHosts'), t('noticeHost', { operator }))}
-          {item(MapPin, 'blue', t('noticeWhere'), t('noticeCountry', { country }))}
           {item(Eye, 'red', t('noticeWhoReads'), (
             <>
               {t('noticeMembers')} <strong>{t('noticeOperator', { operator })}</strong>

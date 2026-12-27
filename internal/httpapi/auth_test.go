@@ -47,7 +47,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc.Operator, svc.Country = "Alex", "Switzerland"
+	svc.Operator = "Alex"
 	svc.Log = slog.New(slog.NewTextHandler(w.log, nil))
 	w.svc = svc
 	w.ledger = ledger.New(w.db.App, svc.Now)
@@ -322,7 +322,7 @@ func TestInspectAnnouncesTheHost(t *testing.T) {
 	c := w.client()
 	for range 2 { // inspecting does not consume
 		m := c.want(c.do("POST", "/invitations/inspect", map[string]string{"token": token}), 200)
-		if m["kind"] != "space" || m["operator"] != "Alex" || m["country"] != "Switzerland" || m["space_name"] != nil {
+		if m["kind"] != "space" || m["operator"] != "Alex" || m["space_name"] != nil {
 			t.Fatalf("inspect = %v", m)
 		}
 	}

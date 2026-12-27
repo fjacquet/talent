@@ -2683,7 +2683,6 @@ export interface components {
             /** @enum {string} */
             kind: "space" | "member" | "recovery";
             operator: string;
-            country: string;
             /** @description For a member invitation */
             space_name?: string;
         };

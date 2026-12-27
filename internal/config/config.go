@@ -11,8 +11,8 @@ import (
 
 type Config struct {
 	Addr, Origin, DatabaseURL, AuthDatabaseURL, MigrateURL string
-	// Operator and Country are shown to whoever is about to register.
-	Operator, Country string
+	// Operator is shown to whoever is about to register.
+	Operator string
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -20,7 +20,6 @@ func Load(getenv func(string) string) (Config, error) {
 		Addr:     getenv("TALENT_ADDR"),
 		Origin:   getenv("TALENT_ORIGIN"),
 		Operator: strings.TrimSpace(getenv("TALENT_OPERATOR")),
-		Country:  strings.TrimSpace(getenv("TALENT_COUNTRY")),
 	}
 	if c.Addr == "" {
 		c.Addr = ":8080"

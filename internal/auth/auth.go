@@ -54,11 +54,11 @@ const (
 	roleMember    = "member"
 )
 
-// Service is the sign-in logic. Operator and Country fill the announcement shown before anyone
+// Service is the sign-in logic. Operator fills the announcement shown before anyone
 // registers (SEC-8): without them no space or member invitation is created.
 type Service struct {
-	Operator, Country string
-	Log               *slog.Logger
+	Operator string
+	Log      *slog.Logger
 
 	db     *store.Store
 	origin string
@@ -175,8 +175,8 @@ func (s *Service) invite(ctx context.Context, tx pgx.Tx, kind string, space, by,
 }
 
 func (s *Service) hostSet() error {
-	if s.Operator == "" || s.Country == "" {
-		return fmt.Errorf("TALENT_OPERATOR and TALENT_COUNTRY must be set: %w", ErrHostNotSet)
+	if s.Operator == "" {
+		return fmt.Errorf("TALENT_OPERATOR must be set: %w", ErrHostNotSet)
 	}
 	return nil
 }
@@ -221,7 +221,6 @@ func (s *Service) InviteMember(ctx context.Context, space uuid.UUID, sess Sessio
 type Announcement struct {
 	Kind      string `json:"kind"`
 	Operator  string `json:"operator"`
-	Country   string `json:"country"`
 	SpaceName string `json:"space_name,omitempty"`
 }
 
@@ -232,7 +231,7 @@ func (s *Service) Inspect(ctx context.Context, token string) (a Announcement, er
 		if err != nil {
 			return err
 		}
-		a = Announcement{Kind: i.kind, Operator: s.Operator, Country: s.Country}
+		a = Announcement{Kind: i.kind, Operator: s.Operator}
 		if i.space != nil {
 			return tx.QueryRow(ctx, "SELECT name FROM space WHERE id = $1", i.space).Scan(&a.SpaceName)
 		}

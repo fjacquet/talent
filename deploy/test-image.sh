@@ -126,7 +126,6 @@ docker image inspect -f '{{.Size}}' "$image" | awk '{printf "image size: %.1f MB
 
 ! step invite || fail "an invitation was created without an announcement"
 set_env TALENT_OPERATOR Alex
-set_env TALENT_COUNTRY Switzerland
 docker compose up -d --wait
 link=$(step invite | tail -n 1) || fail "invite-space"
 case $link in

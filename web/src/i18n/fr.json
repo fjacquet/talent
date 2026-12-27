@@ -28,8 +28,6 @@
   "noticeIntro": "Avant de vous inscrire, voici ce qu’il faut savoir.",
   "noticeWhoHosts": "Qui héberge",
   "noticeHost": "{{operator}}, qui exploite ce serveur à titre privé.",
-  "noticeWhere": "Où",
-  "noticeCountry": "Sur un serveur situé dans ce pays : {{country}}.",
   "noticeWhoReads": "Qui peut lire",
   "noticeMembers": "Les membres de votre espace, seulement sur les comptes partagés avec eux.",
   "noticeOperator": "{{operator}} peut techniquement lire toute la base, y compris vos comptes privés.",

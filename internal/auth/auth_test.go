@@ -29,20 +29,17 @@ func service(t *testing.T, db *testdb.DB) *auth.Service {
 	t.Helper()
 	s, err := auth.New(db.Auth, origin, time.Now)
 	must(t, err)
-	s.Operator, s.Country = "Alex", "Switzerland"
+	s.Operator = "Alex"
 	return s
 }
 
 func TestInviteSpaceNeedsTheAnnouncement(t *testing.T) {
-	db := testdb.New(t)
-	for _, host := range [][2]string{{"", ""}, {"Alex", ""}, {"", "Switzerland"}} {
-		s := service(t, db)
-		s.Operator, s.Country = host[0], host[1]
-		_, err := s.InviteSpace(context.Background())
-		var e *auth.Error
-		if !errors.As(err, &e) || e.Code != "host_not_configured" || !strings.Contains(err.Error(), "TALENT_OPERATOR") {
-			t.Errorf("%q: err = %v", host, err)
-		}
+	s := service(t, testdb.New(t))
+	s.Operator = ""
+	_, err := s.InviteSpace(context.Background())
+	var e *auth.Error
+	if !errors.As(err, &e) || e.Code != "host_not_configured" || !strings.Contains(err.Error(), "TALENT_OPERATOR") {
+		t.Errorf("err = %v", err)
 	}
 }
 

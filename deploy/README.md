@@ -152,9 +152,8 @@ serveur le mot de passe restic, les identifiants du stockage et `.env`
 
 ## Inviter
 
-`TALENT_OPERATOR` (le nom affiché de l'hébergeur) et `TALENT_COUNTRY` (le pays des données) doivent
-être remplis dans `.env` : ils sont annoncés à chaque personne avant son inscription. Sans eux,
-aucune invitation n'est créée. Après une modification : `docker compose up -d --wait`.
+`TALENT_OPERATOR` (le nom affiché de l'hébergeur) doit être rempli dans `.env` : il est annoncé à
+chaque personne avant son inscription. Sans lui, aucune invitation n'est créée. Après une modification : `docker compose up -d --wait`.
 
 `invite-space` crée une famille **séparée**, avec une seule personne. Aucun écran ne permet encore
 d'inviter une deuxième personne dans la même famille, et deux familles ne pourront pas être réunies

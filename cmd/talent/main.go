@@ -67,7 +67,7 @@ func signIn(cfg config.Config) (*auth.Service, *store.Store, error) {
 		db.Close()
 		return nil, nil, err
 	}
-	s.Operator, s.Country = cfg.Operator, cfg.Country
+	s.Operator = cfg.Operator
 	return s, db, nil
 }
 

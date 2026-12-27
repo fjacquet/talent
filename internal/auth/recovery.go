@@ -102,7 +102,7 @@ func voidRecoveryLinks(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 
 // InviteRecovery returns a link that gives new keys to user. Only the operator calls it:
 // whoever holds it becomes that person. Unlike the other invitations it does not need
-// TALENT_OPERATOR and TALENT_COUNTRY: that person read the announcement when they registered.
+// TALENT_OPERATOR: that person read the announcement when they registered.
 func (s *Service) InviteRecovery(ctx context.Context, user uuid.UUID) (link string, err error) {
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		var known bool

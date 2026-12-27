@@ -28,8 +28,6 @@
   "noticeIntro": "Before you sign up, here is what you need to know.",
   "noticeWhoHosts": "Who hosts",
   "noticeHost": "{{operator}}, who runs this server privately.",
-  "noticeWhere": "Where",
-  "noticeCountry": "On a server in this country: {{country}}.",
   "noticeWhoReads": "Who can read",
   "noticeMembers": "The members of your space, only on the accounts shared with them.",
   "noticeOperator": "{{operator}} can technically read the whole database, including your private accounts.",
