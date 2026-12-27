@@ -19,7 +19,6 @@ export default defineConfig({
       TALENT_ORIGIN: origin,
       TALENT_DATABASE_URL: unreachable,
       TALENT_AUTH_DATABASE_URL: unreachable,
-      TALENT_TRIAL: '1',
     },
   },
 })

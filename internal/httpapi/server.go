@@ -17,10 +17,9 @@ import (
 )
 
 type Deps struct {
-	Ping  func(context.Context) error
-	Log   *slog.Logger
-	Web   fs.FS
-	Trial bool
+	Ping func(context.Context) error
+	Log  *slog.Logger
+	Web  fs.FS
 	// Auth, App and Ledger serve the API; without Auth there is none.
 	Auth   *auth.Service
 	App    *store.Store
@@ -60,7 +59,6 @@ func New(d Deps) http.Handler {
 			})
 		}
 	}
-	registerTrial(mux, d.Trial)
 	if d.Web != nil {
 		mux.Handle("/", webHandler(d.Web))
 	}

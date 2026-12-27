@@ -13,14 +13,12 @@ type Config struct {
 	Addr, Origin, DatabaseURL, AuthDatabaseURL, MigrateURL string
 	// Operator and Country are shown to whoever is about to register.
 	Operator, Country string
-	Trial             bool
 }
 
 func Load(getenv func(string) string) (Config, error) {
 	c := Config{
 		Addr:     getenv("TALENT_ADDR"),
 		Origin:   getenv("TALENT_ORIGIN"),
-		Trial:    getenv("TALENT_TRIAL") == "1",
 		Operator: strings.TrimSpace(getenv("TALENT_OPERATOR")),
 		Country:  strings.TrimSpace(getenv("TALENT_COUNTRY")),
 	}

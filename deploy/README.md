@@ -175,19 +175,6 @@ personne. L'ouvrir révoque ses anciennes clés, ses sessions et ses codes.
 docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 ```
 
-## Page d'essai iPhone
-
-Une page jetable vérifie qu'une application installée sur iPhone conserve ses données. Pour
-l'activer, mettez `TALENT_TRIAL=1` dans `.env`, puis :
-
-```sh
-docker compose up -d --wait
-```
-
-Ouvrez `https://talent.example.org/essai` (votre `TALENT_HOST`). Pour la désactiver, remettez
-`TALENT_TRIAL=` (vide) et relancez la même commande : la page ne peut alors plus rien envoyer au
-serveur.
-
 ## Vérifier l'état
 
 ```sh

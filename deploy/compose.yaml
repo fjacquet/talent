@@ -21,7 +21,6 @@ services:
     environment:
       GOMEMLIMIT: 200MiB
       TALENT_ORIGIN: https://${TALENT_HOST:?}
-      TALENT_TRIAL: ${TALENT_TRIAL:-}
       TALENT_OPERATOR: ${TALENT_OPERATOR:-}
       TALENT_COUNTRY: ${TALENT_COUNTRY:-}
       TALENT_DATABASE_URL_FILE: /run/secrets/app_url

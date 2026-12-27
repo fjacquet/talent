@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
 import { chooseLanguage, type Language } from './i18n'
-import { isInstalled, Trial } from './trial/Trial'
 import { UpdatePrompt } from './UpdatePrompt'
 
 export function App() {
@@ -21,15 +20,10 @@ export function App() {
           </select>
         </label>
       </header>
-      {/* The icon on iOS starts on the home page: during the trial, the installed app is the trial page. */}
-      {isInstalled() || /^\/essai\/?$/.test(location.pathname) ? (
-        <Trial />
-      ) : (
-        <main>
-          <h1>{t('title')}</h1>
-          <p>{t('intro')}</p>
-        </main>
-      )}
+      <main>
+        <h1>{t('title')}</h1>
+        <p>{t('intro')}</p>
+      </main>
       <UpdatePrompt />
     </>
   )

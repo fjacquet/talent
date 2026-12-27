@@ -123,7 +123,6 @@ func serve(cfg config.Config) error {
 			Ping:   func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
 			Log:    log,
 			Web:    dist,
-			Trial:  cfg.Trial,
 			Auth:   signer,
 			App:    app,
 			Ledger: ledger.New(app, time.Now),
