@@ -19,6 +19,34 @@ rien n'est converti ni additionné d'une devise à l'autre.
 Toucher une ligne ouvre la liste des opérations qui la composent. Le total de la liste est celui de
 la ligne.
 
+**Choisir les comptes** : le bouton **Tous les comptes** ouvre la liste de ceux que vous lisez ;
+cochez ceux du rapport. Le patrimoine net, plus bas, ne change pas.
+
+## Comparer deux périodes
+
+**Comparer avec** met à côté de la période choisie **la période précédente**, de même durée, ou la
+même **un an avant**. Chaque catégorie, tiers ou compte montre les deux montants et l'écart, devise
+par devise ; un tiret marque ce qui n'existe que d'un côté. Chacun des deux montants ouvre ses
+opérations.
+
+Une période en cours s'arrête à aujourd'hui, et l'autre après le même nombre de jours (ou à sa fin,
+si elle est plus courte). La page écrit les dates comparées.
+
+## Enregistrer un rapport
+
+**Enregistrer le rapport** garde sous un nom la période, les dépenses ou revenus, le groupement, les
+comptes et la comparaison. Le mois, le trimestre ou l'année en cours, ou le précédent, restent
+relatifs : « le mois dernier » montre toujours le mois dernier. Une période plus ancienne ou libre
+garde ses dates.
+
+Les rapports enregistrés apparaissent en haut de la page : touchez le nom pour l'ouvrir, le crayon
+pour le renommer, la corbeille pour le supprimer. Vous seul les voyez.
+
+## Imprimer
+
+**Imprimer** ouvre l'impression du navigateur, qui sait aussi en faire un PDF : une page A4 en noir
+et blanc, avec la période et la date d'impression.
+
 ## Patrimoine net
 
 Une courbe par devise donne le solde de vos comptes à la fin de chaque mois, trimestre ou année, le

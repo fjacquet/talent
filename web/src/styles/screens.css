@@ -2770,3 +2770,130 @@ td small.hint {
 .hero .unpriced {
   color: var(--on-green-soft);
 }
+
+/* Reports: the choice of accounts, the saved ones, two periods side by side, and the printed page. */
+.report-controls,
+.report-accounts fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.report-accounts fieldset {
+  gap: 0.25rem;
+  padding-top: 0.5rem;
+}
+
+.saved-reports li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.saved-reports .name {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.compare th,
+.compare td {
+  padding: 0.4rem 0 0.4rem 0.5rem;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  vertical-align: top;
+}
+
+.compare th[scope='row'] {
+  padding-left: 0;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.compare thead :is(th, td) {
+  border-top: 0;
+  font-weight: 500;
+}
+
+.compare .money {
+  white-space: nowrap;
+}
+
+/* The card says the currency. */
+.compare .cur {
+  display: none;
+}
+
+.compare .sum th,
+.compare .sum td {
+  font-weight: 700;
+}
+
+.compare .child th[scope='row'] {
+  padding-left: 0.75rem;
+  font-weight: 400;
+}
+
+.print-head {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body:has(.print-head) {
+    /* Black on white, whatever the theme. */
+    color-scheme: light;
+    background: #fff;
+  }
+
+  body:has(.print-head) * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body:has(.print-head) :is(.topbar, .hero, .no-print, .segments, .toast, .compared, summary) {
+    display: none !important;
+  }
+
+  .print-head {
+    display: block;
+  }
+
+  body:has(.print-head) :is(rect, circle) {
+    fill: #000 !important;
+  }
+
+  body:has(.print-head) :is(polyline, line) {
+    stroke: #000 !important;
+  }
+
+  body:has(.print-head) .line-chart {
+    max-height: 40mm;
+  }
+
+  body:has(.print-head) .card {
+    border: 0;
+    padding-inline: 0;
+  }
+
+  body:has(.print-head) h2 {
+    break-after: avoid;
+  }
+
+  body:has(.print-head) :is(tr, .report-rows li > a, .history-card) {
+    break-inside: avoid;
+  }
+}

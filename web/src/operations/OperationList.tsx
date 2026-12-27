@@ -77,10 +77,11 @@ export function Operations({ account }: { account?: Account }) {
     queryKey: ['operations', space.id, 'list', filters],
     initialPageParam: '',
     queryFn: async ({ pageParam }) => {
-      const { q, account, category, subcategories, payee, side, currency, state, only, from, to, budget, line, date } = filters
+      const { q, account, among, category, subcategories, payee, side, currency, state, only, from, to, budget, line, date } = filters
       const query = {
         ...parseSearch(q),
         ...(account && { account }),
+        ...(among && { among: among.split(',') }),
         ...(category && { category }),
         ...(subcategories && { subcategories: true }),
         ...(payee && { payee }),
