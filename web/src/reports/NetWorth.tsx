@@ -26,20 +26,24 @@ export function NetWorth({ account, level }: { account?: Account; level?: Level 
   const { t } = useTranslation()
   const { space } = useSession()
   const [period, setPeriod] = useState<Period>('year')
-  // A year asks every day of it; all asks the finest step that fits, from the first account on.
-  const query = {
-    ...(account && { account: account.id }),
-    ...(period === 'month' ? ({ step: 'day' } as const)
-    : period === 'year' ? ({ step: 'day', from: shiftMonth(today(), -12) } as const)
-    : ({ step: 'auto' } as const)),
-  }
-  const id = account ? 'account-curve' : 'net-worth'
-  const report = useQuery({
+  const month = { ...(account && { account: account.id }), step: 'day' } as const
+  const netWorth = <Q extends typeof month | { account?: string; step: 'day' | 'auto'; from?: string }>(query: Q) => ({
     queryKey: ['net-worth', space.id, query],
-    placeholderData: keepPreviousData,
     queryFn: async () =>
       (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space: space.id }, query } })).data!,
   })
+  // An account says that it is closed, not when: the last month of its line gives the day that its year
+  // is counted back from.
+  const back = period === 'year' && !!account?.closed
+  const closing = useQuery({ ...netWorth(month), enabled: back })
+  const end = closing.data?.currencies.map((line) => line.points[line.points.length - 1].date).sort().pop()
+  // A year asks every day of it; all asks the finest step that fits, from the first account on.
+  const query =
+    period === 'month' ? month
+    : period === 'year' ? { ...month, from: shiftMonth((back && end) || today(), -12) }
+    : { ...month, step: 'auto' as const }
+  const id = account ? 'account-curve' : 'net-worth'
+  const report = useQuery({ ...netWorth(query), enabled: !back || !!closing.data, placeholderData: keepPreviousData })
   return (
     <section aria-labelledby={id} className="no-print">
       <h2 id={id}>{t(account ? 'accountCurve' : 'netWorth')}</h2>
@@ -54,11 +58,11 @@ export function NetWorth({ account, level }: { account?: Account; level?: Level 
         onChange={setPeriod}
       />
       {!report.data ? (
-        <Pending queries={[report]} />
+        <Pending queries={[closing, report]} />
       ) : (
         <>
           {report.data.currencies.map((line) => (
-            <History key={line.currency} line={line} period={period} account={account} level={level} />
+            <History key={line.currency} line={line} period={period} stale={report.isPlaceholderData} account={account} level={level} />
           ))}
           {report.data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
@@ -73,7 +77,14 @@ export function NetWorth({ account, level }: { account?: Account; level?: Level 
   )
 }
 
-function History({ line, period, account, level }: { line: Line; period: Period; account?: Account; level?: Level }) {
+function History({ line, period, stale, account, level }: {
+  line: Line
+  period: Period
+  /** The figures are still those of the period before. */
+  stale: boolean
+  account?: Account
+  level?: Level
+}) {
   const { t, i18n } = useTranslation()
   const [opened, setOpened] = useState(false)
   const { space } = useSession()
@@ -110,6 +121,7 @@ function History({ line, period, account, level }: { line: Line; period: Period;
       <h3>{title}</h3>
       <Curve
         key={period}
+        stale={stale}
         label={t(account ? 'accountCurveLabel' : 'chartLabel', { currency, from: day(points[0].date), to: day(last.date) })}
         points={points.map((p) => ({ day: p.date, value: p.balance?.amount }))}
         say={(value) => <Money value={value} currency={currency} emphasis />}
@@ -119,7 +131,15 @@ function History({ line, period, account, level }: { line: Line; period: Period;
         {(from, to) => (
           <>
             {unpriced(points.find((p) => p.date === to)?.unpriced)}
-            {filter && <ThatDay from={long && to === points[0].date ? '' : from} to={to} filter={filter} />}
+            {filter && (
+              <ThatDay
+                from={long && to === points[0].date ? '' : from}
+                to={to}
+                // The last figure counts what is dated tomorrow; a closed account ends before.
+                until={to === last.date && !account?.closed ? shiftDate(to, 1) : to}
+                filter={filter}
+              />
+            )}
           </>
         )}
       </Curve>

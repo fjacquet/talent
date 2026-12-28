@@ -12,7 +12,7 @@ const margin = 6
 /** The pixels within which a finger counts as still. */
 const still = 8
 
-export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, children }: {
+export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, stale, children }: {
   label: string
   points: Point[]
   /** Draws a value, and says it aloud; about is true of an approximate one. */
@@ -28,6 +28,8 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   level?: { value: string; label: string }
   /** Another line to compare with, its days being those of this one. */
   behind?: Point[]
+  /** The line is still that of another period: a day chosen on it would be forgotten, so none is. */
+  stale?: boolean
   /** Said under the line about the days that the chosen point covers, both included. */
   children?: (from: string, to: string) => ReactNode
 }) {
@@ -65,7 +67,10 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   // Dots while they can be told apart, and where there is no line to see.
   const dots = known.filter((i) => points.length <= 13 || (points[i - 1]?.value === undefined && points[i + 1]?.value === undefined))
 
-  const to = (rank: number) => setChoice(points[known[Math.max(0, Math.min(known.length - 1, rank))]].day)
+  const pick = (i: number) => {
+    if (!stale) setChoice(points[i].day)
+  }
+  const to = (rank: number) => pick(known[Math.max(0, Math.min(known.length - 1, rank))])
   const key = (e: KeyboardEvent) => {
     const rank = known.indexOf(found)
     const next = { ArrowLeft: rank - 1, ArrowDown: rank - 1, ArrowRight: rank + 1, ArrowUp: rank + 1,
@@ -77,7 +82,7 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   const choose = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     const at = (((e.clientX - box.left) / box.width) * width - margin) / (width - 2 * margin)
-    setChoice(points[nearest(points, Math.max(0, Math.min(1, at)))].day)
+    pick(nearest(points, Math.max(0, Math.min(1, at))))
   }
   // A finger chooses once it goes sideways or lifts where it came down: one that scrolls the page chooses nothing.
   const down = (e: PointerEvent<SVGSVGElement>) => {

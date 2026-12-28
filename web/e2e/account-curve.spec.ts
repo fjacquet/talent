@@ -162,3 +162,65 @@ test('without network the page of an account asks for no curve and says why', as
   await expect(curves(page)).toHaveCount(0)
   expect(asked).toEqual([])
 })
+
+test('an account closed long ago shows the year and the month before its closing', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Ancien', 'CHF', '40')).id
+  await operation(page, space, id, '-40', 'CHF', { date: ago(800) })
+  await call(page, 'POST', `/spaces/${space}/accounts/${id}/close`)
+  server.sql(`UPDATE talent.account SET closed_at = '${ago(700)}T12:00:00Z' WHERE id = '${id}'`)
+  await page.goto(`/accounts/${id}`)
+  const card = page.locator('.history-card')
+  const said = (days: number) =>
+    new Intl.DateTimeFormat('fr', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(ago(days)))
+  await expect(card.locator('.span')).toContainText(said(701))
+  await expect(card.locator('.now')).toContainText(/0,00\sCHF/)
+  await expect(card).toContainText(/Au plus haut 40,00\sCHF/)
+  expect(Number(await card.getByRole('slider').getAttribute('max'))).toBeGreaterThanOrEqual(365)
+  await page.getByRole('radio', { name: '1 mois' }).check()
+  await expect(card.getByRole('slider')).toHaveAttribute('max', '30')
+  await expect(card.locator('.span')).toContainText(said(701))
+})
+
+test('what is dated tomorrow is listed with the last point, whose figure counts it', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  await operation(page, space, id, '-30', 'CHF', { date: ago(-1), payee: 'Avance' })
+  const goal = await call(page, 'POST', `/spaces/${space}/goals`, { name: 'Vacances', account_id: id, target: { amount: '3000', currency: 'CHF' } })
+  for (const path of [`/accounts/${id}`, `/goals/${goal.id}`, '/reports']) {
+    await page.goto(path)
+    const card = page.locator('.history-card')
+    await expect(card.locator('.now')).toContainText(/970,00\sCHF/)
+    const list = card.locator('.that-day')
+    await expect(list).toContainText('Ce jour-là')
+    await expect(list.locator('.op')).toContainText('Avance')
+    // Under its own day, which is not the one chosen.
+    await expect(list.getByRole('heading', { level: 4 })).toBeVisible()
+    await expect(list.getByRole('link', { name: 'Voir l’opération' })).toHaveAttribute('href', new RegExp(`to=${ago(-1)}`))
+  }
+})
+
+test('a key pressed while the figures of another period are shown chooses nothing', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  await page.goto(`/accounts/${id}`)
+  const card = page.locator('.history-card')
+  const chosen = card.locator('.curve-day')
+  const last = (await chosen.textContent())!
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route(/net-worth/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByRole('radio', { name: '1 mois' }).check()
+  await press(page, card, 'Home')
+  await expect(chosen).toHaveText(last)
+  answer()
+  await expect(card.getByRole('slider')).toHaveAttribute('max', '30')
+  await press(page, card, 'Home')
+  await expect(chosen).not.toHaveText(last)
+})

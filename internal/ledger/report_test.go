@@ -433,6 +433,10 @@ func TestNetWorthTakesTomorrowAsTheAccountsPageDoes(t *testing.T) {
 	ahead.OperatedOn = date("2026-04-16")
 	b.create(b.Alice, ahead)
 	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-16", "13"))
+	opening := cash("CHF", "7.00")
+	opening.OpeningDate = "2026-04-16"
+	next, err := b.CreateAccount(ctx, b.Alice, opening)
+	b.must(err)
 
 	list := b.accounts(b.Alice)
 	joint := find(t, list, b.Joint)
@@ -454,6 +458,9 @@ func TestNetWorthTakesTomorrowAsTheAccountsPageDoes(t *testing.T) {
 	for _, step := range []string{"day", "month", "auto"} {
 		if got := ends(ledger.NetWorthQuery{Step: step, Account: &b.Joint}); !slices.Equal(got, []string{"505.00 CHF"}) {
 			t.Fatalf("%s, joint = %v", step, got)
+		}
+		if got := ends(ledger.NetWorthQuery{Step: step, Account: &next.ID}); !slices.Equal(got, []string{"7.00 CHF"}) {
+			t.Fatalf("%s, opening tomorrow = %v", step, got)
 		}
 		if got, want := ends(ledger.NetWorthQuery{Step: step}), totals(list); !slices.Equal(got, want) {
 			t.Fatalf("%s, whole = %v, the accounts page says %v", step, got, want)
