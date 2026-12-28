@@ -280,6 +280,27 @@ test('without network, a total that the copy cannot make whole says from which d
   await expect(total).not.toContainText('Complet depuis')
 })
 
+test('without network, the month of the home page says it when the copy starts inside it', async ({ page, context, server, authenticator: _ }) => {
+  await installed(context)
+  // A copy too large to hold the whole month.
+  await page.route('**/copy', async (route) => {
+    const answer = await route.fetch()
+    if (answer.status() !== 200) return route.fulfill({ response: answer })
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), from: day() } })
+  })
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  const read = page.waitForResponse((r) => r.url().endsWith('/copy'))
+  await page.goto('/')
+  await read
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.waitForTimeout(500)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.locator('.home-head .figures-link')).toContainText('Complet depuis')
+})
+
 test('a dialog keeps its scrolling, and forced colours keep the edges', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)

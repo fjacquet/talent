@@ -99,6 +99,8 @@ export function Home() {
                 <Balance key={figure.currency} {...figure} />
               ))}
             </p>
+            {/* With the figures of the month it speaks of. */}
+            <CompleteFrom from={month.from} className="eyebrow" />
             <p className="eyebrow">
               {t('seeReports')}
               <ChevronRight aria-hidden="true" />
@@ -106,8 +108,6 @@ export function Home() {
           </Link>
         </div>
         <div className="home-body">
-          {/* Below the green head, where a hint can be read. */}
-          <CompleteFrom from={month.from} />
           <div className="section-head">
             <h2>{t('navAccounts')}</h2>
             <Link to="/accounts" aria-label={t('allAccounts')}>

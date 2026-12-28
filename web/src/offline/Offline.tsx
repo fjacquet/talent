@@ -112,12 +112,12 @@ function useWaiting() {
 }
 
 /** Without network, figures over days that the copy does not all hold say from which day they are whole. */
-export function CompleteFrom({ from }: { from: string }) {
+export function CompleteFrom({ from, className = 'hint' }: { from: string; className?: string }) {
   const { t } = useTranslation()
   const offline = useOffline()
   const copy = useCopy(offline)
   if (!offline || !copy || from >= copy.data.from) return null
-  return <p className="hint">{t('completeFrom', { date: writtenDate(copy.data.from) })}</p>
+  return <p className={className}>{t('completeFrom', { date: writtenDate(copy.data.from) })}</p>
 }
 
 /** Over the bottom of the screen, so that nothing moves when it comes and goes. */
