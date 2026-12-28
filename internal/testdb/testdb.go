@@ -24,6 +24,7 @@ import (
 
 // DB is a migrated database, with a store for each application role and a superuser connection.
 type DB struct {
+	closed    sync.Once
 	App, Auth *store.Store
 	Super     *pgx.Conn
 	AppURL    string
@@ -45,9 +46,15 @@ var (
 	count atomic.Int32
 )
 
+var parallel sync.Map // the tests that said so already
+
 // New returns a copy of the migrated database.
 func New(t *testing.T) *DB {
 	t.Helper()
+	// Each test has its own database: they run side by side. A test may ask for several.
+	if _, again := parallel.LoadOrStore(t, true); !again {
+		t.Parallel()
+	}
 	return open(t, started(t), "talent")
 }
 
@@ -55,9 +62,11 @@ func New(t *testing.T) *DB {
 // db itself stays as it is, for the next copy.
 func (db *DB) Copy(t *testing.T) *DB {
 	t.Helper()
-	db.App.Close()
-	db.Auth.Close()
-	db.Super.Close(context.Background())
+	db.closed.Do(func() {
+		db.App.Close()
+		db.Auth.Close()
+		db.Super.Close(context.Background())
+	})
 	return open(t, db.server, db.name)
 }
 
