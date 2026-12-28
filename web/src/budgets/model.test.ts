@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { D } from '../money/money'
-import { elapsed, periodsBefore, progress, rest, toTake, warning } from './model'
+import { elapsed, periodsBefore, progress, rest, toTake, warning, proposals, toSetAside } from './model'
 
 const line = { amount: { amount: '100.00', currency: 'CHF' }, carried: { amount: '-20.00', currency: 'CHF' }, spent: { amount: '64.00', currency: 'CHF' } }
 
@@ -63,5 +63,62 @@ describe('the figures of the table', () => {
     expect(periodsBefore({ from: '2026-04-30', every: 1, unit: 'month' })).toEqual(['2026-02-13', '2026-03-14', '2026-04-13'])
     expect(periodsBefore({ from: '2026-12-28', every: 1, unit: 'week' })).toEqual(['2026-12-07', '2026-12-14', '2026-12-21'])
     expect(periodsBefore({ from: '2026-01-01', every: 1, unit: 'year' })).toEqual(['2023-06-18', '2024-06-17', '2025-06-18'])
+  })
+})
+
+describe('provisions', () => {
+  const goal = (monthly: string | undefined, currency = 'CHF', more = {}) => ({
+    name: 'Impôts',
+    every_months: 12,
+    monthly: monthly ? { amount: monthly, currency } : undefined,
+    ...more,
+  })
+
+  it('adds what is to set aside this month, per currency, of provisions alone', () => {
+    const list = [
+      goal('10.10'),
+      goal('20.20'),
+      goal('5', 'JPY'),
+      goal('1.00', 'CHF', { set_this_month: true }),
+      goal('2.00', 'CHF', { every_months: undefined }),
+      goal(undefined),
+    ]
+    expect(toSetAside(list)).toEqual([
+      { amount: '30.3', currency: 'CHF' },
+      { amount: '5', currency: 'JPY' },
+    ])
+  })
+
+  const series = (more: object) => ({
+    id: 's',
+    account_id: 'a',
+    amount: { amount: '-120.00', currency: 'CHF' },
+    payee: 'Assurance',
+    every: 1,
+    unit: 'year' as const,
+    start: '2024-01-31',
+    ended: false,
+    ...more,
+  })
+
+  it('proposes the expenses that come back every two months or more, under their next day', () => {
+    expect(proposals([series({})], [], '2026-02-01')).toEqual([
+      { id: 's', name: 'Assurance', every: 12, due: '2027-01-31', account: 'a', amount: { amount: '120', currency: 'CHF' } },
+    ])
+    expect(proposals([series({ every: 2, unit: 'month', start: '2026-12-31' })], [], '2027-01-01')[0].due).toBe('2027-02-28')
+  })
+
+  it('proposes nothing monthly, received, transferred, ended, nameless or already provided for', () => {
+    const none = [
+      series({ unit: 'month' }),
+      series({ unit: 'week', every: 2 }),
+      series({ amount: { amount: '10.00', currency: 'CHF' } }),
+      series({ to_account_id: 'b' }),
+      series({ ended: true }),
+      series({ payee: undefined }),
+      series({ payee: 'impôts ' }),
+      series({ count: 1 }),
+    ]
+    expect(proposals(none, [goal('1')], '2026-02-01')).toEqual([])
   })
 })

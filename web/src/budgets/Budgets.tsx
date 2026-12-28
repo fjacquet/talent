@@ -18,6 +18,7 @@ import { D } from '../money/money'
 import { Bar } from './Bar'
 import { BudgetTables } from './BudgetTable'
 import { lineName } from './lineName'
+import { Proposals, ProvisionGestures, ToSetAside } from './Provision'
 import { elapsed, otherDays, progress, rest, some, warning } from './model'
 import { budgetsQuery, goalsQuery, type Budget, type BudgetLine, type Goal } from './queries'
 
@@ -83,6 +84,9 @@ export function Budgets() {
       </Link>
 
       <h2 id="goals">{t('goals')}</h2>
+      <p>
+        <ToSetAside goals={goals.data.goals} />
+      </p>
       {/* What each shared account has left to give, or lacks. */}
       {goals.data.accounts.map(({ account_id, balance, set_aside, left }) => (
         <p key={account_id}>
@@ -117,6 +121,7 @@ export function Budgets() {
         <Plus aria-hidden="true" />
         {t('newGoal')}
       </Link>
+      <Proposals goals={goals.data.goals} />
     </Page>
   )
 }
@@ -238,6 +243,8 @@ function GoalRow({ goal, account, shared }: { goal: Goal; account?: Account; sha
             t('goalCurrency')
           ) : goal.undivided ? (
             t('goalUndivided')
+          ) : goal.set_this_month && !goal.reached ? (
+            t('setThisMonth')
           ) : goal.reached ? (
             t('goalReached')
           ) : goal.late ? (
@@ -252,8 +259,12 @@ function GoalRow({ goal, account, shared }: { goal: Goal; account?: Account; sha
             !shared && t('noArrival')
           )}
         </span>
-        <span className="hint">{account?.name}</span>
+        <span className="hint">
+          {account?.name}
+          {goal.every_months && ` · ${t('everyMonths', { count: goal.every_months })} · ${writtenDate(goal.due_on!)}`}
+        </span>
       </Link>
+      {goal.every_months && <ProvisionGestures goal={goal} named />}
     </li>
   )
 }

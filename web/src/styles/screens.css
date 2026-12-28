@@ -3539,6 +3539,17 @@ h2.late {
   font-weight: 600;
 }
 
+.provision-gestures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.budget-lines .provision-gestures {
+  padding-block-end: 0.6rem;
+}
+
 .gauge {
   width: 100%;
   height: 0.6rem;
