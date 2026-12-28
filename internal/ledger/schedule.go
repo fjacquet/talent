@@ -308,40 +308,82 @@ func drafts(se *series, day Date) ([]*Operation, error) {
 
 // current is t as the books name things now: a category merged or replaced, a payee renamed or merged.
 func current(ctx context.Context, tx pgx.Tx, t Template) (Template, error) {
-	out := t
-	out.Splits = slices.Clone(t.Splits)
-	follow := func(c *uuid.UUID) (now *uuid.UUID, err error) {
+	out, err := currentAll(ctx, tx, []Template{t})
+	if err != nil {
+		return t, err
+	}
+	return out[0], nil
+}
+
+// currentAll is current for many, the names asked in one query: one series after another costs too much.
+func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, error) {
+	var categories, payees []uuid.UUID
+	want := func(c *uuid.UUID) {
+		if c != nil {
+			categories = append(categories, *c)
+		}
+	}
+	for _, t := range list {
+		want(t.FeeCategory)
+		for _, l := range t.Splits {
+			want(l.Category)
+		}
+		if t.PayeeID != nil {
+			payees = append(payees, *t.PayeeID)
+		}
+	}
+	// A category becomes what follow_category says; a payee, under the caller's sight, the one it was
+	// merged into.
+	now, names := map[uuid.UUID]*uuid.UUID{}, map[uuid.UUID]string{}
+	if len(categories)+len(payees) > 0 {
+		rows, err := tx.Query(ctx, "SELECT c, follow_category(c), '' FROM unnest($1::uuid[]) c UNION ALL "+
+			"SELECT p.id, t.id, t.name FROM payee p JOIN payee t ON t.space_id = p.space_id AND t.id = "+
+			"coalesce(p.merged_into, p.id) WHERE p.space_id = "+curSpace+" AND p.id = ANY($2)", categories, payees)
+		if err != nil {
+			return nil, err
+		}
+		var was uuid.UUID
+		var is *uuid.UUID
+		var name string
+		if _, err := pgx.ForEachRow(rows, []any{&was, &is, &name}, func() error {
+			now[was], names[was] = clone(is), name
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	follow := func(c *uuid.UUID) *uuid.UUID {
 		if c == nil {
-			return nil, nil
+			return nil
 		}
-		return now, tx.QueryRow(ctx, "SELECT follow_category($1)", c).Scan(&now)
+		return now[*c]
 	}
-	var err error
-	if out.FeeCategory, err = follow(t.FeeCategory); err != nil {
-		return out, err
-	}
-	for i := range out.Splits {
-		if out.Splits[i].Category, err = follow(out.Splits[i].Category); err != nil {
-			return out, err
+	out := slices.Clone(list)
+	for n, t := range list {
+		x := &out[n]
+		x.FeeCategory, x.Splits = follow(t.FeeCategory), slices.Clone(t.Splits)
+		for i := range x.Splits {
+			x.Splits[i].Category = follow(x.Splits[i].Category)
 		}
-	}
-	// By its id, under the caller's sight; else by its name; else it is still to be made.
-	if t.PayeeID != nil {
-		err = tx.QueryRow(ctx, "SELECT t.id, t.name FROM payee p JOIN payee t ON t.space_id = p.space_id AND t.id = "+
-			"coalesce(p.merged_into, p.id) WHERE p.space_id = "+curSpace+" AND p.id = $1", t.PayeeID).Scan(&out.PayeeID, &out.Payee)
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return out, err
+		// By its id; else by its name; else it is still to be made.
+		if t.PayeeID != nil {
+			if to := now[*t.PayeeID]; to != nil {
+				x.PayeeID, x.Payee = to, names[*t.PayeeID]
+				continue
+			}
+			x.PayeeID = nil
 		}
-		out.PayeeID = nil
-	}
-	if out.Payee != "" {
-		var id uuid.UUID
-		err = tx.QueryRow(ctx, payeeByName("$1"), out.Payee).Scan(&id, &out.Payee)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return out, nil
+		if x.Payee != "" {
+			var id uuid.UUID
+			err := tx.QueryRow(ctx, payeeByName("$1"), x.Payee).Scan(&id, &x.Payee)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			x.PayeeID = &id
 		}
-		out.PayeeID = &id
-		return out, err
 	}
 	return out, nil
 }
@@ -842,6 +884,13 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until D
 	if err != nil {
 		return nil, err
 	}
+	templates := make([]Template, len(list))
+	for i, se := range list {
+		templates[i] = se.Template
+	}
+	if templates, err = currentAll(ctx, tx, templates); err != nil {
+		return nil, err
+	}
 	out := make([]Schedule, len(list))
 	for i, se := range list {
 		// In the currency it was given in, which the account may have left.
@@ -849,11 +898,7 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until D
 		if err != nil {
 			return nil, err
 		}
-		template, err := current(ctx, tx, se.Template)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = Schedule{ID: se.ID, Account: se.Account, To: se.To, Ended: se.Rule.ended(today), Template: template, Rule: se.Rule, Tolerance: tolerance,
+		out[i] = Schedule{ID: se.ID, Account: se.Account, To: se.To, Ended: se.Rule.ended(today), Template: templates[i], Rule: se.Rule, Tolerance: tolerance,
 			AutoConfirm: se.Auto, Remind: se.Remind, Version: se.Version, Stopped: se.Stopped != nil, Later: []Date{}}
 		if se.Stopped != nil {
 			continue

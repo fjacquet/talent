@@ -240,3 +240,12 @@ func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, ledger.Date(q.Get("from")), ledger.Date(q.Get("to")), q.Get("step"))
 	a.reply(w, http.StatusOK, report, err)
 }
+
+func (a *api) forecast(w http.ResponseWriter, r *http.Request) {
+	months := 3
+	if text := r.URL.Query().Get("months"); text != "" {
+		months, _ = strconv.Atoi(text) // refused below when it is no number
+	}
+	report, err := a.ledger.Forecast(r.Context(), membership(r).who, months)
+	a.reply(w, http.StatusOK, report, err)
+}

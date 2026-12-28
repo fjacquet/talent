@@ -3746,6 +3746,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The balances expected over the next months, of the open accounts one reads: what is planned, and the habits of the last six whole months */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: 3 */
+                    months?: 3 | 6 | 12;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Forecast */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ForecastReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/budgets": {
         parameters: {
             query?: never;
@@ -6815,6 +6860,59 @@ export interface components {
                 received: components["schemas"]["ReportSection"];
             }[];
             out_of_range?: string[];
+        };
+        ForecastReport: {
+            /** Format: date */
+            until: string;
+            /** @description Per currency, the line of the currency when it has several accounts, then one per account */
+            lines: components["schemas"]["ForecastLine"][];
+            out_of_range?: string[];
+        };
+        ForecastLine: {
+            currency: string;
+            /**
+             * Format: uuid
+             * @description Absent: the accounts of the currency counted in the total
+             */
+            account_id?: string;
+            name?: string;
+            today: components["schemas"]["Money"];
+            planned: components["schemas"]["Money"];
+            habits?: {
+                spent: components["schemas"]["Money"];
+                received: components["schemas"]["Money"];
+                months?: number;
+            };
+            end: components["schemas"]["Money"];
+            without_habits?: number;
+            /** @description Habits move the line: they, the end, the lowest point and the points after today are rounded to the ten, to the hundred from 10 000 */
+            estimated?: boolean;
+            points: components["schemas"]["ForecastPoint"][];
+            lowest: components["schemas"]["ForecastPoint"];
+            minimum?: components["schemas"]["Money"];
+            /** Format: date */
+            below?: string;
+            /** @description The habits decide the day of below */
+            below_about?: boolean;
+            /** @description Series that are stopped: their days to come are not counted */
+            stopped?: number;
+            /** @description What the habits leave out as exceptional */
+            left_out?: {
+                spent: components["schemas"]["Money"];
+                received: components["schemas"]["Money"];
+                operations: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: date */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                }[];
+            };
+        };
+        ForecastPoint: {
+            /** Format: date */
+            date: string;
+            balance: components["schemas"]["Money"];
         };
         NetWorthReport: {
             currencies: {
