@@ -42,6 +42,12 @@ Un administrateur invite et retire des membres ; ce rôle ne donne accès à auc
 nommer un autre administrateur, et abandonner son propre rôle tant qu'il en reste un autre. Il ne peut
 pas reprendre ce rôle à quelqu'un sans retirer la personne.
 
+## Un accès rétabli
+
+Quand la personne qui héberge a rendu son accès à un membre avec un lien de récupération, la page de la
+famille le dit sous son nom : « Accès rétabli par un lien de l'opérateur le … ». Voir
+[Questions fréquentes](faq.md).
+
 ## Quitter ou retirer
 
 Sur la page de la famille, chacun peut **Quitter la famille**, et un administrateur peut **Retirer**

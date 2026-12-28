@@ -54,6 +54,8 @@ inscription publique.
 | | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Fait |
 | Historique | Rapports de dépenses, de revenus et de patrimoine ; recherche | Fait |
 | | Export de toutes les données, relu par l'exploitant | Fait |
+| | Courbes des soldes, du patrimoine, des cours, des catégories, des budgets, des objectifs et de la prévision, lisibles jour par jour | Fait |
+| | Sankey des revenus et des dépenses | Fait |
 | | Reprise d'un historique complet (essai sur un vrai export d'iCompta à faire) | Fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
@@ -63,6 +65,7 @@ inscription publique.
 | Pilotage | Échéances : opérations et virements qui se répètent, calendrier, rappel, rapprochement à l'import ; solde minimal | Fait |
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
 | Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |
+| | Ajout d'un titre ou d'une crypto par son symbole ou son ISIN | Fait |
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |
 | | Imports des courtiers | Fait pour Selma, Revolut Invest et Revolut Crypto |
 | | Indices | Pas fait |

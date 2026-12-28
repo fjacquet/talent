@@ -87,12 +87,11 @@ pas un cours corrigé des divisions. Sur un compte clôturé, plus de cours ni d
 
 Un cours de plus de cinq jours ouvrés (trois jours pour une crypto) est signalé comme ancien.
 
-La page d'un titre montre l'**évolution du cours** sur 1 mois, 1 an ou depuis le début, dans la monnaie du
+La page d'un titre montre la [courbe](utiliser.md#lire-une-courbe) du cours, dans la monnaie du
 dernier cours, avec vos achats (point plein) et vos ventes (point creux). Les cours d'avant une division
-y sont recalculés pour les unités d'aujourd'hui. Il faut au moins deux cours. Choisissez une date comme sur
-la [courbe du patrimoine](rapports.md#patrimoine-net) ; un jour sans nouveau cours garde le dernier connu,
-et sa date est dite. Sous la courbe, les
-mouvements du jour choisi, ou de la période que couvre le point. Quand une cotation est
+y sont recalculés pour les unités d'aujourd'hui. Il faut au moins deux cours. L'écart depuis le début est
+donné aussi en pour cent. Un jour sans nouveau cours garde le dernier connu, et sa date est dite. Sous la
+courbe, les mouvements du jour choisi, ou de la période que couvre le point. Quand une cotation est
 choisie, **Voir … sur Yahoo Finance** ouvre sa page dans un autre onglet : rien ne part avant ce clic.
 
 ## Les cours automatiques
