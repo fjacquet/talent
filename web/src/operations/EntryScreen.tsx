@@ -6,8 +6,10 @@ import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from '
 import { api, type Operation } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
+import type { BillStart } from '../bills/bill'
+import { BillDialog } from '../bills/BillDialog'
 import { formatMoney } from '../money/money'
-import { hold, queued, type Queued } from '../offline/queue'
+import { hold, queued } from '../offline/queue'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { LogoPicker } from '../ui/LogoPicker'
@@ -28,7 +30,10 @@ function Screen({ id }: { id?: string }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
-  const { key } = useLocation()
+  const { key, state } = useLocation()
+  // A bill that was read, carried outside the address. `direct`: the screen had been opened by its address.
+  const { bill, direct } = (state ?? {}) as { bill?: BillStart; direct?: boolean }
+  const [reading, setReading] = useState(false)
   const [search] = useSearchParams()
   const toast = useToast()
   const undo = useUndo()
@@ -72,7 +77,7 @@ function Screen({ id }: { id?: string }) {
   // Back where one came from; an address opened directly leads home.
   const back = () => {
     left.current = true
-    return key === 'default' ? navigate('/') : navigate(-1)
+    return key === 'default' || direct ? navigate('/') : navigate(-1)
   }
   const again = () => navigate('/operations/new', { replace: true })
 
@@ -108,7 +113,13 @@ function Screen({ id }: { id?: string }) {
           </Button>
         )}
         <h1>{title}</h1>
-        <span />
+        {id || waiting || logoFor ? (
+          <span />
+        ) : (
+          <Button variant="link" onPress={() => setReading(true)}>
+            {t('billButton')}
+          </Button>
+        )}
       </header>
       <main>
         {logoFor ? (
@@ -129,7 +140,7 @@ function Screen({ id }: { id?: string }) {
         ) : (
           <EntryForm
             initial={id ? operation.data : undefined}
-            copy={entry.data ? asOperation(entry.data) : copy ? operation.data : undefined}
+            copy={entry.data ? asOperation(entry.data) : bill ? asOperation({ input: bill }) : copy ? operation.data : undefined}
             queued={entry.data ?? undefined}
             onQueued={back}
             account={search.get('account') ?? undefined}
@@ -142,12 +153,19 @@ function Screen({ id }: { id?: string }) {
           />
         )}
       </main>
+      {reading && (
+        <BillDialog
+          preferred={search.get('account') ?? undefined}
+          onClose={() => setReading(false)}
+          onBill={(input) => navigate('/operations/new', { replace: true, state: { bill: input, direct: key === 'default' || direct } })}
+        />
+      )}
     </div>
   )
 }
 
-/** A waiting entry, as the form reads an operation that it copies. */
-const asOperation = ({ input }: Queued) =>
+/** A waiting entry, or a bill that was read, as the form reads an operation that it copies. */
+const asOperation = ({ input }: { input: BillStart }) =>
   ({
     account_id: input.account_id,
     amount: input.amount,
