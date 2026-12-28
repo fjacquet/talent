@@ -116,7 +116,7 @@ type View struct {
 	Group    string    `json:"group"`
 	Position int32     `json:"position"`
 	Hidden   bool      `json:"hidden"`
-	InTotal  *bool     `json:"in_total"` // true when absent
+	InTotal  *bool     `json:"in_total"` // when absent, true but for a pension account
 }
 
 // SetView replaces the whole arrangement of who. It is personal and leaves no history.
@@ -136,7 +136,7 @@ func (s *Service) SetView(ctx context.Context, who store.Who, views []View) erro
 	}
 	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		// Reset rather than removed: a row also holds the minimum of its account.
-		_, err := tx.Exec(ctx, "UPDATE account_view SET group_name = NULL, position = 0, hidden = false, in_total = true"+
+		_, err := tx.Exec(ctx, "UPDATE account_view SET group_name = NULL, position = 0, hidden = false, in_total = NULL"+
 			" WHERE space_id = "+curSpace+" AND user_id = "+curUser)
 		if err != nil {
 			return err
@@ -146,7 +146,9 @@ func (s *Service) SetView(ctx context.Context, who store.Who, views []View) erro
 				return err
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
-				VALUES (`+curSpace+`, `+curUser+`, $1, nullif($2, ''), $3, $4, coalesce($5, true))
+				VALUES (`+curSpace+`, `+curUser+`, $1, nullif($2, ''), $3, $4,
+				  -- What the mark says anyway is not a choice: it must follow a mark set later.
+				  nullif($5::boolean, (SELECT pension IS NULL FROM account WHERE space_id = `+curSpace+` AND id = $1)))
 				ON CONFLICT (space_id, user_id, account_id) DO UPDATE SET group_name = excluded.group_name,
 				  position = excluded.position, hidden = excluded.hidden, in_total = excluded.in_total`,
 				v.Account, v.Group, v.Position, v.Hidden, v.InTotal)

@@ -287,12 +287,15 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				}
 			}
 			in := AccountInput{Name: x.Name, Type: x.Type, Currency: x.Currency, IBAN: x.IBAN, Note: x.Note,
-				OpeningBalance: *opening, OpeningDate: date}
+				OpeningBalance: *opening, OpeningDate: date, Pension: x.Pension}
 			if err := in.check(); err != nil {
 				return fmt.Errorf("account %s: %w", x.ID, err)
 			}
 			exec("SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
 				x.ID, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
+			if in.Pension != "" {
+				exec("UPDATE account SET pension = $2 WHERE space_id = "+curSpace+" AND id = $1", x.ID, in.Pension)
+			}
 			for _, r := range x.Rights {
 				level, ok := ParseLevel(r.Level)
 				if !ok || level == LevelNone {
@@ -307,9 +310,14 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			if x.Group != "" {
 				group = &x.Group
 			}
-			if group != nil || x.Position != 0 || x.Hidden || !x.InTotal {
+			// As in SetView: what the mark says anyway is not a choice.
+			var counted *bool
+			if x.InTotal != (x.Pension == "") {
+				counted = &x.InTotal
+			}
+			if group != nil || x.Position != 0 || x.Hidden || counted != nil {
 				exec(`INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
-					VALUES (`+curSpace+`, `+curUser+`, $1, $2, $3, $4, $5)`, x.ID, group, x.Position, x.Hidden, x.InTotal)
+					VALUES (`+curSpace+`, `+curUser+`, $1, $2, $3, $4, $5)`, x.ID, group, x.Position, x.Hidden, counted)
 			}
 			if x.Minimum != nil {
 				amount, currency := text(x.Minimum)

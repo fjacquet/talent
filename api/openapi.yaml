@@ -583,6 +583,7 @@ paths:
                 note: { type: string, maxLength: 2000 }
                 opening_balance: { $ref: "#/components/schemas/Money" }
                 opening_date: { type: string, format: date }
+                pension: { type: string, enum: ["", "2", "3a"], description: "A pension account, on savings, asset or invest only; it is then out of the total unless put there" }
       responses:
         "409": { description: "`id_unavailable`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "201":
@@ -615,6 +616,7 @@ paths:
                 note: { type: string, maxLength: 2000, description: "Empty removes it" }
                 opening_balance: { $ref: "#/components/schemas/Money" }
                 opening_date: { type: string, format: date }
+                pension: { type: string, enum: ["", "2", "3a"], description: "Empty removes the mark" }
       responses:
         "200":
           description: Changed
@@ -727,7 +729,7 @@ paths:
                       group: { type: string, maxLength: 100 }
                       position: { type: integer, format: int32 }
                       hidden: { type: boolean }
-                      in_total: { type: boolean, description: True when absent }
+                      in_total: { type: boolean, description: "When absent, true but for a pension account" }
       responses:
         "204": { description: "Replaced" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1821,6 +1823,37 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Situation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/pension:
+    get:
+      summary: What was paid in a year into the 3a accounts that one reads
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: year, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 }, description: "Absent: the current one" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [year, contributions]
+                properties:
+                  year: { type: integer }
+                  contributions:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [paid, accounts]
+                      properties:
+                        user_id: { type: string, format: uuid, description: "The one holder of the accounts; absent when there are several, or when one is no holder and so is not told" }
+                        paid: { $ref: "#/components/schemas/Money", description: "Transfers in, less those back to an account that is no 3a" }
+                        ceiling: { $ref: "#/components/schemas/Money", description: "Of who is in a pension fund; absent without a holder, for another currency than CHF, or for a year that is not known" }
+                        accounts: { type: array, items: { type: string, format: uuid } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/todo:
@@ -4688,6 +4721,7 @@ components:
         type: { $ref: "#/components/schemas/AccountType" }
         currency: { type: string }
         closed: { type: boolean }
+        pension: { type: string, enum: ["2", "3a"], description: "Absent when the account is no pension account" }
         level: { type: string, enum: [balance, read, edit, holder] }
         balance: { $ref: "#/components/schemas/Money", description: Absent when out of range }
         balance_out_of_range: { type: boolean, description: "The balance or the cleared balance is too large for an amount, and left out" }
@@ -4715,6 +4749,8 @@ components:
         unpriced: { type: array, items: { type: object, additionalProperties: false, required: [currency], properties: { currency: { type: string }, name: { type: string } } }, description: "What has no price, and is not counted: the holding, or the account below the read level" }
         accounts: { type: array, items: { $ref: "#/components/schemas/Account" } }
         totals: { type: array, items: { $ref: "#/components/schemas/Money" } }
+        pension: { type: array, items: { $ref: "#/components/schemas/Money" }, description: "As in Accounts" }
+        pension_unpriced: { type: array, items: { type: object, additionalProperties: false, required: [currency], properties: { currency: { type: string }, name: { type: string } } } }
         totals_out_of_range: { type: array, items: { type: string } }
         categories: { type: array, items: { $ref: "#/components/schemas/Category" } }
         payees: { type: array, items: { $ref: "#/components/schemas/PayeeSuggestion" } }
@@ -4737,6 +4773,11 @@ components:
           description: The currencies whose total is too large for an amount, and left out of totals
           type: array
           items: { type: string }
+        pension:
+          description: One per currency, over the open pension accounts left out of totals
+          type: array
+          items: { $ref: "#/components/schemas/Money" }
+        pension_unpriced: { type: array, items: { type: object, additionalProperties: false, required: [currency], properties: { currency: { type: string }, name: { type: string } } }, description: "What the pension sum lacks for want of a price" }
     Right:
       type: object
       additionalProperties: false

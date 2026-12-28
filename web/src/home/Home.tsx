@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
 import { Balance, Positions, Totals } from '../accounts/Balance'
+import { PensionLine } from '../accounts/Pension'
 import { Below } from '../accounts/Minimum'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
@@ -164,6 +165,7 @@ export function Home() {
           </>
         )}
         {!wide && <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />}
+        <PensionLine data={accounts.data} />
       </div>
       {/* A column of its own on a computer. */}
       {wide && !offline && (

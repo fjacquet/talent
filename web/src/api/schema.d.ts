@@ -1423,6 +1423,11 @@ export interface paths {
                         opening_balance: components["schemas"]["Money"];
                         /** Format: date */
                         opening_date: string;
+                        /**
+                         * @description A pension account, on savings, asset or invest only; it is then out of the total unless put there
+                         * @enum {string}
+                         */
+                        pension?: "" | "2" | "3a";
                     };
                 };
             };
@@ -1521,6 +1526,11 @@ export interface paths {
                         opening_balance?: components["schemas"]["Money"];
                         /** Format: date */
                         opening_date?: string;
+                        /**
+                         * @description Empty removes the mark
+                         * @enum {string}
+                         */
+                        pension?: "" | "2" | "3a";
                     };
                 };
             };
@@ -1792,7 +1802,7 @@ export interface paths {
                             /** Format: int32 */
                             position?: number;
                             hidden?: boolean;
-                            /** @description True when absent */
+                            /** @description When absent, true but for a pension account */
                             in_total?: boolean;
                         }[];
                     };
@@ -4197,6 +4207,64 @@ export interface paths {
                         "application/json": components["schemas"]["Situation"];
                     };
                 };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/pension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What was paid in a year into the 3a accounts that one reads */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: the current one */
+                    year?: number;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            year: number;
+                            contributions: {
+                                /**
+                                 * Format: uuid
+                                 * @description The one holder of the accounts; absent when there are several, or when one is no holder and so is not told
+                                 */
+                                user_id?: string;
+                                /** @description Transfers in, less those back to an account that is no 3a */
+                                paid: components["schemas"]["Money"];
+                                /** @description Of who is in a pension fund; absent without a holder, for another currency than CHF, or for a year that is not known */
+                                ceiling?: components["schemas"]["Money"];
+                                accounts: string[];
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
                 401: components["responses"]["Unauthenticated"];
                 404: components["responses"]["NotFound"];
             };
@@ -9026,6 +9094,11 @@ export interface components {
             type: components["schemas"]["AccountType"];
             currency: string;
             closed: boolean;
+            /**
+             * @description Absent when the account is no pension account
+             * @enum {string}
+             */
+            pension?: "2" | "3a";
             /** @enum {string} */
             level: "balance" | "read" | "edit" | "holder";
             /** @description Absent when out of range */
@@ -9077,6 +9150,12 @@ export interface components {
             }[];
             accounts: components["schemas"]["Account"][];
             totals: components["schemas"]["Money"][];
+            /** @description As in Accounts */
+            pension?: components["schemas"]["Money"][];
+            pension_unpriced?: {
+                currency: string;
+                name?: string;
+            }[];
             totals_out_of_range?: string[];
             categories: components["schemas"]["Category"][];
             payees: components["schemas"]["PayeeSuggestion"][];
@@ -9098,6 +9177,13 @@ export interface components {
             }[];
             /** @description The currencies whose total is too large for an amount, and left out of totals */
             totals_out_of_range?: string[];
+            /** @description One per currency, over the open pension accounts left out of totals */
+            pension?: components["schemas"]["Money"][];
+            /** @description What the pension sum lacks for want of a price */
+            pension_unpriced?: {
+                currency: string;
+                name?: string;
+            }[];
         };
         Right: {
             /** Format: uuid */

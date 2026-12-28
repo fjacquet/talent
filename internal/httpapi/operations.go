@@ -267,6 +267,18 @@ func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 	a.reply(w, http.StatusOK, report, err)
 }
 
+func (a *api) pension(w http.ResponseWriter, r *http.Request) {
+	year := 0 // the current one
+	if text := r.URL.Query().Get("year"); text != "" {
+		var err error
+		if year, err = strconv.Atoi(text); err != nil || year == 0 {
+			year = -1 // refused below
+		}
+	}
+	out, err := a.ledger.Pension(r.Context(), membership(r).who, year)
+	a.reply(w, http.StatusOK, out, err)
+}
+
 func (a *api) forecast(w http.ResponseWriter, r *http.Request) {
 	months := 3
 	if text := r.URL.Query().Get("months"); text != "" {
