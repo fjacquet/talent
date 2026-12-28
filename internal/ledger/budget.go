@@ -257,7 +257,8 @@ func window(lines []budgetLine, asOf time.Time) (from, to time.Time) {
 
 // budgetEntries reads what the budget counts: the category lines, not excluded, of the operations of its
 // accounts in one state, "posted" or "planned". With ids, one entry per line and its id.
-// A planned entry whose day has passed is still to be paid: it counts today, without its shift.
+// A planned entry whose day has passed is still to be paid: it counts today, and still in the next period
+// when it was shifted there.
 func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, asOf time.Time, state string, ids bool) (list []budgetEntry, splits []uuid.UUID, err error) {
 	id := "'00000000-0000-0000-0000-000000000000'::uuid"
 	if ids {
@@ -295,7 +296,7 @@ func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, as
 		row := e
 		row.category, row.value = clone(e.category), *d
 		if row.day.Before(today) {
-			row.day, row.shift = today, 0
+			row.day, row.shift = today, max(row.shift, 0)
 		}
 		list = append(list, row)
 		if ids {

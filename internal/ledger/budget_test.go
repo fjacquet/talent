@@ -662,6 +662,11 @@ func TestBudgetPlanned(t *testing.T) {
 	if p, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, State: "planned"}); err != nil || p.Count != 1 || p.Totals[0].String() != "-90.00" {
 		t.Errorf("outside planned = %d %v %v", p.Count, p.Totals, err)
 	}
+	// Late and already said for the next period: it waits for it.
+	b.planned("2026-03-01T10:00:00Z", "2026-03-28", "-11.00", &b.Fees, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 30.00 200.00", "2100.00 400.00 1530.00 170.00", "90.00")
+	rentAndFood(t, b.plan("2026-05-15"), "0.00 111.00 1500.00", "0.00 0.00 600.00", "2100.00 0.00 111.00 1989.00", "0.00")
 }
 
 // Without a right on every account there is no budget, so nothing planned either.
