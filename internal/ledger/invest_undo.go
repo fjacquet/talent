@@ -82,21 +82,20 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 			return p, u, err
 		}
 	}
-	// now is the version of an object as it stands, following the undos back; 0 when it is not what
-	// the action left.
-	now := func(object string, id uuid.UUID, current int, there, left bool) (latest, effective int, err error) {
+	// now is the version of an object as it stands, and whether it still says what the action left.
+	now := func(object string, id uuid.UUID, current int, there, left bool) (latest int, same bool, err error) {
 		switch {
 		case !left && !there:
 			err = tx.QueryRow(ctx, "SELECT max(version) FROM change_log WHERE space_id = "+curSpace+
 				" AND object = $1 AND object_id = $2", object, id).Scan(&current)
 		case !left || !there:
-			return 0, 0, err
+			return 0, false, err
 		}
 		if err != nil {
-			return 0, 0, err
+			return 0, false, err
 		}
-		effective, err = effectiveVersion(ctx, tx, object, id, current)
-		return current, effective, err
+		same, err = unchangedSince(ctx, tx, object, id, current, versions[id])
+		return current, same, err
 	}
 	for _, id := range ids {
 		list, err := s.trades(ctx, tx, "t.id = $1", id)
@@ -129,11 +128,11 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 			}
 			p.Trade.Name = held[0].Name
 		}
-		latest, effective, err := now("trade", id, current, step.current != nil, after[id] != nil)
+		latest, same, err := now("trade", id, current, step.current != nil, after[id] != nil)
 		if err != nil {
 			return p, u, err
 		}
-		if effective == 0 || effective != versions[id] {
+		if !same {
 			return block("changed")
 		}
 		if raw := before[id]; raw != nil {
@@ -169,12 +168,22 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 				return block("locked")
 			}
 		}
-		latest, effective, err := now("operation", id, current, step.current != nil, after[id] != nil)
+		latest, same, err := now("operation", id, current, step.current != nil, after[id] != nil)
 		if err != nil {
 			return p, u, err
 		}
-		if effective == 0 || effective != versions[id] {
+		if !same {
 			return block("changed")
+		}
+		if step.current != nil {
+			// now has refused an operation that is there although the action left none.
+			left := &Operation{}
+			if err := json.Unmarshal(after[id], left); err != nil {
+				return p, u, err
+			}
+			if clearedSince(step.current, left) {
+				return block("changed")
+			}
 		}
 		if raw := before[id]; raw != nil {
 			o := &Operation{}

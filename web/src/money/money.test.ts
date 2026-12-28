@@ -44,8 +44,8 @@ function run(c: Case): unknown {
   }
 }
 
-// evaluate has its own suite; exchangeCost is computed by the server only.
-const cases = (shared.cases as Case[]).filter((c) => c.fn !== 'evaluate' && c.fn !== 'exchangeCost')
+// evaluate has its own suite.
+const cases = (shared.cases as Case[]).filter((c) => c.fn !== 'evaluate')
 
 describe('shared cases', () => {
   test.each(cases.map((c, i) => [i, c.fn, c] as const))('%i %s', (_, __, c) => {
@@ -54,8 +54,9 @@ describe('shared cases', () => {
   })
 })
 
-// The same generator and the same digest are in internal/money/money_test.go.
-test('random amounts agree with the server', () => {
+// Random amounts in three currencies, one line a draw, as a digest. With shared, each line also
+// holds the parts of a total drawn before the rest.
+function digest(shares: boolean) {
   let x = shared.random.seed
   const next = () => (x = (x * 48271) % 2147483647)
   const format = (units: number, d: number) => {
@@ -67,11 +68,14 @@ test('random amounts agree with the server', () => {
     const i = next() % 3
     const cur = ['CHF', 'JPY', 'KWD'][i]
     const d = [2, 0, 3][i]
-    let total = next() * ((next() % 1000) + 1)
-    if (next() % 2 === 1) total = -total
-    const w = Array.from({ length: (next() % 6) + 1 }, () => next() % 1000)
-    w[0]++
-    const parts = split(money([format(total, d), cur]), w.map((k) => new Decimal(k)))
+    let parts: string[] = []
+    if (shares) {
+      let total = next() * ((next() % 1000) + 1)
+      if (next() % 2 === 1) total = -total
+      const w = Array.from({ length: (next() % 6) + 1 }, () => next() % 1000)
+      w[0]++
+      parts = [amounts(split(money([format(total, d), cur]), w.map((k) => new Decimal(k)))).join(',')]
+    }
     const out = next()
     const inn = (next() % 100000) + 1
     const r = rate(money([format(out, d), cur]), money([format(inn, d), cur]))
@@ -79,9 +83,19 @@ test('random amounts agree with the server', () => {
     const frac = next() % [100, 1, 1000][i]
     const sign = next() % 2 === 1 ? '-' : ''
     const value = `${sign}${whole}.${d ? String(frac).padStart(d, '0') : ''}5`
-    lines.push([cur, amounts(parts).join(','), r.toFixed(), round(new Decimal(value), cur).amount].join(';'))
+    lines.push([cur, ...parts, r.toFixed(), round(new Decimal(value), cur).amount].join(';'))
   }
-  expect(createHash('sha256').update(lines.join('\n')).digest('hex')).toBe(shared.random.sha256)
+  return createHash('sha256').update(lines.join('\n')).digest('hex')
+}
+
+// The same generator and the same digest are in internal/money/money_test.go.
+test('random amounts agree with the server', () => {
+  expect(digest(false)).toBe(shared.random.sha256)
+})
+
+// The parts that the server agreed on while it shared amounts out too.
+test('random totals are shared out to the same parts', () => {
+  expect(digest(true)).toBe('3c16cd74e0562a96708d79add92fe9493fca085b30f0e0851b0d752140768177')
 })
 
 test('rate does not limit the precision of later steps', () => {

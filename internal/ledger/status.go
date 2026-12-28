@@ -151,15 +151,17 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 			both.State = "posted"
 		}
 		if amount != nil && !sameMoney(amount, &cur.Amount) {
+			// A side that waits for its other half changes as any operation.
+			alone := cur.transferLine() == nil || cur.Transfer.State != "complete"
 			switch {
 			case amount.Currency != cur.Amount.Currency:
 				return &ErrRule{Code: "currency_mismatch"}
 			// The other sign would turn a payment, or a whole transfer, round.
 			case amount.Amount.Sign() != cur.Amount.Amount.Sign():
 				return invalid("amount")
-			case cur.transferLine() == nil && len(cur.Splits) != 1:
+			case alone && len(cur.Splits) != 1:
 				return &ErrRule{Code: "several_lines"}
-			case cur.transferLine() == nil:
+			case alone:
 				reamount(&next, *amount)
 			// Both sides move the same money, or the change goes through the transfer.
 			case !together || len(cur.Splits) != 1 || len(other.Splits) != 1 || other.Amount.Currency != amount.Currency:

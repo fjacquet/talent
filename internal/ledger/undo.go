@@ -158,11 +158,17 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 			before = found
 			continue
 		}
-		// A merge, or what the server has since confirmed, that nobody can take back any more.
+		// A merge, or what the server has since confirmed or a statement cleared, that nobody can take
+		// back any more.
 		stuck := p.Merge != nil
 		if err == nil && !stuck && !p.Possible && p.Reason == "changed" {
 			if stuck, err = confirmedByServer(ctx, tx, *found); err != nil {
 				return p, 0, nil, err
+			}
+			if !stuck {
+				if stuck, err = clearedForGood(ctx, tx, *found); err != nil {
+					return p, 0, nil, err
+				}
 			}
 			// Nor can a series come back with a category that is gone.
 			for _, side := range []string{"before", "after"} {
@@ -225,6 +231,24 @@ func confirmedByServer(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err
 		JOIN change_log run ON run.space_id = later.space_id AND run.seq = later.seq AND run.object = 'schedule'
 		  AND run.action = 'run'
 		WHERE mine.space_id = `+curSpace+` AND mine.seq = $1 AND mine.object = 'operation')`, seq).Scan(&yes)
+	return yes, err
+}
+
+// clearedForGood reports that a statement has cleared an operation of the action seq, or of a later
+// one still standing, so that the action can never be undone. A statement marks without a new version:
+// the mark shows between what one standing action left and what the next one found, or what is there
+// now. No undo goes back across that gap, and unmarking by hand is undone to the mark again.
+func clearedForGood(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM (
+		  SELECT c.after, lead(c.seq) OVER w AS later, lead(c.before->>'cleared_by') OVER w AS found, o.cleared_by
+		  FROM change_log c LEFT JOIN operation o ON o.space_id = c.space_id AND o.id = c.object_id
+		  WHERE c.space_id = `+curSpace+` AND c.object = 'operation' AND c.seq >= $1 AND c.undoes IS NULL
+		    AND c.object_id IN (SELECT object_id FROM change_log WHERE space_id = `+curSpace+`
+		      AND seq = $1 AND author = `+curUser+` AND object = 'operation')
+		    AND NOT EXISTS (SELECT FROM change_log u WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)
+		  WINDOW w AS (PARTITION BY c.object_id ORDER BY c.seq, c.version)) x
+		WHERE x.after IS NOT NULL AND x.after->>'cleared_by' IS NULL
+		  AND CASE WHEN x.later IS NULL THEN x.cleared_by IS NOT NULL ELSE x.found IS NOT NULL END)`, seq).Scan(&yes)
 	return yes, err
 }
 
@@ -428,17 +452,17 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		if err != nil {
 			return p, nil, err
 		}
-		if now != 0 {
-			if now, err = effectiveVersion(ctx, tx, "operation", id, now); err != nil {
-				return p, nil, err
-			}
-		}
-		if now != versions[id] {
+		if same, err := unchangedSince(ctx, tx, "operation", id, now, versions[id]); err != nil {
+			return p, nil, err
+		} else if !same {
 			return block("changed")
 		}
 		if c := step.current; c != nil {
 			if c.StatementID != nil {
 				return block("locked")
+			}
+			if clearedSince(c, after[id]) {
+				return block("changed")
 			}
 			accounts = append(accounts, c.Account)
 			// The rules of a change: another account of a side of a transfer, or another amount of one
@@ -529,6 +553,22 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		}
 	}
 	return p, steps, nil
+}
+
+// clearedSince reports a mark that the action did not leave: a statement clears without a new
+// version, and what it cleared is not taken back.
+func clearedSince(current, left *Operation) bool {
+	return current.ClearedBy != nil && (left == nil || left.ClearedBy == nil)
+}
+
+// unchangedSince reports that an object of version current still says what an action left as version
+// left: changed and changed back counts as not changed.
+func unchangedSince(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, current, left int) (bool, error) {
+	if current == left {
+		return true, nil
+	}
+	effective, err := effectiveVersion(ctx, tx, object, id, current)
+	return err == nil && effective == left, err
 }
 
 // effectiveVersion follows the undos back: what an undo left is what the action it undid had found, so
