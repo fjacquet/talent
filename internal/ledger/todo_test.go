@@ -1,0 +1,137 @@
+package ledger_test
+
+import (
+	"slices"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+// Alice holds the accounts, Bruno edits the joint one only: each is told what they may settle, and
+// each number is that of the screen it opens.
+func TestTodo(t *testing.T) {
+	b := newBook(t).at("2026-03-15T10:00:00Z")
+	// A file feeds the joint account and another the private one, both of January.
+	b.exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Joint, ibanJoint)
+	b.exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Private, ibanOther)
+	for _, iban := range []string{ibanJoint, ibanOther} {
+		b.load(b.Alice, camt(iban, 100_000, 1, 31, []bankEntry{{5, -1200, "R1", "PMT CARTE SHOP"}}))
+	}
+	// Lines of the file that no operation takes.
+	b.exec(b.Alice, "DELETE FROM allocation")
+
+	day := func(account uuid.UUID, on, amount string, change ...func(*ledger.SplitInput)) {
+		b.t.Helper()
+		in := b.spend(account, amount)
+		in.OperatedOn = date(on)
+		in.Splits = []ledger.SplitInput{{Amount: in.Amount}}
+		for _, c := range change {
+			c(&in.Splits[0])
+		}
+		b.create(b.Alice, in)
+	}
+	day(b.Joint, "2025-03-15", "-1.00") // twelve months ago to the day
+	day(b.Joint, "2025-03-14", "-2.00") // older
+	day(b.Joint, "2026-03-01", "-3.00", func(s *ledger.SplitInput) { s.Excluded = true })
+	day(b.Private, "2026-03-01", "-4.00")
+	// Planned ahead, then past: late. One of today is not.
+	before := b.at("2026-02-01T10:00:00Z")
+	for account, on := range map[uuid.UUID]string{b.Joint: "2026-03-14", b.Private: "2026-03-01"} {
+		in := before.spend(account, "-5.00")
+		in.OperatedOn = date(on)
+		before.create(b.Alice, in)
+	}
+	in := before.spend(b.Joint, "-6.00")
+	in.OperatedOn = date("2026-03-15")
+	before.create(b.Alice, in)
+
+	of := func(who store.Who) ledger.Todo {
+		b.t.Helper()
+		out, err := b.Todo(ctx, who)
+		b.must(err)
+		return out
+	}
+	for name, c := range map[string]struct {
+		who      store.Who
+		accounts []uuid.UUID
+	}{
+		"holder": {b.Alice, []uuid.UUID{b.Joint, b.Private}},
+		"editor": {b.Bruno, []uuid.UUID{b.Joint}},
+		"reader": {b.Chloe, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := b
+			b.t = t
+			got := of(c.who)
+			sorted := func(ids []uuid.UUID) []uuid.UUID {
+				slices.SortFunc(ids, uuid.UUID.Compare)
+				return ids
+			}
+			var imports, statements, lines []uuid.UUID
+			for _, x := range got.Imports {
+				imports = append(imports, x.Account)
+			}
+			for _, x := range got.Statements {
+				statements = append(statements, x.Account)
+				if x.Month != "2026-02" {
+					t.Errorf("month = %s", x.Month)
+				}
+			}
+			for _, x := range got.Lines {
+				lines = append(lines, x.Account)
+				list, err := b.BankLines(ctx, c.who, x.Account)
+				b.must(err)
+				if x.Count != len(list) || x.Count == 0 {
+					t.Errorf("%d lines said, %d on the page", x.Count, len(list))
+				}
+			}
+			for what, ids := range map[string][]uuid.UUID{"imports": imports, "statements": statements, "lines": lines} {
+				if !slices.Equal(sorted(ids), sorted(slices.Clone(c.accounts))) {
+					t.Errorf("%s of %v, want %v", what, ids, c.accounts)
+				}
+			}
+			if c.accounts == nil {
+				if got.Uncategorised.Count != 0 || len(got.Late) != 0 {
+					t.Errorf("a reader is told %+v", got)
+				}
+				return
+			}
+			list := func(f ledger.ListFilter) ledger.Page {
+				page, err := b.ListOperations(ctx, c.who, f)
+				b.must(err)
+				return page
+			}
+			u := got.Uncategorised
+			page := list(ledger.ListFilter{Only: "uncategorised", State: "posted", From: u.From, Among: u.Accounts})
+			// The two of the file, the old one of the joint account, and Alice's own.
+			want := map[int]int{1: 2, 2: 4}[len(c.accounts)]
+			if u.From != "2025-03-15" || u.Count != page.Count || u.Count != want {
+				t.Errorf("uncategorised from %s: %d said, %d listed, want %d", u.From, u.Count, page.Count, want)
+			}
+			late := list(ledger.ListFilter{State: "planned", To: "2026-03-14", Among: u.Accounts})
+			if len(got.Late) != late.Count || late.Count != len(c.accounts) {
+				t.Errorf("late: %d said, %d listed", len(got.Late), late.Count)
+			}
+		})
+	}
+	// An account checked once is asked for every month after: until the last whole one is validated.
+	savings := func() (n int) {
+		for _, x := range of(b.Alice).Statements {
+			if x.Account == b.Savings {
+				n++
+			}
+		}
+		return n
+	}
+	for i, to := range []string{"2026-01-31", "2026-02-28"} {
+		v, err := b.OpenStatement(ctx, b.Alice, b.Savings, ledger.StatementInput{To: to, Closing: amount("CHF", "2000.00")})
+		b.must(err)
+		_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+		b.must(err)
+		if want := 1 - i; savings() != want {
+			t.Errorf("validated to %s: %d asked", to, savings())
+		}
+	}
+}

@@ -3849,6 +3849,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/todo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is left to do on the open accounts that one may write, on the day of the family: to import, to classify, to check with the bank and to confirm */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Todo"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/portfolio": {
         parameters: {
             query?: never;
@@ -8190,6 +8230,36 @@ export interface components {
                 /** @enum {string} */
                 source: "manual" | "file";
             }[];
+        };
+        Todo: {
+            /** @description Accounts that have had a file and no bank line for 31 days */
+            imports: {
+                /** Format: uuid */
+                account_id: string;
+                /** Format: date */
+                last: string;
+            }[];
+            uncategorised: {
+                /** @description As the list of operations counts them: posted since from, in account_ids */
+                count: number;
+                /** Format: date */
+                from: string;
+                account_ids: string[];
+            };
+            /** @description Accounts checked before or fed by files whose last whole month is not validated */
+            statements: {
+                /** Format: uuid */
+                account_id: string;
+                month: string;
+            }[];
+            /** @description Bank lines still to link */
+            lines: {
+                /** Format: uuid */
+                account_id: string;
+                count: number;
+            }[];
+            /** @description Planned operations whose day is past, oldest first */
+            late: components["schemas"]["Operation"][];
         };
         Trade: {
             /** Format: uuid */

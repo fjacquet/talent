@@ -1,0 +1,144 @@
+package ledger
+
+import (
+	"context"
+	"slices"
+	"time"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// What is left to do in a session of accounts, for what the caller may settle only. Nothing is stored.
+
+// An account that has had a file and no bank line for longer than this is to be imported.
+const staleDays = 31
+
+// Todo is that reading. The budget lines over are not part of it: the budgets say them.
+type Todo struct {
+	Imports       []ImportDue    `json:"imports"`
+	Uncategorised Uncategorised  `json:"uncategorised"`
+	Statements    []StatementDue `json:"statements"`
+	Lines         []LinesDue     `json:"lines"`
+	// Late are the planned operations whose day is past, oldest first.
+	Late []Operation `json:"late"`
+}
+
+// ImportDue is an account whose latest bank line, of the day Last, is old.
+type ImportDue struct {
+	Account uuid.UUID `json:"account_id"`
+	Last    Date      `json:"last"`
+}
+
+// Uncategorised is what the list of operations counts, posted since From, in Accounts.
+type Uncategorised struct {
+	Count    int         `json:"count"`
+	From     Date        `json:"from"`
+	Accounts []uuid.UUID `json:"account_ids"`
+}
+
+// StatementDue is an account whose last whole month, "2026-02", is not validated.
+type StatementDue struct {
+	Account uuid.UUID `json:"account_id"`
+	Month   string    `json:"month"`
+}
+
+// LinesDue counts the bank lines of an account that are still to link.
+type LinesDue struct {
+	Account uuid.UUID `json:"account_id"`
+	Count   int       `json:"count"`
+}
+
+// todoAccount is what the rules read of one account; a day is "" when there is none.
+type todoAccount struct {
+	id                          uuid.UUID
+	lastLine, validated, opened Date
+	open                        int
+}
+
+// accountTasks says, on today, which accounts to import, to check with the bank and to link.
+func accountTasks(today Date, accounts []todoAccount) (imports []ImportDue, statements []StatementDue, lines []LinesDue) {
+	imports, statements, lines = []ImportDue{}, []StatementDue{}, []LinesDue{}
+	// The last day of the last whole month.
+	end := addDays(today[:8]+"01", -1)
+	for _, a := range accounts {
+		if a.lastLine != "" && a.lastLine < addDays(today, -staleDays) {
+			imports = append(imports, ImportDue{a.id, a.lastLine})
+		}
+		// Nobody has to check: only what was checked before, or is fed by files.
+		if (a.lastLine != "" || a.validated != "") && a.validated < end && a.opened <= end {
+			statements = append(statements, StatementDue{a.id, string(end[:7])})
+		}
+		if a.open > 0 {
+			lines = append(lines, LinesDue{a.id, a.open})
+		}
+	}
+	return imports, statements, lines
+}
+
+// Todo reads what is left to do on the open accounts that who may write.
+func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error) {
+	var today Date
+	var accounts []todoAccount
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if today, err = s.day(ctx, tx); err != nil {
+			return err
+		}
+		// The level is what is asked for, not a check: it stands without the Go checks too.
+		rows, err := tx.Query(ctx, `SELECT a.id, coalesce(l.last::text, ''), coalesce(st.to_on::text, ''),
+			p.opening_date::text, coalesce(l.open, 0)
+			FROM account a
+			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+` AND x.level >= $1
+			JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
+			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+curUser+`
+			LEFT JOIN (SELECT b.account_id, max(coalesce(b.booked_on, b.operated_on, b.value_on)) AS last,
+				count(*) FILTER (WHERE true`+openOnly+`) AS open
+				FROM bank_line b WHERE b.space_id = `+curSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
+			LEFT JOIN (SELECT account_id, max(to_on) AS to_on FROM statement WHERE space_id = `+curSpace+`
+				AND state = 'done' GROUP BY account_id) st ON st.account_id = a.id
+			WHERE a.space_id = `+curSpace+` AND a.closed_at IS NULL
+			ORDER BY coalesce(v.position, 0), a.name, a.id`, LevelEdit)
+		if err != nil {
+			return err
+		}
+		accounts, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (a todoAccount, err error) {
+			err = row.Scan(&a.id, &a.lastLine, &a.validated, &a.opened, &a.open)
+			return a, err
+		})
+		return err
+	})
+	if err != nil {
+		return out, err
+	}
+	out.Imports, out.Statements, out.Lines = accountTasks(today, accounts)
+	t, err := time.Parse(time.DateOnly, string(today))
+	if err != nil {
+		return out, err
+	}
+	out.Uncategorised = Uncategorised{From: Date(t.AddDate(-1, 0, 0).Format(time.DateOnly)), Accounts: []uuid.UUID{}}
+	out.Late = []Operation{}
+	for _, a := range accounts {
+		out.Uncategorised.Accounts = append(out.Uncategorised.Accounts, a.id)
+	}
+	// No account chosen would select every one that is read.
+	if len(accounts) == 0 {
+		return out, nil
+	}
+	// Both are the very lists that the page opens.
+	among := out.Uncategorised.Accounts
+	page, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "posted", Only: "uncategorised",
+		From: out.Uncategorised.From, Limit: 1})
+	if err != nil {
+		return out, err
+	}
+	out.Uncategorised.Count = page.Count
+	// shortcut: the 500 latest; page them if a family ever leaves more unconfirmed.
+	late, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "planned", To: addDays(today, -1), Limit: maxLimit})
+	if err != nil {
+		return out, err
+	}
+	out.Late = late.Operations
+	slices.Reverse(out.Late)
+	return out, nil
+}
