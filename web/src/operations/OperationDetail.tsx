@@ -17,6 +17,7 @@ import { RuleDialog, type Rule } from '../rules/Rules'
 import { ruleText } from '../rules/ruleText'
 import { OccurrenceActions } from '../schedules/OccurrenceActions'
 import { Page } from '../shell/Page'
+import { BackLink } from '../ui/BackLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Confirm } from '../ui/Confirm'
@@ -78,7 +79,9 @@ function Detail({ id }: { id: string }) {
   if (!o || !books || gone) {
     return (
       <Page title={t('operation')}>
-        <Back />
+        <BackLink>
+          <Back />
+        </BackLink>
         <Pending queries={[{ ...query, data: gone ? undefined : o }, ...queries]} />
       </Page>
     )
@@ -97,7 +100,9 @@ function Detail({ id }: { id: string }) {
         </>
       }
     >
-      <Back />
+      <BackLink>
+        <Back />
+      </BackLink>
       <Content operation={o} books={books} />
       {canEdit(account) && <LineOptions operation={o} books={books} />}
       <Actions operation={o} editable={canEdit(account)} />

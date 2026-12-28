@@ -3,6 +3,9 @@
 Une fois par mois, vérifiez que Talent et la banque disent la même chose. Il faut le droit
 d'édition sur le compte.
 
+La page [À faire](utiliser.md) signale le dernier mois entier qui n'est pas contrôlé, sur un compte déjà
+contrôlé une fois ou alimenté par des fichiers, et les lignes de banque à relier.
+
 ## Faire le contrôle
 
 1. Ouvrez le compte, puis **Contrôler avec la banque**.

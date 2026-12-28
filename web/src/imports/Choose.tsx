@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { FileText, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { useRefresh } from '../api/queries'
+import { accountsQuery, useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, today } from '../lib/dateInput'
 import { Page } from '../shell/Page'
+import { BackLink } from '../ui/BackLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -17,19 +18,23 @@ import { useAction } from '../ui/useAction'
 import { historyQuery, importsQuery, previewQuery } from './queries'
 import { UndoImport } from './UndoImport'
 
-export function Choose({ start, forget }: { start: (files: File[]) => void; forget: () => void }) {
+export function Choose({ start, forget, from }: { start: (files: File[]) => void; forget: () => void; from?: string }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
   const preview = useQuery(previewQuery(space.id))
+  // The account that the files are wanted for, only said: each file names its own.
+  const [params] = useSearchParams()
+  const wanted = useQuery(accountsQuery(space.id)).data?.accounts.find((a) => a.id === params.get('account'))
   const past = useQuery(importsQuery(space.id))
   const history = useQuery(historyQuery(space.id))
   const [over, setOver] = useState(false)
   const [undoing, setUndoing] = useState<components['schemas']['ImportSummary']>()
 
   return (
-    <Page title={t('import')}>
+    <Page title={t('import')} eyebrow={wanted?.name}>
+      <BackLink from={from} />
       <div className="columns wide">
         <div className="stack">
           {preview.data && (

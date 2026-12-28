@@ -1,4 +1,5 @@
 // A new budget, and the changes its owner makes: lines, amounts, accounts, sharing.
+import { BackLink } from '../ui/BackLink'
 import { useQuery } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 import { ChevronLeft, Trash2 } from 'lucide-react'
@@ -199,10 +200,12 @@ export function BudgetScreen() {
   const categories = [...books.categories.values()]
   return (
     <Page title={title}>
-      <Link to="/budgets" className="back">
-        <ChevronLeft aria-hidden="true" />
-        {t('budgets')}
-      </Link>
+      <BackLink>
+        <Link to="/budgets" className="back">
+          <ChevronLeft aria-hidden="true" />
+          {t('budgets')}
+        </Link>
+      </BackLink>
       {budget ? (
         <Change key={budget.id} budget={budget} accounts={accounts} categories={categories} />
       ) : (

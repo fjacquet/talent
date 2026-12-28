@@ -18,6 +18,7 @@ import { usePlanned } from '../schedules/queries'
 import { LastBackup } from '../settings/LastBackup'
 import { Page } from '../shell/Page'
 import { useScreenTitle } from '../shell/useScreenTitle'
+import { useTodoCount } from '../todo/useTodo'
 import { Card } from '../ui/Card'
 import { Disc } from '../ui/Disc'
 import { Pending } from '../ui/Pending'
@@ -54,6 +55,7 @@ export function Home() {
 
   const offline = useOffline()
   const wide = useWide()
+  const toDo = useTodoCount()
   const reminded = useDue(space.id, now)
   const planned = usePlanned(space.id).data?.operations
   const due = wide ? within(planned ?? [], now, ahead) : reminded
@@ -119,6 +121,10 @@ export function Home() {
       <div className="home-alerts">
         <Waiting />
         <LastBackup lateOnly />
+        {/* On a phone only: a computer has it in its menu. Its line is kept while it is counted. */}
+        {!wide && !offline && toDo !== 0 && (
+          <p className="home-links home-todo">{toDo !== undefined && <Link to="/todo">{t('todoCount', { count: toDo })}</Link>}</p>
+        )}
       </div>
       <div className="hero home-head situation">
         <HiddenTitle title={space.name} />

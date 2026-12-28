@@ -202,7 +202,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	case "":
 	case "uncategorised":
 		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
-			" AND x.kind = 'category' AND x.category_id IS NULL)")
+			" AND x.kind = 'category' AND x.category_id IS NULL AND NOT x.excluded)")
 	case "awaiting":
 		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
 			" AND x.kind = 'transfer' AND transfer_state(x.transfer_id) = 'awaiting')")

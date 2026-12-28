@@ -12,6 +12,7 @@ import { today } from '../lib/dateInput'
 import { useKeys } from '../lib/shortcuts'
 import { CompleteFrom, ImportLink, useCopy, useOffline, Waiting } from '../offline/Offline'
 import { Page } from '../shell/Page'
+import { BackLink } from '../ui/BackLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -30,6 +31,7 @@ export function OperationsScreen() {
   const { t } = useTranslation()
   return (
     <Page title={t('allOperationsTitle')}>
+      <BackLink />
       <div className="import-links">
         <ImportLink className="button plain" />
         <Link to="/schedules" className="button plain">
@@ -92,7 +94,7 @@ export function Operations({ account }: { account?: Account }) {
       if (value) next.set(name, value)
       else next.delete(name)
     }
-    setParams(next, { replace: true })
+    setParams(next, { replace: true, state: location.state })
   }
 
   const list = useInfiniteQuery({

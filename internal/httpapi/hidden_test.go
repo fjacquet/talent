@@ -112,7 +112,7 @@ func answers(t *testing.T, person, hidden int) string {
 		"/reports/net-worth?step=auto&account=" + account,
 		"/reports/running?category=none&side=spent&currency=CHF",
 		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account,
-		"/reports/situation", "/portfolio"} {
+		"/reports/situation", "/portfolio", "/todo"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	made := `{"rule":{"text":"shop","sense":"expense","excluded":true},"apply":true}`
@@ -138,7 +138,7 @@ func answers(t *testing.T, person, hidden int) string {
 	call("POST", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-03;4;CHF\n"}`)
 	for _, path := range []string{"/accounts", "/accounts/" + invest + "/portfolio", "/holdings/" + holding,
 		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12", "/reports/net-worth?step=auto&account=" + invest,
-		"/reports/situation", "/portfolio"} {
+		"/reports/situation", "/portfolio", "/todo"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	preview := call("GET", "/spaces/{space}/undo", "")
@@ -157,6 +157,7 @@ func answers(t *testing.T, person, hidden int) string {
 	now := call("GET", "/spaces/{space}/imports/preview", "")
 	done := field(t, call("POST", "/spaces/{space}/imports/preview/commit", `{"digest":"`+field(t, now, "digest")+`"}`), "id")
 	call("GET", "/spaces/{space}/imports", "")
+	call("GET", "/spaces/{space}/todo", "")
 	call("GET", "/spaces/{space}/undo", "")
 	call("DELETE", "/spaces/{space}/imports/"+done, "")
 	call("GET", "/spaces/{space}/imports", "")

@@ -3,6 +3,9 @@
 **Importer** se trouve dans **Opérations**, dans **Comptes**, sur l'accueil tant qu'il n'y a aucun
 compte, et dans le menu d'un grand écran. Rien n'est écrit avant que vous n'ayez vu l'aperçu.
 
+La page [À faire](utiliser.md) rappelle d'importer un compte dont la dernière ligne de banque, ou le dernier mouvement de
+titres importé, a plus de 31 jours.
+
 ## Les fichiers
 
 Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, les
