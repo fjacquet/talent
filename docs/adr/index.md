@@ -20,3 +20,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [014](ADR-014-logos.md) | Logos pris sur le site même, sans service tiers |
 | [015](ADR-015-copie-hors-ligne.md) | Hors ligne : une copie entière, pas un flux de changements |
 | [016](ADR-016-migrations.md) | Une migration appliquée ne change plus |
+| [017](ADR-017-securite-maison.md) | Garde réseau, limite d'essais et sessions restent les nôtres |
