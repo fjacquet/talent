@@ -173,7 +173,8 @@ func TestUnknownQueryParameterIsRefused(t *testing.T) {
 	list := s.fill("/spaces/{space}/operations", holder)
 	joint := s.fill("{joint}", holder)
 	for person, client := range s.clients {
-		for _, path := range []string{list + "?account_id=" + joint, "/me?x=1"} {
+		// A query that cannot be read is not read by halves.
+		for _, path := range []string{list + "?account_id=" + joint, "/me?x=1", list + "?text=100%", list + "?account=%zz"} {
 			res := client.do("GET", path, nil)
 			if res.Code != 400 || !strings.Contains(res.Body.String(), `"code":"invalid_request","field":"query"`) {
 				t.Errorf("%s, %s: %d %s", personNames[person], path, res.Code, res.Body)
