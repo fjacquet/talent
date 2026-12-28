@@ -466,3 +466,49 @@ func TestTransferIDTaken(t *testing.T) {
 	_, err = b.CreateTransfer(ctx, b.Alice, other)
 	code(t, err, "id_reused")
 }
+
+// A side that the bank holds a part of stays, and the link is broken.
+func TestDeleteWithPartlyLinkedSide(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-100.00;CHF")
+	move := chf(b.Joint, b.Savings, "300.00")
+	move.Date = "2026-01-30"
+	b.transfer(b.Alice, move)
+	b.match(lines[0].ID, on(b.get(b.Alice, move.OutID), "-100.00"))
+	out, in := b.get(b.Alice, move.OutID), b.get(b.Alice, move.InID)
+	ids, err := b.Deletion(ctx, b.Alice, in.ID)
+	b.must(err)
+	deleted, err := b.DeleteOperation(ctx, b.Alice, in.ID, in.Version)
+	b.must(err)
+	if !slices.Equal(ids, []uuid.UUID{in.ID}) || !slices.Equal(deleted, ids) {
+		t.Fatalf("ids = %v, deleted = %v", ids, deleted)
+	}
+	if got := b.get(b.Alice, out.ID); got.Transfer.State != "awaiting" || got.Version != out.Version ||
+		got.Bank == nil || got.Bank.Left.String() != "-200.00" {
+		t.Fatalf("other = %+v", got)
+	}
+	b.undo(b.Alice)
+	if b.ref(b.Alice, in.ID).State != "complete" || facts(t, b.get(b.Alice, in.ID)) != facts(t, in) ||
+		facts(t, b.get(b.Alice, out.ID)) != facts(t, out) {
+		t.Fatal("not back as it was")
+	}
+}
+
+// The same when the partly linked side is out of sight: the answer is that of any hidden side.
+func TestDeleteWithHiddenPartlyLinkedSide(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-100.00;CHF")
+	move := chf(b.Joint, b.Savings, "300.00")
+	move.Date = "2026-01-30"
+	b.transfer(b.Alice, move)
+	b.match(lines[0].ID, on(b.get(b.Alice, move.OutID), "-100.00"))
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, 3))
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 0))
+	ids, err := b.Deletion(ctx, b.Bruno, move.InID)
+	b.must(err)
+	deleted, err := b.DeleteOperation(ctx, b.Bruno, move.InID, b.get(b.Bruno, move.InID).Version)
+	b.must(err)
+	if !slices.Equal(ids, []uuid.UUID{move.InID}) || !slices.Equal(deleted, ids) {
+		t.Fatalf("ids = %v, deleted = %v", ids, deleted)
+	}
+}

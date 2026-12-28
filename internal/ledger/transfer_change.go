@@ -99,6 +99,10 @@ func (s *Service) removal(ctx context.Context, tx pgx.Tx, cur *Operation) ([]*Op
 	if locked, err := bookingLocked(ctx, tx, nil, other); err != nil || locked {
 		return []*Operation{cur}, err
 	}
+	// Partly linked to the bank, it stays too.
+	if links, err := linksOf(ctx, tx, other.ID); err != nil || len(links) > 0 {
+		return []*Operation{cur}, err
+	}
 	return []*Operation{cur, other}, nil
 }
 
