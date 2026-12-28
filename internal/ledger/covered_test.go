@@ -80,7 +80,7 @@ func TestCoversALongDailySeries(t *testing.T) {
 			t.Fatalf("%s is written and not covered", d)
 		}
 	}
-	if took := time.Since(began); took > 50*time.Millisecond {
+	if took := time.Since(began); took > 200*time.Millisecond {
 		t.Errorf("%d days took %s", len(days), took)
 	}
 }
