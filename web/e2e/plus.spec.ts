@@ -31,6 +31,9 @@ async function source(page: Page) {
   })
 }
 
+const opened = async (page: Page, space: string, id: string) =>
+  (await call<{ accounts: { id: string; opening_date?: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)).accounts.find((a) => a.id === id)!.opening_date
+
 const books = (page: Page, space: string) =>
   Promise.all([
     call<{ accounts: { name: string; balance: { amount: string } }[] }>(page, 'GET', `/spaces/${space}/accounts`),
@@ -148,13 +151,15 @@ test('an account opened today takes a crypto bought last year: one press moves i
   await dialog.getByLabel('Quantité').fill('0,5')
   await dialog.getByLabel('Depuis le').fill(lastYear)
   await dialog.getByLabel('Montant hors frais (CHF)').fill('2000')
-  await expect(dialog.getByLabel('Solde ce jour-là')).toHaveValue('7000,00')
-  await expect(dialog).toContainText(amount('Pour que le solde d’aujourd’hui reste 5 000,00 CHF.'))
   await check(page, 'plus-earlier')
   await moveIt.scrollIntoViewIfNeeded()
   if (shots) await page.screenshot({ path: `${shots}/plus-earlier.png` })
   await moveIt.click()
-  await expect(dialog.getByText(/Le compte commence désormais le 12 mars/)).toBeVisible()
+  await expect(dialog).toContainText(amount('Le compte commencera le 12 mars ' + lastYear.slice(0, 4) + ', avec 7 000,00 CHF.'))
+  // Only marked: nothing is written before the save.
+  expect(await opened(page, space, id)).toBe(now)
+  await expect(dialog.getByLabel('Solde ce jour-là')).toHaveValue('7000,00')
+  await expect(dialog).toContainText(amount('Pour que le solde d’aujourd’hui reste 5 000,00 CHF.'))
   await expect(dialog.getByLabel('Montant hors frais (CHF)')).toHaveValue('2000')
   await expect(dialog.getByLabel('Depuis le')).toHaveValue(lastYear)
   await dialog.getByRole('button', { name: 'Enregistrer' }).click()
@@ -173,20 +178,18 @@ test('an account opened today takes a crypto bought last year: one press moves i
   await page.getByLabel('Montant hors frais (CHF)').fill('100')
   await page.getByLabel('Date').fill(lastYear)
   await moveIt.click()
-  await expect(page.getByText(/Le compte commence désormais/)).toBeVisible()
+  // The figure follows the amount until one is typed.
+  await expect(page.getByLabel('Solde ce jour-là')).toHaveValue('5100,00')
+  await page.getByLabel('Montant hors frais (CHF)').fill('150')
+  await expect(page.getByLabel('Solde ce jour-là')).toHaveValue('5150,00')
+  await button(page, 'Revenir en arrière').click()
+  await button(page, 'Enregistrer').click()
+  await expect(title(page, 'Jeton')).toHaveCount(0)
+  expect(await opened(page, space, other)).toBe(now)
+  await moveIt.click()
   await button(page, 'Enregistrer').click()
   await expect(title(page, 'Jeton')).toBeVisible()
 
-  // And the ordinary entry, with the date row of a phone.
-  await account(page, space, 'Courant', 'CHF', '100')
-  const fresh = (await call(page, 'POST', `/spaces/${space}/accounts`, { name: 'Neuf', type: 'current', currency: 'CHF', opening_balance: { amount: '0', currency: 'CHF' }, opening_date: now })).id
-  await page.goto(`/operations/new?account=${fresh}`)
-  await page.locator('#amount').fill('12')
-  await page.getByLabel('Choisir dans le calendrier').fill(lastYear)
-  await expect(page.getByLabel('Solde ce jour-là')).toHaveValue('12,00')
-  await moveIt.click()
-  await expect(page.getByText(/Le compte commence désormais/)).toBeVisible()
-  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(`12.03.${lastYear.slice(0, 4)}`)
 })
 
 test('a purchase dated before an empty account begins leaves it empty today, and loses nothing', async ({ page, server, authenticator: _ }) => {
@@ -205,12 +208,35 @@ test('a purchase dated before an empty account begins leaves it empty today, and
   await dialog.getByLabel('Quantité').fill('0,01')
   await dialog.getByLabel('Depuis le').fill(lastYear)
   await dialog.getByLabel('Montant hors frais (CHF)').fill('740')
-  await expect(dialog.getByLabel('Solde ce jour-là')).toHaveValue('740,00')
   await button(page, `Faire commencer le compte le 12 mars ${lastYear.slice(0, 4)}`).click()
-  await expect(dialog.getByText(/Le compte commence désormais/)).toBeVisible()
+  await expect(dialog.getByLabel('Solde ce jour-là')).toHaveValue('740,00')
   await dialog.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(dialog).toHaveCount(0)
   await expect.poll(() => books(page, space)).toEqual({ balance: '0.00', held: ['Bitcoin 0.01'] })
   const situation = await call<{ currencies: { change?: { amount: string } }[] }>(page, 'GET', `/spaces/${space}/reports/situation`)
   expect(situation.currencies.map((c) => c.change?.amount)).toEqual(['0.00'])
+})
+
+test('a validated statement keeps the opening balance, and says what today becomes', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const now = new Date().toLocaleDateString('sv')
+  const lastYear = `${Number(now.slice(0, 4)) - 1}-03-12`
+  const hundred = { amount: '100', currency: 'CHF' }
+  const id = (await call(page, 'POST', `/spaces/${space}/accounts`, { name: 'Cryptos', type: 'invest', currency: 'CHF', opening_balance: hundred, opening_date: now })).id
+  const statement = await call(page, 'POST', `/spaces/${space}/accounts/${id}/statements`, { to_on: now, closing: hundred })
+  await call(page, 'POST', `/spaces/${space}/statements/${statement.id}/close`)
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: id, name: 'Jeton', symbol: 'JET', nature: 'crypto', currency: 'CHF' })
+  await page.goto(`/accounts/${id}/trade`)
+  await page.getByLabel('Quantité').fill('1')
+  await page.getByLabel('Montant hors frais (CHF)').fill('40')
+  await page.getByLabel('Date').fill(lastYear)
+  await expect(page.locator('main')).toContainText(amount('Le solde d’aujourd’hui deviendra 60,00 CHF.'))
+  await button(page, `Faire commencer le compte le 12 mars ${lastYear.slice(0, 4)}`).click()
+  await expect(page.getByLabel('Solde ce jour-là')).toHaveCount(0)
+  await button(page, 'Enregistrer').click()
+  await expect(title(page, 'Jeton')).toBeVisible()
+  expect(await opened(page, space, id)).toBe(lastYear)
+  const list = await call<{ accounts: { balance: { amount: string } }[] }>(page, 'GET', `/spaces/${space}/accounts`)
+  expect(list.accounts[0].balance.amount).toBe('60.00')
 })

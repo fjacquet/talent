@@ -1684,5 +1684,9 @@
   "openingMoved": "The account now starts on {{day}}.",
   "openingThatDay": "Balance on that day",
   "openingKeeps": "So that today’s balance stays {{amount}}.",
-  "openingAmountFirst": "Give the amount first."
+  "openingAmountFirst": "Give the amount first.",
+  "openingWill": "The account will start on {{day}}, with {{amount}}.",
+  "openingBack": "Take it back",
+  "openingLocked": "A validated statement starts from the opening balance: it does not change.",
+  "openingToday": "Today’s balance will become {{amount}}."
 }

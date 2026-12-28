@@ -2,7 +2,7 @@
 // The form by hand takes over when no listing can be had.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BeforeOpening } from '../accounts/BeforeOpening'
+import { useOpening } from '../accounts/BeforeOpening'
 import { amountError } from '../accounts/fields'
 import { api, ApiError } from '../api/client'
 import { useRefresh, type Account } from '../api/queries'
@@ -154,7 +154,6 @@ function BySymbol({ account, positions, onByHand, onClose, entry }: Props & { on
   const asked = chosen && onDay?.key === `${chosen.symbol} ${day}` ? onDay : undefined
   const listing = asked?.listing
   const proposal = units && listing?.price && !listing.split && listing.currency === currency ? atPrice(units, listing.price, currency) : undefined
-  const early = !!quantity && !!day && !!account.opening_date && day < account.opening_date
   const dropTaken = () => {
     if (!taken) return
     setCost('')
@@ -172,12 +171,21 @@ function BySymbol({ account, positions, onByHand, onClose, entry }: Props & { on
     return 'error' in parsed ? amountError(t, parsed.error, text, code) : true
   }
 
+  const opening = useOpening(
+    account,
+    quantity ? day : '',
+    { kind: how, amount: read(cost, currency)?.amount, fee: read(fee, currency)?.amount, foreign: currency !== account.currency, paid: read(paid, account.currency)?.amount },
+    onClose,
+  )
+
   async function save(c: Candidate) {
-    if (early) return
+    if (opening.blocked) return
     let made = ids.get(c.symbol)
     if (!made) ids.set(c.symbol, (made = { holding: newId(), trade: newId() }))
     const id = target?.id ?? made.holding
     try {
+      // First the account, when it is to begin earlier.
+      await opening.write()
       if (!target) {
         await api.POST('/spaces/{space}/holdings', {
           params: { path: { space: space.id } },
@@ -346,12 +354,7 @@ function BySymbol({ account, positions, onByHand, onClose, entry }: Props & { on
             </Button>
           )}
           <ErrorMessage error={pricing.error} />
-          <BeforeOpening
-            account={account}
-            day={quantity ? day : ''}
-            entry={{ kind: how, amount: read(cost, currency)?.amount, fee: read(fee, currency)?.amount, foreign: currency !== account.currency, paid: read(paid, account.currency)?.amount }}
-            onLeave={onClose}
-          />
+          {opening.node}
           <ErrorMessage error={error} />
           <Button variant="primary" type="submit" isPending={busy}>
             {t('save')}

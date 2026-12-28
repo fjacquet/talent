@@ -4,7 +4,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
-import { BeforeOpening } from '../accounts/BeforeOpening'
+import { useOpening } from '../accounts/BeforeOpening'
 import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
 import { accountsQuery, useRefresh, useRenewing, type Account } from '../api/queries'
@@ -150,7 +150,16 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
   }
   const validDecimal = (text: string) => (parseDecimal(text) ? true : t('decimalUnreadable'))
 
+  // A movement being changed has moved its money already: a new day leaves the opening figure.
+  const opening = useOpening(
+    account,
+    day,
+    { kind: trade ? 'in' : kind, amount: read(amount, currency)?.amount, fee: read(fee, currency)?.amount, foreign: currency !== account.currency, paid: read(paid, account.currency)?.amount },
+  )
+
   async function save() {
+    if (opening.blocked) return
+    await opening.write()
     const body = {
       holding_id: holding.id,
       day,
@@ -295,11 +304,7 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
               />
             )}
             <Field label={t('date')} value={day} onChange={setDay} isRequired inputProps={{ type: 'date' }} />
-            <BeforeOpening
-              account={account}
-              day={day}
-              entry={{ kind, amount: read(amount, currency)?.amount, fee: read(fee, currency)?.amount, foreign: !same, paid: read(paid, account.currency)?.amount }}
-            />
+            {opening.node}
             <ErrorMessage error={error} />
             <Button variant="primary" type="submit" isPending={busy}>
               {t('save')}

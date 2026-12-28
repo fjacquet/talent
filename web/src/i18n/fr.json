@@ -1684,5 +1684,9 @@
   "openingMoved": "Le compte commence désormais le {{day}}.",
   "openingThatDay": "Solde ce jour-là",
   "openingKeeps": "Pour que le solde d’aujourd’hui reste {{amount}}.",
-  "openingAmountFirst": "Donnez d’abord le montant."
+  "openingAmountFirst": "Donnez d’abord le montant.",
+  "openingWill": "Le compte commencera le {{day}}, avec {{amount}}.",
+  "openingBack": "Revenir en arrière",
+  "openingLocked": "Un relevé validé part du solde de départ : il ne change pas.",
+  "openingToday": "Le solde d’aujourd’hui deviendra {{amount}}."
 }

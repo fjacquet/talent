@@ -4,7 +4,6 @@ import { ArrowLeftRight, Split } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { BeforeOpening } from '../accounts/BeforeOpening'
 import { amountError } from '../accounts/fields'
 import { api, ApiError, type Operation } from '../api/client'
 import { accountsQuery, categoriesQuery, useRefresh, type Account, type Category } from '../api/queries'
@@ -590,7 +589,6 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                   </p>
                 )}
                 <DateRow value={dateText} onChange={setDateText} opened={opened} invalid={asked && !date} />
-                {!side && account && !offline && <BeforeOpening key={account.id} account={account} day={date ?? ''} entry={{ kind: direction, amount: amount?.amount.replace('-', '') }} />}
                 {!side && !lines && !adjustment && (
                   <button
                     type="button"
