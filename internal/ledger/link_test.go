@@ -303,3 +303,25 @@ func TestCorrectionTakesTheBankMarkAway(t *testing.T) {
 		t.Fatalf("manual = %+v %+v", got, got.Bank)
 	}
 }
+
+// A correction through the bank may change a side that waits for its other half.
+func TestMatchCorrectsAwaitingSide(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-310.00;CHF")
+	move := chf(b.Joint, b.Savings, "300.00")
+	b.transfer(b.Alice, move)
+	out := b.get(b.Alice, move.OutID)
+	correction := func() ledger.LineLink {
+		l := on(out, "-310.00")
+		l.Correct = &ledger.Correction{Amount: amount("CHF", "-310.00")}
+		return l
+	}
+	_, err := b.Match(ctx, b.Alice, lines[0].ID, []ledger.LineLink{correction()})
+	code(t, err, "transfer_other_side")
+	out, err = b.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
+	b.must(err)
+	got := b.match(lines[0].ID, correction()).Operations[0]
+	if b.shape(got) != "transfer -310.00" || got.Status != "cleared" || got.Transfer.State != "awaiting" {
+		t.Fatalf("got = %+v %q", got, b.shape(got))
+	}
+}

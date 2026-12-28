@@ -545,3 +545,33 @@ func TestNoteOfTransferWithCheckedSide(t *testing.T) {
 		code(t, err, "transfer_other_side")
 	}
 }
+
+// What was really paid may differ on a side that waits for its other half, as with any change.
+func TestConfirmAwaitingSideWithAmount(t *testing.T) {
+	b := newBook(t)
+	move := chf(b.Joint, b.Savings, "300.00")
+	move.Date = "2150-01-01"
+	b.transfer(b.Alice, move)
+	out := b.get(b.Alice, move.OutID)
+	out, err := b.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
+	b.must(err)
+	day := ledger.Date("2026-02-01")
+	out = b.patch(b.Alice, out.ID, out.Version, ledger.OperationPatch{OperatedOn: ledger.Set(&day)})
+	got, err := b.Confirm(ctx, b.Alice, out.ID, out.Version, money2("CHF", "-310.00"))
+	b.must(err)
+	if got.State != "posted" || b.shape(got) != "transfer -310.00" || got.Transfer.State != "awaiting" {
+		t.Fatalf("got = %+v %q", got, b.shape(got))
+	}
+}
+
+// A complete transfer whose other side is out of sight keeps its amount.
+func TestConfirmWithAmountAndHiddenSide(t *testing.T) {
+	b := newBook(t)
+	move := chf(b.Private, b.Joint, "300.00")
+	move.Date = "2150-01-01"
+	b.transfer(b.Alice, move)
+	day := ledger.Date("2026-02-01")
+	in := b.patch(b.Bruno, move.InID, 1, ledger.OperationPatch{OperatedOn: ledger.Set(&day)})
+	_, err := b.Confirm(ctx, b.Bruno, in.ID, in.Version, money2("CHF", "310.00"))
+	code(t, err, "transfer_other_side")
+}

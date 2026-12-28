@@ -253,7 +253,8 @@ func takeBank(next *Operation, operatedOn, bookedOn, valueOn string, day, latest
 	}
 }
 
-// correct changes the amount and the lines of next as c says. The transfer line stays what it is.
+// correct changes the amount and the lines of next as c says. The line of a complete transfer stays
+// what it is.
 func correct(next *Operation, c Correction) error {
 	if c.Amount.Currency != next.Amount.Currency {
 		return &ErrRule{Code: "currency_mismatch"}
@@ -276,7 +277,7 @@ func correct(next *Operation, c Correction) error {
 	default:
 		return invalid("splits")
 	}
-	if line != nil {
+	if line != nil && next.Transfer.State == "complete" {
 		if now := next.transferLine(); now == nil || !sameMoney(&now.Amount, &line.Amount) {
 			return conflict("transfer_other_side")
 		}
