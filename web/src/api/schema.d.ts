@@ -8086,7 +8086,7 @@ export interface components {
                 change?: components["schemas"]["Money"];
                 /** @description Accounts opened since */
                 added_accounts: number;
-                /** @description Holdings of the other accounts with an entry of securities since, on neither side */
+                /** @description Holdings of the other accounts with securities entered or taken out since, on neither side */
                 added_holdings: number;
                 /** @description Holdings without a price on one of the two days */
                 unpriced: number;

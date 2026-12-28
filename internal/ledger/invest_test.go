@@ -560,6 +560,37 @@ func TestSituation(t *testing.T) {
 	}
 }
 
+func TestSituationOfSecuritiesEnteredAndTakenOut(t *testing.T) {
+	b, h := investBook(t) // the clock says 2026-04-15: since 2026-03-15
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	reward := b.holding(b.Alice, b.Joint, "Sample Coin", "COIN", "CHF")
+	b.trade(b.Alice, deal(reward, "2026-02-02", "buy", "1", "10.00", ""))
+	b.trade(b.Alice, deal(reward, "2026-04-01", "reward", "1", "", ""))
+	line := func() string {
+		for _, l := range changed(b.situation(b.Alice)) {
+			if strings.HasPrefix(l, "CHF") {
+				return l
+			}
+		}
+		return ""
+	}
+	// A reward is a gain: one more unit at 10.
+	if got := line(); got != "CHF 10.00 0 0 0" {
+		t.Fatalf("reward: %s", got)
+	}
+	for _, kind := range []string{"in", "out"} {
+		total := ""
+		if kind == "in" {
+			total = "50.00"
+		}
+		tr := b.trade(b.Alice, deal(h, "2026-04-02", kind, "5", total, ""))
+		if got := line(); got != "CHF 10.00 0 1 0" {
+			t.Fatalf("%s: %s (%v)", kind, got, tr.Kind)
+		}
+		b.takeBack(b.Alice)
+	}
+}
+
 func TestPortfolioOfAll(t *testing.T) {
 	b, h := investBook(t)
 	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))

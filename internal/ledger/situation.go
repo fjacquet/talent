@@ -31,8 +31,8 @@ type SituationLine struct {
 	Currency string `json:"currency"`
 	// Change is absent when nothing of the currency was there on both days, or no amount can hold it.
 	Change *money.Money `json:"change,omitempty"`
-	// AddedAccounts counts the accounts opened since, AddedHoldings the holdings of the others that came
-	// in by an entry of securities, Unpriced the holdings without a price on one of the two days. A
+	// AddedAccounts counts the accounts opened since, AddedHoldings the holdings of the others that had
+	// securities entered or taken out by hand, Unpriced the holdings without a price on one of the two days. A
 	// holding counted in one of the last two is on neither side.
 	AddedAccounts int `json:"added_accounts"`
 	AddedHoldings int `json:"added_holdings"`
@@ -52,8 +52,8 @@ type part struct {
 	amount   *apd.Decimal
 	// opening is the opening balance of an account.
 	opening *apd.Decimal
-	// added marks a holding that came in since by an entry of securities.
-	added bool
+	// entered marks a holding with securities entered or taken out by hand since.
+	entered bool
 }
 
 // changes compares what there was with what there is now, per currency. What there was has its own
@@ -93,7 +93,7 @@ func changes(then, now []part) []SituationLine {
 	for _, p := range now {
 		old, there := before[p.of]
 		switch {
-		case p.added:
+		case p.entered:
 			// A holding of an account opened since counts as that account only.
 			if l := of(p.currency); !opened[p.of.account] {
 				l.holdings++
@@ -125,15 +125,12 @@ func changes(then, now []part) []SituationLine {
 	return out
 }
 
-// entered says that h came in by an entry of securities between since and upTo: nothing was held at the
-// end of since, and its first movement after is one.
+// entered says that securities of h were entered or taken out by hand after since, up to upTo: what
+// that changes is neither gain nor loss, and nothing is estimated.
 func (h *held) entered(since, upTo string) bool {
-	if invest.Quantities(h.trades, []string{since})[0].Sign() != 0 {
-		return false
-	}
-	// The movements are in the order of their days.
-	i := slices.IndexFunc(h.trades, func(t invest.Trade) bool { return t.Day > since && t.Day <= upTo && t.Kind != "split" })
-	return i >= 0 && h.trades[i].Kind == "in"
+	return slices.ContainsFunc(h.trades, func(t invest.Trade) bool {
+		return t.Day > since && t.Day <= upTo && (t.Kind == "in" || t.Kind == "out")
+	})
 }
 
 // Situation gives, per currency, the change of the total since the same day of the month before, or
@@ -219,7 +216,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 					return p
 				}
 				p := value(values[1])
-				p.added = h.entered(days[0], upTo)
+				p.entered = h.entered(days[0], upTo)
 				now = append(now, p)
 				if known[0] {
 					then = append(then, value(values[0]))
