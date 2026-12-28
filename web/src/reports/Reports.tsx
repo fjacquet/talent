@@ -60,12 +60,15 @@ export function Reports() {
   const spending = ({ from, to }: Range) => ({
     queryKey: ['spending', space.id, { from, to }, by, among],
     placeholderData: keepPreviousData,
-    queryFn: async () =>
-      (
+    // With the grouping it answers: while another loads, the data shown is still that of the last one.
+    queryFn: async () => ({
+      ...(
         await api.GET('/spaces/{space}/reports/spending', {
           params: { path: { space: space.id }, query: { by, among, ...(from && { from }), ...(to && { to }) } },
         })
       ).data!,
+      by,
+    }),
   })
   const report = useQuery(spending(sides?.current ?? range))
   const other = useQuery({ ...spending(sides?.other ?? range), enabled: !!sides })
@@ -290,8 +293,8 @@ export function Reports() {
             }
             return (
               <Fragment key={currency}>
-                {/* Until the answer by category is there, the rows of another grouping are not drawn as categories. */}
-                {chart === 'sankey' && by === 'category' && !report.isPlaceholderData && (
+                {/* The rows of another grouping, still shown while this one loads, are not drawn as categories. */}
+                {chart === 'sankey' && by === 'category' && report.data.by === 'category' && (
                   <Sankey key={`${range.from} ${range.to} ${among}`} report={figures} link={(r, on) => operations(r, currency, range, on)} />
                 )}
                 <Card className="report">

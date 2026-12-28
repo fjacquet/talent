@@ -87,7 +87,7 @@ test('a band by the finger and by the keyboard, or the bars', async ({ page, ser
   await expect(page.getByRole('radio', { name: 'Sankey' })).toHaveCount(0)
 })
 
-test('a refunded band, the middle of a slanted one, and no drawing of another grouping', async ({ page, server, authenticator: _ }) => {
+test('a refunded band, the middle of a slanted one, and the drawing kept while loading, but not of another grouping', async ({ page, server, authenticator: _ }) => {
   await books(page, server)
   const space = await spaceId(page)
   const [{ id: courant }] = (await call<{ accounts: { id: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)).accounts
@@ -115,15 +115,27 @@ test('a refunded band, the middle of a slanted one, and no drawing of another gr
   await page.mouse.click(middle.x, middle.y)
   await expect(band(page, 'Alimentation')).toHaveAttribute('aria-pressed', 'true')
 
-  // Held back, the answer by category leaves nothing drawn of the payees.
+  // Held back, the answer for another period leaves the drawing there, marked as the list is: nothing jumps.
+  let answer = () => {}
+  const hold = () => {
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    return page.route('**/reports/spending?*by=category*', async (route) => {
+      await held
+      await route.continue()
+    })
+  }
+  await hold()
+  await page.getByRole('button', { name: 'Période précédente' }).click()
+  await expect(page.locator('.reports.old')).toHaveAttribute('aria-busy', 'true')
+  await expect(band(page, 'Alimentation')).toBeVisible()
+  answer()
+  await expect(drawing(page)).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'wait' })
+
+  // But the rows of the payees are never drawn as categories.
   await page.goto('/reports?by=payee')
   await expect(page.locator('.report-rows')).toBeVisible()
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
-  await page.route('**/reports/spending?*by=category*', async (route) => {
-    await held
-    await route.continue()
-  })
+  await hold()
   await page.getByRole('radio', { name: 'Catégorie' }).click({ force: true })
   await expect(page.locator('.reports.old')).toBeVisible()
   await expect(drawing(page)).toHaveCount(0)
