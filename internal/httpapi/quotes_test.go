@@ -67,3 +67,33 @@ func TestQuotesAreRateLimited(t *testing.T) {
 	c.want(c.do("PATCH", path, `{"name":"Renamed"}`), http.StatusOK)
 	s.ledger.WaitQuotes()
 }
+
+// An export brings no more chosen listings than a person may choose in an hour.
+func TestRestoreLimitsTheListings(t *testing.T) {
+	s := restorable(t)
+	var alice store.Who
+	if err := s.db.Super.QueryRow(context.Background(), "SELECT space_id, user_id FROM talent.account_access WHERE account_id = $1",
+		s.values["private"]).Scan(&alice.Space, &alice.User); err != nil {
+		t.Fatal(err)
+	}
+	for i := range quoteRequests + 5 {
+		symbol := "S" + strconv.Itoa(i)
+		h, err := s.ledger.CreateHolding(context.Background(), alice, ledger.Holding{ID: uuid.NewV7(),
+			Account: uuid.MustParse(s.values["private"]), Name: symbol, Symbol: symbol, Nature: "security", Currency: "CHF"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ledger.UpdateHolding(context.Background(), alice, h.ID, ledger.HoldingPatch{QuoteSymbol: &symbol}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := newWorld(t)
+	link, err := other.restore(s.export(t, holder, "fr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.register(link)
+	if n := other.count("SELECT count(*) FROM talent.holding WHERE quote_symbol IS NOT NULL"); n != quoteRequests {
+		t.Errorf("%d listings restored", n)
+	}
+}

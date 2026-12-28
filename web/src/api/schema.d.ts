@@ -7504,6 +7504,10 @@ export interface components {
                 day: string;
                 numerator: string;
                 denominator: string;
+                /** Format: date */
+                entered_day?: string;
+                /** Format: uuid */
+                trade_id?: string;
             };
         };
         Portfolio: {
@@ -7545,6 +7549,10 @@ export interface components {
                 day: string;
                 numerator: string;
                 denominator: string;
+                /** Format: date */
+                entered_day?: string;
+                /** Format: uuid */
+                trade_id?: string;
             };
             trades: components["schemas"]["Trade"][];
             prices: {

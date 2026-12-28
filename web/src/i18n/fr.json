@@ -1448,5 +1448,7 @@
   "quoteStop": "Arrêter",
   "splitAnnounced": "Yahoo Finance annonce une division {{new}} pour {{old}} le {{day}}. La valeur peut être fausse.",
   "splitEnter": "Saisir la division",
-  "splitNot": "Ce n’est pas le cas"
+  "splitNot": "Ce n’est pas le cas",
+  "splitOtherDay": "La division est saisie au {{entered}}, Yahoo Finance l’annonce le {{day}}, et un mouvement se trouve entre les deux. La valeur peut être fausse.",
+  "splitCorrect": "Corriger la date"
 }

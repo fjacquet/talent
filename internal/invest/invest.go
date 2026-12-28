@@ -222,9 +222,6 @@ func Latest(trades []Trade, prices []Price, day string) (best Price, ok bool) {
 	return best, ok && best.Price.Sign() > 0
 }
 
-// Near says that two days are within five working days of each other.
-func Near(a, b string) bool { return !Old(min(a, b), max(a, b), false) }
-
 // Old says that a price is to be flagged: more than five working days for a security, three days for
 // a crypto, which is quoted every day.
 func Old(day, today string, crypto bool) bool {

@@ -302,6 +302,7 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 
+		chosen := 0
 		for _, h := range d.Holdings {
 			name, err := cleanName(h.Name, "name")
 			if err != nil {
@@ -310,6 +311,12 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			quote, err := cleanQuoteSymbol(h.QuoteSymbol)
 			if err != nil {
 				return err
+			}
+			// The listings beyond the limit are left to choose again.
+			if quote != "" && quote != "-" {
+				if chosen++; chosen > QuoteChoices {
+					quote = ""
+				}
 			}
 			exec("INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency, quote_symbol) VALUES ("+curSpace+
 				", $1, $2, $3, $4, nullif($5, ''), $6, $7, nullif($8, ''))", h.ID, h.Account, name, h.Symbol, h.ISIN, h.Nature, h.Currency, quote)

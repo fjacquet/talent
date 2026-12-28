@@ -98,13 +98,46 @@ LANGUAGE sql IMMUTABLE SET search_path = talent, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
--- The day a split movement counts from in the values: that of the source where it announced one near,
--- so that no price is brought back twice; else its own.
+-- Which split movement of a position answers to which announcement: of the same ratio and near in days,
+-- the closest pairs first, one for one. counts is the day of the source, unless another movement of the
+-- position lies between it and the day entered: the movements would then add up otherwise than they were
+-- entered, so the entered day stays. The program reads it too: there is one rule for every figure.
 -- +goose StatementBegin
-CREATE FUNCTION talent.split_day(p_space uuid, p_holding uuid, p_day date) RETURNS date
+CREATE FUNCTION talent.split_matches(p_space uuid, p_holding uuid)
+  RETURNS TABLE (trade uuid, entered_day date, announced date, counts date)
+LANGUAGE plpgsql STABLE SET search_path = talent, pg_temp AS $$
+DECLARE
+  e record;
+  trades uuid[] := '{}';
+  days date[] := '{}';
+BEGIN
+  FOR e IN SELECT t.id, t.day, s.day AS said FROM trade t
+    JOIN quote_split s ON s.space_id = t.space_id AND s.holding_id = t.holding_id AND NOT s.dismissed
+      AND near_days(s.day, t.day) AND t.quantity * s.denominator = s.numerator * t.per
+    WHERE t.space_id = p_space AND t.holding_id = p_holding AND t.kind = 'split' AND NOT t.cancelled
+    ORDER BY abs(s.day - t.day), s.day, t.day, t.entered, t.id
+  LOOP
+    CONTINUE WHEN e.id = ANY (trades) OR e.said = ANY (days);
+    trades := trades || e.id;
+    days := days || e.said;
+    trade := e.id;
+    entered_day := e.day;
+    announced := e.said;
+    counts := e.said;
+    IF e.day <> e.said AND EXISTS (SELECT FROM trade o WHERE o.space_id = p_space AND o.holding_id = p_holding
+      AND o.id <> e.id AND NOT o.cancelled AND o.day BETWEEN least(e.day, e.said) AND greatest(e.day, e.said)) THEN
+      counts := e.day;
+    END IF;
+    RETURN NEXT;
+  END LOOP;
+END $$;
+-- +goose StatementEnd
+
+-- The day a split movement counts from in the values.
+-- +goose StatementBegin
+CREATE FUNCTION talent.split_day(p_space uuid, p_holding uuid, p_trade uuid, p_day date) RETURNS date
 LANGUAGE sql STABLE SET search_path = talent, pg_temp AS $$
-  SELECT coalesce((SELECT s.day FROM quote_split s WHERE s.space_id = p_space AND s.holding_id = p_holding
-    AND NOT s.dismissed AND near_days(s.day, p_day) ORDER BY abs(s.day - p_day), s.day LIMIT 1), p_day)
+  SELECT coalesce((SELECT m.counts FROM split_matches(p_space, p_holding) m WHERE m.trade = p_trade), p_day)
 $$;
 -- +goose StatementEnd
 
@@ -222,11 +255,14 @@ LANGUAGE sql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
     AND h.space_id = a.space_id AND h.id = a.holding_id AND h.account_id IN (SELECT accounts_at(3::smallint))
 $$;
 
-REVOKE ALL ON FUNCTION talent.quantity_held(uuid, uuid), talent.near_days(date, date), talent.split_day(uuid, uuid, date),
+REVOKE ALL ON FUNCTION talent.quantity_held(uuid, uuid), talent.near_days(date, date),
+  talent.split_matches(uuid, uuid), talent.split_day(uuid, uuid, uuid, date),
   talent.quote_claim(date), talent.quote_store(uuid, text, date[], numeric[], date[], numeric[], numeric[]),
   talent.quote_refused(date), talent.quote_stopped(date), talent.quote_forget(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION talent.quantity_held(uuid, uuid), talent.near_days(date, date),
-  talent.split_day(uuid, uuid, date) TO talent_policy;
+  talent.split_matches(uuid, uuid), talent.split_day(uuid, uuid, uuid, date) TO talent_policy;
+-- Run by the app under its own policies.
+GRANT EXECUTE ON FUNCTION talent.near_days(date, date), talent.split_matches(uuid, uuid) TO talent_app;
 GRANT EXECUTE ON FUNCTION talent.quote_claim(date), talent.quote_store(uuid, text, date[], numeric[], date[], numeric[], numeric[]),
   talent.quote_refused(date), talent.quote_stopped(date), talent.quote_forget(uuid) TO talent_app;
 ALTER FUNCTION talent.quote_claim(date) OWNER TO talent_policy;
@@ -247,7 +283,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS $$
     WHERE h.space_id = nullif(current_setting('app.space_id', true), '')::uuid AND h.account_id = acc
       AND acc IN (SELECT accounts_at(2::smallint)))
   SELECT h.pos, h.name, h.nature = 'crypto', h.currency,
-    CASE WHEN t.kind = 'split' THEN split_day(h.space_id, h.id, t.day) ELSE t.day END, t.entered, t.id, t.kind,
+    CASE WHEN t.kind = 'split' THEN split_day(h.space_id, h.id, t.id, t.day) ELSE t.day END, t.entered, t.id, t.kind,
     t.quantity, t.per, t.amount, NULL::numeric, NULL::text
   FROM h JOIN trade t ON t.space_id = h.space_id AND t.holding_id = h.id AND NOT t.cancelled
   UNION ALL
@@ -281,7 +317,7 @@ BEGIN
     FOR e IN SELECT * FROM (
         SELECT c.day, CASE WHEN t.kind = 'split' THEN 0 WHEN t.kind IN ('sell', 'out', 'fee') THEN 2 ELSE 1 END AS rank,
           t.entered, t.id, t.kind, t.quantity, t.per, t.amount, NULL::text AS unit FROM trade t
-          CROSS JOIN LATERAL (SELECT CASE WHEN t.kind = 'split' THEN split_day(sid, h.id, t.day) ELSE t.day END AS day) c
+          CROSS JOIN LATERAL (SELECT CASE WHEN t.kind = 'split' THEN split_day(sid, h.id, t.id, t.day) ELSE t.day END AS day) c
           WHERE t.space_id = sid AND t.holding_id = h.id AND NOT t.cancelled AND c.day <= upto
         UNION ALL SELECT r.day, 3, NULL, NULL, 'price', r.price, NULL, NULL, h.currency FROM price r
           WHERE r.space_id = sid AND r.holding_id = h.id AND r.day <= upto

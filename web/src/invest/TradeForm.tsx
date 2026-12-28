@@ -74,7 +74,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   // A split that the source announced comes filled in by the address.
   const announced = (name: string) => (!trade && search.get('kind') === 'split' ? (search.get(name) ?? undefined) : undefined)
   const [kind, setKind] = useState<Kind>(trade?.kind ?? (announced('kind') as Kind | undefined) ?? 'buy')
-  const [day, setDay] = useState(() => trade?.day ?? announced('day') ?? today())
+  const [day, setDay] = useState(() => search.get('day') ?? trade?.day ?? today())
   const [quantity, setQuantity] = useState(written(trade?.kind === 'dividend' ? '' : (trade?.quantity ?? announced('quantity'))))
   const [per, setPer] = useState(written(trade?.per ?? announced('per')) || '1')
   // Shown even when zero: a position brought in at no cost is edited without typing it again.

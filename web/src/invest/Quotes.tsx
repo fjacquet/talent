@@ -54,20 +54,26 @@ export function SplitWarning({ position: p, editable }: { position: Position; ed
   const split = p.announced_split
   if (!split) return null
   const number = (value: string) => decimalText(value, i18n.language)
-  const form = new URLSearchParams({ holding: p.id, kind: 'split', day: split.day, quantity: split.numerator, per: split.denominator })
+  // Entered already, on a day that cannot stand for that of the source: that movement is to be corrected.
+  const entered = split.trade_id
+  const form = new URLSearchParams(
+    entered ? { holding: p.id, day: split.day } : { holding: p.id, kind: 'split', day: split.day, quantity: split.numerator, per: split.denominator },
+  )
+  const written = (day: string) => dateText(day, i18n.language, { day: 'numeric', month: 'long' })
   return (
     <div className="split-warning">
       <p className="out-of-range">
-        {t('splitAnnounced', {
+        {t(entered ? 'splitOtherDay' : 'splitAnnounced', {
           new: number(split.numerator),
           old: number(split.denominator),
-          day: dateText(split.day, i18n.language, { day: 'numeric', month: 'long' }),
+          day: written(split.day),
+          entered: split.entered_day && written(split.entered_day),
         })}
       </p>
       {editable && (
         <div className="actions">
-          <Link to={`/accounts/${p.account_id}/trade?${form}`} className="button">
-            {t('splitEnter')}
+          <Link to={`/accounts/${p.account_id}/trade${entered ? `/${entered}` : ''}?${form}`} className="button">
+            {t(entered ? 'splitCorrect' : 'splitEnter')}
           </Link>
           <Button
             variant="link"
@@ -105,18 +111,27 @@ function QuoteDialog({ holding: h, onClose, onDone, onSkip }: { holding: Listed;
   const search = useAction()
   const [typed, setTyped] = useState('')
   const [found, setFound] = useState<components['schemas']['QuoteSuggestions']>()
-  // Each search goes to the source: asked when the person asks, never by a reading made again.
-  const look = (symbol: string) =>
+  // Each search goes to the source: asked when the person asks, never by a reading made again. A search
+  // that is left is cancelled, so that the server stops asking.
+  const running = useRef<AbortController>(undefined)
+  const look = (symbol: string) => {
+    running.current?.abort()
+    const { signal } = (running.current = new AbortController())
     void search.run(async () => {
       setFound(undefined)
-      setFound((await api.POST('/spaces/{space}/holdings/{id}/quote-search', { params: { path: { space: space.id, id: h.id } }, body: { symbol } })).data)
+      try {
+        setFound((await api.POST('/spaces/{space}/holdings/{id}/quote-search', { params: { path: { space: space.id, id: h.id } }, body: { symbol }, signal })).data)
+      } catch (failure) {
+        if (!signal.aborted) throw failure
+      }
     })
-  const started = useRef(false)
+  }
   useEffect(() => {
-    if (started.current) return
-    started.current = true
     look('')
-  })
+    return () => running.current?.abort()
+    // Once, when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const choose = (quote_symbol: string) =>
     void run(async () => {
       await api.PATCH('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id: h.id } }, body: { quote_symbol } })

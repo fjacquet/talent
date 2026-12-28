@@ -10,7 +10,6 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
-	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
@@ -380,7 +379,9 @@ func (b book) lastWorth() map[string]*apd.Decimal {
 	b.must(err)
 	out := map[string]*apd.Decimal{}
 	for _, c := range worth.Currencies {
-		out[c.Currency] = &c.Points[len(c.Points)-1].Balance.Amount
+		if last := c.Points[len(c.Points)-1].Balance; last != nil {
+			out[c.Currency] = &last.Amount
+		}
 	}
 	return out
 }
@@ -548,17 +549,109 @@ func TestAnnouncedSplit(t *testing.T) {
 	invalidField(t, err, "dismiss_split")
 }
 
+// Friday the 10th and the Friday after: five working days; the Monday after is a sixth.
 func TestNear(t *testing.T) {
 	db := newBook(t)
-	// Friday the 10th and the Friday after: five working days; the Monday after is a sixth.
 	for b, want := range map[string]bool{"2026-04-17": true, "2026-04-20": false, "2026-04-03": true, "2026-04-02": false, "2026-04-10": true} {
-		if got := invest.Near("2026-04-10", b); got != want {
-			t.Errorf("Go %s = %v", b, got)
-		}
 		var got bool
 		db.must(db.db.Super.QueryRow(ctx, "SELECT talent.near_days('2026-04-10', $1::text::date)", b).Scan(&got))
 		if got != want {
-			t.Errorf("SQL %s = %v", b, got)
+			t.Errorf("%s = %v", b, got)
 		}
+	}
+}
+
+// splitBook holds 10 units bought for 4000, quoted 400 and then 100, with the splits the source says.
+func splitBook(t *testing.T, splits ...quotes.Split) (book, ledger.Holding) {
+	base, h := investBook(t)
+	history := listing("AAA", "CHF", "2026-04-10", "400", "2026-04-14", "100")
+	history.Splits = splits
+	b := base.quotesFrom(&fakeSource{listings: map[string]quotes.History{"AAA": history}}, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "4000.00", ""))
+	b.confirm(h.ID, "AAA")
+	b.refresh()
+	return b, h
+}
+
+// agree gives the value that the page of the position, the account and the net worth all say.
+func (b book) agree(h ledger.Holding) string {
+	b.t.Helper()
+	d := b.detail(h.ID)
+	values := find(b.t, b.accounts(b.Alice), h.Account).Values
+	cash := find(b.t, b.accounts(b.Alice), h.Account).Balance.Amount
+	net := new(apd.Decimal)
+	worth := b.lastWorth()["CHF"]
+	// The joint account is the only one in francs that this book changes: its net worth, less the money
+	// of every account in francs, is the value of the position.
+	for _, a := range b.accounts(b.Alice).Accounts {
+		if a.Currency == "CHF" && a.Balance != nil {
+			_, err := apd.BaseContext.WithPrecision(38).Add(net, net, &a.Balance.Amount)
+			b.must(err)
+		}
+	}
+	_, err := apd.BaseContext.WithPrecision(38).Sub(net, worth, net)
+	b.must(err)
+	_ = cash
+	if len(values) != 1 || values[0].Amount.Cmp(&d.Value.Amount) != 0 || net.Cmp(&d.Value.Amount) != 0 {
+		b.t.Fatalf("page %s, account %v, net worth %s", d.Value.Amount.Text('f'), values, net.Text('f'))
+	}
+	return d.Value.Amount.Text('f')
+}
+
+var fourForOne = quotes.Split{Day: "2026-04-13", Numerator: "4", Denominator: "1"}
+
+// A movement between the day of the source and the day entered: the entered day counts everywhere, and
+// the warning stays, saying that the days differ.
+func TestSplitEnteredAcrossAMovement(t *testing.T) {
+	for name, x := range map[string]struct {
+		entered, kind, quantity, day, value string
+	}{
+		"late, bought between":   {"2026-04-15", "buy", "4", "2026-04-14", "1400.00"},
+		"early, sold in between": {"2026-04-10", "sell", "30", "2026-04-13", "1000.00"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, h := splitBook(t, fourForOne)
+			split := b.trade(b.Alice, deal(h, x.entered, "split", "4", "", ""))
+			b.trade(b.Alice, deal(h, x.day, x.kind, x.quantity, "400.00", ""))
+			if got := b.agree(h); got != x.value {
+				t.Fatalf("value = %s", got)
+			}
+			said := b.detail(h.ID).Announced
+			if said == nil || said.Day != "2026-04-13" || string(said.Entered) != x.entered || said.Trade == nil || *said.Trade != split.ID {
+				t.Fatalf("announced = %+v", said)
+			}
+			// Corrected to the day of the source, it is said.
+			_, err := b.UpdateTrade(ctx, b.Alice, split.ID, 1, deal(h, "2026-04-13", "split", "4", "", ""))
+			b.must(err)
+			if d := b.detail(h.ID); d.Announced != nil {
+				t.Fatalf("still said: %+v", d.Announced)
+			}
+			b.agree(h)
+		})
+	}
+}
+
+// One movement answers to one announcement, of its own ratio.
+func TestSplitMovementAnswersOneAnnouncementOfItsRatio(t *testing.T) {
+	b, h := splitBook(t, fourForOne)
+	// Typed the wrong way round.
+	b.trade(b.Alice, deal(h, "2026-04-13", "split", "1", "", ""))
+	if said := b.detail(h.ID).Announced; said == nil || said.Day != "2026-04-13" || said.Entered != "" {
+		t.Fatalf("wrong ratio: announced = %+v", said)
+	}
+
+	two := []quotes.Split{{Day: "2026-04-09", Numerator: "2", Denominator: "1"}, {Day: "2026-04-13", Numerator: "2", Denominator: "1"}}
+	b, h = splitBook(t, two...)
+	b.trade(b.Alice, deal(h, "2026-04-13", "split", "2", "", ""))
+	if said := b.detail(h.ID).Announced; said == nil || said.Day != "2026-04-09" {
+		t.Fatalf("one entered: announced = %+v", said)
+	}
+	// Both booked late: the first is not left without its movement.
+	b, h = splitBook(t, quotes.Split{Day: "2026-04-08", Numerator: "2", Denominator: "1"},
+		quotes.Split{Day: "2026-04-10", Numerator: "2", Denominator: "1"})
+	b.trade(b.Alice, deal(h, "2026-04-11", "split", "2", "", ""))
+	b.trade(b.Alice, deal(h, "2026-04-14", "split", "2", "", ""))
+	if said := b.detail(h.ID).Announced; said != nil && said.Entered == "" {
+		t.Fatalf("both entered: announced = %+v", said)
 	}
 }

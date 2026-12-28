@@ -90,8 +90,11 @@ l'autre : un geste par titre, avec **Passer** et **Arrêter**.
 - Quand Yahoo Finance annonce une division qu'aucun mouvement ne dit, la page du titre et celle du
   compte l'affichent (« Yahoo Finance annonce une division 4 pour 1 le 5 mars ») : la valeur peut être
   fausse jusque-là. **Saisir la division** ouvre le mouvement prérempli ; **Ce n'est pas le cas** la
-  masque pour de bon. Saisie à une date voisine (cinq jours ouvrés au plus), la division compte dans les
-  valeurs au jour annoncé par Yahoo.
+  masque pour de bon. Saisie à une date voisine (cinq jours ouvrés au plus) avec le même rapport, la
+  division compte dans les valeurs au jour annoncé par Yahoo, sauf si un autre mouvement du titre se
+  trouve entre les deux dates : la date saisie compte alors, et la page propose de la corriger. N'écartez
+  l'annonce que si la division n'a pas eu lieu : si vos quantités la comprennent déjà sans mouvement de
+  division, la valeur et le patrimoine d'avant cette date comptent les nouvelles unités aux anciens cours.
 - Le service n'est pas officiel et Yahoo n'a aucun lien avec Talent. Il peut changer, refuser ou
   s'arrêter : le dernier cours reste, avec sa date, et après un refus Talent attend le lendemain.
 - **Ce qui part chez Yahoo** : les symboles suivis, et l'ISIN quand vous cherchez une cotation. Voir

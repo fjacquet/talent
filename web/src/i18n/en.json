@@ -1448,5 +1448,7 @@
   "quoteStop": "Stop",
   "splitAnnounced": "Yahoo Finance announces a {{new}} for {{old}} split on {{day}}. The value may be wrong.",
   "splitEnter": "Enter the split",
-  "splitNot": "It is not so"
+  "splitNot": "It is not so",
+  "splitOtherDay": "The split is entered on {{entered}}, Yahoo Finance announces it on {{day}}, and a movement lies between the two. The value may be wrong.",
+  "splitCorrect": "Correct the date"
 }

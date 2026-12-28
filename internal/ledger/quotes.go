@@ -25,6 +25,10 @@ import (
 // ErrQuotesRefused: the source refused or is down, and nothing is asked of it until tomorrow.
 var ErrQuotesRefused = conflict("quotes_refused")
 
+// QuoteChoices bounds the listings that one person makes the server ask for: chosen or searched in an
+// hour, or brought by an export.
+const QuoteChoices = 60
+
 // quoteSymbol keeps what goes into the address of a request to the symbols of the source.
 var quoteSymbol = regexp.MustCompile(`^[A-Z0-9^][A-Z0-9.=^-]{0,30}$`)
 
@@ -55,63 +59,70 @@ type AnnouncedSplit struct {
 	Day         Date   `json:"day"`
 	Numerator   string `json:"numerator"`
 	Denominator string `json:"denominator"`
+	// Entered is the day of the movement that says it, when another movement of the position lies between
+	// the two days: that day then counts, and Trade is the movement to correct.
+	Entered Date       `json:"entered_day,omitempty"`
+	Trade   *uuid.UUID `json:"trade_id,omitempty"`
 }
 
-// splitFact is an announced split as stored.
+// splitFact is an announced split as stored, with the movement that answers to it, if one does, and the
+// day that movement counts from, as split_matches pairs them.
 type splitFact struct {
 	AnnouncedSplit
-	dismissed bool
+	dismissed     bool
+	trade         *uuid.UUID
+	entered, from *Date
 }
 
 // splitFacts reads those the caller reads that match condition, per holding, oldest first.
 func (s *Service) splitFacts(ctx context.Context, tx pgx.Tx, condition string, id uuid.UUID) (map[uuid.UUID][]splitFact, error) {
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text, trim_scale(p.numerator)::text, trim_scale(p.denominator)::text,"+
-		" p.dismissed FROM quote_split p WHERE p.space_id = "+curSpace+s.readable("p")+" AND "+condition+" ORDER BY p.day", id)
+		" p.dismissed, m.trade, m.entered_day::text, m.counts::text FROM quote_split p"+
+		" LEFT JOIN LATERAL split_matches(p.space_id, p.holding_id) m ON m.announced = p.day"+
+		" WHERE p.space_id = "+curSpace+s.readable("p")+" AND "+condition+" ORDER BY p.day", id)
 	if err != nil {
 		return nil, err
 	}
 	out := map[uuid.UUID][]splitFact{}
 	var holding uuid.UUID
 	var row splitFact
-	_, err = pgx.ForEachRow(rows, []any{&holding, &row.Day, &row.Numerator, &row.Denominator, &row.dismissed}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&holding, &row.Day, &row.Numerator, &row.Denominator, &row.dismissed, &row.trade,
+		&row.entered, &row.from}, func() error {
 		out[holding] = append(out[holding], row)
 		return nil
 	})
 	return out, err
 }
 
-// asSource gives each split movement the day of the source, where it announced one near, as split_day does
-// in the database.
+// asSource gives each split movement the day it counts from, as valuation_facts does in the database.
 func asSource(trades []invest.Trade, announced []splitFact) []invest.Trade {
 	out := slices.Clone(trades)
 	for i, t := range out {
-		if t.Kind != "split" {
-			continue
-		}
-		best := time.Duration(-1)
 		for _, a := range announced {
-			from, _ := time.Parse(time.DateOnly, t.Day)
-			to, _ := time.Parse(time.DateOnly, string(a.Day))
-			if apart := to.Sub(from).Abs(); !a.dismissed && invest.Near(t.Day, string(a.Day)) && (best < 0 || apart < best) {
-				out[i].Day, best = string(a.Day), apart
+			if a.trade != nil && a.trade.String() == t.ID {
+				out[i].Day = string(*a.from)
 			}
 		}
 	}
 	return out
 }
 
-// pending is the oldest announced split that is past, that no movement says and nobody dismissed, of a
-// position that held units then.
+// pending is the oldest announced split that is past, that nobody dismissed, and that either no movement
+// says, of a position that held units then, or one says on a day that does not count as that of the source.
 func pending(trades []invest.Trade, announced []splitFact, today string) *AnnouncedSplit {
 	for _, a := range announced {
 		day := string(a.Day)
-		said := slices.ContainsFunc(trades, func(t invest.Trade) bool { return t.Kind == "split" && invest.Near(t.Day, day) })
-		if a.dismissed || said || day > today {
+		if a.dismissed || day > today || a.trade != nil && *a.from == a.Day {
 			continue
+		}
+		out := a.AnnouncedSplit
+		if a.trade != nil {
+			out.Entered, out.Trade = *a.entered, a.trade
+			return &out
 		}
 		before, err := time.Parse(time.DateOnly, day)
 		if err == nil && invest.Quantities(trades, []string{before.AddDate(0, 0, -1).Format(time.DateOnly)})[0].Sign() != 0 {
-			return &a.AnnouncedSplit
+			return &out
 		}
 	}
 	return nil

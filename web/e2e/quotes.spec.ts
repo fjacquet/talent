@@ -137,8 +137,15 @@ test('quotes: the listings of several positions are chosen in turn, and an annou
     const response = await route.fetch()
     await route.fulfill({ response, json: { positions: (await response.json()).positions.map(added) } })
   })
+  // The search for Beta does not come back: leaving it cancels it, so that the server stops asking.
+  let cancelled = 0
+  page.on('requestfailed', (request) => {
+    if (request.url().endsWith('/quote-search')) cancelled++
+  })
   await page.route(/\/quote-search$/, (route) =>
-    route.fulfill({ json: { candidates: [{ symbol: 'SEXA.SW', name: 'Société Exemple SA', exchange: 'Swiss', currency: 'CHF', price: '112.4', day: '2026-04-14' }] } }),
+    route.request().url().includes(holdings[1])
+      ? undefined
+      : route.fulfill({ json: { candidates: [{ symbol: 'SEXA.SW', name: 'Société Exemple SA', exchange: 'Swiss', currency: 'CHF', price: '112.4', day: '2026-04-14' }] } }),
   )
 
   await page.goto(`/accounts/${id}`)
@@ -151,8 +158,10 @@ test('quotes: the listings of several positions are chosen in turn, and an annou
   await expect(dialog.getByRole('heading')).toContainText('Alpha')
   await dialog.getByRole('button', { name: /SEXA\.SW/ }).click()
   await expect(dialog.getByRole('heading')).toContainText('Beta')
+  expect(cancelled).toBe(0)
   await button(page, 'Passer').click()
   await expect(dialog.getByRole('heading')).toContainText('Gamma')
+  await expect.poll(() => cancelled).toBe(1)
   await button(page, 'Arrêter').click()
   await expect(dialog).toBeHidden()
   await expect(button(page, 'Choisir les cours (2)')).toBeVisible()
@@ -165,6 +174,20 @@ test('quotes: the listings of several positions are chosen in turn, and an annou
   await expect(page.getByLabel('Date')).toHaveValue('2026-03-05')
   await expect(page.getByLabel('Nouvelles unités')).toHaveValue('4')
   await expect(page.getByLabel('Pour anciennes unités')).toHaveValue('1')
+  await page.goBack()
+
+  // Entered on another day, with a movement between: the warning says both days and opens the movement.
+  const entered = await call<{ trades: { id: string }[] }>(page, 'POST', `/spaces/${space}/trades`, {
+    id: crypto.randomUUID(), holding_id: holdings[0], day: '2026-03-09', kind: 'split', quantity: '4',
+  })
+  split = { day: '2026-03-05', numerator: '4', denominator: '1', entered_day: '2026-03-09', trade_id: entered.trades[0].id }
+  await page.reload()
+  await expect(page.getByText('La division est saisie au 9 mars, Yahoo Finance l’annonce le 5 mars')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Saisir la division' })).toHaveCount(0)
+  await check(page, 'split-other-day')
+  await page.getByRole('link', { name: 'Corriger la date' }).click()
+  await expect(page.getByLabel('Mouvement')).toHaveValue('split')
+  await expect(page.getByLabel('Date')).toHaveValue('2026-03-05')
   await page.goBack()
   await button(page, 'Ce n’est pas le cas').click()
   await expect(page.getByText('annonce une division')).toBeHidden()
