@@ -1,3 +1,4 @@
+import { BackLink } from '../ui/BackLink'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Plus, Settings2, UsersRound } from 'lucide-react'
 import { useState } from 'react'
@@ -87,10 +88,12 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
 
   return (
     <Page title={account.name} eyebrow={t(`type_${account.type}`)} head={head}>
-      <Link to={edit ? `/accounts/${account.id}` : '/accounts'} className="back">
-        <ChevronLeft aria-hidden="true" />
-        {edit ? account.name : t('navAccounts')}
-      </Link>
+      <BackLink>
+        <Link to={edit ? `/accounts/${account.id}` : '/accounts'} className="back">
+          <ChevronLeft aria-hidden="true" />
+          {edit ? account.name : t('navAccounts')}
+        </Link>
+      </BackLink>
       {account.closed && (
         <NeedsNetwork>
         <Card>

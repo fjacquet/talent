@@ -71,8 +71,10 @@ test('the five steps, each button opening its screen and coming back with what i
   await page.setViewportSize({ width: 390, height: 844 })
 
   // Each button, by the keyboard, then back.
-  const back = async () => {
-    await page.goBack()
+  // By the screen's own link, or by the browser.
+  const back = async (own = true) => {
+    if (own) await page.getByRole('main').getByRole('link', { name: 'À faire' }).click()
+    else await page.goBack()
     await expect(title(page, 'À faire')).toBeVisible()
   }
   const press = async (list: string, name: RegExp) => {
@@ -93,13 +95,15 @@ test('the five steps, each button opening its screen and coming back with what i
   await back()
   await press('Vérifier', /^Relier/)
   await expect(page.getByRole('list', { name: /traiter/i }).getByRole('listitem')).toHaveCount(1)
-  await back()
+  await back(false)
   await press('Budget', /^Ajuster/)
   await expect(page).toHaveURL(/\/budgets\//)
   await back()
   await step('Importer').getByRole('link', { name: 'Courant', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/accounts/${courant}$`))
   await back()
+  await step('Importer').getByRole('link', { name: 'Courant', exact: true }).click()
+  await back(false)
 
   // What is done leaves the page: the transfer confirmed by one side is confirmed for both.
   for (const name of [/^Voir : Loyer/, /^Voir : de Courant/]) {

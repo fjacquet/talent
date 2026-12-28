@@ -10,6 +10,7 @@ import { dayOf, operationTitle } from '../operations/OperationRow'
 import { Page } from '../shell/Page'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
+import { fromTodo } from '../ui/BackLink'
 import { Pending } from '../ui/Pending'
 import { overLines, uncategorisedPath } from './model'
 import { useTodo } from './useTodo'
@@ -37,7 +38,7 @@ export function TodoPage() {
   /** A line about one account: its name leads to it. */
   const row = (account: string, said: ReactNode, button: string, to: string, about = name(account)) => (
     <Row key={`${account} ${to}`} button={button} to={to} about={about}>
-      <Link to={`/accounts/${account}`} className="name">
+      <Link to={`/accounts/${account}`} state={fromTodo} className="name">
         {name(account)}
       </Link>
       <span>{said}</span>
@@ -133,7 +134,7 @@ function Row({ button, to, about, children }: { button: string; to: string; abou
   return (
     <li className="todo-row">
       <span className="what">{children}</span>
-      <Link to={to} className="button plain" aria-label={about && `${button} : ${about}`}>
+      <Link to={to} state={fromTodo} className="button plain" aria-label={about && `${button} : ${about}`}>
         {button}
       </Link>
     </li>

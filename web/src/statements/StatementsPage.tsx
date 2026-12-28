@@ -13,6 +13,7 @@ import { today } from '../lib/dateInput'
 import { canEdit } from '../operations/actions'
 import { typed, writtenDate } from '../operations/fields'
 import { Page } from '../shell/Page'
+import { BackLink } from '../ui/BackLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -36,10 +37,12 @@ export function StatementsPage() {
   if (accounts.data && (!account || account.level === 'balance')) return <Navigate to="/accounts" replace />
   return (
     <Page title={t('checkWithBank')} eyebrow={account?.name}>
-      <Link to={`/accounts/${id}`} className="back">
-        <ChevronLeft aria-hidden="true" />
-        {account?.name ?? t('account')}
-      </Link>
+      <BackLink>
+        <Link to={`/accounts/${id}`} className="back">
+          <ChevronLeft aria-hidden="true" />
+          {account?.name ?? t('account')}
+        </Link>
+      </BackLink>
       {!account || !statements.data ? <Pending queries={[accounts, statements]} /> : <List account={account} data={statements.data} />}
     </Page>
   )

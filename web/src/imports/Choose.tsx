@@ -9,6 +9,7 @@ import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, today } from '../lib/dateInput'
 import { Page } from '../shell/Page'
+import { BackLink } from '../ui/BackLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -17,7 +18,7 @@ import { useAction } from '../ui/useAction'
 import { historyQuery, importsQuery, previewQuery } from './queries'
 import { UndoImport } from './UndoImport'
 
-export function Choose({ start, forget }: { start: (files: File[]) => void; forget: () => void }) {
+export function Choose({ start, forget, from }: { start: (files: File[]) => void; forget: () => void; from?: string }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -33,6 +34,7 @@ export function Choose({ start, forget }: { start: (files: File[]) => void; forg
 
   return (
     <Page title={t('import')} eyebrow={wanted?.name}>
+      <BackLink from={from} />
       {preview.data && (
         <Card className="pending-import">
           <h2>{t('importPending', { file: preview.data.file_name })}</h2>
