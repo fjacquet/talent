@@ -38,25 +38,29 @@ export function TradeScreen() {
   // Only an edit needs the movement as it is.
   const holding = useQuery({ ...holdingQuery(space.id, search.get('holding') ?? ''), enabled: !!trade })
   const account = accounts.data?.accounts.find((a) => a.id === id)
-  const current = trade ? holding.data?.trades.find((x) => x.id === trade) : undefined
+  // As first read for this visit, never as it was left: the form keeps it, whatever is read later.
+  const fresh = holding.isFetchedAfterMount && !holding.error
+  const current = fresh ? holding.data?.trades.find((x) => x.id === trade) : undefined
+  const [opened, setOpened] = useState<Trade>()
+  if (current && opened?.id !== current.id) setOpened(current)
+  const shown = opened?.id === trade ? opened : undefined
   if (accounts.data && !canEdit(account)) return <Navigate to="/accounts" replace />
   if (positions.data && !positions.data.length) return <Navigate to={`/accounts/${id}`} replace />
-  if (trade && holding.data && !current) return <Navigate to={`/accounts/${id}`} replace />
-  const ready = account && positions.data && (!trade || current)
+  if (trade && fresh && !current) return <Navigate to={`/accounts/${id}`} replace />
+  const ready = account && positions.data && (!trade || shown)
   return (
     <Page title={t(trade ? 'editTrade' : 'newTrade')}>
       {ready ? (
-        <Form key={current?.id ?? 'new'} account={account} positions={positions.data!} trade={current} />
+        <Form key={shown?.id ?? 'new'} account={account} positions={positions.data!} trade={shown} />
       ) : (
-        <Pending queries={trade ? [accounts, positions, holding] : [accounts, positions]} />
+        // What was read before this visit is not shown: a failed reading says so instead.
+        <Pending queries={trade ? [accounts, positions, fresh ? holding : { ...holding, data: undefined }] : [accounts, positions]} />
       )}
     </Page>
   )
 }
 
-function Form({ account, positions, trade: latest }: { account: Account; positions: Position[]; trade?: Trade }) {
-  // As the person saw it: a later reading neither replaces what is typed nor moves the version.
-  const [trade] = useState(latest)
+function Form({ account, positions, trade }: { account: Account; positions: Position[]; trade?: Trade }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()

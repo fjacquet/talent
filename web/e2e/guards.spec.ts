@@ -80,6 +80,36 @@ test('a series changed meanwhile is not overwritten, and what was typed stays', 
   await expect(dialog).toBeHidden()
 })
 
+test('a series opened before it is read again shows what it is now', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const op = await operation(page, space, courant, '-50.00', 'CHF', { payee: 'Loyer' })
+  await call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), from_operation: op.id, every: 1, unit: 'month' })
+  await page.goto('/schedules')
+  await expect(page.getByRole('button', { name: 'Loyer' })).toBeVisible()
+  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await expect(title(page, 'Comptes')).toBeVisible()
+  await changeSeries(page, space, '-80.00')
+  await page.route('**/schedules?*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
+  await page.goBack()
+  await page.getByRole('button', { name: 'Loyer' }).click()
+  await expect(page.getByRole('dialog').getByLabel('Montant')).toHaveValue('80,00')
+})
+
+async function securities(page: Page, names: string[], nature = 'security') {
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courtage', 'USD', '5000', 'invest')).id
+  const holdings: string[] = []
+  for (const name of names) {
+    holdings.push((await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: id, name, symbol: name, nature, currency: 'USD' })).id)
+  }
+  return { space, id, holdings }
+}
+
 test('a movement changed meanwhile does not replace what is typed', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const { space, id, holdings } = await securities(page, ['SEXA'])
@@ -101,6 +131,28 @@ test('a movement changed meanwhile does not replace what is typed', async ({ pag
   await expect(page.getByLabel('Quantité')).toHaveValue('5')
   await button(page, 'Enregistrer').click()
   await expect(page).toHaveURL(/\/holdings\//)
+})
+
+test('a movement opened from its operation is read anew, and a failed reading says so', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const { space, holdings } = await securities(page, ['SEXA'])
+  const body = { id: crypto.randomUUID(), holding_id: holdings[0], day: day(), kind: 'buy', quantity: '2', amount: money('100', 'USD') }
+  const made = (await call<{ trades: { id: string; version: number }[] }>(page, 'POST', `/spaces/${space}/trades`, body)).trades[0]
+  // The holding is read, and left: what follows stays in the same page.
+  await page.goto(`/holdings/${holdings[0]}`)
+  await expect(title(page, 'SEXA')).toBeVisible()
+  await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
+  await page.getByRole('link', { name: /Achat · SEXA/ }).click()
+  await call(page, 'PUT', `/spaces/${space}/trades/${made.id}`, { ...body, id: made.id, version: made.version, quantity: '5' })
+
+  await page.route((url) => url.pathname.endsWith(`/api/v1/spaces/${space}/holdings/${holdings[0]}`), (route) =>
+    route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"code":"internal"}' }), { times: 1 })
+  await page.getByRole('link', { name: 'Voir le mouvement' }).click()
+  // Not the old one as if it were current, and no endless wait.
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByLabel('Quantité')).toHaveCount(0)
+  await button(page, 'Réessayer').click()
+  await expect(page.getByLabel('Quantité')).toHaveValue('5')
 })
 
 test('the target of a swap is reset with the holding', async ({ page, server, authenticator: _ }) => {
