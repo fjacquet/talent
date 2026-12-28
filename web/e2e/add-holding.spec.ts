@@ -326,6 +326,12 @@ test('add by symbol: by hand at any time, a value taken is of its day, a holding
   // Listings are found and none is right.
   let dialog = await search(page, 'btc')
   await expect(dialog.getByRole('radio')).toHaveCount(3)
+  // A figure typed for a listing does not follow into the next search, in another currency.
+  await dialog.getByRole('radio', { name: /BTC-USD/ }).check()
+  await dialog.getByLabel('Coût total (USD)').fill('100')
+  await dialog.getByLabel('Symbole ou ISIN').press('Enter')
+  await dialog.getByRole('radio', { name: /BTC-CHF/ }).check()
+  await expect(dialog.getByLabel('Coût total (CHF)')).toHaveValue('')
   await button(page, 'Saisir à la main').click()
   await expect(dialog.getByLabel('Symbole', { exact: true })).toHaveValue('BTC')
   await expect(dialog.getByLabel('Nom', { exact: true })).toBeFocused()
@@ -360,4 +366,38 @@ test('add by symbol: by hand at any time, a value taken is of its day, a holding
   expect(held.quantity).toBe('2')
   // A listing in another currency is not given to it unsaid.
   expect(held.quote_symbol).toBeUndefined()
+})
+
+test('add by symbol: a movement that another has changed since is not written over', async ({ page, server, authenticator: _ }) => {
+  test.setTimeout(240_000)
+  const { space, id } = await invest(page, server)
+  await source(page)
+  let lost = false
+  await page.route(/\/api\/v1\/spaces\/[^/]+\/trades$/, async (route) => {
+    if (lost) return route.fallback()
+    lost = true
+    await route.fetch()
+    return route.abort()
+  })
+
+  const dialog = await search(page, 'BTC')
+  await dialog.getByRole('radio', { name: /BTC-CHF/ }).check()
+  await dialog.getByLabel('Quantité').fill('1')
+  await since(dialog, '2026-06-15')
+  await dialog.getByLabel('Coût total (CHF)').fill('100')
+  await button(page, 'Enregistrer').click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+
+  const [held] = await positions(page, space, id)
+  const [written] = (await call<{ trades: { id: string; version: number }[] }>(page, 'GET', `/spaces/${space}/holdings/${held.id}`)).trades
+  await call(page, 'PUT', `/spaces/${space}/trades/${written.id}`, {
+    id: written.id, holding_id: held.id, day: '2026-06-15', kind: 'in', quantity: '5', amount: { amount: '100', currency: 'CHF' }, version: written.version,
+  })
+
+  await dialog.getByLabel('Quantité').fill('2')
+  const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/holdings/${held.id}`))
+  await button(page, 'Enregistrer').click()
+  await answered
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  expect(await trades(page, space, held.id)).toMatchObject([{ quantity: '5' }])
 })

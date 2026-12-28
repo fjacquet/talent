@@ -93,6 +93,9 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
     setFound(undefined)
     setChosen(undefined)
     setOnDay(undefined)
+    // Its currency was that of the listing left behind.
+    setCost('')
+    setTaken(false)
     const byHand = (why: string) => onByHand({ ...from, why })
     void search.run(async () => {
       try {
@@ -175,7 +178,8 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
           // Written before, its answer lost, and the form changed since: that movement is corrected.
           const { data } = await api.GET('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id } } })
           const written = data!.trades.find((x) => x.id === made.trade)
-          if (!written) throw failure
+          // Changed since, by someone: theirs stays.
+          if (written?.version !== 1) throw failure
           await api.PUT('/spaces/{space}/trades/{id}', { params: { path: { space: space.id, id: made.trade } }, body: { ...body, version: written.version } })
         }
       }
@@ -307,7 +311,7 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
           </Button>
         </form>
       )}
-      <Button variant="link" onPress={() => onByHand(reading(query))}>
+      <Button variant="link" isDisabled={busy} onPress={() => onByHand(reading(query))}>
         {t('addByHand')}
       </Button>
       <Button variant="link" onPress={onClose}>
