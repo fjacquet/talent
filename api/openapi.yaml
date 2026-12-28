@@ -4026,6 +4026,7 @@ components:
         category_id: { type: string, format: uuid, description: "This and what follows: of the last operation, when it had a single line" }
         account_id: { type: string, format: uuid }
         refund: { type: boolean }
+        usual: { type: array, items: { $ref: "#/components/schemas/Money" }, description: "Median of its last 12 posted expenses that the person reads, one per currency, from five on; positive" }
     Summary:
       type: object
       additionalProperties: false

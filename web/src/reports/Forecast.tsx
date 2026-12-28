@@ -16,6 +16,8 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { ofCurrency, ThatDay } from '../ui/ThatDay'
 import { Segments } from './Segments'
+import { WhatIfForm } from './WhatIfForm'
+import { withHypotheses, type Hypothesis } from './whatIf'
 import { FiguresTable } from '../ui/Figures'
 
 type Line = components['schemas']['ForecastLine']
@@ -29,6 +31,8 @@ export function Forecast() {
   const [months, setMonths] = useState<Months>('3')
   const [chosen, setChosen] = useState('')
   const field = useId()
+  // Per line, an amount belonging to one currency; gone with the page.
+  const [supposed, setSupposed] = useState<Record<string, Hypothesis[]>>({})
   const report = useQuery({
     queryKey: ['forecast', space.id, months],
     placeholderData: keepPreviousData,
@@ -71,7 +75,16 @@ export function Forecast() {
               </select>
             </div>
           )}
-          {line && <Ahead key={`${key(line)} ${months}`} line={line} title={nameOf(line)} until={report.data.until} />}
+          {line && (
+            <Ahead
+              key={`${key(line)} ${months}`}
+              line={line}
+              title={nameOf(line)}
+              until={report.data.until}
+              hypotheses={supposed[key(line)] ?? []}
+              onHypotheses={(list) => setSupposed((all) => ({ ...all, [key(line)]: list }))}
+            />
+          )}
           {report.data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
               {t('outOfRange', { currency })}
@@ -84,7 +97,13 @@ export function Forecast() {
   )
 }
 
-function Ahead({ line, title, until }: { line: Line; title: string; until: string }) {
+function Ahead({ line, title, until, hypotheses, onHypotheses }: {
+  line: Line
+  title: string
+  until: string
+  hypotheses: Hypothesis[]
+  onHypotheses: (list: Hypothesis[]) => void
+}) {
   const { t, i18n } = useTranslation()
   const { currency, points, habits, lowest, minimum, below } = line
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -101,6 +120,7 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
       money(value, signed)
     )
   const today = points[0].date
+  const what = hypotheses.length > 0 ? withHypotheses(line, hypotheses) : undefined
   const { space } = useSession()
   const accounts = useQuery(accountsQuery(space.id)).data?.accounts
   const of: Record<string, string> | undefined = line.account_id
@@ -170,6 +190,8 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
             : formatMoney({ amount: value, currency }, i18n.language)
         }
         level={minimum && { value: minimum.amount, label: t('minimum') }}
+        behind={what?.points}
+        behindName={what && t('whatIfLine')}
       >
         {(from, to) =>
           // Nothing is planned on today: what is due today is expected tomorrow.
@@ -187,6 +209,19 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
           </>
         )}
       </p>
+      {what && (
+        <>
+          <p className="what-if-lowest">
+            {t('whatIfLowest', { date: day(what.lowest.date) })} {estimate(what.lowest.balance)}, {t('insteadOf')} {estimate(lowest.balance)}
+          </p>
+          {what.below && minimum && (
+            <p className="forecast-below">
+              {t('whatIfBelow', { date: day(what.below) })} {money(minimum)}
+            </p>
+          )}
+        </>
+      )}
+      <WhatIfForm currency={currency} today={today} list={hypotheses} onChange={onHypotheses} />
       <FiguresTable
         title={title}
         column={t('balance')}

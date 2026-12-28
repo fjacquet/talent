@@ -7,7 +7,9 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/label"
+	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/unicode/norm"
@@ -74,6 +76,8 @@ type PayeeSuggestion struct {
 	Refund   bool       `json:"refund"`
 	ID       uuid.UUID  `json:"id"`
 	Logo     *uuid.UUID `json:"logo,omitempty"`
+	// Usual is the median expense of the payee, one per currency.
+	Usual []money.Money `json:"usual,omitempty" db:"-"`
 }
 
 // SuggestPayees gives at most ten payees whose name starts with prefix, the most used first, then the
@@ -84,8 +88,10 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 	}
 	prefix = norm.NFC.String(prefix)
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		list, err = s.suggest(ctx, tx, prefix, 10)
-		return err
+		if list, err = s.suggest(ctx, tx, prefix, 10); err != nil {
+			return err
+		}
+		return s.usual(ctx, tx, list)
 	})
 	return list, err
 }
@@ -115,4 +121,41 @@ func (s *Service) suggest(ctx context.Context, tx pgx.Tx, prefix string, limit i
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[PayeeSuggestion])
+}
+
+// usual sets on each payee the median of its last 12 posted expenses that the caller reads, per
+// currency, from five of them on. Payees of one name are one, as in suggest; a merge moves operations.
+func (s *Service) usual(ctx context.Context, tx pgx.Tx, list []PayeeSuggestion) error {
+	of := map[string]*PayeeSuggestion{}
+	names := []string{}
+	for i := range list {
+		of[list[i].Name] = &list[i]
+		names = append(names, list[i].Name)
+	}
+	// The two middle amounts, the same one of an odd count: their mean is the median.
+	rows, err := tx.Query(ctx, `WITH last AS (
+			  SELECT n.name, o.currency, -o.amount AS a,
+			    row_number() OVER (PARTITION BY n.name, o.currency ORDER BY o.op_date DESC, o.id DESC) AS r
+			  FROM unnest($1::text[]) n(name)
+			  JOIN payee p ON p.space_id = `+curSpace+` AND lower(p.name) = lower(n.name)
+			  JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id
+			  WHERE o.state = 'posted' AND o.amount < 0 `+s.readable("o")+`
+			    AND NOT EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id AND x.kind <> 'category'))
+			SELECT name, currency, ((percentile_disc(0.5) WITHIN GROUP (ORDER BY a)
+			  + percentile_disc(0.5) WITHIN GROUP (ORDER BY a DESC)) / 2)::text
+			FROM last WHERE r <= 12 GROUP BY name, currency HAVING count(*) >= 5 ORDER BY name, currency`, names)
+	if err != nil {
+		return err
+	}
+	var name, currency, median string
+	_, err = pgx.ForEachRow(rows, []any{&name, &currency, &median}, func() error {
+		var x apd.Decimal
+		if _, _, err := exact.SetString(&x, median); err != nil {
+			return err
+		}
+		m, err := money.Round(x, currency)
+		of[name].Usual = append(of[name].Usual, m)
+		return err
+	})
+	return err
 }

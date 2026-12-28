@@ -139,3 +139,11 @@ habitudes qui le décident. D'un compte dont vous ne voyez que le solde, il n'y 
 Sous la [courbe](utiliser.md#lire-une-courbe) viennent les opérations prévues du jour choisi ou de la
 période. Les habitudes, et les échéances à plus de 45 jours, ne sont pas encore des
 opérations : elles comptent dans la courbe sans y être listées. Rien n'est enregistré : tout est calculé à l'ouverture.
+
+### Et si
+
+Sous la courbe, **Et si…** ajoute des montants imaginaires à la ligne affichée (un compte ou une
+devise) : en plus ou en moins, une fois ou chaque mois, à partir d'une date à venir, cinq au plus. La
+courbe prévue reste, celle de l'hypothèse s'ajoute en traits et points ; dessous viennent son point le
+plus bas, « au lieu de » celui de la prévision, et le jour où le solde minimal serait franchi. Tout est
+calculé dans votre navigateur : rien n'est envoyé ni gardé, et quitter la page efface l'hypothèse.

@@ -8491,6 +8491,8 @@ export interface components {
             /** Format: uuid */
             account_id?: string;
             refund: boolean;
+            /** @description Median of its last 12 posted expenses that the person reads, one per currency, from five on; positive */
+            usual?: components["schemas"]["Money"][];
         };
         Summary: {
             currencies: {

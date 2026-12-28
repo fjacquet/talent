@@ -27,6 +27,7 @@ import { useAction } from '../ui/useAction'
 import { belongs, CategoryPicker } from './CategoryPicker'
 import { canEdit } from './actions'
 import { categoryOrder, divide, flags, negate, type Flags, refunds, unfinished, type Line, type Mode, type SplitInput } from './entry'
+import { AlikeHint } from './AlikeHint'
 import { AccountRow, BudgetFlags, DateRow, Details, typed, writtenDate } from './fields'
 import { PayeeField, usePayees } from './PayeeField'
 import { SplitEditor } from './SplitEditor'
@@ -527,6 +528,14 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
               emphasis
             />
           </output>
+          {kind !== 'transfer' && !side && (
+            <AlikeHint
+              entry={!offline && amount && date && account ? { account: account.id, amount, date } : undefined}
+              // The id of this form: what it has just saved is not said to be there already.
+              except={[initial?.id, id]}
+              usual={known?.usual}
+            />
+          )}
           {refusal && (
             <p id="amount-error" className="amount-error" role="alert">
               {refusal}
