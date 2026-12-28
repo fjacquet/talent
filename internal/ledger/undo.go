@@ -440,6 +440,9 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 			if c.StatementID != nil {
 				return block("locked")
 			}
+			if clearedSince(c, after[id]) {
+				return block("changed")
+			}
 			accounts = append(accounts, c.Account)
 			// The rules of a change: another account of a side of a transfer, or another amount of one
 			// whose transfer is complete now, needs edit on both.
@@ -529,6 +532,12 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		}
 	}
 	return p, steps, nil
+}
+
+// clearedSince reports a mark that the action did not leave: a statement clears without a new
+// version, and what it cleared is not taken back.
+func clearedSince(current, left *Operation) bool {
+	return current.ClearedBy != nil && (left == nil || left.ClearedBy == nil)
 }
 
 // effectiveVersion follows the undos back: what an undo left is what the action it undid had found, so

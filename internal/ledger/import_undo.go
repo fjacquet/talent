@@ -122,6 +122,9 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 		if c.StatementID != nil {
 			return block("locked")
 		}
+		if clearedSince(c, after[c.ID]) {
+			return block("changed")
+		}
 		accounts = append(accounts, c.Account)
 		step := reversal{current: c}
 		if was := before[c.ID]; was != nil {

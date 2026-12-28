@@ -176,6 +176,17 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 		if effective == 0 || effective != versions[id] {
 			return block("changed")
 		}
+		if step.current != nil {
+			left := &Operation{}
+			if raw := after[id]; raw != nil {
+				if err := json.Unmarshal(raw, left); err != nil {
+					return p, u, err
+				}
+			}
+			if clearedSince(step.current, left) {
+				return block("changed")
+			}
+		}
 		if raw := before[id]; raw != nil {
 			o := &Operation{}
 			if err := json.Unmarshal(raw, o); err != nil {
