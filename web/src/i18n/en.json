@@ -1195,6 +1195,7 @@
   "keepThenSignOut": "Keep on this device and sign out",
   "eraseThenSignOut": "Erase and sign out",
   "olderNeedsNetwork": "The copy starts on {{date}}. What is older needs the network.",
+  "completeFrom": "Complete from {{date}}.",
   "error_other_user": "Another person is signed in.",
   "refused_not_found": "This account is no longer accessible to you.",
   "refused_gone": "This transaction has been deleted meanwhile.",

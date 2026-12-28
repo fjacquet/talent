@@ -11,7 +11,7 @@ import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, today } from '../lib/dateInput'
-import { Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
+import { CompleteFrom, Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
 import { OperationDays } from '../operations/OperationRow'
 import { Due, useDue } from '../schedules/Due'
 import { LastBackup } from '../settings/LastBackup'
@@ -104,6 +104,7 @@ export function Home() {
               <ChevronRight aria-hidden="true" />
             </p>
           </Link>
+          <CompleteFrom from={month.from} />
         </div>
         <div className="home-body">
           <div className="section-head">

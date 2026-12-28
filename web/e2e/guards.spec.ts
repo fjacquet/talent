@@ -194,3 +194,29 @@ test('Enter pressed twice spends a recovery code once', async ({ page, server, a
   await expect(title(page, 'Ajoutez une clé d’accès')).toBeVisible()
   expect(sent).toHaveLength(1)
 })
+
+test('without network, a total that the copy cannot make whole says from which day it is', async ({ page, context, server, authenticator: _ }) => {
+  await installed(context)
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  await operation(page, space, courant, '-20', 'CHF', { payee: 'Boulangerie' })
+  await page.goto('/')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await expect.poll(() => page.evaluate(() => indexedDB.databases().then((d) => d.length))).toBeGreaterThan(0)
+  await page.goto('/operations')
+  const total = page.getByRole('region', { name: 'Total de la sélection' })
+  await expect(total).toContainText('20,00')
+  await expect(total).not.toContainText('Complet depuis')
+  await context.setOffline(true)
+  const complete = total.getByText(/^Complet depuis le \d\d\.\d\d\.\d{4}/)
+  // No start: the books go further back than the copy.
+  await page.reload()
+  await expect(complete).toBeVisible()
+  await page.goto('/operations?from=2000-01-01')
+  await expect(complete).toBeVisible()
+  // A range inside the copy is whole.
+  await page.goto(`/operations?from=${day(-30)}`)
+  await expect(total).toContainText('20,00')
+  await expect(total).not.toContainText('Complet depuis')
+})

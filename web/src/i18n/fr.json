@@ -1195,6 +1195,7 @@
   "keepThenSignOut": "Garder sur cet appareil et me déconnecter",
   "eraseThenSignOut": "Effacer et me déconnecter",
   "olderNeedsNetwork": "La copie commence le {{date}}. Ce qui est plus ancien demande le réseau.",
+  "completeFrom": "Complet depuis le {{date}}.",
   "error_other_user": "Une autre personne est connectée.",
   "refused_not_found": "Ce compte ne vous est plus accessible.",
   "refused_gone": "Cette opération a été supprimée entre-temps.",
