@@ -149,7 +149,7 @@ export function check({ status, ok, headers }: Pick<Response, 'status' | 'ok' | 
   if (ok && type === 'application/json' && isObject(body)) return new Response(text, { status, headers })
   if (!ok && type === 'application/problem+json' && isObject(body)) {
     const { code, field, current } = body
-    if (typeof code === 'string' && (code !== 'version_conflict' || isObject(current))) {
+    if (typeof code === 'string' && (code !== 'version_conflict' || current === undefined || isObject(current))) {
       if (code === 'unauthenticated') lost.forEach((listener) => listener())
       if (code === 'space_deleted') deleted.forEach((listener) => listener())
       throw new ApiError(status, code, typeof field === 'string' ? field : undefined, current as Operation | undefined)
