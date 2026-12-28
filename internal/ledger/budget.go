@@ -259,19 +259,17 @@ func window(lines []budgetLine, asOf time.Time) (from, to time.Time) {
 // accounts in one state, "posted" or "planned". With ids, one entry per line and its id.
 // A planned entry whose day has passed is still to be paid: it counts today, and still in the next period
 // when it was shifted there.
-func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, asOf time.Time, state string, ids bool) (list []budgetEntry, splits []uuid.UUID, err error) {
+func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, asOf, today time.Time, state string, ids bool) (list []budgetEntry, splits []uuid.UUID, err error) {
 	id := "'00000000-0000-0000-0000-000000000000'::uuid"
 	if ids {
 		id = "s.id"
 	}
 	from, to := window(b.lines, asOf)
-	var today time.Time
 	if state == "planned" {
 		// However late, it is still to come.
 		from = time.Time{}
-		if today, err = s.today(ctx, tx); err != nil {
-			return nil, nil, err
-		}
+	} else {
+		today = time.Time{}
 	}
 	rows, err := tx.Query(ctx, `SELECT `+id+`, s.category_id, x.spent, o.op_date, s.budget_shift,
 		(CASE WHEN x.spent THEN -sum(s.amount) ELSE sum(s.amount) END)::text
@@ -334,7 +332,7 @@ func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	asOf, err := s.asOf(ctx, tx, date)
+	asOf, today, err := s.days(ctx, tx, date)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +350,7 @@ func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID
 	for i := range b.lines {
 		b.lines[i].Carry = false
 	}
-	entries, splits, err := s.budgetEntries(ctx, tx, b, asOf, state, true)
+	entries, splits, err := s.budgetEntries(ctx, tx, b, asOf, today, state, true)
 	if err != nil {
 		return nil, err
 	}
@@ -372,16 +370,16 @@ func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID
 }
 
 // status computes the lines of b on the day asOf.
-func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents map[uuid.UUID]uuid.UUID, asOf time.Time) (out Budget, err error) {
+func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents map[uuid.UUID]uuid.UUID, asOf, today time.Time) (out Budget, err error) {
 	out = Budget{ID: b.ID, Name: b.Name, Currency: b.Currency, Owner: b.Owner, Accounts: b.accounts, Lines: []LineStatus{}}
 	if out.Accounts == nil {
 		out.Accounts = []uuid.UUID{}
 	}
-	entries, _, err := s.budgetEntries(ctx, tx, b, asOf, "posted", false)
+	entries, _, err := s.budgetEntries(ctx, tx, b, asOf, today, "posted", false)
 	if err != nil {
 		return out, err
 	}
-	coming, _, err := s.budgetEntries(ctx, tx, b, asOf, "planned", false)
+	coming, _, err := s.budgetEntries(ctx, tx, b, asOf, today, "planned", false)
 	if err != nil {
 		return out, err
 	}
@@ -426,6 +424,15 @@ func (s *Service) asOf(ctx context.Context, tx pgx.Tx, date Date) (time.Time, er
 	return time.Parse(time.DateOnly, string(date))
 }
 
+// days gives the day asked for, today without one, and today, read once for all the budgets.
+func (s *Service) days(ctx context.Context, tx pgx.Tx, date Date) (asOf, today time.Time, err error) {
+	if today, err = s.today(ctx, tx); err != nil || date == "" {
+		return today, today, err
+	}
+	asOf, err = s.asOf(ctx, tx, date)
+	return asOf, today, err
+}
+
 // shares gives who a budget of the caller is shared with.
 func (s *Service) shares(ctx context.Context, tx pgx.Tx, b *budgetRow) (list []BudgetShare, err error) {
 	rows, err := tx.Query(ctx, "SELECT user_id FROM budget_share WHERE space_id = "+curSpace+" AND budget_id = $1 ORDER BY user_id", b.ID)
@@ -462,7 +469,7 @@ func (s *Service) shares(ctx context.Context, tx pgx.Tx, b *budgetRow) (list []B
 func (s *Service) Budgets(ctx context.Context, who store.Who, date Date) (out []Budget, err error) {
 	out = []Budget{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		asOf, err := s.asOf(ctx, tx, date)
+		asOf, today, err := s.days(ctx, tx, date)
 		if err != nil {
 			return err
 		}
@@ -475,7 +482,7 @@ func (s *Service) Budgets(ctx context.Context, who store.Who, date Date) (out []
 			return err
 		}
 		for _, b := range list {
-			v, err := s.status(ctx, tx, b, parents, asOf)
+			v, err := s.status(ctx, tx, b, parents, asOf, today)
 			if err != nil {
 				return err
 			}
