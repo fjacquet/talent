@@ -698,6 +698,7 @@
   "error_own_accounts": "Impossible : vous êtes seul titulaire d’un ou plusieurs comptes ouverts. Donnez d’abord le droit Titulaire à une autre personne, ou clôturez-les.",
   "error_last_admin": "Une famille garde toujours au moins un administrateur. Nommez-en d’abord un autre.",
   "error_busy": "Un gros import est en cours dans la famille. Réessayez dans une minute.",
+  "error_unavailable": "Talent ne joint pas sa base de données. Réessayez dans un moment.",
   "ibanHint": "Facultatif. Reconnu sur cet appareil, envoyé à aucun service extérieur.",
   "bankProposed": "Nom, logo et devise proposés",
   "bankUnknown": "Banque non reconnue : remplissez les champs.",

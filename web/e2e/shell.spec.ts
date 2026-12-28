@@ -65,3 +65,10 @@ test('works with storage blocked', async ({ page }) => {
   await expect(page.getByRole('heading', heading('Family budget'))).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 })
+
+// The server of these tests cannot reach its database: it says so, rather than that it broke.
+test('an unreachable database is said to be unavailable', async ({ request }) => {
+  const answer = await request.get('/api/v1/me', { headers: { Cookie: 'talent=x' } })
+  expect(answer.status()).toBe(503)
+  expect(await answer.json()).toMatchObject({ code: 'unavailable' })
+})

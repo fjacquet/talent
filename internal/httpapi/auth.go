@@ -234,6 +234,21 @@ func (a *api) routes() []route {
 	}
 }
 
+// unavailable tells that the database cannot be reached or will not serve: no fault of the request.
+func unavailable(err error) bool {
+	var connect *pgconn.ConnectError
+	var database *pgconn.PgError
+	if errors.As(err, &connect) {
+		return true
+	}
+	if !errors.As(err, &database) {
+		return false
+	}
+	// Classes 08 (connection) and 53 (resources); 57P01 to 57P03, the server stopping or starting.
+	return strings.HasPrefix(database.Code, "08") || strings.HasPrefix(database.Code, "53") ||
+		database.Code == "57P01" || database.Code == "57P02" || database.Code == "57P03"
+}
+
 func (a *api) fail(w http.ResponseWriter, err error) {
 	var refusal *auth.Error
 	var rule *ledger.ErrRule
@@ -263,6 +278,9 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 	case errors.As(err, &database) && database.Code == "57014":
 		a.log.Warn("request timed out in the database")
 		WriteProblem(w, http.StatusServiceUnavailable, "busy", "")
+	case unavailable(err):
+		a.log.Warn("database unavailable", "error", err)
+		WriteProblem(w, http.StatusServiceUnavailable, "unavailable", "")
 	default:
 		a.log.Error("request failed", "error", err)
 		WriteProblem(w, http.StatusInternalServerError, "internal", "")

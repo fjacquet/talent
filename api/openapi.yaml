@@ -6,7 +6,7 @@ info:
     Errors are RFC 9457 problems whose `code` the interface translates. A POST that takes a body wants
     `application/json` (415 `unsupported_media_type`), at most 1 MiB (413 `too_large`), one value with no
     unknown field (400 `invalid_request`). A cross-origin request gets 403 `cross_origin`, a failure of the
-    server 500 `internal`, a write that waited too long for a large import of the space 503 `busy`. A session opened with a recovery code gets 403 `passkey_required` everywhere but
+    server 500 `internal`, a write that waited too long for a large import of the space 503 `busy`, a database that cannot be reached 503 `unavailable`. A session opened with a recovery code gets 403 `passkey_required` everywhere but
     on `/me`, on adding a key and on logout.
 
 
