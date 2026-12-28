@@ -4299,6 +4299,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         role: { type: string, enum: [admin, member] }
+        recovered_at: { type: string, format: date-time, description: The last time a link of the operator gave this person's access back }
     Category:
       type: object
       additionalProperties: false

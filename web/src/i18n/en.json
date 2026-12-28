@@ -625,6 +625,7 @@
   "you": "{{name}} (you)",
   "role_admin": "Administrator",
   "role_member": "Member",
+  "accessRecovered": "Access restored by a link from the operator on {{date}}.",
   "makeAdmin": "Make administrator",
   "stopAdmin": "Stop being administrator",
   "leaveFamily": "Leave the family",

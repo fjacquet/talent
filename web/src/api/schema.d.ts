@@ -8251,6 +8251,11 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "admin" | "member";
+            /**
+             * Format: date-time
+             * @description The last time a link of the operator gave this person's access back
+             */
+            recovered_at?: string;
         };
         Category: {
             /** Format: uuid */

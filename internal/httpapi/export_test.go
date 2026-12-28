@@ -390,6 +390,9 @@ func TestExportReadBack(t *testing.T) {
 			t.Errorf("%s differs:\n%s\n%s", path, was, is)
 		}
 	}
+	if n := other.count("SELECT count(*) FROM talent.change_log WHERE object = 'recovery'"); n != 1 {
+		t.Errorf("%d lines of recovery", n)
+	}
 	// No key for the others, the space closed to restoring, and the family not there twice.
 	if n := other.count("SELECT count(*) FROM talent.credential"); n != 1 {
 		t.Errorf("%d keys", n)
@@ -417,6 +420,8 @@ func comparable(t *testing.T, text string) map[string]any {
 	for _, l := range m["allocations"].([]any) {
 		delete(l.(map[string]any), "at")
 	}
+	// The link by which a restored family is entered is one of the operator's: its history says so, once more.
+	m["history"] = slices.DeleteFunc(m["history"].([]any), func(l any) bool { return l.(map[string]any)["object"] == "recovery" })
 	return m
 }
 

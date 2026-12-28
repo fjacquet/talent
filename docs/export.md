@@ -99,7 +99,8 @@ Avec un autre fichier, `talent drop-restoring <premier fichier>` retire d'abord 
 laissé, tant que rien n'est écrit dans ses comptes.
 
 La commande affiche un lien d'inscription à remettre à la personne qui a fait l'export : elle crée
-sa clé d'accès et devient administratrice. Ce qui revient : comptes, soldes, opérations, virements,
+sa clé d'accès et devient administratrice. C'est un lien de l'opérateur : l'historique de la famille en
+garde la trace (`object` `recovery`). Ce qui revient : comptes, soldes, opérations, virements,
 catégories, tiers, images, sites des commerçants, liens avec les lignes de banque, contrôles avec la
 banque (un relevé validé revient validé, ses opérations verrouillées), imports et historique, avec leurs
 dates.

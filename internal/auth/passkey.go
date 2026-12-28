@@ -215,7 +215,13 @@ func (s *Service) FinishAccept(ctx context.Context, ceremonyToken string, respon
 		if codes, err = replaceCodes(ctx, tx, c.User); err != nil {
 			return err
 		}
-		session, err = s.createSession(ctx, tx, c.User, userAgent, false, cred.ID)
+		if session, err = s.createSession(ctx, tx, c.User, userAgent, false, cred.ID); err != nil {
+			return err
+		}
+		// Last, as it takes the lock of each family: a link of the operator leaves a line in each history.
+		if i.kind == "recovery" {
+			_, err = tx.Exec(ctx, "SELECT trace_recovery($1)", c.User)
+		}
 		return err
 	})
 	if err != nil {

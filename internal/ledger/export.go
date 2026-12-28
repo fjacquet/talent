@@ -429,7 +429,8 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	query(func(rows pgx.Rows) (err error) {
 		doc.Members, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Member])
 		return err
-	}, `SELECT u.id, u.name, m.role FROM membership m JOIN app_user u ON u.id = m.user_id
+		// No moment of recovery: the history says each of them.
+	}, `SELECT u.id, u.name, m.role, NULL::timestamptz FROM membership m JOIN app_user u ON u.id = m.user_id
 		WHERE m.space_id = `+curSpace+` ORDER BY u.name, u.id`)
 	query(func(rows pgx.Rows) (err error) {
 		doc.Former, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportPerson])
