@@ -54,8 +54,9 @@ describe('shared cases', () => {
   })
 })
 
-// The same generator and the same digest are in internal/money/money_test.go.
-test('random amounts agree with the server', () => {
+// Random amounts in three currencies, one line a draw, as a digest. With shared, each line also
+// holds the parts of a total drawn before the rest.
+function digest(shares: boolean) {
   let x = shared.random.seed
   const next = () => (x = (x * 48271) % 2147483647)
   const format = (units: number, d: number) => {
@@ -67,6 +68,14 @@ test('random amounts agree with the server', () => {
     const i = next() % 3
     const cur = ['CHF', 'JPY', 'KWD'][i]
     const d = [2, 0, 3][i]
+    let parts: string[] = []
+    if (shares) {
+      let total = next() * ((next() % 1000) + 1)
+      if (next() % 2 === 1) total = -total
+      const w = Array.from({ length: (next() % 6) + 1 }, () => next() % 1000)
+      w[0]++
+      parts = [amounts(split(money([format(total, d), cur]), w.map((k) => new Decimal(k)))).join(',')]
+    }
     const out = next()
     const inn = (next() % 100000) + 1
     const r = rate(money([format(out, d), cur]), money([format(inn, d), cur]))
@@ -74,22 +83,19 @@ test('random amounts agree with the server', () => {
     const frac = next() % [100, 1, 1000][i]
     const sign = next() % 2 === 1 ? '-' : ''
     const value = `${sign}${whole}.${d ? String(frac).padStart(d, '0') : ''}5`
-    lines.push([cur, r.toFixed(), round(new Decimal(value), cur).amount].join(';'))
+    lines.push([cur, ...parts, r.toFixed(), round(new Decimal(value), cur).amount].join(';'))
   }
-  expect(createHash('sha256').update(lines.join('\n')).digest('hex')).toBe(shared.random.sha256)
+  return createHash('sha256').update(lines.join('\n')).digest('hex')
+}
+
+// The same generator and the same digest are in internal/money/money_test.go.
+test('random amounts agree with the server', () => {
+  expect(digest(false)).toBe(shared.random.sha256)
 })
 
-test('split sums to the total', () => {
-  let x = shared.random.seed
-  const next = () => (x = (x * 48271) % 2147483647)
-  for (let n = 0; n < shared.random.count; n++) {
-    const units = next() - 1073741824
-    const total = money([new Decimal(units).div(100).toFixed(2), 'CHF'])
-    const weights = Array.from({ length: (next() % 6) + 1 }, () => new Decimal(next() % 1000).div(100))
-    weights[0] = weights[0]!.plus(1)
-    const sum = split(total, weights).reduce((a, b) => add(a, b), money(['0', 'CHF']))
-    expect(sum.amount).toBe(total.amount)
-  }
+// The parts that the server agreed on while it shared amounts out too.
+test('random totals are shared out to the same parts', () => {
+  expect(digest(true)).toBe('3c16cd74e0562a96708d79add92fe9493fca085b30f0e0851b0d752140768177')
 })
 
 test('rate does not limit the precision of later steps', () => {
