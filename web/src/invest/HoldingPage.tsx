@@ -64,6 +64,77 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
     ...(some(h.withheld_tax) ? [['withheld', money(h.withheld_tax)] as [string, React.ReactNode]] : []),
     ...(some(h.rewards) ? [['rewards', money(h.rewards)] as [string, React.ReactNode]] : []),
   ]
+  const figures = (
+    <>
+      <Card>
+        <dl className="facts">
+          {facts.map(([name, value]) => (
+            <div key={name}>
+              <dt>{t(name)}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {h.unpriced_reward && <p className="hint">{t('unpricedReward')}</p>}
+        {h.price_currency && h.cost && <p className="hint">{t('twoCurrencies', { cost: h.cost.currency, price: h.price_currency })}</p>}
+        {h.quoted && <QuoteSource symbol={h.quote_symbol!} day={h.price_day!} />}
+      </Card>
+    </>
+  )
+  const course = (
+    <>
+      <PriceCurve holding={h} />
+      {h.quotes_on && editable && <QuoteCard holding={h} />}
+    </>
+  )
+  const movements = (
+    <>
+      <h2>{t('trades')}</h2>
+      {h.trades.length === 0 ? (
+        <p className="card">{t('noTrade')}</p>
+      ) : (
+        <ul className="card list">
+          {h.trades.map((trade) => (
+            <TradeRow key={trade.id} holding={h} trade={trade} editable={editable} />
+          ))}
+        </ul>
+      )}
+    </>
+  )
+  const quotes = (
+    <>
+      <h2>{t('prices')}</h2>
+      {editable && <NewPrice holding={h} />}
+      {h.prices.length > 0 && (
+        <ul className="card list lines" aria-label={t('prices')}>
+          {h.prices.map((p) => (
+            <li key={p.day}>
+              <span>
+                {writtenDate(p.day)}
+                <small className="hint">{t(`source_${p.source}`)}</small>
+              </span>
+              <span>{price(p.price)}</span>
+              {editable && (
+                <button
+                  type="button"
+                  className="button plain"
+                  aria-label={t('deletePrice', { day: writtenDate(p.day) })}
+                  onClick={() =>
+                    void run(async () => {
+                      await api.DELETE('/spaces/{space}/holdings/{id}/prices', { params: { path: { space: space.id, id: h.id } }, body: { day: p.day } })
+                      await refresh()
+                    })
+                  }
+                >
+                  <Trash2 aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
   return (
     <Page
       title={h.name}
@@ -100,61 +171,14 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
       )}
       <ErrorMessage error={error} />
       <SplitWarning position={h} editable={editable} />
-      <Card>
-        <dl className="facts">
-          {facts.map(([name, value]) => (
-            <div key={name}>
-              <dt>{t(name)}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {h.unpriced_reward && <p className="hint">{t('unpricedReward')}</p>}
-        {h.price_currency && h.cost && <p className="hint">{t('twoCurrencies', { cost: h.cost.currency, price: h.price_currency })}</p>}
-        {h.quoted && <QuoteSource symbol={h.quote_symbol!} day={h.price_day!} />}
-      </Card>
-      <PriceCurve holding={h} />
-      {h.quotes_on && editable && <QuoteCard holding={h} />}
-      <h2>{t('trades')}</h2>
-      {h.trades.length === 0 ? (
-        <p className="card">{t('noTrade')}</p>
-      ) : (
-        <ul className="card list">
-          {h.trades.map((trade) => (
-            <TradeRow key={trade.id} holding={h} trade={trade} editable={editable} />
-          ))}
-        </ul>
-      )}
-      <h2>{t('prices')}</h2>
-      {editable && <NewPrice holding={h} />}
-      {h.prices.length > 0 && (
-        <ul className="card list lines" aria-label={t('prices')}>
-          {h.prices.map((p) => (
-            <li key={p.day}>
-              <span>
-                {writtenDate(p.day)}
-                <small className="hint">{t(`source_${p.source}`)}</small>
-              </span>
-              <span>{price(p.price)}</span>
-              {editable && (
-                <button
-                  type="button"
-                  className="button plain"
-                  aria-label={t('deletePrice', { day: writtenDate(p.day) })}
-                  onClick={() =>
-                    void run(async () => {
-                      await api.DELETE('/spaces/{space}/holdings/{id}/prices', { params: { path: { space: space.id, id: h.id } }, body: { day: p.day } })
-                      await refresh()
-                    })
-                  }
-                >
-                  <Trash2 aria-hidden="true" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* In the order of a phone; a computer has the price beside the rest. The same on both, so that a
+          window made narrower forgets nothing that is typed. */}
+      <div className="columns holding">
+        <div className="stack">{figures}</div>
+        <div className="stack course">{course}</div>
+        <div className="stack">{movements}</div>
+        <div className="stack">{quotes}</div>
+      </div>
       {renaming && <Rename holding={h} onClose={() => setRenaming(false)} />}
     </Page>
   )

@@ -41,7 +41,7 @@ export function Payees() {
   const current = query.data?.find((p) => p.id === open)
   const usual = (p: Payee) => categories.data?.find((c) => c.id === p.category_id)
   const list = (rows: Payee[], label: string) => (
-    <ul className="card list" aria-label={label} key={rows[0].id}>
+    <ul className="card list fill" aria-label={label} key={rows[0].id}>
       {rows.map((p) => {
         const category = usual(p)
         return (

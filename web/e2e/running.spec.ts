@@ -211,6 +211,8 @@ test('a budget line shows its planned amount', async ({ page, server, authentica
   await call(page, 'POST', `/spaces/${space}/budgets`, {
     name: 'Neuf', currency: 'CHF', account_ids: [courant], lines: [{ ...line, category_id: c['Sport'], starts_on: ago(0) }],
   })
+  // The cards of a phone: a computer shows a table.
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/budgets')
   await page.getByRole('region', { name: 'Neuf' }).getByRole('link', { name: /^Sport/ }).click()
   await expect(card(page).locator('.now')).toContainText(amount('0,00 CHF'))

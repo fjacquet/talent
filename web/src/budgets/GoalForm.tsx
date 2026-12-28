@@ -48,18 +48,22 @@ export function GoalScreen() {
         <ChevronLeft aria-hidden="true" />
         {t('budgets')}
       </Link>
+      <div className={fed ? 'columns wide' : 'stack'}>
       {fed && (
-        <AccountCurve
-          account={fed}
-          // The line of the target only where the goal counts the whole balance.
-          level={
-            goal!.target.currency === fed.currency && !goal!.set_aside && !goal!.undivided
-              ? { value: goal!.target.amount, label: t('curveTarget') }
-              : undefined
-          }
-        />
+        <div className="stack">
+          <AccountCurve
+            account={fed}
+            // The line of the target only where the goal counts the whole balance.
+            level={
+              goal!.target.currency === fed.currency && !goal!.set_aside && !goal!.undivided
+                ? { value: goal!.target.amount, label: t('curveTarget') }
+                : undefined
+            }
+          />
+        </div>
       )}
-      <Form key={goal?.id} goal={goal} goals={goals.data.goals} accounts={accounts.data.accounts.filter((a) => a.level !== 'balance' && (!a.closed || a.id === goal?.account_id))} />
+        <Form key={goal?.id} goal={goal} goals={goals.data.goals} accounts={accounts.data.accounts.filter((a) => a.level !== 'balance' && (!a.closed || a.id === goal?.account_id))} />
+      </div>
     </Page>
   )
 }

@@ -102,7 +102,7 @@ export function Budgets() {
         </p>
       ))}
       {goals.data.goals.length > 0 && (
-        <ul className="card list budget-lines">
+        <ul className="card list budget-lines fill">
           {goals.data.goals.map((goal) => (
             <GoalRow
               key={goal.id}

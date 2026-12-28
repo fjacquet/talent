@@ -90,6 +90,30 @@ export function Home() {
   const name = dateText(month.from, i18n.language, { month: 'long' })
   // On a computer the column lists the accounts and their balances: the page keeps those to watch.
   const shown = accounts.data.accounts.filter((a) => !a.hidden && !a.closed && (!wide || a.below))
+  const monthCard = (
+    <Link to="/reports" className="card figures-link home-month">
+      <p className="hint">{t('spentIn', { month: name })}</p>
+      {spent.map((figure, i) => (
+        <p key={figure.currency} className="spent">
+          {i > 0 && `${t('and')} `}
+          <Balance {...figure} emphasis />
+        </p>
+      ))}
+      <p className="recv">
+        <ArrowDownLeft aria-hidden="true" />
+        {t('receivedLabel')}
+        {received.map((figure) => (
+          <Balance key={figure.currency} {...figure} />
+        ))}
+      </p>
+      {/* With the figures of the month it speaks of. */}
+      <CompleteFrom from={month.from} />
+      <p className="more">
+        {t('seeReports')}
+        <ChevronRight aria-hidden="true" />
+      </p>
+    </Link>
+  )
   return (
     <div className="home">
       <div className="home-alerts">
@@ -102,29 +126,8 @@ export function Home() {
       </div>
       <div className="home-col">
         {!offline && <BudgetBlock today={now} categories={categories.data} />}
-        {!offline && <MarketBlock accounts={accounts.data.accounts} />}
-        <Link to="/reports" className="card figures-link home-month">
-          <p className="hint">{t('spentIn', { month: name })}</p>
-          {spent.map((figure, i) => (
-            <p key={figure.currency} className="spent">
-              {i > 0 && `${t('and')} `}
-              <Balance {...figure} emphasis />
-            </p>
-          ))}
-          <p className="recv">
-            <ArrowDownLeft aria-hidden="true" />
-            {t('receivedLabel')}
-            {received.map((figure) => (
-              <Balance key={figure.currency} {...figure} />
-            ))}
-          </p>
-          {/* With the figures of the month it speaks of. */}
-          <CompleteFrom from={month.from} />
-          <p className="more">
-            {t('seeReports')}
-            <ChevronRight aria-hidden="true" />
-          </p>
-        </Link>
+        {!offline && !wide && <MarketBlock accounts={accounts.data.accounts} />}
+        {!wide && monthCard}
         {shown.length > 0 && (
           <>
             <div className="section-head">
@@ -154,7 +157,14 @@ export function Home() {
         )}
         {!wide && <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />}
       </div>
+      {/* A column of its own on a computer. */}
+      {wide && !offline && (
+        <div className="home-col">
+          <MarketBlock accounts={accounts.data.accounts} />
+        </div>
+      )}
       <div className="home-col">
+        {wide && monthCard}
         {due.length > 0 && (
           <Due
             title={wide ? t('comingUp') : undefined}
@@ -165,6 +175,9 @@ export function Home() {
             categories={new Map(categories.data.map((c) => [c.id, c]))}
           />
         )}
+      </div>
+      {/* Across the page on a computer, each on one line. */}
+      <div className="home-col home-ops">
         <div className="section-head">
           <h2>{t('lastOperations')}</h2>
           <Link to="/operations" aria-label={t('allOperations')}>

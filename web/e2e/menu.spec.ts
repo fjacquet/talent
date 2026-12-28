@@ -68,6 +68,8 @@ test('a computer names every screen in a column that stays', async ({ page, serv
   await expect(page.getByRole('navigation')).toHaveCount(1)
   await expect(nav(page).getByRole('link')).toHaveText([...column.slice(0, 8), /^Courant/, ...column.slice(8)])
 
+  // Once the figures are there: the title of the page then takes the focus.
+  await page.waitForLoadState('networkidle')
   // In order with the keyboard, the new operation first; the accounts under « Comptes », behind their fold.
   await nav(page).getByRole('link', { name: column[0] }).focus()
   for (const name of column.slice(1)) {
@@ -170,6 +172,26 @@ test('the column has a shortcut to each account that is neither hidden nor close
 
   await page.setViewportSize(phone)
   await expect(nav(page).getByRole('link')).toHaveCount(5)
+})
+
+test('a computer gives the width to the page, and the column shows all of itself', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  for (const name of ['Un', 'Deux', 'Trois', 'Quatre', 'Cinq']) await account(page, space, name, 'CHF', '1000')
+  for (const width of [1024, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const path of ['/', '/operations', '/schedules', '/import', '/budgets', '/accounts', '/reports', '/settings']) {
+      await page.goto(path)
+      await expect(page.locator('.sidebar .shortcuts li')).toHaveCount(5)
+      // One gutter beside the column, and as much at the right edge.
+      const column = (await page.locator('.sidebar').boundingBox())!
+      const head = (await page.locator('.hero').boundingBox())!
+      const left = head.x - column.width
+      const right = width - head.x - head.width
+      expect([path, width, left >= 24 && left <= 32.5, right >= 24 && right <= 48]).toEqual([path, width, true, true])
+      expect(await page.locator('.sidebar').evaluate((e) => e.scrollHeight - e.clientHeight), `column at ${width}`).toBe(0)
+    }
+  }
 })
 
 test('the pictures', async ({ page, server, authenticator: _ }) => {

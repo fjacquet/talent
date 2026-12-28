@@ -14,6 +14,7 @@ import { useKeys } from '../lib/shortcuts'
 import { Estimate, Network } from '../offline/Offline'
 import { useUndo } from '../operations/UndoDialog'
 import { Stale } from '../ui/Pending'
+import { Money } from '../ui/Money'
 import { ShortcutsHelp } from '../ui/ShortcutsHelp'
 import { useChart } from '../ui/useChart'
 import { useWide } from '../ui/useWide'
@@ -172,7 +173,17 @@ function AccountShortcuts() {
                     <NavLink to={`/accounts/${account.id}`}>
                       <AccountMark account={account} space={space.id} />
                       <span className="name">{account.name}</span>
-                      {account.balance && <Balance currency={account.currency} amount={account.balance.amount} />}
+                      {/* Without the cents, to fit on the line; a screen reader has them. */}
+                      {account.balance && (
+                        <>
+                          <span aria-hidden="true">
+                            <Money value={account.balance.amount} currency={account.currency} round />
+                          </span>
+                          <span className="sr-only">
+                            <Balance currency={account.currency} amount={account.balance.amount} />
+                          </span>
+                        </>
+                      )}
                       <Estimate account={account} />
                     </NavLink>
                   </li>

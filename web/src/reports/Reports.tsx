@@ -354,8 +354,17 @@ export function Reports() {
           }}
         />
       )}
-      {!worthFirst && <NetWorth />}
-      <Forecast />
+      {/* Side by side on a wide screen. */}
+      <div className="columns wide">
+        {!worthFirst && (
+          <div className="stack">
+            <NetWorth />
+          </div>
+        )}
+        <div className="stack">
+          <Forecast />
+        </div>
+      </div>
     </Page>
   )
 }

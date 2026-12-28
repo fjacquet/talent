@@ -164,6 +164,7 @@ function Year({ line }: { line?: Line }) {
   return (
     <div className="year">
       <Curve
+        quiet
         label={t('chartLabel', { currency: line.currency, from: day(points[0].day), to: day(points[points.length - 1].day) })}
         points={points}
         say={(value) => <Money value={value} currency={line.currency} />}
