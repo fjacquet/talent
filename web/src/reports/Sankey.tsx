@@ -37,6 +37,9 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
     bands.flatMap((band) => (band.within && opened.includes(`${side}:${band.key}`) ? unfold(band.within.map(bandOf), side) : [band]))
   const shown = { left: unfold(left, 'left'), right: unfold(right, 'right') }
 
+  // The total is what went out when the reserves made up for it, else what came in.
+  const shareOf = left.some((b) => b.kind === 'reserves') ? 'shareOfOut' : 'shareOfIn'
+
   const nameOf = ({ kind, row }: Band) => {
     if (!row) return t(kind === 'others' ? 'bandOthers' : kind === 'rest' ? 'bandRest' : 'bandReserves')
     return row.direct ? t('directly') : row.id ? row.name : t('noCategory')
@@ -132,7 +135,7 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
               <span>{fullName(band)}</span>
               <Money value={band.amount} currency={currency} emphasis />
             </p>
-            <p className="hint">{t('shareOfTotal', { share: percent(band.amount) })}</p>
+            <p className="hint">{t(shareOf, { share: percent(band.amount) })}</p>
             {band.row && <Link to={link(band.row, from)}>{t('seeOperations')}</Link>}
             {band.within && <p className="hint">{t('touchToUnfold')}</p>}
           </>

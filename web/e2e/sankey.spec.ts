@@ -35,7 +35,7 @@ test('a band by the finger and by the keyboard, or the bars', async ({ page, ser
   await band(page, 'Logement').click()
   await expect(band(page, 'Logement')).toHaveAttribute('aria-pressed', 'true')
   await expect(detail(page)).toContainText(amount('2’000,00 CHF'))
-  await expect(detail(page)).toContainText(/40\s?% du total/)
+  await expect(detail(page)).toContainText(/40\s?% de l’argent entré/)
   await detail(page).getByRole('link', { name: 'Voir les opérations' }).click()
   await expect(title(page, 'Toutes les opérations')).toBeVisible()
   await expect(page.locator('.summary')).toContainText(amount('−2’000,00 CHF'))
@@ -85,6 +85,19 @@ test('a band by the finger and by the keyboard, or the bars', async ({ page, ser
   await page.goto('/reports?by=payee')
   await expect(page.locator('.report-rows')).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Sankey' })).toHaveCount(0)
+})
+
+test('spending more than came in, a band is a share of what went out, on both sides', async ({ page, server, authenticator: _ }) => {
+  await books(page, server)
+  const space = await spaceId(page)
+  const [{ id: courant }] = (await call<{ accounts: { id: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)).accounts
+  // 10 000 out for 5 000 in.
+  await operation(page, space, courant, '-7500', 'CHF', { category: (await categories(page, space))['Santé'] })
+  await page.goto('/reports')
+  await band(page, 'Santé').press('Enter')
+  await expect(detail(page)).toContainText(/75\s?% de l’argent sorti/)
+  await band(page, 'Pris sur les réserves').press('Enter')
+  await expect(detail(page)).toContainText(/50\s?% de l’argent sorti/)
 })
 
 test('a refunded band, the middle of a slanted one, and the drawing kept while loading, but not of another grouping', async ({ page, server, authenticator: _ }) => {
