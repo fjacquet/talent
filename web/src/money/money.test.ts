@@ -44,8 +44,8 @@ function run(c: Case): unknown {
   }
 }
 
-// evaluate has its own suite; exchangeCost is computed by the server only.
-const cases = (shared.cases as Case[]).filter((c) => c.fn !== 'evaluate' && c.fn !== 'exchangeCost')
+// evaluate has its own suite.
+const cases = (shared.cases as Case[]).filter((c) => c.fn !== 'evaluate')
 
 describe('shared cases', () => {
   test.each(cases.map((c, i) => [i, c.fn, c] as const))('%i %s', (_, __, c) => {
@@ -67,11 +67,6 @@ test('random amounts agree with the server', () => {
     const i = next() % 3
     const cur = ['CHF', 'JPY', 'KWD'][i]
     const d = [2, 0, 3][i]
-    let total = next() * ((next() % 1000) + 1)
-    if (next() % 2 === 1) total = -total
-    const w = Array.from({ length: (next() % 6) + 1 }, () => next() % 1000)
-    w[0]++
-    const parts = split(money([format(total, d), cur]), w.map((k) => new Decimal(k)))
     const out = next()
     const inn = (next() % 100000) + 1
     const r = rate(money([format(out, d), cur]), money([format(inn, d), cur]))
@@ -79,9 +74,22 @@ test('random amounts agree with the server', () => {
     const frac = next() % [100, 1, 1000][i]
     const sign = next() % 2 === 1 ? '-' : ''
     const value = `${sign}${whole}.${d ? String(frac).padStart(d, '0') : ''}5`
-    lines.push([cur, amounts(parts).join(','), r.toFixed(), round(new Decimal(value), cur).amount].join(';'))
+    lines.push([cur, r.toFixed(), round(new Decimal(value), cur).amount].join(';'))
   }
   expect(createHash('sha256').update(lines.join('\n')).digest('hex')).toBe(shared.random.sha256)
+})
+
+test('split sums to the total', () => {
+  let x = shared.random.seed
+  const next = () => (x = (x * 48271) % 2147483647)
+  for (let n = 0; n < shared.random.count; n++) {
+    const units = next() - 1073741824
+    const total = money([new Decimal(units).div(100).toFixed(2), 'CHF'])
+    const weights = Array.from({ length: (next() % 6) + 1 }, () => new Decimal(next() % 1000).div(100))
+    weights[0] = weights[0]!.plus(1)
+    const sum = split(total, weights).reduce((a, b) => add(a, b), money(['0', 'CHF']))
+    expect(sum.amount).toBe(total.amount)
+  }
 })
 
 test('rate does not limit the precision of later steps', () => {

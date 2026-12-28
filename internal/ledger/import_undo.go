@@ -105,7 +105,7 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 	if len(current) != len(ids) {
 		return block("changed")
 	}
-	var accounts, restored []uuid.UUID
+	var accounts []uuid.UUID
 	var restoredTo []*Operation
 	for i := range current {
 		c := &current[i]
@@ -127,7 +127,7 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 			o.Version = c.Version + 1
 			o.Status = o.label()
 			step.target = &o
-			restored, restoredTo = append(restored, o.ID), append(restoredTo, &o)
+			restoredTo = append(restoredTo, &o)
 		}
 		steps = append(steps, step)
 	}
