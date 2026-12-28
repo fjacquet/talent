@@ -41,7 +41,7 @@ import { holdingQuery } from '../invest/queries'
 const lastAccount = 'talent.account'
 
 // With storage blocked, even reading `localStorage` throws.
-export const remembered = () => {
+const remembered = () => {
   try {
     return localStorage.getItem(lastAccount)
   } catch {
@@ -151,11 +151,11 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   // Its own while the form is open: no other sending takes it. A corrected one is held by the screen.
   useEffect(() => (initial || id === entry?.id ? undefined : hold(id)), [id])
   const startWay: Direction =
-    source?.amount && !source.amount.amount.startsWith('-') && /[1-9]/.test(source.amount.amount) ? 'income' : 'expense'
+    source && !source.amount.amount.startsWith('-') && /[1-9]/.test(source.amount.amount) ? 'income' : 'expense'
   const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied || sides ? 'transfer' : startWay))
   const direction: Direction = kind === 'income' ? 'income' : 'expense'
   const [amountText, setAmount] = useState(() => {
-    const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? sides?.out.amount.amount ?? source?.amount?.amount)
+    const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? sides?.out.amount.amount ?? source?.amount.amount)
     return amount ? typed(amount.replace('-', ''), i18n.language) : ''
   })
   const [dateText, setDateText] = useState(() => writtenDate(initial?.operated_on ?? initial?.booked_on ?? entry?.input.operated_on ?? opened))
@@ -165,8 +165,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   )
   // Undefined: not chosen, a known payee may propose. A null id: no category, by choice.
   const [chosen, setChosen] = useState<{ id: string | null; way: Direction } | undefined>(
-    // No line says nothing of the category: a bill has none, and the payee may then propose.
-    source?.splits.length ? { id: source.splits.find((s) => s.kind === 'category')?.category_id ?? null, way: startWay } : undefined,
+    source ? { id: source.splits.find((s) => s.kind === 'category')?.category_id ?? null, way: startWay } : undefined,
   )
   const setCategory = (id: string | null) => setChosen({ id, way: direction })
   const [note, setNote] = useState(source?.note ?? '')

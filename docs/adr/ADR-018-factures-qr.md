@@ -2,7 +2,7 @@
 
 ## Statut
 
-Acceptée.
+Reportée. La lecture est écrite mais pas livrée : elle attend l'essai de vraies factures photographiées.
 
 ## Contexte
 

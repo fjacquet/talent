@@ -263,15 +263,6 @@ select {
   border-radius: 12px;
 }
 
-.field textarea {
-  width: 100%;
-  font-size: 1rem;
-  padding: 0.6rem 0.8rem;
-  background: var(--bg);
-  border: 1.5px solid var(--border);
-  border-radius: 12px;
-}
-
 .field input[data-invalid] {
   border-color: var(--danger);
 }
