@@ -34,7 +34,12 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 func (a *api) export(w http.ResponseWriter, r *http.Request) {
 	refuse := func(err error, status int, code string) {
 		if r.Header.Get("Sec-Fetch-Mode") == "navigate" {
-			if err != nil {
+			switch {
+			case err == nil:
+			case unavailable(err):
+				a.log.Warn("database unavailable", "error", err)
+				code = "unavailable"
+			default:
 				a.log.Error("request failed", "error", err)
 			}
 			http.Redirect(w, r, "/settings/export?error="+url.QueryEscape(code), http.StatusSeeOther)

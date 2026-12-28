@@ -136,7 +136,9 @@ func run() (*server, error) {
 		testcontainers.WithCmd("postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off",
 			"-c", "autovacuum=off", "-c", "max_wal_size=256MB",
 			// Thousands of connections: the cost of a password is not what is tested.
-			"-c", "scram_iterations=1"),
+			"-c", "scram_iterations=1",
+			// Every parallel test holds two pools on the one server.
+			"-c", "max_connections=500"),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithFiles(testcontainers.ContainerFile{
 			HostFilePath:      filepath.Join(filepath.Dir(file), "..", "..", "deploy", "sql", "roles.sql"),

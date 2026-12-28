@@ -45,7 +45,7 @@ export function ExportData() {
       <form ref={form} method="post" action={`/api/v1/spaces/${space.id}/export?language=${language}`} />
       {refused && !started && (
         <p role="alert" className="error">
-          {t(refused === 'rate_limited' ? 'exportBusy' : 'error_internal')}
+          {t(refused === 'rate_limited' ? 'exportBusy' : refused === 'unavailable' ? 'error_unavailable' : 'error_internal')}
         </p>
       )}
       <ErrorMessage error={error} />

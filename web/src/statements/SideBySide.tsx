@@ -71,6 +71,7 @@ export function SideBySide({ view, books, editable, queryKey, children }: { view
     const c = probable.find((x) => x.operation.id === operation)
     if (busy || !toLink || !c) return
     const next = nextToLink(lines, toLink.id)
+    const from = document.activeElement
     void run(async () => {
       try {
         const params = { path: { space: space.id, id: toLink.id } }
@@ -80,7 +81,12 @@ export function SideBySide({ view, books, editable, queryKey, children }: { view
       }
       toast({ message: t('lineDone'), action: { label: t('undo'), run: undo } })
       // On to the next one to link, or to what is left to do.
-      requestAnimationFrame(() => (document.getElementById(`line-${next}`) ?? document.querySelector<HTMLElement>('.bench-actions button'))?.focus())
+      requestAnimationFrame(() => {
+        // Someone who has gone elsewhere stays there; a pressed button that left the page leaves the focus on
+        // the body, or on the title where `useRefresh` puts it.
+        if (![from, document.body, document.querySelector('main h1')].includes(document.activeElement)) return
+        ;(document.getElementById(`line-${next}`) ?? document.querySelector<HTMLElement>('.bench-actions button'))?.focus()
+      })
     })
   }
 

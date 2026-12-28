@@ -11,6 +11,7 @@ import { api, ApiError } from '../api/client'
 import { accountsQuery, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
+import { newId } from '../lib/newId'
 import { today } from '../lib/dateInput'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
@@ -29,7 +30,7 @@ import { canEdit } from '../operations/actions'
 
 type Choices = NonNullable<components['schemas']['ImportChoices']['accounts']>
 /** `name` and `site` are only what was typed: else they follow the bank. */
-type Draft = { existing: string; name?: string; site?: string; type: AccountType; balance: string; date: string; create: boolean }
+type Draft = { id: string; existing: string; name?: string; site?: string; type: AccountType; balance: string; date: string; create: boolean }
 
 const idOf = (a: PreviewAccount) => `${a.key} ${a.currency}`
 
@@ -68,6 +69,8 @@ export function AccountStep({
         idOf(a),
         {
           create: !a.account_id,
+          // Of the account to make: the same creation sent again makes no second one.
+          id: newId(),
           existing: a.account_id ?? '',
           type: (a.suggested?.type as AccountType) ?? 'current',
           balance: a.suggested?.opening_balance.amount ?? '0',
@@ -124,7 +127,7 @@ export function AccountStep({
       }
       const parsed = parseBalanceInput(d.balance, a.currency)
       if ('error' in parsed) return // the field says why
-      choices.push({ ...who, create: { name: nameOf(a), type: d.type, opening_balance: parsed.amount, opening_date: d.date } })
+      choices.push({ ...who, create: { id: d.id, name: nameOf(a), type: d.type, opening_balance: parsed.amount, opening_date: d.date } })
     }
     const preview = await choose(choices)
     for (const a of shown) {
@@ -223,7 +226,7 @@ export function AccountStep({
                       ))}
                     </Select>
                 )}
-                {!changing && (d.create ? others.length > 0 : true) && (
+                {(d.create ? others.length > 0 : a.suggested) && (
                   <Button variant="link" onPress={() => set({ create: !d.create })}>
                     {t(d.create ? 'importExisting' : 'importCreate')}
                   </Button>

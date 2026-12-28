@@ -3723,7 +3723,10 @@ export interface paths {
         /** The picture of a proposal of one's own search */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Not read: another site gives another address, so that the new picture is loaded */
+                    site?: string;
+                };
                 header?: never;
                 path: {
                     space: components["parameters"]["Space"];
@@ -8492,6 +8495,11 @@ export interface components {
                 /** Format: uuid */
                 account_id?: string;
                 create?: {
+                    /**
+                     * Format: uuid
+                     * @description Chosen by the client: the same creation sent again makes no second account. Refused like the id of a new account when it is taken.
+                     */
+                    id?: string;
                     name: string;
                     type: string;
                     opening_balance?: components["schemas"]["Money"];

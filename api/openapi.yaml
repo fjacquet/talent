@@ -5,8 +5,9 @@ info:
   description: >
     Errors are RFC 9457 problems whose `code` the interface translates. A POST that takes a body wants
     `application/json` (415 `unsupported_media_type`), at most 1 MiB (413 `too_large`), one value with no
-    unknown field (400 `invalid_request`). A cross-origin request gets 403 `cross_origin`, a failure of the
-    server 500 `internal`, a write that waited too long for a large import of the space 503 `busy`. A session opened with a recovery code gets 403 `passkey_required` everywhere but
+    unknown field (400 `invalid_request`). A query parameter that an operation does not
+    declare gets 400 `invalid_request` naming the field "query". A cross-origin request gets 403 `cross_origin`, a failure of the
+    server 500 `internal`, a write that waited too long for a large import of the space 503 `busy`, a database that cannot be reached 503 `unavailable`. A session opened with a recovery code gets 403 `passkey_required` everywhere but
     on `/me`, on adding a key and on logout.
 
 
@@ -1610,6 +1611,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: item, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: site, in: query, schema: { type: string }, description: "Not read: another site gives another address, so that the new picture is loaded" }
       responses:
         "200":
           description: PNG
@@ -4363,6 +4365,10 @@ components:
                 additionalProperties: false
                 required: [name, type]
                 properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: "Chosen by the client: the same creation sent again makes no second account. Refused like the id of a new account when it is taken."
                   name: { type: string }
                   type: { type: string }
                   opening_balance: { $ref: "#/components/schemas/Money" }

@@ -70,3 +70,7 @@ nav:
           - "ADR-015 : hors ligne, une copie entière": adr/ADR-015-copie-hors-ligne.md
           - "ADR-016 : une migration appliquée ne change plus": adr/ADR-016-migrations.md
           - "ADR-017 : des bibliothèques pour la sécurité": adr/ADR-017-bibliotheques-de-securite.md
+          - "ADR-018 : les factures QR se lisent sur l'appareil": adr/ADR-018-factures-qr.md
+          - "ADR-019 : les cours viennent de Yahoo Finance": adr/ADR-019-cours.md
+          - "ADR-020 : une IA peut proposer des catégories, sur des noms seulement": adr/ADR-020-categories-par-ia.md
+          - "ADR-021 : un assistant personnel lit, avec les droits de la personne": adr/ADR-021-assistant-personnel.md

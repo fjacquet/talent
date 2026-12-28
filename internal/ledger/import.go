@@ -212,6 +212,8 @@ type AccountChoice struct {
 
 // NewAccount creates an account from a file; what it leaves out the file says.
 type NewAccount struct {
+	// Chosen by the client, so that a creation sent again makes no second account. None from an older one.
+	ID             uuid.UUID    `json:"id"`
 	Name           string       `json:"name"`
 	Type           string       `json:"type"`
 	OpeningBalance *money.Money `json:"opening_balance"`
@@ -706,6 +708,7 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 			return err
 		}
 		before := d.preview().Rows
+		made := map[[2]string]bool{} // the keys given a new account by this request
 		for _, c := range in.Accounts {
 			i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
 			if i < 0 || (c.Account == nil) == (c.Create == nil) {
@@ -726,8 +729,8 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 					return &ErrRule{Code: "currency_mismatch", Field: "accounts"}
 				}
 			} else {
-				// An account that is known already is not made again.
-				if a.account != nil {
+				// What the file itself names is not made again, nor a key sent twice.
+				if d.namedByFile(a) || made[[2]string{a.key, a.currency}] {
 					return invalid("accounts")
 				}
 				if securitiesFormats[d.format] != "" && c.Create.Type != "invest" {
@@ -736,7 +739,7 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 				if id, err = s.accountFor(ctx, tx, seq, d, a, *c.Create); err != nil {
 					return err
 				}
-				a.account = &id // sent twice in one request, it is made once
+				made[[2]string{a.key, a.currency}] = true
 			}
 			if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+curSpace+
 				" AND import_id = $2 AND key = $3 AND currency = $4", id, d.id, a.key, a.currency); err != nil {
@@ -835,7 +838,7 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 // accountFor makes the account of a key of the file, with what the file says of it.
 func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *importDraft, a *importAccount, n NewAccount) (uuid.UUID, error) {
 	suggested := d.suggest(a)
-	in := AccountInput{Name: n.Name, Type: n.Type, Currency: a.currency, OpeningBalance: suggested.OpeningBalance,
+	in := AccountInput{ID: n.ID, Name: n.Name, Type: n.Type, Currency: a.currency, OpeningBalance: suggested.OpeningBalance,
 		OpeningDate: suggested.OpeningDate}
 	if in.OpeningDate == "" {
 		in.OpeningDate = s.now().Format(time.DateOnly)
