@@ -557,7 +557,7 @@
   "undo_changed": "Impossible : l’opération a été modifiée depuis. Corrigez-la à la main.",
   "undo_locked": "Impossible : l’opération fait partie d’un relevé validé.",
   "undo_account_closed": "Impossible : le compte est clôturé. Rouvrez-le d’abord.",
-  "undo_account_changed": "Impossible : la devise ou la date de départ du compte a changé depuis. Corrigez à la main.",
+  "undo_account_changed": "Impossible : le compte a été modifié depuis. Corrigez à la main.",
   "undoAction_create": "Saisie",
   "undoAction_update": "Modification",
   "undoAction_delete": "Suppression",

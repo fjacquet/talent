@@ -99,7 +99,7 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 	if stands, err := s.openingStands(ctx, tx, opened); err != nil {
 		return p, nil, err
 	} else if !stands {
-		return block("changed")
+		return block("account_changed")
 	}
 
 	current, err := s.operations(ctx, tx, ids)

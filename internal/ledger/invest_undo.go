@@ -217,7 +217,7 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 	if stands, err := s.openingStands(ctx, tx, u.openings); err != nil {
 		return p, u, err
 	} else if !stands {
-		return block("changed")
+		return block("account_changed")
 	}
 	p.Possible = true
 	return p, u, nil

@@ -557,7 +557,7 @@
   "undo_changed": "Not possible: the transaction has been changed since. Correct it by hand.",
   "undo_locked": "Not possible: the transaction belongs to a validated statement.",
   "undo_account_closed": "Not possible: the account is closed. Reopen it first.",
-  "undo_account_changed": "Not possible: the currency or opening date of the account has changed since. Correct by hand.",
+  "undo_account_changed": "Not possible: the account has been changed since. Correct it by hand.",
   "undoAction_create": "Entry",
   "undoAction_update": "Change",
   "undoAction_delete": "Deletion",

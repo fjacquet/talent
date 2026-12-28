@@ -80,7 +80,7 @@ func TestUndoAfterTheOpeningChanged(t *testing.T) {
 	b.must(err)
 	p, err := b.NextUndo(ctx, b.Alice)
 	b.must(err)
-	if p.Possible || p.Reason != "changed" || p.Trade == nil {
+	if p.Possible || p.Reason != "account_changed" || p.Trade == nil {
 		t.Fatalf("%+v", p)
 	}
 	_, err = b.Undo(ctx, b.Alice, p.ActionRef)

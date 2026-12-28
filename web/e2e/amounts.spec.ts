@@ -33,6 +33,7 @@ test('what is carried and what is planned read the same on the table, the home p
 
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Mon budget' })).toContainText(amount('sur 300,00 CHF'))
+  await expect(page.getByRole('region', { name: 'Mon budget' }).getByRole('row', { name: /^Sport/ })).toContainText(amount('100,00+200,00 reportés'))
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/budgets')

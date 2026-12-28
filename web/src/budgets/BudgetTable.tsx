@@ -21,6 +21,7 @@ import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
+import { Carried } from './Carried'
 import { amountProblem, budgetAmount } from './BudgetForm'
 import { lineName } from './lineName'
 import { otherDays, periodsBefore, rest, some } from './model'
@@ -85,12 +86,6 @@ function BudgetTable({ budget, date, categories, at }: {
   const days = otherDays(budget.month, monthOf(date))
   const width = columns.length + 6
 
-  // The cell is the amount typed: what is carried stands beside it, and counts in what is left.
-  const carried = (amount: string) => (
-    <span className="hint">
-      <Money value={amount} currency={budget.currency} signed bare /> {t('tableCarried')}
-    </span>
-  )
   const carriedTotal = sum(main.flatMap((l) => (l.carried ? [l.carried.amount] : [])))
   const total = carriedTotal === undefined ? undefined : { amount: carriedTotal, currency: budget.currency }
   const row = (line: BudgetLine) => {
@@ -119,7 +114,7 @@ function BudgetTable({ budget, date, categories, at }: {
         <td>{some(line.planned) ? opens(line.planned!.amount, line.id, date) : '—'}</td>
         <td>
           {open ? <AmountCell key={`${line.id} ${date}`} budget={budget} line={line} name={name} date={date} /> : bare(line.amount.amount)}
-          {some(line.carried) && carried(line.carried!.amount)}
+          {some(line.carried) && <Carried amount={line.carried!.amount} currency={budget.currency} />}
         </td>
         {/* What is received is still to come while it is above zero: nothing is wrong below. */}
         <td>{left ? bare(left.toFixed(), left.lt(0) && line.side === 'spent' ? 'over' : undefined) : '—'}</td>
@@ -181,7 +176,7 @@ function BudgetTable({ budget, date, categories, at }: {
                 <td>{bare(budget.month.planned.amount)}</td>
                 <td>
                   {bare(sum(main.map((l) => l.amount.amount))!)}
-                  {some(total) && carried(total!.amount)}
+                  {some(total) && <Carried amount={total!.amount} currency={budget.currency} />}
                 </td>
                 <td>{bare(budget.month.left.amount, new D(budget.month.left.amount).lt(0) ? 'over' : undefined)}</td>
                 <td />
