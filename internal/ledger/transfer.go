@@ -252,66 +252,72 @@ func (s *Service) CreateTransfer(ctx context.Context, who store.Who, in Transfer
 	if err != nil {
 		return result, err
 	}
-	want := []*Operation{&out, &arrival}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		for _, o := range want {
-			if err := s.require(ctx, tx, o.Account, LevelEdit); err != nil {
-				return err
-			}
-		}
-		var done []Operation
-		for _, o := range want {
-			d, err := s.replay(ctx, tx, *o)
-			if err != nil {
-				return err
-			}
-			if d != nil {
-				done = append(done, *d)
-			}
-		}
-		if len(done) > 0 {
-			if len(done) != 2 {
-				return conflict("id_reused")
-			}
-			result = transferOf(in.ID, done...)
-			result.replayed = true
-			return nil
-		}
-		// A side out of sight may still carry this id: joining it must fail like any used id.
-		var used bool
-		if err := tx.QueryRow(ctx, "SELECT transfer_id_used($1)", in.ID).Scan(&used); err != nil {
-			return err
-		}
-		if used {
-			return conflict("id_reused")
-		}
-		latest, err := s.latest(ctx, tx)
-		if err != nil {
-			return err
-		}
-		for _, o := range want {
-			currency, err := accountCurrency(ctx, tx, o.Account)
-			if err != nil {
-				return err
-			}
-			if err := checkCurrency(o, currency); err != nil {
-				return err
-			}
-			o.State, o.CreatedBy = "posted", who.User
-			if o.effective() > latest {
-				o.State = "planned"
-			}
-			if err := s.apply(ctx, tx, seq, "create", nil, o, 0); err != nil {
-				return err
-			}
-		}
-		if err := s.decorate(ctx, tx, want...); err != nil {
-			return err
-		}
-		result = transferOf(in.ID, out, arrival)
-		return nil
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
+		result, err = s.enterTransfer(ctx, tx, seq, who, in.ID, &out, &arrival)
+		return err
 	})
 	return result, err
+}
+
+// enterTransfer writes the two drafts of the transfer id under seq, with every rule of a creation.
+func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, id uuid.UUID,
+	out, arrival *Operation) (result Transfer, err error) {
+	want := []*Operation{out, arrival}
+	for _, o := range want {
+		if err := s.require(ctx, tx, o.Account, LevelEdit); err != nil {
+			return result, err
+		}
+	}
+	var done []Operation
+	for _, o := range want {
+		d, err := s.replay(ctx, tx, *o)
+		if err != nil {
+			return result, err
+		}
+		if d != nil {
+			done = append(done, *d)
+		}
+	}
+	if len(done) > 0 {
+		if len(done) != 2 {
+			return result, conflict("id_reused")
+		}
+		result = transferOf(id, done...)
+		result.replayed = true
+		return result, nil
+	}
+	// A side out of sight may still carry this id: joining it must fail like any used id.
+	var used bool
+	if err := tx.QueryRow(ctx, "SELECT transfer_id_used($1)", id).Scan(&used); err != nil {
+		return result, err
+	}
+	if used {
+		return result, conflict("id_reused")
+	}
+	latest, err := s.latest(ctx, tx)
+	if err != nil {
+		return result, err
+	}
+	for _, o := range want {
+		currency, err := accountCurrency(ctx, tx, o.Account)
+		if err != nil {
+			return result, err
+		}
+		if err := checkCurrency(o, currency); err != nil {
+			return result, err
+		}
+		o.State, o.CreatedBy = "posted", who.User
+		if o.effective() > latest {
+			o.State = "planned"
+		}
+		if err := s.apply(ctx, tx, seq, "create", nil, o, 0); err != nil {
+			return result, err
+		}
+	}
+	if err := s.decorate(ctx, tx, want...); err != nil {
+		return result, err
+	}
+	return transferOf(id, *out, *arrival), nil
 }
 
 // LinkTransfer makes one transfer of two operations that exist. Their lines lose their category.

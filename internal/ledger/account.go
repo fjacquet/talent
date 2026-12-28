@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-var accountTypes = []string{"current", "savings", "cash", "card", "asset", "invest"}
+var accountTypes = []string{"current", "savings", "cash", "card", "asset", "invest", "loan"}
 
 // AccountInput creates an account.
 type AccountInput struct {

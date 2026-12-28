@@ -180,6 +180,19 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		_, err := w.ledger.Tick(ctx, who, statement, ids, true)
 		must(err)
 	}
+	// A loan with an instalment recorded.
+	till, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Till", Type: "cash", Currency: "CHF",
+		OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
+	must(err)
+	owed, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Owed", Type: "loan", Currency: "CHF",
+		OpeningBalance: chf("-100.00"), OpeningDate: "2026-01-01"})
+	must(err)
+	must(w.ledger.SetLoan(ctx, who, owed.ID, ledger.LoanInput{Kind: "interest", Every: 1, FirstOn: "2026-02-01",
+		Insurance: chf("0.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "1"}}, Paying: ledger.Set(&till.ID)}))
+	_, err = w.ledger.RecordInstalment(ctx, who, owed.ID, ledger.InstalmentInput{Day: "2026-02-01", Date: "2026-02-01",
+		Paid: chf("2.00"), Interest: chf("1.00"), Insurance: chf("0.00"), ExpenseID: uuid.NewV7(), ID: uuid.NewV7(),
+		OutID: uuid.NewV7(), InID: uuid.NewV7(), From: till.ID})
+	must(err)
 	// A position with a movement and its money, and a price.
 	broker, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Broker", Type: "invest", Currency: "CHF",
 		OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})

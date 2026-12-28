@@ -82,7 +82,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 
 	s := &stage{world: w, otherAccount: f.Other.String()}
-	empty, closed := uuid.NewV7(), uuid.NewV7()
+	empty, closed, loanID := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	err := w.db.App.Write(ctx, f.Alice, func(tx pgx.Tx) error {
 		exec := func(sql string, args ...any) {
 			t.Helper()
@@ -96,7 +96,12 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 				exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, $4)", space, id, user, level)
 			}
 		}
-		for _, id := range []uuid.UUID{f.Joint, empty, closed} {
+		// A loan shared like the spare accounts.
+		exec("SELECT create_account($1, 'Loan', 'loan', 'CHF', NULL, NULL, -1000, '2026-01-01')", loanID)
+		for user, level := range map[uuid.UUID]int{f.Bruno.User: 3, f.Chloe.User: 2} {
+			exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, $4)", space, loanID, user, level)
+		}
+		for _, id := range []uuid.UUID{f.Joint, empty, closed, loanID} {
 			exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, 1)", space, id, dana)
 		}
 		// Gina read the joint account before she was removed.
@@ -133,6 +138,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			s.secrets = append(s.secrets, secret{id: spare.id.String(), currency: "CHF", balance: "0.00", closed: spare.closed,
 				levels: [people]int{4, 3, 2, 1}})
 		}
+		s.secrets = append(s.secrets, secret{id: loanID.String(), currency: "CHF", balance: "-1000.00", levels: [people]int{4, 3, 2, 1}})
 		return nil
 	})
 	if err != nil {
@@ -227,6 +233,11 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	linkIn := uuid.NewV7()
 	if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: linkIn, Account: f.Savings,
 		Amount: chf("42.57"), OperatedOn: &day}); err != nil {
+		t.Fatal(err)
+	}
+	// Paid from the private account, which only Alice may learn of.
+	if err := w.ledger.SetLoan(ctx, f.Alice, loanID, ledger.LoanInput{Kind: "fixed", Every: 1, FirstOn: "2026-02-01", Count: 10,
+		Insurance: chf("0.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "1.5"}}, Paying: ledger.Set(&f.Private)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, i := range []int{1, 2, 0} {
@@ -408,6 +419,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
+		"loan": loanID.String(), "newExpense": uuid.NewV7().String(), "newTransfer": uuid.NewV7().String(),
 		"jointDone": jointDone, "savingsDone": savingsDone, "jointDraft": jointDraft, "emptyDraft": emptyDraft,
 		"privatePayee": privatePayee, "sharedPayee": sharedPayee, "payeeLogo": payeeLogo, "sharedLogo": sharedLogo,
 		"privateLogo": privateLogo, "jointLogo": jointLogo, "line": line.String(), "linkedOp": linkedOp.String(),
@@ -485,7 +497,8 @@ func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
-		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "quote_split", "saved_report", "saved_report_account", "import_rule"} {
+		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "quote_split", "saved_report", "saved_report_account", "import_rule",
+		"loan", "loan_rate", "loan_payer", "loan_record"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

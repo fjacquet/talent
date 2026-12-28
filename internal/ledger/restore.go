@@ -597,6 +597,28 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text(), aside)
 		}
 
+		for _, x := range d.Loans {
+			exec(`INSERT INTO loan (space_id, account_id, kind, every_months, first_on, instalments, insurance,
+				interest_category_id, insurance_category_id) VALUES (`+curSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0),
+				$6::text::numeric, $7, $8)`, x.Account, x.Kind, x.Every, string(x.FirstOn), x.Count, x.Insurance.String(),
+				x.InterestCategory, x.InsuranceCategory)
+			for _, r := range x.Rates {
+				repayment := "0"
+				if r.Repayment != nil {
+					repayment = r.Repayment.String()
+				}
+				exec("INSERT INTO loan_rate (space_id, account_id, from_on, rate, repayment) VALUES ("+curSpace+
+					", $1, $2::text::date, $3::text::numeric, $4::text::numeric)", x.Account, string(r.From), r.Rate, repayment)
+			}
+			if x.Paying != nil {
+				exec("INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+curSpace+", $1, $2)", x.Account, *x.Paying)
+			}
+			for _, r := range x.Records {
+				exec("INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id) VALUES ("+curSpace+
+					", $1, $2::text::date, $3, $4)", x.Account, string(r.Day), r.Arrival, r.Expense)
+			}
+		}
+
 		for _, x := range d.Reports {
 			if err := x.check(); err != nil {
 				return fmt.Errorf("report %s: %w", x.ID, err)
