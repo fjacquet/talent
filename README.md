@@ -18,14 +18,14 @@ navigateur, sur téléphone comme sur ordinateur.
 *Talent is a self-hosted, multi-currency family budget app. The documentation is in French; the
 interface is in French and English.*
 
-> **Version 0.2.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
+> **Avant la version 1.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
 > d'accès et tenir ses comptes à l'écran : comptes en plusieurs devises avec leur logo, saisie,
 > virements et changes, liste des opérations, gestion des conflits et « Défaire », import des relevés
 > bancaires avec aperçu, contrôle avec la banque, rapports, export, invitation des membres de la famille et
 > partage des comptes, avec l'application installée la lecture et la saisie sans réseau, et la
 > reprise de l'historique d'une autre application, comptes de titres et de crypto avec
-> positions, cours saisis ou automatiques, échéances, budgets, prévision, courbes et Sankey.
-> C'est une première version : gardez vos relevés de banque et vérifiez vos sauvegardes.
+> positions, cours saisis ou automatiques, échéances, budgets, provisions, emprunts,
+> prévision, courbes et Sankey. Gardez vos relevés de banque et vérifiez vos sauvegardes.
 
 > **Cours automatiques.** « Cours fournis par [Yahoo Finance](https://finance.yahoo.com/) » : le serveur
 > lui envoie le texte cherché (symbole ou ISIN) et les symboles des titres que quelqu'un a choisi de suivre,
@@ -35,6 +35,10 @@ interface is in French and English.*
 > **Catégories proposées (facultatif).** Si la personne qui héberge règle un service d'IA, il reçoit sur
 > demande le nom de commerçants payés par carte et les catégories de départ : voir
 > [Vie privée](docs/vie-privee.md). Sans réglage, rien ne lui est envoyé.
+
+> **Assistant IA (facultatif).** Un serveur MCP, éteint sans `TALENT_MCP=on`, laisse un assistant lire ce que voit
+> la personne qui lui a donné un jeton, sans rien modifier. Les réponses, montants compris, partent chez le
+> service d'IA de cette personne : voir le [guide](docs/assistant.md).
 
 ## Ce que Talent veut faire
 
@@ -59,7 +63,8 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 | Historique | Reprise des anciennes données, rapports, export | À l’écran |
 | Partage | Invitations, partage et usage hors ligne | À l'écran |
 | Échéances | Ce qui se répète, calendrier, solde minimal ([guide](docs/echeances.md)) | À l'écran |
-| Budgets | Budgets et [objectifs d'épargne](docs/budgets.md) | À l'écran |
+| Budgets | Budgets, [objectifs d'épargne et provisions](docs/budgets.md) | À l'écran |
+| Emprunts | Hypothèque et mensualité fixe, tableau des échéances ([guide](docs/emprunts.md)) | À l'écran |
 | Titres | Titres et crypto, cours automatiques, imports ([guide](docs/titres.md)) | À l'écran |
 | Courbes | Patrimoine, comptes, catégories, budgets, cours, et Sankey ([guide](docs/rapports.md)) | À l'écran |
 

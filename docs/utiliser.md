@@ -44,7 +44,8 @@ La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore 
    relier. Un compte jamais contrôlé ni importé n'y est pas.
 4. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
    compte une fois.
-5. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
+5. **Emprunts** : une échéance passée et pas [enregistrée](emprunts.md#enregistrer-une-echeance).
+6. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
 
 Le bouton ouvre l'écran qui règle la chose, le nom du compte sa page ; revenez en arrière pour voir ce qui
 reste. Une étape sans rien n'apparaît pas, et quand tout est fait la page dit **Vous êtes à jour**. Vous n'y
@@ -54,7 +55,8 @@ voyez que les comptes que vous pouvez modifier. Sur téléphone, on y va par le 
 ## Créer un compte
 
 Dans **Comptes**, touchez **Nouveau compte** : donnez un nom, un type, une devise et le solde de départ. Le **solde de départ** est
-celui du compte à la date choisie, avant les opérations que vous saisirez. Mettez « - » devant une dette.
+celui du compte à la date choisie, avant les opérations que vous saisirez. Mettez « - » devant une dette,
+sauf pour un compte de type **Prêt** : voir [Emprunts](emprunts.md).
 
 Avec l'IBAN, ou avec **choisir la banque**, Talent propose le nom, la devise et le site de la banque. L'IBAN
 est lu sur votre appareil. Si le champ **Site de la banque** reste rempli, le serveur y cherche le logo à la
@@ -157,7 +159,7 @@ leur total par devise. La recherche et les filtres sont dans l'adresse de la pag
 et favori les retrouvent.
 
 Sur un clavier, `/` ou `R` va au champ de recherche et `?` affiche les raccourcis. Les **Réglages**
-ont trois parties : **Moi** (vos clés d'accès, codes de secours, appareils connectés et l'export de vos
+ont trois parties : **Moi** (votre couleur, vos clés d'accès, codes de secours, appareils connectés et l'export de vos
 données), **Famille** (les membres, les catégories et les tiers) et **Cet appareil** (la langue, le thème,
 la police, la place du menu, les raccourcis et l'usage sans réseau).
 
