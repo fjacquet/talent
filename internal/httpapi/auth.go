@@ -47,6 +47,10 @@ type api struct {
 	// exporting holds one place for each export being sent, exporters who has one.
 	exporting chan struct{}
 	exporters sync.Map
+	// mcpOn serves the personal tokens and /mcp; asked counts what is asked there.
+	mcpOn  bool
+	origin string
+	asked  *limiter
 }
 
 type route struct {
@@ -73,6 +77,9 @@ func (a *api) routes() []route {
 		{"DELETE /api/v1/me", a.requireUser(a.requireRecent(a.deleteProfile))},
 		{"GET /api/v1/me/sessions", a.requireUser(a.sessions)},
 		{"DELETE /api/v1/me/sessions/{id}", a.requireUser(a.revoke)},
+		{"GET /api/v1/me/tokens", a.ifMCP(a.requireUser(a.tokens))},
+		{"POST /api/v1/me/tokens", a.ifMCP(a.requireUser(a.requireRecent(a.createToken)))},
+		{"DELETE /api/v1/me/tokens/{id}", a.ifMCP(a.requireUser(a.revokeToken))},
 		{"GET /api/v1/me/credentials", a.requireUser(a.keys)},
 		{"DELETE /api/v1/me/credentials/{id}", a.requireUser(a.requireRecent(a.deleteKey))},
 		{"POST /api/v1/me/credentials/begin", a.requireSession(a.requireRecent(a.credentialBegin))},

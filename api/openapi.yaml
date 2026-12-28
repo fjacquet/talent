@@ -254,6 +254,67 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/tokens:
+    get:
+      summary: One's own personal tokens, those that open /mcp. Absent while the server does not serve /mcp
+      responses:
+        "200":
+          description: Live tokens, the newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items: { $ref: "#/components/schemas/Token" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Create a token for one family, after a recent verification. It is shown this once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, space_id]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                space_id: { type: string, format: uuid }
+      responses:
+        "201":
+          description: The token and its line in the list
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [token, line]
+                properties:
+                  token: { type: string }
+                  line: { $ref: "#/components/schemas/Token" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`too_many_tokens`: ten are live"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /me/tokens/{id}:
+    delete:
+      summary: Remove one of one's own tokens
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: "Removed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /me/credentials:
     get:
       summary: One's own passkeys
@@ -3099,6 +3160,18 @@ components:
       description: "`host_not_configured`: the operator has not filled the announcement"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
   schemas:
+    Token:
+      type: object
+      additionalProperties: false
+      required: [id, name, space_id, space_name, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        space_id: { type: string, format: uuid }
+        space_name: { type: string }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
     Problem:
       type: object
       additionalProperties: false

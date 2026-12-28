@@ -71,6 +71,7 @@ inscription publique.
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |
 | | Imports des courtiers | Fait pour Selma, Revolut Invest et Revolut Crypto |
 | | Indices | Pas fait |
+| Assistant | Serveur MCP en lecture seule avec jeton personnel, éteint par défaut ([guide](assistant.md)) ; pas d’OAuth, donc pas l’application web de Claude | Fait |
 | Plus tard | Dépenses communes, prêts, autres formats | Pas fait |
 | | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
 | | Cinq dernières opérations d'un tiers, imports en attente sur l'accueil | Pas fait |

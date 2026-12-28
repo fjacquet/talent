@@ -4395,3 +4395,10 @@ label.position.pick {
     min-width: 8rem;
   }
 }
+
+/* A command to copy, whole: it wraps and nothing scrolls sideways. */
+.command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

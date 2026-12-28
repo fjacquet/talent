@@ -42,7 +42,12 @@ func (s *Service) Deleted(ctx context.Context, user, space uuid.UUID) (deleted b
 func (s *Service) RestoreSpace(ctx context.Context, space uuid.UUID) error {
 	var found bool
 	err := s.write(ctx, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "SELECT restore_space($1)", space).Scan(&found)
+		if err := tx.QueryRow(ctx, "SELECT restore_space($1)", space).Scan(&found); err != nil || !found {
+			return err
+		}
+		// A token ended with the family: taking the family back does not wake it.
+		_, err := tx.Exec(ctx, "DELETE FROM access_token WHERE space_id = $1", space)
+		return err
 	})
 	if err == nil && !found {
 		return ErrNotRestorable

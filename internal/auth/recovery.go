@@ -83,6 +83,7 @@ func revokeAll(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 		"DELETE FROM credential WHERE user_id = $1",
 		"DELETE FROM recovery_code WHERE user_id = $1",
 		"DELETE FROM session WHERE user_id = $1",
+		"DELETE FROM access_token WHERE user_id = $1",
 		// Links that a thief of the account may have prepared.
 		"DELETE FROM invitation WHERE created_by = $1",
 	} {

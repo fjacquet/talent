@@ -200,7 +200,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	s.secrets[3].payee = payee
 	// The rate is 58.19 / 60.44.
-	s.secrets[3].more = []string{out.String(), note, "hidden-note-created", "60.44", "1.33", "0.96277"}
+	// As amounts are written, not as the seconds of a time may be.
+	s.secrets[3].more = []string{out.String(), note, "hidden-note-created", `"60.44`, "-60.44", `"1.33`, "-1.33", `"0.96277`}
 	// Series on the private account, on the shared one and from one to the other, too far ahead to write
 	// anything. Made before the operations, so that the next action that Alice can undo stays an operation.
 	series := map[string]string{}
@@ -406,7 +407,12 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	super(`INSERT INTO talent.invitation (token_hash, kind, space_id, created_by, expires_at)
 		VALUES ('\x01', 'member', $1, $2, $3::timestamptz + interval '1 day')`, space, f.Alice.User, w.now)
 
-	s.values = map[string]string{"privateHolding": privateHolding, "jointHolding": jointHolding, "emptyHolding": emptyHolding,
+	// A token of Alice, to remove.
+	aliceToken := uuid.NewV7()
+	super(`INSERT INTO talent.access_token (id, token_hash, user_id, space_id, name, created_at, expires_at)
+		VALUES ($1, '\x02', $2, $3, 'assistant', $4, $4::timestamptz + interval '1 day')`, aliceToken, f.Alice.User, space, w.now)
+
+	s.values = map[string]string{"aliceToken": aliceToken.String(), "privateHolding": privateHolding, "jointHolding": jointHolding, "emptyHolding": emptyHolding,
 		"privateTrade": privateTrade, "jointTrade": jointTrade, "newHolding": uuid.NewV7().String(), "newTrade": uuid.NewV7().String(),
 		"memberInvitation": "01", "invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],

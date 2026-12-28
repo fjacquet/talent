@@ -199,6 +199,15 @@ n'est pas officiel : il peut refuser ou changer ; un refus arrête les demandes 
 Pour tout éteindre, mettez `TALENT_QUOTES=off` dans `.env`, puis `docker compose up -d --wait`. Les cours
 déjà reçus restent, la saisie et les fichiers CSV aussi.
 
+## Assistant IA (MCP)
+
+Éteint par défaut. `TALENT_MCP=on` dans `.env`, puis `docker compose up -d --wait`, ouvre l'adresse
+`/mcp` : chaque personne peut alors créer dans ses réglages un jeton qui laisse un assistant **lire** ce
+qu'elle voit. Les réponses, montants compris, partent chez le service d'IA de cette personne. Il faut la
+migration 26 (`docker compose run --rm talent-migrate`). Remis à `off`, `/mcp` répond comme une adresse
+inconnue et les jetons ne servent plus, sans être effacés. Voir
+[le guide](https://fjacquet.github.io/talent/assistant/).
+
 ## Familles supprimées
 
 Un administrateur supprime sa famille depuis l'application : elle devient aussitôt inaccessible.
