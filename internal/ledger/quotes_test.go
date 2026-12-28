@@ -353,6 +353,10 @@ func TestQuoteInAnotherCurrency(t *testing.T) {
 		d.Unrealised != nil || d.Cost.Currency != "CHF" || d.Cost.Amount.Text('f') != "100.00" || !d.UnpricedReward {
 		t.Fatalf("detail = %+v", d.Position)
 	}
+	// The curve keeps to the currency of the last price: the purchase in francs is not on it.
+	if want := []ledger.CurvePoint{{Day: "2026-03-02", Price: "8"}}; !slices.Equal(d.Curve, want) {
+		t.Fatalf("curve = %v", d.Curve)
+	}
 	// A typed price of the day of a quote wins, for a reader and for the balance level.
 	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-03-02", "9"))
 	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))

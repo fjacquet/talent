@@ -70,6 +70,17 @@ type HoldingDetail struct {
 	Position
 	Trades []Trade       `json:"trades"`
 	Prices []StoredPrice `json:"prices"`
+	// Curve is the price of one unit held today, day by day, oldest first, in the currency of Price.
+	Curve []CurvePoint `json:"curve"`
+
+	said   []invest.Trade
+	priced []invest.Price
+}
+
+// CurvePoint is the price of a day.
+type CurvePoint struct {
+	Day   Date   `json:"day"`
+	Price string `json:"price"`
 }
 
 // rounded is r in currency, nil when no amount can hold it.
@@ -140,6 +151,7 @@ func position(h Holding, trades []Trade, stored []priced, announced []splitFact,
 	out.Withheld = rounded(p.Withheld, h.Currency)
 	// The prices are brought back on the day of the source, where it announced the split that was entered.
 	said := asSource(list, announced)
+	out.said, out.priced = said, prices
 	out.Announced = pending(list, announced, string(today))
 	price, ok := invest.Latest(said, prices, string(day))
 	if ok {
@@ -250,6 +262,10 @@ func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID
 		}
 		out, err = position(h, trades, prices[id], splits[id], day, today)
 		out.QuotesOn = s.Quotes != nil
+		out.Curve = []CurvePoint{}
+		for _, p := range invest.Curve(out.said, out.priced, string(day)) {
+			out.Curve = append(out.Curve, CurvePoint{Date(p.Day), invest.Text(p.Price)})
+		}
 		return err
 	})
 	return out, err

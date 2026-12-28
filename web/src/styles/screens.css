@@ -2502,6 +2502,29 @@ fieldset.card.doubt.answered {
   fill: var(--link);
 }
 
+/* Hollow: told from a purchase without its colour. */
+.line-chart .sold {
+  fill: var(--card);
+  stroke: var(--link);
+  stroke-width: 2;
+}
+
+.curve-key,
+.curve-key span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+}
+
+.curve-key span {
+  gap: 0.35rem;
+}
+
+.curve-key svg {
+  width: 0.7rem;
+}
+
 .line-chart .zero {
   stroke: var(--border);
   stroke-dasharray: 4 4;

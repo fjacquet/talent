@@ -1,4 +1,5 @@
 // The automatic quotes of a position: their source, always named, and the listing that they follow.
+import { ExternalLink } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -17,16 +18,29 @@ import { useAction } from '../ui/useAction'
 import { decimalText } from './format'
 import type { Holding, Position } from './queries'
 
+const yahoo = (symbol = '') => `https://finance.yahoo.com/${symbol && `quote/${encodeURIComponent(symbol)}`}`
+
 /** Said under every price that comes from there, with the day of the price. */
 export function QuoteSource({ symbol, day }: { symbol?: string; day: string }) {
   const { t } = useTranslation()
   return (
     <p className="hint">
-      <a href={`https://finance.yahoo.com/${symbol ? `quote/${encodeURIComponent(symbol)}` : ''}`} target="_blank" rel="noreferrer">
+      <a href={yahoo(symbol)} target="_blank" rel="noreferrer">
         {t('quotesSource')}
       </a>
       {` · ${t('quotesDay', { day: writtenDate(day) })}`}
     </p>
+  )
+}
+
+/** The page of the listing: nothing leaves until it is touched. */
+export function SeeOnYahoo({ symbol }: { symbol: string }) {
+  const { t } = useTranslation()
+  return (
+    <a href={yahoo(symbol)} target="_blank" rel="noreferrer" className="button plain">
+      <ExternalLink aria-hidden="true" />
+      {t('seeOnYahoo', { symbol })}
+    </a>
   )
 }
 

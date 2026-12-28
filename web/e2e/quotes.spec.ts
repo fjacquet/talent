@@ -21,6 +21,7 @@ async function check(page: Page, screen: string) {
   await page.emulateMedia({ colorScheme: 'light' })
 }
 
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
 const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
 
 test('quotes: the listing is chosen once, the source is named, another currency is not converted', async ({ page, server, authenticator: _ }) => {
@@ -103,6 +104,46 @@ test('quotes: the listing is chosen once, the source is named, another currency 
   await expect(page.getByRole('link', { name: 'Cours fournis par Yahoo Finance' })).toBeVisible()
   // No picture here: the totals above come from the server of the test, which has no quote.
   await accessible(page, 'quoted-account')
+})
+
+test('the price of a crypto as a line, its movements on it, and the way to Yahoo Finance', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Crypto', 'CHF', '50000', 'invest')).id
+  const holding = crypto.randomUUID()
+  const path = `/spaces/${space}/holdings/${holding}`
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: id, name: 'Bitcoin', symbol: 'BTC', nature: 'crypto', currency: 'CHF' })
+  await page.goto(`/holdings/${holding}`)
+  await expect(title(page, 'Bitcoin')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Évolution du cours' })).toHaveCount(0)
+
+  const trade = (day: string, kind: string, quantity: string, chf: string) =>
+    call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day, kind, quantity, amount: { amount: chf, currency: 'CHF' } })
+  await trade(ago(400), 'buy', '0.1', '4000')
+  await trade(ago(100), 'sell', '0.02', '1600')
+  for (const [days, price] of [[300, '52000'], [200, '91000.5'], [60, '74000'], [1, '78000']] as const) {
+    await call(page, 'PUT', `${path}/prices`, { day: ago(days), price })
+  }
+  await call(page, 'PATCH', path, { quote_symbol: 'BTC-CHF' })
+  await page.reload()
+  const curve = page.locator('.price-curve')
+  // A year: the purchase is before it.
+  await expect(curve.getByRole('img')).toHaveAccessibleName(/^Cours en CHF .* au plus haut 91.000,50 CHF, au plus bas 52.000,00 CHF\.$/)
+  await expect(curve.getByRole('img').locator('circle')).toHaveCount(1)
+  await expect(curve.getByText('Vente ou sortie')).toBeVisible()
+  await expect(curve.getByText('Achat ou entrée')).toHaveCount(0)
+  await curve.getByRole('radio', { name: 'Tout' }).check()
+  await expect(curve.getByRole('img').locator('circle')).toHaveCount(2)
+  await expect(curve.getByRole('img')).toHaveAccessibleName(/au plus bas 40.000,00 CHF\.$/)
+  const link = curve.getByRole('link', { name: 'Voir BTC-CHF sur Yahoo Finance' })
+  await expect(link).toHaveAttribute('href', 'https://finance.yahoo.com/quote/BTC-CHF')
+  await expect(link).toHaveAttribute('rel', 'noreferrer')
+  await check(page, 'price-curve')
+  await curve.getByRole('radio', { name: '1 mois' }).check()
+  await expect(curve.getByText('Pas assez de cours sur cette période')).toBeVisible()
+  await expect(link).toBeVisible()
 })
 
 test('quotes: the listings of several positions are chosen in turn, and an announced split is said', async ({ page, server, authenticator: _ }) => {

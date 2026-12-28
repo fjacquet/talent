@@ -20,6 +20,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { decimalText, parseDecimal, readAs } from './format'
+import { PriceCurve } from './PriceCurve'
 import { QuoteCard, QuoteSource, SplitWarning } from './Quotes'
 import { holdingQuery, type Holding } from './queries'
 
@@ -112,6 +113,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
         {h.price_currency && h.cost && <p className="hint">{t('twoCurrencies', { cost: h.cost.currency, price: h.price_currency })}</p>}
         {h.quoted && <QuoteSource symbol={h.quote_symbol!} day={h.price_day!} />}
       </Card>
+      <PriceCurve holding={h} />
       {h.quotes_on && editable && <QuoteCard holding={h} />}
       <h2>{t('trades')}</h2>
       {h.trades.length === 0 ? (

@@ -68,6 +68,11 @@ pas un cours corrigé des divisions. Sur un compte clôturé, plus de cours ni d
 
 Un cours de plus de cinq jours ouvrés (trois jours pour une crypto) est signalé comme ancien.
 
+La page d'un titre montre l'**évolution du cours** sur 1 mois, 1 an ou depuis le début, dans la monnaie du
+dernier cours, avec vos achats (point plein) et vos ventes (point creux). Les cours d'avant une division
+y sont recalculés pour les unités d'aujourd'hui. Il faut au moins deux cours. Quand une cotation est
+choisie, **Voir … sur Yahoo Finance** ouvre sa page dans un autre onglet : rien ne part avant ce clic.
+
 ## Les cours automatiques
 
 Talent demande les cours à **Yahoo Finance** (« Cours fournis par Yahoo Finance »), à l'ouverture, au

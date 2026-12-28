@@ -7853,6 +7853,12 @@ export interface components {
             positions: components["schemas"]["Position"][];
         };
         HoldingDetail: {
+            /** @description The price of one unit held today on each day with one, oldest first, in price_currency or else currency */
+            curve: {
+                /** Format: date */
+                day: string;
+                price: string;
+            }[];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
