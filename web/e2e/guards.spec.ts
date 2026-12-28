@@ -1,0 +1,100 @@
+// What a screen must not do on its own: overwrite what another wrote, go on after being left, send twice,
+// or show a part of a figure as the whole.
+import type { Page } from '@playwright/test'
+import { account, call, day, operation, spaceId, start } from './app'
+import { camt, iban } from './bank-files'
+import { button, expect, installed, register, openApp, test, title } from './fixtures'
+
+test.use({ locale: 'fr-CH' })
+
+const money = (amount: string, currency = 'CHF') => ({ amount, currency })
+const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+/** Held until the server has answered the reading that coming back asks for. */
+async function refetch(page: Page, url: string) {
+  const read = page.waitForResponse((r) => r.url().includes(url) && r.request().method() === 'GET')
+  await comeBack(page)
+  await read
+}
+/** Every POST to `url` waits, and is counted. */
+async function slowly(page: Page, url: string, wait = 1500) {
+  const sent: string[] = []
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.push(route.request().url())
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    await route.continue()
+  })
+  return sent
+}
+
+test('a series changed meanwhile is not overwritten, and what was typed stays', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const op = await operation(page, space, courant, '-50.00', 'CHF', { payee: 'Loyer' })
+  await call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), from_operation: op.id, every: 1, unit: 'month' })
+  await page.goto('/schedules')
+  await page.getByRole('button', { name: 'Loyer' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('Montant')).toHaveValue('50,00')
+
+  const series = async () => (await call<{ schedules: any[] }>(page, 'GET', `/spaces/${space}/schedules`)).schedules[0]
+  const { id, account_id, to_account_id, stopped, ended, later, ...rest } = await series()
+  const amount = money('-80.00')
+  await call(page, 'PATCH', `/spaces/${space}/schedules/${id}`, { ...rest, amount, splits: [{ ...rest.splits[0], amount }] })
+  await refetch(page, '/schedules?')
+
+  await dialog.getByLabel('Chez qui ?').fill('Loyer maison')
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Modifié entre-temps')
+  await expect(dialog.getByLabel('Chez qui ?')).toHaveValue('Loyer maison')
+  expect((await series()).amount.amount).toBe('-80.00')
+  // Opened again, it is the new one.
+  await dialog.getByRole('button', { name: 'Fermer' }).click()
+  await page.getByRole('button', { name: 'Loyer' }).click()
+  await expect(dialog.getByLabel('Montant')).toHaveValue('80,00')
+
+  // Changed again, and nothing read it meanwhile: the refusal does.
+  const now = await series()
+  const next = money('-90.00')
+  const { id: _i, account_id: _a, to_account_id: _t, stopped: _s, ended: _e, later: _l, ...said } = now
+  await call(page, 'PATCH', `/spaces/${space}/schedules/${id}`, { ...said, amount: next, splits: [{ ...said.splits[0], amount: next }] })
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Modifié entre-temps')
+  await dialog.getByRole('button', { name: 'Fermer' }).click()
+  await page.getByRole('button', { name: 'Loyer' }).click()
+  await expect(dialog.getByLabel('Montant')).toHaveValue('90,00')
+})
+
+async function securities(page: Page, names: string[], nature = 'security') {
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courtage', 'USD', '5000', 'invest')).id
+  const holdings: string[] = []
+  for (const name of names) {
+    holdings.push((await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: id, name, symbol: name, nature, currency: 'USD' })).id)
+  }
+  return { space, id, holdings }
+}
+
+test('a movement changed meanwhile does not replace what is typed', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const { space, id, holdings } = await securities(page, ['SEXA'])
+  const body = { id: crypto.randomUUID(), holding_id: holdings[0], day: day(), kind: 'in', quantity: '2', amount: money('100', 'USD') }
+  const made = (await call<{ trades: { id: string; version: number }[] }>(page, 'POST', `/spaces/${space}/trades`, body)).trades[0]
+  await page.goto(`/accounts/${id}/trade/${made.id}?holding=${holdings[0]}`)
+  await page.getByLabel('Quantité').fill('3')
+
+  await call(page, 'PUT', `/spaces/${space}/trades/${made.id}`, { ...body, id: made.id, version: made.version, quantity: '5' })
+  await refetch(page, `/holdings/${holdings[0]}`)
+  await expect(page.getByLabel('Quantité')).toHaveValue('3')
+  await button(page, 'Enregistrer').click()
+  await expect(page.getByRole('alert')).toContainText('Modifié entre-temps')
+  await expect(page.getByLabel('Quantité')).toHaveValue('3')
+  // Left and opened again, without a reload: the new one, and it can be saved.
+  await page.getByRole('link', { name: 'Annuler' }).click()
+  await expect(title(page, 'SEXA')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByLabel('Quantité')).toHaveValue('5')
+  await button(page, 'Enregistrer').click()
+  await expect(page).toHaveURL(/\/holdings\//)
+})

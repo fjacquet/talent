@@ -22,7 +22,9 @@ export function said(s: Schedule) {
   return rest
 }
 
-export function SeriesDialog({ series: s, title, categories, onClose }: { series: Schedule; title: string; categories: Category[]; onClose: () => void }) {
+export function SeriesDialog({ series, title, categories, onClose }: { series: Schedule; title: string; categories: Category[]; onClose: () => void }) {
+  // As the person saw it: a later reading would pass their change for one made on it, and overwrite the other.
+  const [s] = useState(series)
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -61,6 +63,10 @@ export function SeriesDialog({ series: s, title, categories, onClose }: { series
           ...(!transfer && { splits: [{ ...line, category_id: category, amount: parsed.amount, refund: line?.refund ?? false }] }),
         }),
       },
+      // Refused, perhaps as changed meanwhile: opened again, it is read anew.
+    }).catch((error: unknown) => {
+      void refresh()
+      throw error
     })
     onClose()
     toast({ message: t('saved') })

@@ -46,7 +46,7 @@ export function TradeScreen() {
   return (
     <Page title={t(trade ? 'editTrade' : 'newTrade')}>
       {ready ? (
-        <Form key={current?.version ?? 'new'} account={account} positions={positions.data!} trade={current} />
+        <Form key={current?.id ?? 'new'} account={account} positions={positions.data!} trade={current} />
       ) : (
         <Pending queries={trade ? [accounts, positions, holding] : [accounts, positions]} />
       )}
@@ -54,7 +54,9 @@ export function TradeScreen() {
   )
 }
 
-function Form({ account, positions, trade }: { account: Account; positions: Position[]; trade?: Trade }) {
+function Form({ account, positions, trade: latest }: { account: Account; positions: Position[]; trade?: Trade }) {
+  // As the person saw it: a later reading neither replaces what is typed nor moves the version.
+  const [trade] = useState(latest)
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
