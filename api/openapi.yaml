@@ -1810,7 +1810,24 @@ paths:
           description: Done
           content:
             application/json:
-              schema: { type: object, additionalProperties: false, required: [goals], properties: { goals: { type: array, items: { $ref: "#/components/schemas/Goal" } } } }
+              schema:
+                type: object
+                additionalProperties: false
+                required: [goals, accounts]
+                properties:
+                  goals: { type: array, items: { $ref: "#/components/schemas/Goal" } }
+                  accounts:
+                    type: array
+                    description: The accounts that several goals of the caller share, or that hold less than was set aside
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [account_id, balance, set_aside, left]
+                      properties:
+                        account_id: { type: string, format: uuid }
+                        balance: { $ref: "#/components/schemas/Money" }
+                        set_aside: { $ref: "#/components/schemas/Money" }
+                        left: { $ref: "#/components/schemas/Money" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -3254,6 +3271,9 @@ components:
         account_id: { type: string, format: uuid }
         target: { $ref: "#/components/schemas/Money" }
         due_on: { type: [string, "null"], format: date }
+        set_aside:
+          description: Of the balance, for this goal, in the currency of the account. Absent keeps it, unless the account changes; null empties it
+          oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }]
     Goal:
       type: object
       additionalProperties: false
@@ -3264,6 +3284,8 @@ components:
         account_id: { type: string, format: uuid }
         target: { $ref: "#/components/schemas/Money" }
         due_on: { type: string, format: date }
+        set_aside: { $ref: "#/components/schemas/Money" }
+        undivided: { type: boolean, description: "The account carries several goals and nothing is set aside for this one" }
         saved: { $ref: "#/components/schemas/Money" }
         monthly: { $ref: "#/components/schemas/Money" }
         months: { type: integer, minimum: 1, description: "Monthly dates left until due_on" }

@@ -262,7 +262,9 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err := w.ledger.ShareBudget(ctx, f.Alice, budget, []uuid.UUID{f.Bruno.User, f.Chloe.User}); err != nil {
 		t.Fatal(err)
 	}
-	goal, err := w.ledger.SetGoal(ctx, f.Alice, uuid.Nil(), ledger.GoalInput{Name: "Hidden-goal", Account: f.Joint, Target: chf("90000.00")})
+	aside := chf("321.09")
+	goal, err := w.ledger.SetGoal(ctx, f.Alice, uuid.Nil(), ledger.GoalInput{Name: "Hidden-goal", Account: f.Joint, Target: chf("90000.00"),
+		SetAside: ledger.Set(&aside)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +275,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		t.Fatal(err)
 	}
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-report", saved.String())
-	s.secrets[1].more = append(s.secrets[1].more, "Hidden-budget\"", budget.String(), goal.String())
+	s.secrets[1].more = append(s.secrets[1].more, "Hidden-budget\"", budget.String(), goal.String(), "321.09")
 	s.secrets[0].more = append(s.secrets[0].more, "Hidden-budget-private", privateBudget.String())
 	rule, err := w.ledger.SaveImportRule(ctx, f.Alice, uuid.Nil(), ledger.ImportRule{Text: "Hidden-rule", Sense: "expense",
 		Account: &f.Private, Payee: "Hidden-ruled"}, false)

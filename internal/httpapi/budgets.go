@@ -95,8 +95,8 @@ func (a *api) proposeBudget(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) goals(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.Goals(r.Context(), membership(r).who)
-	a.reply(w, http.StatusOK, map[string]any{"goals": list}, err)
+	book, err := a.ledger.GoalBook(r.Context(), membership(r).who)
+	a.reply(w, http.StatusOK, book, err)
 }
 
 func (a *api) createGoal(w http.ResponseWriter, r *http.Request) {

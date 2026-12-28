@@ -139,6 +139,8 @@ type ExportGoal struct {
 	Account uuid.UUID   `json:"account_id"`
 	Target  money.Money `json:"target"`
 	Due     *Date       `json:"due_on,omitempty"`
+	// SetAside is absent from older exports.
+	SetAside *money.Money `json:"set_aside,omitempty"`
 }
 
 // ExportTick is what a person said of one operation in a statement.
@@ -664,11 +666,11 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		doc.Budgets, err = s.exportBudgets(ctx, tx, who)
 	}
 	if err == nil {
-		var goals []Goal
-		goals, err = s.goals(ctx, tx)
+		var book GoalBook
+		book, err = s.goals(ctx, tx)
 		doc.Goals = []ExportGoal{}
-		for _, g := range goals {
-			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due})
+		for _, g := range book.Goals {
+			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside})
 		}
 	}
 	if err == nil {

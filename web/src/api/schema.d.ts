@@ -4255,6 +4255,14 @@ export interface paths {
                     content: {
                         "application/json": {
                             goals: components["schemas"]["Goal"][];
+                            /** @description The accounts that several goals of the caller share, or that hold less than was set aside */
+                            accounts: {
+                                /** Format: uuid */
+                                account_id: string;
+                                balance: components["schemas"]["Money"];
+                                set_aside: components["schemas"]["Money"];
+                                left: components["schemas"]["Money"];
+                            }[];
                         };
                     };
                 };
@@ -7041,6 +7049,8 @@ export interface components {
             target: components["schemas"]["Money"];
             /** Format: date */
             due_on?: string | null;
+            /** @description Of the balance, for this goal, in the currency of the account. Absent keeps it, unless the account changes; null empties it */
+            set_aside?: components["schemas"]["Money"] | null;
         };
         Goal: {
             /** Format: uuid */
@@ -7051,6 +7061,9 @@ export interface components {
             target: components["schemas"]["Money"];
             /** Format: date */
             due_on?: string;
+            set_aside?: components["schemas"]["Money"];
+            /** @description The account carries several goals and nothing is set aside for this one */
+            undivided?: boolean;
             saved?: components["schemas"]["Money"];
             monthly?: components["schemas"]["Money"];
             /** @description Monthly dates left until due_on */
