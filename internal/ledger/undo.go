@@ -158,11 +158,17 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 			before = found
 			continue
 		}
-		// A merge, or what the server has since confirmed, that nobody can take back any more.
+		// A merge, or what the server has since confirmed or a statement cleared, that nobody can take
+		// back any more.
 		stuck := p.Merge != nil
 		if err == nil && !stuck && !p.Possible && p.Reason == "changed" {
 			if stuck, err = confirmedByServer(ctx, tx, *found); err != nil {
 				return p, 0, nil, err
+			}
+			if !stuck {
+				if stuck, err = clearedForGood(ctx, tx, *found); err != nil {
+					return p, 0, nil, err
+				}
 			}
 			// Nor can a series come back with a category that is gone.
 			for _, side := range []string{"before", "after"} {
@@ -225,6 +231,24 @@ func confirmedByServer(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err
 		JOIN change_log run ON run.space_id = later.space_id AND run.seq = later.seq AND run.object = 'schedule'
 		  AND run.action = 'run'
 		WHERE mine.space_id = `+curSpace+` AND mine.seq = $1 AND mine.object = 'operation')`, seq).Scan(&yes)
+	return yes, err
+}
+
+// clearedForGood reports that a statement has cleared an operation of the action seq, or of a later
+// one still standing, so that the action can never be undone. A statement marks without a new version:
+// the mark shows between what one standing action left and what the next one found, or what is there
+// now. No undo goes back across that gap, and unmarking by hand is undone to the mark again.
+func clearedForGood(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM (
+		  SELECT c.after, lead(c.seq) OVER w AS later, lead(c.before->>'cleared_by') OVER w AS found, o.cleared_by
+		  FROM change_log c LEFT JOIN operation o ON o.space_id = c.space_id AND o.id = c.object_id
+		  WHERE c.space_id = `+curSpace+` AND c.object = 'operation' AND c.seq >= $1 AND c.undoes IS NULL
+		    AND c.object_id IN (SELECT object_id FROM change_log WHERE space_id = `+curSpace+`
+		      AND seq = $1 AND author = `+curUser+` AND object = 'operation')
+		    AND NOT EXISTS (SELECT FROM change_log u WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)
+		  WINDOW w AS (PARTITION BY c.object_id ORDER BY c.seq, c.version)) x
+		WHERE x.after IS NOT NULL AND x.after->>'cleared_by' IS NULL
+		  AND CASE WHEN x.later IS NULL THEN x.cleared_by IS NOT NULL ELSE x.found IS NOT NULL END)`, seq).Scan(&yes)
 	return yes, err
 }
 

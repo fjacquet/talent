@@ -252,6 +252,12 @@ func (s *Service) nextImport(ctx context.Context, who store.Who) (out *UndoPrevi
 			return err
 		}
 		p, _, err := s.checkImport(ctx, tx, *seq, *id)
+		if err == nil && !p.Possible && p.Reason == "changed" {
+			// One that nothing brings back is passed over, which is for plan to do.
+			if stuck, err := clearedForGood(ctx, tx, *seq); err != nil || stuck {
+				return err
+			}
+		}
 		out = &p
 		return err
 	})

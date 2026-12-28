@@ -406,7 +406,23 @@ func (b book) refusesUndo() {
 	code(b.t, err, "undo_blocked")
 }
 
-// What a statement has cleared since the action is not taken back, as it cannot be deleted.
+// olderSpend is an action of Alice that nothing later touches.
+func (b book) olderSpend() ledger.Operation {
+	b.t.Helper()
+	return b.create(b.Alice, b.spend(b.Joint, "-1.00"))
+}
+
+// passesTo checks that what a statement cleared for good is passed over for older.
+func (b book) passesTo(older ledger.Operation) {
+	b.t.Helper()
+	if p := b.next(b.Alice); !p.Possible || p.Operation == nil || p.Operation.ID != older.ID {
+		b.t.Fatalf("preview = %+v", p)
+	}
+	b.undo(b.Alice)
+}
+
+// What a statement has cleared since the action is not taken back, as it cannot be deleted: nothing
+// brings such an action back, so the one before is offered.
 func TestUndoAfterStatementCleared(t *testing.T) {
 	in := func(b book) ledger.OperationInput {
 		in := b.spend(b.Joint, "-10.00")
@@ -415,19 +431,44 @@ func TestUndoAfterStatementCleared(t *testing.T) {
 	}
 	t.Run("operation", func(t *testing.T) {
 		b := newBook(t)
+		older := b.olderSpend()
 		op := b.create(b.Alice, in(b))
 		b.validate(op)
+		b.passesTo(older)
+		// With nothing older left, it shows with its reason.
 		b.refusesUndo()
+	})
+	// Behind an edit that the mark refuses, the creation cannot come back either.
+	t.Run("edited", func(t *testing.T) {
+		b := newBook(t)
+		older := b.olderSpend()
+		op := b.create(b.Alice, in(b))
+		payee := "Shop"
+		op = b.patch(b.Alice, op.ID, op.Version, ledger.OperationPatch{Payee: &payee})
+		b.validate(op)
+		b.passesTo(older)
+	})
+	// Unmarked by hand and the unmarking undone, the mark is back.
+	t.Run("unmarked", func(t *testing.T) {
+		b := newBook(t)
+		older := b.olderSpend()
+		op := b.create(b.Alice, in(b))
+		b.validate(op)
+		b.move(b.Alice, b.get(b.Alice, op.ID), "unclear")
+		b.undo(b.Alice)
+		b.passesTo(older)
 	})
 	t.Run("movement", func(t *testing.T) {
 		b, h := investBook(t)
+		older := b.olderSpend()
 		buy := b.trade(b.Alice, deal(h, "2026-01-10", "buy", "10", "105.00", ""))
 		b.validate(b.get(b.Alice, *buy.Operation))
-		b.refusesUndo()
+		b.passesTo(older)
 	})
 	// The side of a planned transfer that an import confirms has no bank line of its own.
 	t.Run("import", func(t *testing.T) {
 		b := newBook(t)
+		older := b.olderSpend()
 		move := chf(b.Joint, b.Savings, "300.00")
 		move.Date = "2026-01-05"
 		b.at("2026-01-02T10:00:00Z").transfer(b.Alice, move)
@@ -437,7 +478,7 @@ func TestUndoAfterStatementCleared(t *testing.T) {
 			t.Fatalf("other = %+v", other)
 		}
 		b.validate(other)
-		b.refusesUndo()
+		b.passesTo(older)
 	})
 }
 
