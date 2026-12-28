@@ -2349,7 +2349,7 @@ export interface paths {
                     currency?: string;
                     /** @description The category lines of one side, as the reports have them; the totals are theirs */
                     side?: "spent" | "received";
-                    /** @description With line: what that line of the budget counts in the period that holds date */
+                    /** @description With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs */
                     budget?: string;
                     /** @description A line of the budget, or none for what was spent in the month and no line takes */
                     line?: string;
@@ -7006,6 +7006,25 @@ export interface components {
             carried?: components["schemas"]["Money"];
             spent?: components["schemas"]["Money"];
             left?: components["schemas"]["Money"];
+            /** @description Still planned and falling in the period, what is late counting today; left does not count it */
+            planned?: components["schemas"]["Money"];
+        };
+        /** @description The monthly spending lines of one period added up, that which most of them share */
+        BudgetMonth: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            lines: string[];
+            /** @description With what is carried */
+            amount: components["schemas"]["Money"];
+            spent: components["schemas"]["Money"];
+            planned: components["schemas"]["Money"];
+            /** @description amount less spent and planned */
+            left: components["schemas"]["Money"];
+            /** @description Spent from "from" to "to" and taken by no line */
+            outside: components["schemas"]["Money"];
+            outside_planned: components["schemas"]["Money"];
         };
         Budget: {
             /** Format: uuid */
@@ -7025,6 +7044,10 @@ export interface components {
             lines: components["schemas"]["BudgetLine"][];
             /** @description Spent in the month of the day and taken by no line */
             outside?: components["schemas"]["Money"];
+            /** @description Planned in that month and taken by no line */
+            outside_planned?: components["schemas"]["Money"];
+            /** @description Absent without an active monthly spending line */
+            month?: components["schemas"]["BudgetMonth"];
         };
         BudgetProposal: {
             months: number;
@@ -7101,7 +7124,7 @@ export interface components {
             operations: components["schemas"]["Operation"][];
             /** @description Of the whole selection */
             count: number;
-            /** @description One per currency, over the posted operations of the whole selection; with a category, over its lines only */
+            /** @description One per currency, over the posted operations of the whole selection, or the planned ones for a budget with state planned; with a category, over its lines only */
             totals: components["schemas"]["Money"][];
             totals_out_of_range?: string[];
             /** @description Absent on the last page */

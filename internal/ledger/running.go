@@ -159,7 +159,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	if err != nil {
 		return err
 	}
-	entries, _, err := s.budgetEntries(ctx, tx, b, asOf, false)
+	entries, _, err := s.budgetEntries(ctx, tx, b, asOf, "posted", false)
 	if err != nil {
 		return err
 	}

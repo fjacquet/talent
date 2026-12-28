@@ -972,7 +972,7 @@ paths:
         - { name: payee, in: query, schema: { type: string }, description: "A payee id, or none" }
         - { name: currency, in: query, schema: { type: string } }
         - { name: side, in: query, schema: { type: string, enum: [spent, received] }, description: "The category lines of one side, as the reports have them; the totals are theirs" }
-        - { name: budget, in: query, schema: { type: string, format: uuid }, description: "With line: what that line of the budget counts in the period that holds date" }
+        - { name: budget, in: query, schema: { type: string, format: uuid }, description: "With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs" }
         - { name: line, in: query, schema: { type: string }, description: "A line of the budget, or none for what was spent in the month and no line takes" }
         - { name: date, in: query, schema: { type: string, format: date }, description: "The day of the budget period; absent: today" }
         - { name: from, in: query, schema: { type: string, format: date }, description: "By effective date, the day of the operation or else of the booking" }
@@ -3224,6 +3224,22 @@ components:
         carried: { $ref: "#/components/schemas/Money" }
         spent: { $ref: "#/components/schemas/Money" }
         left: { $ref: "#/components/schemas/Money" }
+        planned: { $ref: "#/components/schemas/Money", description: "Still planned and falling in the period, what is late counting today; left does not count it" }
+    BudgetMonth:
+      type: object
+      additionalProperties: false
+      description: The monthly spending lines of one period added up, that which most of them share
+      required: [from, to, lines, amount, spent, planned, left, outside, outside_planned]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        lines: { type: array, items: { type: string, format: uuid } }
+        amount: { $ref: "#/components/schemas/Money", description: With what is carried }
+        spent: { $ref: "#/components/schemas/Money" }
+        planned: { $ref: "#/components/schemas/Money" }
+        left: { $ref: "#/components/schemas/Money", description: amount less spent and planned }
+        outside: { $ref: "#/components/schemas/Money", description: Spent from "from" to "to" and taken by no line }
+        outside_planned: { $ref: "#/components/schemas/Money" }
     Budget:
       type: object
       additionalProperties: false
@@ -3238,6 +3254,8 @@ components:
         shares: { type: array, items: { type: object, additionalProperties: false, required: [user_id], properties: { user_id: { type: string, format: uuid }, has: { type: boolean, description: "Whether they see it now; told to an owner who holds every account" } } } }
         lines: { type: array, items: { $ref: "#/components/schemas/BudgetLine" } }
         outside: { $ref: "#/components/schemas/Money", description: Spent in the month of the day and taken by no line }
+        outside_planned: { $ref: "#/components/schemas/Money", description: Planned in that month and taken by no line }
+        month: { $ref: "#/components/schemas/BudgetMonth", description: Absent without an active monthly spending line }
     BudgetProposal:
       type: object
       additionalProperties: false
@@ -3303,7 +3321,7 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
         count: { type: integer, description: Of the whole selection }
         totals:
-          description: "One per currency, over the posted operations of the whole selection; with a category, over its lines only"
+          description: "One per currency, over the posted operations of the whole selection, or the planned ones for a budget with state planned; with a category, over its lines only"
           type: array
           items: { $ref: "#/components/schemas/Money" }
         totals_out_of_range: { type: array, items: { type: string } }

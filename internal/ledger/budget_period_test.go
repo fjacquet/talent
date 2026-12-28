@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -185,6 +186,42 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 			if got := counted[side]; got == nil || got.Cmp(want) != 0 {
 				t.Fatalf("seed %d, %s: counted %v, entered %s", seed, side, got, want.Text('f'))
 			}
+		}
+	}
+}
+
+// The lines of one month add up over the period that most of them share, the later one on a tie.
+func TestMonthly(t *testing.T) {
+	line := func(n byte, from Date, change ...func(*LineStatus)) LineStatus {
+		l := LineStatus{ID: uuid.UUID{n}, Side: "spent", Every: 1, Unit: "month", Active: true, From: from,
+			To: day2date(addMonths(day(string(from)), 1).AddDate(0, 0, -1))}
+		for _, c := range change {
+			c(&l)
+		}
+		return l
+	}
+	const first, pay = Date("2026-12-01"), Date("2026-12-25")
+	for name, c := range map[string]struct {
+		lines []LineStatus
+		from  Date
+		in    []uuid.UUID
+	}{
+		"most frequent": {[]LineStatus{line(1, first), line(2, pay), line(3, first)}, first, []uuid.UUID{{1}, {3}}},
+		"tie":           {[]LineStatus{line(1, pay), line(2, first)}, pay, []uuid.UUID{{1}}},
+		"pay to pay":    {[]LineStatus{line(1, pay), line(2, pay)}, pay, []uuid.UUID{{1}, {2}}},
+		"none": {[]LineStatus{
+			line(1, first, func(l *LineStatus) { l.Unit = "year" }),
+			line(2, first, func(l *LineStatus) { l.Every = 2 }),
+			line(3, first, func(l *LineStatus) { l.Active = false }),
+			line(4, first, func(l *LineStatus) { l.Side = "received" }),
+		}, "", nil},
+	} {
+		from, to, in := monthly(c.lines)
+		if from != c.from || !slices.Equal(in, c.in) {
+			t.Errorf("%s: %s %v, want %s %v", name, from, in, c.from, c.in)
+		}
+		if from == pay && to != "2027-01-24" {
+			t.Errorf("%s: to = %s", name, to)
 		}
 	}
 }
