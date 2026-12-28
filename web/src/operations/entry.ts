@@ -154,7 +154,7 @@ export function categoryOrder<C extends { id: string; parent_id?: string }>(
   for (const { category_id } of operations.flatMap((o) => o.splits)) {
     if (category_id) uses.set(category_id, (uses.get(category_id) ?? 0) + 1)
   }
-  return [...categories].sort(
+  return categories.toSorted(
     (a, b) =>
       (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) ||
       Number(!!a.parent_id) - Number(!!b.parent_id) ||

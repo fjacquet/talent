@@ -73,7 +73,7 @@ export function CategoryPicker({
 
 /** Each main category followed by its own. */
 export function tree(categories: Category[]) {
-  const byName = [...categories].sort((a, b) => a.name.localeCompare(b.name))
+  const byName = categories.toSorted((a, b) => a.name.localeCompare(b.name))
   return byName.filter((c) => !c.parent_id).flatMap((mother) => [mother, ...byName.filter((c) => c.parent_id === mother.id)])
 }
 
