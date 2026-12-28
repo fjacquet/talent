@@ -38,7 +38,7 @@ inscription publique.
 
 ## Exigences et état
 
-« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.6.
+« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.7.
 
 | Étape | Exigence | État |
 | --- | --- | --- |
@@ -58,6 +58,8 @@ inscription publique.
 | | Sankey des revenus et des dépenses | Fait |
 | | Reprise d'un historique complet (essai sur un vrai export d'iCompta à faire) | Fait |
 | | Dossier impôts : les chiffres d'une année sous les codes de la déclaration vaudoise, imprimable et en CSV ([guide](impots.md)) | Fait |
+| Suisse | Comptes de prévoyance (2e pilier, 3a) marqués et hors du total, versements 3a de l'année | Fait |
+| | Dépenses à se faire rembourser, reliées à l'argent reçu (en ligne seulement) | Fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
 | | Consulter et saisir sans réseau, avec l'application installée | Fait |

@@ -77,3 +77,4 @@ nav:
           - "ADR-021 : un assistant personnel lit, avec les droits de la personne": adr/ADR-021-assistant-personnel.md
           - "ADR-022 : la prévoyance, une marque hors du total": adr/ADR-022-prevoyance.md
           - "ADR-023 : une attente n'est pas une créance": adr/ADR-023-remboursements-attendus.md
+          - "ADR-024 : le dossier impôts, des chiffres sous les codes vaudois": adr/ADR-024-dossier-impots.md
