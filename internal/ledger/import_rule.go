@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -49,7 +50,9 @@ type RuleChange struct {
 
 // RulePreview is what saving a rule would change: how many operations, and the latest of them.
 type RulePreview struct {
-	Count      int          `json:"count"`
+	Count int `json:"count"`
+	// TooMany: more than one save changes; the rule can then be kept for what comes alone.
+	TooMany    bool         `json:"too_many,omitempty"`
 	Operations []RuleChange `json:"operations"`
 }
 
@@ -104,9 +107,14 @@ func (r *ImportRule) bounds() (low, high *string, currency *string) {
 	return low, high, currency
 }
 
-// matches says whether the conditions hold: one of texts, as labelKey writes it, contains the text of the
-// rule, and the amount and account are those asked.
-func (r *ImportRule) matches(account uuid.UUID, amount money.Money, texts ...string) bool {
+// matches says whether the conditions hold: one of texts, as labelKey writes it, contains key, that of the
+// text of the rule, and the amount and account are those asked.
+func (r *ImportRule) matches(key string, account uuid.UUID, amount money.Money, texts ...string) bool {
+	return r.takes(account, amount) && slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(labelKey(t), key) })
+}
+
+// takes says whether the conditions other than the text hold.
+func (r *ImportRule) takes(account uuid.UUID, amount money.Money) bool {
 	if senseOf(amount) != r.Sense || r.Account != nil && *r.Account != account {
 		return false
 	}
@@ -120,8 +128,7 @@ func (r *ImportRule) matches(account uuid.UUID, amount money.Money, texts ...str
 	if r.Min != nil && figure.Cmp(&r.Min.Amount) < 0 || r.Max != nil && figure.Cmp(&r.Max.Amount) > 0 {
 		return false
 	}
-	key := labelKey(r.Text)
-	return slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(labelKey(t), key) })
+	return true
 }
 
 // rules are those of the caller, the one that wins first: the most conditions, then the newest.
@@ -202,13 +209,14 @@ func (s *Service) allowed(ctx context.Context, tx pgx.Tx, r ImportRule) (categor
 	return category, err
 }
 
-// filed are the operations that r would change, as they are and as they would be. Those are plain ones,
-// with one category line, on an open account the caller edits, and not locked. Of a rule there already,
-// id, those a person filed by hand after it was made are left as they are.
-func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRule, category Category) (old, next []*Operation, err error) {
+// filed are the operations that r would change, as they are and as they would be, the latest first. Those
+// are plain ones, with one category line, on an open account the caller edits, and not locked. Of a rule
+// there already, id, those a person filed by hand after it was made are left as they are. All that is
+// matched comes in one reading, however large the books.
+func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRule, category Category) (out []RuleChange, err error) {
 	editable, err := s.editableAccounts(ctx, tx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var accounts []uuid.UUID
 	for account, a := range editable {
@@ -216,83 +224,131 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 			accounts = append(accounts, account)
 		}
 	}
+	// The payee that the name leads to: one merged since is its target.
+	name := r.Payee
+	if name != "" {
+		var payee uuid.UUID
+		if err := tx.QueryRow(ctx, payeeByName("$1"), name).Scan(&payee, &name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+	}
+	byHand := map[uuid.UUID]bool{}
+	if id != uuid.Nil() {
+		if byHand, err = filedByHand(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	}
 	sign := 1
 	if r.Sense == "expense" {
 		sign = -1
 	}
+	// Apart, not joined: the policy of payees is asked once for each, not once for each operation.
+	payees := map[uuid.UUID]string{}
+	rows, err := tx.Query(ctx, "SELECT id, name FROM payee WHERE space_id = "+curSpace)
+	if err != nil {
+		return nil, err
+	}
+	var payee uuid.UUID
+	var text string
+	if _, err := pgx.ForEachRow(rows, []any{&payee, &text}, func() error {
+		payees[payee] = text
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	rows, err = tx.Query(ctx, `SELECT o.id, o.account_id, o.currency, o.amount::text, o.op_date::text, o.payee_id,
+		  s.category, s.excluded, s.refund, coalesce(b.texts, '{}')
+		FROM operation o
+		JOIN (SELECT operation_id, (array_agg(category_id))[1] AS category, bool_or(excluded) AS excluded, bool_or(refund) AS refund
+		  FROM split WHERE space_id = `+curSpace+` AND account_id = ANY($1)
+		  GROUP BY operation_id HAVING count(*) = 1 AND bool_and(kind = 'category')) s ON s.operation_id = o.id
+		LEFT JOIN (SELECT a.operation_id, array_agg(l.text) || array_agg(coalesce(l.payee, '')) AS texts
+		  FROM allocation a JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)
+		  WHERE a.space_id = `+curSpace+` AND a.account_id = ANY($1) GROUP BY a.operation_id) b ON b.operation_id = o.id
+		LEFT JOIN trade t ON t.space_id = o.space_id AND t.operation_id = o.id
+		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled' AND o.statement_id IS NULL
+		  AND sign(o.amount) = $2 AND t.operation_id IS NULL`, accounts, sign)
+	if err != nil {
+		return nil, err
+	}
+	var c RuleChange
+	var currency, amount, day string
+	var refund bool
+	var texts []string
+	var payeeID *uuid.UUID
+	key := labelKey(r.Text)
+	// A payee comes back on many operations: its name is read once.
+	seen := map[string]bool{}
+	holds := func(t string) bool {
+		yes, there := seen[t]
+		if !there {
+			yes = strings.Contains(labelKey(t), key)
+			seen[t] = yes
+		}
+		return yes
+	}
+	_, err = pgx.ForEachRow(rows, []any{&c.ID, &c.Account, &currency, &amount, &day, &payeeID, &c.Before.Category,
+		&c.Before.Excluded, &refund, &texts}, func() error {
+		c.Before.Payee = ""
+		if payeeID != nil {
+			c.Before.Payee = payees[*payeeID]
+		}
+		if byHand[c.ID] {
+			return nil
+		}
+		if !holds(c.Before.Payee) && !slices.ContainsFunc(texts, holds) {
+			return nil
+		}
+		m, err := money.Parse(amount, currency)
+		if err != nil || !r.takes(c.Account, m) {
+			return err
+		}
+		x := c
+		x.Amount, x.Date, x.After = m, Date(day), c.Before
+		if r.Category != nil {
+			x.After.Category = r.Category
+		}
+		x.After.Excluded = x.After.Excluded || r.Excluded
+		if name != "" && !strings.EqualFold(name, c.Before.Payee) {
+			x.After.Payee = name
+		}
+		if x.After.Payee != c.Before.Payee || x.After.Excluded != c.Before.Excluded || !same(x.After.Category, c.Before.Category) ||
+			r.Category != nil && refund != (r.Sense == "income" && category.Sense == "expense") {
+			out = append(out, x)
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b RuleChange) int {
+		return cmp.Or(cmp.Compare(b.Date, a.Date), b.ID.Compare(a.ID))
+	})
+	return out, err
+}
+
+// filedByHand are the operations whose filing somebody set after the rule id was made: by a change of
+// their own, an undo of the rule's included, or by what they typed or answered when it was entered.
+func filedByHand(ctx context.Context, tx pgx.Tx, id uuid.UUID) (map[uuid.UUID]bool, error) {
 	// What a change in the history says of the filing.
 	const said = `jsonb_build_array(lower(c.%[1]s ->> 'payee'), jsonb_path_query_array(c.%[1]s, '$.splits[*].category_id'),
 		jsonb_path_query_array(c.%[1]s, '$.splits[*].excluded'))`
-	rows, err := tx.Query(ctx, `SELECT o.id
-		FROM operation o
-		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled' AND o.statement_id IS NULL
-		  AND sign(o.amount) = $2
-		  AND (SELECT count(*) = 1 AND bool_and(kind = 'category') FROM split WHERE space_id = o.space_id AND operation_id = o.id)
-		  AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id)
-		  AND NOT EXISTS (SELECT FROM import_rule m JOIN change_log c ON c.space_id = m.space_id AND c.seq > m.since
-		    WHERE m.space_id = o.space_id AND m.id = $3 AND c.object = 'operation' AND c.object_id = o.id
-		    AND NOT EXISTS (SELECT FROM import_rule w WHERE w.space_id = c.space_id AND c.seq = ANY(w.applied))
-		    AND (c.action IN ('update', 'undo') AND `+strings.ReplaceAll(said, "%[1]s", "before")+` <> `+
+	rows, err := tx.Query(ctx, `SELECT c.object_id FROM import_rule m
+		JOIN change_log c ON c.space_id = m.space_id AND c.seq > m.since AND c.object = 'operation'
+		WHERE m.space_id = `+curSpace+` AND m.id = $1
+		  AND NOT EXISTS (SELECT FROM import_rule w WHERE w.space_id = c.space_id AND c.seq = ANY(w.applied))
+		  AND (c.action IN ('update', 'undo') AND `+strings.ReplaceAll(said, "%[1]s", "before")+` <> `+
 		strings.ReplaceAll(said, "%[1]s", "after")+`
-		      OR c.action = 'create' AND jsonb_path_exists(c.after, '$.splits[*].category_id ? (@ != null)')
-		        AND NOT EXISTS (SELECT FROM import i WHERE i.space_id = c.space_id AND i.seq = c.seq)))
-		ORDER BY o.op_date DESC, o.id DESC`, accounts, sign, id)
+		    OR c.action = 'create' AND (coalesce((c.after ->> 'filed')::boolean, false)
+		      OR jsonb_path_exists(c.after, '$.splits[*].category_id ? (@ != null)')
+		      AND NOT EXISTS (SELECT FROM import i WHERE i.space_id = c.space_id AND i.seq = c.seq)))`, id)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return nil, nil, err
-	}
-	ops, err := s.operations(ctx, tx, ids)
-	if err != nil {
-		return nil, nil, err
-	}
-	bank := map[uuid.UUID][]string{}
-	rows, err = tx.Query(ctx, `SELECT a.operation_id, l.text, coalesce(l.payee, '') FROM allocation a
-		JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)
-		WHERE a.space_id = `+curSpace+` AND a.operation_id = ANY($1)`, ids)
-	if err != nil {
-		return nil, nil, err
-	}
-	var one uuid.UUID
-	var text, payee string
-	if _, err := pgx.ForEachRow(rows, []any{&one, &text, &payee}, func() error {
-		bank[one] = append(bank[one], text, payee)
+	out := map[uuid.UUID]bool{}
+	var operation uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&operation}, func() error {
+		out[operation] = true
 		return nil
-	}); err != nil {
-		return nil, nil, err
-	}
-	byID := map[uuid.UUID]*Operation{}
-	for i := range ops {
-		byID[ops[i].ID] = &ops[i]
-	}
-	for _, x := range ids {
-		cur := byID[x]
-		if cur == nil || !r.matches(cur.Account, cur.Amount, append(bank[x], cur.Payee)...) {
-			continue
-		}
-		o := *cur
-		o.Version++
-		o.Splits = slices.Clone(cur.Splits)
-		l := &o.Splits[0]
-		if r.Category != nil {
-			l.Category, l.Refund = r.Category, r.Sense == "income" && category.Sense == "expense"
-		}
-		l.Excluded = l.Excluded || r.Excluded
-		if r.Payee != "" && !strings.EqualFold(r.Payee, cur.Payee) {
-			o.PayeeID, o.Payee = nil, r.Payee
-		}
-		if o.Payee == cur.Payee && sameLines(o.Splits, cur.Splits) {
-			continue
-		}
-		old, next = append(old, cur), append(next, &o)
-	}
-	return old, next, nil
-}
-
-func filing(o *Operation) Filing {
-	return Filing{Payee: o.Payee, Category: o.Splits[0].Category, Excluded: o.Splits[0].Excluded}
+	})
+	return out, err
 }
 
 // PreviewImportRule says what saving r would change. id is that of the rule being changed, or nil.
@@ -309,14 +365,12 @@ func (s *Service) PreviewImportRule(ctx context.Context, who store.Who, id uuid.
 		if err != nil {
 			return err
 		}
-		old, next, err := s.filed(ctx, tx, id, r, category)
+		changes, err := s.filed(ctx, tx, id, r, category)
 		if err != nil {
 			return err
 		}
-		out.Count = len(old)
-		for i, o := range old[:min(len(old), shownRuled)] {
-			out.Operations = append(out.Operations, RuleChange{o.ID, o.Account, o.effective(), o.Amount, filing(o), filing(next[i])})
-		}
+		out.Count, out.TooMany = len(changes), len(changes) > maxRuled
+		out.Operations = append(out.Operations, changes[:min(len(changes), shownRuled)]...)
 		return nil
 	})
 	return out, err
@@ -366,31 +420,91 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		if !apply {
 			return nil
 		}
-		old, next, err := s.filed(ctx, tx, id, r, category)
-		if err != nil || len(old) == 0 {
+		changes, err := s.filed(ctx, tx, id, r, category)
+		if err != nil || len(changes) == 0 {
 			return err
 		}
-		if len(old) > maxRuled {
+		if len(changes) > maxRuled {
 			return &ErrRule{Code: "too_large"}
 		}
 		if err := patient(ctx, tx); err != nil {
 			return err
 		}
-		for i, o := range next {
-			if o.Payee != old[i].Payee {
-				if o.PayeeID, o.Payee, err = resolvePayee(ctx, tx, o.Payee); err != nil {
-					return err
-				}
-			}
-			if err := s.apply(ctx, tx, seq, "update", old[i], o, 0); err != nil {
-				return err
-			}
+		ids, after := make([]uuid.UUID, len(changes)), map[uuid.UUID]Filing{}
+		for i, c := range changes {
+			ids[i], after[c.ID] = c.ID, c.After
 		}
-		out.Changed = len(next)
+		old, err := s.operations(ctx, tx, ids)
+		if err != nil {
+			return err
+		}
+		next := make([]Operation, len(old))
+		named := map[string]*uuid.UUID{}
+		names := map[string]string{}
+		for i, o := range old {
+			to := after[o.ID]
+			old[i].Status = o.label()
+			x := old[i]
+			x.Version++
+			x.Splits = slices.Clone(o.Splits)
+			l := &x.Splits[0]
+			if r.Category != nil {
+				l.Category, l.Refund = r.Category, r.Sense == "income" && category.Sense == "expense"
+			}
+			l.Excluded = to.Excluded
+			if to.Payee != o.Payee {
+				if _, there := named[to.Payee]; !there {
+					if named[to.Payee], names[to.Payee], err = resolvePayee(ctx, tx, to.Payee); err != nil {
+						return err
+					}
+				}
+				x.PayeeID, x.Payee = named[to.Payee], names[to.Payee]
+			}
+			next[i] = x
+		}
+		if err := writeFiled(ctx, tx, seq, old, next); err != nil {
+			return err
+		}
+		out.Changed = len(old)
 		_, err = tx.Exec(ctx, "UPDATE import_rule SET applied = applied || $2::bigint WHERE space_id = "+curSpace+" AND id = $1", r.ID, seq)
 		return err
 	})
 	return out, err
+}
+
+// writeFiled writes what a rule changes on plain operations, their payee and their one line, with their
+// history, as apply would one by one: thousands of them answer in the time of a few statements.
+func writeFiled(ctx context.Context, tx pgx.Tx, seq int64, old, next []Operation) error {
+	type change struct {
+		Before Operation `json:"before"`
+		After  Operation `json:"after"`
+	}
+	changes := make([]change, len(old))
+	for i := range old {
+		changes[i] = change{old[i], next[i]}
+	}
+	for _, sql := range []string{
+		`UPDATE operation o SET payee_id = (x->'after'->>'payee_id')::uuid, version = (x->'after'->>'version')::int
+		FROM jsonb_array_elements($1) x WHERE o.space_id = ` + curSpace + ` AND o.id = (x->'after'->>'id')::uuid`,
+		`UPDATE split s SET category_id = (l->>'category_id')::uuid, refund = (l->>'refund')::boolean,
+		  excluded = coalesce((l->>'excluded')::boolean, false)
+		FROM jsonb_array_elements($1) x, LATERAL (SELECT x->'after'->'splits'->0 AS l) y
+		WHERE s.space_id = ` + curSpace + ` AND s.id = (l->>'id')::uuid`,
+	} {
+		tag, err := tx.Exec(ctx, sql, changes)
+		// A row that row-level security leaves untouched is a refusal.
+		if err == nil && tag.RowsAffected() != int64(len(changes)) {
+			err = ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO change_log (space_id, seq, object, object_id, account_id, action, author, before, after, version)
+		SELECT `+curSpace+`, $2, 'operation', (x->'after'->>'id')::uuid, (x->'after'->>'account_id')::uuid, 'update', `+curUser+`,
+		  x->'before', x->'after', (x->'after'->>'version')::int
+		FROM jsonb_array_elements($1) x`, changes, seq)
+	return err
 }
 
 // DeleteImportRule forgets a rule of the caller. What it filed stays.

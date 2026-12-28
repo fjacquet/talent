@@ -337,3 +337,48 @@ func TestVolumeForecast(t *testing.T) {
 		}
 	})
 }
+
+// A rule over 100 000 operations: what it would change and the save of it answer under a second.
+func TestVolumeRules(t *testing.T) {
+	b := newBook(t)
+	seedVolume(t, b)
+	measure := func(name string, f func()) {
+		t.Helper()
+		begin := time.Now()
+		f()
+		took := time.Since(begin)
+		t.Logf("%-36s %4d ms", name, took.Milliseconds())
+		if took > time.Second {
+			t.Errorf("%s takes %v, more than a second", name, took)
+		}
+	}
+	for _, c := range []struct {
+		name, text string
+		apply      bool
+		tooMany    bool
+	}{
+		{"nothing matches", "introuvable", true, false},
+		{"a payee seen often", "epicerie 40", true, false},
+		{"more than one save takes", "rie", false, true},
+	} {
+		rule := ledger.ImportRule{Text: c.text, Sense: "expense", Category: &b.Fees}
+		measure("preview, "+c.name, func() {
+			p, err := b.PreviewImportRule(ctx, b.Alice, uuid.Nil(), rule)
+			b.must(err)
+			t.Logf("%d operations", p.Count)
+			if p.TooMany != c.tooMany || len(p.Operations) > 100 {
+				t.Fatalf("too many %v, %d shown", p.TooMany, len(p.Operations))
+			}
+		})
+		var saved ledger.SavedRule
+		measure("save, "+c.name, func() {
+			var err error
+			saved, err = b.SaveImportRule(ctx, b.Alice, uuid.Nil(), rule, c.apply)
+			b.must(err)
+		})
+		measure("save again, "+c.name, func() {
+			_, err := b.SaveImportRule(ctx, b.Alice, saved.Rule.ID, saved.Rule, c.apply)
+			b.must(err)
+		})
+	}
+}

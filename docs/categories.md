@@ -60,7 +60,9 @@ Avant d'enregistrer, Talent montre les opérations existantes qui changeraient, 
 pouvez les changer, ou garder la règle pour la suite seulement. Le changement se défait d'un coup avec
 **Défaire**. Les opérations verrouillées par un relevé, les virements et les opérations à plusieurs
 lignes restent telles quelles ; quand vous modifiez une règle, celles que quelqu'un a classées à la main
-depuis sa création aussi.
+depuis sa création aussi, y compris ce qui a été répondu dans l'aperçu d'un import. Une catégorie
+supprimée sans remplacement emporte les règles qui ne disaient qu'elle ; celles qui posent aussi un tiers
+ou « hors rapports » restent.
 
 Une règle passe avant la dernière catégorie du tiers et les noms connus. Si plusieurs conviennent, la
 plus précise gagne (le plus de conditions), puis la plus récente. À l'import, la ligne dit quelle règle

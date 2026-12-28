@@ -124,3 +124,17 @@ func TestLoadAI(t *testing.T) {
 		}
 	}
 }
+
+// The key and the names travel in clear over http: only on a machine or a network of one's own.
+func TestLoadAIOverHTTP(t *testing.T) {
+	for url, accepted := range map[string]bool{
+		"http://localhost:11434/v1": true, "http://127.0.0.1/v1": true, "http://[::1]/v1": true, "http://192.168.1.4/v1": true,
+		"http://10.0.0.2/v1": true, "http://ollama:11434/v1": true, "https://ai.example/v1": true,
+		"http://ai.example/v1": false, "http://8.8.8.8/v1": false, "http://[2001:db8::1]/v1": false,
+	} {
+		_, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_AI_KEY": "k", "TALENT_AI_URL": url, "TALENT_AI_MODEL": "m"}))
+		if (err == nil) != accepted {
+			t.Errorf("%s: %v", url, err)
+		}
+	}
+}

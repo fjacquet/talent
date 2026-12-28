@@ -104,10 +104,11 @@ des relevés sont ceux de vos propres imports.
 ## Catégories proposées par une IA
 
 Si la personne qui héberge a [réglé un service d'IA](vie-privee.md#ce-qui-sort-du-serveur), l'aperçu
-montre le bouton **Proposer des catégories** quand des dépenses n'en ont pas. Seuls partent le nom des
-commerçants et la liste de vos catégories ; le bouton le rappelle. Les lignes qui ressemblent à un
-virement ou au nom d'une personne sont laissées de côté. Chaque proposition est marquée comme telle :
-acceptez-les une à une ou toutes. Une proposition acceptée devient un
+montre le bouton **Proposer des catégories** quand des achats par carte n'en ont pas. Seuls partent le
+nom des commerçants payés par carte et la liste des catégories de départ ; le bouton le rappelle. Il faut
+que le relevé dise que la ligne est un paiement par carte : un CSV dont vous avez choisi les colonnes ne
+propose rien. Chaque proposition est marquée comme telle, et vous pouvez changer la catégorie avant de
+l'accepter, une à une ou toutes. Une proposition acceptée devient un
 [nom connu](categories.md#les-noms-connus) de la famille. Si le service ne répond pas, l'import reste
 possible sans lui.
 

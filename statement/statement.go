@@ -71,10 +71,13 @@ type Row struct {
 	Category                      string           // mapped CSV only
 	Note                          string           // mapped CSV only
 	Kind                          string           // "", "exchange", "transfer"
-	At                            string           // RFC 3339 without zone, when the file gives a time
-	Pending                       string           // not empty: not booked, with why
-	Parts                         []Part           // a grouped entry: at least two, their sum is Amount
-	Security                      *Movement        `json:",omitempty"` // of a file of securities or crypto
+	// Merchant is the name of the shop that a card paid, only where the file itself says so; else "".
+	// It alone may be shown to an AI service.
+	Merchant string    `json:",omitempty"`
+	At       string    // RFC 3339 without zone, when the file gives a time
+	Pending  string    // not empty: not booked, with why
+	Parts    []Part    // a grouped entry: at least two, their sum is Amount
+	Security *Movement `json:",omitempty"` // of a file of securities or crypto
 }
 
 // Statement is the rows of one account.
@@ -294,6 +297,14 @@ var (
 	// a shop or terminal number after a name, with the town that may follow it
 	shopNumber = regexp.MustCompile(`^(.*\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})(?:[\s,]+[\p{L}. -]+)?$`)
 )
+
+// shopName is Merchant of a card payment whose shop the file names apart. TWINT pays persons as well.
+func shopName(name string, texts ...string) string {
+	if slices.ContainsFunc(append(texts, name), func(t string) bool { return strings.Contains(strings.ToLower(t), "twint") }) {
+		return ""
+	}
+	return CleanPayee(name)
+}
 
 // CleanPayee turns a bank's text into a name to read. When unsure it keeps the text.
 func CleanPayee(text string) string {

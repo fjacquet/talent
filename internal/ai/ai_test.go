@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fjacquet/talent/internal/ai"
@@ -58,15 +59,27 @@ func TestSuggestFails(t *testing.T) {
 		"not json":  func(w http.ResponseWriter, _ string) { io.WriteString(w, "<html>") },
 		"no object": func(w http.ResponseWriter, _ string) { say(w, "I cannot") },
 		"too large": func(w http.ResponseWriter, _ string) { say(w, `{"0":"`+strings.Repeat("a", 1<<17)+`"}`) },
-		// A redirect would carry the question elsewhere.
-		"redirect": func(w http.ResponseWriter, _ string) {
-			w.Header().Set("Location", "http://192.0.2.1/")
-			w.WriteHeader(http.StatusTemporaryRedirect)
-		},
 	} {
 		_, err := server(t, answer).Suggest(context.Background(), []string{"Food"}, []string{"Shop"})
 		if err == nil || strings.Contains(err.Error(), "secret") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A redirect would carry the question elsewhere: the other server hears nothing.
+func TestSuggestFollowsNoRedirect(t *testing.T) {
+	var heard atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		heard.Add(1)
+		say(w, `{"0":"Food"}`)
+	}))
+	t.Cleanup(other.Close)
+	c := server(t, func(w http.ResponseWriter, _ string) {
+		w.Header().Set("Location", other.URL)
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	})
+	if _, err := c.Suggest(context.Background(), []string{"Food"}, []string{"Shop"}); err == nil || heard.Load() != 0 {
+		t.Fatal(err, heard.Load())
 	}
 }

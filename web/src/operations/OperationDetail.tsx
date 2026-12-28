@@ -14,6 +14,7 @@ import { isZero } from '../linking/queries'
 import { formatMoney, type Money as Amount } from '../money/money'
 import { useOffline } from '../offline/Offline'
 import { RuleDialog, type Rule } from '../rules/Rules'
+import { ruleText } from '../rules/ruleText'
 import { OccurrenceActions } from '../schedules/OccurrenceActions'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
@@ -406,7 +407,7 @@ function Always({ operation: o }: { operation: Operation }) {
   const offline = useOffline()
   const [start, setStart] = useState<Rule>()
   const [line, ...others] = o.splits
-  const text = (o.payee || o.bank?.text || '').slice(0, 200).trim()
+  const text = ruleText(o.payee, o.bank?.text)
   if (offline || !text || others.length || line?.kind !== 'category' || o.trade) return null
   return (
     <>

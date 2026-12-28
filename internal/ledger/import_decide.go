@@ -1222,11 +1222,17 @@ func (d *importDraft) ruleFor(r *importRow) {
 		if x.Category != nil && x.Sense == "expense" && d.categories[*x.Category].Sense == "income" {
 			continue
 		}
-		if r.account != uuid.Nil() && x.matches(r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee) {
+		if r.account != uuid.Nil() && x.matches(labelKey(x.Text), r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee) {
 			r.rule = &d.own[i]
 			return
 		}
 	}
+}
+
+// stillFiles reports that the person has not replaced all that the rule of r says.
+func (d *importDraft) stillFiles(r *importRow) bool {
+	_, category := d.chosenCategory(r.choice)
+	return r.rule.Excluded || r.rule.Category != nil && !category || r.rule.Payee != "" && (r.choice == nil || r.choice.Payee == nil)
 }
 
 // chosenCategory is the category a choice names, nil for none. One that was deleted since counts as
@@ -1489,7 +1495,7 @@ func (d *importDraft) preview() Preview {
 			d.booked(r, &out)
 		}
 		// Said only of a row that will be written: a link keeps what its entry has.
-		if r.rule != nil && r.writes() {
+		if r.rule != nil && r.writes() && d.stillFiles(r) {
 			out.Rule = r.rule.Text
 		}
 		switch {

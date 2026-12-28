@@ -81,7 +81,17 @@ type camtAmounts struct {
 	Transaction camtConverted `xml:"TxAmt"`
 }
 
+// camtCode is the ISO 20022 bank transaction code.
+type camtCode struct {
+	Family string `xml:"Domn>Fmly>Cd"`
+	Sub    string `xml:"Domn>Fmly>SubFmlyCd"`
+}
+
+// card reports a payment in a shop by debit or credit card: PMNT CCRD POSD or POSC.
+func (c camtCode) card() bool { return c.Family == "CCRD" && (c.Sub == "POSD" || c.Sub == "POSC") }
+
 type camtDetail struct {
+	Code     camtCode    `xml:"BkTxCd"`
 	Amount   camtAmount  `xml:"Amt"`
 	Sign     string      `xml:"CdtDbtInd"`
 	Amounts  camtAmounts `xml:"AmtDtls"`
@@ -110,6 +120,7 @@ type camtEntry struct {
 	Amounts camtAmounts  `xml:"AmtDtls"`
 	Details []camtDetail `xml:"NtryDtls>TxDtls"`
 	Info    string       `xml:"AddtlNtryInf"`
+	Code    camtCode     `xml:"BkTxCd"`
 }
 
 func joinTexts(texts ...string) string {
@@ -142,6 +153,30 @@ func (e camtEntry) party(d camtDetail) string {
 		return d.Creditor.name()
 	}
 	return d.Debtor.name()
+}
+
+// shop is the name of the shop that a card paid, when the entry says both: the method written before the
+// name, or the bank's code with the other side named apart.
+func (e camtEntry) shop(texts []string) string {
+	if e.Sign != "DBIT" || e.Reversal == "true" || len(e.Details) > 1 {
+		return ""
+	}
+	info := strings.TrimSpace(e.Info)
+	code, party := e.Code, ""
+	if len(e.Details) == 1 {
+		if e.Details[0].Code.Family != "" {
+			code = e.Details[0].Code
+		}
+		party = e.party(e.Details[0])
+	}
+	switch prefix := strings.ToUpper(paymentPrefix.FindString(info)); {
+	case strings.HasPrefix(prefix, "PMT CARTE"):
+		return shopName(merchant(info), texts...)
+	// Another method written out is not a card, whatever the code says.
+	case prefix == "" && code.card() && party != "":
+		return shopName(party, texts...)
+	}
+	return ""
 }
 
 // merchant is the name Swiss banks write after the payment method.
@@ -338,6 +373,7 @@ func (b *builder) entry(st *Statement, line int, e camtEntry) {
 		name = row.Text
 	}
 	row.Payee = CleanPayee(name)
+	row.Merchant = e.shop(texts)
 
 	if a := amounts.Instructed.Amount; a.Value != "" && a.Currency != e.Amount.Currency {
 		original, ok := parseAmount(a.Value, ".")

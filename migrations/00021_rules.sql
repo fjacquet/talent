@@ -52,6 +52,7 @@ CREATE POLICY own ON talent.import_rule TO talent_app
     AND (account_id IS NULL OR account_id IN (SELECT talent.accounts_at(2::smallint))));
 
 -- A category that goes into another takes the rules of every member along, seen by none.
+-- One that goes without replacement takes the rules that say nothing but it.
 -- +goose StatementBegin
 CREATE FUNCTION talent.move_rules(p_from uuid, p_into uuid, p_seq bigint) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
@@ -64,6 +65,10 @@ BEGIN
   UPDATE import_rule SET category_id = p_into, moved_from = p_from, moved_seq = p_seq
     WHERE space_id = sid AND category_id = p_from
       AND EXISTS (SELECT FROM category WHERE space_id = sid AND id = p_into);
+  -- Deleted without replacement: a rule that says something else too stays for it.
+  IF p_into IS NULL THEN
+    UPDATE import_rule SET category_id = NULL WHERE space_id = sid AND category_id = p_from AND (payee <> '' OR excluded);
+  END IF;
 END $$;
 -- +goose StatementEnd
 

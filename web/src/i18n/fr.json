@@ -1458,15 +1458,18 @@
   "knownNamesFamily": "Noms de la famille",
   "importTagRule": "règle « {{text}} »",
   "suggestions": "Catégories manquantes",
-  "suggestHint_one": "Un service d’IA extérieur reçoit le nom de {{count}} commerçant et la liste des catégories. Aucun montant, date, compte ni note.",
-  "suggestHint_other": "Un service d’IA extérieur reçoit le nom de {{count}} commerçants et la liste des catégories. Aucun montant, date, compte ni note.",
+  "suggestHint_one": "Un service d’IA extérieur reçoit le nom des commerçants payés par carte ({{count}}) et la liste des catégories de départ. Aucun montant, date, compte ni note.",
+  "suggestHint_other": "Un service d’IA extérieur reçoit le nom des commerçants payés par carte ({{count}}) et la liste des catégories de départ. Aucun montant, date, compte ni note.",
   "suggestAsk": "Proposer des catégories",
   "suggestNone": "Aucune proposition.",
   "suggestKept": "Une proposition acceptée devient un nom connu de la famille.",
-  "suggested": "Proposé : {{category}}",
+  "suggested": "Proposé pour {{name}}",
   "suggestAccept": "Accepter",
   "suggestAcceptOne": "Accepter pour {{name}}",
   "suggestAll": "Tout accepter ({{count}})",
   "error_ai_failed": "Le service d’IA n’a pas répondu comme attendu. L’import reste possible sans lui.",
-  "error_too_many_rules": "Vous avez déjà 200 règles. Supprimez-en une."
+  "error_too_many_rules": "Vous avez déjà 200 règles. Supprimez-en une.",
+  "ruleDetails": "Plus de détails",
+  "ruleTooMany": "Plus de 5000 opérations changeraient : c’est trop pour un seul enregistrement. La règle peut servir pour la suite.",
+  "ruleAccountGone": "Vous ne voyez plus le compte de cette règle : choisissez-en un autre."
 }

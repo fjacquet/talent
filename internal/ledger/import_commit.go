@@ -282,6 +282,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 			o.BookedOn = o.ValueOn
 		}
 		o.Note = plainText(row.Note, 500)
+		o.Filed = r.choice != nil && (r.choice.Category.Present || r.choice.Payee != nil)
 		if p, ok := payees[r]; ok {
 			o.PayeeID, o.Payee = &p.ID, p.Name
 		}

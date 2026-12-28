@@ -2001,7 +2001,8 @@ details > summary {
   cursor: pointer;
 }
 
-.card > details[open] {
+.card > details[open],
+.dialog form details[open] {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;

@@ -55,6 +55,8 @@ export function RuleDialog({ start, onClose }: { start: Rule; onClose: () => voi
     )
   }
   const accounts = [...books.accounts.values()].filter((a) => canEdit(a) || a.id === account)
+  // The rule of an account that is read no longer: another must be chosen, never all of them silently.
+  const gone = !!account && !books.accounts.has(account)
   const currencies = [...new Set(accounts.map((a) => a.currency))]
   // The amounts are in the currency of the account when one is named.
   const unit = books.accounts.get(account)?.currency ?? (currency || currencies[0] || 'CHF')
@@ -125,12 +127,13 @@ export function RuleDialog({ start, onClose }: { start: Rule; onClose: () => voi
         )}
         {count > seen.changes.operations.length && <p className="hint">{t('knownNamesMore', { more: count - seen.changes.operations.length })}</p>}
         <ErrorMessage error={error} />
-        {count > 0 && (
+        {seen.changes.too_many && <p className="hint">{t('ruleTooMany')}</p>}
+        {count > 0 && !seen.changes.too_many && (
           <Button variant="primary" isPending={busy} onPress={() => void run(() => save(true))}>
             {t('ruleApply', { count })}
           </Button>
         )}
-        <Button variant={count > 0 ? undefined : 'primary'} isDisabled={busy} onPress={() => void run(() => save(false))}>
+        <Button variant={count > 0 && !seen.changes.too_many ? undefined : 'primary'} isDisabled={busy} onPress={() => void run(() => save(false))}>
           {t(count > 0 ? 'ruleOnlyNext' : 'save')}
         </Button>
         <Button variant="link" onPress={() => setSeen(undefined)}>
@@ -149,40 +152,6 @@ export function RuleDialog({ start, onClose }: { start: Rule; onClose: () => voi
         }}
       >
         <Field label={t('ruleText')} hint={t('ruleTextHint')} value={text} onChange={setText} isRequired minLength={2} maxLength={200} autoComplete="off" />
-        <fieldset>
-          <legend>{t('knownNamesUse')}</legend>
-          <div className="segments">
-            {(['expense', 'income'] as const).map((s) => (
-              <label key={s}>
-                <input type="radio" name="rule-sense" checked={sense === s} onChange={() => setSense(s)} />
-                <span>{t(`known_${s}`)}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <label className="field">
-          <span>{t('account')}</span>
-          <select value={account} onChange={(event) => setAccount(event.target.value)}>
-            <option value="">{t('ruleAnyAccount')}</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name} ({a.currency})
-              </option>
-            ))}
-          </select>
-        </label>
-        <Field label={t('ruleMin', { currency: unit })} value={min} onChange={setMin} validate={checked} inputProps={{ inputMode: 'decimal', autoComplete: 'off' }} />
-        <Field label={t('ruleMax', { currency: unit })} value={max} onChange={setMax} validate={checked} inputProps={{ inputMode: 'decimal', autoComplete: 'off' }} />
-        {!account && currencies.length > 1 && (min.trim() || max.trim()) && (
-          <label className="field">
-            <span>{t('currency')}</span>
-            <select value={unit} onChange={(event) => setCurrency(event.target.value)}>
-              {currencies.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-        )}
         <h3>{t('ruleThen')}</h3>
         <Field label={t('payee')} value={payee} onChange={setPayee} maxLength={100} autoComplete="off" />
         <label className="field">
@@ -202,8 +171,48 @@ export function RuleDialog({ start, onClose }: { start: Rule; onClose: () => voi
           <input type="checkbox" checked={excluded} onChange={(event) => setExcluded(event.target.checked)} />
           <span>{t('excludedLine')}</span>
         </label>
+        {/* The usual gesture is the text and the category; a field that is refused opens what holds it. */}
+        <details onInvalidCapture={(event) => (event.currentTarget.open = true)}>
+          <summary>{t('ruleDetails')}</summary>
+          <fieldset>
+            <legend>{t('knownNamesUse')}</legend>
+            <div className="segments">
+              {(['expense', 'income'] as const).map((s) => (
+                <label key={s}>
+                  <input type="radio" name="rule-sense" checked={sense === s} onChange={() => setSense(s)} />
+                  <span>{t(`known_${s}`)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="field">
+            <span>{t('account')}</span>
+            <select value={account} onChange={(event) => setAccount(event.target.value)}>
+              <option value="">{t('ruleAnyAccount')}</option>
+              {gone && <option value={account}>{t('notShared')}</option>}
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({a.currency})
+                </option>
+              ))}
+            </select>
+          </label>
+          <Field label={t('ruleMin', { currency: unit })} value={min} onChange={setMin} validate={checked} inputProps={{ inputMode: 'decimal', autoComplete: 'off' }} />
+          <Field label={t('ruleMax', { currency: unit })} value={max} onChange={setMax} validate={checked} inputProps={{ inputMode: 'decimal', autoComplete: 'off' }} />
+          {!account && currencies.length > 1 && (min.trim() || max.trim()) && (
+            <label className="field">
+              <span>{t('currency')}</span>
+              <select value={unit} onChange={(event) => setCurrency(event.target.value)}>
+                {currencies.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </details>
+        {gone && <p className="hint">{t('ruleAccountGone')}</p>}
         <ErrorMessage error={error} />
-        <Button variant="primary" type="submit" isPending={busy} isDisabled={!payee.trim() && !category && !excluded}>
+        <Button variant="primary" type="submit" isPending={busy} isDisabled={gone || (!payee.trim() && !category && !excluded)}>
           {t('ruleSee')}
         </Button>
         <Button variant="link" onPress={onClose}>

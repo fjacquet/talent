@@ -39,8 +39,26 @@ func TestImportRuleTouchesWhatItMatches(t *testing.T) {
 	small := b.paid(b.Alice, b.Joint, "-2.00", "kiosque du lac")
 	elsewhere := b.paid(b.Alice, b.Private, "-12.00", "Kiosque du Lac")
 	other := b.paid(b.Alice, b.Joint, "-12.00", "Boulangerie")
-	locked := b.paid(b.Alice, b.Joint, "-13.00", "Kiosque du Lac")
-	b.exec(b.Alice, "UPDATE operation SET cleared_by = created_by, cleared_at = now() WHERE id = $1", locked.ID)
+	// Left alone whatever matches: locked by a validated statement, two lines, a transfer.
+	held := b.paid(b.Alice, b.Joint, "-14.00", "Kiosque du Lac")
+	st, err := b.OpenStatement(ctx, b.Alice, b.Joint, ledger.StatementInput{To: "2026-02-28", Closing: amount("CHF", "486.00")})
+	b.must(err)
+	_, err = b.Tick(ctx, b.Alice, st.ID, []uuid.UUID{held.ID}, true)
+	b.must(err)
+	_, err = b.CloseStatement(ctx, b.Alice, st.ID)
+	b.must(err)
+	two := b.spend(b.Joint, "-15.00")
+	two.Payee = "Kiosque du Lac"
+	two.Splits = []ledger.SplitInput{{Category: &b.Food, Amount: amount("CHF", "-10.00")}, {Category: &b.Food, Amount: amount("CHF", "-5.00")}}
+	split := b.create(b.Alice, two)
+	moved, err := b.CreateTransfer(ctx, b.Alice, chf(b.Joint, b.Private, "16.00"))
+	b.must(err)
+	side := moved.Operations[slices.IndexFunc(moved.Operations, func(o ledger.Operation) bool { return o.Account == b.Joint })]
+	payee := "Kiosque du Lac"
+	b.patch(b.Alice, side.ID, side.Version, ledger.OperationPatch{Payee: &payee})
+	out := b.get(b.Alice, side.ID)
+	cleared := b.paid(b.Alice, b.Joint, "-13.00", "Kiosque du Lac")
+	b.exec(b.Alice, "UPDATE operation SET cleared_by = created_by, cleared_at = now() WHERE id = $1", cleared.ID)
 
 	in := ledger.ImportRule{Text: "KIOSQUE", Sense: "expense", Min: francsOf("10"), Account: &b.Joint,
 		Payee: "Kiosk", Category: &b.Fees, Excluded: true}
@@ -50,7 +68,7 @@ func TestImportRuleTouchesWhatItMatches(t *testing.T) {
 	for _, c := range preview.Operations {
 		ids = append(ids, c.ID)
 	}
-	if preview.Count != 2 || !slices.Contains(ids, hit.ID) || !slices.Contains(ids, locked.ID) {
+	if preview.Count != 2 || !slices.Contains(ids, hit.ID) || !slices.Contains(ids, cleared.ID) {
 		t.Fatalf("%+v", preview)
 	}
 	if got := b.get(b.Alice, hit.ID); got.Version != hit.Version {
@@ -62,7 +80,7 @@ func TestImportRuleTouchesWhatItMatches(t *testing.T) {
 	if changed != 2 || got.Payee != "Kiosk" || *line(got).Category != b.Fees || !line(got).Excluded || got.Amount.String() != "-12.00" {
 		t.Fatalf("%d %+v", changed, got)
 	}
-	for _, o := range []ledger.Operation{small, elsewhere, other} {
+	for _, o := range []ledger.Operation{small, elsewhere, other, b.get(b.Alice, held.ID), split, out} {
 		if after := b.get(b.Alice, o.ID); after.Version != o.Version {
 			t.Fatalf("touched: %+v", after)
 		}
@@ -209,5 +227,63 @@ func TestImportRuleOfAnUnreadAccountIsNotExported(t *testing.T) {
 	b.must(err)
 	if strings.Contains(exported(), "kiosque") {
 		t.Fatal("exported")
+	}
+}
+
+// What the person answered in a preview is filed by hand, as much as what they change later.
+func TestImportRuleLeavesWhatWasAnsweredInAPreview(t *testing.T) {
+	b := newBook(t)
+	saved, _ := b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Fees}, false)
+	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("05.01.2026;Kiosque du lac;-12,00;CHF", "06.01.2026;Kiosque du lac;-13,00;CHF")), b.Joint)
+	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Category: ledger.Set(&b.Food)}},
+		ledger.RowChoice{Position: 2, Choice: ledger.Choice{Category: ledger.Nullable[uuid.UUID]{Present: true}}})
+	b.commit(b.Alice, p)
+	saved.Excluded = true
+	again, err := b.SaveImportRule(ctx, b.Alice, saved.ID, saved, true)
+	b.must(err)
+	if again.Changed != 0 {
+		t.Fatalf("%d", again.Changed)
+	}
+}
+
+// The row no longer names a rule whose every word the person replaced.
+func TestImportRuleIsNotNamedOnceOverridden(t *testing.T) {
+	b := newBook(t)
+	b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Payee: "Kiosk", Category: &b.Fees}, false)
+	b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("05.01.2026;Kiosque du lac;-12,00;CHF")), b.Joint)
+	name := "Mine"
+	p := b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Payee: &name}})
+	if p.Changed[0].Rule != "kiosque" {
+		t.Fatalf("%+v", p.Changed)
+	}
+	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Payee: &name, Category: ledger.Set(&b.Food)}})
+	if p.Changed[0].Rule != "" {
+		t.Fatalf("%+v", p.Changed)
+	}
+}
+
+// A payee merged since: nothing would change, and nothing is written.
+func TestImportRuleOfAMergedPayee(t *testing.T) {
+	b := newBook(t)
+	alpha := b.paid(b.Alice, b.Joint, "-12.00", "Alpha")
+	beta := b.paid(b.Alice, b.Joint, "-13.00", "Beta")
+	b.must(b.MergePayee(ctx, b.Alice, *alpha.PayeeID, *beta.PayeeID))
+	preview, err := b.PreviewImportRule(ctx, b.Alice, uuid.Nil(), ledger.ImportRule{Text: "beta", Sense: "expense", Payee: "Alpha"})
+	b.must(err)
+	if preview.Count != 0 {
+		t.Fatalf("%+v", preview)
+	}
+}
+
+// A category deleted without replacement takes its rules, but not those that say something else too.
+func TestImportRuleSurvivesItsCategoryWhenItSaysMore(t *testing.T) {
+	b := newBook(t)
+	b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food, Payee: "Kiosk"}, false)
+	b.rule(b.Alice, ledger.ImportRule{Text: "bar", Sense: "expense", Category: &b.Food}, false)
+	b.must(b.DeleteCategory(ctx, b.Bruno, b.Food, nil))
+	list, err := b.ImportRules(ctx, b.Alice)
+	b.must(err)
+	if len(list) != 1 || list[0].Payee != "Kiosk" || list[0].Category != nil {
+		t.Fatalf("%+v", list)
 	}
 }

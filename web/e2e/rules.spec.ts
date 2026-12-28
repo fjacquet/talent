@@ -27,8 +27,12 @@ test('makes a rule from an operation, sees what it changes, lists it', async ({ 
   await button(page, 'Toujours faire ainsi pour ce libellé').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Le libellé contient')).toHaveValue('Kiosque Exemple')
-  await dialog.getByLabel('Montant à partir de (CHF)').fill('5')
+  // The usual gesture is the text and the category: the rest is closed.
+  await expect(dialog.getByLabel('Compte')).toBeHidden()
   await page.screenshot({ path: shot('1-rule-form') })
+  await dialog.getByText('Plus de détails').click()
+  await dialog.getByLabel('Montant à partir de (CHF)').fill('5')
+  await page.screenshot({ path: shot('1b-rule-form-details') })
   await phone(page, 'rule form')
   await button(page, 'Voir ce qui change').click()
   await expect(dialog.getByRole('status')).toHaveText('1 opération existante changerait :')
@@ -43,6 +47,7 @@ test('makes a rule from an operation, sees what it changes, lists it', async ({ 
   await page.screenshot({ path: shot('3-rule-list'), fullPage: true })
   await phone(page, 'rule list')
   await page.getByRole('button', { name: /^Kiosque Exemple/ }).click()
+  await dialog.getByText('Plus de détails').click()
   await expect(dialog.getByLabel('Montant à partir de (CHF)')).toHaveValue('5,00')
   await button(page, 'Annuler').click()
   await button(page, 'Supprimer la règle « Kiosque Exemple »').click()
@@ -59,24 +64,45 @@ test('suggests categories for merchants alone, and accepts them as known names',
   })
   await page.goto('/import')
   await page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles(
-    camt('releve.xml', iban, [[3, '-62.40', 'Boulangerie Modele'], [2, '-34.00', 'Cinema Modele'], [2, '-15.00', 'Jean Modele']], '1000.00'),
+    camt('releve.xml', iban, [[3, '-62.40', 'PMT CARTE Boulangerie Modele'], [2, '-34.00', 'PMT CARTE Cinema Modele'], [2, '-15.00', 'PMT CARTE Jean Modele']], '1000.00'),
   )
   await expect(title(page, 'Vérifier')).toBeVisible()
-  await expect(page.getByText(/le nom de 2 commerçants/)).toBeVisible()
+  await expect(page.getByText(/le nom des commerçants payés par carte \(2\)/)).toBeVisible()
   expect(asked).toHaveLength(0)
   await page.screenshot({ path: shot('4-import-before'), fullPage: true })
   await phone(page, 'preview before')
   await button(page, 'Proposer des catégories').click()
-  await expect(page.getByText('Proposé : Loisirs')).toHaveCount(2)
+  await expect(page.getByLabel(/^Proposé pour/)).toHaveCount(2)
   expect(asked).toHaveLength(1)
   expect(asked[0]).not.toMatch(/62\.40|34\.00|Jean|Courant|CH93/)
   await page.screenshot({ path: shot('5-import-suggested'), fullPage: true })
   await phone(page, 'preview suggested')
   await button(page, 'Accepter pour Cinema Modele').click()
   await expect(page.getByRole('button', { name: /^Cinema Modele/ })).toContainText('Loisirs')
+  // Changed on the spot, then accepted.
+  await page.getByLabel('Proposé pour Boulangerie Modele').selectOption({ label: 'Courses' })
   await button(page, 'Accepter pour Boulangerie Modele').click()
-  await expect(page.getByRole('button', { name: /^Boulangerie Modele/ })).toContainText('Loisirs')
+  await expect(page.getByRole('button', { name: /^Boulangerie Modele/ })).toContainText('Courses')
   await page.screenshot({ path: shot('6-import-accepted'), fullPage: true })
   const names = await call<{ labels: { label: string }[] }>(page, 'GET', `/spaces/${space}/known-labels`)
   expect(names.labels.map((l) => l.label.toLowerCase()).sort()).toEqual(['boulangerie modele', 'cinema modele'])
+})
+
+// The helpers register in French; the screen is then read in English.
+test('says in English what is sent', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  await call(page, 'POST', `/spaces/${space}/accounts`, {
+    name: 'Current', type: 'current', currency: 'CHF', iban,
+    opening_balance: { amount: '1000', currency: 'CHF' }, opening_date: '2020-01-01',
+  })
+  await page.evaluate(() => localStorage.setItem('talent.language', 'en'))
+  await page.goto('/import')
+  await page.locator('input[type=file]').setInputFiles(camt('statement.xml', iban, [[2, '-34.00', 'PMT CARTE Bakery Sample Cafe']], '1000.00'))
+  await expect(page.getByText(/names of the merchants paid by card \(1\)/)).toBeVisible()
+  await button(page, 'Suggest categories').click()
+  await expect(page.getByLabel(/^Suggested for/)).toBeVisible()
+  await page.screenshot({ path: shot('7-english-suggested'), fullPage: true })
+  await phone(page, 'preview in English')
 })

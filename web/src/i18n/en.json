@@ -1458,15 +1458,18 @@
   "knownNamesFamily": "Names of the family",
   "importTagRule": "rule “{{text}}”",
   "suggestions": "Missing categories",
-  "suggestHint_one": "An outside AI service receives the name of {{count}} merchant and the list of categories. No amount, date, account or note.",
-  "suggestHint_other": "An outside AI service receives the name of {{count}} merchants and the list of categories. No amount, date, account or note.",
+  "suggestHint_one": "An outside AI service receives the names of the merchants paid by card ({{count}}) and the list of starting categories. No amount, date, account or note.",
+  "suggestHint_other": "An outside AI service receives the names of the merchants paid by card ({{count}}) and the list of starting categories. No amount, date, account or note.",
   "suggestAsk": "Suggest categories",
   "suggestNone": "No suggestion.",
   "suggestKept": "An accepted suggestion becomes a known name of the family.",
-  "suggested": "Suggested: {{category}}",
+  "suggested": "Suggested for {{name}}",
   "suggestAccept": "Accept",
   "suggestAcceptOne": "Accept for {{name}}",
   "suggestAll": "Accept all ({{count}})",
   "error_ai_failed": "The AI service did not answer as expected. The import can be written without it.",
-  "error_too_many_rules": "You have 200 rules already. Delete one."
+  "error_too_many_rules": "You have 200 rules already. Delete one.",
+  "ruleDetails": "More details",
+  "ruleTooMany": "More than 5000 operations would change: too many for one save. The rule can be kept for what comes.",
+  "ruleAccountGone": "You no longer see the account of this rule: choose another."
 }

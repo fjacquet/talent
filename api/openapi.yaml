@@ -3047,6 +3047,7 @@ components:
         version: { type: integer }
         splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
         matching_amount: { $ref: "#/components/schemas/Money", description: "In a list filtered on a category: what the lines of that category add up to" }
+        filed: { type: boolean, description: "In the history of a creation alone: the payee or category was answered in an import preview" }
         transfer: { $ref: "#/components/schemas/TransferRef", description: "On a side of a transfer, as the caller sees it now" }
         schedule:
           description: "On an occurrence of a series that the caller sees; day is that of the rule"
@@ -3438,6 +3439,7 @@ components:
       additionalProperties: false
       properties:
         count: { type: integer }
+        too_many: { type: boolean, description: "More than one save changes" }
         operations:
           type: array
           items:

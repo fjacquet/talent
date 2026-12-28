@@ -47,13 +47,26 @@ identifiant.
 
 **Pour les catégories proposées**, et seulement si la personne qui héberge a réglé un service d'IA,
 quand vous appuyez sur **Proposer des catégories** dans l'aperçu d'un import. Partent vers ce service,
-dans une seule demande : le **nom des commerçants** des dépenses sans catégorie (100 au plus, sans les
-mots qui contiennent un chiffre) et les **noms de vos catégories de dépenses**, sans celles qui désignent
-des personnes (famille, enfants, cadeaux…). Jamais un montant, une date, un compte, une note ni le texte
-de la banque. Sont laissés de côté les virements, les recettes, les adresses e-mail, les noms qui
-contiennent celui d'un membre de la famille et ceux qui ressemblent au nom d'une personne. Ce tri n'est
-pas infaillible : un nom de personne d'un seul mot, ou de quatre, peut passer. Le service apprend ces
-noms et l'adresse de votre serveur ; ses conditions disent ce qu'il en garde.
+dans une seule demande :
+
+- le **nom des commerçants payés par carte** (100 au plus) ;
+- les **noms des catégories de départ** de dépenses qui portent encore ce nom, sauf celles qui désignent
+  des personnes (famille, enfants, cadeaux…). Les noms de catégories que la famille a écrits ne partent
+  jamais.
+
+Talent ne devine pas qu'une ligne est un achat : il faut que **le fichier le dise** (paiement par carte
+d'un relevé bancaire camt, relevé Viseca avec le nom du commerçant, « CARD_PAYMENT » de Revolut). Ne
+partent donc jamais : un virement, un ordre permanent, TWINT, un salaire, un prélèvement, un CSV dont
+vous avez choisi les colonnes, ni une ligne dont le genre n'est pas connu. D'une ligne de carte, seul le
+nom du commerçant part, sans les mots qui contiennent un chiffre ni ce qui suit une virgule : jamais un
+montant, une date, un compte, une note ni le texte entier de la banque. La ville part si le relevé la
+colle au nom.
+
+De plus, un nom d'au moins deux mots sans mot de métier (boulangerie, restaurant, garage…) est pris pour
+celui d'une personne et laissé de côté, tout comme un nom qui contient une civilité ou le prénom d'un
+membre de la famille. **Un commerce qui porte le nom de son propriétaire peut partir : c'est le nom du
+commerce** (« Garage Dupont », ou le nom seul en un mot). Le service apprend ces noms et l'adresse de
+votre serveur ; ses conditions disent ce qu'il en garde.
 
 **Les sauvegardes** partent chiffrées vers un autre espace de stockage, choisi par la personne qui
 héberge.

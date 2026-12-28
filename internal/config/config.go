@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -78,9 +79,18 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 	if c.AIKey != "" {
-		if u, err := url.Parse(c.AIURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || c.AIModel == "" {
-			return Config{}, errors.New("with TALENT_AI_KEY_FILE, TALENT_AI_URL (http or https) and TALENT_AI_MODEL must be set")
+		if u, err := url.Parse(c.AIURL); err != nil || u.Scheme != "https" && (u.Scheme != "http" || !near(u.Hostname())) || u.Host == "" || c.AIModel == "" {
+			return Config{}, errors.New("with TALENT_AI_KEY_FILE, TALENT_AI_URL and TALENT_AI_MODEL must be set; http is only for this machine or a private network")
 		}
 	}
 	return c, nil
+}
+
+// near reports a host of one's own: a loopback or private address, or a name without a dot, such as
+// localhost or a service of a Docker network.
+func near(host string) bool {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.IsLoopback() || ip.IsPrivate()
+	}
+	return !strings.Contains(host, ".")
 }

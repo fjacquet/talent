@@ -26,32 +26,48 @@ var moves = set("virement virt vir twint paypal transfer transfert ueberweisung 
 // The same in the text of the bank, which the name of the payee may have lost.
 var movesInText = set("virement virt vir twint transfer transfert ueberweisung uberweisung bonifico")
 
-// merchantName is the name as it may leave the server, or "" for one that may not. Words with a digit
-// go: references, dates, account and card numbers, telephones.
-func (s *Service) merchantName(payee, text string, members map[string]bool) string {
-	if strings.Contains(payee, "@") {
+// merchantName is the name of a shop as it may leave the server, or "" for one that may not. shop is
+// statement.Row.Merchant, what the file itself says a card paid, and nothing else is ever given here.
+// Words with a digit go (references, dates, numbers), and so does the place after a comma.
+//
+// On top of the mark, what reads like a person is left out, whatever brand it holds: two words or more
+// without a word of trade. A shop named after its owner leaves, as it is the name of the shop.
+func (s *Service) merchantName(shop, text string, members map[string]bool) string {
+	if strings.Contains(shop, "@") {
 		return ""
 	}
-	words := slices.DeleteFunc(strings.Fields(plainText(payee, 200)), func(w string) bool {
-		return strings.ContainsFunc(w, unicode.IsDigit) || !strings.ContainsFunc(w, unicode.IsLetter)
-	})
-	name := strings.Join(words, " ")
-	key := labelKey(name)
-	if utf8.RuneCountInString(key) < 2 || utf8.RuneCountInString(name) > maxMerchant {
+	clean := func(part string) string {
+		words := slices.DeleteFunc(strings.Fields(strings.ReplaceAll(plainText(part, 200), "*", " ")), func(w string) bool {
+			return strings.ContainsFunc(w, unicode.IsDigit) || !strings.ContainsFunc(w, unicode.IsLetter)
+		})
+		return strings.Join(words, " ")
+	}
+	// The guards read the whole name: "Name, First name" must not become a name alone.
+	whole := clean(shop)
+	key := labelKey(whole)
+	words := strings.Fields(key)
+	if len(words) == 0 || len(words) > 5 || strings.ContainsFunc(whole, func(r rune) bool { return unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) }) {
 		return ""
 	}
-	// A longer text is a sentence of the bank, which may name anyone.
-	if len(strings.Fields(key)) > 5 {
-		return ""
-	}
-	for _, w := range strings.Fields(key) {
+	own, trades := 0, false
+	for _, w := range words {
 		if moves[w] || titles[w] || members[w] {
 			return ""
 		}
+		trades = trades || trade[w]
+		if !particles[w] {
+			own++
+		}
 	}
-	// The same rule as the search for sites: what reads like a person is one, unless a known brand.
-	brand := slices.ContainsFunc(s.merchants, func(m merchant) bool { return strings.Contains(" "+key+" ", " "+m.name+" ") })
-	if !brand && (personLike(name) || slices.ContainsFunc(strings.Fields(labelKey(text)), func(w string) bool { return movesInText[w] })) {
+	if !trades && own >= 2 || slices.ContainsFunc(strings.Fields(labelKey(text)), func(w string) bool { return movesInText[w] }) {
+		return ""
+	}
+	cut := shop
+	for _, sep := range []string{",", ";", " - "} {
+		cut, _, _ = strings.Cut(cut, sep)
+	}
+	name := clean(cut)
+	if utf8.RuneCountInString(labelKey(name)) < 2 || utf8.RuneCountInString(name) > maxMerchant {
 		return ""
 	}
 	return name
@@ -63,8 +79,8 @@ type asked struct {
 	payee, merchant string
 }
 
-// askable lists the rows of a preview that a suggestion could file: expenses that will be written
-// without a category and are no transfer.
+// askable lists the rows of a preview that a suggestion could file: card payments in a shop that will be
+// written without a category.
 func (s *Service) askable(d *importDraft) (out []asked) {
 	if d.history || securitiesFormats[d.format] != "" {
 		return nil
@@ -76,7 +92,10 @@ func (s *Service) askable(d *importDraft) (out []asked) {
 			r.parted() > 0 || len(r.targets) > 0 || r.choice != nil && r.choice.Category.Present {
 			continue
 		}
-		name := s.merchantName(row.Payee, row.Text, d.members)
+		if row.Merchant == "" {
+			continue
+		}
+		name := s.merchantName(row.Merchant, row.Text, d.members)
 		if name == "" {
 			continue
 		}
@@ -118,7 +137,8 @@ func (s *Service) Question(ctx context.Context, who store.Who) (q Question, err 
 				q.Merchants = append(q.Merchants, r.merchant)
 			}
 		}
-		// Categories of persons stay here: a name of one may be that of a person.
+		// The starting categories alone, as long as they bear a starting name: a name that the family typed
+		// may be that of a person. Those marked for persons stay here too.
 		rows, err := tx.Query(ctx, `SELECT c.id FROM category c WHERE c.space_id = `+curSpace+` AND c.sense <> 'income'
 			AND NOT c.people AND NOT EXISTS (SELECT FROM category m WHERE m.space_id = c.space_id AND m.id = c.parent_id AND m.people)`)
 		if err != nil {
@@ -128,9 +148,11 @@ func (s *Service) Question(ctx context.Context, who store.Who) (q Question, err 
 		if err != nil {
 			return err
 		}
+		// Two of one name: the first counts.
 		for _, c := range d.ordered {
-			if slices.Contains(offered, c.ID) {
-				q.Categories, q.ids[labelKey(c.Name)] = append(q.Categories, c.Name), c.ID
+			key := labelKey(c.Name)
+			if _, there := q.ids[key]; !there && key != "" && c.Names != nil && slices.Contains(offered, c.ID) {
+				q.Categories, q.ids[key] = append(q.Categories, c.Name), c.ID
 			}
 		}
 		return nil

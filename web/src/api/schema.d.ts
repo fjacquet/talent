@@ -6702,6 +6702,8 @@ export interface components {
             splits: components["schemas"]["Split"][];
             /** @description In a list filtered on a category: what the lines of that category add up to */
             matching_amount?: components["schemas"]["Money"];
+            /** @description In the history of a creation alone: the payee or category was answered in an import preview */
+            filed?: boolean;
             /** @description On a side of a transfer, as the caller sees it now */
             transfer?: components["schemas"]["TransferRef"];
             /** @description On an occurrence of a series that the caller sees; day is that of the rule */
@@ -7113,6 +7115,8 @@ export interface components {
         };
         RulePreview: {
             count: number;
+            /** @description More than one save changes */
+            too_many?: boolean;
             operations: {
                 /** Format: uuid */
                 id: string;

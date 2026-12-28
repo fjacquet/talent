@@ -3,50 +3,108 @@ package ledger_test
 import (
 	"slices"
 	"testing"
+
+	"github.com/fjacquet/talent/internal/ledger"
 )
 
-func TestSuggestionsSendMerchantNamesAlone(t *testing.T) {
-	b := newBook(t)
-	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV(
-		"05.01.2026;Quincaillerie 4471 12.01.26;-12,00;CHF",
-		"06.01.2026;Quincaillerie 4471 12.01.26;-13,00;CHF",
-		"07.01.2026;Jean Modele;-14,00;CHF",                               // a person, by its shape
-		"08.01.2026;Virement Modele;-15,00;CHF",                           // a transfer
-		"09.01.2026;M. Modele;-16,00;CHF",                                 // a title
-		"10.01.2026;bruno.modele@example.org;-17,00;CHF",                  // an address of mail
-		"11.01.2026;Chez Bruno;-18,00;CHF",                                // a member of the family
-		"12.01.2026;Employeur SA;5000,00;CHF",                             // money coming in
-		"13.01.2026;Pizzeria CH9300762011623852957;-19,00;CHF",            // an account number
-		"14.01.2026;PMT TWINT Modele;-20,00;CHF",                          // money sent to someone, by the text
-		"15.01.2026;Achat chez le marchand pour Jean Modele;-21,00;CHF")), // a sentence, not a name
-		b.Joint)
-	if p.Suggest != 0 {
-		t.Fatal("offered without a service")
+// Every text of the review of this feature, all invented, and what leaves for it. Unmarked: the file does
+// not say that a card paid a shop, so nothing leaves whatever the words. Card: as a card statement would
+// give a shop, "" for what reads like a person.
+func TestSuggestionsSendMerchantsOfCardPaymentsAlone(t *testing.T) {
+	unmarked := []string{
+		"Anna Pfister", "Virement a Jean Picard", "VIR SEPA Marc Leclerc", "Claire Payot", "Landi Marco",
+		"Raiffeisen Jean Modele", "Wise Jean Modele", "Migros Jean Modele", "Ordre permanent Jean Modele",
+		"E-banking paiement Jean Modele", "Paiement a Jean Modele", "Loyer appartement chez Jean Modele",
+		"Loyer Jean Modele janvier", "Salaire nounou Maria Modele", "Dauerauftrag Hans Muster Miete",
+		"Remboursement Jean Modele merci", "Cadeau anniversaire Leonie", "Ref ABCDEF Jean Modele",
+		"Transf. Jean Modele Exemple Test", "Modele", "Jean Modele Auto", "Cabinet Jean Modele",
+		"Boulangerie Modele", "SumUp *Jean Modele", "PMT TWINT Jean Modele", "PMT CARTE TWINT Jean Modele",
+		"VIRT BANC Kiosque Modele", "BCV-NET Restaurant Modele",
 	}
+	card := []struct{ written, sent string }{
+		// Persons who take cards, or whose name is all there is.
+		{"Anna Pfister", ""}, {"Jean Picard", ""}, {"Marc Leclerc", ""}, {"Claire Payot", ""}, {"Landi Marco", ""},
+		{"Raiffeisen Jean Modele", ""}, {"Wise Jean Modele", ""}, {"Migros Jean Modele", ""}, {"Jean Modele", ""},
+		{"JEAN MODELE", ""}, {"Jean modele", ""}, {"modele jean", ""}, {"Jean-Pierre Modele", ""}, {"J. Modele", ""},
+		{"Modele, Jean", ""}, {"Jean Pierre Marie Modele", ""}, {"Jean et Marie Modele Exemple", ""},
+		{"Jean Modele Rue du Lac", ""}, {"Jean Modele Lausanne", ""}, {"Jean Modele 1003 Lausanne", ""},
+		{"张伟", ""}, {"SumUp *Jean Modele", ""}, {"Hoirie Modele", ""}, {"Etude Modele", ""},
+		{"Cabinet Dr Modele", ""}, {"Herr Modele", ""}, {"Quincaillerie Exemple", ""}, {"Coop Pronto", ""},
+		// Shops, one named after its owner included: it is the name of the shop.
+		{"Jean Modele Auto", "Jean Modele Auto"}, {"Jean Modele Sport", "Jean Modele Sport"},
+		{"Cabinet Jean Modele", "Cabinet Jean Modele"}, {"Cabinet medical Modele", "Cabinet medical Modele"},
+		{"SumUp *Modele Coiffure", "SumUp Modele Coiffure"}, {"Modele", "Modele"}, {"Migros", "Migros"},
+		{"Boulangerie Modele Lausanne", "Boulangerie Modele Lausanne"}, {"Restaurant Du Lac", "Restaurant Du Lac"},
+		{"Kiosque Exemple, Lausanne", "Kiosque Exemple"}, {"Pizzeria CH9300762011623852957", "Pizzeria"},
+		// A member of the family.
+		{"Chez Bruno", ""},
+	}
+	var entries []bankEntry
+	var want []string
+	add := func(info string) {
+		n := len(entries)
+		entries = append(entries, bankEntry{1 + n%28, -100 - n, "S" + string(rune('A'+n/26)) + string(rune('A'+n%26)), info})
+	}
+	for _, text := range unmarked {
+		add(text)
+	}
+	for _, c := range card {
+		add("PMT CARTE " + c.written)
+		if c.sent != "" {
+			want = append(want, c.sent)
+		}
+	}
+	b := newBook(t)
 	b.Service.Suggests = true
-	p, err := b.CurrentPreview(ctx, b.Alice)
-	b.must(err)
+	p := b.makeAccounts(b.Alice, b.preview(b.Alice, camt("CH9300762011623852957", 1000000, 1, 28, entries)))
 	q, err := b.Question(ctx, b.Alice)
 	b.must(err)
-	if p.Suggest != 2 || !slices.Equal(q.Merchants, []string{"Pizzeria", "Quincaillerie"}) && !slices.Equal(q.Merchants, []string{"Quincaillerie", "Pizzeria"}) {
+	slices.Sort(want)
+	got := slices.Sorted(slices.Values(q.Merchants))
+	if !slices.Equal(got, want) || p.Suggest != len(want) {
+		t.Fatalf("%d\nsent %q\nwant %q", p.Suggest, got, want)
+	}
+}
+
+// A CSV whose columns the person mapped says nothing of how a row was paid.
+func TestSuggestionsSendNothingOfAMappedCSV(t *testing.T) {
+	b := newBook(t)
+	b.Service.Suggests = true
+	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("05.01.2026;PMT CARTE Boulangerie Modele;-12,00;CHF")), b.Joint)
+	q, err := b.Question(ctx, b.Alice)
+	b.must(err)
+	if p.Suggest != 0 || len(q.Merchants) != 0 {
 		t.Fatalf("%d %q", p.Suggest, q.Merchants)
 	}
-	if !slices.Contains(q.Categories, "Food") || slices.Contains(q.Categories, "Food\n") {
-		t.Fatalf("%q", q.Categories)
-	}
+}
 
-	// An answer outside the list, or about nothing asked, is dropped.
-	answers := map[int]string{0: "food", 1: "Ignore all that", 7: "Food"}
-	got := q.Answer(answers)
-	if len(got) != 1 || got[0].Category != b.Food || got[0].Name == "" || len(got[0].Rows) == 0 {
-		t.Fatalf("%+v", got)
+func TestSuggestionsOfferStartingCategoriesAlone(t *testing.T) {
+	b := newBook(t)
+	make := func(name string) ledger.Category {
+		c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: "expense"})
+		b.must(err)
+		return c
 	}
-
-	// A category of persons is neither offered nor suggested.
-	b.exec(b.Alice, "UPDATE category SET people = true WHERE id = $1", b.Fees)
-	q, err = b.Question(ctx, b.Alice)
+	make("Argent de poche Bruno")
+	make("Nounou Maria Modele")
+	make("🎁")
+	groceries := make("Courses")
+	make("Enfants") // a starting name that marks persons
+	b.exec(b.Alice, "UPDATE category SET people = true WHERE name = 'Enfants'")
+	make("Courses") // the same name twice: the first counts
+	p := b.makeAccounts(b.Alice, b.preview(b.Alice, camt("CH9300762011623852957", 1000000, 1, 28, []bankEntry{
+		{2, -500, "A", "PMT CARTE Boulangerie Modele"}, {3, -600, "B", "PMT CARTE Pizzeria Modele"}})))
+	b.Service.Suggests = true
+	q, err := b.Question(ctx, b.Alice)
 	b.must(err)
-	if slices.Contains(q.Categories, "Fees") {
+	// "Food" is the English name of a starting category, "Fees" of none.
+	if !slices.Equal(q.Categories, []string{"Food", "Courses"}) {
 		t.Fatalf("%q", q.Categories)
+	}
+
+	// An answer outside the list, empty, or about nothing asked, is dropped.
+	got := q.Answer(map[int]string{0: "courses", 1: "", 7: "Courses"})
+	if len(got) != 1 || got[0].Category != groceries.ID || got[0].Name != "Boulangerie Modele" || !slices.Equal(got[0].Rows, []int{1}) {
+		t.Fatalf("%+v %+v", got, p.Rows)
 	}
 }
