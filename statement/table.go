@@ -17,7 +17,8 @@ type record struct {
 }
 
 // maxLine bounds a line, and a record that quotes make of many: encoding/csv builds the cells of
-// one before any row is counted. An honest line is a few hundred bytes.
+// one before any row is counted. An honest line is a few hundred bytes. For a record the bound holds
+// to within the reader's 4 KiB read-ahead: from 60 to 68 KiB, where its chunks fall decides.
 const maxLine = 64 << 10
 
 // maxCells bounds the cells of a record, which cost far more than their bytes. A bank writes tens.
