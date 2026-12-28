@@ -1,6 +1,6 @@
-// A budget made from past months, what its lines count, an excluded line, the warning on the home,
+// A budget made from past months, what its lines count, an excluded line, what the home says of it,
 // sharing, and a savings goal.
-import { accessible, account, categories, day, member, operation, share, spaceId, start } from './app'
+import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
@@ -33,12 +33,9 @@ test('budget and goal, from the past months to the operations of a line', async 
     if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true })
   }
 
-  // From the home screen: the phone has no tab for budgets.
+  // From the home screen's link, beside the tab of the menu.
   await page.goto('/')
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Budgets' })).toBeHidden()
-  await page.getByRole('main').getByRole('link', { name: 'Budgets' }).click()
-  await expect(title(page, 'Budgets')).toBeVisible()
-  await page.getByRole('link', { name: 'Nouveau budget' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Créer un budget' }).click()
   await page.getByLabel('Nom').fill('Ménage')
   await page.getByRole('checkbox', { name: 'Épargne' }).uncheck()
   await button(page, 'Proposer d’après les mois passés').click()
@@ -54,6 +51,8 @@ test('budget and goal, from the past months to the operations of a line', async 
   await expect(line('Restaurants')).toContainText('Dépassé de')
   await expect(line('Hors budget')).toContainText(amount('15,00 CHF'))
   await accessible(page, 'budgets')
+  // The list of the phone: a computer has a table, in budget-table.spec.ts.
+  await page.setViewportSize({ width: 390, height: 844 })
 
   // A line opens what it counts.
   await line('Alimentation').click()
@@ -68,6 +67,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   await page.getByLabel('Période de budget').selectOption({ label: 'Hors des rapports et des budgets' })
   await expect(page.getByRole('list', { name: 'Catégorie' })).toContainText('Hors rapports et budgets')
   await accessible(page, 'operation options')
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/budgets')
   await expect(line('Alimentation')).toContainText(amount('0,00 CHF / 100,00 CHF'))
 
@@ -75,16 +75,16 @@ test('budget and goal, from the past months to the operations of a line', async 
   await page.getByLabel('Nom').fill('Vacances')
   await page.getByLabel(/^Montant à atteindre/).fill('3000')
   const due = new Date()
-  await page.getByLabel('Pour le').fill(new Date(due.getFullYear(), due.getMonth() + 6, 15).toLocaleDateString('sv'))
+  await page.getByLabel('Pour le').fill(new Date(due.getFullYear(), due.getMonth() + 6, due.getDate()).toLocaleDateString('sv'))
   await accessible(page, 'new goal')
   await button(page, 'Enregistrer').click()
-  await expect(page.getByRole('link', { name: /^Vacances/ })).toContainText(amount('300,00 CHF par mois'))
+  await expect(page.getByRole('link', { name: /^Vacances/ })).toContainText(amount('300,00 CHF par mois, sur 6 mois'))
   await shot('budgets')
 
-  // The warning of the home screen.
+  // The home screen says it too.
   await page.goto('/')
-  await expect(page.getByRole('link', { name: /Restaurants : dépassé/ })).toBeVisible()
-  await accessible(page, 'home with a warning')
+  await expect(page.getByRole('region', { name: 'Mon budget' })).toContainText(/Restaurants : au-dessus de/)
+  await accessible(page, 'home with a line over')
   await shot('home')
 
   // Shared with who reads the account, and gone with the right.
@@ -107,9 +107,61 @@ test('budget and goal, from the past months to the operations of a line', async 
   // On a computer, its own entry.
   await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
-  await page.getByRole('navigation').getByRole('link', { name: 'Budgets' }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Budget' }).click()
   await expect(title(page, 'Budgets')).toBeVisible()
   await shot('budgets-wide', 1280)
   await page.emulateMedia({ colorScheme: 'dark' })
   await shot('budgets-dark')
+})
+
+// What is still to come stands beside what is spent, and the days of a period that is not the month are said.
+test('a budget says what is still planned, on its lines and in their lists', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '5000')).id
+  const c = await categories(page, space)
+  await operation(page, space, courant, '-90', 'CHF', { category: c['Alimentation'], payee: 'Marché' })
+  await operation(page, space, courant, '-1500', 'CHF', { category: c['Alimentation'], date: day(10), payee: 'Traiteur' })
+  await operation(page, space, courant, '-15', 'CHF', { category: c['Sport'], payee: 'Piscine' })
+  await operation(page, space, courant, '-20', 'CHF', { category: c['Sport'], date: day(10), payee: 'Stade' })
+  // A period from today, so that what is planned in ten days falls in it whatever the date.
+  const line = { category_id: c['Alimentation'], side: 'spent', amount: { amount: '1600', currency: 'CHF' }, every: 1, unit: 'month', starts_on: day(), ends_on: null, carry: false }
+  await call(page, 'POST', `/spaces/${space}/budgets`, { name: 'Ménage', currency: 'CHF', account_ids: [courant], lines: [line] })
+
+  await page.goto('/budgets')
+  const budget = page.getByRole('region', { name: 'Ménage' })
+  const food = budget.getByRole('link', { name: /^Alimentation/ })
+  const outside = budget.getByRole('link', { name: /^Hors budget/ })
+  await expect(food).toContainText(amount('encore prévu 1 500,00 CHF'))
+  await expect(outside).toContainText(amount('15,00 CHF'))
+  await expect(outside).toContainText(amount('encore prévu 20,00 CHF'))
+  // Its dates, unless the period is the month.
+  if (!day().endsWith('-01')) await expect(outside).toContainText(/\d{2}\.\d{2}\.\d{4} – \d{2}\.\d{2}\.\d{4}/)
+  await accessible(page, 'budgets with planned')
+  await page.setViewportSize({ width: 390, height: 844 })
+  if (shots) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: `${shots}/budgets-planned.png`, fullPage: true })
+  }
+
+  await food.click()
+  const planned = page.getByRole('region', { name: 'Encore prévu' })
+  await expect(planned).toContainText('Traiteur')
+  await expect(planned).not.toContainText('Stade')
+  await expect(planned.locator('.values')).toHaveText(amount('−1’500,00 CHF'))
+  const spent = page.getByRole('region', { name: 'Total de la sélection' })
+  await expect(spent).toContainText('1 opération')
+  await expect(spent).toContainText(amount('−90,00 CHF'))
+  await accessible(page, 'planned of a line')
+  await page.setViewportSize({ width: 390, height: 844 })
+  if (shots) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: `${shots}/planned-list.png`, fullPage: true })
+  }
+
+  await page.goto('/budgets')
+  await outside.click()
+  await expect(planned).toContainText('Stade')
+  await expect(planned.locator('.values')).toHaveText(amount('−20,00 CHF'))
+  await expect(spent).toContainText(amount('−15,00 CHF'))
 })

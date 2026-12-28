@@ -69,105 +69,111 @@ export function Schedules() {
 
   return (
     <Page title={t('schedules')}>
-      {late.length > 0 && (
-        <section aria-labelledby="late">
-          <h2 id="late" className="late">
-            {t('late')}
-          </h2>
-          <OperationDays operations={late} {...rows} />
-        </section>
-      )}
-      {byMonth(
-        list.filter((o) => !isLate(o, now)),
-        [],
-      ).map((m) => (
-        <section key={m.month}>
-          <h2>{monthName(m.month)}</h2>
-          <OperationDays operations={m.operations} {...rows} />
-        </section>
-      ))}
-      {list.length === 0 && later.length === 0 && (
-        <Card className="empty">
-          <h2>{t('noSchedule')}</h2>
-          <p>{t('noScheduleText')}</p>
-        </Card>
-      )}
-
-      <h2>{t('series')}</h2>
-      {offline && !series.data ? (
-        <p className="hint">{t('needsNetwork')}</p>
-      ) : !series.data ? (
-        <Pending queries={[series]} />
-      ) : repeating.length === 0 ? (
-        <p className="hint">{t('noSeries')}</p>
-      ) : (
-        <ul className="card list lines" aria-label={t('series')}>
-          {repeating.map((s) => {
-            const editable = canEdit(books.accounts.get(s.account_id)) && (!s.to_account_id || canEdit(books.accounts.get(s.to_account_id)))
-            const rhythm = t(`rhythm_${s.unit}`, { count: s.every })
-            return (
-              <li key={s.id}>
-                <span>
-                  {editable ? (
-                    <Button variant="link" className="series-name" isDisabled={offline} onPress={() => setOpen(s)}>
-                      {title(s)}
-                    </Button>
-                  ) : (
-                    title(s)
-                  )}
-                  <small className="hint">
-                    {[rhythm, books.accounts.get(s.account_id)?.name, s.until && t('repeatEnds', { date: writtenDate(s.until) })].filter(Boolean).join(' · ')}
-                  </small>
-                  {s.stopped && (
-                    <>
-                      <small className="error">{t('toResume')}</small>
-                      {editable && (
-                        <Button
-                          isDisabled={busy || offline}
-                          onPress={() =>
-                            void run(async () => {
-                              try {
-                                await api.PATCH('/spaces/{space}/schedules/{id}', { params: { path: { space: space.id, id: s.id } }, body: said(s) })
-                              } finally {
-                                await refresh()
-                              }
-                            })
-                          }
-                        >
-                          {t('resume')}
-                        </Button>
-                      )}
-                    </>
-                  )}
-                </span>
-                <Money value={s.amount.amount} currency={s.amount.currency} signed />
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      <ErrorMessage error={error} />
-      {later.length > 0 && (
-        <details className="later">
-          <summary>{t('laterList')}</summary>
-          {byMonth([], later).map((m) => (
+      <div className="columns wide">
+        <div className="stack">
+          {late.length > 0 && (
+            <section aria-labelledby="late">
+              <h2 id="late" className="late">
+                {t('late')}
+              </h2>
+              <OperationDays operations={late} {...rows} />
+            </section>
+          )}
+          {byMonth(
+            list.filter((o) => !isLate(o, now)),
+            [],
+          ).map((m) => (
             <section key={m.month}>
               <h2>{monthName(m.month)}</h2>
-              <ul className="card list lines">
-                {m.later.map(({ day, series: s }) => (
-                  <li key={`${s.id}-${day}`}>
-                    <span>
-                      {title(s)}
-                      <small className="hint">{[writtenDate(day), books.accounts.get(s.account_id)?.name].join(' · ')}</small>
-                    </span>
-                    <Money value={s.to_account_id ? `-${s.amount.amount}` : s.amount.amount} currency={s.amount.currency} signed />
-                  </li>
-                ))}
-              </ul>
+              <OperationDays operations={m.operations} {...rows} />
             </section>
           ))}
-        </details>
-      )}
+          {list.length === 0 && later.length === 0 && (
+            <Card className="empty">
+              <h2>{t('noSchedule')}</h2>
+              <p>{t('noScheduleText')}</p>
+            </Card>
+          )}
+
+        </div>
+        <div className="stack">
+          <h2>{t('series')}</h2>
+          {offline && !series.data ? (
+            <p className="hint">{t('needsNetwork')}</p>
+          ) : !series.data ? (
+            <Pending queries={[series]} />
+          ) : repeating.length === 0 ? (
+            <p className="hint">{t('noSeries')}</p>
+          ) : (
+            <ul className="card list lines" aria-label={t('series')}>
+              {repeating.map((s) => {
+                const editable = canEdit(books.accounts.get(s.account_id)) && (!s.to_account_id || canEdit(books.accounts.get(s.to_account_id)))
+                const rhythm = t(`rhythm_${s.unit}`, { count: s.every })
+                return (
+                  <li key={s.id}>
+                    <span>
+                      {editable ? (
+                        <Button variant="link" className="series-name" isDisabled={offline} onPress={() => setOpen(s)}>
+                          {title(s)}
+                        </Button>
+                      ) : (
+                        title(s)
+                      )}
+                      <small className="hint">
+                        {[rhythm, books.accounts.get(s.account_id)?.name, s.until && t('repeatEnds', { date: writtenDate(s.until) })].filter(Boolean).join(' · ')}
+                      </small>
+                      {s.stopped && (
+                        <>
+                          <small className="error">{t('toResume')}</small>
+                          {editable && (
+                            <Button
+                              isDisabled={busy || offline}
+                              onPress={() =>
+                                void run(async () => {
+                                  try {
+                                    await api.PATCH('/spaces/{space}/schedules/{id}', { params: { path: { space: space.id, id: s.id } }, body: said(s) })
+                                  } finally {
+                                    await refresh()
+                                  }
+                                })
+                              }
+                            >
+                              {t('resume')}
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </span>
+                    <Money value={s.amount.amount} currency={s.amount.currency} signed />
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <ErrorMessage error={error} />
+          {later.length > 0 && (
+            <details className="later">
+              <summary>{t('laterList')}</summary>
+              {byMonth([], later).map((m) => (
+                <section key={m.month}>
+                  <h2>{monthName(m.month)}</h2>
+                  <ul className="card list lines">
+                    {m.later.map(({ day, series: s }) => (
+                      <li key={`${s.id}-${day}`}>
+                        <span>
+                          {title(s)}
+                          <small className="hint">{[writtenDate(day), books.accounts.get(s.account_id)?.name].join(' · ')}</small>
+                        </span>
+                        <Money value={s.to_account_id ? `-${s.amount.amount}` : s.amount.amount} currency={s.amount.currency} signed />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </details>
+          )}
+        </div>
+      </div>
       {open &&
         (opened ? (
           <SeriesDialog series={opened} title={title(opened)} categories={[...books.categories.values()]} onClose={close} />

@@ -9,7 +9,7 @@ import { button, expect, test, title } from './fixtures'
 test.use({ locale: 'fr-CH' })
 
 async function settings(page: Page) {
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await expect(title(page, 'Réglages')).toBeVisible()
 }
 const rows = (page: Page, section: string) => page.getByRole('list', { name: section }).getByRole('listitem')

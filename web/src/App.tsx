@@ -12,6 +12,7 @@ import { DeleteFamily } from './family/DeleteFamily'
 import { Family } from './family/Family'
 import { NeedsNetwork } from './offline/Offline'
 import { Home } from './home/Home'
+import { AllPositions } from './invest/AllPositions'
 import { HoldingPage } from './invest/HoldingPage'
 import { TradeScreen } from './invest/TradeForm'
 import { ImportFlow } from './imports/ImportFlow'
@@ -31,6 +32,7 @@ import { Settings } from './settings/Settings'
 import { Shell } from './shell/Shell'
 import { StatementPage } from './statements/StatementPage'
 import { StatementsPage } from './statements/StatementsPage'
+import { TodoPage } from './todo/TodoPage'
 import { Schedules } from './schedules/Schedules'
 import { UpdatePrompt } from './UpdatePrompt'
 
@@ -56,6 +58,7 @@ export function App() {
                       <Shell>
                         <Routes>
                           <Route path="/" element={<Home />} />
+                          <Route path="/todo" element={online(<TodoPage />)} />
                           <Route path="/operations" element={<OperationsScreen />} />
                           <Route path="/operations/:id" element={<OperationDetail />} />
                           <Route path="/schedules" element={<Schedules />} />
@@ -71,6 +74,7 @@ export function App() {
                           <Route path="/accounts/:id/trade" element={online(<TradeScreen />)} />
                           <Route path="/accounts/:id/trade/:trade" element={online(<TradeScreen />)} />
                           <Route path="/holdings/:id" element={online(<HoldingPage />)} />
+                          <Route path="/portfolio" element={online(<AllPositions />)} />
                           <Route path="/settings/payees" element={online(<Payees />)} />
                           <Route path="/reports" element={online(<Reports />)} />
                           <Route path="/budgets" element={online(<Budgets />)} />

@@ -38,7 +38,9 @@ test('after a change of person, going back shows nothing of the one before', asy
   await page.getByRole('searchbox').fill('motsecret')
   await expect(page).toHaveURL(/q=motsecret/)
   await importFiles(page, camt('releve-secret.xml', iban, [[3, '-12.00', 'Kiosque']], '8778.00'))
-  await nav(page, 'Réglages').click()
+  // The wheel is on the screens of the menu.
+  await nav(page, 'Accueil').click()
+  await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await button(page, 'Se déconnecter').click()
   await expect(title(page, 'Budget familial')).toBeVisible()
 

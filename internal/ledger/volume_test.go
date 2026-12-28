@@ -193,6 +193,7 @@ func TestVolume(t *testing.T) {
 		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "auto", Account: &accounts[1]})
 		return err
 	})
+	measure("situation", func() error { _, err := b.Situation(ctx, b.Bruno); return err })
 	measure("running total of a category, a year", func() error {
 		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{From: aYear, Category: &b.Food, Side: "spent", Currency: "CHF"})
 		return err

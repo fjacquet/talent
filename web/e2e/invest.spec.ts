@@ -166,3 +166,50 @@ test('securities: the head total, a dividend that is filed, a cost of zero and f
   await page.getByLabel('Fichier de cours').setInputFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from(`symbol;day;price;currency\n${lines}\n`) })
   await expect(page.getByText('et 10 autres')).toBeVisible()
 })
+
+test('securities: every account on one page, as rows on a phone and as a sorted table on a computer', async ({ page, server, authenticator: _ }) => {
+  test.setTimeout(240_000)
+  await start(page, server)
+  const space = await spaceId(page)
+  const holding = async (account_id: string, name: string, symbol: string, currency: string) =>
+    (await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id, name, symbol, nature: 'security', currency })).id
+  const buy = async (holding_id: string, quantity: string, amount: string, currency: string) =>
+    call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id, day: day(), kind: 'buy', quantity, amount: { amount, currency } })
+  const broker = (await account(page, space, 'Courtage', 'CHF', '5000', 'invest')).id
+  const savings = (await account(page, space, 'Placements', 'CHF', '5000', 'invest')).id
+  const fund = await holding(broker, 'Fonds Exemple', 'FEX', 'CHF')
+  await buy(fund, '10', '1000', 'CHF')
+  await call(page, 'PUT', `/spaces/${space}/holdings/${fund}/prices`, { day: day(), price: '130' })
+  await buy(await holding(savings, 'Société Exemple', 'SEXA', 'CHF'), '2', '400', 'CHF')
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  await page.goto('/portfolio')
+  await expect(title(page, 'Ma bourse')).toBeVisible()
+  const rows = page.locator('.position')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Fonds Exemple')
+  await expect(rows.first()).toContainText('Courtage')
+  await expect(rows.last()).toContainText('Placements')
+  // 1300 and 400 of value, 300 gained on a cost of 1400.
+  await expect(page.locator('.market')).toContainText(amount('1 700,00 CHF'))
+  await expect(page.locator('.market')).toContainText(amount('+300,00 CHF'))
+  await expect(page.locator('.market')).toContainText(/\+21,4\s%/)
+  await expect(page.getByText('Cours fournis par Yahoo Finance')).toHaveCount(0)
+  await rows.first().click()
+  await expect(title(page, 'Fonds Exemple')).toBeVisible()
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/portfolio')
+  const names = page.locator('.positions-table tbody th a')
+  await expect(names).toHaveText(['Fonds Exemple', 'Société Exemple'])
+  await expect(page.getByRole('columnheader', { name: 'Valeur' })).toHaveAttribute('aria-sort', 'descending')
+  await page.getByRole('button', { name: 'Compte', exact: true }).press('Enter')
+  await expect(page.getByRole('columnheader', { name: 'Compte' })).toHaveAttribute('aria-sort', 'ascending')
+  await page.getByRole('button', { name: 'Compte', exact: true }).press('Enter')
+  await expect(page.getByRole('columnheader', { name: 'Compte' })).toHaveAttribute('aria-sort', 'descending')
+  await expect(names).toHaveText(['Société Exemple', 'Fonds Exemple'])
+  await expect(page).toHaveURL(/sort=account&dir=desc/)
+  await page.reload()
+  await expect(names).toHaveText(['Société Exemple', 'Fonds Exemple'])
+  await check(page, 'portfolio')
+})

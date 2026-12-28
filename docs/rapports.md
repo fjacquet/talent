@@ -1,7 +1,8 @@
 # Rapports
 
 La page **Rapports** montre ce que vous avez dépensé et reçu, et ce que valent vos comptes dans le
-temps. On l'ouvre en touchant les chiffres de l'accueil, ou par le menu sur un grand écran.
+temps. On l'ouvre en touchant les chiffres de l'accueil, depuis **Comptes** sur un téléphone, ou par le
+[menu](utiliser.md#se-reperer) sur un grand écran.
 
 ## Dépenses et revenus
 

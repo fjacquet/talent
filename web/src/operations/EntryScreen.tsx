@@ -134,6 +134,10 @@ function Screen({ id }: { id?: string }) {
             onQueued={back}
             account={search.get('account') ?? undefined}
             empty={search.get('empty') ?? undefined}
+            holding={search.get('holding') ?? undefined}
+            onTraded={() => {
+              if (!left.current) back()
+            }}
             onSaved={saved}
           />
         )}

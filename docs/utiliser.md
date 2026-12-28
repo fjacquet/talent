@@ -1,5 +1,56 @@
 # Utiliser
 
+## Se repérer
+
+Sur un téléphone, le menu du bas mène à l'**Accueil**, aux **Opérations**, au **Budget** et aux
+**Comptes**, avec **+** au milieu pour saisir. Les **Réglages** sont la roue dentée en haut à droite de
+ces quatre écrans. **Rapports** et **Ma bourse** s'ouvrent depuis **Comptes** ; **Échéances** et
+**Importer** depuis **Opérations**.
+
+Sur un grand écran, une colonne à gauche nomme tous les écrans, avec **Nouvelle opération** en tête. **À faire** vient
+ensuite, avec le nombre de choses qui attendent. Sous
+**Comptes**, des raccourcis mènent à chaque compte qui n'est ni masqué ni clôturé, avec son solde ; le
+petit bouton à côté les replie, et l'appareil s'en souvient.
+Sur un écran très large, les filtres de **Opérations** restent ouverts à droite de la liste.
+
+## L'accueil
+
+L'accueil répond d'abord à trois questions. Sur un téléphone, chaque bloc s'ouvre en le touchant ; sur un
+ordinateur, par **Patrimoine net** ou **Tout voir**.
+
+- **Ma situation** : le total de chaque devise, comme sur la page Comptes, ce qu'il a fait **depuis un
+  mois** et la courbe de l'année. L'écart ne compare que ce qui existait aux deux dates : un compte ou un
+  titre ajouté depuis n'est pas un gain, et une ligne sous les chiffres dit ce qui est laissé de côté.
+- **Mon budget** : **Dans le budget**, **sauf** certaines lignes, ou **Au-dessus de** tant, en comptant ce
+  qui est dépensé et ce qui est [encore prévu](budgets.md). Une ligne dépasse quand les deux ensemble
+  passent son montant, report compris.
+- **Ma bourse** : la valeur et le gain de vos [titres](titres.md), par devise. Sans titre, le bloc n'y est pas.
+
+Viennent ensuite les dépenses et les revenus du mois, vos comptes, les échéances et les dernières
+opérations. Sur un ordinateur, les mêmes blocs disent plus : une grande courbe où lire n'importe quel
+jour, chaque ligne de budget avec le dépensé, le prévu et le montant, les cinq plus grosses positions de
+chaque devise et ce qui vient dans les quinze jours. Sans réseau, **Ma situation** ne montre que le total,
+sans évolution, et les blocs **Mon budget** et **Ma bourse** n'y sont pas ; le reste de la page demeure.
+
+## Ce qu'il reste à faire
+
+La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore à régler :
+
+1. **Importer** : un compte alimenté par des fichiers dont la dernière ligne de banque, ou le dernier mouvement de
+   titres importé, a plus de 31 jours.
+2. **Classer** : les opérations sans catégorie des douze derniers mois, hors virements, ajustements et
+   lignes exclues.
+3. **Vérifier** : le dernier mois entier qui n'est pas [contrôlé](controler.md) et les lignes de banque à
+   relier. Un compte jamais contrôlé ni importé n'y est pas.
+4. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
+   compte une fois.
+5. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
+
+Le bouton ouvre l'écran qui règle la chose, le nom du compte sa page ; revenez en arrière pour voir ce qui
+reste. Une étape sans rien n'apparaît pas, et quand tout est fait la page dit **Vous êtes à jour**. Vous n'y
+voyez que les comptes que vous pouvez modifier. Sur téléphone, on y va par le lien de l'accueil, « 5 choses
+à faire » par exemple. La page demande le réseau.
+
 ## Créer un compte
 
 Dans **Comptes**, touchez **Nouveau compte** : donnez un nom, un type, une devise et le solde de départ. Le **solde de départ** est
@@ -54,6 +105,8 @@ Touchez **+**, tapez le montant, puis le commerçant. La catégorie se propose s
 
 **Répartir** partage une opération entre plusieurs catégories. Un revenu dans une catégorie de dépense
 est un remboursement : il diminue cette dépense.
+
+Sur un compte de titres et crypto, **+** propose d'abord les [mouvements de titres](titres.md#depuis).
 
 Une opération datée du futur est **prévue** : elle ne compte pas dans le solde avant d'être confirmée.
 

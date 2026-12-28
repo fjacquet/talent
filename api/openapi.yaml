@@ -972,8 +972,8 @@ paths:
         - { name: payee, in: query, schema: { type: string }, description: "A payee id, or none" }
         - { name: currency, in: query, schema: { type: string } }
         - { name: side, in: query, schema: { type: string, enum: [spent, received] }, description: "The category lines of one side, as the reports have them; the totals are theirs" }
-        - { name: budget, in: query, schema: { type: string, format: uuid }, description: "With line: what that line of the budget counts in the period that holds date" }
-        - { name: line, in: query, schema: { type: string }, description: "A line of the budget, or none for what was spent in the month and no line takes" }
+        - { name: budget, in: query, schema: { type: string, format: uuid }, description: "With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs" }
+        - { name: line, in: query, schema: { type: string }, description: "A line of the budget, or none for what was spent and no line takes, over the days that outside of the budget covers" }
         - { name: date, in: query, schema: { type: string, format: date }, description: "The day of the budget period; absent: today" }
         - { name: from, in: query, schema: { type: string, format: date }, description: "By effective date, the day of the operation or else of the booking" }
         - { name: to, in: query, schema: { type: string, format: date } }
@@ -1626,6 +1626,47 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/situation:
+    get:
+      summary: >
+        The change of the total of each currency since the same day of the month before, or since the
+        first opening day when that is later, of what the net worth counts; an account or a holding that came
+        in since is no gain, and an account closed since counts for nothing today
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Situation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/todo:
+    get:
+      summary: >
+        What is left to do on the open accounts that one may write, on the day of the family: to import,
+        to classify, to check with the bank and to confirm
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Todo" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/portfolio:
+    get:
+      summary: The positions still held in every open account of securities that one reads, computed now
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Portfolio" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/reports/forecast:
     get:
       summary: >
@@ -1762,6 +1803,11 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/LinePatch" }
       responses:
+        "200":
+          description: "Done, for a change with was: the amounts of the line before and after it"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LineAmounts" }
         "204": { description: Done }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1810,7 +1856,24 @@ paths:
           description: Done
           content:
             application/json:
-              schema: { type: object, additionalProperties: false, required: [goals], properties: { goals: { type: array, items: { $ref: "#/components/schemas/Goal" } } } }
+              schema:
+                type: object
+                additionalProperties: false
+                required: [goals, accounts]
+                properties:
+                  goals: { type: array, items: { $ref: "#/components/schemas/Goal" } }
+                  accounts:
+                    type: array
+                    description: The accounts that several goals of the caller share, or that hold less than was set aside
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [account_id, balance, set_aside, left]
+                      properties:
+                        account_id: { type: string, format: uuid }
+                        balance: { $ref: "#/components/schemas/Money" }
+                        set_aside: { $ref: "#/components/schemas/Money" }
+                        left: { $ref: "#/components/schemas/Money" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -3147,11 +3210,12 @@ components:
               items:
                 type: object
                 additionalProperties: false
-                required: [id, date, amount, text]
+                required: [id, date, amount, total, text]
                 properties:
                   id: { type: string, format: uuid }
                   date: { type: string, format: date }
                   amount: { $ref: "#/components/schemas/Money" }
+                  total: { $ref: "#/components/schemas/Money", description: "What the whole line says" }
                   text: { type: string }
     TransferState: { type: string, enum: [complete, awaiting] }
     TransferRef:
@@ -3202,8 +3266,25 @@ components:
         amount: { $ref: "#/components/schemas/Money" }
         scope: { type: string, enum: [period, from, all], description: "The period that holds date, it and those after (the default), or all" }
         date: { type: string, format: date }
+        was: { $ref: "#/components/schemas/Money", description: "What the caller saw allowed in the period of date: with another amount there, 409 `version_conflict` and nothing is written" }
         carry: { type: boolean }
         ends_on: { type: [string, "null"], format: date }
+        amounts: { type: array, items: { $ref: "#/components/schemas/LineAmount" }, description: "The whole list to put back, as an earlier change answered it, in place of replacing; without amount" }
+        replacing: { type: array, items: { $ref: "#/components/schemas/LineAmount" }, description: "What the line must still hold for amounts to be written; else 409 `version_conflict`" }
+    LineAmounts:
+      type: object
+      additionalProperties: false
+      required: [previous, amounts]
+      properties:
+        previous: { type: array, items: { $ref: "#/components/schemas/LineAmount" } }
+        amounts: { type: array, items: { $ref: "#/components/schemas/LineAmount" } }
+    LineAmount:
+      type: object
+      additionalProperties: false
+      required: [from, amount]
+      properties:
+        from: { type: string, format: date, description: The first day of the first period it applies to }
+        amount: { $ref: "#/components/schemas/Money" }
     BudgetLine:
       type: object
       additionalProperties: false
@@ -3224,6 +3305,21 @@ components:
         carried: { $ref: "#/components/schemas/Money" }
         spent: { $ref: "#/components/schemas/Money" }
         left: { $ref: "#/components/schemas/Money" }
+        later: { type: array, items: { $ref: "#/components/schemas/LineAmount" }, description: "Amounts dated after the period shown: a change from this one replaces them" }
+        planned: { $ref: "#/components/schemas/Money", description: "Still planned and falling in the period, what is late counting today; left does not count it" }
+    BudgetMonth:
+      type: object
+      additionalProperties: false
+      description: The monthly spending lines of one period added up, that which most of them share
+      required: [from, to, lines, amount, spent, planned, left]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        lines: { type: array, items: { type: string, format: uuid } }
+        amount: { $ref: "#/components/schemas/Money", description: With what is carried }
+        spent: { $ref: "#/components/schemas/Money" }
+        planned: { $ref: "#/components/schemas/Money" }
+        left: { $ref: "#/components/schemas/Money", description: amount less spent and planned }
     Budget:
       type: object
       additionalProperties: false
@@ -3237,7 +3333,9 @@ components:
         account_ids: { type: array, items: { type: string, format: uuid } }
         shares: { type: array, items: { type: object, additionalProperties: false, required: [user_id], properties: { user_id: { type: string, format: uuid }, has: { type: boolean, description: "Whether they see it now; told to an owner who holds every account" } } } }
         lines: { type: array, items: { $ref: "#/components/schemas/BudgetLine" } }
-        outside: { $ref: "#/components/schemas/Money", description: Spent in the month of the day and taken by no line }
+        outside: { $ref: "#/components/schemas/Money", description: "Spent and taken by no line, over the days of month, else the calendar month of the day" }
+        outside_planned: { $ref: "#/components/schemas/Money", description: Planned over the same days and taken by no line }
+        month: { $ref: "#/components/schemas/BudgetMonth", description: Absent without an active monthly spending line }
     BudgetProposal:
       type: object
       additionalProperties: false
@@ -3254,6 +3352,9 @@ components:
         account_id: { type: string, format: uuid }
         target: { $ref: "#/components/schemas/Money" }
         due_on: { type: [string, "null"], format: date }
+        set_aside:
+          description: Of the balance, for this goal, in the currency of the account. Absent keeps it, unless the account changes; null empties it
+          oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }]
     Goal:
       type: object
       additionalProperties: false
@@ -3264,8 +3365,11 @@ components:
         account_id: { type: string, format: uuid }
         target: { $ref: "#/components/schemas/Money" }
         due_on: { type: string, format: date }
+        set_aside: { $ref: "#/components/schemas/Money" }
+        undivided: { type: boolean, description: "The account carries several goals and nothing is set aside for this one" }
         saved: { $ref: "#/components/schemas/Money" }
         monthly: { $ref: "#/components/schemas/Money" }
+        months: { type: integer, minimum: 1, description: "Monthly dates left until due_on" }
         arrival_on: { type: string, format: date }
         reached: { type: boolean }
         late: { type: boolean }
@@ -3303,7 +3407,7 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
         count: { type: integer, description: Of the whole selection }
         totals:
-          description: "One per currency, over the posted operations of the whole selection; with a category, over its lines only"
+          description: "One per currency, over the posted operations of the whole selection, or the planned ones for a budget with state planned; with a category, over its lines only"
           type: array
           items: { $ref: "#/components/schemas/Money" }
         totals_out_of_range: { type: array, items: { type: string } }
@@ -3413,6 +3517,17 @@ components:
       properties:
         operations: { type: integer, description: "Those one reads; there may always be others" }
         becomes_shared: { type: boolean }
+        budget_lines:
+          type: array
+          description: "Of categories: budgets seen that have a line for both on one side"
+          items:
+            type: object
+            additionalProperties: false
+            required: [budget, side, added]
+            properties:
+              budget: { type: string }
+              side: { type: string, enum: [spent, received] }
+              added: { type: boolean, description: "The amounts add up; else the line of the target stays as it is" }
     PayeeSummary:
       type: object
       additionalProperties: false
@@ -4124,14 +4239,29 @@ components:
               operation: { $ref: "#/components/schemas/Operation" }
               ticked: { type: boolean }
               partial: { type: boolean, description: "Its bank links do not add up to it, or span two statements" }
+              lines:
+                type: array
+                description: The bank lines on the operation, each with the part of it that is
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, date, amount, total, text]
+                  properties:
+                    id: { type: string, format: uuid }
+                    date: { type: string, format: date }
+                    amount: { $ref: "#/components/schemas/Money" }
+                    total: { $ref: "#/components/schemas/Money", description: "What the whole line says" }
+                    text: { type: string }
         unlinked:
           type: array
           description: Bank lines of the period that no operation fully accounts for
           items:
             type: object
             additionalProperties: false
-            required: [date, amount, text]
+            required: [id, date, amount, left, text]
             properties:
+              id: { type: string, format: uuid }
+              left: { $ref: "#/components/schemas/Money", description: "What no operation accounts for yet" }
               date: { type: string, format: date }
               amount: { $ref: "#/components/schemas/Money" }
               text: { type: string }
@@ -4160,8 +4290,10 @@ components:
         currency: { type: string, pattern: "^[A-Z]{3}$" }
     Holding: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string } } }
     Position: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } } } }
-    Portfolio: { type: object, additionalProperties: false, required: [positions], properties: { positions: { type: array, items: { $ref: "#/components/schemas/Position" } } } }
+    Portfolio: { type: object, additionalProperties: false, required: [positions, left_out], properties: { positions: { type: array, items: { $ref: "#/components/schemas/Position" } }, left_out: { type: integer, description: "Accounts of securities seen at the balance level only; 0 for one account" } } }
+    Situation: { type: object, additionalProperties: false, required: [since, currencies, left_out], properties: { since: { type: string, format: date }, left_out: { type: integer, description: "Accounts of the total seen at the balance level only" }, currencies: { type: array, items: { type: object, additionalProperties: false, required: [currency, added_accounts, added_holdings, unpriced], properties: { currency: { type: string }, change: { $ref: "#/components/schemas/Money", description: "Absent when nothing of the currency was there on both days" }, added_accounts: { type: integer, description: "Accounts opened since" }, added_holdings: { type: integer, description: "Holdings of the other accounts with securities entered or taken out since, on neither side, as is the money of their buys and sales since" }, unpriced: { type: integer, description: "Holdings without a price on one of the two days" } } } } } }
     HoldingDetail: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity, trades, prices, curve], properties: { curve: { type: array, description: "The price of one unit held today on each day with one, oldest first, in price_currency or else currency", items: { type: object, additionalProperties: false, required: [day, price], properties: { day: { type: string, format: date }, price: { type: string } } } }, id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } }, trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }, prices: { type: array, items: { type: object, additionalProperties: false, required: [day, price, source], properties: { day: { type: string, format: date }, price: { type: string }, source: { type: string, enum: [manual, file] } } } } } }
+    Todo: { type: object, additionalProperties: false, required: [imports, uncategorised, statements, lines, late], properties: { imports: { type: array, description: "Accounts that have had a file and neither a bank line nor an imported movement for 31 days", items: { type: object, additionalProperties: false, required: [account_id, last], properties: { account_id: { type: string, format: uuid }, last: { type: string, format: date } } } }, uncategorised: { type: object, additionalProperties: false, required: [count, from, account_ids], properties: { count: { type: integer, description: "As the list of operations counts them: posted since from, in account_ids" }, from: { type: string, format: date }, account_ids: { type: array, items: { type: string, format: uuid } } } }, statements: { type: array, description: "Accounts checked before or fed by files whose last whole month is not validated", items: { type: object, additionalProperties: false, required: [account_id, month], properties: { account_id: { type: string, format: uuid }, month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } } } }, lines: { type: array, description: "Bank lines still to link", items: { type: object, additionalProperties: false, required: [account_id, count], properties: { account_id: { type: string, format: uuid }, count: { type: integer } } } }, late: { type: array, description: "Planned operations whose day is past, oldest first, a transfer once, by the side that leaves", items: { $ref: "#/components/schemas/Operation" } } } }
     Trade:
       type: object
       additionalProperties: false
@@ -4197,6 +4329,7 @@ components:
         amount: { $ref: "#/components/schemas/Money", description: "In the currency of the holding, before the fee" }
         fee: { $ref: "#/components/schemas/Money", description: "For a dividend, the tax withheld from the gross amount" }
         money: { $ref: "#/components/schemas/Money", description: "What the account paid or received, when its currency is not that of the holding" }
+        opening: { type: object, additionalProperties: false, required: [date, balance, was_date, was_balance], description: "For a new movement dated before its account begins, by its holder: the opening moves in the same write. was_* is the opening the figure was computed from; changed meanwhile, version_conflict", properties: { date: { type: string, format: date }, balance: { $ref: "#/components/schemas/Money" }, was_date: { type: string, format: date }, was_balance: { $ref: "#/components/schemas/Money" } } }
         to_holding_id: { type: string, format: uuid }
         to_quantity: { type: string }
     TradeUpdate:

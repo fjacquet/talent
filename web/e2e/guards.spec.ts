@@ -394,7 +394,7 @@ test('without network, the month of the home page says it when the copy starts i
   await expect.poll(async () => (await stored(page, 'copy')).length).toBe(1)
   await context.setOffline(true)
   await page.reload()
-  await expect(page.locator('.home-head .figures-link')).toContainText('Complet depuis')
+  await expect(page.locator('.home-month')).toContainText('Complet depuis')
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 

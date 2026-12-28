@@ -1,0 +1,136 @@
+// The home page answers three questions: where one stands, within budget or not, and the securities.
+import type { Page } from '@playwright/test'
+import { accessible, account, call, categories, day, operation, spaceId, start } from './app'
+import { expect, test, title } from './fixtures'
+
+test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+
+const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
+const situation = (page: Page) => page.locator('.situation')
+const budget = (page: Page) => page.getByRole('region', { name: 'Mon budget' })
+const market = (page: Page) => page.getByRole('region', { name: 'Ma bourse' })
+const line = (category_id: string | null, value: string, more: object = {}) => ({
+  category_id, side: 'spent', amount: { amount: value, currency: 'CHF' }, every: 1, unit: 'month', starts_on: day(), ends_on: null, carry: false, ...more,
+})
+
+async function books(page: Page, server: Parameters<typeof start>[1]) {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '5000')).id
+  return { space, courant, c: await categories(page, space) }
+}
+
+async function securities(page: Page, space: string) {
+  const broker = (await account(page, space, 'Courtage', 'CHF', '5000', 'invest')).id
+  const holding = (await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: broker, name: 'Fonds Exemple', symbol: 'FEX', nature: 'security', currency: 'CHF' })).id
+  await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day: day(), kind: 'buy', quantity: '10', amount: { amount: '1000', currency: 'CHF' } })
+  await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: day(), price: '130' })
+}
+
+test('an account alone: its total, no change in a month, a link to make a budget and no securities', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await call(page, 'POST', `/spaces/${space}/accounts`, { name: 'Neuf', type: 'current', currency: 'CHF', opening_balance: { amount: '900', currency: 'CHF' }, opening_date: day() })
+  await page.goto('/')
+  await expect(situation(page).getByRole('heading', { name: 'Ma situation' })).toBeVisible()
+  await expect(situation(page)).toContainText(amount('900,00 CHF'))
+  await expect(page.getByRole('link', { name: 'Créer un budget' })).toBeVisible()
+  await expect(budget(page)).toHaveCount(0)
+  await expect(market(page)).toHaveCount(0)
+  await expect(situation(page)).not.toContainText('depuis')
+  await accessible(page, 'home, one account')
+  await page.getByRole('link', { name: 'Créer un budget' }).click()
+  await expect(title(page, 'Nouveau budget')).toBeVisible()
+})
+
+test('the three blocks say their figures and each opens its page', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  const { space, courant, c } = await books(page, server)
+  await securities(page, space)
+  await operation(page, space, courant, '-90', 'CHF', { category: c['Alimentation'], payee: 'Marché' })
+  await operation(page, space, courant, '-200', 'CHF', { category: c['Restaurants'], payee: 'Brasserie' })
+  await operation(page, space, courant, '-300', 'CHF', { category: c['Alimentation'], date: day(10), payee: 'Traiteur' })
+  await operation(page, space, courant, '-15', 'CHF', { category: c['Sport'] })
+  await call(page, 'POST', `/spaces/${space}/budgets`, { name: 'Ménage', currency: 'CHF', account_ids: [courant], lines: [line(c['Alimentation'], '1600'), line(c['Restaurants'], '160')] })
+
+  await page.goto('/')
+  // 10 000 opened, 605 spent, 1 000 of securities bought by no money of the account and worth 1 300: as on Comptes.
+  const total = await situation(page).locator('.sit-figures .money.big').textContent()
+  await expect(situation(page)).toContainText('depuis un mois')
+  await expect(situation(page).locator('.spark polyline')).not.toHaveCount(0)
+  await expect(situation(page).getByRole('slider')).toHaveCount(0)
+
+  await expect(budget(page)).toContainText('Dans le budget, sauf Restaurants')
+  await expect(budget(page)).toContainText(amount('290,00 CHF dépensés sur 1 760,00 CHF'))
+  await expect(budget(page)).toContainText(amount('encore prévu 300,00 CHF'))
+  await expect(budget(page)).toContainText(amount('reste 1 170,00 CHF'))
+  await expect(budget(page)).toContainText(amount('Restaurants : au-dessus de 40,00 CHF'))
+  await expect(budget(page)).toContainText(amount('15,00 CHF hors budget'))
+  await expect(market(page)).toContainText(amount('1 300,00 CHF'))
+  await expect(market(page)).toContainText(amount('+300,00 CHF'))
+  await accessible(page, 'home')
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await expect(page.locator('.totals .money')).toHaveText(total!)
+  await page.goto('/')
+  await situation(page).getByRole('link').click()
+  await expect(page.getByRole('heading', { name: 'Patrimoine net' })).toBeInViewport()
+  await page.goto('/')
+  await budget(page).locator('a.budget-summary').click()
+  await expect(title(page, 'Budgets')).toBeVisible()
+  await page.goto('/')
+  await market(page).locator('a.market-link').click()
+  await expect(title(page, 'Ma bourse')).toBeVisible()
+
+  // A computer says more with the same figures: the year is read, every line has its own, the positions and what comes.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/')
+  await expect(situation(page).getByRole('slider')).toHaveCount(1)
+  await situation(page).getByRole('slider').press('Home')
+  const row = budget(page).getByRole('row', { name: /^Restaurants/ })
+  await expect(row).toContainText(amount('Au-dessus de 40,00'))
+  await expect(row.getByRole('cell')).toHaveText([amount('200,00'), '—', amount('160,00')])
+  await expect(market(page).locator('.position')).toContainText(['Fonds Exemple'])
+  await expect(page.getByRole('heading', { name: 'À venir', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Traiteur/ }).first()).toBeVisible()
+  await accessible(page, 'home, computer')
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await row.getByRole('link', { name: 'Restaurants' }).click()
+  await expect(title(page, 'Toutes les opérations')).toBeVisible()
+
+  await page.evaluate(() => localStorage.setItem('talent.language', 'en'))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.getByRole('region', { name: 'My budget' })).toContainText('Within budget, except Eating out')
+  await accessible(page, 'home in English')
+})
+
+test('a block keeps its place while it loads, says that it failed, and leaves the others', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  await call(page, 'POST', `/spaces/${space}/budgets`, { name: 'Ménage', currency: 'CHF', account_ids: [courant], lines: [line(c['Alimentation'], '100')] })
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/reports/{situation,net-worth?*}', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/')
+  await expect(situation(page).locator('.sit-figures')).toBeVisible()
+  await expect(budget(page)).toContainText('Dans le budget')
+  const height = (await situation(page).boundingBox())!.height
+  answer()
+  await expect(situation(page)).toContainText('depuis un mois')
+  await expect(situation(page).locator('.spark polyline')).not.toHaveCount(0)
+  expect((await situation(page).boundingBox())!.height).toBeCloseTo(height, 0)
+
+  await page.unroute('**/reports/{situation,net-worth?*}')
+  const broken = { status: 500, contentType: 'application/problem+json', body: '{"type":"about:blank","title":"","status":500,"code":"internal"}' }
+  await page.route('**/budgets?*', (route) => route.fulfill(broken))
+  await page.route('**/reports/situation', (route) => route.fulfill(broken))
+  await page.reload()
+  await expect(situation(page)).toContainText('L’évolution n’a pas pu être lue.')
+  await expect(budget(page).getByRole('button', { name: 'Réessayer' })).toBeVisible()
+  await expect(situation(page)).toContainText(amount('5 000,00 CHF'))
+  await expect(page.getByRole('heading', { name: 'Dernières opérations' })).toBeVisible()
+})

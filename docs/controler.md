@@ -3,6 +3,9 @@
 Une fois par mois, vérifiez que Talent et la banque disent la même chose. Il faut le droit
 d'édition sur le compte.
 
+La page [À faire](utiliser.md) signale le dernier mois entier qui n'est pas contrôlé, sur un compte déjà
+contrôlé une fois ou alimenté par des fichiers, et les lignes de banque à relier.
+
 ## Faire le contrôle
 
 1. Ouvrez le compte, puis **Contrôler avec la banque**.
@@ -20,6 +23,20 @@ Talent ne le fait jamais sans vous.
 
 La validation est refusée tant qu'une ligne de la banque de la période n'est pas entièrement reliée
 à des opérations, ou qu'une opération cochée n'est reliée qu'en partie.
+
+## Sur un ordinateur
+
+Dès que la fenêtre est assez large, le relevé montre la banque à gauche et Talent à droite. Le solde
+initial, le total coché, le solde final, l'écart et **Valider le relevé** restent en haut.
+
+- À gauche, les lignes à relier sont les premières. Pointez une ligne : ses opérations sont mises en
+  évidence à droite ; pointez une opération : sa ligne l'est à gauche.
+- Choisissez une ligne à relier : les opérations probables (même montant, à trois jours près, les
+  prévues aussi) s'affichent en tête à droite, avec **Relier**. **Relier autrement** ouvre
+  la page de la ligne, pour plusieurs opérations ou un montant différent.
+- Au clavier : haut et bas parcourent un côté, gauche et droite en changent, **Espace** coche une
+  opération, **Entrée** relie la ligne à une opération probable, puis passe à la ligne suivante. Sur une autre
+  opération, elle ouvre **Relier autrement** avec les deux choisies : rien n'est relié sans que vous l'ayez vu.
 
 ## Les lignes à traiter
 

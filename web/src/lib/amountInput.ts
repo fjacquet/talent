@@ -40,3 +40,8 @@ export function parseBalanceInput(text: string, currency: string): AmountInput {
   // A leading minus alone is the sign of a debt, not a calculation.
   return read(text, currency, /[-+−*×/÷(]/.test(text.replace(/^\s*[-−]/, '')), () => undefined)
 }
+
+/** An amount typed in one currency says nothing in another: it is emptied, and said beside its field. Nothing is converted. */
+export function inCurrency<T extends { amount: string; was?: string }>(typed: T, from: string, to: string): T {
+  return from === to || !typed.amount.trim() ? typed : { ...typed, amount: '', was: `${typed.amount} ${from}` }
+}

@@ -146,7 +146,8 @@ func TestBudgetCarryAndAmounts(t *testing.T) {
 	change := func(a, scope, day string) {
 		t.Helper()
 		m := amount("CHF", a)
-		b.must(b.UpdateBudgetLine(ctx, b.Alice, id, lineID, ledger.LinePatch{Amount: &m, Scope: scope, Date: ledger.Date(day)}))
+		_, err := b.UpdateBudgetLine(ctx, b.Alice, id, lineID, ledger.LinePatch{Amount: &m, Scope: scope, Date: ledger.Date(day)})
+		b.must(err)
 	}
 	change("200.00", "", "2026-03-20") // from now on
 	check("2026-02-15", "100.00 30.00 150.00 -20.00")
@@ -422,7 +423,8 @@ func TestBudgetAmountBeforeTheStart(t *testing.T) {
 	line.Starts = "2026-07-01"
 	id := b.budget(b.Alice, []ledger.LineInput{line}, b.Joint)
 	m := amount("CHF", "70.00")
-	b.must(b.UpdateBudgetLine(ctx, b.Alice, id, b.seen(b.Alice, "")[0].Lines[0].ID, ledger.LinePatch{Amount: &m, Scope: "period"}))
+	_, err := b.UpdateBudgetLine(ctx, b.Alice, id, b.seen(b.Alice, "")[0].Lines[0].ID, ledger.LinePatch{Amount: &m, Scope: "period"})
+	b.must(err)
 	for day, want := range map[string]string{"2026-07-15": "70.00", "2026-08-15": "100.00"} {
 		if got := b.seen(b.Alice, day)[0].Lines[0].Amount.String(); got != want {
 			t.Errorf("%s: %s, want %s", day, got, want)
@@ -561,4 +563,252 @@ func TestGoalOfAnAccountOfAnotherCurrency(t *testing.T) {
 		t.Fatalf("goals = %+v", goals)
 	}
 	b.must(b.DeleteGoal(ctx, b.Alice, id))
+}
+
+// planned writes an operation that is still to come, as the day of the instant sees it.
+func (b budgetBook) planned(written, day, total string, category *uuid.UUID, change ...func(*ledger.SplitInput)) ledger.Operation {
+	b.t.Helper()
+	b.book = b.at(written)
+	op := b.add(b.Joint, day, total, category, change...)
+	if op.Status != "planned" {
+		b.t.Fatalf("status = %s", op.Status)
+	}
+	return op
+}
+
+// figures are what one budget says on a day: per line spent, planned and left, the month and the rest.
+func (b budgetBook) plan(day string) ledger.Budget {
+	b.t.Helper()
+	list := b.seen(b.Alice, day)
+	if len(list) != 1 {
+		b.t.Fatalf("budgets = %+v", list)
+	}
+	return list[0]
+}
+
+func rentAndFood(t *testing.T, v ledger.Budget, rent, food, month, outsidePlanned string) {
+	t.Helper()
+	got := map[uuid.UUID]string{}
+	for _, l := range v.Lines {
+		got[*l.Category] = l.Spent.String() + " " + l.Planned.String() + " " + l.Left.String()
+	}
+	m := v.Month
+	sums := m.Amount.String() + " " + m.Spent.String() + " " + m.Planned.String() + " " + m.Left.String()
+	if len(got) != 2 || got[*v.Lines[0].Category] == "" || sums != month || v.OutsidePlanned.String() != outsidePlanned {
+		t.Errorf("lines %v, month %q, outside %s", got, sums, v.OutsidePlanned)
+	}
+	for _, l := range v.Lines {
+		want := food
+		if l.Amount.String() == "1500.00" {
+			want = rent
+		}
+		if got[*l.Category] != want {
+			t.Errorf("line of %s = %q, want %q", l.Amount, got[*l.Category], want)
+		}
+	}
+}
+
+// What is planned stands beside what is spent, and what is late counts today.
+func TestBudgetPlanned(t *testing.T) {
+	b := newBudgetBook(t)
+	const today = "2026-04-10T10:00:00Z"
+	b.book = b.at(today)
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Fees, "spent", "1500.00"), envelope(&b.Food, "spent", "600.00")}, b.Joint)
+	b.add(b.Joint, "2026-04-05", "-400.00", &b.Food)
+	b.planned(today, "2026-04-25", "-1500.00", &b.Fees)
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
+
+	// Last month's rent, never confirmed: once, in the month of today.
+	late := b.planned("2026-03-01T10:00:00Z", "2026-03-25", "-1500.00", &b.Fees)
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 3000.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 3000.00 -1300.00", "0.00")
+	rentAndFood(t, b.plan("2026-03-15"), "0.00 0.00 1500.00", "0.00 0.00 600.00", "2100.00 0.00 0.00 2100.00", "0.00")
+
+	line := b.plan("").Lines[0].ID
+	if b.plan("").Lines[0].Amount.String() != "1500.00" {
+		line = b.plan("").Lines[1].ID
+	}
+	list := func(state string, line *uuid.UUID) ledger.Page {
+		page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, Line: line, State: state})
+		b.must(err)
+		return page
+	}
+	if p := list("planned", &line); p.Count != 2 || len(p.Totals) != 1 || p.Totals[0].String() != "-3000.00" {
+		t.Errorf("planned list = %d %v", p.Count, p.Totals)
+	}
+	if p := list("", &line); p.Count != 0 {
+		t.Errorf("list without state = %d %v", p.Count, p.Totals)
+	}
+
+	_, err := b.Confirm(ctx, b.Alice, late.ID, late.Version, nil)
+	b.must(err)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
+
+	// No transfer, nothing left out on purpose, no adjustment.
+	in := chf(b.Joint, b.Savings, "50.00")
+	in.Date = "2026-04-20"
+	b.transfer(b.Alice, in)
+	b.planned(today, "2026-04-20", "-7.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
+	b.planned(today, "2026-04-20", "-5.00", nil, func(l *ledger.SplitInput) { l.Kind = "adjustment" })
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
+
+	// Shifted, it waits for the next period; late, one shifted back counts today.
+	b.planned(today, "2026-04-20", "-100.00", &b.Fees, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.planned(today, "2026-04-21", "-90.00", nil)
+	b.planned("2026-03-01T10:00:00Z", "2026-03-20", "-30.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = -1 })
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 30.00 200.00", "2100.00 400.00 1530.00 170.00", "90.00")
+	rentAndFood(t, b.plan("2026-05-15"), "0.00 100.00 1500.00", "0.00 0.00 600.00", "2100.00 0.00 100.00 2000.00", "0.00")
+	if p, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, State: "planned"}); err != nil || p.Count != 1 || p.Totals[0].String() != "-90.00" {
+		t.Errorf("outside planned = %d %v %v", p.Count, p.Totals, err)
+	}
+}
+
+// A shift counts from the day of the payment: late, it is in the later of that period and today's.
+func TestBudgetPlannedShiftedLate(t *testing.T) {
+	for _, test := range []struct {
+		name, day, seen     string
+		april, may          string
+		outside, outsideMay string
+	}{
+		{"said for May, late in April", "2026-04-28", "2026-04-29T10:00:00Z", "0.00", "1500.00", "0.00", "7.00"},
+		{"said for April, late in April", "2026-03-28", "2026-04-10T10:00:00Z", "1500.00", "0.00", "7.00", "0.00"},
+	} {
+		b := newBudgetBook(t)
+		b.budget(b.Alice, []ledger.LineInput{envelope(&b.Fees, "spent", "1500.00")}, b.Joint)
+		next := func(l *ledger.SplitInput) { l.BudgetShift = 1 }
+		b.planned("2026-03-01T10:00:00Z", test.day, "-1500.00", &b.Fees, next)
+		b.planned("2026-03-01T10:00:00Z", test.day, "-7.00", nil, next)
+		b.book = b.at(test.seen)
+		april, may := b.plan(""), b.plan("2026-05-15")
+		if got := []string{april.Lines[0].Planned.String(), may.Lines[0].Planned.String(), april.OutsidePlanned.String(), may.OutsidePlanned.String()}; !slices.Equal(got, []string{test.april, test.may, test.outside, test.outsideMay}) {
+			t.Errorf("%s: %v", test.name, got)
+		}
+	}
+}
+
+// Without a right on every account there is no budget, so nothing planned either.
+func TestBudgetPlannedIsHidden(t *testing.T) {
+	b := newBudgetBook(t)
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelRead))
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00")}, b.Joint, b.Savings)
+	b.add(b.Savings, "2026-04-25", "-60.00", &b.Food)
+	b.must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
+	if got := b.seen(b.Bruno, ""); len(got) != 1 || got[0].Month.Planned.String() != "60.00" {
+		t.Fatalf("Bruno sees %+v", got)
+	}
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelBalance))
+	if got := b.seen(b.Bruno, ""); len(got) != 0 {
+		t.Fatalf("after the right is gone, Bruno sees %+v", got)
+	}
+	line := b.seen(b.Alice, "")[0].Lines[0].ID
+	_, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Budget: &id, Line: &line, State: "planned"})
+	code(t, err, "not_found")
+}
+
+// From pay to pay, what no line takes is said of the days of the figures, not of the calendar month, and
+// the list of it shows the same.
+func TestBudgetOutsideFollowsThePeriod(t *testing.T) {
+	b := newBudgetBook(t)
+	const today = "2026-04-10T10:00:00Z"
+	line := envelope(&b.Food, "spent", "400.00")
+	line.Starts = "2026-01-25"
+	id := b.budget(b.Alice, []ledger.LineInput{line}, b.Joint)
+	b.add(b.Joint, "2026-03-24", "-1.00", &b.Fees)
+	b.add(b.Joint, "2026-03-25", "-2.00", &b.Fees)
+	b.add(b.Joint, "2026-02-26", "-4.00", &b.Fees, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.planned(today, "2026-04-24", "-8.00", &b.Fees)
+	b.planned(today, "2026-04-25", "-16.00", &b.Fees)
+	b.book = b.at(today)
+	v := b.plan("")
+	if v.Month.From != "2026-03-25" || v.Month.To != "2026-04-24" || v.Outside.String() != "6.00" || v.OutsidePlanned.String() != "8.00" {
+		t.Errorf("month = %+v, outside %s, planned %s", v.Month, v.Outside, v.OutsidePlanned)
+	}
+	for state, want := range map[string]string{"": "-6.00", "planned": "-8.00"} {
+		p, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, State: state})
+		if err != nil || len(p.Totals) != 1 || p.Totals[0].String() != want {
+			t.Errorf("list %q = %v %v, want %s", state, p.Totals, err, want)
+		}
+	}
+}
+
+// Who says what the amount was writes nothing over a change made since.
+func TestBudgetLineAmountWas(t *testing.T) {
+	b := newBudgetBook(t)
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00")}, b.Joint)
+	line := b.seen(b.Alice, "")[0].Lines[0].ID
+	change := func(to, was string) error {
+		m, w := amount("CHF", to), amount("CHF", was)
+		_, err := b.UpdateBudgetLine(ctx, b.Alice, id, line, ledger.LinePatch{Amount: &m, Was: &w, Date: "2026-04-15"})
+		return err
+	}
+	b.must(change("500.00", "400.00"))
+	code(t, change("600.00", "400.00"), "version_conflict")
+	if got := b.seen(b.Alice, "")[0].Lines[0].Amount.String(); got != "500.00" {
+		t.Errorf("amount = %s, want 500.00", got)
+	}
+}
+
+// A change says what the amounts were, so that they can be given back exactly, those dated later included,
+// and only while nothing else has moved them.
+func TestBudgetLineAmountsGivenBack(t *testing.T) {
+	b := newBudgetBook(t)
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00")}, b.Joint)
+	b.must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
+	line := b.seen(b.Alice, "")[0].Lines[0].ID
+	change := func(who store.Who, p ledger.LinePatch) (*ledger.LineAmounts, error) {
+		return b.UpdateBudgetLine(ctx, who, id, line, p)
+	}
+	set := func(day, to, was string) (*ledger.LineAmounts, error) {
+		m, w := amount("CHF", to), amount("CHF", was)
+		return change(b.Alice, ledger.LinePatch{Amount: &m, Was: &w, Date: ledger.Date(day)})
+	}
+	figures := func() (out string) {
+		for _, day := range []string{"2026-04-15", "2026-07-15"} {
+			out += b.seen(b.Alice, day)[0].Lines[0].Amount.String() + " "
+		}
+		for _, a := range b.seen(b.Alice, "2026-04-15")[0].Lines[0].Later {
+			out += string(a.From) + "=" + a.Amount.String()
+		}
+		return out
+	}
+	_, err := set("2026-06-15", "750.00", "400.00")
+	b.must(err)
+	if got := figures(); got != "400.00 750.00 2026-06-01=750.00" {
+		t.Fatalf("before: %s", got)
+	}
+
+	done, err := set("2026-04-15", "500.00", "400.00")
+	b.must(err)
+	if got := figures(); got != "500.00 500.00 " {
+		t.Fatalf("changed: %s", got)
+	}
+	back := ledger.LinePatch{Amounts: done.Previous, Replacing: done.Amounts}
+	_, err = change(b.Bruno, back)
+	code(t, err, "forbidden")
+	_, err = change(b.Alice, ledger.LinePatch{Amounts: []ledger.LineAmount{{From: "2026-01-01", Amount: amount("EUR", "1.00")}}, Replacing: done.Amounts})
+	code(t, err, "currency_mismatch")
+	_, err = change(b.Alice, ledger.LinePatch{Amounts: []ledger.LineAmount{{From: "2026-01-15", Amount: amount("CHF", "1.00")}}, Replacing: done.Amounts})
+	code(t, err, "invalid_request")
+	_, err = change(b.Alice, ledger.LinePatch{Amounts: done.Previous})
+	code(t, err, "invalid_request")
+	_, err = change(b.Alice, back)
+	b.must(err)
+	if got := figures(); got != "400.00 750.00 2026-06-01=750.00" {
+		t.Fatalf("given back: %s", got)
+	}
+
+	// Somebody changes a later period between the change and its undo: nothing is written.
+	done, err = set("2026-04-15", "500.00", "400.00")
+	b.must(err)
+	_, err = set("2026-07-15", "900.00", "500.00")
+	b.must(err)
+	_, err = change(b.Alice, ledger.LinePatch{Amounts: done.Previous, Replacing: done.Amounts})
+	code(t, err, "version_conflict")
+	if got := figures(); got != "500.00 900.00 2026-07-01=900.00" {
+		t.Errorf("after the refusal: %s", got)
+	}
 }

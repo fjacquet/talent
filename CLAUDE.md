@@ -59,6 +59,8 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Curves** (`web/src/ui/Curve.tsx`): one component draws every curve and says its values; its pure parts are in `points.ts`, the days under it in `ThatDay.tsx`. The server chooses the step (`NetWorth`, 400 points at most) and computes running totals (`internal/ledger/running.go`).
 
+**Phone and computer**: one app, same addresses and figures. A phone looks (bottom bar of five), a computer works from 900 px (left column in `src/shell`, tables, two sides). `internal/ledger/situation.go` says what changed since a month, `todo.go` what is left to do; the browser words them in pure functions (`budgets/verdict.ts`, `invest/sums.ts`).
+
 **What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. Send nothing more without asking.
 
 **Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`.

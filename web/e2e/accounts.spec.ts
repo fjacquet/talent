@@ -32,6 +32,8 @@ test('first account', async ({ page, server, authenticator: _ }) => {
 })
 
 test('totals per currency', async ({ page, server, authenticator: _ }) => {
+  // On a computer the column lists the accounts, and the home page does not again.
+  await page.setViewportSize({ width: 390, height: 844 })
   await start(page, server)
   const space = await spaceId(page)
   await account(page, space, 'Courant', 'CHF', '1000')
@@ -63,7 +65,7 @@ test('month summary', async ({ page, server, authenticator: _ }) => {
   await page.reload()
 
   const month = new Intl.DateTimeFormat('fr', { month: 'long' }).format(new Date())
-  const hero = page.locator('.home-head')
+  const hero = page.locator('.home-month')
   await expect(hero).toContainText(`Dépensé en ${month}`)
   await expect(hero.locator('.spent .money')).toHaveText([amount('42,00 CHF'), amount('9,60 EUR')])
   await expect(hero.locator('.recv .money')).toHaveText([amount('6 200,00 CHF')])
@@ -112,6 +114,8 @@ test('opening balance', async ({ page, server, authenticator: _ }) => {
 })
 
 test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
+  // On a computer the column lists the accounts, and the home page does not again.
+  await page.setViewportSize({ width: 390, height: 844 })
   await start(page, server)
   const space = await spaceId(page)
   await account(page, space, 'Alpha', 'CHF', '10')
@@ -312,6 +316,8 @@ test('delete', async ({ page, server, authenticator: _ }) => {
 test.describe(() => {
 test.use({ serviceWorkers: 'block' })
   test('bank logo', async ({ page, server, authenticator: _ }) => {
+    // On a computer the column lists the accounts, and the home page does not again.
+    await page.setViewportSize({ width: 390, height: 844 })
     const violations: string[] = []
     page.on('console', (message) => /Content Security Policy|violates the following/i.test(message.text()) && violations.push(message.text()))
     // The browser does not show a test the body of these requests: it is read in the page.

@@ -111,7 +111,8 @@ func answers(t *testing.T, person, hidden int) string {
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy",
 		"/reports/net-worth?step=auto&account=" + account,
 		"/reports/running?category=none&side=spent&currency=CHF",
-		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account} {
+		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account,
+		"/reports/situation", "/portfolio", "/todo"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	made := `{"rule":{"text":"shop","sense":"expense","excluded":true},"apply":true}`
@@ -133,10 +134,12 @@ func answers(t *testing.T, person, hidden int) string {
 	holding := uuid.NewV7().String()
 	call("POST", "/spaces/{space}/holdings", `{"id":"`+holding+`","account_id":"`+invest+`","name":"Own","symbol":"HID1","nature":"security","currency":"CHF"}`)
 	call("POST", "/spaces/{space}/trades", `{"id":"`+uuid.NewV7().String()+`","holding_id":"`+holding+`","day":"2026-02-01","kind":"buy","quantity":"1","amount":{"amount":"2","currency":"CHF"}}`)
+	call("POST", "/spaces/{space}/trades", `{"id":"`+uuid.NewV7().String()+`","holding_id":"`+holding+`","day":"2025-12-02","kind":"buy","quantity":"1","amount":{"amount":"2","currency":"CHF"},"opening":{"date":"2025-12-01","balance":{"amount":"102","currency":"CHF"},"was_date":"2026-01-01","was_balance":{"amount":"100","currency":"CHF"}}}`)
 	call("PUT", "/spaces/{space}/holdings/"+holding+"/prices", `{"day":"2026-02-02","price":"3"}`)
 	call("POST", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-03;4;CHF\n"}`)
 	for _, path := range []string{"/accounts", "/accounts/" + invest + "/portfolio", "/holdings/" + holding,
-		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12", "/reports/net-worth?step=auto&account=" + invest} {
+		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12", "/reports/net-worth?step=auto&account=" + invest,
+		"/reports/situation", "/portfolio", "/todo"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	preview := call("GET", "/spaces/{space}/undo", "")
@@ -155,6 +158,7 @@ func answers(t *testing.T, person, hidden int) string {
 	now := call("GET", "/spaces/{space}/imports/preview", "")
 	done := field(t, call("POST", "/spaces/{space}/imports/preview/commit", `{"digest":"`+field(t, now, "digest")+`"}`), "id")
 	call("GET", "/spaces/{space}/imports", "")
+	call("GET", "/spaces/{space}/todo", "")
 	call("GET", "/spaces/{space}/undo", "")
 	call("DELETE", "/spaces/{space}/imports/"+done, "")
 	call("GET", "/spaces/{space}/imports", "")

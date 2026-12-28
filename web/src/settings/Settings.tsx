@@ -47,111 +47,119 @@ export function Settings() {
 
   return (
     <Page title={t('navSettings')} eyebrow={me.name}>
-      <h2>{t('myself')}</h2>
-      <NeedsNetwork>
-        <Passkeys />
-        <Codes />
-        <Sessions />
-      </NeedsNetwork>
-      <Card className="links">
-        <Link to="/settings/export" className="link-row">
-          <span className="disc disc-blue" aria-hidden="true">
-            <Download />
-          </span>
-          {/* What it takes is what one sees of the family shown: named when there is a choice. */}
-          <span>
-            {t('exportTitle')}
-            {several && <span className="hint">{space.name}</span>}
-          </span>
-          <ChevronRight aria-hidden="true" />
-        </Link>
-      </Card>
-      <h2>{t('family')}</h2>
-      {several && (
-        <Card>
-          <label className="language">
-            <span>{t('familyShown')}</span>
-            <select value={space.id} onChange={(event) => chooseSpace(event.target.value)}>
-              {me.spaces.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </Card>
-      )}
-      <Card className="links">
-        <Link to="/settings/family" className="link-row">
-          <span className="disc disc-blue" aria-hidden="true">
-            <UsersRound />
-          </span>
-          <span>{space.name}</span>
-          <ChevronRight aria-hidden="true" />
-        </Link>
-        <Link to="/settings/categories" className="link-row">
-          <span className="disc disc-green" aria-hidden="true">
-            <Shapes />
-          </span>
-          <span>{t('categories')}</span>
-          <ChevronRight aria-hidden="true" />
-        </Link>
-        <Link to="/settings/payees" className="link-row">
-          <span className="disc disc-amber" aria-hidden="true">
-            <Store />
-          </span>
-          <span>{t('payees')}</span>
-          <ChevronRight aria-hidden="true" />
-        </Link>
-      </Card>
-      <LastBackup />
-      <h2>{t('thisDevice')}</h2>
-      <Card>
-        <LanguageSelect />
-        <fieldset>
-          <legend>{t('theme')}</legend>
-          <div className="segments">
-            {(Object.keys(themes) as Theme[]).map((choice) => (
-              <label key={choice}>
-                <input
-                  type="radio"
-                  name="theme"
-                  checked={chosen === choice}
-                  onChange={() => {
-                    chooseTheme(choice)
-                    setChosen(choice)
-                  }}
-                />
-                <span>{t(themes[choice])}</span>
+      <div className="columns narrow">
+        <div className="stack">
+          <h2>{t('myself')}</h2>
+          <NeedsNetwork>
+            <Passkeys />
+            <Codes />
+            <Sessions />
+          </NeedsNetwork>
+          <Card className="links">
+            <Link to="/settings/export" className="link-row">
+              <span className="disc disc-blue" aria-hidden="true">
+                <Download />
+              </span>
+              {/* What it takes is what one sees of the family shown: named when there is a choice. */}
+              <span>
+                {t('exportTitle')}
+                {several && <span className="hint">{space.name}</span>}
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+          </Card>
+        </div>
+        <div className="stack">
+          <h2>{t('family')}</h2>
+          {several && (
+            <Card>
+              <label className="language">
+                <span>{t('familyShown')}</span>
+                <select value={space.id} onChange={(event) => chooseSpace(event.target.value)}>
+                  {me.spaces.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
               </label>
-            ))}
-          </div>
-        </fieldset>
-      </Card>
-      <Keyboard />
-      <DeviceStorage />
-      <Card>
-        <a href="https://fjacquet.github.io/talent/" target="_blank" rel="noopener">
-          {t('documentation')}
-        </a>
-        <p>
-          <a href={privacyPage} target="_blank" rel="noopener">
-            {t('privacyLink')}
-          </a>
-        </p>
-        <details className="licence">
-          <summary>{t('iconLicence')}</summary>
-          <pre lang="en" tabIndex={0}>{iconLicence}</pre>
-        </details>
-        {/* A new window: an installed app has no way back from a plain text file. */}
-        <a href="/third-party-licences.txt" target="_blank" rel="noopener">
-          {t('thirdPartyLicences')}
-        </a>
-      </Card>
-      <SignOutButton>
-        <LogOut aria-hidden="true" />
-        {t('signOut')}
-      </SignOutButton>
+            </Card>
+          )}
+          <Card className="links">
+            <Link to="/settings/family" className="link-row">
+              <span className="disc disc-blue" aria-hidden="true">
+                <UsersRound />
+              </span>
+              <span>{space.name}</span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+            <Link to="/settings/categories" className="link-row">
+              <span className="disc disc-green" aria-hidden="true">
+                <Shapes />
+              </span>
+              <span>{t('categories')}</span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+            <Link to="/settings/payees" className="link-row">
+              <span className="disc disc-amber" aria-hidden="true">
+                <Store />
+              </span>
+              <span>{t('payees')}</span>
+              <ChevronRight aria-hidden="true" />
+            </Link>
+          </Card>
+          <LastBackup />
+        </div>
+        <div className="stack">
+          <h2>{t('thisDevice')}</h2>
+          <Card>
+            <LanguageSelect />
+            <fieldset>
+              <legend>{t('theme')}</legend>
+              <div className="segments">
+                {(Object.keys(themes) as Theme[]).map((choice) => (
+                  <label key={choice}>
+                    <input
+                      type="radio"
+                      name="theme"
+                      checked={chosen === choice}
+                      onChange={() => {
+                        chooseTheme(choice)
+                        setChosen(choice)
+                      }}
+                    />
+                    <span>{t(themes[choice])}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </Card>
+          <Keyboard />
+          <DeviceStorage />
+          <Card>
+            <a href="https://fjacquet.github.io/talent/" target="_blank" rel="noopener">
+              {t('documentation')}
+            </a>
+            <p>
+              <a href={privacyPage} target="_blank" rel="noopener">
+                {t('privacyLink')}
+              </a>
+            </p>
+            <details className="licence">
+              <summary>{t('iconLicence')}</summary>
+              <pre lang="en" tabIndex={0}>{iconLicence}</pre>
+            </details>
+            {/* A new window: an installed app has no way back from a plain text file. */}
+            <a href="/third-party-licences.txt" target="_blank" rel="noopener">
+              {t('thirdPartyLicences')}
+            </a>
+          </Card>
+          <SignOutButton>
+            <LogOut aria-hidden="true" />
+            {t('signOut')}
+          </SignOutButton>
+        </div>
+      </div>
     </Page>
   )
 }

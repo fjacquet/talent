@@ -392,71 +392,106 @@ func (s *Service) UpdateAccount(ctx context.Context, who store.Who, id uuid.UUID
 	if err := p.check(); err != nil {
 		return out, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		if err := s.require(ctx, tx, id, LevelHolder); err != nil {
-			return err
-		}
-		before, err := s.account(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		currency := before.Currency
-		if p.Currency != nil {
-			currency = *p.Currency
-		}
-		var opening *string
-		if m := p.OpeningBalance; m != nil {
-			if m.Currency != currency {
-				return invalid("opening_balance")
-			}
-			text := m.String()
-			opening = &text
-		}
-		// A closed account keeps its zero balance.
-		if before.Closed && (opening != nil || currency != before.Currency) {
-			return conflict("account_closed")
-		}
-		if err := positionsAllow(ctx, tx, id, p); err != nil {
-			return err
-		}
-		if currency != before.Currency {
-			// The amount trigger checks the opening balance against each currency in turn.
-			_, err = tx.Exec(ctx, `UPDATE account_private SET opening_balance = CASE WHEN $2 THEN 0 ELSE trim_scale(opening_balance) END
-				WHERE space_id = `+curSpace+` AND account_id = $1`, id, opening != nil)
-			if err != nil {
-				return err
-			}
-		}
-		tag, err := tx.Exec(ctx, `UPDATE account SET name = coalesce($2, name), type = coalesce($3, type), currency = $4
-			WHERE space_id = `+curSpace+` AND id = $1`, id, p.Name, p.Type, currency)
-		if hasOperations(err) {
-			return conflict("currency_frozen")
-		}
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() != 1 {
-			return ErrNotFound
-		}
-		if p.IBAN != nil || p.Note != nil || opening != nil || p.OpeningDate != nil {
-			tag, err = tx.Exec(ctx, `UPDATE account_private SET
-				iban = CASE WHEN $2::text IS NULL THEN iban ELSE nullif($2, '') END,
-				note = CASE WHEN $3::text IS NULL THEN note ELSE nullif($3, '') END,
-				opening_balance = coalesce($4::text::numeric, opening_balance),
-				opening_date = coalesce($5::text::date, opening_date)
-				WHERE space_id = `+curSpace+` AND account_id = $1`, id, p.IBAN, p.Note, opening, p.OpeningDate)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() != 1 {
-				return ErrNotFound
-			}
-		}
-		if out, err = s.account(ctx, tx, id); err != nil {
-			return err
-		}
-		return record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "update",
-			Before: snapshot(before), After: snapshot(out)})
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
+		out, err = s.changeAccount(ctx, tx, seq, id, p)
+		return err
 	})
 	return out, err
+}
+
+// changeAccount writes a checked patch under seq, with every rule of a change.
+func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, p AccountPatch) (out Account, err error) {
+	if err := s.require(ctx, tx, id, LevelHolder); err != nil {
+		return out, err
+	}
+	before, err := s.account(ctx, tx, id)
+	if err != nil {
+		return out, err
+	}
+	currency := before.Currency
+	if p.Currency != nil {
+		currency = *p.Currency
+	}
+	var opening *string
+	if m := p.OpeningBalance; m != nil {
+		if m.Currency != currency {
+			return out, invalid("opening_balance")
+		}
+		text := m.String()
+		opening = &text
+	}
+	// A closed account keeps its zero balance.
+	if before.Closed && (opening != nil || currency != before.Currency) {
+		return out, conflict("account_closed")
+	}
+	if err := positionsAllow(ctx, tx, id, p); err != nil {
+		return out, err
+	}
+	if currency != before.Currency {
+		// The amount trigger checks the opening balance against each currency in turn.
+		_, err = tx.Exec(ctx, `UPDATE account_private SET opening_balance = CASE WHEN $2 THEN 0 ELSE trim_scale(opening_balance) END
+			WHERE space_id = `+curSpace+` AND account_id = $1`, id, opening != nil)
+		if err != nil {
+			return out, err
+		}
+	}
+	tag, err := tx.Exec(ctx, `UPDATE account SET name = coalesce($2, name), type = coalesce($3, type), currency = $4
+		WHERE space_id = `+curSpace+` AND id = $1`, id, p.Name, p.Type, currency)
+	if hasOperations(err) {
+		return out, conflict("currency_frozen")
+	}
+	if err != nil {
+		return out, err
+	}
+	if tag.RowsAffected() != 1 {
+		return out, ErrNotFound
+	}
+	if p.IBAN != nil || p.Note != nil || opening != nil || p.OpeningDate != nil {
+		tag, err = tx.Exec(ctx, `UPDATE account_private SET
+			iban = CASE WHEN $2::text IS NULL THEN iban ELSE nullif($2, '') END,
+			note = CASE WHEN $3::text IS NULL THEN note ELSE nullif($3, '') END,
+			opening_balance = coalesce($4::text::numeric, opening_balance),
+			opening_date = coalesce($5::text::date, opening_date)
+			WHERE space_id = `+curSpace+` AND account_id = $1`, id, p.IBAN, p.Note, opening, p.OpeningDate)
+		if err != nil {
+			return out, err
+		}
+		if tag.RowsAffected() != 1 {
+			return out, ErrNotFound
+		}
+	}
+	if out, err = s.account(ctx, tx, id); err != nil {
+		return out, err
+	}
+	return out, record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "update",
+		Before: snapshot(before), After: snapshot(out)})
+}
+
+// OpeningChange moves the opening of an account together with a movement dated before it. Was is the
+// opening that the new figure was computed from: changed meanwhile, nothing is written.
+type OpeningChange struct {
+	Date       string      `json:"date"`
+	Balance    money.Money `json:"balance"`
+	WasDate    string      `json:"was_date"`
+	WasBalance money.Money `json:"was_balance"`
+}
+
+// moveFor is for holders, as any change of an account.
+func (s *Service) moveFor(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, o OpeningChange) error {
+	if err := s.require(ctx, tx, id, LevelHolder); err != nil {
+		return err
+	}
+	before, err := s.account(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if before.OpeningDate != o.WasDate || !sameMoney(before.OpeningBalance, &o.WasBalance) {
+		return conflict("version_conflict")
+	}
+	p := AccountPatch{OpeningDate: &o.Date, OpeningBalance: &o.Balance}
+	if err := p.check(); err != nil {
+		return err
+	}
+	_, err = s.changeAccount(ctx, tx, seq, id, p)
+	return err
 }

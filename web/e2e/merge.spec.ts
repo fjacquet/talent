@@ -1,5 +1,5 @@
 // Merging categories and payees from the settings, and taking it back.
-import { accessible, account, call, categories, drawnPng, operation, spaceId, start } from './app'
+import { accessible, account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
 import { expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
@@ -88,4 +88,36 @@ test('the undo of a merge names a starting category as the screen does', async (
   await expect(page.getByRole('heading', { name: 'Réglages' })).toBeVisible()
   await page.locator('body').press('z')
   await expect(page.getByRole('dialog').getByText('Fusion de la catégorie « Courses » dans « Divers à part ».')).toBeVisible()
+})
+
+test('a merge of categories says what becomes of budget lines', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '0')).id
+  const made = async (name: string) => (await call(page, 'POST', `/spaces/${space}/categories`, { name, sense: 'expense' })).id
+  const [from, into] = [await made('Pain'), await made('Épicerie')]
+  const line = (category_id: string, unit: string) => ({
+    category_id,
+    side: 'spent',
+    amount: { amount: '100', currency: 'CHF' },
+    every: 1,
+    unit,
+    starts_on: day(),
+  })
+  for (const [name, unit] of [['Ménage', 'month'], ['Année', 'year']]) {
+    await call(page, 'POST', `/spaces/${space}/budgets`, {
+      name,
+      currency: 'CHF',
+      account_ids: [courant],
+      lines: [line(from, 'month'), line(into, unit)],
+    })
+  }
+  await page.goto('/settings/categories')
+  await page.getByRole('button', { name: /^Pain/ }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Fusionner avec…' }).click()
+  await dialog.getByLabel('Dans').selectOption({ label: 'Épicerie' })
+  await expect(dialog.getByText('Budget « Ménage » : les montants des deux lignes sont additionnés.')).toBeVisible()
+  await expect(dialog.getByText('Budget « Année » : la ligne « Épicerie » reste telle quelle, celle de « Pain » est retirée.')).toBeVisible()
+  await accessible(page, 'merge with budget lines')
 })

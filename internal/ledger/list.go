@@ -62,7 +62,8 @@ type ListFilter struct {
 	// Side is "spent" or "received": the category lines of one side, as the reports have them.
 	Side string
 	// Budget selects the lines that its line Line counts in the period that holds Date, and without Line
-	// those of the month that no line takes.
+	// those of the month that no line takes. With State "planned" they are the lines still to come, and the
+	// totals are theirs.
 	Budget, Line *uuid.UUID
 	Date         Date
 	splits       []uuid.UUID
@@ -201,7 +202,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	case "":
 	case "uncategorised":
 		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
-			" AND x.kind = 'category' AND x.category_id IS NULL)")
+			" AND x.kind = 'category' AND x.category_id IS NULL AND NOT x.excluded)")
 	case "awaiting":
 		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
 			" AND x.kind = 'transfer' AND transfer_state(x.transfer_id) = 'awaiting')")
@@ -231,15 +232,21 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 		}
 	}
 
+	// What a budget counts, and so what the totals add up: the posted, or the planned when they are asked for.
+	counted := "posted"
+	if f.Budget != nil && f.State == "planned" {
+		counted = "planned"
+	}
+
 	out.Operations = []Operation{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
 		if f.Budget != nil {
-			if f.splits, err = s.countedSplits(ctx, tx, *f.Budget, f.Line, f.Date); err != nil {
+			if f.splits, err = s.countedSplits(ctx, tx, *f.Budget, f.Line, f.Date, counted); err != nil {
 				return err
 			}
 			w.args[splitsAt] = f.splits
 		}
-		rows, err := tx.Query(ctx, `SELECT o.currency, count(*), coalesce(sum(`+value+`) FILTER (WHERE o.state = 'posted'), 0)::text
+		rows, err := tx.Query(ctx, `SELECT o.currency, count(*), coalesce(sum(`+value+`) FILTER (WHERE o.state = '`+counted+`'), 0)::text
 			FROM `+source+` WHERE `+w.sql.String()+` GROUP BY o.currency`, w.args...)
 		if err != nil {
 			return err

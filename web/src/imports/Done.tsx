@@ -9,6 +9,7 @@ import { useSession } from '../auth/session'
 import { dateText } from '../lib/dateInput'
 import { add, formatMoney } from '../money/money'
 import { Page } from '../shell/Page'
+import { BackLink } from '../ui/BackLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
@@ -19,7 +20,7 @@ import { StatementLink } from '../statements/StatementLink'
 import { UndoImport } from './UndoImport'
 import { negate } from '../operations/entry'
 
-export function Done({ next, which }: { next?: () => void; which: Queue }) {
+export function Done({ next, which, from }: { next?: () => void; which: Queue; from?: string }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
@@ -34,6 +35,7 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
 
   return (
     <Page title={t('importDone')} eyebrow={which.files.length > 1 ? t('importFileOf', { n: which.index + 1, count: which.files.length }) : undefined}>
+      <BackLink from={from} />
       <div className="done-head">
         <CircleCheck aria-hidden="true" />
         <h2>{t('importUpToDate', { count: done })}</h2>

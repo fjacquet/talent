@@ -188,7 +188,7 @@ func TestImportOfRegularRewards(t *testing.T) {
 	account := *p.Accounts[0].Account
 	p = b.preview(b.Alice, file(buy, reward(9), reward(10), reward(11), reward(12)))
 	want(t, decisions(p), "known", "new", "new", "new", "new")
-	list, err := b.Portfolio(ctx, b.Alice, account)
+	list, err := b.Portfolio(ctx, b.Alice, &account)
 	b.must(err)
 	b.trade(b.Alice, deal(list.Positions[0].Holding, "2026-01-13", "reward", "0.001", "", ""))
 	p = b.preview(b.Alice, file(buy, reward(12)))
@@ -199,7 +199,7 @@ func TestImportKeepsATypedNameAndItsRights(t *testing.T) {
 	b := investor(t)
 	p, _ := b.load(b.Alice, selma(aBuy))
 	account := *p.Accounts[0].Account
-	list, err := b.Portfolio(ctx, b.Alice, account)
+	list, err := b.Portfolio(ctx, b.Alice, &account)
 	b.must(err)
 	name := "Mon fonds"
 	_, err = b.UpdateHolding(ctx, b.Alice, list.Positions[0].ID, ledger.HoldingPatch{Name: &name})
@@ -330,7 +330,7 @@ func TestImportOlderFileUndoKeepsMovementsAfterTheStart(t *testing.T) {
 		{Key: p.Accounts[0].Key, Currency: "CHF", Balance: &p.Accounts[0].Earlier.Balance}}})
 	b.must(err)
 	r := b.commit(b.Alice, p)
-	list, err := b.Portfolio(ctx, b.Alice, account)
+	list, err := b.Portfolio(ctx, b.Alice, &account)
 	b.must(err)
 	in := b.trade(b.Alice, deal(list.Positions[0].Holding, "2026-02-01", "in", "1", "5.00", ""))
 	var refused *ledger.ErrConflict

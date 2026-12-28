@@ -45,7 +45,7 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       // A backup long past: its warning shows on the home and in the settings.
       server.sql("INSERT INTO talent.last_backup (at) VALUES (now() - interval '5 days')")
       await page.goto('/')
-      await expect(page.locator('.account').first()).toBeVisible()
+      await expect(page.locator('.shortcuts li').first()).toBeVisible()
       await accessible(page, 'home')
       await nav(page, 'navAccounts').click()
       await button(page, t('changeOrder')).click()

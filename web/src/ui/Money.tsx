@@ -9,6 +9,7 @@ export function Money({
   signed,
   neutral,
   round,
+  bare,
 }: {
   value: string
   currency: string
@@ -18,6 +19,8 @@ export function Money({
   neutral?: boolean
   /** An estimate already rounded: no decimals. */
   round?: boolean
+  /** Without its currency, which a column or a title says. */
+  bare?: boolean
 }) {
   const { i18n } = useTranslation()
   const { amount } = parseMoney(value, currency)
@@ -37,8 +40,12 @@ export function Money({
     <span className={['money', income && 'in', emphasis && 'big'].filter(Boolean).join(' ')}>
       {join(whole)}
       {point >= 0 && <span className="dec">{join(parts.slice(point))}</span>}
-      {'\u00a0'}
-      <span className="cur">{currency}</span>
+      {!bare && (
+        <>
+          {'\u00a0'}
+          <span className="cur">{currency}</span>
+        </>
+      )}
     </span>
   )
 }

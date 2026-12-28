@@ -5,13 +5,15 @@ navigateur, sur téléphone comme sur ordinateur.
 
 *This documentation is in French. The application itself is in French and English.*
 
-!!! warning "Version 0.1"
+!!! warning "Version 0.2"
     C'est une première version : des écrans peuvent encore changer. Gardez vos relevés de banque et
     vérifiez vos sauvegardes.
 
 ## Ce que l'on peut faire aujourd'hui
 
 - [S'inscrire](commencer.md) avec une invitation et se connecter avec une clé d'accès, sans mot de passe.
+- [Voir où l'on en est](utiliser.md#laccueil) : sa situation, son budget et ses titres, dès l'ouverture.
+- [Faire ses comptes sur un ordinateur](utiliser.md) : ce qui reste à faire dans l'ordre, budget en tableau, contrôle côte à côte.
 - [Tenir ses comptes](utiliser.md) en plusieurs devises : dépenses, revenus, virements et changes.
 - [Importer ses relevés](importer.md) de banque, avec un aperçu avant toute écriture.
 - [Contrôler un mois](controler.md) avec la banque, puis le verrouiller.

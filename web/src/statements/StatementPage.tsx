@@ -1,16 +1,14 @@
 // One statement: what the bank says at both ends, what is ticked, and the gap between them.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useLocation } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { useBooks, useRefresh } from '../api/queries'
-import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { canEdit } from '../operations/actions'
 import { writtenDate } from '../operations/fields'
-import { dayOf, operationTitle } from '../operations/OperationRow'
 import { formatMoney } from '../money/money'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
@@ -20,9 +18,13 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { fold } from '../lib/fold'
+import { useWide } from '../ui/useWide'
+import { SideBySide } from './SideBySide'
+import { useItems, type Books, type View } from './items'
+import { BackLink } from '../ui/BackLink'
 
-type View = components['schemas']['StatementView']
+type Asked = 'adjust' | 'drop' | 'unlock'
+type Question = { asking?: Asked; setAsking: (asked?: Asked) => void }
 
 export function StatementPage() {
   const { statement } = useParams()
@@ -35,6 +37,9 @@ function Screen({ id }: { id: string }) {
   const { id: accountId } = useParams()
   const { books, queries } = useBooks(space.id)
   const key = ['statement', space.id, id]
+  const wide = useWide()
+  // Here, so that an open question stays open when the window changes of layout.
+  const [asking, setAsking] = useState<Asked>()
   const query = useQuery({
     queryKey: key,
     queryFn: async () => (await api.GET('/spaces/{space}/statements/{id}', { params: { path: { space: space.id, id } } })).data!,
@@ -43,10 +48,12 @@ function Screen({ id }: { id: string }) {
   const gone = query.error instanceof ApiError && query.error.status === 404
   const view = query.data
   const back = (
-    <Link to={`/accounts/${accountId}/statements`} className="back">
-      <ChevronLeft aria-hidden="true" />
-      {t('checkWithBank')}
-    </Link>
+    <BackLink>
+      <Link to={`/accounts/${accountId}/statements`} className="back">
+        <ChevronLeft aria-hidden="true" />
+        {t('checkWithBank')}
+      </Link>
+    </BackLink>
   )
   if (!view || !books || gone) {
     return (
@@ -59,83 +66,58 @@ function Screen({ id }: { id: string }) {
   const done = view.state === 'done'
   const gap = view.gap.amount.replace(/^-/, '')
   const none = !/[1-9]/.test(gap)
+  const editable = !done && canEdit(account)
+  // Said as it changes, without cutting in.
+  const said = (
+    <p className="statement-gap" role="status" aria-atomic="true">
+      <span>{t(none ? 'statementNoGap' : 'statementGap')}</span>
+      <span className="hero-figure">
+        <Money value={view.gap.amount} currency={view.gap.currency} signed={!none} emphasis />
+      </span>
+    </p>
+  )
+  const facts = (
+    <dl className="facts">
+      {(
+        [
+          [t('statementOpening', { date: writtenDate(view.from) }), view.opening],
+          [t('statementTicked'), view.ticked],
+          [t('statementClosingOn', { date: writtenDate(view.to) }), view.closing],
+        ] as const
+      ).map(([label, amount]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{formatMoney(amount, i18n.language).replace('-', '−')}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+  const question = { asking, setAsking }
+  const actions = done ? <Locked view={view} {...question} /> : canEdit(account) && <Actions view={view} none={none} short={wide} {...question} />
   return (
-    <Page
-      title={t(done ? 'statementValidated' : 'statement', { date: writtenDate(view.to) })}
-      eyebrow={account?.name}
-      head={
-        // Said as it changes, without cutting in.
-        <p className="statement-gap" role="status" aria-atomic="true">
-          <span>{t(none ? 'statementNoGap' : 'statementGap')}</span>
-          <span className="hero-figure">
-            <Money value={view.gap.amount} currency={view.gap.currency} signed={!none} emphasis />
-          </span>
-        </p>
-      }
-    >
-      {back}
-      <Card>
-        <dl className="facts">
-          {(
-            [
-              [t('statementOpening', { date: writtenDate(view.from) }), view.opening],
-              [t('statementTicked'), view.ticked],
-              [t('statementClosingOn', { date: writtenDate(view.to) }), view.closing],
-            ] as const
-          ).map(([label, amount]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{formatMoney(amount, i18n.language).replace('-', '−')}</dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
-      <Items view={view} books={books} editable={!done && canEdit(account)} queryKey={key} />
-      {done ? <Locked view={view} /> : canEdit(account) && <Actions view={view} none={none} />}
+    <Page title={t(done ? 'statementValidated' : 'statement', { date: writtenDate(view.to) })} eyebrow={account?.name} head={wide ? back : said}>
+      {!wide && back}
+      {wide ? (
+        <SideBySide view={view} books={books} editable={editable} queryKey={key}>
+          {facts}
+          {said}
+          <div className="bench-actions">{actions}</div>
+        </SideBySide>
+      ) : (
+        <>
+          <Card>{facts}</Card>
+          <Items view={view} books={books} editable={editable} queryKey={key} />
+          {actions}
+        </>
+      )}
     </Page>
   )
 }
 
-function Items({
-  view,
-  books,
-  editable,
-  queryKey,
-}: {
-  view: View
-  books: NonNullable<ReturnType<typeof useBooks>['books']>
-  editable: boolean
-  queryKey: string[]
-}) {
-  const { t, i18n } = useTranslation()
-  const { space } = useSession()
-  const queries = useQueryClient()
-  const [search, setSearch] = useState('')
-  // The box answers at once; the figures wait for the server, which alone adds up.
-  const [chosen, setChosen] = useState<Record<string, boolean>>({})
-  const tick = useMutation({
-    // One at a time, in the order of the taps.
-    scope: { id: view.id },
-    mutationFn: async (body: { operation_ids: string[]; ticked: boolean }) => {
-      await queries.cancelQueries({ queryKey })
-      const params = { path: { space: space.id, id: view.id } }
-      return (await api.PUT('/spaces/{space}/statements/{id}/ticks', { params, body })).data!
-    },
-    onSuccess: (data) => queries.setQueryData(queryKey, data),
-    onError: () => queries.invalidateQueries({ queryKey }),
-    onSettled: () => {
-      if (queries.isMutating() === 1) setChosen({})
-    },
-  })
-
-  const rows = view.items.map((item) => {
-    const o = item.operation
-    const title = operationTitle(o, books.accounts, books.categories, t)
-    const amount = formatMoney(o.amount, i18n.language).replace('-', '−')
-    return { ...item, ticked: chosen[o.id] ?? item.ticked, title, amount, found: fold(`${title} ${o.note ?? ''} ${amount} ${o.amount.amount} ${writtenDate(dayOf(o))}`) }
-  })
-  const shown = rows.filter((r) => r.found.includes(fold(search.trim())))
-  const ticked = rows.filter((r) => r.ticked).length
+function Items({ view, books, editable, queryKey }: { view: View; books: Books; editable: boolean; queryKey: string[] }) {
+  const { state } = useLocation()
+  const { t } = useTranslation()
+  const { rows, shown, ticked, search, setSearch, tick, mark } = useItems(view, books, queryKey)
 
   return (
     <>
@@ -154,7 +136,7 @@ function Items({
               </li>
             ))}
           </ul>
-          <Link to={`/accounts/${view.account_id}/lines`} className="button plain">
+          <Link to={`/accounts/${view.account_id}/lines`} state={state} className="button plain">
             {t('linesTitle')}
           </Link>
         </>
@@ -177,18 +159,11 @@ function Items({
           ) : (
             <ul className="card list statement-items" aria-label={t('statementOperations')}>
               {shown.map((r) => {
-                const sub = [
-                  writtenDate(dayOf(r.operation)),
-                  r.partial && t('statementPartial'),
-                  !r.ticked && t('statementNotOn'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
                 const text = (
                   <>
                     <span className="who">{r.title}</span>
                     <span className="amount">{r.amount}</span>
-                    <span className="sub">{sub}</span>
+                    <span className="sub">{r.sub}</span>
                   </>
                 )
                 return (
@@ -198,11 +173,7 @@ function Items({
                         <input
                           type="checkbox"
                           checked={r.ticked}
-                          onChange={(event) => {
-                            const ticked = event.target.checked
-                            setChosen((c) => ({ ...c, [r.operation.id]: ticked }))
-                            tick.mutate({ operation_ids: [r.operation.id], ticked })
-                          }}
+                          onChange={(event) => mark(r.operation.id, event.target.checked)}
                         />
                         {text}
                       </label>
@@ -228,13 +199,12 @@ function Items({
   )
 }
 
-function Actions({ view, none }: { view: View; none: boolean }) {
+function Actions({ view, none, short, asking, setAsking }: { view: View; none: boolean; short: boolean } & Question) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
-  const [asking, setAsking] = useState<'adjust' | 'drop'>()
   const params = { path: { space: space.id, id: view.id } }
   const blocked = view.unlinked.length > 0 ? 'statementBlockedLines' : view.items.some((i) => i.ticked && i.partial) ? 'statementBlockedPartial' : !none ? 'statementBlockedGap' : undefined
   const gap = formatMoney(view.gap, i18n.language).replace('-', '−')
@@ -259,7 +229,7 @@ function Actions({ view, none }: { view: View; none: boolean }) {
         {t('statementValidate')}
       </Button>
       {!none && <Button onPress={() => setAsking('adjust')}>{t('statementAdjust', { amount: gap })}</Button>}
-      <p className="hint">{t('statementLater')}</p>
+      {!short && <p className="hint">{t('statementLater')}</p>}
       <Button variant="link" className="danger" onPress={() => setAsking('drop')}>
         {t('statementDrop')}
       </Button>
@@ -299,28 +269,27 @@ function Actions({ view, none }: { view: View; none: boolean }) {
   )
 }
 
-function Locked({ view }: { view: View }) {
+function Locked({ view, asking, setAsking }: { view: View } & Question) {
   const { t } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
-  const [asking, setAsking] = useState(false)
   return (
     <>
       <p className="hint">{t('statementLockedHint')}</p>
-      {view.can_unlock && <Button onPress={() => setAsking(true)}>{t('statementUnlock')}</Button>}
-      {asking && (
+      {view.can_unlock && <Button onPress={() => setAsking('unlock')}>{t('statementUnlock')}</Button>}
+      {asking === 'unlock' && (
         <Confirm
           title={t('statementUnlockTitle')}
           confirm={t('statementUnlock')}
           keep={t('keep')}
-          onClose={() => setAsking(false)}
+          onClose={() => setAsking(undefined)}
           onConfirm={async () => {
             try {
               await api.POST('/spaces/{space}/statements/{id}/unlock', { params: { path: { space: space.id, id: view.id } } })
             } finally {
               await refresh()
             }
-            setAsking(false)
+            setAsking(undefined)
           }}
         >
           <p>{t('statementUnlockText')}</p>

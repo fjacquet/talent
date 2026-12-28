@@ -35,6 +35,8 @@ import { useTransfer } from './TransferForm'
 import { useSides, type Sides, type Why } from './transferSides'
 import { useOperationConflict, valuesOf, type Values } from './useOperationConflict'
 import { useGone } from '../lib/useGone'
+import { EntryTrade } from '../invest/EntryTrade'
+import { holdingQuery } from '../invest/queries'
 
 const lastAccount = 'talent.account'
 
@@ -60,6 +62,10 @@ type Props = {
   account?: string
   /** The account to empty: opens on a transfer. */
   empty?: string
+  /** The security to start with, on its account. */
+  holding?: string
+  /** Called once a movement of securities is saved. */
+  onTraded: () => void
   /** Called once the server has it. `newPayee` when the name was not known. */
   onSaved: (saved: Operation, newPayee: boolean, written: Written) => void
 }
@@ -73,17 +79,20 @@ export function EntryForm(props: Props) {
     queryKey: ['operations', space.id, 'usage'],
     queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path: { space: space.id }, query: { limit: 200 } } })).data!,
   })
+  // The account of a security that the address names.
+  const held = useQuery({ ...holdingQuery(space.id, props.holding ?? ''), enabled: !!props.holding })
   // As first given: a later reading must neither take the form away nor move its version.
   const [initial] = useState(props.initial)
   const transfer = useSides(initial, accounts.data?.accounts)
   // Once shown, the form stays: a failed reload must not take away what is typed.
   // The usual categories are a comfort: without them the others come in their own order.
-  if (!accounts.data || !categories.data || (!recent.data && !recent.isError) || transfer.pending) {
+  if (!accounts.data || !categories.data || (!recent.data && !recent.isError) || transfer.pending || (props.holding && !held.data && !held.isError && !held.isPaused)) {
     return <Pending queries={[accounts, categories, ...transfer.queries]} />
   }
   return (
     <Form
       {...props}
+      account={props.account ?? held.data?.account_id}
       initial={initial}
       sides={transfer.sides}
       why={transfer.why}
@@ -96,7 +105,7 @@ export function EntryForm(props: Props) {
 
 type FormProps = Props & { accounts: Account[]; categories: Category[]; recent: Operation[]; sides?: Sides; why?: Why }
 
-function Form({ initial: given, copy, queued: correcting, onQueued, account: asGiven, empty, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
+function Form({ initial: given, copy, queued: correcting, onQueued, account: asGiven, empty, holding, onTraded, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
   // As the person saw it: a later reading would pass their change for one made on it, and overwrite the other.
   const [initial] = useState(given)
   const [sides] = useState(found)
@@ -196,6 +205,18 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
     ? ''
     : (chosenAccount ?? proposed ?? (usable.some((a) => a.id === stored) ? stored! : (usable[0]?.id ?? '')))
   const account = usable.find((a) => a.id === accountId)
+  // What one does with an account of securities: movements of securities first, or money as with any other.
+  // Without network it starts on money, which can be typed at once.
+  const [of, setOf] = useState<'titles' | 'money'>(() => (copy || empty || offline ? 'money' : 'titles'))
+  // Kept here: a look at money, or another account, loses nothing of a movement.
+  const [quantity, setQuantity] = useState('')
+  const [fee, setFee] = useState('')
+  // An account that a payee proposes while its name is typed does not take the form away.
+  const invest = !initial && !entry && account?.type === 'invest' && !(chosenAccount === undefined && proposed)
+  const chooseAccount = (id: string) => {
+    setAccount(id)
+    setOf(offline ? 'money' : 'titles')
+  }
   const currency = account?.currency ?? entry?.input.amount.currency ?? 'CHF'
   const fits = (c?: Category) => !!c && (belongs(c, direction) || (direction === 'income' && !!known?.refund))
   const guessed = categories.find((c) => c.id === guess?.[direction])
@@ -382,6 +403,39 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
     )
   }
 
+  const choice = invest && (
+    <fieldset>
+      <legend className="sr-only">{t('entryOf')}</legend>
+      <div className="segments">
+        {(['titles', 'money'] as const).map((value) => (
+          <label key={value}>
+            <input type="radio" name="of" checked={of === value} onChange={() => setOf(value)} />
+            <span>{t(value === 'titles' ? 'entryTitles' : 'entryMoney')}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+  if (invest && of === 'titles') {
+    return (
+      <div className="entry-form">
+        <div className="hero entry-hero">{choice}</div>
+        <div className="entry-body">
+          <div className="card rows">
+            <AccountRow label={t('account')} accounts={usable} value={accountId} onChange={chooseAccount} />
+          </div>
+          <EntryTrade
+            key={account.id}
+            account={account}
+            holding={holding}
+            shared={{ amount: amountText, setAmount, day: date ?? '', setDay: (iso) => setDateText(iso ? writtenDate(iso) : ''), quantity, setQuantity, fee, setFee }}
+            onDone={onTraded}
+          />
+        </div>
+      </div>
+    )
+  }
+
   const typing = unfinished(amountText)
   const refusal =
     kind === 'transfer'
@@ -422,6 +476,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
         }}
       >
         <div className="hero entry-hero">
+          {choice}
           {!side && (
             <fieldset>
               <legend className="sr-only">{t('sense')}</legend>
@@ -526,7 +581,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                 </>
               )}
               <div className="card rows">
-                {!side && <AccountRow label={t('account')} accounts={usable} value={accountId} onChange={setAccount} />}
+                {!side && <AccountRow label={t('account')} accounts={usable} value={accountId} onChange={chooseAccount} />}
                 {lost && (
                   <p className="error" role="alert" id={whyId}>
                     {t('chooseAccount')}

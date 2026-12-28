@@ -358,7 +358,7 @@ test('safe areas', async ({ page, server, authenticator: _ }) => {
   await register(page, server)
   await openApp(page)
   await page.setViewportSize({ width: 1280, height: 800 })
-  const brand = (await page.locator('.topbar .brand').boundingBox())!
+  const brand = (await page.locator('.sidebar .brand').boundingBox())!
   expect(brand.x).toBeGreaterThanOrEqual(54)
   expect(brand.y).toBeGreaterThanOrEqual(40)
 

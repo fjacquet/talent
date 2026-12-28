@@ -16,6 +16,10 @@ const oldestFirst = (a: Operation, b: Operation) => dayOf(a).localeCompare(dayOf
 export const due = (planned: Operation[], today: string) =>
   planned.filter((o) => dayOf(o) <= shiftDate(today, o.schedule?.remind_days ?? 0)).sort(oldestFirst)
 
+/** What is planned up to days from today, the late included. */
+export const within = (planned: Operation[], today: string, days: number) =>
+  planned.filter((o) => dayOf(o) <= shiftDate(today, days)).sort(oldestFirst)
+
 /** What comes, by month and oldest first: the written operations, then the days only computed. */
 export function byMonth<T extends { day: string }>(operations: Operation[], later: T[]) {
   const months = new Set([...operations.map((o) => dayOf(o).slice(0, 7)), ...later.map((l) => l.day.slice(0, 7))])

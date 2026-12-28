@@ -9,15 +9,18 @@ import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
-import { parseAmountInput } from '../lib/amountInput'
+import { inCurrency, parseAmountInput } from '../lib/amountInput'
+import { D } from '../money/money'
 import { typed } from '../operations/fields'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
+import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
+import { toTake } from './model'
 import { goalsQuery, type Goal } from './queries'
 
 export function GoalScreen() {
@@ -25,10 +28,10 @@ export function GoalScreen() {
   const { space } = useSession()
   const { id } = useParams()
   const accounts = useQuery(accountsQuery(space.id))
-  const goals = useQuery({ ...goalsQuery(space.id), enabled: !!id })
-  const goal = goals.data?.find((g) => g.id === id)
+  const goals = useQuery(goalsQuery(space.id))
+  const goal = goals.data?.goals.find((g) => g.id === id)
   const title = id ? (goal?.name ?? t('goal')) : t('newGoal')
-  if (!accounts.data || (id && !goals.data)) {
+  if (!accounts.data || !goals.data) {
     return (
       <Page title={title}>
         <Pending queries={[accounts, goals]} />
@@ -45,35 +48,72 @@ export function GoalScreen() {
         <ChevronLeft aria-hidden="true" />
         {t('budgets')}
       </Link>
+      <div className={fed ? 'columns wide' : 'stack'}>
       {fed && (
-        <AccountCurve
-          account={fed}
-          level={goal!.target.currency === fed.currency ? { value: goal!.target.amount, label: t('curveTarget') } : undefined}
-        />
+        <div className="stack">
+          <AccountCurve
+            account={fed}
+            // The line of the target only where the goal counts the whole balance.
+            level={
+              goal!.target.currency === fed.currency && !goal!.set_aside && !goal!.undivided
+                ? { value: goal!.target.amount, label: t('curveTarget') }
+                : undefined
+            }
+          />
+        </div>
       )}
-      <Form key={goal?.id} goal={goal} accounts={accounts.data.accounts.filter((a) => a.level !== 'balance' && (!a.closed || a.id === goal?.account_id))} />
+        <Form key={goal?.id} goal={goal} goals={goals.data.goals} accounts={accounts.data.accounts.filter((a) => a.level !== 'balance' && (!a.closed || a.id === goal?.account_id))} />
+      </div>
     </Page>
   )
 }
 
-function Form({ goal, accounts }: { goal?: Goal; accounts: Account[] }) {
+function Form({ goal, goals, accounts }: { goal?: Goal; goals: Goal[]; accounts: Account[] }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
   const [name, setName] = useState(goal?.name ?? '')
-  const [target, setTarget] = useState(goal ? typed(goal.target.amount, i18n.language) : '')
   const [due, setDue] = useState(goal?.due_on ?? '')
   const [chosen, setAccount] = useState(goal?.account_id)
   // A savings account first: the one most often meant.
   const account = accounts.find((a) => a.id === chosen) ?? accounts.find((a) => a.type === 'savings') ?? accounts[0]
+  const [target, setTarget] = useState<{ amount: string; was?: string }>(() => {
+    if (!goal) return { amount: '' }
+    // The account may have changed currency since the goal was set.
+    return inCurrency({ amount: typed(goal.target.amount, i18n.language) }, goal.target.currency, account?.currency ?? goal.target.currency)
+  })
+  // What is set aside is of one account: typed for one, it says nothing of another.
+  const [kept, setAside] = useState<{ of?: string; amount: string; was?: string }>(() => {
+    if (!goal?.set_aside) return { amount: '' }
+    const was = { of: goal.account_id, amount: typed(goal.set_aside.amount, i18n.language) }
+    return inCurrency(was, goal.set_aside.currency, account?.currency ?? goal.set_aside.currency)
+  })
   if (!account) return <p className="card">{t('noBudgetAccount')}</p>
+  const aside = kept.of === account.id ? kept : { amount: '', was: undefined }
+  // The other goals of this person on the account, and what the balance has left beside them.
+  const others = goals.filter((g) => g.id !== goal?.id && g.account_id === account.id && g.target.currency === account.currency)
+  // An amount that does not read yet counts for nothing.
+  const read = (text: string) => {
+    const parsed = parseAmountInput(text, account.currency, 'income')
+    return 'error' in parsed ? undefined : new D(parsed.amount.amount)
+  }
+  const here = read(aside.amount) ?? new D(0)
+  const left = account.balance && others.reduce((rest, g) => rest.minus(g.set_aside?.amount ?? 0), new D(account.balance.amount)).minus(here)
+  const take = left && toTake(left, read(target.amount), here)
+
+  const amountRule = (text: string) => {
+    const parsed = parseAmountInput(text, account.currency, 'income')
+    return 'error' in parsed ? (parsed.error === 'minus' ? t('amountSign') : amountError(t, parsed.error, text, account.currency)) : true
+  }
 
   async function save() {
-    const parsed = parseAmountInput(target, account!.currency, 'income')
+    const parsed = parseAmountInput(target.amount, account!.currency, 'income')
     if ('error' in parsed) return // the field says why
-    const body = { name, account_id: account!.id, target: parsed.amount, due_on: due || null }
+    const set = aside.amount.trim() ? parseAmountInput(aside.amount, account!.currency, 'income') : undefined
+    if (set && 'error' in set) return
+    const body = { name, account_id: account!.id, target: parsed.amount, due_on: due || null, set_aside: set?.amount ?? null }
     if (goal) await api.PATCH('/spaces/{space}/goals/{id}', { params: { path: { space: space.id, id: goal.id } }, body })
     else await api.POST('/spaces/{space}/goals', { params: { path: { space: space.id } }, body })
     await refresh()
@@ -91,7 +131,14 @@ function Form({ goal, accounts }: { goal?: Goal; accounts: Account[] }) {
         <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" />
         <label className="field">
           <span>{t('account')}</span>
-          <select value={account.id} onChange={(event) => setAccount(event.target.value)}>
+          <select
+            value={account.id}
+            onChange={(event) => {
+              const next = accounts.find((a) => a.id === event.target.value)!
+              setAccount(next.id)
+              setTarget(inCurrency(target, account.currency, next.currency))
+            }}
+          >
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} ({a.currency})
@@ -101,15 +148,43 @@ function Form({ goal, accounts }: { goal?: Goal; accounts: Account[] }) {
         </label>
         <Field
           label={t('goalTarget', { currency: account.currency })}
-          value={target}
-          onChange={setTarget}
+          hint={target.was && t('wasAmount', { amount: target.was })}
+          value={target.amount}
+          onChange={(amount) => setTarget({ ...target, amount })}
           isRequired
-          validate={(text) => {
-            const parsed = parseAmountInput(text, account.currency, 'income')
-            return 'error' in parsed ? (parsed.error === 'minus' ? t('amountSign') : amountError(t, parsed.error, text, account.currency)) : true
-          }}
+          validate={amountRule}
           inputProps={{ inputMode: 'decimal', autoComplete: 'off' }}
         />
+        <Field
+          label={t('goalAside', { currency: account.currency })}
+          hint={aside.was ? t('wasAmount', { amount: aside.was }) : t(others.length ? 'goalAsideShared' : 'goalAsideAlone')}
+          value={aside.amount}
+          onChange={(amount) => setAside({ of: account.id, amount })}
+          validate={(text) => !text.trim() || amountRule(text)}
+          inputProps={{ name: 'set_aside', inputMode: 'decimal', autoComplete: 'off' }}
+        />
+        {left &&
+          (left.isNegative() ? (
+            <p>
+              {t('goalMissing')} <Money value={left.abs().toString()} currency={account.currency} /> {t('goalMissingOn')}
+            </p>
+          ) : (
+            <p>
+              {t('goalToDivide')} <Money value={left.toString()} currency={account.currency} />{' '}
+              {take && (
+                <Button
+                  variant="link"
+                  onPress={(event) => {
+                    // The button goes once taken: the field takes the focus it held.
+                    event.target.closest('form')?.querySelector<HTMLInputElement>('[name="set_aside"]')?.focus()
+                    setAside({ of: account.id, amount: typed(here.plus(take).toString(), i18n.language) })
+                  }}
+                >
+                  {t('goalTake')} <Money value={take.toString()} currency={account.currency} />
+                </Button>
+              )}
+            </p>
+          ))}
         <Field label={t('goalDate')} hint={t('optional')} value={due} onChange={setDue} inputProps={{ type: 'date' }} />
       </Card>
       <ErrorMessage error={error} />

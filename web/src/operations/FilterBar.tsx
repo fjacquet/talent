@@ -14,6 +14,7 @@ import { tree } from './CategoryPicker'
 import { writtenDate } from './fields'
 import { optionText } from './CategoryOptions'
 import { DateRange } from '../ui/DateRange'
+import { useWide } from '../ui/useWide'
 
 export const names = ['q', 'account', 'among', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
 // And what only goes with one of them: 'subcategories' widens the category, 'line' and 'date' say what of the budget.
@@ -56,6 +57,8 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
   }
   const used = names.filter((n) => filters[n] && !(n === 'account' && fixedAccount))
   const id = useId()
+  // Open beside the list where the whole page is its own and has the room.
+  const side = useWide('(min-width: 1400px)') && !fixedAccount
   // The label apart from the list: around it, its name would take in every option.
   const choice = (name: 'account' | 'category' | 'state', label: string, options: (readonly [string, string])[]) => (
     <div className="field">
@@ -85,46 +88,57 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
     ['lastMonth', periodOf('month', shiftMonth(now, -1))],
     ['thisYear', periodOf('year', now)],
   ] as const
+  const fields = (
+    <div className="filters">
+      {!fixedAccount && choice('account', t('account'), [...books.accounts.values()].map((a) => [a.id, a.name]))}
+      {choice('category', t('category'), [
+        ['none', t('noCategory')],
+        ...tree([...books.categories.values()]).map((c) => [c.id, optionText(c)] as const),
+      ])}
+      <PayeeChoice
+        value={filters.payee}
+        name={payeeName}
+        onPick={(payee, name) => {
+          setPicked({ id: payee, name })
+          set({ payee })
+        }}
+      />
+      {choice('state', t('state'), Object.entries(states))}
+      <div className="periods" role="group" aria-label={t('period')}>
+        {periods.map(([name, range]) => {
+          const on = filters.from === range.from && filters.to === range.to
+          return (
+            <button key={name} type="button" className="button chip" aria-pressed={on} onClick={() => set(on ? { from: '', to: '' } : range)}>
+              {on && <Check aria-hidden="true" />}
+              {t(name)}
+            </button>
+          )
+        })}
+      </div>
+      <DateRange from={filters.from} to={filters.to} set={set} />
+    </div>
+  )
   return (
     <>
-      <Button className="open-filters" onPress={() => setOpen(true)}>
-        <SlidersHorizontal aria-hidden="true" />
-        {t('filters')}
-      </Button>
-      {open && (
-        <Dialog title={t('filters')} onClose={() => setOpen(false)}>
-          <div className="filters">
-            {!fixedAccount && choice('account', t('account'), [...books.accounts.values()].map((a) => [a.id, a.name]))}
-            {choice('category', t('category'), [
-              ['none', t('noCategory')],
-              ...tree([...books.categories.values()]).map((c) => [c.id, optionText(c)] as const),
-            ])}
-            <PayeeChoice
-              value={filters.payee}
-              name={payeeName}
-              onPick={(payee, name) => {
-                setPicked({ id: payee, name })
-                set({ payee })
-              }}
-            />
-            {choice('state', t('state'), Object.entries(states))}
-            <div className="periods" role="group" aria-label={t('period')}>
-              {periods.map(([name, range]) => {
-                const on = filters.from === range.from && filters.to === range.to
-                return (
-                  <button key={name} type="button" className="button chip" aria-pressed={on} onClick={() => set(on ? { from: '', to: '' } : range)}>
-                    {on && <Check aria-hidden="true" />}
-                    {t(name)}
-                  </button>
-                )
-              })}
-            </div>
-            <DateRange from={filters.from} to={filters.to} set={set} />
-          </div>
-          <Button variant="primary" onPress={() => setOpen(false)}>
-            {t('done')}
+      {side ? (
+        <aside className="card filters-side" aria-label={t('filters')}>
+          {fields}
+        </aside>
+      ) : (
+        <>
+          <Button className="open-filters" onPress={() => setOpen(true)}>
+            <SlidersHorizontal aria-hidden="true" />
+            {t('filters')}
           </Button>
-        </Dialog>
+          {open && (
+            <Dialog title={t('filters')} onClose={() => setOpen(false)}>
+              {fields}
+              <Button variant="primary" onPress={() => setOpen(false)}>
+                {t('done')}
+              </Button>
+            </Dialog>
+          )}
+        </>
       )}
       {used.length > 0 && (
         <ul className="chips" aria-label={t('filtersInUse')}>

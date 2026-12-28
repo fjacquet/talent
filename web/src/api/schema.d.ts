@@ -2349,9 +2349,9 @@ export interface paths {
                     currency?: string;
                     /** @description The category lines of one side, as the reports have them; the totals are theirs */
                     side?: "spent" | "received";
-                    /** @description With line: what that line of the budget counts in the period that holds date */
+                    /** @description With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs */
                     budget?: string;
-                    /** @description A line of the budget, or none for what was spent in the month and no line takes */
+                    /** @description A line of the budget, or none for what was spent and no line takes, over the days that outside of the budget covers */
                     line?: string;
                     /** @description The day of the budget period; absent: today */
                     date?: string;
@@ -3809,6 +3809,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/situation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The change of the total of each currency since the same day of the month before, or since the first opening day when that is later, of what the net worth counts; an account or a holding that came in since is no gain, and an account closed since counts for nothing today */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Situation"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/todo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is left to do on the open accounts that one may write, on the day of the family: to import, to classify, to check with the bank and to confirm */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Todo"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The positions still held in every open account of securities that one reads, computed now */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Portfolio"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/reports/forecast": {
         parameters: {
             query?: never;
@@ -4162,6 +4282,15 @@ export interface paths {
                 };
             };
             responses: {
+                /** @description Done, for a change with was: the amounts of the line before and after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LineAmounts"];
+                    };
+                };
                 /** @description Done */
                 204: {
                     headers: {
@@ -4255,6 +4384,14 @@ export interface paths {
                     content: {
                         "application/json": {
                             goals: components["schemas"]["Goal"][];
+                            /** @description The accounts that several goals of the caller share, or that hold less than was set aside */
+                            accounts: {
+                                /** Format: uuid */
+                                account_id: string;
+                                balance: components["schemas"]["Money"];
+                                set_aside: components["schemas"]["Money"];
+                                left: components["schemas"]["Money"];
+                            }[];
                         };
                     };
                 };
@@ -6917,6 +7054,8 @@ export interface components {
                     /** Format: date */
                     date: string;
                     amount: components["schemas"]["Money"];
+                    /** @description What the whole line says */
+                    total: components["schemas"]["Money"];
                     text: string;
                 }[];
             };
@@ -6977,9 +7116,27 @@ export interface components {
             scope?: "period" | "from" | "all";
             /** Format: date */
             date?: string;
+            /** @description What the caller saw allowed in the period of date: with another amount there, 409 `version_conflict` and nothing is written */
+            was?: components["schemas"]["Money"];
             carry?: boolean;
             /** Format: date */
             ends_on?: string | null;
+            /** @description The whole list to put back, as an earlier change answered it, in place of replacing; without amount */
+            amounts?: components["schemas"]["LineAmount"][];
+            /** @description What the line must still hold for amounts to be written; else 409 `version_conflict` */
+            replacing?: components["schemas"]["LineAmount"][];
+        };
+        LineAmounts: {
+            previous: components["schemas"]["LineAmount"][];
+            amounts: components["schemas"]["LineAmount"][];
+        };
+        LineAmount: {
+            /**
+             * Format: date
+             * @description The first day of the first period it applies to
+             */
+            from: string;
+            amount: components["schemas"]["Money"];
         };
         BudgetLine: {
             /** Format: uuid */
@@ -7006,6 +7163,24 @@ export interface components {
             carried?: components["schemas"]["Money"];
             spent?: components["schemas"]["Money"];
             left?: components["schemas"]["Money"];
+            /** @description Amounts dated after the period shown: a change from this one replaces them */
+            later?: components["schemas"]["LineAmount"][];
+            /** @description Still planned and falling in the period, what is late counting today; left does not count it */
+            planned?: components["schemas"]["Money"];
+        };
+        /** @description The monthly spending lines of one period added up, that which most of them share */
+        BudgetMonth: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            lines: string[];
+            /** @description With what is carried */
+            amount: components["schemas"]["Money"];
+            spent: components["schemas"]["Money"];
+            planned: components["schemas"]["Money"];
+            /** @description amount less spent and planned */
+            left: components["schemas"]["Money"];
         };
         Budget: {
             /** Format: uuid */
@@ -7023,8 +7198,12 @@ export interface components {
                 has?: boolean;
             }[];
             lines: components["schemas"]["BudgetLine"][];
-            /** @description Spent in the month of the day and taken by no line */
+            /** @description Spent and taken by no line, over the days of month, else the calendar month of the day */
             outside?: components["schemas"]["Money"];
+            /** @description Planned over the same days and taken by no line */
+            outside_planned?: components["schemas"]["Money"];
+            /** @description Absent without an active monthly spending line */
+            month?: components["schemas"]["BudgetMonth"];
         };
         BudgetProposal: {
             months: number;
@@ -7041,6 +7220,8 @@ export interface components {
             target: components["schemas"]["Money"];
             /** Format: date */
             due_on?: string | null;
+            /** @description Of the balance, for this goal, in the currency of the account. Absent keeps it, unless the account changes; null empties it */
+            set_aside?: components["schemas"]["Money"] | null;
         };
         Goal: {
             /** Format: uuid */
@@ -7051,8 +7232,13 @@ export interface components {
             target: components["schemas"]["Money"];
             /** Format: date */
             due_on?: string;
+            set_aside?: components["schemas"]["Money"];
+            /** @description The account carries several goals and nothing is set aside for this one */
+            undivided?: boolean;
             saved?: components["schemas"]["Money"];
             monthly?: components["schemas"]["Money"];
+            /** @description Monthly dates left until due_on */
+            months?: number;
             /** Format: date */
             arrival_on?: string;
             reached: boolean;
@@ -7101,7 +7287,7 @@ export interface components {
             operations: components["schemas"]["Operation"][];
             /** @description Of the whole selection */
             count: number;
-            /** @description One per currency, over the posted operations of the whole selection; with a category, over its lines only */
+            /** @description One per currency, over the posted operations of the whole selection, or the planned ones for a budget with state planned; with a category, over its lines only */
             totals: components["schemas"]["Money"][];
             totals_out_of_range?: string[];
             /** @description Absent on the last page */
@@ -7198,6 +7384,14 @@ export interface components {
             /** @description Those one reads; there may always be others */
             operations: number;
             becomes_shared: boolean;
+            /** @description Of categories: budgets seen that have a line for both on one side */
+            budget_lines?: {
+                budget: string;
+                /** @enum {string} */
+                side: "spent" | "received";
+                /** @description The amounts add up; else the line of the target stays as it is */
+                added: boolean;
+            }[];
         };
         PayeeSummary: {
             /** Format: uuid */
@@ -7910,9 +8104,24 @@ export interface components {
                 ticked: boolean;
                 /** @description Its bank links do not add up to it, or span two statements */
                 partial?: boolean;
+                /** @description The bank lines on the operation, each with the part of it that is */
+                lines?: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: date */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                    /** @description What the whole line says */
+                    total: components["schemas"]["Money"];
+                    text: string;
+                }[];
             }[];
             /** @description Bank lines of the period that no operation fully accounts for */
             unlinked: {
+                /** Format: uuid */
+                id: string;
+                /** @description What no operation accounts for yet */
+                left: components["schemas"]["Money"];
                 /** Format: date */
                 date: string;
                 amount: components["schemas"]["Money"];
@@ -7992,6 +8201,25 @@ export interface components {
         };
         Portfolio: {
             positions: components["schemas"]["Position"][];
+            /** @description Accounts of securities seen at the balance level only; 0 for one account */
+            left_out: number;
+        };
+        Situation: {
+            /** Format: date */
+            since: string;
+            /** @description Accounts of the total seen at the balance level only */
+            left_out: number;
+            currencies: {
+                currency: string;
+                /** @description Absent when nothing of the currency was there on both days */
+                change?: components["schemas"]["Money"];
+                /** @description Accounts opened since */
+                added_accounts: number;
+                /** @description Holdings of the other accounts with securities entered or taken out since, on neither side, as is the money of their buys and sales since */
+                added_holdings: number;
+                /** @description Holdings without a price on one of the two days */
+                unpriced: number;
+            }[];
         };
         HoldingDetail: {
             /** @description The price of one unit held today on each day with one, oldest first, in price_currency or else currency */
@@ -8049,6 +8277,36 @@ export interface components {
                 source: "manual" | "file";
             }[];
         };
+        Todo: {
+            /** @description Accounts that have had a file and neither a bank line nor an imported movement for 31 days */
+            imports: {
+                /** Format: uuid */
+                account_id: string;
+                /** Format: date */
+                last: string;
+            }[];
+            uncategorised: {
+                /** @description As the list of operations counts them: posted since from, in account_ids */
+                count: number;
+                /** Format: date */
+                from: string;
+                account_ids: string[];
+            };
+            /** @description Accounts checked before or fed by files whose last whole month is not validated */
+            statements: {
+                /** Format: uuid */
+                account_id: string;
+                month: string;
+            }[];
+            /** @description Bank lines still to link */
+            lines: {
+                /** Format: uuid */
+                account_id: string;
+                count: number;
+            }[];
+            /** @description Planned operations whose day is past, oldest first, a transfer once, by the side that leaves */
+            late: components["schemas"]["Operation"][];
+        };
         Trade: {
             /** Format: uuid */
             id: string;
@@ -8097,6 +8355,15 @@ export interface components {
             fee?: components["schemas"]["Money"];
             /** @description What the account paid or received, when its currency is not that of the holding */
             money?: components["schemas"]["Money"];
+            /** @description For a new movement dated before its account begins, by its holder: the opening moves in the same write. was_* is the opening the figure was computed from; changed meanwhile, version_conflict */
+            opening?: {
+                /** Format: date */
+                date: string;
+                balance: components["schemas"]["Money"];
+                /** Format: date */
+                was_date: string;
+                was_balance: components["schemas"]["Money"];
+            };
             /** Format: uuid */
             to_holding_id?: string;
             to_quantity?: string;

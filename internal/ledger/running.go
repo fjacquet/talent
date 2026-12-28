@@ -159,7 +159,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	if err != nil {
 		return err
 	}
-	entries, _, err := s.budgetEntries(ctx, tx, b, asOf, false)
+	entries, _, err := s.budgetEntries(ctx, tx, b, asOf, today, "posted", false)
 	if err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 		}
 	}
 	amount := l.amountAt(k)
-	carried := l.carried(k, spread(b.lines, parents, entries).lines[want])
+	carried := l.carried(k, spread(b.lines, parents, entries)[want])
 	if _, err := sum.Add(&amount, &amount, &carried); err != nil {
 		return err
 	}

@@ -224,7 +224,9 @@ test('history', async ({ page, server, browser, authenticator: _ }) => {
   await expect(lines.nth(2)).toContainText(amount('Noé a saisi −148,60 CHF, Alimentation.'))
   await expect(lines.nth(0)).toContainText(/\d{2}\.\d{2}\.\d{4},? \d{2}:\d{2}/)
 
-  await nav(page, 'Réglages').click()
+  // The wheel is on the screens of the menu.
+  await nav(page, 'Accueil').click()
+  await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await page.getByLabel('Langue').selectOption('en')
   await page.goto(`/operations/${op.id}`)
   await expect(lines.nth(0)).toContainText('You marked the transaction as cleared.')

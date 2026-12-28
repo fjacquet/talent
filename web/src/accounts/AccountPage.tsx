@@ -1,3 +1,4 @@
+import { BackLink } from '../ui/BackLink'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Plus, Settings2, UsersRound } from 'lucide-react'
 import { useState } from 'react'
@@ -87,10 +88,12 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
 
   return (
     <Page title={account.name} eyebrow={t(`type_${account.type}`)} head={head}>
-      <Link to={edit ? `/accounts/${account.id}` : '/accounts'} className="back">
-        <ChevronLeft aria-hidden="true" />
-        {edit ? account.name : t('navAccounts')}
-      </Link>
+      <BackLink>
+        <Link to={edit ? `/accounts/${account.id}` : '/accounts'} className="back">
+          <ChevronLeft aria-hidden="true" />
+          {edit ? account.name : t('navAccounts')}
+        </Link>
+      </BackLink>
       {account.closed && (
         <NeedsNetwork>
         <Card>
@@ -135,13 +138,15 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
             {account.level !== 'balance' && <StatementLink accountId={account.id} />}
             {account.level !== 'balance' && <LinesLink accountId={account.id} />}
           </div>
-          {account.level !== 'balance' && (
-            <NeedsNetwork>
-              {account.type === 'invest' && <Portfolio account={account} />}
-              <AccountCurve account={account} />
-            </NeedsNetwork>
-          )}
-          {account.level === 'balance' ? <p className="card">{t('balanceOnly')}</p> : <Operations account={account} />}
+          <div className="columns wide">
+            {account.level !== 'balance' && (
+              <NeedsNetwork>
+                {account.type === 'invest' && <Portfolio account={account} />}
+                <AccountCurve account={account} />
+              </NeedsNetwork>
+            )}
+            {account.level === 'balance' ? <p className="card">{t('balanceOnly')}</p> : <Operations account={account} />}
+          </div>
         </>
       )}
       {edit && holder && !account.closed && (

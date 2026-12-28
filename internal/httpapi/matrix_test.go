@@ -132,6 +132,9 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={joint}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={private}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={newOp}", "", [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/situation", "/spaces/{space}/reports/situation", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/todo", "/spaces/{space}/todo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/portfolio", "/spaces/{space}/portfolio", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// A category is the family's, so anybody of it asks; the amounts are of what one reads. A budget line is
 	// for who sees the budget, and a line that is not of it is missing.
@@ -281,8 +284,8 @@ var matrix = []row{
 	{"PATCH /api/v1/spaces/{space}/reports/saved/{id}", "/spaces/{space}/reports/saved/{savedReport}", `{"name":"Other"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/reports/saved/{id}", "/spaces/{space}/reports/saved/{savedReport}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
-	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
-	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":{"amount":"10.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":null}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// {jointHolding} is a position of the shared account, {privateHolding} one of Alice's private one;
 	// {jointTrade} and {privateTrade} are their movements. Below the read level there is no position.
@@ -306,6 +309,8 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/prices", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-02;1;CHF\n"}`, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/trades", "/spaces/{space}/trades", `{"id":"{newTrade}","holding_id":"{jointHolding}","day":"2026-02-02","kind":"buy","quantity":"1","amount":{"amount":"2.00","currency":"CHF"}}`, [people]int{201, 201, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/trades", "/spaces/{space}/trades", `{"id":"{newTrade}","holding_id":"{privateHolding}","day":"2026-02-02","kind":"buy","quantity":"1","amount":{"amount":"2.00","currency":"CHF"}}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// With the opening moved in the same write: for the holder alone.
+	{"POST /api/v1/spaces/{space}/trades", "/spaces/{space}/trades", `{"id":"{newTrade}","holding_id":"{jointHolding}","day":"2025-12-02","kind":"buy","quantity":"1","amount":{"amount":"2.00","currency":"CHF"},"opening":{"date":"2025-12-01","balance":{"amount":"82000.13","currency":"CHF"},"was_date":"2026-01-01","was_balance":{"amount":"82000.13","currency":"CHF"}}}`, [people]int{201, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/trades/{id}", "/spaces/{space}/trades/{jointTrade}", `{"version":1,"holding_id":"{jointHolding}","day":"2026-02-02","kind":"in","quantity":"2","amount":{"amount":"2.00","currency":"CHF"}}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/trades/{id}", "/spaces/{space}/trades/{jointTrade}", `{"version":1}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/trades/{id}", "/spaces/{space}/trades/{privateTrade}", `{"version":1}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},

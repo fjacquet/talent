@@ -81,7 +81,8 @@ export function Portfolio({ account }: { account: Account }) {
   )
 }
 
-function Row({ position: p }: { position: Position }) {
+/** A position and what it is worth; account names its account where several are listed. */
+export function Row({ position: p, account }: { position: Position; account?: string }) {
   const { t, i18n } = useTranslation()
   return (
     <Link to={`/holdings/${p.id}`} className="position">
@@ -91,6 +92,7 @@ function Row({ position: p }: { position: Position }) {
       </span>
       <span className="sub">
         {[
+          account,
           `${decimalText(p.quantity, i18n.language)} ${p.symbol}`,
           p.price && `${decimalText(p.price, i18n.language, 2)} ${p.price_currency ?? p.currency}, ${writtenDate(p.price_day!)}`,
           p.old_price && t('oldPrice'),

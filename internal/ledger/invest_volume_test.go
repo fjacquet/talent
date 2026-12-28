@@ -58,12 +58,14 @@ func TestVolumeSecurities(t *testing.T) {
 	}
 	worst("accounts with values", func() error { _, err := b.ListAccounts(ctx, b.Alice); return err })
 	worst("positions", func() error {
-		p, err := b.Portfolio(ctx, b.Alice, account)
+		p, err := b.Portfolio(ctx, b.Alice, &account)
 		if err == nil && len(p.Positions) != 201 {
 			err = fmt.Errorf("%d positions", len(p.Positions))
 		}
 		return err
 	})
+	worst("positions of all", func() error { _, err := b.Portfolio(ctx, b.Alice, nil); return err })
+	worst("situation with securities", func() error { _, err := b.Situation(ctx, b.Alice); return err })
 	worst("net worth by month", func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "month"}); return err })
 	worst("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "week"}); return err })
 	worst("net worth, ten years by month", func() error {
@@ -100,7 +102,7 @@ func TestVolumeSecuritiesOneHolding(t *testing.T) {
 		}
 	}
 	timed("accounts with values", budget, func() error { _, err := b.ListAccounts(ctx, b.Alice); return err })
-	timed("positions", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, b.Joint); return err })
+	timed("positions", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, &b.Joint); return err })
 	timed("net worth by month", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "month"}); return err })
 	timed("net worth by week", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "week"}); return err })
 	timed("net worth, ten years by month", budget, func() error {
@@ -130,5 +132,5 @@ func TestVolumeSecuritiesOneHolding(t *testing.T) {
 		}
 		return err
 	})
-	timed("positions after the prices", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, b.Joint); return err })
+	timed("positions after the prices", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, &b.Joint); return err })
 }

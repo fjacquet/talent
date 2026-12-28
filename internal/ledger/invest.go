@@ -82,6 +82,8 @@ type TradeInput struct {
 	Money      *money.Money `json:"money"`
 	To         *uuid.UUID   `json:"to_holding_id"`
 	ToQuantity string       `json:"to_quantity"`
+	// Opening moves the account back in the same write; for a new movement alone.
+	Opening *OpeningChange `json:"opening"`
 }
 
 var isinPattern = regexp.MustCompile(`^[A-Z]{2}[A-Z0-9]{9}[0-9]$`)
@@ -552,6 +554,12 @@ func (s *Service) CreateTrade(ctx context.Context, who store.Who, in TradeInput)
 		if used {
 			return ErrGone
 		}
+		// First the account: the day of the movement is then one of its days.
+		if in.Opening != nil {
+			if err := s.moveFor(ctx, tx, seq, d.account, *in.Opening); err != nil {
+				return err
+			}
+		}
 		if err := s.openFor(ctx, tx, d.account, in.Day); err != nil {
 			return err
 		}
@@ -609,6 +617,9 @@ func (s *Service) tradesToChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, v
 
 // UpdateTrade replaces what a movement says; its kind and its holdings stay.
 func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, version int, in TradeInput) (out Trades, err error) {
+	if in.Opening != nil {
+		return out, invalid("opening")
+	}
 	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.tradesToChange(ctx, tx, id, version)
 		if err != nil {

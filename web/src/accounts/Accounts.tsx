@@ -44,24 +44,35 @@ export function Accounts() {
         <Pending queries={[query]} />
       ) : (
         <>
-          <NetworkLink to="/accounts/new" className="button primary">
-            <Plus aria-hidden="true" />
-            {t('newAccount')}
-          </NetworkLink>
-          <ImportLink />
+          <div className="stack across">
+            <NetworkLink to="/accounts/new" className="button primary">
+              <Plus aria-hidden="true" />
+              {t('newAccount')}
+            </NetworkLink>
+            <ImportLink />
+          </div>
           {list.length === 0 && (
             <Card className="empty">
               <p>{t('noAccount')}</p>
             </Card>
           )}
           <Totals totals={data.totals} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />
+          {/* The column of a computer names them. */}
+          <p className="actions phone-only">
+            <Link to="/reports" className="button plain">
+              {t('reports')}
+            </Link>
+            <Link to="/portfolio" className="button plain">
+              {t('marketTitle')}
+            </Link>
+          </p>
           <ErrorMessage error={error} />
           {found.map(({ kind, group, accounts }) => {
             const heading = kind === 'hidden' ? t('hiddenAccounts') : kind === 'closed' ? t('closedAccounts') : group || (named ? t('noGroup') : '')
             return (
               <section key={`${kind} ${group}`}>
                 {heading && <h2>{heading}</h2>}
-                <ul className="card list">
+                <ul className="card list fill">
                   {accounts.map((account, i) => (
                     <li key={account.id} className="account">
                       <Row account={account} space={space.id} />

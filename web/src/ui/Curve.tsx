@@ -12,7 +12,7 @@ const margin = 6
 /** The pixels within which a finger counts as still. */
 const still = 8
 
-export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, stale, running, bars, children }: {
+export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, stale, running, bars, children, quiet }: {
   label: string
   points: Point[]
   /** Draws a value, and says it aloud; about is true of an approximate one. */
@@ -39,6 +39,8 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   bars?: boolean
   /** Said under the line about the days that the chosen point covers, both included. */
   children?: (from: string, to: string) => ReactNode
+  /** The day and its value are said for another day than the last only: the last is said above the line. */
+  quiet?: boolean
 }) {
   const { t, i18n } = useTranslation()
   // Kept by its day, so that figures read again do not move it. Give a key to forget it with the period.
@@ -49,6 +51,8 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   if (!known.length) return null
   const found = known.find((i) => points[i].day === choice) ?? known[known.length - 1]
   const [first, chosen] = [points[known[0]], points[found]]
+  // Unsaid, its place is kept: the line does not move under a finger.
+  const unsaid = quiet && found === known[known.length - 1] ? ' unsaid' : ''
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
 
   const difference = new D(chosen.value!).minus(first.value!)
@@ -130,10 +134,10 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
 
   return (
     <div className="curve">
-      <p className="hint curve-day">{on(chosen.day)}</p>
+      <p className={`hint curve-day${unsaid}`}>{on(chosen.day)}</p>
       {/* Held open while another day may have something to say, so that the line does not move under a finger. */}
       {points.some(carriedOn) && <p className="hint curve-known">{carriedOn(chosen) ?? '\u00a0'}</p>}
-      <p className="now">
+      <p className={`now${unsaid}`}>
         {about && `${about} `}
         {say(chosen.value!, rough)}
       </p>

@@ -29,7 +29,8 @@
 }
 
 .hero :focus-visible,
-.topbar :focus-visible {
+.topbar :focus-visible,
+.sidebar :focus-visible {
   outline-color: var(--gold);
 }
 
@@ -225,13 +226,22 @@
 }
 
 .topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   color: var(--on-green);
   background: var(--green);
   padding: calc(0.75rem + var(--safe-top)) calc(1.25rem + var(--safe-right)) 0.25rem calc(1.25rem + var(--safe-left));
 }
 
-.topbar .add {
-  display: none;
+/* As wide as a finger, without making the head taller. */
+.topbar .wheel {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px 0;
+  color: var(--on-green);
 }
 
 .topbar nav {
@@ -334,60 +344,16 @@
     padding-top: 1rem;
   }
 
+  /* Under the content, not under the grid: the column stays to the very end of the page. */
   .shell {
+    padding-bottom: 0;
+  }
+
+  .shell main {
     padding-bottom: 2rem;
   }
 
-  .topbar {
-    display: flex;
-    align-items: center;
-    gap: 2rem;
-    padding: calc(0.75rem + var(--safe-top)) calc(1.5rem + var(--safe-right)) 0.75rem calc(1.5rem + var(--safe-left));
-  }
-
-  .topbar nav {
-    position: static;
-    display: flex;
-    flex: 1;
-    gap: 1.5rem;
-    padding: 0;
-    background: none;
-    box-shadow: none;
-  }
-
-  .topbar nav a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    font-size: 1rem;
-    color: var(--on-green-soft);
-  }
-
-  .topbar nav a svg {
-    display: none;
-  }
-
-  .topbar nav a[aria-current] {
-    color: var(--on-green);
-    box-shadow: inset 0 -3px var(--gold);
-  }
-
-  .topbar nav .plus {
-    display: none;
-  }
-
-  .topbar nav :focus-visible {
-    outline-color: var(--gold);
-  }
-
-  .topbar .add {
-    display: inline-flex;
-    min-height: 44px;
-    font-size: 1rem;
-  }
-
   .shell .hero {
-    max-width: 42rem;
     margin: 1.5rem auto 0;
     padding: 1.25rem 1.4rem 1.4rem;
     border-radius: 22px;
@@ -399,6 +365,142 @@
 
   .update {
     inset-block-end: 6rem;
+  }
+}
+
+/* From 900 px: the column on the left, which stays while the page scrolls. */
+@media (min-width: 900px) {
+  .phone-only {
+    display: none;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: calc(1rem + var(--safe-top)) 0.75rem calc(1rem + var(--safe-bottom)) calc(0.75rem + var(--safe-left));
+    color: var(--on-green);
+    background: var(--green);
+  }
+
+  .sidebar .brand {
+    margin-inline: 0.75rem;
+  }
+
+  .sidebar nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .sidebar nav a:not(.button) {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 40px;
+    padding-inline: 0.75rem;
+    border-radius: 12px;
+    color: var(--on-green-soft);
+    text-decoration: none;
+  }
+
+  .sidebar nav a[aria-current] {
+    color: var(--on-green);
+    font-weight: 700;
+    background: #ffffff1f;
+    box-shadow: inset 3px 0 var(--gold);
+  }
+
+  .sidebar .button {
+    flex: none;
+    margin-bottom: 0.75rem;
+  }
+
+  .entry-fold {
+    display: flex;
+    gap: 0.15rem;
+  }
+
+  .sidebar nav .entry-fold a {
+    flex: 1;
+  }
+
+  .fold {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    color: var(--on-green-soft);
+    background: none;
+    cursor: pointer;
+  }
+
+  .fold[aria-expanded='false'] svg {
+    transform: rotate(-90deg);
+  }
+
+  .shortcuts p {
+    padding: 0.35rem 0.75rem 0;
+    font-size: 0.8rem;
+    color: var(--on-green-soft);
+  }
+
+  /* One line each: the mark, the name cut short, the balance. */
+  .sidebar nav .shortcuts a {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.4rem;
+    min-height: 32px;
+    padding-inline: 0.75rem 0.4rem;
+    font-size: 0.85rem;
+  }
+
+  /* `.mark` comes later in this sheet: more precise than it. */
+  .sidebar .shortcuts .mark {
+    color: var(--on-green-soft);
+  }
+
+  .shortcuts .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shortcuts a > :is(.hint, .estimate) {
+    grid-column: 2 / -1;
+  }
+
+  .sidebar .shortcuts :is(.money, .money .dec, .money .cur, .hint, .out-of-range) {
+    color: var(--on-green-soft);
+  }
+
+  /* The soft colour does not read on the ground of the current one. */
+  .sidebar .shortcuts a[aria-current] :is(.money, .money .dec, .money .cur, .hint, .out-of-range) {
+    color: var(--on-green);
+  }
+}
+
+@media screen and (min-width: 900px) {
+  .shell {
+    display: grid;
+    grid-template-columns: calc(15rem + var(--safe-left)) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* The background and the shadow that mark the current screen are dropped. */
+@media (forced-colors: active) {
+  .sidebar nav a[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 
@@ -444,7 +546,6 @@ h4 {
 }
 
 /* A large figure shrinks on a narrow phone and wraps rather than scrolls the page. */
-.home-head .money.big,
 .hero-figure .money.big {
   font-size: clamp(2rem, 12.5vw, 3.1rem);
 }
@@ -454,37 +555,318 @@ h4 {
   white-space: normal;
 }
 
-.spent.second {
-  font-size: 1.15rem;
-  margin-top: 2px;
-}
-
 .recv {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.6rem;
-  margin-top: 0.9rem;
-  padding: 0.4rem 0.9rem 0.4rem 0.65rem;
-  border-radius: 1.4rem;
-  /* No lighter: the soft decimals on it must keep their contrast. */
-  background: #ffffff14;
+  color: var(--muted);
 }
 
 .recv svg {
-  color: var(--gold);
+  color: var(--link);
 }
 
-.home-body,
-.home-main {
+.home-col {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+  min-width: 0;
   padding: 1.1rem calc(1rem + var(--safe-right)) 0 calc(1rem + var(--safe-left));
 }
 
-.home-main {
-  padding-top: 1.4rem;
+.home-col + .home-col {
+  padding-top: 0.6rem;
+}
+
+/* Where one stands: the totals on the green of the head, the year drawn in gold under each. */
+.home-alerts:empty {
+  display: none;
+}
+
+.home-alerts {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+}
+
+.home-head {
+  padding-bottom: 1rem;
+}
+
+.sit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sit-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sit-head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--on-green);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sit-rows {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.situation .figures-link {
+  display: block;
+}
+
+.sit-rows li > p {
+  margin: 0;
+}
+
+/* The total, and what it did beside it, on two short lines that stand in one column down the block. */
+.sit-figures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0 0.75rem;
+}
+
+.sit-figures .money.big {
+  font-size: clamp(1.6rem, 7.5vw, 2.4rem);
+}
+
+.sit-change {
+  display: grid;
+  justify-items: end;
+  min-height: 2.4rem;
+  margin-left: auto;
+  color: var(--on-green-soft);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.sit-change .money {
+  color: var(--on-green);
+}
+
+.spark {
+  display: block;
+  width: 100%;
+  height: 2rem;
+  margin-top: 0.2rem;
+}
+
+.spark polyline {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.sit-notes {
+  margin: 0.4rem 0 0;
+  color: var(--on-green-soft);
+  font-size: 0.85rem;
+}
+
+.sit-notes button {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  border: 1px solid #ffffff66;
+  border-radius: 12px;
+  background: none;
+  color: var(--on-green);
+  font: inherit;
+}
+
+/* The large curve of a computer, on the green: figures of the day above, small. */
+.year:empty {
+  aspect-ratio: 320 / 185;
+}
+
+/* The day read and its value on one line, over the drawing. */
+.situation .curve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+}
+
+.situation .curve svg,
+.situation .curve .span {
+  flex-basis: 100%;
+}
+
+.situation .curve .span {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.situation .curve p {
+  margin: 0;
+}
+
+.situation .curve .hint {
+  color: var(--on-green-soft);
+}
+
+.situation .curve .now {
+  font-size: 1rem;
+}
+
+.situation .curve-change {
+  display: none;
+}
+
+.situation .line-chart polyline {
+  stroke: var(--gold);
+}
+
+.situation .line-chart circle {
+  fill: var(--gold);
+}
+
+.situation .line-chart .cursor {
+  stroke: var(--on-green-soft);
+}
+
+.situation .line-chart .chosen {
+  stroke: var(--green);
+}
+
+/* The budget: a verdict, a sentence, and on a computer the lines in a table. */
+.budget-summary {
+  gap: 0.35rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.budget-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.75rem;
+}
+
+.budget-head .name {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.budget-head svg {
+  margin-left: auto;
+}
+
+.verdict {
+  font-size: 1.2rem;
+}
+
+.budget-summary .over,
+.verdict.over {
+  color: var(--danger);
+}
+
+.budget-pair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.1rem 1rem;
+  color: var(--muted);
+}
+
+.budget-pair .money {
+  color: var(--text);
+}
+
+.budget-summary table {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+}
+
+.budget-summary th,
+.budget-summary td {
+  padding: 0.45rem 0 0.45rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.budget-summary thead th {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.budget-summary th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.budget-summary tbody th a {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.budget-summary tbody th .sub,
+.budget-summary tbody th .hint {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+/* The securities: the value of each currency, its gain beside it. */
+.market-link {
+  gap: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.home .market {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 1rem;
+}
+
+.home .market .money.big {
+  font-size: 1.6rem;
+}
+
+.home-month {
+  gap: 0.3rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-month p {
+  margin: 0;
+}
+
+.home-month .money.big {
+  font-size: 1.6rem;
+}
+
+.home-month .more {
+  display: flex;
+  align-items: center;
+  color: var(--link);
+  font-weight: 600;
 }
 
 .section-head {
@@ -1072,23 +1454,36 @@ h4 {
 @media (min-width: 900px) {
   .home {
     display: grid;
-    grid-template-columns: 400px minmax(0, 1fr);
     align-items: start;
-    gap: 1.75rem;
-    max-width: 68rem;
-    margin: 0 auto;
-    padding: 1.5rem 1.5rem 0;
+    gap: 1.5rem;
+  }
+
+  .home-alerts,
+  .home > .situation {
+    grid-column: 1 / -1;
+  }
+
+  .home-alerts {
+    padding: 0;
   }
 
   .shell .home-head {
+    max-width: none;
+    width: 100%;
     margin: 0;
   }
 
-  .home-body {
-    padding: 1.4rem 0 0;
+  .sit-rows {
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 2rem;
   }
 
-  .home-main {
+  /* One currency alone does not stretch its year over the whole screen. */
+  .sit-rows li:only-child {
+    max-width: 40rem;
+  }
+
+  .home .home-col {
     padding: 0;
   }
 }
@@ -1933,6 +2328,48 @@ kbd {
   text-decoration: none;
 }
 
+/* What is left to do: its steps numbered in the order shown, the empty ones being absent. */
+.home-todo {
+  min-height: 44px;
+}
+.todo-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 1rem;
+}
+.todo-steps > li {
+  counter-increment: step;
+}
+.todo-steps h2::before {
+  content: counter(step) '. ';
+}
+.todo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0;
+}
+.todo-row .what {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.todo-row .name {
+  color: inherit;
+  font-weight: 600;
+}
+.todo-row a.name {
+  color: var(--link);
+  /* Wide enough to be touched. */
+  padding-block: 0.25rem;
+}
+
 .drop {
   position: relative;
   display: flex;
@@ -2314,17 +2751,9 @@ fieldset.card.doubt.answered {
 
 /* On a computer the doubts stay on the left and the rows run on the right. */
 @media (min-width: 900px) {
-  .page-body:has(.review) {
-    max-width: 70rem;
-  }
-
-  .shell .hero:has(+ .page-body .review) {
-    max-width: 68rem;
-  }
-
   .review {
     display: grid;
-    grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(25rem, 40%)) minmax(0, 1fr);
     align-items: start;
     gap: 2rem;
   }
@@ -2411,6 +2840,218 @@ fieldset.card.doubt.answered {
 
 .statement-item input {
   scroll-margin-block: 1rem 6rem;
+}
+
+/* A statement on a computer: the bank and Talent side by side, each side scrolling on its own, what is
+   left to explain above both. */
+
+/* A compact head: whose account, the title and the way back on one line. */
+.shell .hero:has(+ .page-body .bench) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  margin-top: 0.75rem;
+  padding-block: 0.25rem;
+}
+
+.hero:has(+ .page-body .bench) .eyebrow,
+.hero:has(+ .page-body .bench) h1 {
+  margin: 0;
+}
+
+.hero:has(+ .page-body .bench) h1 {
+  font-size: 1.25rem;
+}
+
+.hero:has(+ .page-body .bench) .back {
+  margin-inline-start: auto;
+  color: var(--on-green);
+}
+
+.page-body:has(.bench) {
+  padding-top: 0.75rem;
+}
+
+.bench {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+
+.bench-bar,
+.bench-keys {
+  grid-column: 1 / -1;
+}
+
+.bench-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 2rem;
+  padding-block: 0.6rem;
+}
+
+.bench-bar .facts {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.bench-bar .facts > div {
+  display: block;
+}
+
+/* The gap on one line, as high as the figures beside it. */
+.bench-bar .statement-gap {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-inline-start: auto;
+}
+
+.bench-bar .hero-figure {
+  font-size: 1.6rem;
+}
+
+.bench-actions {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.bench-actions .error {
+  flex-basis: 100%;
+}
+
+.bench > section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  height: max(24rem, 100dvh - 11rem);
+}
+
+/* The name of a side and what it says of itself on one line, and the search on one too. */
+.bench-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+
+.bench label.field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bench label.field input {
+  flex: 1;
+  width: auto;
+  min-height: 44px;
+}
+
+.bench .bench-scroll,
+.bench > section > ul {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.bench li {
+  /* A thousand lines: only those in sight are drawn. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 4.25rem;
+  padding-inline: 0.5rem;
+}
+
+.bench li.pointed {
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
+  box-shadow: inset 4px 0 var(--gold);
+}
+
+/* Muted text is too faint on the gold. */
+.bench li.pointed :is(.sub, .hint) {
+  color: inherit;
+}
+
+.bench-line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bench-line[aria-current] .who {
+  text-decoration: underline 2px var(--gold);
+  text-underline-offset: 4px;
+}
+
+.bench-line .who,
+.bench-likely .who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.bench-line .hint {
+  grid-column: 1 / -1;
+}
+
+.bench li :focus-visible {
+  outline-offset: -2px;
+}
+
+/* In sight however far the list under it has gone. */
+.bench-likely {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  max-height: 100%;
+  overflow-y: auto;
+  border: 2px solid var(--gold);
+}
+
+.bench-likely h3 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.bench-likely ul {
+  list-style: none;
+  padding: 0;
+}
+
+.bench-likely li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+.bench-likely .hint {
+  grid-row: 2;
+}
+
+.bench-likely .button {
+  grid-column: 3;
+  grid-row: 1 / span 2;
 }
 
 .op .locked-mark {
@@ -2793,16 +3434,6 @@ fieldset.card.doubt.answered {
   gap: 0.75rem;
 }
 
-.topbar nav a.wide {
-  display: none;
-}
-
-@media (min-width: 900px) {
-  .topbar nav a.wide {
-    display: flex;
-  }
-}
-
 .command {
   overflow-wrap: anywhere;
   user-select: all;
@@ -2881,8 +3512,7 @@ h2.late {
 }
 
 /* Budgets and goals */
-.budget-lines a,
-.warnings a {
+.budget-lines a {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -2894,8 +3524,7 @@ h2.late {
   text-decoration: none;
 }
 
-.budget-lines .name,
-.warnings .name {
+.budget-lines .name {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -2905,7 +3534,7 @@ h2.late {
 }
 
 .budget-lines .over,
-.warnings .over {
+.goal-short {
   color: var(--danger);
   font-weight: 600;
 }
@@ -3189,7 +3818,7 @@ label.position.pick {
     box-shadow: none !important;
   }
 
-  body:has(.print-head) :is(.topbar, .hero, .no-print, .segments, .toast, .compared, summary) {
+  body:has(.print-head) :is(.topbar, .sidebar, .hero, .no-print, .segments, .toast, .compared, summary) {
     display: none !important;
   }
 
@@ -3230,4 +3859,528 @@ label.position.pick {
 .line-chart rect.chosen {
   opacity: 1;
   stroke: var(--text);
+}
+
+/* Ma bourse: the totals of a currency, and the table of a computer. */
+.market p {
+  margin: 0;
+}
+
+.positions-table {
+  overflow-x: auto;
+}
+
+.positions-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.positions-table th,
+.positions-table td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.positions-table tbody th {
+  min-width: 12rem;
+  white-space: normal;
+}
+
+.positions-table .number {
+  text-align: right;
+}
+
+.positions-table th a {
+  color: var(--link);
+}
+
+.positions-table td .hint {
+  display: block;
+}
+
+.positions-table thead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.positions-table thead svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (min-width: 900px) {}
+
+/* The budget as a table, from 900 px: see useWide. */
+.budget-table {
+  padding: 0.6rem 0.75rem;
+  overflow-x: auto;
+}
+
+.budget-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.budget-table caption {
+  padding-bottom: 0.4rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.budget-table caption .hint,
+.budget-table th .hint,
+.budget-table td .hint {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.budget-table th,
+.budget-table td {
+  height: 44px;
+  padding: 0.25rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.budget-table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.budget-table thead th {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.budget-table .past {
+  color: var(--muted);
+}
+
+.budget-table .past .money {
+  font-weight: 450;
+}
+
+.budget-table a {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.budget-table a:hover {
+  text-decoration: underline;
+}
+
+.budget-table .total th,
+.budget-table .total td {
+  border-top: 2px solid var(--border);
+}
+
+.budget-table .group {
+  padding-top: 0.9rem;
+  color: var(--muted);
+  text-align: left;
+}
+
+.budget-table .over,
+.budget-table .over .dec,
+.budget-table .over .cur {
+  color: var(--danger);
+}
+
+.budget-table input {
+  width: 6.5rem;
+  min-height: 40px;
+  padding: 0 0.5rem;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.budget-table input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.budget-table .cell-later {
+  display: block;
+  max-width: 11rem;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.budget-table .cell-said:not(:empty) {
+  display: block;
+  max-width: 11rem;
+  margin-left: auto;
+  color: var(--danger);
+  font-size: 0.8rem;
+}
+
+.budget-table td .button,
+.budget-table td button {
+  min-width: 36px;
+  min-height: 40px;
+  padding: 0;
+}
+
+.add-line {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+@media (min-width: 900px) {}
+
+/* The page from 900 px, one rule for every screen: right beside the column, to the right edge, and past
+   120rem no further. A phone ignores these classes. */
+.columns,
+.stack {
+  display: contents;
+}
+
+@media (min-width: 900px) {
+  .shell {
+    --gutter: clamp(24px, 2vw, 32px);
+  }
+
+  .shell .hero:not(.home-head) {
+    max-width: calc(120rem - 2 * var(--gutter));
+    margin: var(--gutter) var(--gutter) 0;
+  }
+
+  .page-body {
+    max-width: 120rem;
+    margin: 0;
+    padding-inline: var(--gutter);
+  }
+
+  .home {
+    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+    max-width: 120rem;
+    margin: 0;
+    padding: var(--gutter) var(--gutter) 0;
+  }
+
+  /* Side by side as far as each has its width; `wide` for what holds curves and tables. */
+  .columns,
+  .category-tree {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column, 22rem)), 1fr));
+    align-items: start;
+    gap: 0.75rem var(--gutter);
+  }
+
+  /* Two columns; the price stands at the right of all the rest. */
+  /* Three of them on a laptop. */
+  .columns.narrow {
+    --column: 18rem;
+  }
+
+  .columns.holding {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .holding > * {
+    grid-column: 1;
+  }
+
+  .holding > .course {
+    grid-area: 1 / 2 / span 3;
+  }
+
+  .columns.wide,
+  .reports {
+    --column: 28rem;
+  }
+
+  .reports {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column)), 1fr));
+    align-items: start;
+    gap: 0.75rem var(--gutter);
+  }
+
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .stack.across {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  /* The rows of one list fill its card in columns: no figure a screen away from its name. */
+  .page-body ul.fill {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    column-gap: var(--gutter);
+  }
+
+  .page-body ul.fill > li {
+    border-top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* What is typed or read as text stays readable, at the left. */
+  .page-body > form,
+  .page-body > .period-nav,
+  .page-body > .segments,
+  .page-body > .field,
+  .page-body > p.card,
+  .stack > form {
+    width: 100%;
+    max-width: 40rem;
+  }
+
+  .page-body > .button,
+  .stack > .button {
+    align-self: flex-start;
+  }
+
+  /* The list keeps the left, its filters stand at its right. */
+  .operations:has(> .filters-side) {
+    position: relative;
+    min-height: 44rem;
+    padding-right: calc(18rem + var(--gutter));
+  }
+
+  .filters-side {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 18rem;
+  }
+
+  .page-body > .totals,
+  .page-body > .toolbar,
+  .page-body > .card.links {
+    width: 100%;
+    max-width: 40rem;
+  }
+
+  .report-controls {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem var(--gutter);
+  }
+
+  /* A day of operations on one line each, wherever the list has the width. */
+  .card.ops {
+    container-type: inline-size;
+  }
+}
+
+@container (min-width: 40rem) {
+  .op a {
+    grid-template-columns: 42px minmax(0, 2fr) minmax(0, 3fr) minmax(max-content, 1fr);
+    padding-block: 0.35rem;
+  }
+
+  .op .disc {
+    grid-row: 1;
+  }
+
+  .op .who {
+    grid-area: 1 / 2;
+  }
+
+  .op .sub {
+    grid-area: 1 / 3;
+  }
+
+  .op .amount {
+    grid-area: 1 / 4;
+    justify-self: end;
+  }
+}
+
+.unsaid {
+  visibility: hidden;
+}
+
+/* Where one stands on a computer: budget, securities and what comes side by side, the operations under them. */
+@media (min-width: 900px) {
+  .home-alerts,
+  .home > .situation,
+  .home-ops {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Beside the column, a small computer screen is tight for the table of a budget. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .budget-table table {
+    font-size: 0.82rem;
+  }
+
+  .budget-table th,
+  .budget-table td {
+    padding-inline: 0.15rem;
+  }
+
+  .budget-table input {
+    width: 5.5rem;
+  }
+}
+
+.sidebar .count {
+  margin-inline-start: auto;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--gold);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* On a computer « À faire » reads as one table: the step, the account, what, the button. */
+@media (min-width: 900px) {
+  .todo-steps {
+    gap: 0.75rem;
+  }
+
+  .todo-steps > li {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gutter);
+  }
+
+  .todo-steps h2 {
+    padding-top: 1rem;
+  }
+
+  .todo-row .what {
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1rem;
+  }
+
+  .todo-row .what > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .todo-row .button {
+    min-width: 8rem;
+  }
+}
+
+/* Beside the column, the table of the securities is tight up to a wide screen. */
+@media (min-width: 900px) and (max-width: 1399px) {
+  .positions-table table {
+    font-size: 0.8rem;
+  }
+
+  .positions-table th,
+  .positions-table td {
+    padding-inline: 0.2rem;
+  }
+
+  .positions-table .money .cur {
+    font-size: 0.75em;
+  }
+}
+
+/* Bought or held already: two choices, a line each. */
+.how-choices {
+  display: flex;
+  flex-direction: column;
+}
+
+.how-choices label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+
+.how-choices input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--green);
+}
+
+.position-beside {
+  display: none;
+}
+
+/* « + » on an account of securities from 900 px: the entry at the left, the position beside it. */
+@media (min-width: 900px) {
+  .entry:has(.position-beside) {
+    max-width: 56rem;
+    margin: 0;
+    padding-inline: clamp(24px, 2vw, 32px);
+  }
+
+  .entry:has(.position-beside) :is(.entry-top, .entry-hero) {
+    max-width: 30rem;
+  }
+
+  .entry:has(.position-beside) .entry-body {
+    display: grid;
+    grid-template-columns: minmax(0, 30rem) minmax(0, 20rem);
+    align-items: start;
+    column-gap: 2rem;
+    padding-inline: 0;
+  }
+
+  .entry-body > * {
+    grid-column: 1;
+  }
+
+  .entry-body > .position-beside {
+    display: flex;
+    grid-area: 1 / 2 / span 3;
+  }
+}
+
+.sentence::first-letter {
+  text-transform: uppercase;
+}
+
+.positions-table .under {
+  display: none;
+}
+
+/* A small computer screen: average and remaining cost under the name, rather than a table that scrolls. */
+@media (max-width: 1099px) {
+  .positions-table .spare {
+    display: none;
+  }
+
+  .positions-table .under {
+    display: block;
+    font-weight: 400;
+  }
+
+  .positions-table tbody th {
+    min-width: 8rem;
+  }
 }

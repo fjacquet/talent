@@ -32,6 +32,7 @@ export function MergeDialog({ kind, from, targets, onClose }: { kind: 'categorie
       (await api.GET(kind === 'categories' ? '/spaces/{space}/categories/{id}/merge' : '/spaces/{space}/payees/{id}/merge', { params: { path, query: { into } } })).data!,
   })
   const name = targets.find((c) => c.id === into)?.name
+  const lines = preview.data?.budget_lines ?? []
   return (
     <Dialog title={t('mergeTitle', { name: from.name })} onClose={onClose}>
       <label className="field">
@@ -50,6 +51,12 @@ export function MergeDialog({ kind, from, targets, onClose }: { kind: 'categorie
           <>
             <p>{t('mergeCount', { count: preview.data.operations })}</p>
             {preview.data.becomes_shared && <p>{t('mergeShared', { from: from.name, into: name })}</p>}
+            {lines.map((l) => (
+              <p key={`${l.budget} ${l.side}`}>
+                {t(l.added ? 'mergeLinesAdded' : 'mergeLinesKept', { budget: l.budget, from: from.name, into: name })}
+                {lines.some((o) => o !== l && o.budget === l.budget) && ` (${t(l.side === 'spent' ? 'spent' : 'receivedSide')})`}
+              </p>
+            ))}
             <p className="hint">{t('mergeText', { from: from.name, into: name })}</p>
           </>
         )}

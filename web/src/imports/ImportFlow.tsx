@@ -8,6 +8,7 @@ import { ApiError } from '../api/client'
 import { useSession } from '../auth/session'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
+import { useCameFrom } from '../ui/BackLink'
 import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Choose } from './Choose'
@@ -30,6 +31,9 @@ export function ImportFlow() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const queries = useQueryClient()
+  // Kept from the first screen: the next ones are told nothing.
+  const came = useCameFrom()
+  const [from] = useState(came)
   const [queue, setQueue] = useState<Queue>({ files: [], index: 0 })
   const [unknown, setUnknown] = useState<Unknown>()
   const [sending, setSending] = useState<Sending>()
@@ -195,7 +199,7 @@ export function ImportFlow() {
   }
   return (
     <Routes>
-      <Route index element={<Choose start={(files) => void start(files)} forget={() => setUnknown(undefined)} />} />
+      <Route index element={<Choose start={(files) => void start(files)} forget={() => setUnknown(undefined)} from={from} />} />
       <Route path="control" element={<History />} />
       <Route
         path="preview"
@@ -213,7 +217,7 @@ export function ImportFlow() {
           )
         }
       />
-      <Route path="done" element={<Done next={next} which={queue} />} />
+      <Route path="done" element={<Done next={next} which={queue} from={from} />} />
     </Routes>
   )
 }

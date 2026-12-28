@@ -1,7 +1,7 @@
 # Budgets et objectifs
 
-On ouvre les budgets depuis l'accueil (**Budgets**, puis **Tout voir**), ou par le menu sur un grand
-écran. Ils demandent le réseau.
+On ouvre les budgets par **Budget** dans le [menu](utiliser.md#se-reperer), ou depuis l'accueil (**Mon budget**).
+Sur un grand écran, **Objectifs** mène aux objectifs de la même page. Ils demandent le réseau.
 
 ## Un budget
 
@@ -9,16 +9,44 @@ On ouvre les budgets depuis l'accueil (**Budgets**, puis **Tout voir**), ou par 
 ligne porte une catégorie, un montant et une période : semaine, mois, trimestre, semestre ou année.
 
 - Dès trois mois complets de données, **Proposer d'après les mois passés** remplit les lignes avec les
-  moyennes des douze derniers mois au plus. À corriger avant de créer.
+  moyennes des douze derniers mois au plus. À corriger avant de créer. Si vous changez les comptes, les
+  lignes proposées que vous n'avez pas retouchées s'effacent ; les vôtres restent.
+- Rien n'est converti : en changeant de devise, un montant saisi est vidé, et le champ rappelle ce qu'il
+  était (« était 1 500 CHF »).
 - Une ligne sur une catégorie comprend ses sous-catégories, sauf celles qui ont leur propre ligne.
 - **Autres catégories** prend tout ce que les autres lignes ne prennent pas.
 - Chaque dépense compte une fois et une seule. Un remboursement diminue la dépense. Les virements, les
-  ajustements et les opérations prévues ou annulées ne comptent pas.
-- Ce qui n'entre dans aucune ligne apparaît sous **Hors budget**, pour le mois affiché.
+  ajustements et les opérations annulées ne comptent pas. Les opérations prévues ne sont pas du
+  dépensé : elles sont montrées à part.
+- Ce qui n'entre dans aucune ligne apparaît sous **Hors budget**. C'est compté sur la période des
+  lignes au mois, par exemple du 25 au 24, dont les dates sont alors écrites ; sans ligne au mois, sur
+  le mois affiché.
 
-Chaque ligne montre le dépensé, le montant, une barre et le repère du temps écoulé. Toucher une ligne
-ouvre la liste de ses opérations, avec au-dessus la [courbe](utiliser.md#lire-une-courbe) du dépensé (ou
-du reçu) additionné dans la période de la ligne, et un trait au montant prévu, report compris. L'accueil signale les lignes à 80 % et à 100 %.
+Chaque ligne montre le dépensé, le montant, une barre et le repère du temps écoulé. Elle dit aussi ce
+qui est **encore prévu** dans la période : les opérations prévues, saisies à la main ou écrites par une
+échéance. Une échéance en retard, pas encore confirmée, compte dans la période d'aujourd'hui. Le **reste**
+est le même partout : le montant, report compris, moins le dépensé et ce qui est encore prévu (« prévu
+compris »).
+
+Toucher une ligne ouvre la liste de ses opérations, les prévues à part sous **Encore prévu** avec leur
+total. Au-dessus, la [courbe](utiliser.md#lire-une-courbe) du dépensé (ou du reçu) additionné dans la
+période de la ligne, et un trait au montant de la ligne, report compris. L'[accueil](utiliser.md#laccueil)
+dit si vous êtes dans le budget et nomme les lignes qui dépassent.
+
+## Sur ordinateur
+
+Le budget est un tableau : les trois périodes précédentes (le dépensé), puis le **dépensé**, le **prévu**,
+le **montant** et le **reste** (montant + report − dépensé − prévu). La case du montant est celle que l'on
+saisit, avec à côté ce qui est reporté (« +100 reportés »). Le total ne compte que les lignes au
+mois ; les autres périodes et les revenus viennent dessous. Toucher un dépensé ou un prévu ouvre ses
+opérations.
+
+La personne qui a créé le budget tape le montant directement dans sa case. **Entrée** enregistre et
+descend, **Maj + Entrée** monte, les flèches haut et bas changent de ligne, **Tab** continue, **Échap**
+abandonne. Le nouveau montant vaut pour cette période et les suivantes, et il est enregistré aussitôt ;
+Si un autre montant était prévu pour plus tard, la case le dit avant d'enregistrer (« remplace aussi 750
+dès mars »). **Annuler**, dans le message, remet tous les montants comme ils étaient, ceux prévus plus tard
+compris. Si le montant a changé entre-temps, rien n'est écrit et la case montre le montant actuel. On ajoute une ligne au mois sous le tableau et on en retire une au bout de sa rangée.
 
 ## Changer un budget
 
@@ -48,10 +76,28 @@ titulaire de tous les comptes, l'écran dit aussi qui ne le voit pas.
 
 ## Objectifs d'épargne
 
-Un objectif a un nom, un montant, un compte qui l'alimente et, si l'on veut, une date. Ce qui est
-atteint est le solde du compte. Avec une date, Talent donne l'effort par mois, arrondi vers le haut ;
-sans date, le mois d'arrivée au rythme des trois derniers mois. Un objectif n'est visible que de vous.
+Un objectif a un nom, un montant, un compte qui l'alimente et, si l'on veut, une date. Seul sur son
+compte, ce qui est atteint est le solde du compte, ou le montant **mis de côté pour cet objectif** si
+vous en avez saisi un. Avec une date, Talent donne l'effort par mois, arrondi vers le haut, sur
+le nombre d'échéances mensuelles qui restent jusqu'à elle (aujourd'hui non compris, une au moins) : du
+1er janvier au 28 février, une ; du 1er janvier au 1er mars, deux. L'écran dit sur combien de mois.
+Choisir un compte d'une autre devise vide de même le montant à atteindre.
+Sans date, le mois d'arrivée au rythme des trois derniers mois. Un objectif n'est visible que de vous.
 
-La page d'un objectif montre la [courbe](utiliser.md#lire-une-courbe) du solde de ce compte, avec un trait à la cible. Un objectif
+### Plusieurs objectifs sur un compte
+
+Un même franc ne compte jamais deux fois. Dès qu'un compte porte plusieurs de vos objectifs, chacun
+compte le seul montant que vous avez mis de côté pour lui ; sans montant, il est **à répartir**. Rien ne
+bouge sur le compte. La page des objectifs dit ce qui reste (« Livret : 10 000, réparti 7 000, reste
+3 000 »), et le formulaire propose de prendre ce reste. Si vous avez réparti plus que le solde, elle dit
+ce qui manque, et aucun de ces objectifs n'est atteint. L'effort par mois porte sur ce qui manque à la
+cible ; l'arrivée estimée n'est donnée qu'à un objectif seul sur son compte. Choisir un autre compte
+vide le montant mis de côté.
+
+La limite : les objectifs d'une autre personne sur le même compte ne sont ni comptés ni signalés. Deux
+personnes peuvent donc compter le même argent.
+
+La page d'un objectif montre la [courbe](utiliser.md#lire-une-courbe) du solde de ce compte, avec un trait à la cible (seulement si l'objectif
+compte tout le solde). Un objectif
 alimenté par un compte de titres n'en a pas : la courbe du compte y ajoute la valeur des titres, que
 l'objectif ne compte pas.

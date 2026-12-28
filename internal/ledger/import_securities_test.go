@@ -34,7 +34,7 @@ var quarter = []string{
 // held is the quantity of each position of an account, by name.
 func (b book) held(account uuid.UUID) map[string]string {
 	b.t.Helper()
-	p, err := b.Portfolio(ctx, b.Alice, account)
+	p, err := b.Portfolio(ctx, b.Alice, &account)
 	b.must(err)
 	out := map[string]string{}
 	for _, x := range p.Positions {
@@ -191,7 +191,7 @@ func TestImportSecuritiesUndone(t *testing.T) {
 
 	// A position that a later movement uses stays; a sale that rests on the import keeps it whole.
 	p, r = b.load(b.Alice, selma(quarter...))
-	portfolio, err := b.Portfolio(ctx, b.Alice, account)
+	portfolio, err := b.Portfolio(ctx, b.Alice, &account)
 	b.must(err)
 	var a ledger.Holding
 	for _, x := range portfolio.Positions {

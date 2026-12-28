@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router'
 import { api, type Operation } from '../api/client'
 import { useBooks, useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
@@ -24,6 +24,7 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { CategorySelect } from './CategorySelect'
 import { asTyped, isZero, minus, sum } from './queries'
+import { BackLink } from '../ui/BackLink'
 
 type View = components['schemas']['LineView']
 type Books = NonNullable<ReturnType<typeof useBooks>['books']>
@@ -33,6 +34,7 @@ export function MatchPage() {
   const { t } = useTranslation()
   const { space } = useSession()
   const { id: account, line } = useParams()
+  const { state } = useLocation()
   const { books, queries } = useBooks(space.id)
   const query = useQuery({
     queryKey: ['bankLine', space.id, line],
@@ -40,10 +42,12 @@ export function MatchPage() {
   })
   return (
     <Page title={t('lineTitle')} eyebrow={books?.accounts.get(account!)?.name}>
-      <Link to={`/accounts/${account}/lines`} className="back">
-        <ChevronLeft aria-hidden="true" />
-        {t('linesTitle')}
-      </Link>
+      <BackLink>
+        <Link to={`/accounts/${account}/lines`} state={state} className="back">
+          <ChevronLeft aria-hidden="true" />
+          {t('linesTitle')}
+        </Link>
+      </BackLink>
       {!query.data || !books ? <Pending queries={[query, ...queries]} /> : <Match key={line} view={query.data} books={books} />}
     </Page>
   )
@@ -56,6 +60,7 @@ function Match({ view, books }: { view: View; books: Books }) {
   const { space } = useSession()
   const { id: account } = useParams()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const refresh = useRefresh()
   const toast = useToast()
   const undo = useUndo()
@@ -65,8 +70,24 @@ function Match({ view, books }: { view: View; books: Books }) {
   const said = (m: Amount) => formatMoney(m, i18n.language).replace('-', '−')
   const written = (amount: string) => asTyped(amount, currency, i18n.language)
 
+  const read = (text: string, of: Amount): Amount | undefined => {
+    const parsed = parseAmountInput(text, currency, sign(of))
+    return 'error' in parsed || isZero(parsed.amount) ? undefined : parsed.amount
+  }
+  const added = (now: Record<string, string>, id: string) => {
+    const c = candidates.find((x) => x.operation.id === id)
+    if (!c) return now
+    const taken = candidates.flatMap((x) => (x.operation.id in now ? [minus(read(now[x.operation.id], x.left) ?? '0')] : []))
+    const open = sum(currency, line.left, ...taken)
+    // What is open of the line, or all of the operation when it is less or of the other sign.
+    const fits = sign(open) === sign(c.left) && !isZero(open) && new D(open.amount).abs().lt(new D(c.left.amount).abs())
+    return { ...now, [id]: written(fits ? open.amount : c.left.amount) }
+  }
+
+  // An operation chosen before coming here (`?operation=`, from a statement) starts ticked.
+  const [asked] = useSearchParams()
   /** The part of the line on each chosen operation, as typed, without its sign. */
-  const [parts, setParts] = useState<Record<string, string>>({})
+  const [parts, setParts] = useState<Record<string, string>>(() => added({}, asked.get('operation') ?? ''))
   const [mode, setMode] = useState<Mode>('keep')
   const [feeCategory, setFeeCategory] = useState('')
   const [corrected, setCorrected] = useState<Record<string, string>>({})
@@ -78,10 +99,6 @@ function Match({ view, books }: { view: View; books: Books }) {
   const how: Mode = differs ? mode : 'keep'
   const gap = only && sum(currency, line.left, minus(only.left))
 
-  const read = (text: string, of: Amount): Amount | undefined => {
-    const parsed = parseAmountInput(text, currency, sign(of))
-    return 'error' in parsed || isZero(parsed.amount) ? undefined : parsed.amount
-  }
   const shares = chosen.map((c) => ({ ...c, share: how === 'keep' ? read(parts[c.operation.id], c.left) : line.left }))
   const left = sum(currency, line.left, ...shares.map((s) => minus(s.share ?? '0')))
   const amountAfter = (o: Operation) => (how === 'keep' ? o.amount : sum(currency, o.amount, gap!))
@@ -116,16 +133,9 @@ function Match({ view, books }: { view: View; books: Books }) {
     setMode('keep')
     setCorrected({})
     setParts((now) => {
-      if (!on) {
-        const { [id]: _, ...rest } = now
-        return rest
-      }
-      const c = candidates.find((x) => x.operation.id === id)!
-      const taken = candidates.flatMap((x) => (x.operation.id in now ? [minus(read(now[x.operation.id], x.left) ?? '0')] : []))
-      const open = sum(currency, line.left, ...taken)
-      // What is open of the line, or all of the operation when it is less or of the other sign.
-      const fits = sign(open) === sign(c.left) && !isZero(open) && new D(open.amount).abs().lt(new D(c.left.amount).abs())
-      return { ...now, [id]: written(fits ? open.amount : c.left.amount) }
+      if (on) return added(now, id)
+      const { [id]: _, ...rest } = now
+      return rest
     })
   }
 
@@ -152,7 +162,7 @@ function Match({ view, books }: { view: View; books: Books }) {
     }
     toast({ message: t('lineDone'), action: { label: t('undo'), run: undo } })
     // Away first: asked again here, the line is linked and the form would show nothing left.
-    navigate(`/accounts/${account}/lines`, { replace: true })
+    navigate(`/accounts/${account}/lines`, { replace: true, state })
     await refresh()
   }
 
