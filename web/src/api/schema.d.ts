@@ -8033,9 +8033,22 @@ export interface components {
                 ticked: boolean;
                 /** @description Its bank links do not add up to it, or span two statements */
                 partial?: boolean;
+                /** @description The bank lines on the operation, each with the part of it that is */
+                lines?: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: date */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                    text: string;
+                }[];
             }[];
             /** @description Bank lines of the period that no operation fully accounts for */
             unlinked: {
+                /** Format: uuid */
+                id: string;
+                /** @description What no operation accounts for yet */
+                left: components["schemas"]["Money"];
                 /** Format: date */
                 date: string;
                 amount: components["schemas"]["Money"];

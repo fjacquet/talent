@@ -44,22 +44,35 @@ func bankText(ctx context.Context, tx pgx.Tx, o Operation) (*BankText, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT l.id, coalesce(l.booked_on, l.operated_on, l.value_on)::text, a.amount::text, l.text
-		FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
-		WHERE a.space_id = `+curSpace+` AND a.operation_id = $1 ORDER BY 2, l.id`, operation)
+	lines, err := linkedLines(ctx, tx, []uuid.UUID{operation}, o.Amount.Currency)
 	if err != nil {
 		return nil, err
 	}
-	out.Left = o.Amount
+	out.Lines, out.Left = lines[operation], o.Amount
+	for _, line := range out.Lines {
+		if out.Left, err = out.Left.Add(line.Amount.Neg()); err != nil {
+			return nil, err
+		}
+	}
+	return &out, nil
+}
+
+// linkedLines are the bank lines on each of the operations, which all hold the currency, oldest first.
+func linkedLines(ctx context.Context, tx pgx.Tx, operations []uuid.UUID, currency string) (map[uuid.UUID][]LinkedLine, error) {
+	rows, err := tx.Query(ctx, `SELECT a.operation_id, l.id, coalesce(l.booked_on, l.operated_on, l.value_on)::text, a.amount::text, l.text
+		FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
+		WHERE a.space_id = `+curSpace+` AND a.operation_id = ANY($1) ORDER BY 3, l.id`, operations)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]LinkedLine{}
+	var operation uuid.UUID
 	var line LinkedLine
 	var amount string
-	_, err = pgx.ForEachRow(rows, []any{&line.ID, &line.Date, &amount, &line.Text}, func() (err error) {
-		if line.Amount, err = money.Parse(amount, o.Amount.Currency); err != nil {
-			return err
-		}
-		out.Lines = append(out.Lines, line)
-		out.Left, err = out.Left.Add(line.Amount.Neg())
+	_, err = pgx.ForEachRow(rows, []any{&operation, &line.ID, &line.Date, &amount, &line.Text}, func() (err error) {
+		line.Amount, err = money.Parse(amount, currency)
+		out[operation] = append(out[operation], line)
 		return err
 	})
-	return &out, err
+	return out, err
 }
