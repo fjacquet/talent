@@ -165,3 +165,22 @@ func TestDatabaseOutOfReachIsUnavailable(t *testing.T) {
 		}
 	}
 }
+
+// The refusal comes before the session: a parameter nobody reads gets the same answer from everyone.
+func TestUnknownQueryParameterIsRefused(t *testing.T) {
+	s := newStage(t, false)
+	alice := s.clients[holder]
+	list := s.fill("/spaces/{space}/operations", holder)
+	for path, want := range map[string]int{
+		list + "?account_id=" + s.fill("{joint}", holder): 400,
+		list + "?account=" + s.fill("{joint}", holder):    200,
+		"/me?x=1": 400,
+	} {
+		res := alice.do("GET", path, nil)
+		if res.Code != want {
+			t.Errorf("%s: %d %s", path, res.Code, res.Body)
+		} else if want == 400 && !strings.Contains(res.Body.String(), `"code":"invalid_request","field":"query"`) {
+			t.Errorf("%s: %s", path, res.Body)
+		}
+	}
+}

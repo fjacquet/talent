@@ -3723,7 +3723,10 @@ export interface paths {
         /** The picture of a proposal of one's own search */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Not read: another site gives another address, so that the new picture is loaded */
+                    site?: string;
+                };
                 header?: never;
                 path: {
                     space: components["parameters"]["Space"];

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -84,6 +85,13 @@ func New(d Deps) http.Handler {
 			// Answers hold names, codes and links: no cache keeps them.
 			mux.HandleFunc(r.pattern, func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Cache-Control", "no-store")
+				// A misspelt filter would otherwise give an unfiltered answer.
+				for name := range req.URL.Query() {
+					if !slices.Contains(r.query, name) {
+						WriteProblem(w, http.StatusBadRequest, "invalid_request", "query")
+						return
+					}
+				}
 				r.handler(w, req)
 			})
 		}

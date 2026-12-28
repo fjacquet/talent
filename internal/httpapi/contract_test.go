@@ -64,6 +64,7 @@ func checkContract(t *testing.T, r *http.Request, res *httptest.ResponseRecorder
 	}
 	// What any route may answer, described once at the top of the contract.
 	if res.Code == 413 || res.Code == 415 || strings.Contains(body, `"code":"cross_origin"`) ||
+		res.Code == 400 && strings.Contains(body, `"code":"invalid_request","field":"query"`) ||
 		res.Code == 410 && strings.HasPrefix(path, "/spaces/{space}") && strings.Contains(body, `"code":"space_deleted"`) {
 		return
 	}
@@ -135,5 +136,31 @@ func TestEveryRouteIsInContract(t *testing.T) {
 	slices.Sort(served)
 	if !slices.Equal(described, served) {
 		t.Fatalf("described %q\nserved %q", described, served)
+	}
+}
+
+// What a route accepts in its query is what the contract declares for it, neither more nor less.
+func TestRoutesDeclareTheQueryOfTheContract(t *testing.T) {
+	doc, err := contract()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range (&api{}).routes() {
+		method, path, _ := strings.Cut(r.pattern, " ")
+		item := doc.Paths.Value(strings.TrimPrefix(path, doc.Servers[0].URL))
+		if item == nil || item.GetOperation(method) == nil {
+			t.Errorf("%s is not in api/openapi.yaml", r.pattern)
+			continue
+		}
+		var declared []string
+		for _, p := range slices.Concat(item.Parameters, item.GetOperation(method).Parameters) {
+			if p.Value.In == openapi3.ParameterInQuery {
+				declared = append(declared, p.Value.Name)
+			}
+		}
+		slices.Sort(declared)
+		if served := slices.Sorted(slices.Values(r.query)); !slices.Equal(served, declared) {
+			t.Errorf("%s accepts %q, the contract declares %q", r.pattern, served, declared)
+		}
 	}
 }

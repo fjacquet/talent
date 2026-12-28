@@ -133,7 +133,7 @@ test('add by symbol: the listing is chosen, the cost of the day taken, the money
   expect(await trades(page, space, held.id)).toMatchObject([{ kind: 'in' }])
   await expect(page.getByRole('link', { name: /Bitcoin/ })).toContainText('0,08 BTC')
   await expect(page.locator('.hero-figure')).toContainText(amount('5 000,00 CHF'))
-  expect((await call<{ operations: unknown[] }>(page, 'GET', `/spaces/${space}/operations?account_id=${id}`)).operations).toEqual([])
+  expect((await call<{ operations: unknown[] }>(page, 'GET', `/spaces/${space}/operations?account=${id}`)).operations).toEqual([])
   await page.getByRole('link', { name: /Bitcoin/ }).click()
   await expect(page.locator('.facts')).toContainText(amount('3 200,00 CHF'))
 
