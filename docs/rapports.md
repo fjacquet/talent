@@ -23,6 +23,11 @@ la ligne.
 **Choisir les comptes** : le bouton **Tous les comptes** ouvre la liste de ceux que vous lisez ;
 cochez ceux du rapport. Le patrimoine net, plus bas, ne change pas.
 
+Sous le total, le **taux d'épargne** : (reçu − dépensé) / reçu, par devise, sur la période affichée. Il
+reprend les sommes des rapports, sans virements, ajustements ni lignes exclues : épargner, verser au 3a ou
+rembourser le capital d'un prêt n'est donc pas une dépense. Sans rien de reçu, pas de taux ; quand la
+dépense dépasse, la page dit de combien.
+
 ## Cumul d'une catégorie
 
 Ouverte depuis un rapport par catégorie, ou depuis le Sankey, la liste commence par une

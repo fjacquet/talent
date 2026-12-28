@@ -18,6 +18,7 @@ import { Pending } from '../ui/Pending'
 import { useChart } from '../ui/useChart'
 import { compare } from './compare'
 import { Comparison } from './Comparison'
+import { SavingsRate } from './SavingsRate'
 import { Forecast } from './Forecast'
 import { NetWorth } from './NetWorth'
 import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
@@ -316,6 +317,7 @@ export function Reports() {
                     <span>{t(side === 'spent' ? 'totalSpent' : 'totalReceived')}</span>
                     <Money value={section.total.amount} currency={currency} emphasis />
                   </p>
+                  <SavingsRate received={figures.received.total.amount} spent={figures.spent.total.amount} currency={currency} />
                   {section.rows.length ? <ul className="report-rows">{section.rows.map(row)}</ul> : <p className="hint">{t('nothingInPeriod')}</p>}
                 </Card>
               </Fragment>
