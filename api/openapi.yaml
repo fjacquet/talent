@@ -1630,7 +1630,8 @@ paths:
     get:
       summary: >
         The change of the total of each currency since the same day of the month before, or since the
-        first opening day when that is later, of what the net worth counts and had on both days
+        first opening day when that is later, of what the net worth counts; an account or a holding that came
+        in since is no gain, and an account closed since counts for nothing today
       parameters: [{ $ref: "#/components/parameters/Space" }]
       responses:
         "200":

@@ -15,8 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The change of the total of each currency since a month: the net worth today less what it was, of what
-// was there on both days only.
+// The change of the total of each currency since a month: the net worth today less what it was. An
+// account opened or a holding left aside is no gain; an account closed since counts for nothing today.
 
 // Situation is that change, over the accounts of the net worth.
 type Situation struct {
@@ -177,7 +177,7 @@ func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]str
 
 // Situation gives, per currency, the change of the total since the same day of the month before, or
 // since the first day any account was open when that is later. The accounts and their values are those
-// of the net worth; a closed account is on neither side.
+// of the net worth; an account closed before is on neither side.
 func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, err error) {
 	out.Currencies = []SituationLine{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
@@ -188,7 +188,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 		var first time.Time
 		err = tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
 			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+s.atRead()+
-			" AND a.closed_at IS NULL", today, nil).Scan(&first)
+			" AND (a.closed_at IS NULL OR "+closedOn+" > $3::date)", today, nil, addMonths(today, -1)).Scan(&first)
 		if err != nil {
 			return err
 		}
@@ -200,8 +200,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 			since = today
 		}
 		out.Since = Date(since.Format(time.DateOnly))
-		// A closed account was closed today at the latest.
-		if out.LeftOut, err = leftOut(ctx, tx, today, nil); err != nil {
+		if out.LeftOut, err = leftOut(ctx, tx, since, nil); err != nil {
 			return err
 		}
 		latest, err := s.latest(ctx, tx)
@@ -212,8 +211,11 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 
 		var then, now []part
 		currencies := map[uuid.UUID]string{}
-		rows, err := tx.Query(ctx, s.balances()+"SELECT id, k, currency, balance::text, opening_balance::text FROM o WHERE closed_on IS NULL",
-			[]time.Time{since, today}, upTo, nil)
+		// An account closed since is in what there was, and counts for nothing today.
+		rows, err := tx.Query(ctx, s.balances()+`SELECT id, k, currency, balance::text, opening_balance::text FROM o
+			UNION ALL SELECT id, k, currency, '0', opening_balance::text FROM b
+			WHERE k = 2 AND closed_on > $4::date AND closed_on <= day AND opening_date <= $2::date`,
+			[]time.Time{since, today}, upTo, nil, since)
 		if err != nil {
 			return err
 		}
@@ -247,7 +249,8 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 			return err
 		}
 		for account, holdings := range of {
-			if opened, closed := open[account][0], open[account][1]; closed != "" || opened > upTo {
+			// The positions of an account closed since are empty today.
+			if opened, closed := open[account][0], open[account][1]; closed != "" && closed <= days[0] || opened > upTo {
 				continue
 			}
 			for i, h := range holdings {

@@ -3816,7 +3816,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The change of the total of each currency since the same day of the month before, or since the first opening day when that is later, of what the net worth counts and had on both days */
+        /** The change of the total of each currency since the same day of the month before, or since the first opening day when that is later, of what the net worth counts; an account or a holding that came in since is no gain, and an account closed since counts for nothing today */
         get: {
             parameters: {
                 query?: never;

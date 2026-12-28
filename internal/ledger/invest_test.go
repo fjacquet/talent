@@ -525,8 +525,9 @@ func TestSituation(t *testing.T) {
 	b.trade(b.Alice, deal(old, "2026-02-02", "in", "1", "10.00", ""))
 	after := b.situation(b.Alice)
 	lines := changed(after)
-	// 120 - 100 of value, 70 and 80 spent; the buy is before.
-	if !slices.Contains(lines, "CHF -130.00 1 0 0") || !slices.Contains(lines, "USD 0.00 0 1 0") || !slices.Contains(lines, "GBP - 0 0 1") {
+	// 120 - 100 of value, 70 and 80 spent; the buy is before. The account closed by hand with money on it
+	// counts for the 40 it held, and nothing today.
+	if !slices.Contains(lines, "CHF -170.00 1 0 0") || !slices.Contains(lines, "USD 0.00 0 1 0") || !slices.Contains(lines, "GBP - 0 0 1") {
 		t.Fatalf("%v (before %v)", lines, changed(got))
 	}
 
@@ -547,6 +548,9 @@ func TestSituation(t *testing.T) {
 	}
 
 	// Everything opened on 3 April: since then.
+	// Closed before since, it is on neither side.
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-02-01T10:00:00Z' WHERE id = $1", gone.ID)
+	b.must(err)
 	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2026-04-03' WHERE account_id <> $1", gone.ID)
 	b.must(err)
 	if got := b.situation(b.Alice); got.Since != "2026-04-03" {
@@ -618,6 +622,55 @@ func TestSituationLeavesTheMoneyOfWhatItLeavesAside(t *testing.T) {
 	b.trade(b.Alice, deal(coin, "2026-03-01", "reward", "1", "", ""))
 	b.trade(b.Alice, deal(coin, "2026-04-05", "buy", "1", "10000.00", ""))
 	chf("CHF 13.00 0 1 1")
+}
+
+// An account is emptied before it is closed: the money is on the other side, and nothing is gained.
+func TestSituationOfClosedAccounts(t *testing.T) {
+	b, _ := investBook(t) // the clock says 2026-04-15: since 2026-03-15
+	open := func(kind, opening, on string) uuid.UUID {
+		t.Helper()
+		in := cash("CHF", opening)
+		in.Type, in.OpeningDate = kind, on
+		a, err := b.CreateAccount(ctx, b.Alice, in)
+		b.must(err)
+		return a.ID
+	}
+	line := func() string {
+		t.Helper()
+		for _, l := range changed(b.situation(b.Alice)) {
+			if strings.HasPrefix(l, "CHF") {
+				return l
+			}
+		}
+		return ""
+	}
+	empty := func(from uuid.UUID, a, on string) {
+		t.Helper()
+		in := chf(from, b.Joint, a)
+		in.Date = ledger.Date(on)
+		b.transfer(b.Alice, in)
+		b.must(b.CloseAccount(ctx, b.Alice, from))
+	}
+	old := open("current", "10000.00", "2026-01-01")
+	broker := open("invest", "0.00", "2026-01-01")
+	h := b.holding(b.Alice, broker, "Sold Fund", "SOLD", "CHF")
+	b.trade(b.Alice, deal(h, "2026-02-02", "in", "10", "100.00", ""))
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-02-02", "10"))
+	empty(old, "10000.00", "2026-04-10")
+	if got := line(); got != "CHF 0.00 0 0 0" {
+		t.Fatalf("closed: %s", got)
+	}
+	// Sold out, emptied and closed: the sale at 12 gains 20.
+	b.trade(b.Alice, deal(h, "2026-04-11", "sell", "10", "120.00", ""))
+	empty(broker, "120.00", "2026-04-12")
+	if got := line(); got != "CHF 20.00 0 0 0" {
+		t.Fatalf("broker closed: %s", got)
+	}
+	// Opened and closed since: the money it came with is no gain.
+	empty(open("current", "5000.00", "2026-04-01"), "5000.00", "2026-04-13")
+	if got := line(); got != "CHF 20.00 1 0 0" {
+		t.Fatalf("opened and closed since: %s", got)
+	}
 }
 
 func TestPortfolioOfAll(t *testing.T) {
