@@ -1,7 +1,9 @@
 name: ci
 
+# A pull request is checked once, not again for its push; main publishes the image.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
