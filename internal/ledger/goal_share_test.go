@@ -77,3 +77,23 @@ func TestGoalsSharingAnAccount(t *testing.T) {
 		code(t, err, bad.code)
 	}
 }
+
+// An account that changed currency while it had no operation: a save that does not speak of what was set
+// aside keeps it, as the account keeps its opening balance.
+func TestSetAsideIsKeptThroughAChangeOfCurrency(t *testing.T) {
+	b := newBudgetBook(t)
+	m := amount("CHF", "40.00")
+	in := ledger.GoalInput{Name: "Trip", Account: b.Savings, Target: amount("CHF", "100.00"), SetAside: ledger.Set(&m)}
+	id, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), in)
+	b.must(err)
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET currency = 'EUR' WHERE id = $1", b.Savings)
+	b.must(err)
+	in.Target, in.SetAside = amount("EUR", "100.00"), ledger.Nullable[money.Money]{}
+	_, err = b.SetGoal(ctx, b.Alice, id, in)
+	b.must(err)
+	goals, err := b.Goals(ctx, b.Alice)
+	b.must(err)
+	if goals[0].SetAside == nil || goals[0].SetAside.String() != "40.00" || goals[0].SetAside.Currency != "EUR" {
+		t.Fatalf("goal = %+v", goals[0])
+	}
+}

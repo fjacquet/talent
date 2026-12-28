@@ -1321,7 +1321,7 @@
   "goalAsideAlone": "Optional. Without an amount, the whole balance counts.",
   "goalAsideShared": "Other goals are on this account: without an amount, this one stays to be divided.",
   "goalToDivide": "Left to divide:",
-  "goalTakeLeft": "Take what is left",
+  "goalTake": "Take",
   "goalUndivided": "To be divided",
   "goalAccount": "{{account}}:",
   "goalDivided": "divided",

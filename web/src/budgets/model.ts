@@ -1,3 +1,4 @@
+import type Decimal from 'decimal.js'
 import { D } from '../money/money'
 
 type Amount = { amount: string; currency: string }
@@ -33,4 +34,10 @@ export const some = <T extends Amount>(value: T | undefined) => (value && !new D
 /** The dates of a period that is not the calendar month of the day shown, which is then said. */
 export function otherDays(period: { from: string; to: string } | undefined, month: { from: string; to: string }) {
   return period && (period.from !== month.from || period.to !== month.to) ? period : undefined
+}
+
+/** What one press adds to what a goal has set aside: what is left on its account, up to what it still lacks. */
+export function toTake(left: Decimal, target: Decimal | undefined, aside: Decimal): Decimal | undefined {
+  const take = target ? D.min(left, target.minus(aside)) : left
+  return take.gt(0) ? take : undefined
 }

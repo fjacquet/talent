@@ -1321,7 +1321,7 @@
   "goalAsideAlone": "Facultatif. Sans montant, tout le solde compte.",
   "goalAsideShared": "D’autres objectifs sont sur ce compte : sans montant, celui-ci reste à répartir.",
   "goalToDivide": "Reste à répartir :",
-  "goalTakeLeft": "Prendre ce reste",
+  "goalTake": "Prendre",
   "goalUndivided": "À répartir",
   "goalAccount": "{{account}} :",
   "goalDivided": "réparti",

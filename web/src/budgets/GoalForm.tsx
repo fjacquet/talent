@@ -20,6 +20,7 @@ import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
+import { toTake } from './model'
 import { goalsQuery, type Goal } from './queries'
 
 export function GoalScreen() {
@@ -89,7 +90,14 @@ function Form({ goal, goals, accounts }: { goal?: Goal; goals: Goal[]; accounts:
   const aside = kept.of === account.id ? kept : { amount: '', was: undefined }
   // The other goals of this person on the account, and what the balance has left beside them.
   const others = goals.filter((g) => g.id !== goal?.id && g.account_id === account.id && g.target.currency === account.currency)
-  const left = account.balance && others.reduce((rest, g) => rest.minus(g.set_aside?.amount ?? 0), new D(account.balance.amount))
+  // An amount that does not read yet counts for nothing.
+  const read = (text: string) => {
+    const parsed = parseAmountInput(text, account.currency, 'income')
+    return 'error' in parsed ? undefined : new D(parsed.amount.amount)
+  }
+  const here = read(aside.amount) ?? new D(0)
+  const left = account.balance && others.reduce((rest, g) => rest.minus(g.set_aside?.amount ?? 0), new D(account.balance.amount)).minus(here)
+  const take = left && toTake(left, read(target.amount), here)
 
   const amountRule = (text: string) => {
     const parsed = parseAmountInput(text, account.currency, 'income')
@@ -149,7 +157,7 @@ function Form({ goal, goals, accounts }: { goal?: Goal; goals: Goal[]; accounts:
           value={aside.amount}
           onChange={(amount) => setAside({ of: account.id, amount })}
           validate={(text) => !text.trim() || amountRule(text)}
-          inputProps={{ inputMode: 'decimal', autoComplete: 'off' }}
+          inputProps={{ name: 'set_aside', inputMode: 'decimal', autoComplete: 'off' }}
         />
         {left &&
           (left.isNegative() ? (
@@ -159,9 +167,16 @@ function Form({ goal, goals, accounts }: { goal?: Goal; goals: Goal[]; accounts:
           ) : (
             <p>
               {t('goalToDivide')} <Money value={left.toString()} currency={account.currency} />{' '}
-              {left.isPositive() && !left.isZero() && (
-                <Button variant="link" onPress={() => setAside({ of: account.id, amount: typed(left.toString(), i18n.language) })}>
-                  {t('goalTakeLeft')}
+              {take && (
+                <Button
+                  variant="link"
+                  onPress={(event) => {
+                    // The button goes once taken: the field takes the focus it held.
+                    event.target.closest('form')?.querySelector<HTMLInputElement>('[name="set_aside"]')?.focus()
+                    setAside({ of: account.id, amount: typed(here.plus(take).toString(), i18n.language) })
+                  }}
+                >
+                  {t('goalTake')} <Money value={take.toString()} currency={account.currency} />
                 </Button>
               )}
             </p>
