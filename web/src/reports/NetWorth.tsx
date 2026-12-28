@@ -4,15 +4,17 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
+import { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { dateText, shiftMonth, today } from '../lib/dateInput'
+import { dateText, shiftDate, shiftMonth, today } from '../lib/dateInput'
 import { formatMoney } from '../money/money'
 import { Card } from '../ui/Card'
 import { Curve } from '../ui/Curve'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import type { Period } from '../ui/points'
+import { ofCurrency, ThatDay } from '../ui/ThatDay'
 import { Segments } from './Segments'
 
 type Line = components['schemas']['NetWorthReport']['currencies'][number]
@@ -68,7 +70,12 @@ export function NetWorth() {
 function History({ line, period }: { line: Line; period: Period }) {
   const { t, i18n } = useTranslation()
   const [opened, setOpened] = useState(false)
+  const { space } = useSession()
+  const accounts = useQuery(accountsQuery(space.id)).data?.accounts
   const { currency, points } = line
+  // Over steps longer than a day, the first point also stands for all that came before it.
+  const long = points.length > 1 && shiftDate(points[0].date, 1) !== points[1].date
+  const filter = accounts && ofCurrency(accounts, currency, (a) => a.in_total)
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   // Floats order the figures; those shown are the amounts as they came.
   const known = points.flatMap((p) => (p.balance ? [{ date: p.date, balance: p.balance }] : []))
@@ -96,7 +103,12 @@ function History({ line, period }: { line: Line; period: Period }) {
         say={(value) => <Money value={value} currency={currency} emphasis />}
         text={(value) => formatMoney({ amount: value, currency }, i18n.language)}
       >
-        {(_, to) => unpriced(points.find((p) => p.date === to)?.unpriced)}
+        {(from, to) => (
+          <>
+            {unpriced(points.find((p) => p.date === to)?.unpriced)}
+            {filter && <ThatDay from={long && to === points[0].date ? '' : from} to={to} filter={filter} />}
+          </>
+        )}
       </Curve>
       <p className="hint">
         {t('highest')} <Money value={highest.amount} currency={currency} />
