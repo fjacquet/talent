@@ -70,7 +70,9 @@ inscription publique.
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |
 | | Imports des courtiers | Fait pour Selma, Revolut Invest et Revolut Crypto |
 | | Indices | Pas fait |
-| Plus tard | Dépenses communes, prêts, autres formats | Pas fait |
+| Emprunts | Comptes de prêt : mensualité fixe ou hypothèque, taux datés, tableau des échéances, échéance enregistrée en un geste ([guide](emprunts.md)) | Fait |
+| | Pénalités, taux variable suivi seul, prêt donné à quelqu'un | Pas fait |
+| Plus tard | Dépenses communes, autres formats | Pas fait |
 | | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
 | | Cinq dernières opérations d'un tiers, imports en attente sur l'accueil | Pas fait |
 

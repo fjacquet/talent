@@ -20,6 +20,7 @@ export const countTodo = (todo: Todo, budgets: Budget[]) =>
   todo.statements.length +
   todo.lines.length +
   todo.late.length +
+  todo.loans.length +
   overLines(budgets).length
 
 /** The list of operations that the server counted. */

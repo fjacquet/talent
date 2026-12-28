@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
 import { parseBalanceInput, type AmountError } from '../lib/amountInput'
+import { negated } from '../loans/model'
 import { currencies, scaleOf } from '../money/money'
 import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
@@ -35,6 +36,10 @@ export function amountError(t: ReturnType<typeof useTranslation>['t'], error: Am
       return t(/\p{L}/u.test(text) ? 'amountNumber' : 'amountUnreadable')
   }
 }
+
+/** What the books keep of the opening typed: a loan owes what is typed. */
+export const opening = (type: AccountType, money: { amount: string; currency: string }) =>
+  type === 'loan' ? { ...money, amount: negated(money.amount) } : money
 
 export function AccountFields({
   draft,
@@ -94,14 +99,15 @@ export function AccountFields({
       </label>
       {/* The browser checks the text too, so that a refused amount never leaves and stays as typed. */}
       <Field
-        label={t('openingBalance')}
-        hint={t('openingHint')}
+        label={t(draft.type === 'loan' ? 'loanDue' : 'openingBalance')}
+        hint={t(draft.type === 'loan' ? 'loanDueHint' : 'openingHint')}
         value={draft.balance}
         onChange={(balance) => change({ balance })}
         isRequired
         validate={(text) => {
           const parsed = parseBalanceInput(text, draft.currency)
-          return 'error' in parsed ? amountError(t, parsed.error, text, draft.currency) : true
+          if ('error' in parsed) return amountError(t, parsed.error, text, draft.currency)
+          return draft.type === 'loan' && parsed.amount.amount.startsWith('-') ? t('loanDuePositive') : true
         }}
         // Not "decimal": the iPhone keyboard of that kind has no minus sign.
         inputProps={{ autoComplete: 'off' }}

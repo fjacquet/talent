@@ -182,7 +182,7 @@ export function AccountStep({
                     )}
                     <Field label={t('name')} value={nameOf(a)} onChange={(name) => set({ name })} isRequired maxLength={100} autoComplete="off" error={refused === 'name' ? t('error_invalid_request') : undefined} />
                     <Select label={t('type')} value={d.type} onChange={(event) => set({ type: event.target.value as AccountType })}>
-                        {(securities ? (['invest'] as AccountType[]) : (Object.keys(typeIcons) as AccountType[])).map((type) => (
+                        {(securities ? (['invest'] as AccountType[]) : (Object.keys(typeIcons) as AccountType[]).filter((type) => type !== 'loan')).map((type) => (
                           <option key={type} value={type}>
                             {t(`type_${type}`)}
                           </option>

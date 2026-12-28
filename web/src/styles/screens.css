@@ -4384,3 +4384,30 @@ label.position.pick {
     min-width: 8rem;
   }
 }
+
+/* A loan: the parts of the next instalment, and its table, which scrolls sideways on a phone. */
+.loan-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.loan-table {
+  overflow-x: auto;
+}
+.loan-table table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+.loan-table caption {
+  text-align: start;
+}
+.loan-table th,
+.loan-table td {
+  padding: 0.375rem 0 0.375rem 0.75rem;
+  text-align: end;
+}
+.loan-table th:first-child {
+  padding-left: 0;
+  text-align: start;
+}

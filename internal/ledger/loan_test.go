@@ -154,3 +154,14 @@ func TestLoanAndThePayingAccountOutOfSight(t *testing.T) {
 		}
 	}
 }
+
+func TestLoanTermsGoWithTheCurrency(t *testing.T) {
+	b := newBook(t)
+	id := b.loan(nil)
+	yen, opened := "JPY", amount("JPY", "-1000")
+	_, err := b.UpdateAccount(ctx, b.Alice, id, ledger.AccountPatch{Currency: &yen, OpeningBalance: &opened})
+	b.must(err)
+	if v := b.loanView(b.Alice, id); v.Terms != nil || v.Capital.String() != "1000" {
+		t.Fatalf("view = %+v", v)
+	}
+}

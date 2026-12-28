@@ -41,7 +41,7 @@ export function GoalScreen() {
   if (id && !goal) return <Navigate to="/budgets" replace />
   // What the goal counts as saved is the money of its account: of an account of securities the line
   // would add the positions, and pass a target that is not reached.
-  const fed = accounts.data.accounts.find((a) => a.id === goal?.account_id && a.level !== 'balance' && a.type !== 'invest')
+  const fed = accounts.data.accounts.find((a) => a.id === goal?.account_id && a.level !== 'balance' && a.type !== 'invest' && a.type !== 'loan')
   return (
     <Page title={title}>
       <Link to="/budgets" className="back">
