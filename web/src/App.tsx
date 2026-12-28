@@ -32,6 +32,7 @@ import { Settings } from './settings/Settings'
 import { Shell } from './shell/Shell'
 import { StatementPage } from './statements/StatementPage'
 import { StatementsPage } from './statements/StatementsPage'
+import { TodoPage } from './todo/TodoPage'
 import { Schedules } from './schedules/Schedules'
 import { UpdatePrompt } from './UpdatePrompt'
 
@@ -57,6 +58,7 @@ export function App() {
                       <Shell>
                         <Routes>
                           <Route path="/" element={<Home />} />
+                          <Route path="/todo" element={online(<TodoPage />)} />
                           <Route path="/operations" element={<OperationsScreen />} />
                           <Route path="/operations/:id" element={<OperationDetail />} />
                           <Route path="/schedules" element={<Schedules />} />

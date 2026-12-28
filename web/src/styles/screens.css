@@ -2230,6 +2230,48 @@ kbd {
   text-decoration: none;
 }
 
+/* What is left to do: its steps numbered in the order shown, the empty ones being absent. */
+.home-todo {
+  min-height: 44px;
+}
+.todo-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 1rem;
+}
+.todo-steps > li {
+  counter-increment: step;
+}
+.todo-steps h2::before {
+  content: counter(step) '. ';
+}
+.todo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0;
+}
+.todo-row .what {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.todo-row .name {
+  color: inherit;
+  font-weight: 600;
+}
+.todo-row a.name {
+  color: var(--link);
+  /* Wide enough to be touched. */
+  padding-block: 0.25rem;
+}
+
 .drop {
   position: relative;
   display: flex;
