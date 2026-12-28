@@ -64,11 +64,17 @@ func TestVolumeSecurities(t *testing.T) {
 		}
 		return err
 	})
-	worst("net worth by month", func() error { _, err := b.NetWorth(ctx, b.Alice, "", "", "month"); return err })
-	worst("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Alice, "", "", "week"); return err })
-	worst("net worth, ten years by month", func() error { _, err := b.NetWorth(ctx, b.Alice, "2016-05-01", "", "month"); return err })
-	worst("net worth by day over a year", func() error { _, err := b.NetWorth(ctx, b.Alice, aYearAgo(), "", "day"); return err })
-	worst("net worth, all", func() error { _, err := b.NetWorth(ctx, b.Alice, "", "", "auto"); return err })
+	worst("net worth by month", func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "month"}); return err })
+	worst("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "week"}); return err })
+	worst("net worth, ten years by month", func() error {
+		_, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2016-05-01", Step: "month"})
+		return err
+	})
+	worst("net worth by day over a year", func() error {
+		_, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: aYearAgo(), Step: "day"})
+		return err
+	})
+	worst("net worth, all", func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "auto"}); return err })
 }
 
 // 5 000 movements on one holding, buys and sales in turn: the page, the totals and one more movement,
@@ -95,11 +101,17 @@ func TestVolumeSecuritiesOneHolding(t *testing.T) {
 	}
 	timed("accounts with values", budget, func() error { _, err := b.ListAccounts(ctx, b.Alice); return err })
 	timed("positions", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, b.Joint); return err })
-	timed("net worth by month", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, "", "", "month"); return err })
-	timed("net worth by week", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, "", "", "week"); return err })
-	timed("net worth, ten years by month", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, "2016-05-01", "", "month"); return err })
-	timed("net worth by day over a year", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, aYearAgo(), "", "day"); return err })
-	timed("net worth, all", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, "", "", "auto"); return err })
+	timed("net worth by month", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "month"}); return err })
+	timed("net worth by week", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "week"}); return err })
+	timed("net worth, ten years by month", budget, func() error {
+		_, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2016-05-01", Step: "month"})
+		return err
+	})
+	timed("net worth by day over a year", budget, func() error {
+		_, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: aYearAgo(), Step: "day"})
+		return err
+	})
+	timed("net worth, all", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "auto"}); return err })
 	timed("one more movement", budget, func() error {
 		_, err := b.CreateTrade(ctx, b.Alice, deal(h, "2026-04-01", "in", "1", "1.00", ""))
 		return err

@@ -380,7 +380,7 @@ func TestQuoteInAnotherCurrency(t *testing.T) {
 // lastWorth is the last point of the net worth in each currency.
 func (b book) lastWorth() map[string]*apd.Decimal {
 	b.t.Helper()
-	worth, err := b.NetWorth(ctx, b.Alice, "2026-04-01", "", "month")
+	worth, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-04-01", Step: "month"})
 	b.must(err)
 	out := map[string]*apd.Decimal{}
 	for _, c := range worth.Currencies {
@@ -512,7 +512,7 @@ func TestAnnouncedSplit(t *testing.T) {
 		}
 	}
 	at := func(day string) string {
-		worth, err := b.NetWorth(ctx, b.Alice, "2026-04-01", ledger.Date(day), "month")
+		worth, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-04-01", To: ledger.Date(day), Step: "month"})
 		b.must(err)
 		for _, c := range worth.Currencies {
 			if c.Currency == "CHF" {

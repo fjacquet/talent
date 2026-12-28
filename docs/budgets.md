@@ -50,3 +50,7 @@ titulaire de tous les comptes, l'écran dit aussi qui ne le voit pas.
 Un objectif a un nom, un montant, un compte qui l'alimente et, si l'on veut, une date. Ce qui est
 atteint est le solde du compte. Avec une date, Talent donne l'effort par mois, arrondi vers le haut ;
 sans date, le mois d'arrivée au rythme des trois derniers mois. Un objectif n'est visible que de vous.
+
+La page d'un objectif montre la courbe du solde de ce compte, avec un trait à la cible. Un objectif
+alimenté par un compte de titres n'en a pas : la courbe du compte y ajoute la valeur des titres, que
+l'objectif ne compte pas.

@@ -30,7 +30,7 @@ func (b book) position(who store.Who, account, holding uuid.UUID) ledger.Positio
 // points are the net worth of one currency, "day figure".
 func (b book) points(who store.Who, currency string) (out []string) {
 	b.t.Helper()
-	report, err := b.NetWorth(ctx, who, "2026-01-31", "2026-04-15", "month")
+	report, err := b.NetWorth(ctx, who, ledger.NetWorthQuery{From: "2026-01-31", To: "2026-04-15", Step: "month"})
 	b.must(err)
 	for _, line := range report.Currencies {
 		if line.Currency != currency {

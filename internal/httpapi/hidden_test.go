@@ -109,6 +109,7 @@ func answers(t *testing.T, person, hidden int) string {
 		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12",
 		"/operations?category=none&side=spent", "/operations?payee=none&side=received",
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy",
+		"/reports/net-worth?step=auto&account=" + account,
 		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
@@ -134,7 +135,7 @@ func answers(t *testing.T, person, hidden int) string {
 	call("PUT", "/spaces/{space}/holdings/"+holding+"/prices", `{"day":"2026-02-02","price":"3"}`)
 	call("POST", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-03;4;CHF\n"}`)
 	for _, path := range []string{"/accounts", "/accounts/" + invest + "/portfolio", "/holdings/" + holding,
-		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12"} {
+		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12", "/reports/net-worth?step=auto&account=" + invest} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	preview := call("GET", "/spaces/{space}/undo", "")

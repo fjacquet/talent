@@ -18,6 +18,13 @@ devises, créez trois comptes. Un nouveau compte n'est visible que de vous.
 du total. **Clôturer** garde l'historique ; il faut un solde à zéro et aucune opération prévue. Seul un compte
 sans opération peut être supprimé.
 
+## Suivre le solde d'un compte
+
+La page d'un compte que vous lisez montre son solde à la fin de chaque jour, sur **1 mois**, **1 an** ou
+**Tout**, et se lit comme la courbe du [patrimoine net](rapports.md#patrimoine-net). Un compte de titres
+a une courbe par devise, argent et valeur ensemble ; un compte clôturé s'arrête à sa clôture. Avec le
+seul solde, ou sans réseau, il n'y a pas de courbe.
+
 ## Saisir une dépense ou un revenu
 
 Touchez **+**, tapez le montant, puis le commerçant. La catégorie se propose seule quand le nom est

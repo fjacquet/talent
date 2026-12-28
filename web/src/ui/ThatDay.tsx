@@ -7,7 +7,7 @@ import { api, type Operation } from '../api/client'
 import { useBooks, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, today } from '../lib/dateInput'
-import { OperationDays, OperationRow } from '../operations/OperationRow'
+import { dayOf, OperationDays, OperationRow } from '../operations/OperationRow'
 import { ErrorMessage } from './ErrorMessage'
 
 /** The words for the days from from to to, both included, or for all up to to when from is empty. */
@@ -51,19 +51,25 @@ const settling = 250
  * one with state planned says what is to come, and nothing when none is written: habits and the days of a
  * series further ahead are part of the line too.
  */
-export function ThatDay({ from, to, filter }: { from: string; to: string; filter: Record<string, string> }) {
+export function ThatDay({ from, to, until = to, filter }: {
+  from: string
+  to: string
+  /** How far the list reaches, when the figure of the day counts what is dated later. */
+  until?: string
+  filter: Record<string, string>
+}) {
   const { t } = useTranslation()
   const { space } = useSession()
   const { books } = useBooks(space.id)
   const words = useDays(from, to)
-  const [asked, setAsked] = useState<{ from: string; to: string }>()
+  const [asked, setAsked] = useState<{ from: string; to: string; until: string }>()
   useEffect(() => {
-    const timer = setTimeout(() => setAsked({ from, to }), settling)
+    const timer = setTimeout(() => setAsked({ from, to, until }), settling)
     return () => clearTimeout(timer)
-  }, [from, to])
+  }, [from, to, until])
   // An empty value of the filter removes: from, to reach back to what is late.
-  const selection = (days: { from: string; to: string }) =>
-    Object.fromEntries(Object.entries({ state: 'posted', ...days, ...filter }).filter(([, v]) => v))
+  const selection = (days: { from: string; until: string }) =>
+    Object.fromEntries(Object.entries({ state: 'posted', from: days.from, to: days.until, ...filter }).filter(([, v]) => v))
   const found = useQuery({
     queryKey: ['operations', space.id, 'day', asked && selection(asked)],
     enabled: !!asked,
@@ -75,7 +81,7 @@ export function ThatDay({ from, to, filter }: { from: string; to: string; filter
   })
   const planned = filter.state === 'planned'
   // Nothing of the days before is left under the words of these.
-  const page = asked?.from === from && asked.to === to ? found.data : undefined
+  const page = asked?.from === from && asked.to === to && asked.until === until ? found.data : undefined
   // While the next answer is awaited the block stays as tall as it was: a page that shrinks under a
   // finger would move the curve.
   const block = useRef<HTMLDivElement>(null)
@@ -97,10 +103,10 @@ export function ThatDay({ from, to, filter }: { from: string; to: string; filter
     return from === to ? null : <Block ref={block} title={words('thatDay', 'thatRange')} />
   }
   const rows = { space: space.id, ...books }
-  // What reaches back to what is late says the day of each.
+  // What reaches back to what is late, or on to tomorrow, says the day of each.
   return (
     <Block ref={block} title={title}>
-      {from === to && filter.from !== '' ? (
+      {from === to && filter.from !== '' && !page.operations.some((o) => dayOf(o) > to) ? (
         <ul className="ops">
           {page.operations.map((o) => (
             <OperationRow key={o.id} operation={o} {...rows} />
@@ -109,7 +115,7 @@ export function ThatDay({ from, to, filter }: { from: string; to: string; filter
       ) : (
         <OperationDays operations={page.operations} today={today()} level="h4" {...rows} />
       )}
-      <Link className="button plain" to={`/operations?${new URLSearchParams(selection({ from, to }))}`}>
+      <Link className="button plain" to={`/operations?${new URLSearchParams(selection({ from, until }))}`}>
         {t('seeNOperations', { count: page.count })}
       </Link>
     </Block>

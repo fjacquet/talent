@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { AccountCurve } from '../accounts/AccountCurve'
 import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
@@ -35,12 +36,21 @@ export function GoalScreen() {
     )
   }
   if (id && !goal) return <Navigate to="/budgets" replace />
+  // What the goal counts as saved is the money of its account: of an account of securities the line
+  // would add the positions, and pass a target that is not reached.
+  const fed = accounts.data.accounts.find((a) => a.id === goal?.account_id && a.level !== 'balance' && a.type !== 'invest')
   return (
     <Page title={title}>
       <Link to="/budgets" className="back">
         <ChevronLeft aria-hidden="true" />
         {t('budgets')}
       </Link>
+      {fed && (
+        <AccountCurve
+          account={fed}
+          level={goal!.target.currency === fed.currency ? { value: goal!.target.amount, label: t('curveTarget') } : undefined}
+        />
+      )}
       <Form key={goal?.id} goal={goal} accounts={accounts.data.accounts.filter((a) => a.level !== 'balance' && (!a.closed || a.id === goal?.account_id))} />
     </Page>
   )
