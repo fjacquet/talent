@@ -136,10 +136,17 @@ func (b *books) budget(who store.Who, account uuid.UUID, with store.Who) {
 
 func (b *books) goal(who store.Who, account uuid.UUID) {
 	due := ledger.Date(b.today.AddDate(0, 8, 0).Format(time.DateOnly))
-	in := ledger.GoalInput{Name: "Vacances d’été", Account: account, Target: b.money("20000 CHF"), Due: &due}
-	if b.err == nil {
-		_, err := b.ledger.SetGoal(b.ctx, who, uuid.Nil(), in)
-		b.keep(err)
+	// Two share the account: each has its own part. The second comes back every year.
+	aside, part, every := b.money("8000 CHF"), b.money("1500 CHF"), 12
+	tax := ledger.Date(b.today.AddDate(0, 5, 0).Format(time.DateOnly))
+	for _, in := range []ledger.GoalInput{
+		{Name: "Vacances d’été", Account: account, Target: b.money("20000 CHF"), Due: &due, SetAside: ledger.Set(&aside)},
+		{Name: "Impôts", Account: account, Target: b.money("4800 CHF"), Due: &tax, SetAside: ledger.Set(&part), Every: ledger.Set(&every)},
+	} {
+		if b.err == nil {
+			_, err := b.ledger.SetGoal(b.ctx, who, uuid.Nil(), in)
+			b.keep(err)
+		}
 	}
 }
 

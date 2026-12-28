@@ -141,6 +141,10 @@ type ExportGoal struct {
 	Due     *Date       `json:"due_on,omitempty"`
 	// SetAside is absent from older exports.
 	SetAside *money.Money `json:"set_aside,omitempty"`
+	// Every, Anchor and SetOn are those of a provision.
+	Every  int   `json:"every_months,omitempty"`
+	Anchor *Date `json:"due_anchor,omitempty"`
+	SetOn  *Date `json:"set_on,omitempty"`
 }
 
 // ExportTick is what a person said of one operation in a statement.
@@ -670,7 +674,7 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		book, err = s.goals(ctx, tx)
 		doc.Goals = []ExportGoal{}
 		for _, g := range book.Goals {
-			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside})
+			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside, g.Every, g.Anchor, g.SetOn})
 		}
 	}
 	if err == nil {

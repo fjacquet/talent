@@ -262,10 +262,14 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err := w.ledger.ShareBudget(ctx, f.Alice, budget, []uuid.UUID{f.Bruno.User, f.Chloe.User}); err != nil {
 		t.Fatal(err)
 	}
-	aside := chf("321.09")
+	// The goal is a provision, paid once: its gestures have something to do, and to take back.
+	aside, due, every := chf("322.09"), ledger.Date("2027-01-31"), 12
 	goal, err := w.ledger.SetGoal(ctx, f.Alice, uuid.Nil(), ledger.GoalInput{Name: "Hidden-goal", Account: f.Joint, Target: chf("90000.00"),
-		SetAside: ledger.Set(&aside)})
+		SetAside: ledger.Set(&aside), Due: &due, Every: ledger.Set(&every)})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.ledger.PayProvision(ctx, f.Alice, goal, ledger.Payment{Version: 1, Amount: chf("1.00")}); err != nil {
 		t.Fatal(err)
 	}
 	back := 0

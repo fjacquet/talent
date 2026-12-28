@@ -1929,6 +1929,80 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/goals/{id}/set-aside:
+    post:
+      summary: Set the month's effort of a provision aside, once a month; no money moves
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, description: "The one seen; another by now changes nothing" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/goals/{id}/paid:
+    post:
+      summary: A provision was paid, so the amount leaves what is set aside and the date goes to the next one
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, amount]
+              properties:
+                version: { type: integer, description: "The one seen; another by now changes nothing" }
+                amount: { $ref: "#/components/schemas/Money" }
+                retarget: { type: boolean, description: "The amount paid becomes the target" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/goals/{id}/undo:
+    post:
+      summary: Take back the last payment or setting aside, while nothing else changed the provision
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, description: "The one seen; another by now changes nothing" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
   /spaces/{space}/history:
     get:
       summary: The control of the history taken over, per account and month
@@ -3016,7 +3090,7 @@ components:
       description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest` or `statement_period`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address; for logos, 20 searches and 60 images per hour and person, 8 requests at a time"
@@ -3355,11 +3429,16 @@ components:
         set_aside:
           description: Of the balance, for this goal, in the currency of the account. Absent keeps it, unless the account changes; null empties it
           oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }]
+        every_months: { type: [integer, "null"], minimum: 1, maximum: 120, description: "Makes it a provision, which needs due_on and counts only what is set aside. Absent keeps it; null makes a plain goal" }
     Goal:
       type: object
       additionalProperties: false
-      required: [id, name, account_id, target, reached, late]
+      required: [id, name, account_id, target, reached, late, version]
       properties:
+        every_months: { type: integer, minimum: 1, maximum: 120, description: "A provision, which comes back every so many months" }
+        set_this_month: { type: boolean, description: "The month's effort was already set aside" }
+        version: { type: integer }
+        undo: { type: string, enum: [put, paid], description: "What can still be taken back" }
         id: { type: string, format: uuid }
         name: { type: string }
         account_id: { type: string, format: uuid }

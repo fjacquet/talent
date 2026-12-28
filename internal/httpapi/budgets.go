@@ -133,3 +133,35 @@ func (a *api) deleteGoal(w http.ResponseWriter, r *http.Request) {
 		a.reply(w, 0, nil, a.ledger.DeleteGoal(r.Context(), membership(r).who, id))
 	}
 }
+
+// The gestures of a provision: each names the version it saw, so that twice never counts twice.
+func (a *api) setGoalAside(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		Version int `json:"version"`
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.SetAsideMonth(r.Context(), membership(r).who, id, body.Version))
+}
+
+func (a *api) payGoal(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body ledger.Payment
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.PayProvision(r.Context(), membership(r).who, id, body))
+}
+
+func (a *api) undoGoal(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		Version int `json:"version"`
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	a.reply(w, 0, nil, a.ledger.UndoProvision(r.Context(), membership(r).who, id, body.Version))
+}

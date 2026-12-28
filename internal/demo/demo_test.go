@@ -96,7 +96,7 @@ func TestFill(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(goals) != 1 || goals[0].Monthly == nil {
+			if len(goals) != 2 || goals[0].Monthly == nil || goals[1].Monthly == nil {
 				t.Errorf("goals = %+v", goals)
 			}
 			// The next start changes nothing.
