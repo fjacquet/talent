@@ -34,6 +34,8 @@ mouvement.
   l'argent, **Solde ce jour-là** est rempli pour que le solde d'aujourd'hui ne change pas ; corrigez-le
   s'il le faut. Avec un relevé validé, le solde de départ ne change pas : l'écran dit ce que devient le
   solde d'aujourd'hui.
+  La date du compte et le mouvement sont écrits ensemble : un mouvement refusé ne change rien, et
+  « Défaire » reprend les deux (ou aucun, si le solde de départ a été changé depuis).
 - **Saisir à la main**, sur l'écran de recherche, quand aucune cotation n'est la bonne. Rien trouvé,
   cours automatiques éteints ou refusés par Yahoo : le même formulaire s'ouvre (nom,
   symbole, ISIN, nature, devise), avec ce que vous avez tapé. Saisissez ensuite un mouvement « Entrée de

@@ -444,3 +444,14 @@ test('erase and sign out without network: out at once, and on the server at the 
   await expect(button(page, 'Se connecter avec ma clé d’accès')).toBeVisible()
   expect(sessions()).toBe(0)
 })
+
+test('without network « + » on an account of securities starts on money', async ({ page, server, context, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  const broker = (await account(page, space, 'Cryptos', 'CHF', '100', 'invest')).id
+  await page.reload()
+  await expect.poll(async () => JSON.stringify(await stored(page, 'copy'))).toContain('Cryptos')
+  await context.setOffline(true)
+  await page.goto(`/operations/new?account=${broker}`)
+  await expect(page.getByRole('radio', { name: 'Argent' })).toBeChecked()
+  await expect(page.getByLabel('Montant', { exact: true })).toBeVisible()
+})

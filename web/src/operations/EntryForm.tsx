@@ -206,12 +206,16 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
     : (chosenAccount ?? proposed ?? (usable.some((a) => a.id === stored) ? stored! : (usable[0]?.id ?? '')))
   const account = usable.find((a) => a.id === accountId)
   // What one does with an account of securities: movements of securities first, or money as with any other.
-  const [of, setOf] = useState<'titles' | 'money'>(() => (copy || empty ? 'money' : 'titles'))
+  // Without network it starts on money, which can be typed at once.
+  const [of, setOf] = useState<'titles' | 'money'>(() => (copy || empty || offline ? 'money' : 'titles'))
+  // Kept here: a look at money, or another account, loses nothing of a movement.
+  const [quantity, setQuantity] = useState('')
+  const [fee, setFee] = useState('')
   // An account that a payee proposes while its name is typed does not take the form away.
   const invest = !initial && !entry && account?.type === 'invest' && !(chosenAccount === undefined && proposed)
   const chooseAccount = (id: string) => {
     setAccount(id)
-    setOf('titles')
+    setOf(offline ? 'money' : 'titles')
   }
   const currency = account?.currency ?? entry?.input.amount.currency ?? 'CHF'
   const fits = (c?: Category) => !!c && (belongs(c, direction) || (direction === 'income' && !!known?.refund))
@@ -424,7 +428,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
             key={account.id}
             account={account}
             holding={holding}
-            shared={{ amount: amountText, setAmount, day: date ?? '', setDay: (iso) => setDateText(iso ? writtenDate(iso) : '') }}
+            shared={{ amount: amountText, setAmount, day: date ?? '', setDay: (iso) => setDateText(iso ? writtenDate(iso) : ''), quantity, setQuantity, fee, setFee }}
             onDone={onTraded}
           />
         </div>

@@ -1681,7 +1681,6 @@
   "addHowHeld": "I hold it already",
   "openingMove": "Start the account on {{day}}",
   "openingUnchanged": "Opening balance unchanged: {{amount}}",
-  "openingMoved": "The account now starts on {{day}}.",
   "openingThatDay": "Balance on that day",
   "openingKeeps": "So that today’s balance stays {{amount}}.",
   "openingAmountFirst": "Give the amount first.",

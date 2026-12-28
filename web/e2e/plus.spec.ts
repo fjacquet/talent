@@ -240,3 +240,52 @@ test('a validated statement keeps the opening balance, and says what today becom
   const list = await call<{ accounts: { balance: { amount: string } }[] }>(page, 'GET', `/spaces/${space}/accounts`)
   expect(list.accounts[0].balance.amount).toBe('60.00')
 })
+
+test('a refused movement leaves the account as it was, and « Défaire » gives back day and balance', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const now = new Date().toLocaleDateString('sv')
+  const lastYear = `${Number(now.slice(0, 4)) - 1}-03-12`
+  const money = { amount: '5000', currency: 'CHF' }
+  const id = (await call(page, 'POST', `/spaces/${space}/accounts`, { name: 'Cryptos', type: 'invest', currency: 'CHF', opening_balance: money, opening_date: now })).id
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: id, name: 'Jeton', symbol: 'JET', nature: 'crypto', currency: 'CHF' })
+  const state = async () => {
+    const a = (await call<{ accounts: { opening_date: string; balance: { amount: string } }[] }>(page, 'GET', `/spaces/${space}/accounts`)).accounts[0]
+    return `${a.opening_date} ${a.balance.amount}`
+  }
+  const moveIt = button(page, `Faire commencer le compte le 12 mars ${lastYear.slice(0, 4)}`)
+  await page.goto(`/accounts/${id}/trade`)
+  await page.getByLabel('Mouvement').selectOption({ label: 'Vente' })
+  await page.getByLabel('Quantité').fill('1')
+  await page.getByLabel('Produit avant frais (CHF)').fill('200')
+  await page.getByLabel('Date').fill(lastYear)
+  await moveIt.click()
+  await button(page, 'Enregistrer').click()
+  await expect(page.getByText('plus de vendu ou de sorti que détenu')).toBeVisible()
+  expect(await state()).toBe(`${now} 5000.00`)
+
+  await page.getByLabel('Mouvement').selectOption({ label: 'Achat' })
+  await page.getByLabel('Montant hors frais (CHF)').fill('200')
+  await button(page, 'Enregistrer').click()
+  await expect(title(page, 'Jeton')).toBeVisible()
+  expect(await state()).toBe(`${lastYear} 5000.00`)
+  await button(page, 'Défaire').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Défaire' }).click()
+  await expect.poll(state).toBe(`${now} 5000.00`)
+})
+
+test('a movement typed survives a look at money and another account', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Cryptos', 'CHF', '5000', 'invest')).id
+  await account(page, space, 'Courant', 'CHF', '100')
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: id, name: 'Jeton', symbol: 'JET', nature: 'crypto', currency: 'CHF' })
+  await page.goto(`/operations/new?account=${id}`)
+  await page.getByLabel('Quantité').fill('3')
+  await page.getByLabel('Frais (CHF)', { exact: true }).fill('2')
+  await page.getByRole('radio', { name: 'Argent' }).check()
+  await page.getByLabel('Compte').selectOption({ label: 'Courant (CHF)' })
+  await page.getByLabel('Compte').selectOption({ label: 'Cryptos (CHF)' })
+  await expect(page.getByLabel('Quantité')).toHaveValue('3')
+  await expect(page.getByLabel('Frais (CHF)', { exact: true })).toHaveValue('2')
+})
