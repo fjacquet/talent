@@ -106,7 +106,8 @@ type series struct {
 	Remind    int        `json:"remind_days"`
 	WriteFrom Date       `json:"write_from"`
 	AutoFrom  Date       `json:"auto_from"`
-	// StepFrom is the day the step last changed, absent while it never did.
+	// StepFrom is where the present step begins to count: the day of its change, or the day after the
+	// last occurrence ahead that stayed of the step before. Absent while the step never changed.
 	StepFrom *Date      `json:"step_from,omitempty"`
 	Stopped  *time.Time `json:"stopped_at,omitempty"`
 	Version  int        `json:"version"`
@@ -979,14 +980,18 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		}
 		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit {
 			// What is left was written under the old step, the occurrences ahead too, skipped or changed
-			// apart: the new step counts from the day after the last of them.
+			// apart: the new step counts from the day after the last of them that it does not take over.
+			// shortcut: one date for all, so one taken over before another that is not is forgotten; mark
+			// each occurrence with its step if that is ever met.
 			left, err := marksOf(ctx, tx, id)
 			if err != nil {
 				return err
 			}
 			from := today
-			if n := len(left); n > 0 && left[n-1].Day >= today {
-				from = addDays(left[n-1].Day, 1)
+			for _, m := range left {
+				if m.Day >= today && !cur.Rule.takesOver(m.Day, old.Rule) {
+					from = addDays(m.Day, 1)
+				}
 			}
 			cur.StepFrom = &from
 		}

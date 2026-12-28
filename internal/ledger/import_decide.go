@@ -810,6 +810,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		  WHERE a.space_id = o.space_id AND a.operation_id = o.id) b ON true
 		LEFT JOIN LATERAL (SELECT c.tolerance FROM schedule_occurrence m
 		  JOIN schedule c ON c.space_id = m.space_id AND c.id = m.schedule_id
+		    AND c.template->'amount'->>'currency' = o.currency
 		  WHERE m.space_id = o.space_id AND m.operation_id = o.id LIMIT 1) t ON true
 		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled'
 		  AND o.op_date BETWEEN $2::text::date - 3 AND $3::text::date + 3

@@ -232,3 +232,49 @@ func TestSchedulesAfterACurrencyWithoutDecimals(t *testing.T) {
 		t.Fatalf("series = %+v", s)
 	}
 }
+
+// An occurrence ahead that the new step has too belongs to it: paid, it still stands for the day that
+// a later move of the start alone gives it.
+func TestSeriesNewStepKeepsAnOccurrenceAheadAsItsOwn(t *testing.T) {
+	b, at := clocked(t, "2027-01-01")
+	s := b.paidUntil(at, "month", "2027-01-01", "2027-01-01")
+	at("2027-01-15")
+	b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Every, in.Start = 2, "2027-02-01" })
+	at("2027-02-01")
+	b.payPlanned("2027-02-01")
+	at("2027-02-02")
+	b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-02-10" })
+	b.run(b.Alice, s.ID)
+	if got := b.nextDue(b.served(b.Alice), "2027-02-02"); got != "2027-04-10" {
+		t.Fatalf("next = %s", got)
+	}
+}
+
+// Paid ahead of its day, an occurrence is not asked again when the new step begins a few days beside it.
+func TestSeriesNewStepBesideAnOccurrencePaidAhead(t *testing.T) {
+	b, at := clocked(t, "2027-01-01")
+	s := b.paidUntil(at, "month", "2027-01-01", "2027-01-01")
+	at("2027-01-15")
+	list, _ := b.occurrences(b.Alice, b.Joint)
+	next := list[len(list)-1]
+	b.patch(b.Alice, next.ID, next.Version, ledger.OperationPatch{OperatedOn: ledger.Set(date("2027-01-15"))})
+	b.payPlanned("2027-01-15")
+	b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Every, in.Start = 3, "2027-02-03" })
+	b.run(b.Alice, s.ID)
+	if got := b.nextDue(b.served(b.Alice), "2027-01-15"); got != "2027-05-03" {
+		t.Fatalf("next = %s", got)
+	}
+}
+
+// payPlanned confirms the occurrence planned on day.
+func (b book) payPlanned(day ledger.Date) {
+	b.t.Helper()
+	list, _ := b.occurrences(b.Alice, b.Joint)
+	for _, o := range list {
+		if o.State == "planned" && *o.OperatedOn == day {
+			b.move(b.Alice, o, "confirm")
+			return
+		}
+	}
+	b.t.Fatalf("nothing planned on %s", day)
+}
