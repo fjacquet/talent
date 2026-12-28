@@ -147,6 +147,74 @@ test('a whole session by keyboard ends with no gap and a validated statement', a
   await accessible(page, 'validated')
 })
 
+test.describe('while a link is read again', () => {
+  // The answers are held by the test: the service worker must not answer in its place.
+  test.use({ serviceWorkers: 'block' })
+
+  test('focus put elsewhere during a link stays there', async ({ page, server, authenticator: _ }) => {
+    test.slow()
+    await start(page, server)
+    const { space, id } = await books(page, [
+      [9, '-10.00', 'Kiosque'],
+      [6, '-48.20', 'Boulangerie Dubois'],
+      [4, '-7.00', 'Cafe Exemple'],
+    ])
+    const { operations } = await call<{ operations: { id: string; version: number }[] }>(page, 'GET', `/spaces/${space}/operations?account=${id}`)
+    for (const o of operations) await call(page, 'POST', `/spaces/${space}/operations/${o.id}/detach`, { version: o.version })
+    const view = await call<{ id: string }>(page, 'POST', `/spaces/${space}/accounts/${id}/statements`, {
+      to_on: day(),
+      closing: { amount: '934.80', currency: 'CHF' },
+    })
+    await page.goto(`/accounts/${id}/statements/${view.id}`)
+    const bank = page.getByRole('region', { name: 'La banque' })
+    const talent = page.getByRole('region', { name: 'Talent' })
+    const box = talent.getByRole('checkbox', { name: /Kiosque/ })
+    const likely = (name: string) => talent.getByRole('button', { name: new RegExp(`^Relier : ${name}`) })
+
+    // Once a link is sent, what is read again is held back until the test lets it go.
+    let gate: Promise<unknown> | undefined
+    let release = () => {}
+    await page.route('**/api/**', async (route) => {
+      if (route.request().method() === 'GET') await gate
+      else if (route.request().url().endsWith('/link')) gate = new Promise<void>((done) => (release = done))
+      await route.continue()
+    })
+    /** Links by `press`, goes to a box on the right before the answer is shown, and is left there. */
+    async function goesElsewhere(press: () => Promise<void>) {
+      const sent = page.waitForResponse((r) => r.url().endsWith('/link'))
+      await press()
+      await sent
+      await box.focus()
+      release()
+      await expect(page.getByText('Ligne reliée.')).toBeVisible()
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+      await expect(box).toBeFocused()
+      await page.getByRole('button', { name: 'Fermer' }).click()
+    }
+
+    // Who stays goes on to the next line, even from the button that leaves the screen with its card.
+    await bank.getByRole('button', { name: /Cafe/ }).focus()
+    await likely('Cafe').focus()
+    const sent = page.waitForResponse((r) => r.url().endsWith('/link'))
+    await page.keyboard.press('Enter')
+    await sent
+    release()
+    await expect(bank.getByRole('button', { name: /Dubois/ })).toBeFocused()
+    await page.getByRole('button', { name: 'Fermer' }).click()
+
+    // From that button, gone elsewhere.
+    await likely('Boulangerie').focus()
+    await goesElsewhere(() => page.keyboard.press('Enter'))
+    await expect(bank.getByRole('status')).toHaveText('1 ligne à relier')
+
+    // Enter on the line, which stays on screen.
+    await bank.getByRole('button', { name: /Kiosque/ }).focus()
+    await expect(likely('Kiosque')).toBeVisible()
+    await goesElsewhere(() => page.keyboard.press('Enter'))
+    await expect(bank.getByRole('status')).toHaveText('Tout est relié.')
+  })
+})
+
 test('a thousand lines stay quick to scroll', async ({ page, server, authenticator: _ }) => {
   test.slow()
   await start(page, server)
