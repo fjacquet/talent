@@ -298,11 +298,11 @@ func TestAnAccountTheFileNamesIsNotMadeAgain(t *testing.T) {
 	b.newAccount(b.Alice, "A", ibanJoint, "0")
 	p := b.preview(b.Alice, camt(ibanJoint, 100000, 1, 31, january))
 	_, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p)}})
-	code(t, err, "invalid_request")
+	invalidField(t, err, "accounts")
 
 	p = b.previewCSV(b.Alice, bankCSV("02.01.2026;Shop;-5.00;CHF"))
 	_, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p), createFor(p)}})
-	code(t, err, "invalid_request")
+	invalidField(t, err, "accounts")
 }
 
 func TestACategoryDeletedSinceTheChoiceIsNoChoice(t *testing.T) {
