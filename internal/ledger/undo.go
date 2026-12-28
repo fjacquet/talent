@@ -246,7 +246,7 @@ func clearedForGood(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err er
 		    AND c.object_id IN (SELECT object_id FROM change_log WHERE space_id = `+curSpace+`
 		      AND seq = $1 AND author = `+curUser+` AND object = 'operation')
 		    AND NOT EXISTS (SELECT FROM change_log u WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)
-		  WINDOW w AS (PARTITION BY c.object_id ORDER BY c.seq, c.version)) x
+		  WINDOW w AS (PARTITION BY c.object_id ORDER BY c.seq, c.version, c.after IS NULL DESC)) x
 		WHERE x.after IS NOT NULL AND x.after->>'cleared_by' IS NULL
 		  AND CASE WHEN x.later IS NULL THEN x.cleared_by IS NOT NULL ELSE x.found IS NOT NULL END)`, seq).Scan(&yes)
 	return yes, err

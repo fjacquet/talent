@@ -1184,12 +1184,10 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 						continue
 					}
 					// Moved to where the author may no longer write: a person confirms it, the series goes on.
-					err := s.require(ctx, tx, op.Account, LevelEdit)
-					if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-						continue
-					}
-					if err != nil {
+					if ok, err := s.canEdit(ctx, tx, op.Account); err != nil {
 						return err
+					} else if !ok {
+						continue
 					}
 					next := *op
 					next.Version, next.State = next.Version+1, "posted"

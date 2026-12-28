@@ -448,6 +448,15 @@ func TestUndoAfterStatementCleared(t *testing.T) {
 		b.validate(op)
 		b.passesTo(older)
 	})
+	// A move writes two rows of one version: the mark still shows after the one it arrived by.
+	t.Run("moved", func(t *testing.T) {
+		b := newBook(t)
+		older := b.olderSpend()
+		op := b.create(b.Alice, in(b))
+		op = b.patch(b.Alice, op.ID, op.Version, ledger.OperationPatch{Account: &b.Savings})
+		b.validate(op)
+		b.passesTo(older)
+	})
 	// Unmarked by hand and the unmarking undone, the mark is back.
 	t.Run("unmarked", func(t *testing.T) {
 		b := newBook(t)
