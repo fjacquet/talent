@@ -42,7 +42,7 @@ test('a known account, a doubt, the balances, the bank text, the same file twice
   const { space, courant } = await books(page, server)
   const file = await withDoubt(page, space, courant)
   await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
-  await page.getByRole('link', { name: 'Importer' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Importer' }).click()
   await choose(page, file)
 
   await expect(title(page, 'Vérifier')).toBeVisible()
@@ -96,7 +96,7 @@ test('an unknown account is created from the file, and the reload keeps the answ
   test.slow()
   await start(page, server)
   // The empty home leads to it.
-  await page.getByRole('link', { name: 'Importer' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Importer' }).click()
   await choose(page, camt('releve.xml', otherIban, [[9, '-10.00', 'Kiosque'], [8, '-20.00', 'Librairie']], '500.00'))
   await expect(title(page, 'Nouveau compte')).toBeVisible()
   await expect(page.getByText('Numéro •••• 3000')).toBeVisible()

@@ -1,7 +1,7 @@
 # Budgets et objectifs
 
-On ouvre les budgets depuis l'accueil (**Budgets**, puis **Tout voir**), ou par le menu sur un grand
-écran. Ils demandent le réseau.
+On ouvre les budgets par **Budget** dans le [menu](utiliser.md#se-reperer), ou depuis l'accueil. Sur un
+grand écran, **Objectifs** mène aux objectifs de la même page. Ils demandent le réseau.
 
 ## Un budget
 

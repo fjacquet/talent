@@ -1,14 +1,21 @@
-import { House, List, Plus, Settings, Wallet } from 'lucide-react'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { CalendarClock, ChartColumn, ChevronDown, FileUp, House, List, PiggyBank, Plus, Settings, Target, TrendingUp, Wallet, type LucideIcon } from 'lucide-react'
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router'
+import { AccountMark } from '../accounts/AccountMark'
+import { sections } from '../accounts/arrange'
+import { Balance } from '../accounts/Balance'
+import { accountsQuery } from '../api/queries'
 import { AuthScreen } from '../auth/AuthScreen'
 import { RecoveryCodes } from '../auth/RecoveryCodes'
+import { useSession } from '../auth/session'
 import { useKeys } from '../lib/shortcuts'
-import { Network } from '../offline/Offline'
+import { Estimate, Network } from '../offline/Offline'
 import { useUndo } from '../operations/UndoDialog'
 import { Stale } from '../ui/Pending'
 import { ShortcutsHelp } from '../ui/ShortcutsHelp'
+import { useChart } from '../ui/useChart'
 import { Brand } from './Brand'
 
 const newOperation = '/operations/new'
@@ -20,16 +27,24 @@ const ShowCodes = createContext<(codes: Codes) => void>(() => {})
 /** New recovery codes take the whole screen: nothing to tap or go back to until they are kept. */
 export const useShowCodes = () => useContext(ShowCodes)
 
-/** The frame of the app: a bottom bar with + on a phone, a top bar from 900 px. */
+/** As in the style sheets: from here a computer, to work; below a phone, to look. */
+const computer = '(min-width: 900px)'
+const watchWidth = (changed: () => void) => {
+  const query = matchMedia(computer)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
+/** The frame of the app: a bottom bar with + on a phone, a column that names every screen from 900 px. */
 export function Shell({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
+  const wide = useSyncExternalStore(watchWidth, () => matchMedia(computer).matches)
   const navigation = useNavigationType()
   // Braces: scrollTo may answer a promise, which React would take for a clean-up.
   useEffect(() => {
-    // Back or forward keeps its place.
-    if (navigation !== 'POP') window.scrollTo(0, 0)
-  }, [pathname])
+    // Back or forward keeps its place, and a part of a page that is asked for is shown by the page.
+    if (navigation !== 'POP' && !hash) window.scrollTo(0, 0)
+  }, [pathname, hash])
   // Held here, above the routes: the browser's back button changes them and leaves the codes.
   const [shown, setShown] = useState<Codes>()
   if (shown) {
@@ -46,47 +61,145 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <Shortcuts />
-      <header className="topbar">
-        <Brand />
-        <nav aria-label={t('mainNavigation')}>
-          <NavLink to="/" end>
-            <House aria-hidden="true" />
-            {t('navHome')}
-          </NavLink>
-          <NavLink to="/operations">
-            <List aria-hidden="true" />
-            {t('navOperations')}
-          </NavLink>
-          <Link to={newOperation} className="plus" aria-label={t('newOperation')}>
-            <Plus aria-hidden="true" />
-          </Link>
-          <NavLink to="/accounts">
-            <Wallet aria-hidden="true" />
-            {t('navAccounts')}
-          </NavLink>
-          {/* On a phone, from the home screen: no sixth tab. */}
-          <NavLink to="/budgets" className="wide">
-            {t('budgets')}
-          </NavLink>
-          <NavLink to="/reports" className="wide">
-            {t('reports')}
-          </NavLink>
-          <NavLink to="/settings">
-            <Settings aria-hidden="true" />
-            {t('navSettings')}
-          </NavLink>
-        </nav>
-        <Link to={newOperation} className="button primary add">
-          <Plus aria-hidden="true" />
-          {t('newOperation')}
-        </Link>
-      </header>
+      {/* One of the two only: a screen reader hears one navigation. */}
+      {wide ? <Column /> : <Bar />}
       <main>
         <Stale />
         <ShowCodes.Provider value={setShown}>{children}</ShowCodes.Provider>
         <Network />
       </main>
     </div>
+  )
+}
+
+/** The goals are a part of the page of budgets, or a goal of its own. */
+const onGoals = (pathname: string, hash: string) => pathname.startsWith('/goals') || (pathname === '/budgets' && hash === '#goals')
+
+/** The screens of the phone's bar: the wheel of the settings is at their top. */
+const wheeled = ['/', '/operations', '/budgets', '/accounts']
+
+/** On a phone, to look: five entries, and the settings behind a wheel. */
+function Bar() {
+  const { t } = useTranslation()
+  const { pathname } = useLocation()
+  const budget = pathname.startsWith('/budgets') || pathname.startsWith('/goals')
+  return (
+    <header className="topbar">
+      <Brand />
+      {wheeled.includes(pathname) && (
+        <Link to="/settings" className="wheel" aria-label={t('navSettings')}>
+          <Settings aria-hidden="true" />
+        </Link>
+      )}
+      <nav aria-label={t('mainNavigation')}>
+        <Entry to="/" icon={House} label={t('navHome')} />
+        <Entry to="/operations" icon={List} label={t('navOperations')} />
+        <Link to={newOperation} className="plus" aria-label={t('newOperation')}>
+          <Plus aria-hidden="true" />
+        </Link>
+        <Link to="/budgets" aria-current={budget ? 'page' : undefined}>
+          <PiggyBank aria-hidden="true" />
+          {t('navBudget')}
+        </Link>
+        <Entry to="/accounts" icon={Wallet} label={t('navAccounts')} />
+      </nav>
+    </header>
+  )
+}
+
+/** On a computer, to work: every screen named. */
+function Column() {
+  const { t } = useTranslation()
+  const { pathname, hash } = useLocation()
+  const goals = onGoals(pathname, hash)
+  const budget = pathname.startsWith('/budgets') && !goals
+  return (
+    <header className="sidebar">
+      <Brand />
+      <nav aria-label={t('mainNavigation')}>
+        <Link to={newOperation} className="button primary">
+          <Plus aria-hidden="true" />
+          {t('newOperation')}
+        </Link>
+        <Entry to="/" icon={House} label={t('navHome')} />
+        <Entry to="/operations" icon={List} label={t('navOperations')} />
+        <Entry to="/schedules" icon={CalendarClock} label={t('schedules')} />
+        <Entry to="/import" icon={FileUp} label={t('import')} />
+        {/* Not NavLink: the two share the path of their page. */}
+        <Link to="/budgets" aria-current={budget ? 'page' : undefined}>
+          <PiggyBank aria-hidden="true" />
+          {t('navBudget')}
+        </Link>
+        <Link to="/budgets#goals" aria-current={goals ? 'page' : undefined}>
+          <Target aria-hidden="true" />
+          {t('navGoals')}
+        </Link>
+        <AccountShortcuts />
+        <Entry to="/portfolio" icon={TrendingUp} label={t('navPortfolio')} />
+        <Entry to="/reports" icon={ChartColumn} label={t('reports')} />
+        <Entry to="/settings" icon={Settings} label={t('navSettings')} />
+      </nav>
+    </header>
+  )
+}
+
+/** « Comptes » and under it, unless folded, those that are neither hidden nor closed, as their page lists them. */
+function AccountShortcuts() {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const { pathname } = useLocation()
+  const [fold, setFold] = useChart('menu-accounts', ['open', 'shut'])
+  const list = useQuery(accountsQuery(space.id)).data?.accounts ?? []
+  const groups = sections(list).filter((s) => s.kind === 'group')
+  const named = groups.some((s) => s.group)
+  const open = fold === 'open' && groups.length > 0
+  // A shortcut to the screen shown is the current one, in place of « Comptes ».
+  const shortcut = open && groups.some((s) => s.accounts.some((a) => `${pathname}/`.startsWith(`/accounts/${a.id}/`)))
+  return (
+    <>
+      <div className="entry-fold">
+        <NavLink to="/accounts" end={shortcut}>
+          <Wallet aria-hidden="true" />
+          {t('navAccounts')}
+        </NavLink>
+        {groups.length > 0 && (
+          <button type="button" className="fold" aria-expanded={open} aria-label={t('accountShortcuts')} onClick={() => setFold(open ? 'shut' : 'open')}>
+            <ChevronDown aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="shortcuts">
+          {groups.map(({ group, accounts }) => (
+            <div key={group}>
+              {named && <p>{group || t('noGroup')}</p>}
+              <ul aria-label={named ? group || t('noGroup') : t('accountShortcuts')}>
+                {accounts.map((account) => (
+                  <li key={account.id}>
+                    <NavLink to={`/accounts/${account.id}`}>
+                      <AccountMark account={account} space={space.id} />
+                      <span className="name">{account.name}</span>
+                      {account.balance && <Balance currency={account.currency} amount={account.balance.amount} />}
+                      <Estimate account={account} />
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A screen of the menu, marked while it or one under it is shown. */
+function Entry({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
+  return (
+    <NavLink to={to} end={to === '/'}>
+      <Icon aria-hidden="true" />
+      {label}
+    </NavLink>
   )
 }
 

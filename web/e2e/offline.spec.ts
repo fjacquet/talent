@@ -76,6 +76,13 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await expect(title(page, 'Famille Exemple')).toBeVisible()
   await expect(banner(page)).toContainText(/Sans réseau · copie du \d+ \S+ à \d\d/)
   await expect(page.getByRole('main')).toContainText('Boulangerie')
+  // The shortcuts of the column have the balances of the copy.
+  const shortcut = async (balance: RegExp) => {
+    await page.setViewportSize({ width: 1280, height: 844 })
+    await expect(page.locator('.sidebar .shortcuts a', { hasText: 'Courant' })).toContainText(balance)
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
+  await shortcut(/980,00/)
 
   await enter(page, '12,50', 'Kiosque')
   await expect(page.getByText('Gardé sur cet appareil.')).toBeVisible()
@@ -83,6 +90,7 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await expect(waiting(page)).toHaveCount(2)
   await expect(banner(page)).toContainText('2 ajouts partiront')
   await expect(page.locator('.account-grid')).toContainText(/estimé\s+960,50/)
+  await shortcut(/estimé\s+960,50/)
   await shot(page, '1-home-offline')
 
   // Still there after the application is closed and opened again, without network.
@@ -214,7 +222,7 @@ test('another person on the same device sees nothing of the first', async ({ pag
   await context.route('**/api/v1/spaces/*/operations', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
   await back(page)
   await expect(banner(page)).not.toContainText('Sans réseau')
-  await nav(page, 'Réglages').click()
+  await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await button(page, 'Se déconnecter').click()
   const dialog = page.getByRole('dialog', { name: '1 ajout n’est pas envoyé' })
   await expect(dialog).toBeVisible()
@@ -298,7 +306,7 @@ test('where nothing can be kept, the app says so and works with the network', as
   await enter(page, '8', '')
   await expect(page.getByText('Enregistré : −8,00')).toBeVisible()
   expect((await entered(page, space)).length).toBe(1)
-  await nav(page, 'Réglages').click()
+  await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await expect(page.getByText('Rien ne peut être gardé sur cet appareil')).toBeVisible()
 })
 
@@ -424,7 +432,7 @@ test('erase and sign out without network: out at once, and on the server at the 
   await books(page, server)
   const { id } = await call(page, 'GET', '/me')
   const sessions = () => Number(server.sql(`SELECT count(*) FROM talent.session WHERE user_id = '${id}'`))
-  await nav(page, 'Réglages').click()
+  await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await expect(button(page, 'Ajouter une clé')).toBeEnabled()
   await context.setOffline(true)
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
@@ -436,7 +444,7 @@ test('erase and sign out without network: out at once, and on the server at the 
   await expect(button(page, 'Nouveau compte')).toBeDisabled()
   await expect(button(page, 'Importer')).toBeDisabled()
   await enter(page, '1', 'Kiosque')
-  await nav(page, 'Réglages').click()
+  await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await button(page, 'Se déconnecter').click()
   await button(page, 'Effacer et me déconnecter').click()
   // Signed out here: no book, no entry.

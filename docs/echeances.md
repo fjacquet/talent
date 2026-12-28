@@ -15,7 +15,8 @@ Une échéance du 31 tombe le dernier jour des mois plus courts, puis revient au
 
 ## La page Échéances
 
-On l'ouvre depuis l'accueil (**Échéances**, « Tout voir ») ou depuis la liste des opérations. Les
+On l'ouvre depuis l'accueil (**Échéances**, « Tout voir »), depuis la liste des opérations, ou par le
+menu sur un grand écran. Les
 opérations **en retard** sont en tête, puis ce qui est déjà écrit, mois par mois, puis **Ce qui se
 répète**. Les mois plus lointains sont repliés sous **Plus tard**. Une série terminée n'est plus
 listée. L'accueil montre ce qui est en retard et ce qui arrive dans le délai de rappel choisi (le jour

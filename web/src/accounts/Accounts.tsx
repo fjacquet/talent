@@ -55,6 +55,15 @@ export function Accounts() {
             </Card>
           )}
           <Totals totals={data.totals} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />
+          {/* The column of a computer names them. */}
+          <p className="actions phone-only">
+            <Link to="/reports" className="button plain">
+              {t('reports')}
+            </Link>
+            <Link to="/portfolio" className="button plain">
+              {t('navPortfolio')}
+            </Link>
+          </p>
           <ErrorMessage error={error} />
           {found.map(({ kind, group, accounts }) => {
             const heading = kind === 'hidden' ? t('hiddenAccounts') : kind === 'closed' ? t('closedAccounts') : group || (named ? t('noGroup') : '')

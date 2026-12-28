@@ -49,7 +49,7 @@ test('a proposal goes with its accounts and its currency, what was typed stays s
 
   await page.goto('/goals/new')
   const target = page.getByLabel(/^Montant à atteindre/)
-  const chosen = page.getByLabel('Compte')
+  const chosen = page.getByRole('main').getByLabel('Compte')
   await target.fill('3000')
   await chosen.selectOption({ label: 'Courant (CHF)' })
   await expect(target).toHaveValue('3000')

@@ -1,8 +1,9 @@
 // The budgets of a month, a bar per line, and the savings goals.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { useBooks, type Account, type Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, shiftMonth, today } from '../lib/dateInput'
@@ -34,6 +35,13 @@ export function Budgets() {
   const { books, queries } = useBooks(space.id)
   const budgets = useQuery({ ...budgetsQuery(space.id, date), placeholderData: keepPreviousData })
   const goals = useQuery(goalsQuery(space.id))
+
+  // « Objectifs » of the menu: the goals, once the page has them.
+  const { hash } = useLocation()
+  const ready = !!(books && budgets.data && goals.data)
+  useEffect(() => {
+    if (ready && hash === '#goals') document.getElementById('goals')?.scrollIntoView()
+  }, [ready, hash])
 
   if (!books || !budgets.data || !goals.data) {
     return (
@@ -68,7 +76,7 @@ export function Budgets() {
         {t('newBudget')}
       </Link>
 
-      <h2>{t('goals')}</h2>
+      <h2 id="goals">{t('goals')}</h2>
       {/* What each shared account has left to give, or lacks. */}
       {goals.data.accounts.map(({ account_id, balance, set_aside, left }) => (
         <p key={account_id}>

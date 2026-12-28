@@ -1,5 +1,16 @@
 # Utiliser
 
+## Se repérer
+
+Sur un téléphone, le menu du bas mène à l'**Accueil**, aux **Opérations**, au **Budget** et aux
+**Comptes**, avec **+** au milieu pour saisir. Les **Réglages** sont la roue dentée en haut à droite de
+ces quatre écrans. **Rapports** et **Ma bourse** s'ouvrent depuis **Comptes** ; **Échéances** et
+**Importer** depuis **Opérations**.
+
+Sur un grand écran, une colonne à gauche nomme tous les écrans, avec **Nouvelle opération** en tête. Sous
+**Comptes**, des raccourcis mènent à chaque compte qui n'est ni masqué ni clôturé, avec son solde ; le
+petit bouton à côté les replie, et l'appareil s'en souvient.
+
 ## Créer un compte
 
 Dans **Comptes**, touchez **Nouveau compte** : donnez un nom, un type, une devise et le solde de départ. Le **solde de départ** est

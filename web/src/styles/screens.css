@@ -29,7 +29,8 @@
 }
 
 .hero :focus-visible,
-.topbar :focus-visible {
+.topbar :focus-visible,
+.sidebar :focus-visible {
   outline-color: var(--gold);
 }
 
@@ -225,13 +226,22 @@
 }
 
 .topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   color: var(--on-green);
   background: var(--green);
   padding: calc(0.75rem + var(--safe-top)) calc(1.25rem + var(--safe-right)) 0.25rem calc(1.25rem + var(--safe-left));
 }
 
-.topbar .add {
-  display: none;
+/* As wide as a finger, without making the head taller. */
+.topbar .wheel {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px 0;
+  color: var(--on-green);
 }
 
 .topbar nav {
@@ -334,56 +344,13 @@
     padding-top: 1rem;
   }
 
+  /* Under the content, not under the grid: the column stays to the very end of the page. */
   .shell {
+    padding-bottom: 0;
+  }
+
+  .shell main {
     padding-bottom: 2rem;
-  }
-
-  .topbar {
-    display: flex;
-    align-items: center;
-    gap: 2rem;
-    padding: calc(0.75rem + var(--safe-top)) calc(1.5rem + var(--safe-right)) 0.75rem calc(1.5rem + var(--safe-left));
-  }
-
-  .topbar nav {
-    position: static;
-    display: flex;
-    flex: 1;
-    gap: 1.5rem;
-    padding: 0;
-    background: none;
-    box-shadow: none;
-  }
-
-  .topbar nav a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    font-size: 1rem;
-    color: var(--on-green-soft);
-  }
-
-  .topbar nav a svg {
-    display: none;
-  }
-
-  .topbar nav a[aria-current] {
-    color: var(--on-green);
-    box-shadow: inset 0 -3px var(--gold);
-  }
-
-  .topbar nav .plus {
-    display: none;
-  }
-
-  .topbar nav :focus-visible {
-    outline-color: var(--gold);
-  }
-
-  .topbar .add {
-    display: inline-flex;
-    min-height: 44px;
-    font-size: 1rem;
   }
 
   .shell .hero {
@@ -399,6 +366,136 @@
 
   .update {
     inset-block-end: 6rem;
+  }
+}
+
+/* From 900 px: the column on the left, which stays while the page scrolls. */
+@media (min-width: 900px) {
+  .phone-only {
+    display: none;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: calc(1rem + var(--safe-top)) 0.75rem calc(1rem + var(--safe-bottom)) calc(0.75rem + var(--safe-left));
+    color: var(--on-green);
+    background: var(--green);
+  }
+
+  .sidebar .brand {
+    margin-inline: 0.75rem;
+  }
+
+  .sidebar nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .sidebar nav a:not(.button) {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding-inline: 0.75rem;
+    border-radius: 12px;
+    color: var(--on-green-soft);
+    text-decoration: none;
+  }
+
+  .sidebar nav a[aria-current] {
+    color: var(--on-green);
+    font-weight: 700;
+    background: #ffffff1f;
+    box-shadow: inset 3px 0 var(--gold);
+  }
+
+  .sidebar .button {
+    flex: none;
+    margin-bottom: 0.75rem;
+  }
+
+  .entry-fold {
+    display: flex;
+    gap: 0.15rem;
+  }
+
+  .sidebar nav .entry-fold a {
+    flex: 1;
+  }
+
+  .fold {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    color: var(--on-green-soft);
+    background: none;
+    cursor: pointer;
+  }
+
+  .fold[aria-expanded='false'] svg {
+    transform: rotate(-90deg);
+  }
+
+  .shortcuts p {
+    padding: 0.35rem 0.75rem 0;
+    font-size: 0.8rem;
+    color: var(--on-green-soft);
+  }
+
+  /* The mark beside the name and the balance under it. */
+  .sidebar nav .shortcuts a {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.5rem;
+    padding-block: 0.25rem;
+    font-size: 0.9rem;
+  }
+
+  .shortcuts .mark {
+    grid-row: span 2;
+  }
+
+  .shortcuts .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sidebar .shortcuts :is(.money, .money .dec, .money .cur, .hint, .out-of-range) {
+    color: var(--on-green-soft);
+  }
+
+  /* The soft colour does not read on the ground of the current one. */
+  .sidebar .shortcuts a[aria-current] :is(.money, .money .dec, .money .cur, .hint, .out-of-range) {
+    color: var(--on-green);
+  }
+}
+
+@media screen and (min-width: 900px) {
+  .shell {
+    display: grid;
+    grid-template-columns: calc(14rem + var(--safe-left)) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* The background and the shadow that mark the current screen are dropped. */
+@media (forced-colors: active) {
+  .sidebar nav a[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 
@@ -1072,7 +1169,7 @@ h4 {
 @media (min-width: 900px) {
   .home {
     display: grid;
-    grid-template-columns: 400px minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(400px, 42%)) minmax(0, 1fr);
     align-items: start;
     gap: 1.75rem;
     max-width: 68rem;
@@ -2324,7 +2421,7 @@ fieldset.card.doubt.answered {
 
   .review {
     display: grid;
-    grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(25rem, 40%)) minmax(0, 1fr);
     align-items: start;
     gap: 2rem;
   }
@@ -2793,16 +2890,6 @@ fieldset.card.doubt.answered {
   gap: 0.75rem;
 }
 
-.topbar nav a.wide {
-  display: none;
-}
-
-@media (min-width: 900px) {
-  .topbar nav a.wide {
-    display: flex;
-  }
-}
-
 .command {
   overflow-wrap: anywhere;
   user-select: all;
@@ -3190,7 +3277,7 @@ label.position.pick {
     box-shadow: none !important;
   }
 
-  body:has(.print-head) :is(.topbar, .hero, .no-print, .segments, .toast, .compared, summary) {
+  body:has(.print-head) :is(.topbar, .sidebar, .hero, .no-print, .segments, .toast, .compared, summary) {
     display: none !important;
   }
 

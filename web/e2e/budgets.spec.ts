@@ -33,9 +33,8 @@ test('budget and goal, from the past months to the operations of a line', async 
     if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true })
   }
 
-  // From the home screen: the phone has no tab for budgets.
+  // From the home screen's link, beside the tab of the menu.
   await page.goto('/')
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Budgets' })).toBeHidden()
   await page.getByRole('main').getByRole('link', { name: 'Budgets' }).click()
   await expect(title(page, 'Budgets')).toBeVisible()
   await page.getByRole('link', { name: 'Nouveau budget' }).click()
@@ -107,7 +106,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   // On a computer, its own entry.
   await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
-  await page.getByRole('navigation').getByRole('link', { name: 'Budgets' }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Budget' }).click()
   await expect(title(page, 'Budgets')).toBeVisible()
   await shot('budgets-wide', 1280)
   await page.emulateMedia({ colorScheme: 'dark' })

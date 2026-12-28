@@ -8,8 +8,8 @@ test('enters the demonstration without a key', async ({ page, server }) => {
   await expect(title(page, 'Famille Exemple')).toBeVisible()
   await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
   await expect(title(page, 'Comptes')).toBeVisible()
-  await expect(page.getByText('Compte euros')).toBeVisible()
-  await expect(page.getByText('Compte de Sacha')).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('Compte euros')).toBeVisible()
+  await expect(page.getByRole('main').getByText('Compte de Sacha')).toHaveCount(0)
 
   await page.reload()
   await signOut(page)
@@ -17,8 +17,8 @@ test('enters the demonstration without a key', async ({ page, server }) => {
   await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
   // The home names it several times: not before the list of accounts is there.
   await expect(title(page, 'Comptes')).toBeVisible()
-  await expect(page.getByText('Compte de Sacha')).toBeVisible()
-  await expect(page.getByText('Compte euros')).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('Compte de Sacha')).toBeVisible()
+  await expect(page.getByRole('main').getByText('Compte euros')).toHaveCount(0)
 })
 
 test('someone registers next to the demonstration', async ({ page, server, authenticator: _ }) => {
@@ -65,6 +65,6 @@ test('leaving as one person and entering as the other shows nothing of the first
   await page.reload()
   await nav('Comptes').click()
   await expect(title(page, 'Comptes')).toBeVisible()
-  await expect(page.getByText('Compte de Sacha')).toBeVisible()
-  await expect(page.getByText('Compte euros')).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('Compte de Sacha')).toBeVisible()
+  await expect(page.getByRole('main').getByText('Compte euros')).toHaveCount(0)
 })
