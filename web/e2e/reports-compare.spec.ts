@@ -174,7 +174,12 @@ test('unticking, loading, eight digits, and how figures look', async ({ page, se
   await expect(row(page, 'Alimentation')).toContainText(amount('23’456’849,00'))
 
   // Eight digits on a phone: nothing to scroll sideways, the name on one line of its own.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth)
+  expect(await wide()).toBeLessThanOrEqual(390)
+  // Nor with a wider font than the one here: the large figure is the first to pass the edge.
+  await page.locator('.money.big').evaluateAll((all) => all.forEach((e) => (e.style.letterSpacing = '0.05em')))
+  expect(await wide()).toBeLessThanOrEqual(390)
+  if (shots) await page.screenshot({ path: `${shots}/eight-digits-wide-font.png`, fullPage: true })
   const name = (await row(page, 'Alimentation').getByRole('rowheader').boundingBox())!
   expect(name.width).toBeGreaterThan(200)
   const figure = row(page, 'Alimentation').getByRole('link').first()

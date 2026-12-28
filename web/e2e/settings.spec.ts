@@ -304,7 +304,11 @@ test('the last backup', async ({ page, server, context, authenticator: _ }) => {
   // Without network the age of an old answer says nothing: no line.
   await context.setOffline(true)
   await page.getByRole('navigation').getByRole('link', { name: 'Home' }).click()
-  await expect(page.getByRole('status').filter({ hasText: /offline|network/i })).toBeVisible()
+  // Said again: an answer that was still on its way says that the server is there.
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+    await expect(page.getByRole('status').filter({ hasText: /offline|network/i })).toBeVisible({ timeout: 500 })
+  }).toPass()
   await expect(line).toHaveCount(0)
   server.sql('DELETE FROM talent.last_backup')
 })
