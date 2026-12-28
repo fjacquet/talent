@@ -54,7 +54,8 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await button(page, t('createAccount')).click()
       await accessible(page, 'new account')
       await page.goto(`/accounts/${courant}`)
-      await expect(page.locator('li.op')).toHaveCount(1)
+      // The list, and the same operation under the curve, which comes after it.
+      await expect(page.locator('li.op')).toHaveCount(2)
       await accessible(page, 'account')
       await page.getByRole('link', { name: t('editAccount') }).click()
       await expect(title(page, 'Courant')).toBeVisible()

@@ -55,6 +55,7 @@ var matrix = []row{
 	{"POST /api/v1/auth/reauth/finish", "", `{"credential":{}}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
 	{"POST /api/v1/auth/logout", "", "", [people]int{204, 204, 204, 204, 204, 204, 204, 204, 204, 401}},
 	{"GET /api/v1/me", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
+	{"PATCH /api/v1/me", "", `{"color":"blue"}`, [people]int{204, 204, 204, 204, 204, 204, 204, 204, 204, 401}},
 	// Only {former} belongs to no family.
 	{"DELETE /api/v1/me", "", "", [people]int{409, 409, 409, 409, 409, 409, 409, 409, 204, 401}},
 	{"GET /api/v1/me/sessions", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},

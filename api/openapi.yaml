@@ -227,6 +227,23 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Profile" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+    patch:
+      summary: Choose the colour of the app, for all one's devices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [color]
+              properties:
+                color: { $ref: "#/components/schemas/Palette" }
+      responses:
+        "204": { description: Kept }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /me/sessions:
     get:
       summary: One's own signed-in devices
@@ -4416,13 +4433,17 @@ components:
         name: { type: string }
         role: { type: string, enum: [admin, member] }
         last_backup_at: { type: string, format: date-time, description: "In one's own spaces, to their administrators alone: when the server last sent a backup away; absent where it never did" }
+    Palette:
+      type: string
+      enum: [green, blue, plum, terracotta, slate]
     Profile:
       type: object
       additionalProperties: false
-      required: [id, name, spaces, recovery_codes_left, passkey_required, deleted_spaces]
+      required: [id, name, color, spaces, recovery_codes_left, passkey_required, deleted_spaces]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        color: { $ref: "#/components/schemas/Palette" }
         spaces:
           type: array
           items: { $ref: "#/components/schemas/Space" }

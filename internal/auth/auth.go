@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	// The zones a family may name do not depend on the files of the image.
@@ -379,16 +381,32 @@ type Profile struct {
 	Name          string    `json:"name"`
 	Spaces        []Space   `json:"spaces"`
 	RecoveryCodes int       `json:"recovery_codes_left"`
+	// Color is one of colors: the look of the app, the same on every device of the person.
+	Color string `json:"color"`
 	// Deleted are the families that were theirs and can still be taken back.
 	Deleted []DeletedSpace `json:"deleted_spaces"`
+}
+
+// The palettes of the app, as the check on app_user.color and the style sheet name them.
+var colors = []string{"green", "blue", "plum", "terracotta", "slate"}
+
+// SetColor keeps the colour that user chose. The user must come from a session.
+func (s *Service) SetColor(ctx context.Context, user uuid.UUID, color string) error {
+	if !slices.Contains(colors, color) {
+		return &Error{http.StatusBadRequest, "invalid_request", "color"}
+	}
+	return s.write(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "UPDATE app_user SET color = $2 WHERE id = $1", user, color)
+		return err
+	})
 }
 
 // Me returns the profile of user. The user must come from a session.
 func (s *Service) Me(ctx context.Context, user uuid.UUID) (p Profile, err error) {
 	err = s.read(ctx, func(tx pgx.Tx) error {
 		p.ID = user
-		err := tx.QueryRow(ctx, `SELECT name, (SELECT count(*) FROM recovery_code WHERE user_id = $1)
-			FROM app_user WHERE id = $1`, user).Scan(&p.Name, &p.RecoveryCodes)
+		err := tx.QueryRow(ctx, `SELECT name, color, (SELECT count(*) FROM recovery_code WHERE user_id = $1)
+			FROM app_user WHERE id = $1`, user).Scan(&p.Name, &p.Color, &p.RecoveryCodes)
 		if err != nil {
 			return err
 		}

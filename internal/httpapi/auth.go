@@ -77,6 +77,7 @@ func (a *api) routes() []route {
 		{"POST /api/v1/auth/reauth/finish", a.requireUser(a.reauthFinish)},
 		{"POST /api/v1/auth/logout", a.requireSession(a.logout)},
 		{"GET /api/v1/me", a.requireSession(a.me)},
+		{"PATCH /api/v1/me", a.requireUser(a.updateProfile)},
 		{"DELETE /api/v1/me", a.requireUser(a.requireRecent(a.deleteProfile))},
 		{"GET /api/v1/me/sessions", a.requireUser(a.sessions)},
 		{"DELETE /api/v1/me/sessions/{id}", a.requireUser(a.revoke)},
@@ -506,6 +507,21 @@ func (a *api) me(w http.ResponseWriter, r *http.Request) {
 		auth.Profile
 		PasskeyRequired bool `json:"passkey_required"`
 	}{profile, session(r).Limited})
+}
+
+// updateProfile changes what a person chooses for themself: the colour.
+func (a *api) updateProfile(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Color string `json:"color"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if err := a.auth.SetColor(r.Context(), session(r).User, body.Color); err != nil {
+		a.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *api) sessions(w http.ResponseWriter, r *http.Request) {

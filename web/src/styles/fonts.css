@@ -1,0 +1,65 @@
+/* The fonts one may choose. A browser downloads a file only when something is written in it. */
+@import '@fontsource/atkinson-hyperlegible/400.css';
+@import '@fontsource/atkinson-hyperlegible/700.css';
+@import '@fontsource/opendyslexic/latin-400.css';
+@import '@fontsource/opendyslexic/latin-700.css';
+
+/* The accented letters beyond the Latin ones, without the package's U+202F: the space between thousands
+   would be wider than a word, the device's own serves. */
+@font-face {
+  font-family: 'OpenDyslexic';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/opendyslexic/files/opendyslexic-extra-400-normal.woff2') format('woff2');
+  unicode-range: U+100-24F, U+1E00-1EFF;
+}
+
+@font-face {
+  font-family: 'OpenDyslexic';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/opendyslexic/files/opendyslexic-extra-700-normal.woff2') format('woff2');
+  unicode-range: U+100-24F, U+1E00-1EFF;
+}
+
+/* OpenDyslexic has no figures of one width: under it they are Atkinson's, so that amounts stay aligned. */
+@font-face {
+  font-family: 'Talent Digits';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+30-39;
+}
+
+@font-face {
+  font-family: 'Talent Digits';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+30-39;
+}
+
+/* The class writes a choice of the settings in its own font, whatever is chosen. */
+.font-default {
+  font-family: system-ui, sans-serif;
+}
+
+:root[data-font='legible'],
+.font-legible {
+  font-family: 'Atkinson Hyperlegible', system-ui, sans-serif;
+}
+
+:root[data-font='dyslexic'],
+.font-dyslexic {
+  font-family: 'Talent Digits', 'OpenDyslexic', system-ui, sans-serif;
+  /* It draws far larger than the others at the same size: brought to the height of their small letters. */
+  font-size-adjust: 0.47;
+}
+
+/* Not Georgia, whose figures hang below the line and have no common width. Without kerning: Times draws
+   « 11 » closer than the other pairs. */
+:root[data-font='serif'],
+.font-serif {
+  font-family: ui-serif, Charter, Cambria, 'Times New Roman', 'Noto Serif', serif;
+  font-kerning: none;
+}

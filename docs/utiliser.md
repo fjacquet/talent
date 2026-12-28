@@ -159,4 +159,26 @@ et favori les retrouvent.
 Sur un clavier, `/` ou `R` va au champ de recherche et `?` affiche les raccourcis. Les **Réglages**
 ont trois parties : **Moi** (vos clés d'accès, codes de secours, appareils connectés et l'export de vos
 données), **Famille** (les membres, les catégories et les tiers) et **Cet appareil** (la langue, le thème,
-les raccourcis et l'usage sans réseau).
+la police, la place du menu, les raccourcis et l'usage sans réseau).
+
+## Couleur
+
+Dans **Réglages**, **Moi** : vert (au départ), bleu, prune, terre cuite ou ardoise. La couleur est la vôtre :
+elle vous suit sur tous vos appareils, sans rien changer pour les autres membres. Elle s'applique aussi sans
+réseau ; pour la changer, le réseau est nécessaire. Après la déconnexion, l'appareil revient au vert. Ce qui a
+un sens ne change pas : le rouge d'un dépassement, le vert d'un gain, les couleurs des catégories. L'icône de
+l'application installée reste la même.
+
+## Police et place du menu
+
+Dans **Réglages**, **Cet appareil**. Les deux choix s'appliquent tout de suite et restent sur cet appareil,
+comme le thème.
+
+**Police** : l'habituelle, **Atkinson Hyperlegible** (très lisible), **OpenDyslexic** (pensée pour la
+dyslexie) ou une police à empattements de l'appareil. Chaque choix est écrit dans sa propre police. Les
+fichiers viennent de Talent, jamais d'un autre site ; une police choisie marche ensuite sans réseau. Les
+chiffres restent alignés (avec OpenDyslexic, ce sont ceux d'Atkinson Hyperlegible).
+
+**Menu**, sur ordinateur seulement : **à gauche** ou **en haut**. En haut, les raccourcis vers les comptes
+sont dans le menu à côté de **Comptes** (la flèche). Il s'ouvre aussi au clavier : Entrée ou flèche bas,
+les flèches pour passer d'un compte à l'autre, Échap pour fermer. Sur téléphone, rien ne change.
