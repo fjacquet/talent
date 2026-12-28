@@ -9,6 +9,21 @@ import (
 	"github.com/fjacquet/talent/internal/store"
 )
 
+// Sums that no amount holds leave the division unsaid; the goals are still there.
+func TestGoalsSetAsideBeyondAnAmount(t *testing.T) {
+	b := newBudgetBook(t)
+	most := amount("CHF", "900000000000000.00")
+	for _, name := range []string{"One", "Two"} {
+		_, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), ledger.GoalInput{Name: name, Account: b.Joint, Target: most, SetAside: ledger.Set(&most)})
+		b.must(err)
+	}
+	got, err := b.GoalBook(ctx, b.Alice)
+	b.must(err)
+	if len(got.Goals) != 2 || len(got.Accounts) != 0 || got.Goals[0].Saved == nil {
+		t.Fatalf("%+v", got)
+	}
+}
+
 // Goals that share an account are divided by their owner, and by nobody else's.
 func TestGoalsSharingAnAccount(t *testing.T) {
 	b := newBudgetBook(t)

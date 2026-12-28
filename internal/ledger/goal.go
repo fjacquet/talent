@@ -119,7 +119,8 @@ func shareOut(goals []Goal, balance apd.Decimal, past *apd.Decimal, today time.T
 	currency := goals[0].Target.Currency
 	held, set, rest := asMoney(&balance, currency), asMoney(&aside, currency), asMoney(&left, currency)
 	if held == nil || set == nil || rest == nil {
-		return nil, nil, invalid("set_aside")
+		// No amount holds the sum: the division is left unsaid, the goals are not.
+		return out, nil, nil
 	}
 	return out, &GoalAccount{Account: goals[0].Account, Balance: *held, SetAside: *set, Left: *rest}, nil
 }
