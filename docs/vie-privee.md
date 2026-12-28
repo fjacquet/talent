@@ -6,7 +6,7 @@ peut le lire et ce qui en sort.
 ## Ce que Talent garde
 
 - Votre prénom, ou le nom que vous avez donné. Aucune adresse e-mail, aucun numéro de téléphone,
-  aucun mot de passe.
+  aucun mot de passe. La couleur que vous avez choisie pour l’application.
 - La partie publique de vos clés d'accès, et vos codes de secours sous une forme qui ne permet pas de
   les relire.
 - Pour chaque appareil connecté : le navigateur, le système et les dates. Une connexion s'arrête après
@@ -81,6 +81,10 @@ un montant, un compte, un nom de personne ni de famille. Yahoo voit l'adresse du
 savoir quels titres y sont suivis. Le service n'est pas officiel, et Yahoo n'a aucun lien avec Talent.
 La personne qui héberge l'éteint avec le réglage `TALENT_QUOTES=off`.
 
+**Un assistant IA**, si la personne qui héberge l'a permis (`TALENT_MCP=on`) et si vous créez un jeton :
+ses questions reçoivent ce que vous voyez, **montants, libellés et notes compris**, et l'envoient au
+service d'IA que vous utilisez. Le serveur n'envoie rien de lui-même. Voir [Assistant IA](assistant.md).
+
 **Les sauvegardes** partent chiffrées vers un autre espace de stockage, choisi par la personne qui
 héberge.
 
@@ -94,8 +98,8 @@ guide que vous lisez est publié sur GitHub Pages : l'ouvrir, c'est visiter un s
   La copie est effacée à la déconnexion ; les ajouts restent si vous choisissez de les garder. Voir
   [Sans réseau](hors-ligne.md#ce-que-garde-lappareil).
 - **Onglet du navigateur** : pas de copie de vos comptes.
-- **Dans les deux cas** : un témoin de connexion (cookie), quelques préférences (langue, thème,
-  raccourcis, famille affichée, dernier compte utilisé) et, dans le cache du navigateur, les images des
+- **Dans les deux cas** : un témoin de connexion (cookie), quelques préférences (langue, thème, couleur, police,
+  place du menu, raccourcis, famille affichée, dernier compte utilisé) et, dans le cache du navigateur, les images des
   logos déjà affichés, qui peuvent y rester après la déconnexion.
 
 ## Journaux

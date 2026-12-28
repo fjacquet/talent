@@ -55,6 +55,7 @@ var matrix = []row{
 	{"POST /api/v1/auth/reauth/finish", "", `{"credential":{}}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
 	{"POST /api/v1/auth/logout", "", "", [people]int{204, 204, 204, 204, 204, 204, 204, 204, 204, 401}},
 	{"GET /api/v1/me", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
+	{"PATCH /api/v1/me", "", `{"color":"blue"}`, [people]int{204, 204, 204, 204, 204, 204, 204, 204, 204, 401}},
 	// Only {former} belongs to no family.
 	{"DELETE /api/v1/me", "", "", [people]int{409, 409, 409, 409, 409, 409, 409, 409, 204, 401}},
 	{"GET /api/v1/me/sessions", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
@@ -160,6 +161,12 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/operations/{id}/unlink", "/spaces/{space}/operations/{transferIn}/unlink", `{"version":1}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/operations/{id}/unlink", "/spaces/{space}/operations/{transferOut}/unlink", `{"version":2}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// Bruno and Chloe have rights on the spare account {empty} too.
+	// {loan} is shared like the spare accounts and paid from Alice's private account, which nobody else learns.
+	// Database only: the balance level gets the capital, which is its balance, and no terms.
+	{"GET /api/v1/spaces/{space}/accounts/{id}/loan", "/spaces/{space}/accounts/{loan}/loan", "", [people]int{200, 200, 200, 403 + empty, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/accounts/{id}/loan", "/spaces/{space}/accounts/{loan}/loan", `{"kind":"interest","every_months":3,"first_on":"2026-02-01","insurance":{"amount":"0.00","currency":"CHF"},"rates":[{"from_on":"2026-01-01","rate":"2"}]}`, [people]int{204, 403, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/accounts/{id}/loan/instalments", "/spaces/{space}/accounts/{loan}/loan/instalments", `{"day":"2026-02-01","date":"2026-02-01","paid":{"amount":"101.00","currency":"CHF"},"interest":{"amount":"1.00","currency":"CHF"},"insurance":{"amount":"0.00","currency":"CHF"},"expense_id":"{newExpense}","id":"{newTransfer}","out_id":"{newOut}","in_id":"{newIn}","from":"{joint}"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/accounts/{id}/loan/instalments", "/spaces/{space}/accounts/{loan}/loan/instalments", `{"day":"2026-02-01","date":"2026-02-01","paid":{"amount":"101.00","currency":"CHF"},"interest":{"amount":"1.00","currency":"CHF"},"insurance":{"amount":"0.00","currency":"CHF"},"expense_id":"{newExpense}","id":"{newTransfer}","out_id":"{newOut}","in_id":"{newIn}","from":"{private}"}`, [people]int{201, 404, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{newOut}","in_id":"{newIn}","from":"{joint}","to":"{empty}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{newOut}","in_id":"{newIn}","from":"{private}","to":"{joint}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// The hidden departure's id answers like any id in use.
@@ -285,8 +292,15 @@ var matrix = []row{
 	{"DELETE /api/v1/spaces/{space}/reports/saved/{id}", "/spaces/{space}/reports/saved/{savedReport}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":{"amount":"10.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
-	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":null}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":null,"every_months":null}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/goals/{id}/set-aside", "/spaces/{space}/goals/{goal}/set-aside", `{"version":2}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/goals/{id}/paid", "/spaces/{space}/goals/{goal}/paid", `{"version":2,"amount":{"amount":"10.00","currency":"CHF"}}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/goals/{id}/undo", "/spaces/{space}/goals/{goal}/undo", `{"version":2}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/me/tokens", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
+	// A token is for a family of one's own.
+	{"POST /api/v1/me/tokens", "", `{"name":"assistant","space_id":"{space}"}`, [people]int{201, 201, 201, 201, 201, 201, 201, 404, 404, 401}},
+	{"DELETE /api/v1/me/tokens/{id}", "/me/tokens/{aliceToken}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// {jointHolding} is a position of the shared account, {privateHolding} one of Alice's private one;
 	// {jointTrade} and {privateTrade} are their movements. Below the read level there is no position.
 	{"GET /api/v1/spaces/{space}/accounts/{id}/portfolio", "/spaces/{space}/accounts/{joint}/portfolio", "", [people]int{200, 200, 200, 403 + empty, 404, 404, 404, 404, 404, 401}},

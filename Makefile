@@ -18,7 +18,7 @@ lint:
 # Needs uv. The rules come from semgrep.dev; nothing about the code is sent.
 # The rule left out expects HTML pages written by hand; every answer here says its type, with nosniff.
 security:
-	uvx semgrep@1.190.0 scan --config p/default --metrics=off --error --quiet \
+	uvx semgrep@1.190.0 scan --config p/default --metrics=off --error --quiet --jobs 2 \
 		--exclude-rule go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter \
 		--exclude web/e2e --exclude '*.test.ts' --exclude '*.test.tsx'
 

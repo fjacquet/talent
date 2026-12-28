@@ -14,6 +14,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/go-chi/httprate"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -27,18 +28,18 @@ type api struct {
 	app     *store.Store
 	ledger  *ledger.Service
 	log     *slog.Logger
-	limiter *limiter
+	limiter *httprate.RateLimiter
 	// searches and uploads count the logo searches and images of each person.
-	searches, uploads *limiter
+	searches, uploads *httprate.RateLimiter
 	// quoting counts what a person makes the server ask the source of quotes.
-	quoting *limiter
+	quoting *httprate.RateLimiter
 	// puts holds one place for each change of logo being handled.
 	puts chan struct{}
 	// imports counts the files of each person; reading holds one place for each being read.
-	imports *limiter
+	imports *httprate.RateLimiter
 	// suggest asks the AI service, nil without one; suggested counts the questions of each family.
 	suggest   func(context.Context, []string, []string) (map[int]string, error)
-	suggested *limiter
+	suggested *httprate.RateLimiter
 	reading   chan struct{}
 	find      func(context.Context, string) ([]byte, error)
 	visit     func(context.Context, string) ([]byte, []string, error)
@@ -47,6 +48,12 @@ type api struct {
 	// exporting holds one place for each export being sent, exporters who has one.
 	exporting chan struct{}
 	exporters sync.Map
+	// mcpOn serves the personal tokens and /mcp; asked counts the requests of each address there.
+	mcpOn  bool
+	origin string
+	asked  *httprate.RateLimiter
+	// questions counts those of each person. It writes no header: a tool has no response of its own.
+	questions *httprate.RateLimiter
 }
 
 type route struct {
@@ -70,9 +77,13 @@ func (a *api) routes() []route {
 		{"POST /api/v1/auth/reauth/finish", a.requireUser(a.reauthFinish)},
 		{"POST /api/v1/auth/logout", a.requireSession(a.logout)},
 		{"GET /api/v1/me", a.requireSession(a.me)},
+		{"PATCH /api/v1/me", a.requireUser(a.updateProfile)},
 		{"DELETE /api/v1/me", a.requireUser(a.requireRecent(a.deleteProfile))},
 		{"GET /api/v1/me/sessions", a.requireUser(a.sessions)},
 		{"DELETE /api/v1/me/sessions/{id}", a.requireUser(a.revoke)},
+		{"GET /api/v1/me/tokens", a.ifMCP(a.requireUser(a.tokens))},
+		{"POST /api/v1/me/tokens", a.ifMCP(a.requireUser(a.requireRecent(a.createToken)))},
+		{"DELETE /api/v1/me/tokens/{id}", a.ifMCP(a.requireUser(a.revokeToken))},
 		{"GET /api/v1/me/credentials", a.requireUser(a.keys)},
 		{"DELETE /api/v1/me/credentials/{id}", a.requireUser(a.requireRecent(a.deleteKey))},
 		{"POST /api/v1/me/credentials/begin", a.requireSession(a.requireRecent(a.credentialBegin))},
@@ -121,6 +132,9 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/operations/{id}/history", a.requireSpace(a.history)},
 		{"GET /api/v1/spaces/{space}/operations/{id}/deletion", a.requireSpace(a.deletion)},
 		{"POST /api/v1/spaces/{space}/operations/{id}/unlink", a.requireSpace(a.unlinkTransfer)},
+		{"GET /api/v1/spaces/{space}/accounts/{id}/loan", a.requireSpace(a.loan)},
+		{"PUT /api/v1/spaces/{space}/accounts/{id}/loan", a.requireSpace(a.setLoan)},
+		{"POST /api/v1/spaces/{space}/accounts/{id}/loan/instalments", a.requireSpace(a.recordInstalment)},
 		{"POST /api/v1/spaces/{space}/transfers", a.requireSpace(a.createTransfer)},
 		{"POST /api/v1/spaces/{space}/transfers/link", a.requireSpace(a.linkTransfer)},
 		{"PATCH /api/v1/spaces/{space}/transfers/{id}", a.requireSpace(a.updateTransfer)},
@@ -198,6 +212,9 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/goals", a.requireSpace(a.createGoal)},
 		{"PATCH /api/v1/spaces/{space}/goals/{id}", a.requireSpace(a.updateGoal)},
 		{"DELETE /api/v1/spaces/{space}/goals/{id}", a.requireSpace(a.deleteGoal)},
+		{"POST /api/v1/spaces/{space}/goals/{id}/set-aside", a.requireSpace(a.setGoalAside)},
+		{"POST /api/v1/spaces/{space}/goals/{id}/paid", a.requireSpace(a.payGoal)},
+		{"POST /api/v1/spaces/{space}/goals/{id}/undo", a.requireSpace(a.undoGoal)},
 		{"GET /api/v1/spaces/{space}/undo", a.requireSpace(a.nextUndo)},
 		{"POST /api/v1/spaces/{space}/undo", a.requireSpace(a.undo)},
 		{"GET /api/v1/spaces/{space}/accounts/{id}/portfolio", a.requireSpace(a.portfolio)},
@@ -272,10 +289,6 @@ func (a *api) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 	http.SetCookie(w, &http.Cookie{Name: a.cookieName(name), Value: value, Path: "/", MaxAge: maxAge,
 		HttpOnly: true, Secure: !a.auth.Local(), SameSite: http.SameSiteLaxMode})
-}
-
-func (a *api) setSession(w http.ResponseWriter, token string) {
-	a.setCookie(w, sessionCookie, token, int(auth.SessionTTL.Seconds()))
 }
 
 func (a *api) cookie(r *http.Request, name string) string {
@@ -360,7 +373,7 @@ func (a *api) acceptFinish(w http.ResponseWriter, r *http.Request) {
 	if created != (store.Who{}) {
 		a.seed(r.Context(), created, lang)
 	}
-	a.setSession(w, token)
+	a.auth.SetCookie(w, token)
 	writeJSON(w, http.StatusCreated, map[string]any{"recovery_codes": codes})
 }
 
@@ -401,7 +414,7 @@ func (a *api) opened(w http.ResponseWriter, token string, err error) {
 		a.fail(w, err)
 		return
 	}
-	a.setSession(w, token)
+	a.auth.SetCookie(w, token)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -480,7 +493,7 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	a.setCookie(w, sessionCookie, "", -1)
+	a.auth.SetCookie(w, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -494,6 +507,21 @@ func (a *api) me(w http.ResponseWriter, r *http.Request) {
 		auth.Profile
 		PasskeyRequired bool `json:"passkey_required"`
 	}{profile, session(r).Limited})
+}
+
+// updateProfile changes what a person chooses for themself: the colour.
+func (a *api) updateProfile(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Color string `json:"color"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if err := a.auth.SetColor(r.Context(), session(r).User, body.Color); err != nil {
+		a.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *api) sessions(w http.ResponseWriter, r *http.Request) {
@@ -520,7 +548,7 @@ func (a *api) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == sess.ID {
-		a.setCookie(w, sessionCookie, "", -1)
+		a.auth.SetCookie(w, "")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -595,6 +623,6 @@ func (a *api) deleteProfile(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	a.setCookie(w, sessionCookie, "", -1)
+	a.auth.SetCookie(w, "")
 	w.WriteHeader(http.StatusNoContent)
 }

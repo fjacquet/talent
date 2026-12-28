@@ -17,7 +17,9 @@ import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
 import { useShowCodes } from '../shell/Shell'
 import { chooseTheme, theme, type Theme } from '../theme'
+import { Appearance, ColorChoice } from './Appearance'
 import { LastBackup } from './LastBackup'
+import { Tokens } from './Tokens'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Confirm } from '../ui/Confirm'
@@ -51,9 +53,13 @@ export function Settings() {
         <div className="stack">
           <h2>{t('myself')}</h2>
           <NeedsNetwork>
+            <Card>
+              <ColorChoice />
+            </Card>
             <Passkeys />
             <Codes />
             <Sessions />
+            <Tokens />
           </NeedsNetwork>
           <Card className="links">
             <Link to="/settings/export" className="link-row">
@@ -133,6 +139,7 @@ export function Settings() {
                 ))}
               </div>
             </fieldset>
+            <Appearance />
           </Card>
           <Keyboard />
           <DeviceStorage />

@@ -101,3 +101,22 @@ La page d'un objectif montre la [courbe](utiliser.md#lire-une-courbe) du solde d
 compte tout le solde). Un objectif
 alimenté par un compte de titres n'en a pas : la courbe du compte y ajoute la valeur des titres, que
 l'objectif ne compte pas.
+
+## Provisions
+
+Une provision est un objectif qui revient : impôts, assurance, vacances. Dans un objectif, remplissez
+**Revient tous les (mois)**, de 1 à 120 ; la date devient obligatoire. Elle ne compte que ce que vous
+avez mis de côté pour elle (zéro au début), jamais tout le solde du compte. L'effort par mois est ce qui
+manque, divisé par les mois qui restent, arrondi vers le haut ; la date passée, tout ce qui manque.
+
+- **Mettre de côté** ajoute l'effort du mois, une fois par mois. Aucun argent ne bouge.
+- **Payée** demande le montant réellement payé, rempli d'avance avec le montant visé. Il est retiré de ce
+  qui est mis de côté, sans descendre sous zéro, et la date avance d'un pas : un 31 reste un 31 après
+  un mois court. Cochez **Viser ce montant la prochaine fois** s'il a changé. Une facture en retard de
+  plusieurs périodes se paie une période à la fois.
+- **Annuler** remet comme avant le dernier de ces deux gestes, tant que rien d'autre n'a changé la
+  provision.
+
+La page des objectifs et l'accueil disent le total **à mettre de côté ce mois**, par devise. Talent
+**propose** une provision pour chaque échéance de dépense qui revient tous les 2 mois ou plus et n'en a
+pas une du même nom : il reste à l'enregistrer. Comme un objectif, une provision n'est visible que de vous.

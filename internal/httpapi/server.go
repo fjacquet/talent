@@ -16,6 +16,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/logo"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/go-chi/httprate"
 )
 
 type Deps struct {
@@ -30,6 +31,8 @@ type Deps struct {
 	Ledger *ledger.Service
 	// Suggest asks an AI service to file merchants under categories; without it nothing is offered or sent.
 	Suggest func(ctx context.Context, categories, merchants []string) (map[int]string, error)
+	// MCP serves /mcp and the personal tokens that open it; without it neither exists.
+	MCP bool
 	// find stands for the web in the tests; the server has none and searches.
 	find func(context.Context, string) ([]byte, error)
 	// visit is find for the search of many names, which also reads what the page calls itself.
@@ -55,16 +58,19 @@ func New(d Deps) http.Handler {
 	if d.Auth != nil {
 		a := &api{runs: logoRuns{now: d.Auth.Now, of: map[uuid.UUID]*logoRun{}}, visit: d.visit,
 			auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, find: d.find,
-			limiter:   &limiter{max: attempts, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			searches:  &limiter{max: searches, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			quoting:   &limiter{max: quoteRequests, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			uploads:   &limiter{max: uploads, window: uploadWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			limiter:   newLimiter(attempts, attemptWindow),
+			searches:  newLimiter(searches, searchWindow),
+			quoting:   newLimiter(quoteRequests, searchWindow),
+			uploads:   newLimiter(uploads, uploadWindow),
 			puts:      make(chan struct{}, puts),
-			imports:   &limiter{max: imports, window: importWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			imports:   newLimiter(imports, importWindow),
 			reading:   make(chan struct{}, reading),
 			exporting: make(chan struct{}, exporting),
 			suggest:   d.Suggest,
-			suggested: &limiter{max: suggestions, window: suggestionWindow, now: d.Auth.Now, clients: map[string]*window{}}}
+			suggested: newLimiter(suggestions, suggestionWindow),
+			mcpOn:     d.MCP, origin: d.Origin,
+			asked:     newLimiter(mcpRequests, attemptWindow),
+			questions: httprate.NewRateLimiter(mcpRequests, attemptWindow, httprate.WithResponseHeaders(httprate.ResponseHeaders{}))}
 		if d.Suggest != nil {
 			d.Ledger.Suggests = true
 		}
@@ -80,6 +86,10 @@ func New(d Deps) http.Handler {
 				w.Header().Set("Cache-Control", "no-store")
 				r.handler(w, req)
 			})
+		}
+		// Off, the address is left to the web interface, like any unknown one.
+		if d.MCP {
+			mux.Handle("/mcp", a.mcp())
 		}
 	}
 	if d.Web != nil {

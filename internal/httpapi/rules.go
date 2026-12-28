@@ -78,7 +78,7 @@ func (a *api) suggestCategories(w http.ResponseWriter, r *http.Request) {
 	}
 	said := map[int]string{}
 	if len(q.Merchants) > 0 && len(q.Categories) > 0 {
-		if !a.suggested.allow(who.Space.String()) {
+		if a.suggested.OnLimit(w, r, who.Space.String()) {
 			WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 			return
 		}

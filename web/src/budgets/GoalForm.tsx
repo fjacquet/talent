@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { AccountCurve } from '../accounts/AccountCurve'
 import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
@@ -20,7 +20,8 @@ import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { toTake } from './model'
+import { toTake, type Proposal } from './model'
+import { ProvisionGestures } from './Provision'
 import { goalsQuery, type Goal } from './queries'
 
 export function GoalScreen() {
@@ -30,6 +31,8 @@ export function GoalScreen() {
   const accounts = useQuery(accountsQuery(space.id))
   const goals = useQuery(goalsQuery(space.id))
   const goal = goals.data?.goals.find((g) => g.id === id)
+  // A provision proposed from a repeating operation.
+  const proposed = useLocation().state as Proposal | null
   const title = id ? (goal?.name ?? t('goal')) : t('newGoal')
   if (!accounts.data || !goals.data) {
     return (
@@ -41,7 +44,7 @@ export function GoalScreen() {
   if (id && !goal) return <Navigate to="/budgets" replace />
   // What the goal counts as saved is the money of its account: of an account of securities the line
   // would add the positions, and pass a target that is not reached.
-  const fed = accounts.data.accounts.find((a) => a.id === goal?.account_id && a.level !== 'balance' && a.type !== 'invest')
+  const fed = accounts.data.accounts.find((a) => a.id === goal?.account_id && a.level !== 'balance' && a.type !== 'invest' && a.type !== 'loan')
   return (
     <Page title={title}>
       <Link to="/budgets" className="back">
@@ -55,32 +58,43 @@ export function GoalScreen() {
             account={fed}
             // The line of the target only where the goal counts the whole balance.
             level={
-              goal!.target.currency === fed.currency && !goal!.set_aside && !goal!.undivided
+              goal!.target.currency === fed.currency && !goal!.every_months && !goal!.set_aside && !goal!.undivided
                 ? { value: goal!.target.amount, label: t('curveTarget') }
                 : undefined
             }
           />
         </div>
       )}
-        <Form key={goal?.id} goal={goal} goals={goals.data.goals} accounts={accounts.data.accounts.filter((a) => a.level !== 'balance' && (!a.closed || a.id === goal?.account_id))} />
+        <div className="stack">
+        {goal?.every_months && <ProvisionGestures goal={goal} />}
+        {/* A gesture changes what the form started from. */}
+        <Form key={goal && `${goal.id}:${goal.version}`} proposed={id ? undefined : (proposed ?? undefined)} goal={goal} goals={goals.data.goals} accounts={accounts.data.accounts.filter((a) => a.level !== 'balance' && (!a.closed || a.id === goal?.account_id))} />
+        </div>
       </div>
     </Page>
   )
 }
 
-function Form({ goal, goals, accounts }: { goal?: Goal; goals: Goal[]; accounts: Account[] }) {
+function Form({ goal, proposed, goals, accounts }: { goal?: Goal; proposed?: Proposal; goals: Goal[]; accounts: Account[] }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
-  const [name, setName] = useState(goal?.name ?? '')
-  const [due, setDue] = useState(goal?.due_on ?? '')
+  const [name, setName] = useState(goal?.name ?? proposed?.name ?? '')
+  const [due, setDue] = useState(goal?.due_on ?? proposed?.due ?? '')
+  const [every, setEvery] = useState(String(goal?.every_months ?? proposed?.every ?? ''))
   const [chosen, setAccount] = useState(goal?.account_id)
   // A savings account first: the one most often meant.
-  const account = accounts.find((a) => a.id === chosen) ?? accounts.find((a) => a.type === 'savings') ?? accounts[0]
+  // Of a proposal, one in its currency: the savings, else the account that pays.
+  const fit = proposed ? accounts.filter((a) => a.currency === proposed.amount.currency) : accounts
+  const account =
+    accounts.find((a) => a.id === chosen) ??
+    fit.find((a) => a.type === 'savings') ??
+    fit.find((a) => a.id === proposed?.account) ??
+    accounts[0]
   const [target, setTarget] = useState<{ amount: string; was?: string }>(() => {
-    if (!goal) return { amount: '' }
+    if (!goal) return { amount: proposed ? typed(proposed.amount.amount, i18n.language) : '' }
     // The account may have changed currency since the goal was set.
     return inCurrency({ amount: typed(goal.target.amount, i18n.language) }, goal.target.currency, account?.currency ?? goal.target.currency)
   })
@@ -113,7 +127,7 @@ function Form({ goal, goals, accounts }: { goal?: Goal; goals: Goal[]; accounts:
     if ('error' in parsed) return // the field says why
     const set = aside.amount.trim() ? parseAmountInput(aside.amount, account!.currency, 'income') : undefined
     if (set && 'error' in set) return
-    const body = { name, account_id: account!.id, target: parsed.amount, due_on: due || null, set_aside: set?.amount ?? null }
+    const body = { name, account_id: account!.id, target: parsed.amount, due_on: due || null, set_aside: set?.amount ?? null, every_months: every ? Number(every) : null }
     if (goal) await api.PATCH('/spaces/{space}/goals/{id}', { params: { path: { space: space.id, id: goal.id } }, body })
     else await api.POST('/spaces/{space}/goals', { params: { path: { space: space.id } }, body })
     await refresh()
@@ -157,7 +171,7 @@ function Form({ goal, goals, accounts }: { goal?: Goal; goals: Goal[]; accounts:
         />
         <Field
           label={t('goalAside', { currency: account.currency })}
-          hint={aside.was ? t('wasAmount', { amount: aside.was }) : t(others.length ? 'goalAsideShared' : 'goalAsideAlone')}
+          hint={aside.was ? t('wasAmount', { amount: aside.was }) : t(every ? 'goalAsideProvision' : others.length ? 'goalAsideShared' : 'goalAsideAlone')}
           value={aside.amount}
           onChange={(amount) => setAside({ of: account.id, amount })}
           validate={(text) => !text.trim() || amountRule(text)}
@@ -185,7 +199,15 @@ function Form({ goal, goals, accounts }: { goal?: Goal; goals: Goal[]; accounts:
               )}
             </p>
           ))}
-        <Field label={t('goalDate')} hint={t('optional')} value={due} onChange={setDue} inputProps={{ type: 'date' }} />
+        <Field
+          label={t('goalEvery')}
+          hint={t('goalEveryHint')}
+          value={every}
+          onChange={setEvery}
+          validate={(text) => !text || (/^[0-9]+$/.test(text) && +text >= 1 && +text <= 120) || t('goalEveryError')}
+          inputProps={{ inputMode: 'numeric', autoComplete: 'off' }}
+        />
+        <Field label={t('goalDate')} hint={every ? undefined : t('optional')} value={due} onChange={setDue} isRequired={!!every} inputProps={{ type: 'date' }} />
       </Card>
       <ErrorMessage error={error} />
       <Button variant="primary" type="submit" isPending={busy}>

@@ -1,5 +1,6 @@
 import { api, ApiError } from '../api/client'
 import { forget } from '../offline/copy'
+import { chooseColor } from '../theme'
 
 // Set while the server has not heard of a sign-out: the cookie is still in the browser.
 const unheard = 'talent.signout'
@@ -28,6 +29,8 @@ export async function signOut(after?: () => Promise<unknown>) {
     }
   }
   await after?.()
+  // The next person of this device finds it as it came.
+  chooseColor('green')
   // A new page: nothing of this person stays in memory.
   location.assign('/')
 }

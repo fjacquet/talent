@@ -10,6 +10,6 @@ func TestSuggestionsAreCountedByDay(t *testing.T) {
 		ann.want(ann.do("POST", path+"/preview/suggestions", nil), 200)
 	}
 	ann.problem(ann.do("POST", path+"/preview/suggestions", nil), 429, "rate_limited")
-	w.pass(suggestionWindow)
+	w.forget()
 	ann.want(ann.do("POST", path+"/preview/suggestions", nil), 200)
 }

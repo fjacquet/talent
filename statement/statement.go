@@ -1,5 +1,5 @@
 // Package statement reads bank statement files: CAMT.053, Viseca and Revolut
-// exports, the files of securities and crypto of Selma and Revolut, and any other CSV through a column
+// exports, the standard CSV of camt-csv, the files of securities and crypto of Selma and Revolut, and any other CSV through a column
 // mapping. It never guesses a value:
 // what it cannot read is returned as a Rejection.
 package statement
@@ -119,6 +119,10 @@ func Detect(head []byte) (string, bool) {
 	r := csv.NewReader(strings.NewReader(first))
 	if header, err := r.Read(); err == nil {
 		cols := columns(header)
+		// First: its columns hold those of other formats.
+		if cols.has(camtcsvHeaders...) {
+			return "camt-csv", true
+		}
 		if cols.has(visecaHeaders...) {
 			return "viseca", true
 		}
@@ -151,6 +155,8 @@ func Parse(ctx context.Context, format string, r io.Reader, m *Mapping) (Result,
 	switch format {
 	case "camt053":
 		err = parseCamt(b, data)
+	case "camt-csv":
+		err = parseCamtCSV(b, data)
 	case "viseca":
 		err = parseViseca(b, data)
 	case "revolut":

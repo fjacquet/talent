@@ -227,6 +227,23 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Profile" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+    patch:
+      summary: Choose the colour of the app, for all one's devices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [color]
+              properties:
+                color: { $ref: "#/components/schemas/Palette" }
+      responses:
+        "204": { description: Kept }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /me/sessions:
     get:
       summary: One's own signed-in devices
@@ -251,6 +268,67 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "204": { description: "Ended" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/tokens:
+    get:
+      summary: One's own personal tokens, those that open /mcp. Absent while the server does not serve /mcp
+      responses:
+        "200":
+          description: Live tokens, the newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items: { $ref: "#/components/schemas/Token" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Create a token for one family, after a recent verification. It is shown this once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, space_id]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                space_id: { type: string, format: uuid }
+      responses:
+        "201":
+          description: The token and its line in the list
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [token, line]
+                properties:
+                  token: { type: string }
+                  line: { $ref: "#/components/schemas/Token" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`too_many_tokens`: ten are live"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /me/tokens/{id}:
+    delete:
+      summary: Remove one of one's own tokens
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: "Removed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1225,6 +1303,108 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "410": { $ref: "#/components/responses/Gone" }
         "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/accounts/{id}/loan:
+    get:
+      summary: The loan of an account of type loan, with the instalments still to pay, computed from its balance
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [capital, rows, transfers]
+                properties:
+                  terms: { $ref: "#/components/schemas/LoanTerms" }
+                  capital: { $ref: "#/components/schemas/Money", description: "Still due" }
+                  rows: { type: array, description: "Instalments not recorded yet, oldest first", items: { $ref: "#/components/schemas/LoanRow" } }
+                  end_on: { type: string, format: date }
+                  interest_left: { $ref: "#/components/schemas/Money" }
+                  never_repaid: { type: boolean, description: "An instalment does not reach beyond its interest: no table" }
+                  transfers:
+                    type: array
+                    description: Money that came to the loan and records no instalment yet
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, date, amount]
+                      properties:
+                        id: { type: string, format: uuid }
+                        date: { type: string, format: date }
+                        amount: { $ref: "#/components/schemas/Money" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      summary: Set the terms of a loan; needs what changing its account needs
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, every_months, first_on, insurance, rates]
+              properties:
+                kind: { type: string, enum: [fixed, interest] }
+                every_months: { type: integer, enum: [1, 3, 6, 12] }
+                first_on: { type: string, format: date }
+                instalments: { type: integer, minimum: 1, maximum: 1200, description: Of a fixed loan }
+                insurance: { $ref: "#/components/schemas/Money", description: Per instalment }
+                rates: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/LoanRate" } }
+                interest_category_id: { type: [string, "null"], format: uuid }
+                insurance_category_id: { type: [string, "null"], format: uuid }
+                paying_account_id: { type: [string, "null"], format: uuid, description: "Absent: stays; null: removed" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/accounts/{id}/loan/instalments:
+    post:
+      summary: >
+        Record one instalment: a transfer for all that was paid and an expense for interest and insurance, in
+        one action. existing_id names a transfer that is there already, and only the expense is written.
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [day, date, paid, interest, insurance]
+              properties:
+                day: { type: string, format: date, description: "Of the instalment" }
+                date: { type: string, format: date, description: When it was paid }
+                paid: { $ref: "#/components/schemas/Money" }
+                interest: { $ref: "#/components/schemas/Money" }
+                insurance: { $ref: "#/components/schemas/Money" }
+                expense_id: { type: string, format: uuid, description: "Given when interest or insurance is not zero" }
+                id: { type: string, format: uuid, description: "Of a new transfer, like the three that follow" }
+                out_id: { type: string, format: uuid }
+                in_id: { type: string, format: uuid }
+                from: { type: string, format: uuid }
+                existing_id: { type: string, format: uuid, description: The arrival on the loan of a transfer }
+      responses:
+        "200":
+          description: Already recorded with this content
+          content: { application/json: { schema: { $ref: "#/components/schemas/Recorded" } } }
+        "201":
+          description: Recorded
+          content: { application/json: { schema: { $ref: "#/components/schemas/Recorded" } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Refused" }
   /spaces/{space}/transfers/link:
     post:
       summary: Make one transfer of two operations of one line, which loses its category
@@ -1929,6 +2109,80 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/goals/{id}/set-aside:
+    post:
+      summary: Set the month's effort of a provision aside, once a month; no money moves
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, description: "The one seen; another by now changes nothing" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/goals/{id}/paid:
+    post:
+      summary: A provision was paid, so the amount leaves what is set aside and the date goes to the next one
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, amount]
+              properties:
+                version: { type: integer, description: "The one seen; another by now changes nothing" }
+                amount: { $ref: "#/components/schemas/Money" }
+                retarget: { type: boolean, description: "The amount paid becomes the target" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/goals/{id}/undo:
+    post:
+      summary: Take back the last payment or setting aside, while nothing else changed the provision
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, description: "The one seen; another by now changes nothing" }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
   /spaces/{space}/history:
     get:
       summary: The control of the history taken over, per account and month
@@ -1978,7 +2232,7 @@ paths:
         The file in base64, 10 MB and 5,000 rows at most, 10,000 for a CSV mapped as a history (422
         `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a
         peek included, and the server reads two at a time (429). The
-        formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF
+        formats are camt.053, the exports of Revolut and Viseca, the standard CSV of camt-csv, and any other CSV; anything else, a PDF
         too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose
         columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the
         file again with the mapping.
@@ -3013,10 +3267,10 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `loan_recorded`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
-      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest` or `statement_period`"
+      description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     RateLimited:
       description: "`rate_limited`: 20 attempts per minute and client address; for logos, 20 searches and 60 images per hour and person, 8 requests at a time"
@@ -3025,6 +3279,18 @@ components:
       description: "`host_not_configured`: the operator has not filled the announcement"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
   schemas:
+    Token:
+      type: object
+      additionalProperties: false
+      required: [id, name, space_id, space_name, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        space_id: { type: string, format: uuid }
+        space_name: { type: string }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
     Problem:
       type: object
       additionalProperties: false
@@ -3355,11 +3621,16 @@ components:
         set_aside:
           description: Of the balance, for this goal, in the currency of the account. Absent keeps it, unless the account changes; null empties it
           oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }]
+        every_months: { type: [integer, "null"], minimum: 1, maximum: 120, description: "Makes it a provision, which needs due_on and counts only what is set aside. Absent keeps it; null makes a plain goal" }
     Goal:
       type: object
       additionalProperties: false
-      required: [id, name, account_id, target, reached, late]
+      required: [id, name, account_id, target, reached, late, version]
       properties:
+        every_months: { type: integer, minimum: 1, maximum: 120, description: "A provision, which comes back every so many months" }
+        set_this_month: { type: boolean, description: "The month's effort was already set aside" }
+        version: { type: integer }
+        undo: { type: string, enum: [put, paid], description: "What can still be taken back" }
         id: { type: string, format: uuid }
         name: { type: string }
         account_id: { type: string, format: uuid }
@@ -3875,7 +4146,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount] }
+    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount, investment] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -3906,7 +4177,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         file_name: { type: string }
-        format: { type: string, enum: [camt053, revolut, viseca, csv, selma, revolut-invest, revolut-crypto] }
+        format: { type: string, enum: [camt053, camt-csv, revolut, viseca, csv, selma, revolut-invest, revolut-crypto] }
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
@@ -4162,13 +4433,17 @@ components:
         name: { type: string }
         role: { type: string, enum: [admin, member] }
         last_backup_at: { type: string, format: date-time, description: "In one's own spaces, to their administrators alone: when the server last sent a backup away; absent where it never did" }
+    Palette:
+      type: string
+      enum: [green, blue, plum, terracotta, slate]
     Profile:
       type: object
       additionalProperties: false
-      required: [id, name, spaces, recovery_codes_left, passkey_required, deleted_spaces]
+      required: [id, name, color, spaces, recovery_codes_left, passkey_required, deleted_spaces]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        color: { $ref: "#/components/schemas/Palette" }
         spaces:
           type: array
           items: { $ref: "#/components/schemas/Space" }
@@ -4293,7 +4568,7 @@ components:
     Portfolio: { type: object, additionalProperties: false, required: [positions, left_out], properties: { positions: { type: array, items: { $ref: "#/components/schemas/Position" } }, left_out: { type: integer, description: "Accounts of securities seen at the balance level only; 0 for one account" } } }
     Situation: { type: object, additionalProperties: false, required: [since, currencies, left_out], properties: { since: { type: string, format: date }, left_out: { type: integer, description: "Accounts of the total seen at the balance level only" }, currencies: { type: array, items: { type: object, additionalProperties: false, required: [currency, added_accounts, added_holdings, unpriced], properties: { currency: { type: string }, change: { $ref: "#/components/schemas/Money", description: "Absent when nothing of the currency was there on both days" }, added_accounts: { type: integer, description: "Accounts opened since" }, added_holdings: { type: integer, description: "Holdings of the other accounts with securities entered or taken out since, on neither side, as is the money of their buys and sales since" }, unpriced: { type: integer, description: "Holdings without a price on one of the two days" } } } } } }
     HoldingDetail: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity, trades, prices, curve], properties: { curve: { type: array, description: "The price of one unit held today on each day with one, oldest first, in price_currency or else currency", items: { type: object, additionalProperties: false, required: [day, price], properties: { day: { type: string, format: date }, price: { type: string } } } }, id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } }, trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }, prices: { type: array, items: { type: object, additionalProperties: false, required: [day, price, source], properties: { day: { type: string, format: date }, price: { type: string }, source: { type: string, enum: [manual, file] } } } } } }
-    Todo: { type: object, additionalProperties: false, required: [imports, uncategorised, statements, lines, late], properties: { imports: { type: array, description: "Accounts that have had a file and neither a bank line nor an imported movement for 31 days", items: { type: object, additionalProperties: false, required: [account_id, last], properties: { account_id: { type: string, format: uuid }, last: { type: string, format: date } } } }, uncategorised: { type: object, additionalProperties: false, required: [count, from, account_ids], properties: { count: { type: integer, description: "As the list of operations counts them: posted since from, in account_ids" }, from: { type: string, format: date }, account_ids: { type: array, items: { type: string, format: uuid } } } }, statements: { type: array, description: "Accounts checked before or fed by files whose last whole month is not validated", items: { type: object, additionalProperties: false, required: [account_id, month], properties: { account_id: { type: string, format: uuid }, month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } } } }, lines: { type: array, description: "Bank lines still to link", items: { type: object, additionalProperties: false, required: [account_id, count], properties: { account_id: { type: string, format: uuid }, count: { type: integer } } } }, late: { type: array, description: "Planned operations whose day is past, oldest first, a transfer once, by the side that leaves", items: { $ref: "#/components/schemas/Operation" } } } }
+    Todo: { type: object, additionalProperties: false, required: [imports, uncategorised, statements, lines, late, loans], properties: { loans: { type: array, description: "Loans with an instalment past and not recorded, the oldest one", items: { type: object, additionalProperties: false, required: [account_id, day], properties: { account_id: { type: string, format: uuid }, day: { type: string, format: date } } } }, imports: { type: array, description: "Accounts that have had a file and neither a bank line nor an imported movement for 31 days", items: { type: object, additionalProperties: false, required: [account_id, last], properties: { account_id: { type: string, format: uuid }, last: { type: string, format: date } } } }, uncategorised: { type: object, additionalProperties: false, required: [count, from, account_ids], properties: { count: { type: integer, description: "As the list of operations counts them: posted since from, in account_ids" }, from: { type: string, format: date }, account_ids: { type: array, items: { type: string, format: uuid } } } }, statements: { type: array, description: "Accounts checked before or fed by files whose last whole month is not validated", items: { type: object, additionalProperties: false, required: [account_id, month], properties: { account_id: { type: string, format: uuid }, month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } } } }, lines: { type: array, description: "Bank lines still to link", items: { type: object, additionalProperties: false, required: [account_id, count], properties: { account_id: { type: string, format: uuid }, count: { type: integer } } } }, late: { type: array, description: "Planned operations whose day is past, oldest first, a transfer once, by the side that leaves", items: { $ref: "#/components/schemas/Operation" } } } }
     Trade:
       type: object
       additionalProperties: false
@@ -4351,7 +4626,46 @@ components:
         to_quantity: { type: string }
     QuoteSuggestions: { type: object, additionalProperties: false, required: [candidates], properties: { candidates: { type: array, items: { type: object, additionalProperties: false, required: [symbol, name, exchange, currency, nature], properties: { symbol: { type: string }, name: { type: string }, exchange: { type: string }, currency: { type: string }, price: { type: string }, day: { type: string, format: date }, nature: { type: string, enum: [security, crypto] }, split: { type: boolean } } } }, trade_price: { type: string }, trade_day: { type: string, format: date } } }
     PriceImport: { type: object, additionalProperties: false, required: [prices, unmatched, rejected], properties: { prices: { type: integer }, unmatched: { type: array, items: { type: integer } }, rejected: { type: array, items: { type: object, additionalProperties: false, required: [line, reason], properties: { line: { type: integer }, reason: { type: string, enum: [columns, holding, day, price, currency] } } } } } }
-    AccountType: { type: string, enum: [current, savings, cash, card, asset, invest] }
+    LoanRate:
+      type: object
+      additionalProperties: false
+      required: [from_on, rate]
+      properties:
+        from_on: { type: string, format: date }
+        rate: { type: string, pattern: "^[0-9]+([.][0-9]+)?$", description: "Percent a year" }
+        repayment: { $ref: "#/components/schemas/Money", description: "Fixed loan: the instalment without insurance, computed when absent. Interest loan: the capital paid back each time" }
+    LoanTerms:
+      type: object
+      additionalProperties: false
+      required: [kind, every_months, first_on, insurance, rates]
+      properties:
+        kind: { type: string, enum: [fixed, interest] }
+        every_months: { type: integer }
+        first_on: { type: string, format: date }
+        instalments: { type: integer }
+        insurance: { $ref: "#/components/schemas/Money" }
+        rates: { type: array, items: { $ref: "#/components/schemas/LoanRate" } }
+        interest_category_id: { type: string, format: uuid }
+        insurance_category_id: { type: string, format: uuid }
+        paying_account_id: { type: string, format: uuid, description: Told to who reads that account }
+    LoanRow:
+      type: object
+      additionalProperties: false
+      required: [day, payment, interest, capital, insurance, remaining]
+      properties:
+        day: { type: string, format: date }
+        payment: { $ref: "#/components/schemas/Money" }
+        interest: { $ref: "#/components/schemas/Money" }
+        capital: { $ref: "#/components/schemas/Money" }
+        insurance: { $ref: "#/components/schemas/Money" }
+        remaining: { $ref: "#/components/schemas/Money" }
+    Recorded:
+      type: object
+      additionalProperties: false
+      required: [operations]
+      properties:
+        operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
+    AccountType: { type: string, enum: [current, savings, cash, card, asset, invest, loan] }
     Sense: { type: string, enum: [expense, income, both] }
     Icon:
       type: string

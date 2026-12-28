@@ -48,7 +48,7 @@ inscription publique.
 | | Comptes en plusieurs devises, groupes, clôture, logos | Fait |
 | | Dépenses, revenus, répartition, remboursements, opérations prévues | Fait |
 | | Virements et changes, historique, « Défaire », conflits entre deux saisies | Fait |
-| Imports | camt.053, Revolut, Viseca, autres CSV, avec aperçu et annulation | Fait |
+| Imports | camt.053, Revolut, Viseca, CSV de camt-csv, autres CSV, avec aperçu et annulation | Fait |
 | | Catégories, noms connus, import et export de ces listes | Fait |
 | | Contrôle avec la banque et verrouillage | Fait |
 | | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Fait |
@@ -64,17 +64,23 @@ inscription publique.
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
 | Pilotage | Échéances : opérations et virements qui se répètent, calendrier, rappel, rapprochement à l'import ; solde minimal | Fait |
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
+| | Provisions pour les factures qui reviennent : mise de côté par mois, payée, annulée, propositions | Fait |
 | Accueil | Situation et son évolution, budget avec le prévu, titres réunis, plus détaillé sur ordinateur ([guide](utiliser.md#laccueil)) | Fait |
 | Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |
 | | Ajout d'un titre ou d'une crypto par son symbole ou son ISIN | Fait |
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |
 | | Imports des courtiers | Fait pour Selma, Revolut Invest et Revolut Crypto |
 | | Indices | Pas fait |
-| Plus tard | Dépenses communes, prêts, autres formats | Pas fait |
+| Assistant | Serveur MCP en lecture seule avec jeton personnel, éteint par défaut ([guide](assistant.md)) ; pas d’OAuth, donc pas l’application web de Claude | Fait |
+| Emprunts | Comptes de prêt : mensualité fixe ou hypothèque, taux datés, tableau des échéances, échéance enregistrée en un geste ([guide](emprunts.md)) | Fait |
+| | Pénalités, taux variable suivi seul, prêt donné à quelqu'un | Pas fait |
+| Plus tard | Dépenses communes, autres formats | Pas fait |
 | | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
-| | Cinq dernières opérations d'un tiers, imports en attente sur l'accueil | Pas fait |
+| | Cinq dernières opérations d'un tiers | Pas fait |
 
-L'interface est en français et en anglais, avec thèmes clair et sombre et raccourcis clavier. La cible
+L'interface est en français et en anglais, avec thèmes clair et sombre, couleur au choix de
+chaque personne, police au choix (dont
+deux pour la lisibilité), menu à gauche ou en haut sur ordinateur, et raccourcis clavier. La cible
 d'accessibilité est WCAG 2.2 AA.
 
 ## Mesures

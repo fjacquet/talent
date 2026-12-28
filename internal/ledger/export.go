@@ -48,6 +48,7 @@ type Document struct {
 	// Budgets are those the person sees, and Goals their own.
 	Budgets    []ExportBudget     `json:"budgets"`
 	Goals      []ExportGoal       `json:"goals"`
+	Loans      []ExportLoan       `json:"loans,omitempty"`
 	Reports    []SavedReport      `json:"saved_reports"`
 	Rules      []ImportRule       `json:"import_rules"`
 	Holdings   []Holding          `json:"holdings,omitempty"`
@@ -141,6 +142,24 @@ type ExportGoal struct {
 	Due     *Date       `json:"due_on,omitempty"`
 	// SetAside is absent from older exports.
 	SetAside *money.Money `json:"set_aside,omitempty"`
+	// Every, Anchor and SetOn are those of a provision.
+	Every  int   `json:"every_months,omitempty"`
+	Anchor *Date `json:"due_anchor,omitempty"`
+	SetOn  *Date `json:"set_on,omitempty"`
+}
+
+// ExportLoan is the terms of a loan account, with what recorded its instalments.
+type ExportLoan struct {
+	Account uuid.UUID `json:"account_id"`
+	LoanTerms
+	Records []ExportInstalment `json:"records,omitempty"`
+}
+
+// ExportInstalment names the operations of the loan that recorded the instalment of Day.
+type ExportInstalment struct {
+	Day     Date       `json:"day"`
+	Arrival uuid.UUID  `json:"arrival_id"`
+	Expense *uuid.UUID `json:"expense_id,omitempty"`
 }
 
 // ExportTick is what a person said of one operation in a statement.
@@ -670,8 +689,11 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		book, err = s.goals(ctx, tx)
 		doc.Goals = []ExportGoal{}
 		for _, g := range book.Goals {
-			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside})
+			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside, g.Every, g.Anchor, g.SetOn})
 		}
+	}
+	if err == nil {
+		doc.Loans, err = s.exportLoans(ctx, tx)
 	}
 	if err == nil {
 		doc.Reports, err = s.savedReports(ctx, tx)
@@ -685,6 +707,39 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		})
 	}
 	return doc, logos, err
+}
+
+func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan, err error) {
+	rows, err := tx.Query(ctx, "SELECT l.account_id, a.currency FROM loan l JOIN account a ON (a.space_id, a.id) = (l.space_id, l.account_id)"+
+		" WHERE l.space_id = "+curSpace+s.readable("l")+" ORDER BY l.account_id")
+	if err != nil {
+		return nil, err
+	}
+	var id uuid.UUID
+	var currency string
+	var list []ExportLoan
+	var currencies []string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &currency}, func() error {
+		list, currencies = append(list, ExportLoan{Account: id}), append(currencies, currency)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		t, err := s.loanTerms(ctx, tx, list[i].Account, currencies[i])
+		if err != nil {
+			return nil, err
+		}
+		list[i].LoanTerms = *t
+		records, err := loanRecords(ctx, tx, list[i].Account)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range records {
+			list[i].Records = append(list[i].Records, ExportInstalment{r.Day, r.Arrival, r.Expense})
+		}
+	}
+	return list, nil
 }
 
 func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) ([]ExportBudget, error) {

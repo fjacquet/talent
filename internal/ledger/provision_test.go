@@ -1,0 +1,120 @@
+package ledger_test
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
+)
+
+// The life of a provision: it counts what is set aside, takes each gesture once, and gives it back.
+func TestProvisions(t *testing.T) {
+	b := newBudgetBook(t) // 15 April 2026, the shared account holds 500
+	every, m100 := 1, amount("CHF", "100.00")
+	due := ledger.Date("2027-01-31")
+	id, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), ledger.GoalInput{Name: "Tax", Account: b.Joint, Target: amount("CHF", "1000.00"),
+		Due: &due, Every: ledger.Set(&every)})
+	b.must(err)
+	get := func() ledger.Goal {
+		t.Helper()
+		book, err := b.GoalBook(ctx, b.Alice)
+		b.must(err)
+		if len(book.Goals) != 1 {
+			t.Fatalf("%+v", book)
+		}
+		return book.Goals[0]
+	}
+	text := func(m *money.Money) string {
+		if m == nil {
+			return "-"
+		}
+		return m.String()
+	}
+	show := func() string {
+		g := get()
+		return fmt.Sprintf("v%d due=%s aside=%s saved=%s target=%s monthly=%s done=%t undo=%s", g.Version, *g.Due,
+			text(g.SetAside), text(g.Saved), g.Target.String(), text(g.Monthly), g.SetThisMonth, g.Undo)
+	}
+	want := func(step, w string) {
+		t.Helper()
+		if got := show(); got != w {
+			t.Fatalf("%s:\n got %s\nwant %s", step, got, w)
+		}
+	}
+	refused := func(err error, code string) {
+		t.Helper()
+		var rule *ledger.ErrRule
+		var conflict *ledger.ErrConflict
+		if !(errors.As(err, &rule) && rule.Code == code || errors.As(err, &conflict) && conflict.Code == code) {
+			t.Fatalf("got %v, want %s", err, code)
+		}
+	}
+	// Alone on its account, yet not the whole balance. 1000 over 9 monthly dates.
+	want("new", "v1 due=2027-01-31 aside=- saved=0.00 target=1000.00 monthly=111.12 done=false undo=")
+	b.must(b.SetAsideMonth(ctx, b.Alice, id, 1))
+	// What lacks is told again, and is not asked twice this month.
+	want("set aside", "v2 due=2027-01-31 aside=111.12 saved=111.12 target=1000.00 monthly=98.77 done=true undo=put")
+	refused(b.SetAsideMonth(ctx, b.Alice, id, 1), "version_conflict")
+	refused(b.SetAsideMonth(ctx, b.Alice, id, 2), "already_set_aside")
+
+	// More than was set aside: nothing is left, never less. 31 January gives the end of February.
+	b.must(b.PayProvision(ctx, b.Alice, id, ledger.Payment{Version: 2, Amount: m100}))
+	want("paid less", "v3 due=2027-02-28 aside=11.12 saved=11.12 target=1000.00 monthly=98.89 done=true undo=paid")
+	refused(b.PayProvision(ctx, b.Alice, id, ledger.Payment{Version: 2, Amount: m100}), "version_conflict")
+	b.must(b.PayProvision(ctx, b.Alice, id, ledger.Payment{Version: 3, Amount: m100, Retarget: true}))
+	want("paid more", "v4 due=2027-03-31 aside=0.00 saved=0.00 target=100.00 monthly=9.10 done=true undo=paid")
+	b.must(b.UndoProvision(ctx, b.Alice, id, 4))
+	want("undone", "v5 due=2027-02-28 aside=11.12 saved=11.12 target=1000.00 monthly=98.89 done=true undo=")
+	refused(b.UndoProvision(ctx, b.Alice, id, 5), "version_conflict")
+
+	// The day chosen is kept through an edit of the rest, and the step of one that says none.
+	feb := ledger.Date("2027-02-28")
+	_, err = b.SetGoal(ctx, b.Alice, id, ledger.GoalInput{Name: "Taxes", Account: b.Joint, Target: amount("CHF", "1000.00"), Due: &feb})
+	b.must(err)
+	b.must(b.PayProvision(ctx, b.Alice, id, ledger.Payment{Version: 6, Amount: m100}))
+	if g := get(); g.Every != 1 || *g.Due != "2027-03-31" {
+		t.Fatalf("%+v", g)
+	}
+	// A change after a gesture takes its undo away.
+	_, err = b.SetGoal(ctx, b.Alice, id, ledger.GoalInput{Name: "Taxes", Account: b.Joint, Target: amount("CHF", "900.00"), Due: &feb})
+	b.must(err)
+	refused(b.UndoProvision(ctx, b.Alice, id, 7), "version_conflict")
+
+	// Several periods late: all that lacks is for now, and one payment moves one step.
+	old := ledger.Date("2025-12-31")
+	_, err = b.SetGoal(ctx, b.Alice, id, ledger.GoalInput{Name: "Taxes", Account: b.Joint, Target: amount("CHF", "900.00"), Due: &old,
+		SetAside: ledger.Set[money.Money](nil)})
+	b.must(err)
+	if g := get(); !g.Late || text(g.Monthly) != "900.00" {
+		t.Fatalf("late: %s", show())
+	}
+	b.must(b.PayProvision(ctx, b.Alice, id, ledger.Payment{Version: 9, Amount: m100}))
+	if g := get(); *g.Due != "2026-01-31" || !g.Late {
+		t.Fatalf("one step: %s", show())
+	}
+
+	// Somebody else knows nothing of it.
+	if err := b.PayProvision(ctx, b.Bruno, id, ledger.Payment{Version: 10, Amount: m100}); !errors.Is(err, ledger.ErrNotFound) {
+		t.Fatal(err)
+	}
+	refused(b.PayProvision(ctx, b.Alice, id, ledger.Payment{Version: 10, Amount: amount("EUR", "1.00")}), "currency_mismatch")
+
+	// A plain goal beside it shares the account, and has no gesture.
+	plain, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), ledger.GoalInput{Name: "Trip", Account: b.Joint, Target: m100})
+	b.must(err)
+	refused(b.SetAsideMonth(ctx, b.Alice, plain, 1), "not_a_provision")
+	book, err := b.GoalBook(ctx, b.Alice)
+	b.must(err)
+	if len(book.Accounts) != 1 || !book.Goals[1].Undivided && !book.Goals[0].Undivided {
+		t.Fatalf("shared: %+v", book)
+	}
+	// The export says what a provision is.
+	if got := b.book.exported(b.Alice); !strings.Contains(got, `"every_months":1`) && !strings.Contains(got, `"every_months": 1`) ||
+		!strings.Contains(got, "2025-12-31") {
+		t.Fatalf("export: %s", got)
+	}
+}

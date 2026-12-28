@@ -47,7 +47,7 @@ func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A listing that is chosen is asked at once.
-	if body.QuoteSymbol != nil && !a.quoting.allow(membership(r).who.User.String()) {
+	if body.QuoteSymbol != nil && a.quoting.OnLimit(w, r, membership(r).who.User.String()) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}
@@ -75,7 +75,7 @@ func (a *api) searchQuotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := membership(r).who
-	if !a.quoting.allow(who.User.String()) {
+	if a.quoting.OnLimit(w, r, who.User.String()) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}
@@ -95,7 +95,7 @@ func (a *api) findListings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := membership(r).who
-	if !a.quoting.allow(who.User.String()) {
+	if a.quoting.OnLimit(w, r, who.User.String()) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}

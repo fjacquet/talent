@@ -71,7 +71,7 @@ func TestAccountInputIsChecked(t *testing.T) {
 	ann, space := w.founder("Ann")
 	base := "/spaces/" + space + "/accounts"
 	for field, value := range map[string]any{
-		"name": " ", "type": "loan", "currency": "XXX", "opening_date": "2026-13-01", "iban": "CH0000000000000000000",
+		"name": " ", "type": "shares", "currency": "XXX", "opening_date": "2026-13-01", "iban": "CH0000000000000000000",
 		"opening_balance": map[string]string{"amount": "1.00", "currency": "EUR"},
 	} {
 		body := account("Wallet")

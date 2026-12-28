@@ -71,8 +71,8 @@ func TestFill(t *testing.T) {
 			people := signer.DemoPeople()
 			alix, first := count(people[0].ID)
 			sacha, _ := count(people[1].ID)
-			if alix != 5 || sacha != 4 || first < 100 {
-				t.Errorf("Alix has %d accounts and %d operations, Sacha %d accounts; want 5, 100 or more, and 4", alix, first, sacha)
+			if alix != 6 || sacha != 4 || first < 100 {
+				t.Errorf("Alix has %d accounts and %d operations, Sacha %d accounts; want 6, 100 or more, and 4", alix, first, sacha)
 			}
 			series, err := book.Schedules(ctx, store.Who{User: people[0].ID, Space: spaceOf(people[0].ID)}, "")
 			if err != nil {
@@ -96,7 +96,7 @@ func TestFill(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(goals) != 1 || goals[0].Monthly == nil {
+			if len(goals) != 2 || goals[0].Monthly == nil || goals[1].Monthly == nil {
 				t.Errorf("goals = %+v", goals)
 			}
 			// The next start changes nothing.

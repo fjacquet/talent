@@ -147,6 +147,8 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		must(err)
 		return m
 	}
+	w.exec(`INSERT INTO talent.access_token (id, token_hash, user_id, space_id, name, created_at, expires_at)
+		VALUES (gen_random_uuid(), sha256(convert_to($1::text, 'UTF8')), $1::uuid, $2, 'x', now(), now() + interval '1 day')`, who.User, who.Space)
 	const iban = "CH5604835012345678009"
 	account, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Books", Type: "current", Currency: "CHF",
 		IBAN: iban, OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
@@ -180,6 +182,19 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		_, err := w.ledger.Tick(ctx, who, statement, ids, true)
 		must(err)
 	}
+	// A loan with an instalment recorded.
+	till, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Till", Type: "cash", Currency: "CHF",
+		OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
+	must(err)
+	owed, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Owed", Type: "loan", Currency: "CHF",
+		OpeningBalance: chf("-100.00"), OpeningDate: "2026-01-01"})
+	must(err)
+	must(w.ledger.SetLoan(ctx, who, owed.ID, ledger.LoanInput{Kind: "interest", Every: 1, FirstOn: "2026-02-01",
+		Insurance: chf("0.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "1"}}, Paying: ledger.Set(&till.ID)}))
+	_, err = w.ledger.RecordInstalment(ctx, who, owed.ID, ledger.InstalmentInput{Day: "2026-02-01", Date: "2026-02-01",
+		Paid: chf("2.00"), Interest: chf("1.00"), Insurance: chf("0.00"), ExpenseID: uuid.NewV7(), ID: uuid.NewV7(),
+		OutID: uuid.NewV7(), InID: uuid.NewV7(), From: till.ID})
+	must(err)
 	// A position with a movement and its money, and a price.
 	broker, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Broker", Type: "invest", Currency: "CHF",
 		OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
@@ -638,13 +653,16 @@ func TestRestoreFamily(t *testing.T) {
 	alice.want(alice.do("GET", path+"/accounts", nil), 200)
 	after := w.rowsOf(f.Alice.Space)
 	for table, rows := range after {
-		// Deleting a family voids its invitations, and writing takes a number of the space.
-		if table != "invitation" && table != "space" && rows != before[table] {
+		// Deleting a family voids its invitations and tokens, and writing takes a number of the space.
+		if table != "invitation" && table != "access_token" && table != "space" && rows != before[table] {
 			t.Errorf("%s changed", table)
 		}
 	}
 	if after["invitation"] != "" {
 		t.Error("an old invitation came back")
+	}
+	if after["access_token"] != "" {
+		t.Error("a token came back")
 	}
 	if err := w.svc.RestoreSpace(ctx, f.Alice.Space); err != auth.ErrNotRestorable {
 		t.Errorf("restoring a family that is there: %v", err)

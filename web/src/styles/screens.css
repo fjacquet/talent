@@ -10,33 +10,34 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--gold);
+  background: var(--accent);
   box-shadow:
-    inset 0 0 0 4px var(--gold),
-    inset 0 0 0 6px #0f5c4d;
+    inset 0 0 0 4px var(--accent),
+    inset 0 0 0 6px var(--brand);
 }
 
 .hero {
-  color: var(--on-green);
-  background: var(--green);
+  color: var(--on-brand);
+  background: var(--brand);
   border-radius: 0 0 28px 28px;
   padding: 0.9rem calc(1.25rem + var(--safe-right)) 1.9rem calc(1.25rem + var(--safe-left));
 }
 
 .hero .eyebrow {
-  color: var(--on-green-soft);
+  color: var(--on-brand-soft);
   margin-bottom: 0.25rem;
 }
 
 .hero :focus-visible,
 .topbar :focus-visible,
-.sidebar :focus-visible {
-  outline-color: var(--gold);
+.sidebar :focus-visible,
+.menubar :focus-visible {
+  outline-color: var(--accent);
 }
 
 .splash {
   height: calc(5rem + var(--safe-top));
-  background: var(--green);
+  background: var(--brand);
 }
 
 /* Before the app */
@@ -82,8 +83,8 @@
   width: 72px;
   height: 72px;
   box-shadow:
-    inset 0 0 0 13px var(--gold),
-    inset 0 0 0 19px #0f5c4d;
+    inset 0 0 0 13px var(--accent),
+    inset 0 0 0 19px var(--brand);
 }
 
 .auth-body {
@@ -139,8 +140,8 @@
 .language.compact select {
   min-width: 0;
   min-height: 44px;
-  color: var(--on-green);
-  background: var(--green);
+  color: var(--on-brand);
+  background: var(--brand);
   border-color: #ffffff66;
 }
 
@@ -229,8 +230,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: var(--on-green);
-  background: var(--green);
+  color: var(--on-brand);
+  background: var(--brand);
   padding: calc(0.75rem + var(--safe-top)) calc(1.25rem + var(--safe-right)) 0.25rem calc(1.25rem + var(--safe-left));
 }
 
@@ -241,7 +242,7 @@
   width: 44px;
   height: 44px;
   margin: -10px -10px -10px 0;
-  color: var(--on-green);
+  color: var(--on-brand);
 }
 
 .topbar nav {
@@ -282,8 +283,8 @@
   height: 58px;
   margin-top: -1.9rem;
   border-radius: 50%;
-  color: var(--ink);
-  background: var(--gold);
+  color: var(--on-accent);
+  background: var(--accent);
   box-shadow: 0 0 0 5px var(--card);
 }
 
@@ -383,8 +384,8 @@
     flex-direction: column;
     gap: 1.25rem;
     padding: calc(1rem + var(--safe-top)) 0.75rem calc(1rem + var(--safe-bottom)) calc(0.75rem + var(--safe-left));
-    color: var(--on-green);
-    background: var(--green);
+    color: var(--on-brand);
+    background: var(--brand);
   }
 
   .sidebar .brand {
@@ -405,15 +406,15 @@
     min-height: 40px;
     padding-inline: 0.75rem;
     border-radius: 12px;
-    color: var(--on-green-soft);
+    color: var(--on-brand-soft);
     text-decoration: none;
   }
 
   .sidebar nav a[aria-current] {
-    color: var(--on-green);
+    color: var(--on-brand);
     font-weight: 700;
     background: #ffffff1f;
-    box-shadow: inset 3px 0 var(--gold);
+    box-shadow: inset 3px 0 var(--accent);
   }
 
   .sidebar .button {
@@ -438,7 +439,7 @@
     padding: 0;
     border: 0;
     border-radius: 12px;
-    color: var(--on-green-soft);
+    color: var(--on-brand-soft);
     background: none;
     cursor: pointer;
   }
@@ -450,7 +451,7 @@
   .shortcuts p {
     padding: 0.35rem 0.75rem 0;
     font-size: 0.8rem;
-    color: var(--on-green-soft);
+    color: var(--on-brand-soft);
   }
 
   /* One line each: the mark, the name cut short, the balance. */
@@ -465,7 +466,7 @@
 
   /* `.mark` comes later in this sheet: more precise than it. */
   .sidebar .shortcuts .mark {
-    color: var(--on-green-soft);
+    color: var(--on-brand-soft);
   }
 
   .shortcuts .name {
@@ -474,31 +475,180 @@
     white-space: nowrap;
   }
 
+  /* The bar at the top: the same entries, each under its mark, on as many lines as they need. */
+  /* It stays while the page scrolls, as the column does; what is brought into view stops under it. */
+  :root {
+    scroll-padding-top: var(--menubar, 0px);
+  }
+
+  .menubar {
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding: calc(0.5rem + var(--safe-top)) calc(1rem + var(--safe-right)) 0.5rem calc(1rem + var(--safe-left));
+    color: var(--on-brand);
+    background: var(--brand);
+  }
+
+  .menubar nav {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.15rem;
+  }
+
+  .menubar nav a:not(.button, .shortcuts a) {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    min-width: 44px;
+    min-height: 52px;
+    padding-inline: 0.45rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    color: var(--on-brand-soft);
+    text-decoration: none;
+  }
+
+  .menubar nav a[aria-current]:not(.shortcuts a) {
+    color: var(--on-brand);
+    font-weight: 700;
+    background: #ffffff1f;
+    box-shadow: inset 0 -3px var(--accent);
+  }
+
+  .menubar nav > .button {
+    align-self: center;
+    margin-right: 0.5rem;
+  }
+
+  /* On the corner of its mark. */
+  .menubar .count {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 0.5rem);
+  }
+
+  .menubar .entry-fold {
+    gap: 0;
+  }
+
+  .menubar .fold {
+    width: 44px;
+    height: auto;
+  }
+
+  /* The menu of the accounts, under its button. */
+  .menubar .shortcuts {
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline;
+    inset: auto;
+    margin: 0.25rem 0 0;
+    width: 24rem;
+    max-width: calc(100vw - 2rem);
+    max-height: 70dvh;
+    overflow-y: auto;
+    padding: 0.5rem;
+    color: var(--text);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 8px 30px #0005;
+  }
+
+  /* Without anchors: under its button all the same, as measured when it opens, and never off the window. */
+  @supports not (position-area: block-end) {
+    .menubar .shortcuts {
+      top: var(--menu-top);
+      left: max(1rem, min(var(--menu-left), 100vw - 25rem));
+    }
+  }
+
+  .menubar .shortcuts p {
+    color: var(--muted);
+  }
+
+  .menubar .shortcuts :focus-visible {
+    outline-color: var(--link);
+  }
+
+  .menubar .shortcuts a {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.5rem;
+    min-height: 44px;
+    padding-inline: 0.5rem;
+    border-radius: 10px;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .menubar .shortcuts a[aria-current] {
+    background: var(--line);
+    font-weight: 700;
+  }
+
   .shortcuts a > :is(.hint, .estimate) {
     grid-column: 2 / -1;
   }
 
   .sidebar .shortcuts :is(.money, .money .dec, .money .cur, .hint, .out-of-range) {
-    color: var(--on-green-soft);
+    color: var(--on-brand-soft);
   }
 
   /* The soft colour does not read on the ground of the current one. */
   .sidebar .shortcuts a[aria-current] :is(.money, .money .dec, .money .cur, .hint, .out-of-range) {
-    color: var(--on-green);
+    color: var(--on-brand);
   }
 }
 
 @media screen and (min-width: 900px) {
-  .shell {
+  :root:not([data-menu='top']) .shell {
     display: grid;
     grid-template-columns: calc(15rem + var(--safe-left)) minmax(0, 1fr);
     align-items: start;
+  }
+
+  /* Its letters are wide: the names of the accounts keep some room. */
+  :root[data-font='dyslexic']:not([data-menu='top']) .shell {
+    grid-template-columns: calc(17rem + var(--safe-left)) minmax(0, 1fr);
+  }
+}
+
+/* On a narrow window, the entries get a line of their own, under the name and « + ». */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .menubar .brand {
+    min-height: 52px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .menubar nav {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+
+  .menubar nav > .button {
+    position: absolute;
+    top: calc(0.5rem + var(--safe-top));
+    right: calc(1rem + var(--safe-right));
+    margin: 0;
   }
 }
 
 /* The background and the shadow that mark the current screen are dropped. */
 @media (forced-colors: active) {
-  .sidebar nav a[aria-current] {
+  .sidebar nav a[aria-current],
+  .menubar nav a[aria-current] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
@@ -612,7 +762,7 @@ h4 {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--on-green);
+  color: var(--on-brand);
   font-weight: 600;
   text-decoration: none;
 }
@@ -648,13 +798,13 @@ h4 {
   justify-items: end;
   min-height: 2.4rem;
   margin-left: auto;
-  color: var(--on-green-soft);
+  color: var(--on-brand-soft);
   font-size: 0.85rem;
   line-height: 1.4;
 }
 
 .sit-change .money {
-  color: var(--on-green);
+  color: var(--on-brand);
 }
 
 .spark {
@@ -666,7 +816,7 @@ h4 {
 
 .spark polyline {
   fill: none;
-  stroke: var(--gold);
+  stroke: var(--accent);
   stroke-width: 2;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
@@ -674,7 +824,7 @@ h4 {
 
 .sit-notes {
   margin: 0.4rem 0 0;
-  color: var(--on-green-soft);
+  color: var(--on-brand-soft);
   font-size: 0.85rem;
 }
 
@@ -684,7 +834,7 @@ h4 {
   border: 1px solid #ffffff66;
   border-radius: 12px;
   background: none;
-  color: var(--on-green);
+  color: var(--on-brand);
   font: inherit;
 }
 
@@ -717,7 +867,7 @@ h4 {
 }
 
 .situation .curve .hint {
-  color: var(--on-green-soft);
+  color: var(--on-brand-soft);
 }
 
 .situation .curve .now {
@@ -729,19 +879,19 @@ h4 {
 }
 
 .situation .line-chart polyline {
-  stroke: var(--gold);
+  stroke: var(--accent);
 }
 
 .situation .line-chart circle {
-  fill: var(--gold);
+  fill: var(--accent);
 }
 
 .situation .line-chart .cursor {
-  stroke: var(--on-green-soft);
+  stroke: var(--on-brand-soft);
 }
 
 .situation .line-chart .chosen {
-  stroke: var(--green);
+  stroke: var(--brand);
 }
 
 /* The budget: a verdict, a sentence, and on a computer the lines in a table. */
@@ -900,6 +1050,8 @@ h4 {
 
 .account-grid .account {
   display: grid;
+  /* A long name is cut short, it does not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .account-grid a {
@@ -1452,15 +1604,26 @@ h4 {
 }
 
 @media (min-width: 900px) {
+  /* Whatever blocks there are share the width: two, three or one, never an empty column. */
   .home {
-    display: grid;
-    align-items: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     gap: 1.5rem;
   }
 
+  .home-col {
+    flex: 1 1 19rem;
+  }
+
+  .home-col:empty {
+    display: none;
+  }
+
   .home-alerts,
-  .home > .situation {
-    grid-column: 1 / -1;
+  .home > .situation,
+  .home-ops {
+    flex-basis: 100%;
   }
 
   .home-alerts {
@@ -1518,8 +1681,8 @@ h4 {
   gap: 0.5rem;
   min-height: calc(52px + var(--safe-top));
   padding: calc(0.25rem + var(--safe-top)) calc(0.75rem + var(--safe-right)) 0 calc(0.75rem + var(--safe-left));
-  color: var(--on-green);
-  background: var(--green);
+  color: var(--on-brand);
+  background: var(--brand);
 }
 
 .entry-top h1 {
@@ -1533,7 +1696,7 @@ h4 {
 }
 
 .entry-top :focus-visible {
-  outline-color: var(--gold);
+  outline-color: var(--accent);
 }
 
 .entry-form {
@@ -1560,17 +1723,17 @@ h4 {
 }
 
 .entry-hero .segments span {
-  color: #dcece7;
+  color: var(--on-brand-soft);
 }
 
 .entry-hero .segments input:checked + span {
-  color: #0f5c4d;
+  color: var(--brand);
   background: #fff;
   box-shadow: none;
 }
 
 .entry-hero .segments input:focus-visible + span {
-  outline-color: var(--gold);
+  outline-color: var(--accent);
 }
 
 /* The calculation, above what it comes to. */
@@ -1582,19 +1745,19 @@ h4 {
   border-bottom: 1.5px solid #ffffff66;
   border-radius: 0;
   background: none;
-  color: var(--on-green);
+  color: var(--on-brand);
   font-size: 1.25rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
 .entry .calc::placeholder {
-  color: var(--on-green-soft);
+  color: var(--on-brand-soft);
 }
 
 .entry-total.none .money {
   font-weight: 450;
-  color: var(--on-green-soft);
+  color: var(--on-brand-soft);
 }
 
 .entry-total .money.big {
@@ -1605,7 +1768,7 @@ h4 {
 .entry-total .money.in,
 .entry-total .money.in .dec,
 .entry-total .money.in .cur {
-  color: var(--on-green);
+  color: var(--on-brand);
 }
 
 .amount-error {
@@ -2211,7 +2374,7 @@ input.row-value {
   width: 1.25rem;
   height: 1.25rem;
   flex: none;
-  accent-color: var(--green);
+  accent-color: var(--brand);
 }
 
 .choice span {
@@ -2429,7 +2592,7 @@ kbd {
 
 progress {
   width: 100%;
-  accent-color: var(--green);
+  accent-color: var(--brand);
 }
 
 .example {
@@ -2589,7 +2752,7 @@ details > summary {
 
 fieldset.card.doubt {
   padding: 0.9rem 0.8rem;
-  border: 2px solid var(--gold);
+  border: 2px solid var(--warn);
   gap: 0.5rem;
 }
 
@@ -2654,7 +2817,7 @@ fieldset.card.doubt.answered {
   width: 1.2rem;
   height: 1.2rem;
   flex: none;
-  accent-color: var(--green);
+  accent-color: var(--brand);
 }
 
 /* On a phone the button ends the screen and stays above the bottom bar, wherever one is in a long
@@ -2690,7 +2853,7 @@ fieldset.card.doubt.answered {
 }
 
 .notice-changed {
-  border: 2px solid var(--gold);
+  border: 2px solid var(--warn);
   font-weight: 600;
 }
 
@@ -2866,7 +3029,7 @@ fieldset.card.doubt.answered {
 
 .hero:has(+ .page-body .bench) .back {
   margin-inline-start: auto;
-  color: var(--on-green);
+  color: var(--on-brand);
 }
 
 .page-body:has(.bench) {
@@ -2886,7 +3049,8 @@ fieldset.card.doubt.answered {
 
 .bench-bar {
   position: sticky;
-  top: 0;
+  /* Under the bar at the top, when the menu is there. */
+  top: var(--menubar, 0px);
   z-index: 2;
   display: flex;
   flex-direction: row;
@@ -2974,8 +3138,8 @@ fieldset.card.doubt.answered {
 }
 
 .bench li.pointed {
-  background: color-mix(in srgb, var(--gold) 22%, transparent);
-  box-shadow: inset 4px 0 var(--gold);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 4px 0 var(--accent);
 }
 
 /* Muted text is too faint on the gold. */
@@ -2999,7 +3163,7 @@ fieldset.card.doubt.answered {
 }
 
 .bench-line[aria-current] .who {
-  text-decoration: underline 2px var(--gold);
+  text-decoration: underline 2px var(--accent);
   text-underline-offset: 4px;
 }
 
@@ -3025,7 +3189,7 @@ fieldset.card.doubt.answered {
   z-index: 1;
   max-height: 100%;
   overflow-y: auto;
-  border: 2px solid var(--gold);
+  border: 2px solid var(--accent);
 }
 
 .bench-likely h3 {
@@ -3192,7 +3356,7 @@ fieldset.card.doubt.answered {
 }
 
 .sankey :is(.rest, .reserves) path {
-  fill: var(--gold);
+  fill: var(--accent);
   opacity: 0.8;
 }
 
@@ -3539,6 +3703,17 @@ h2.late {
   font-weight: 600;
 }
 
+.provision-gestures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.budget-lines .provision-gestures {
+  padding-block-end: 0.6rem;
+}
+
 .gauge {
   width: 100%;
   height: 0.6rem;
@@ -3555,7 +3730,7 @@ h2.late {
 }
 
 .gauge.near .fill {
-  fill: var(--gold);
+  fill: var(--warn);
 }
 
 .gauge.over .fill {
@@ -3641,7 +3816,7 @@ td small.hint {
 }
 
 .hero .unpriced {
-  color: var(--on-green-soft);
+  color: var(--on-brand-soft);
 }
 
 /* Automatic quotes: a listing to choose is a row that is pressed; the source is a link like the others. */
@@ -3664,7 +3839,7 @@ label.position.pick {
   grid-row: 1 / span 2;
   width: 1.25rem;
   height: 1.25rem;
-  accent-color: var(--green);
+  accent-color: var(--brand);
 }
 
 .position.pick .name {
@@ -4074,7 +4249,6 @@ label.position.pick {
   }
 
   .home {
-    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
     max-width: 120rem;
     margin: 0;
     padding: var(--gutter) var(--gutter) 0;
@@ -4224,14 +4398,6 @@ label.position.pick {
 }
 
 /* Where one stands on a computer: budget, securities and what comes side by side, the operations under them. */
-@media (min-width: 900px) {
-  .home-alerts,
-  .home > .situation,
-  .home-ops {
-    grid-column: 1 / -1;
-  }
-}
-
 /* Beside the column, a small computer screen is tight for the table of a budget. */
 @media (min-width: 900px) and (max-width: 1099px) {
   .budget-table table {
@@ -4248,13 +4414,14 @@ label.position.pick {
   }
 }
 
-.sidebar .count {
+.sidebar .count,
+.menubar .count {
   margin-inline-start: auto;
   min-width: 1.5rem;
   padding: 0 0.4rem;
   border-radius: 999px;
-  color: var(--ink);
-  background: var(--gold);
+  color: var(--on-accent);
+  background: var(--accent);
   font-size: 0.8rem;
   font-weight: 700;
   text-align: center;
@@ -4324,7 +4491,7 @@ label.position.pick {
 .how-choices input {
   width: 1.25rem;
   height: 1.25rem;
-  accent-color: var(--green);
+  accent-color: var(--brand);
 }
 
 .position-beside {
@@ -4383,4 +4550,49 @@ label.position.pick {
   .positions-table tbody th {
     min-width: 8rem;
   }
+}
+
+/* A command to copy, whole: it wraps and nothing scrolls sideways. */
+.command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* A loan: the parts of the next instalment, and its table, which scrolls sideways on a phone. */
+.loan-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.loan-table {
+  overflow-x: auto;
+}
+.loan-table table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+.loan-table caption {
+  text-align: start;
+}
+.loan-table th,
+.loan-table td {
+  padding: 0.375rem 0 0.375rem 0.75rem;
+  text-align: end;
+}
+.loan-table th:first-child {
+  padding-left: 0;
+  text-align: start;
+}
+
+/* What a palette looks like: its frame, its link and the gold, in the theme shown. */
+.swatch {
+  flex: none;
+  width: 44px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--brand) 50%, var(--link) 50% 75%, var(--accent) 75%);
+  forced-color-adjust: none;
 }

@@ -279,6 +279,7 @@ func serve(cfg config.Config) error {
 			App:     app,
 			Ledger:  book,
 			Suggest: suggest,
+			MCP:     cfg.MCP,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

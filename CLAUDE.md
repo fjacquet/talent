@@ -55,19 +55,25 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Migrations** (`migrations/`, goose, embedded): business objects go in schema `talent`, goose's own table in `public`. `search_path` is set per role, because the test databases are template copies and those drop per-database settings. Never edit a migration that is on `main`: servers have run it, add a new one. A table with family data must also be erased: copy the latest full `purge_space` into the new migration and extend it, unless a cascade does it.
 
-**Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut (accounts, Invest, Crypto), Selma and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
+**Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut (accounts, Invest, Crypto), Selma, the standard CSV of camt-csv and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
 
 **Schedules** (`internal/ledger/schedule.go`): a near occurrence is an ordinary planned operation; `schedule_occurrence` remembers each day written, even once deleted, so that it is never written twice. After a change of step, `StepFrom` says which of them still count.
+
+**Loans** (`internal/loan` pure, `internal/ledger/loan.go`): an account of type `loan`, whose balance is minus what is due. Only the terms are stored; the table is computed on reading.
+
+**AI assistants** (`internal/httpapi/mcp.go`): `/mcp`, off without `TALENT_MCP=on`, answers a few read-only questions with the rights of the person whose personal token it gets. A new tool goes through the functions of the ledger, never SQL of its own.
 
 **Curves** (`web/src/ui/Curve.tsx`): one component draws every curve and says its values; its pure parts are in `points.ts`, the days under it in `ThatDay.tsx`. The server chooses the step (`NetWorth`, 400 points at most) and computes running totals (`internal/ledger/running.go`).
 
 **Phone and computer**: one app, same addresses and figures. A phone looks (bottom bar of five), a computer works from 900 px (left column in `src/shell`, tables, two sides). `internal/ledger/situation.go` says what changed since a month, `todo.go` what is left to do; the browser words them in pure functions (`budgets/verdict.ts`, `invest/sums.ts`).
 
-**What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. Send nothing more without asking.
+**What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. `/mcp` (`internal/httpapi/mcp.go`, off unless `TALENT_MCP=on`) answers a person's own AI assistant with what that person reads, amounts and labels included, through `ledger.Service` reads only, under a personal token (`auth/token.go`). Send nothing more without asking.
 
 **Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`. It also makes the test parallel, so such a test cannot use `t.Setenv` or `t.Chdir`.
 
 **HTTP** (`internal/httpapi`): standard `net/http` routing. Errors go through `WriteProblem` (RFC 9457) with a stable `code` that the interface translates. The CSP is `default-src 'self'`, so no inline script and no third-party asset. The server starts and keeps running with the database down; only `/healthz` reports it.
+
+**Security libraries** (ADR-017): `code.dny.dev/ssrf` judges the addresses that logos and quotes may reach, `go-chi/httprate` counts attempts, `alexedwards/scs` runs the sessions on our table (`internal/auth/store.go`). The attack tests stay whatever the library.
 
 **Offline** (`web/src/offline`): the device keeps a whole copy of one person's books (`GET /spaces/{space}/copy`, replaced, never merged) and a queue of expenses and incomes, sent with `Talent-User` so that another session writes nothing. A reading that gets no answer is computed from the copy (`read.ts`).
 

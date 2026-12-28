@@ -22,7 +22,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png}', 'banks.csv'],
-        navigateFallbackDenylist: [/^\/api\//, /^\/healthz/, /^\/third-party-licences\.txt$/],
+        // Not precached: only a font that somebody chose is downloaded, then kept for the times without network.
+        runtimeCaching: [{ urlPattern: /\/assets\/.*\.woff2$/, handler: 'CacheFirst', options: { cacheName: 'fonts' } }],
+        navigateFallbackDenylist: [/^\/api\//, /^\/mcp$/, /^\/healthz/, /^\/third-party-licences\.txt$/],
       },
     }),
   ],

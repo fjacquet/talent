@@ -95,6 +95,12 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 			total += n
 		}
 	}
+	for _, x := range d.Loans {
+		in := LoanInput{Kind: x.Kind, Every: x.Every, FirstOn: x.FirstOn, Count: x.Count, Insurance: x.Insurance, Rates: x.Rates}
+		if err := in.check(x.Insurance.Currency); err != nil {
+			return nil, unreadable("loan %s: %w", x.Account, err)
+		}
+	}
 	var logos []*ExportLogo
 	for _, x := range d.Accounts {
 		logos = append(logos, x.Logo)
@@ -592,9 +598,35 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				}
 				aside = new(g.SetAside.String())
 			}
-			exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside)
-				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, $7::text::numeric)`,
-				g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text(), aside)
+			if err := checkDates(g.Anchor, g.SetOn); err != nil {
+				return fmt.Errorf("goal %s: %w", g.ID, err)
+			}
+			exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside, every_months, due_anchor, set_on)
+				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, $7::text::numeric,
+				nullif($8::int, 0), nullif($9, '')::date, nullif($10, '')::date)`,
+				g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text(), aside, g.Every, g.Anchor.text(), g.SetOn.text())
+		}
+
+		for _, x := range d.Loans {
+			exec(`INSERT INTO loan (space_id, account_id, kind, every_months, first_on, instalments, insurance,
+				interest_category_id, insurance_category_id) VALUES (`+curSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0),
+				$6::text::numeric, $7, $8)`, x.Account, x.Kind, x.Every, string(x.FirstOn), x.Count, x.Insurance.String(),
+				x.InterestCategory, x.InsuranceCategory)
+			for _, r := range x.Rates {
+				repayment := "0"
+				if r.Repayment != nil {
+					repayment = r.Repayment.String()
+				}
+				exec("INSERT INTO loan_rate (space_id, account_id, from_on, rate, repayment) VALUES ("+curSpace+
+					", $1, $2::text::date, $3::text::numeric, $4::text::numeric)", x.Account, string(r.From), r.Rate, repayment)
+			}
+			if x.Paying != nil {
+				exec("INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+curSpace+", $1, $2)", x.Account, *x.Paying)
+			}
+			for _, r := range x.Records {
+				exec("INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id) VALUES ("+curSpace+
+					", $1, $2::text::date, $3, $4)", x.Account, string(r.Day), r.Arrival, r.Expense)
+			}
 		}
 
 		for _, x := range d.Reports {

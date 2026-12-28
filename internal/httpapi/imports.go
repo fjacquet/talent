@@ -49,7 +49,7 @@ func (a *api) previewImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := membership(r).who
-	if !a.imports.allow(who.User.String()) {
+	if a.imports.OnLimit(w, r, who.User.String()) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}

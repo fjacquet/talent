@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -83,7 +84,12 @@ func web(t *testing.T, h http.Handler) (*Finder, *httptest.Server) {
 	here := netip.MustParseAddrPort(srv.Listener.Addr().String())
 	return &Finder{
 		roots: roots,
-		allow: func(a netip.AddrPort) bool { return a == here || Public(a) },
+		control: func(network, address string, c syscall.RawConn) error {
+			if address == here.String() {
+				return nil
+			}
+			return Guard.Safe(network, address, c)
+		},
 		route: func(string) string { return here.String() },
 	}, srv
 }
@@ -118,22 +124,29 @@ func TestSite(t *testing.T) {
 func TestPrivateAddressesAreRefused(t *testing.T) {
 	for _, a := range []string{"0.0.0.0", "0.1.2.3", "10.0.0.1", "100.64.0.1", "100.127.255.254", "127.0.0.1", "127.9.9.9",
 		"169.254.169.254", "172.16.0.1", "172.31.255.255", "192.0.0.1", "192.0.2.1", "192.88.99.1", "192.168.1.1", "198.18.0.1",
-		"198.19.255.255", "198.51.100.1", "203.0.113.1", "224.0.0.1", "239.255.255.250", "240.0.0.1", "255.255.255.255",
+		"198.19.255.255", "168.63.129.16", "198.51.100.1", "203.0.113.1", "224.0.0.1", "239.255.255.250", "240.0.0.1", "255.255.255.255",
 		"::", "::1", "fe80::1", "fe80::1%en0", "fc00::1", "fd7a:115c:a1e0::1", "fec0::1", "ff02::1", "64:ff9b::a00:1",
 		"64:ff9b:1::1", "2002:a00:1::1", "2001::1", "2001:db8::1", "3fff::1", "100::1", "5f00::1", "::ffff:8.8.8.8",
 		"::ffff:127.0.0.1", "::8.8.8.8"} {
-		if Public(netip.AddrPortFrom(netip.MustParseAddr(a), 443)) {
+		if Guard.SafeAddrPort(netip.AddrPortFrom(netip.MustParseAddr(a), 443)) == nil {
 			t.Errorf("%s is accepted", a)
 		}
 	}
 	for _, a := range []string{"8.8.8.8", "1.1.1.1", "100.63.0.1", "100.128.0.1", "172.32.0.1", "2001:4860:4860::8888", "2606:4700::1111"} {
 		addr := netip.MustParseAddr(a)
-		if !Public(netip.AddrPortFrom(addr, 443)) {
+		if Guard.SafeAddrPort(netip.AddrPortFrom(addr, 443)) != nil {
 			t.Errorf("%s is refused", a)
 		}
-		if Public(netip.AddrPortFrom(addr, 8443)) {
+		if Guard.SafeAddrPort(netip.AddrPortFrom(addr, 8443)) == nil {
 			t.Errorf("%s is accepted on another port than 443", a)
 		}
+	}
+}
+
+// A proxy named in the environment would connect in our place, unjudged.
+func TestNoProxy(t *testing.T) {
+	if Transport(nil, nil, nil, nil).Proxy != nil {
+		t.Fatal("a proxy is used")
 	}
 }
 
@@ -242,11 +255,11 @@ func TestDNSAnswerChanges(t *testing.T) {
 	outside, loopback := netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("127.0.0.1")
 	var mu sync.Mutex
 	var judged []netip.Addr
-	f := &Finder{resolver: fakeDNS(outside, loopback), allow: func(a netip.AddrPort) bool {
+	f := &Finder{resolver: fakeDNS(outside, loopback), control: func(network, address string, c syscall.RawConn) error {
 		mu.Lock()
 		defer mu.Unlock()
-		judged = append(judged, a.Addr())
-		return Public(a)
+		judged = append(judged, netip.MustParseAddrPort(address).Addr())
+		return Guard.Safe(network, address, c)
 	}}
 	first, err := f.resolver.LookupNetIP(context.Background(), "ip4", "rebind.example.com")
 	if err != nil || len(first) != 1 || first[0].Unmap() != outside {
@@ -356,7 +369,7 @@ func TestSameAnswerForEveryFailure(t *testing.T) {
 	slow, _ := web(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 	slow.timeout = 200 * time.Millisecond
 	internal, _ := web(t, files(map[string][]byte{"/apple-touch-icon.png": pngOf(t, 32, 32)}))
-	internal.allow = Public // the real rule: the server is on the loopback
+	internal.control = nil // the real rule: the server is on the loopback
 	for name, f := range map[string]*Finder{"internal address": internal, "404": notFound, "timeout": slow} {
 		if got, err := f.Find(context.Background(), "shop.example.com"); err != ErrNotFound || got != nil {
 			t.Errorf("%s: %d bytes, err = %v", name, len(got), err)

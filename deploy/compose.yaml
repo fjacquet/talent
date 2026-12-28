@@ -23,6 +23,7 @@ services:
       TALENT_ORIGIN: https://${TALENT_HOST:?}
       TALENT_OPERATOR: ${TALENT_OPERATOR:-}
       TALENT_QUOTES: ${TALENT_QUOTES:-on}
+      TALENT_MCP: ${TALENT_MCP:-off}
       TALENT_DATABASE_URL_FILE: /run/secrets/app_url
       TALENT_AUTH_DATABASE_URL_FILE: /run/secrets/auth_url
     secrets: [app_url, auth_url]

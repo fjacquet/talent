@@ -24,6 +24,7 @@ import { Disc } from '../ui/Disc'
 import { Pending } from '../ui/Pending'
 import { useWide } from '../ui/useWide'
 import { BudgetBlock } from './BudgetBlock'
+import { ProvisionLine } from './ProvisionLine'
 import { MarketBlock } from './MarketBlock'
 import { monthFigures } from './month'
 import { Situation } from './Situation'
@@ -132,6 +133,7 @@ export function Home() {
       </div>
       <div className="home-col">
         {!offline && <BudgetBlock today={now} categories={categories.data} />}
+        {!offline && <ProvisionLine />}
         {!offline && !wide && <MarketBlock accounts={accounts.data.accounts} />}
         {!wide && monthCard}
         {shown.length > 0 && (

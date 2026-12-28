@@ -104,3 +104,34 @@ func TestShareOut(t *testing.T) {
 		}
 	}
 }
+
+// A provision alone is not the balance, each currency rounds up to its own decimals, and a month end
+// is found again after a short month.
+func TestProvisionReckoning(t *testing.T) {
+	today := time.Date(2026, 4, 15, 0, 0, 0, 0, time.UTC)
+	due := Date("2026-07-15")
+	for currency, want := range map[string]string{"JPY": "334", "KWD": "333.334"} {
+		target, err := money.Parse("1000", currency)
+		if err != nil {
+			t.Fatal(err)
+		}
+		balance, _, _ := apd.NewFromString("5000")
+		got, account, err := shareOut([]Goal{{Target: target, Due: &due, Every: 12}}, *balance, nil, today)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if account != nil || got[0].Reached || got[0].Saved.Amount.Sign() != 0 || got[0].Monthly.String() != want {
+			t.Errorf("%s: %+v %+v", currency, got[0], account)
+		}
+	}
+	day := func(s string) time.Time {
+		d, _ := time.Parse(time.DateOnly, s)
+		return d
+	}
+	at := day("2027-01-31")
+	for _, want := range []string{"2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"} {
+		if at = nextDue(day("2027-01-31"), at, 1); at.Format(time.DateOnly) != want {
+			t.Fatalf("got %s, want %s", at.Format(time.DateOnly), want)
+		}
+	}
+}

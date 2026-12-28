@@ -24,6 +24,8 @@ type Config struct {
 	Demo bool
 	// Quotes asks Yahoo Finance for the closes of what is held; off in the demonstration.
 	Quotes bool
+	// MCP serves /mcp, where a personal token reads the books.
+	MCP bool
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -52,6 +54,13 @@ func Load(getenv func(string) string) (Config, error) {
 		c.Quotes = v != "off" && !c.Demo
 	default:
 		return Config{}, errors.New("TALENT_QUOTES must be on or off")
+	}
+
+	switch v := getenv("TALENT_MCP"); v {
+	case "", "on", "off":
+		c.MCP = v == "on"
+	default:
+		return Config{}, errors.New("TALENT_MCP must be on or off")
 	}
 
 	u, err := url.Parse(c.Origin)

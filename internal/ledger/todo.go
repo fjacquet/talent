@@ -23,6 +23,8 @@ type Todo struct {
 	Lines         []LinesDue     `json:"lines"`
 	// Late are the planned operations whose day is past, oldest first; a transfer once.
 	Late []Operation `json:"late"`
+	// Loans have an instalment past and not recorded.
+	Loans []LoanDue `json:"loans"`
 }
 
 // ImportDue is an account whose latest bank line or imported movement, of the day Last, is old.
@@ -132,6 +134,14 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 			err = row.Scan(&a.id, &a.lastLine, &a.validated, &a.opened, &a.open)
 			return a, err
 		})
+		if err != nil {
+			return err
+		}
+		ids := make([]uuid.UUID, len(accounts))
+		for i, a := range accounts {
+			ids[i] = a.id
+		}
+		out.Loans, err = s.loansDue(ctx, tx, ids, today)
 		return err
 	})
 	if err != nil {

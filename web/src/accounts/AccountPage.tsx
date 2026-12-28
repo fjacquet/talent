@@ -8,6 +8,8 @@ import { api, ApiError } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
+import { LoanPanel } from '../loans/LoanPanel'
+import { negated } from '../loans/model'
 import { Portfolio } from '../invest/Portfolio'
 import { LinesLink } from '../linking/LinesLink'
 import { Estimate, NeedsNetwork, NetworkLink } from '../offline/Offline'
@@ -29,7 +31,7 @@ import { AccountCurve } from './AccountCurve'
 import { arrangement } from './arrange'
 import { AccountTotal, Balance, Positions } from './Balance'
 import { Below, MinimumForm } from './Minimum'
-import { AccountFields, type Draft } from './fields'
+import { AccountFields, opening, type Draft } from './fields'
 
 /** The balance and the operations of an account; with `edit`, the forms that change it. */
 export function AccountPage({ edit }: { edit?: boolean }) {
@@ -64,8 +66,9 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
   const head = (
     <>
       {account.type === 'invest' && <p className="eyebrow">{t('investCash')}</p>}
+      {account.type === 'loan' && <p className="eyebrow">{t('loanDue')}</p>}
       <p className="hero-figure">
-        <Balance currency={account.currency} amount={balance?.amount} emphasis />
+        <Balance currency={account.currency} amount={balance && (account.type === 'loan' ? negated(balance.amount) : balance.amount)} emphasis />
       </p>
       <Positions account={account} />
       <AccountTotal account={account} />
@@ -142,6 +145,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
             {account.level !== 'balance' && (
               <NeedsNetwork>
                 {account.type === 'invest' && <Portfolio account={account} />}
+                {account.type === 'loan' && <LoanPanel account={account} accounts={accounts} />}
                 <AccountCurve account={account} />
               </NeedsNetwork>
             )}
@@ -228,7 +232,8 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
 }
 
 function draftOf(account: Account, language: string): Draft {
-  const amount = account.opening_balance?.amount ?? '0'
+  const kept = account.opening_balance?.amount ?? '0'
+  const amount = account.type === 'loan' ? negated(kept) : kept
   return {
     name: account.name,
     type: account.type,
@@ -262,7 +267,7 @@ function Edit({ account, language }: { account: Account; language: string }) {
         ...(changed('name') && { name: draft.name }),
         ...(changed('type') && { type: draft.type }),
         ...(changed('currency') && { currency: draft.currency }),
-        ...((changed('balance') || changed('currency')) && { opening_balance: parsed.amount }),
+        ...((changed('balance') || changed('currency') || changed('type')) && { opening_balance: opening(draft.type, parsed.amount) }),
         ...(changed('date') && { opening_date: draft.date }),
         // Empty removes it.
         ...((changed('iban') || dropping) && { iban: draft.iban }),

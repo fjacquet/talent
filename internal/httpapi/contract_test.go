@@ -81,7 +81,7 @@ func checkContract(t *testing.T, r *http.Request, res *httptest.ResponseRecorder
 // The matrix and the contract know the routes of routes(). This reads the source so that no other
 // registration slips past them: a new pattern outside routes() has to be added here, in sight.
 func TestNoRouteOutsideRoutes(t *testing.T) {
-	outside := []string{`"GET /healthz"`, `"/api/"`, `r.pattern`, `"/"`}
+	outside := []string{`"/mcp"`, `"GET /healthz"`, `"/api/"`, `r.pattern`, `"/"`}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

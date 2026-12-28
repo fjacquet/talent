@@ -58,3 +58,49 @@ export function toTake(left: Decimal, target: Decimal | undefined, aside: Decima
   const take = target ? D.min(left, target.minus(aside)) : left
   return take.gt(0) ? take : undefined
 }
+
+/** What the provisions still ask for this month, one sum per currency. */
+export function toSetAside(goals: { every_months?: number; monthly?: Amount; set_this_month?: boolean }[]): Amount[] {
+  const sums = new Map<string, Decimal>()
+  for (const { every_months, monthly, set_this_month } of goals) {
+    if (!every_months || !monthly || set_this_month) continue
+    sums.set(monthly.currency, (sums.get(monthly.currency) ?? new D(0)).plus(monthly.amount))
+  }
+  return [...sums].map(([currency, sum]) => ({ amount: sum.toString(), currency }))
+}
+
+type Series = {
+  id: string
+  account_id: string
+  to_account_id?: string
+  amount: Amount
+  payee?: string
+  note?: string
+  every: number
+  unit: string
+  start: string
+  until?: string
+  count?: number
+  ended: boolean
+}
+
+/** The expenses that come back every two months or more and have no provision of their name. */
+export function proposals(series: Series[], goals: { name: string; every_months?: number }[], today: string) {
+  const key = (name: string) => name.trim().toLocaleLowerCase()
+  const provided = new Set(goals.filter((g) => g.every_months).map((g) => key(g.name)))
+  return series.flatMap((s) => {
+    const every = s.unit === 'month' ? s.every : s.unit === 'year' ? 12 * s.every : 0
+    const name = (s.payee || s.note || '').trim()
+    if (every < 2 || every > 120 || s.ended || s.to_account_id || !name || provided.has(key(name))) return []
+    if (!new D(s.amount.amount).isNegative()) return []
+    // Each day is counted from the start, so that a 31st stays one after a short month.
+    let k = 0
+    while (shiftMonth(s.start, k * every) < today) k++
+    const due = shiftMonth(s.start, k * every)
+    if ((s.until && due > s.until) || (s.count && k >= s.count)) return []
+    const amount = { amount: new D(s.amount.amount).abs().toString(), currency: s.amount.currency }
+    return [{ id: s.id, name, every, due, account: s.account_id, amount }]
+  })
+}
+
+export type Proposal = ReturnType<typeof proposals>[number]
