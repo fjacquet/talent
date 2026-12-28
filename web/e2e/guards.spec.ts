@@ -118,3 +118,44 @@ test('the target of a swap is reset with the holding', async ({ page, server, au
   // Entered: B for B is refused.
   expect((await answered).status()).toBe(201)
 })
+
+test('leaving the import stops after the file being written, and stays away', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await call(page, 'POST', `/spaces/${space}/accounts`, {
+    name: 'Courant', type: 'current', currency: 'CHF', iban,
+    opening_balance: money('1000'), opening_date: '2020-01-01',
+  })
+  const written = async () => (await call<{ operations: { payee?: string }[] }>(page, 'GET', `/spaces/${space}/operations`)).operations.length
+  await page.goto('/import')
+  await page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles([camt('1-un.xml', iban, [[20, '-10.00', 'Un']]), camt('2-deux.xml', iban, [[2, '-20.00', 'Deux']])])
+  await expect(title(page, 'Vérifier')).toBeVisible()
+  const commits = await slowly(page, '**/imports/**/commit', 2000)
+  await page.getByRole('button', { name: /sans doute$/ }).click()
+  await expect.poll(() => commits.length).toBe(1)
+  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await expect.poll(written).toBe(1)
+  await page.waitForTimeout(2000)
+  expect(await written()).toBe(1)
+  await expect(page).toHaveURL(/\/accounts$/)
+})
+
+test('leaving while the one file is written stays away', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await call(page, 'POST', `/spaces/${space}/accounts`, {
+    name: 'Courant', type: 'current', currency: 'CHF', iban,
+    opening_balance: money('1000'), opening_date: '2020-01-01',
+  })
+  await page.goto('/import')
+  await page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles([camt('1-un.xml', iban, [[20, '-10.00', 'Un']])])
+  await expect(title(page, 'Vérifier')).toBeVisible()
+  const commits = await slowly(page, '**/imports/**/commit')
+  const done = page.waitForResponse((r) => r.url().endsWith('/commit'))
+  await page.locator('.commit button').click()
+  await expect.poll(() => commits.length).toBe(1)
+  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await done
+  await page.waitForTimeout(1000)
+  await expect(page).toHaveURL(/\/accounts$/)
+})

@@ -34,6 +34,7 @@ import type { Saved, Written } from './ConflictDialog'
 import { useTransfer } from './TransferForm'
 import { useSides, type Sides, type Why } from './transferSides'
 import { useOperationConflict, valuesOf, type Values } from './useOperationConflict'
+import { useGone } from '../lib/useGone'
 
 const lastAccount = 'talent.account'
 
@@ -114,13 +115,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const whyId = useId()
   useKeyboardInset(form)
   // The screen may be left while the server has not answered.
-  const gone = useRef(false)
-  useEffect(() => {
-    gone.current = false
-    return () => {
-      gone.current = true
-    }
-  }, [])
+  const gone = useGone()
 
   const side = initial?.transfer
   const usable = accounts.filter(
