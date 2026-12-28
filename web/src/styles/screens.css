@@ -2559,6 +2559,10 @@ fieldset.card.doubt.answered {
   opacity: 1;
 }
 
+.sankey-detail a {
+  color: var(--link);
+}
+
 .sankey-detail .total {
   display: flex;
   flex-wrap: wrap;
