@@ -554,6 +554,19 @@ func TestSessionCookie(t *testing.T) {
 	}
 }
 
+// What the base holds opens nothing: only the hash of a session token is in it.
+func TestSessionTokenIsStoredHashed(t *testing.T) {
+	w := newWorld(t)
+	c, _ := w.founder("Ann")
+	token := c.cookies["__Host-talent"].Value
+	if n := w.count("SELECT count(*) FROM talent.session WHERE token_hash = sha256(convert_to($1, 'UTF8'))", token); n != 1 {
+		t.Fatalf("%d sessions under the hash of the cookie", n)
+	}
+	if n := w.count("SELECT count(*) FROM talent.session s WHERE strpos(s::text, $1) > 0", token); n != 0 {
+		t.Fatal("the token itself is stored")
+	}
+}
+
 func TestSessionRenewedAtMostHourly(t *testing.T) {
 	w := newWorld(t)
 	c, _ := w.founder("Ann")
