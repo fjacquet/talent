@@ -28,7 +28,6 @@ Demandez le format standard, car camt-csv écrit celui d'iCompta par défaut :
 camt-csv convert -f standard -i releve.pdf -o releve.csv
 ```
 
-
 - La catégorie du fichier est gardée quand une catégorie du même nom existe ; sinon vos règles, le tiers
   et les noms connus décident comme d'habitude. « Uncategorized » et « Non classé » ne sont pas des
   catégories.
