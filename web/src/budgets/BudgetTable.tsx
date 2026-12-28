@@ -85,6 +85,14 @@ function BudgetTable({ budget, date, categories, at }: {
   const days = otherDays(budget.month, monthOf(date))
   const width = columns.length + 6
 
+  // The cell is the amount typed: what is carried stands beside it, and counts in what is left.
+  const carried = (amount: string) => (
+    <span className="hint">
+      <Money value={amount} currency={budget.currency} signed bare /> {t('tableCarried')}
+    </span>
+  )
+  const carriedTotal = sum(main.flatMap((l) => (l.carried ? [l.carried.amount] : [])))
+  const total = carriedTotal === undefined ? undefined : { amount: carriedTotal, currency: budget.currency }
   const row = (line: BudgetLine) => {
     const name = lineName(line, categories, t)
     const own = inMonth(budget, line) ? columns : periodsBefore(line)
@@ -96,11 +104,6 @@ function BudgetTable({ budget, date, categories, at }: {
         <th scope="row">
           {name}
           {!inMonth(budget, line) && <span className="hint">{`${writtenDate(line.from)} – ${writtenDate(line.to)}`}</span>}
-          {some(line.carried) && (
-            <span className="hint">
-              {t('carried')} <Money value={line.carried!.amount} currency={budget.currency} signed bare />
-            </span>
-          )}
         </th>
         {own.map((day) => {
           const past = before(day)?.lines.find((l) => l.id === line.id)
@@ -116,6 +119,7 @@ function BudgetTable({ budget, date, categories, at }: {
         <td>{some(line.planned) ? opens(line.planned!.amount, line.id, date) : '—'}</td>
         <td>
           {open ? <AmountCell key={`${line.id} ${date}`} budget={budget} line={line} name={name} date={date} /> : bare(line.amount.amount)}
+          {some(line.carried) && carried(line.carried!.amount)}
         </td>
         {/* What is received is still to come while it is above zero: nothing is wrong below. */}
         <td>{left ? bare(left.toFixed(), left.lt(0) && line.side === 'spent' ? 'over' : undefined) : '—'}</td>
@@ -175,7 +179,10 @@ function BudgetTable({ budget, date, categories, at }: {
                 })}
                 <td>{bare(budget.month.spent.amount)}</td>
                 <td>{bare(budget.month.planned.amount)}</td>
-                <td>{bare(sum(main.map((l) => l.amount.amount))!)}</td>
+                <td>
+                  {bare(sum(main.map((l) => l.amount.amount))!)}
+                  {some(total) && carried(total!.amount)}
+                </td>
                 <td>{bare(budget.month.left.amount, new D(budget.month.left.amount).lt(0) ? 'over' : undefined)}</td>
                 <td />
               </tr>

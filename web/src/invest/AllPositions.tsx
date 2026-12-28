@@ -55,6 +55,8 @@ type Column = {
   key: string
   label: 'name' | 'account' | 'quantity' | 'averageCost' | 'lastPrice' | 'cost' | 'marketValue' | 'marketGain' | 'marketShare'
   numeric?: boolean
+  /** Left to the line under the name on a small computer screen. */
+  spare?: boolean
   /** What the column is sorted by; absent goes last. Money of another currency than the table's is not compared. */
   by: (p: Position, currency: string, context: Context) => string | number | undefined
   cell: (p: Position, context: Context) => React.ReactNode
@@ -78,6 +80,7 @@ const columns: Column[] = [
     key: 'average',
     label: 'averageCost',
     numeric: true,
+    spare: true,
     by: (p, currency) => (p.currency === currency ? p.average_cost : undefined),
     cell: (p, c) => p.average_cost && `${averageText(p.average_cost, c.language)} ${p.currency}`,
   },
@@ -94,7 +97,7 @@ const columns: Column[] = [
         </>
       ),
   },
-  { key: 'cost', label: 'cost', numeric: true, by: (p, currency) => inCurrency(p.cost, currency), cell: (p) => money(p.cost) },
+  { key: 'cost', label: 'cost', numeric: true, spare: true, by: (p, currency) => inCurrency(p.cost, currency), cell: (p) => money(p.cost) },
   {
     key: 'value',
     label: 'marketValue',
@@ -114,6 +117,8 @@ const columns: Column[] = [
     },
   },
 ]
+
+const classOf = (c: Column) => [c.numeric && 'number', c.spare && 'spare'].filter(Boolean).join(' ') || undefined
 
 type Order = { column: Column; descending: boolean }
 
@@ -176,7 +181,7 @@ export function AllPositions() {
                     <thead>
                       <tr>
                         {columns.map((c) => (
-                          <th key={c.key} scope="col" className={c.numeric ? 'number' : undefined} aria-sort={c === column ? (order.descending ? 'descending' : 'ascending') : undefined}>
+                          <th key={c.key} scope="col" className={classOf(c)} aria-sort={c === column ? (order.descending ? 'descending' : 'ascending') : undefined}>
                             <button type="button" onClick={() => press(c)}>
                               {t(c.label)}
                               {c === column && (order.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" />)}
@@ -192,10 +197,18 @@ export function AllPositions() {
                             i === 0 ? (
                               <th key={c.key} scope="row">
                                 {c.cell(p, context)}
+                                {columns.map(
+                                  (spare) =>
+                                    spare.spare && (
+                                      <span key={spare.key} className="hint under">
+                                        {t(spare.label)} {spare.cell(p, context) || '—'}
+                                      </span>
+                                    ),
+                                )}
                                 <SplitWarning position={p} editable={editable(p)} />
                               </th>
                             ) : (
-                              <td key={c.key} className={c.numeric ? 'number' : undefined}>
+                              <td key={c.key} className={classOf(c)}>
                                 {c.cell(p, context)}
                               </td>
                             ),
@@ -217,7 +230,7 @@ export function AllPositions() {
               )}
             </section>
           ))}
-          {query.data!.left_out > 0 && <p className="hint">{t('marketLeftOut', { count: query.data!.left_out })}</p>}
+          {query.data!.left_out > 0 && <p className="hint sentence">{t('withoutBalanceOnly', { count: query.data!.left_out })}</p>}
           {quoted && <QuoteSource day={quoted} />}
         </>
       )}

@@ -63,7 +63,8 @@ inscription publique.
 | Robustesse | Suppression d'une famille depuis l'application | Fait |
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
 | Pilotage | Échéances : opérations et virements qui se répètent, calendrier, rappel, rapprochement à l'import ; solde minimal | Fait |
-| Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait | | Accueil | Situation et son évolution, budget avec le prévu, titres réunis, plus détaillé sur ordinateur ([guide](utiliser.md#laccueil)) | Fait |
+| Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
+| Accueil | Situation et son évolution, budget avec le prévu, titres réunis, plus détaillé sur ordinateur ([guide](utiliser.md#laccueil)) | Fait |
 | Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |
 | | Ajout d'un titre ou d'une crypto par son symbole ou son ISIN | Fait |
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |

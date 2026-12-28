@@ -24,8 +24,9 @@ ligne porte une catégorie, un montant et une période : semaine, mois, trimestr
 
 Chaque ligne montre le dépensé, le montant, une barre et le repère du temps écoulé. Elle dit aussi ce
 qui est **encore prévu** dans la période : les opérations prévues, saisies à la main ou écrites par une
-échéance. Une échéance en retard, pas encore confirmée, compte dans la période d'aujourd'hui. Le reste
-affiché est le montant moins le dépensé ; il ne retire pas ce qui est prévu.
+échéance. Une échéance en retard, pas encore confirmée, compte dans la période d'aujourd'hui. Le **reste**
+est le même partout : le montant, report compris, moins le dépensé et ce qui est encore prévu (« prévu
+compris »).
 
 Toucher une ligne ouvre la liste de ses opérations, les prévues à part sous **Encore prévu** avec leur
 total. Au-dessus, la [courbe](utiliser.md#lire-une-courbe) du dépensé (ou du reçu) additionné dans la
@@ -35,7 +36,8 @@ dit si vous êtes dans le budget et nomme les lignes qui dépassent.
 ## Sur ordinateur
 
 Le budget est un tableau : les trois périodes précédentes (le dépensé), puis le **dépensé**, le **prévu**,
-le **montant** et le **reste** (montant + report − dépensé − prévu). Le total ne compte que les lignes au
+le **montant** et le **reste** (montant + report − dépensé − prévu). La case du montant est celle que l'on
+saisit, avec à côté ce qui est reporté (« +100 reportés »). Le total ne compte que les lignes au
 mois ; les autres périodes et les revenus viennent dessous. Toucher un dépensé ou un prévu ouvre ses
 opérations.
 

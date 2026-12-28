@@ -18,7 +18,7 @@ import { D } from '../money/money'
 import { Bar } from './Bar'
 import { BudgetTables } from './BudgetTable'
 import { lineName } from './lineName'
-import { elapsed, otherDays, progress, some, warning } from './model'
+import { elapsed, otherDays, progress, rest, some, warning } from './model'
 import { budgetsQuery, goalsQuery, type Budget, type BudgetLine, type Goal } from './queries'
 
 /** The day looked at: today in this month, else the last day of the month. */
@@ -164,7 +164,9 @@ function BudgetCard({ budget, date, categories }: { budget: Budget; date: string
 function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date: string }) {
   const { t } = useTranslation()
   const state = warning(line)
-  const left = line.left && new D(line.left.amount)
+  // Of what is spent, what is left once the planned is paid too, as on the home page.
+  const left = line.left && (line.side === 'spent' && line.spent ? rest(line) : new D(line.left.amount))
+  const counted = line.side === 'spent' && some(line.planned)
   const coming = line.active && some(line.planned)
   const days = otherDays(line, monthOf(date))
   return (
@@ -176,11 +178,12 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
         <Money value={line.amount.amount} currency={line.amount.currency} />
       </span>
       <Bar share={progress(line) ?? 0} mark={elapsed(line.from, line.to, today())} over={state} />
-      <span className={state === 'over' ? 'left over' : 'left'}>
+      <span className={state === 'over' || (line.side === 'spent' && left?.isNegative()) ? 'left over' : 'left'}>
         {!line.active && t('lineInactive')}
         {line.active && left && line.side === 'spent' && (
           <>
             {t(left.isNegative() ? 'overBy' : 'leftToSpend')} <Money value={left.abs().toString()} currency={line.amount.currency} />
+            {counted && `, ${t('plannedIncluded')}`}
           </>
         )}
         {line.active && left && line.side === 'received' && (

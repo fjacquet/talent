@@ -3512,8 +3512,7 @@ h2.late {
 }
 
 /* Budgets and goals */
-.budget-lines a,
-.warnings a {
+.budget-lines a {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -3525,8 +3524,7 @@ h2.late {
   text-decoration: none;
 }
 
-.budget-lines .name,
-.warnings .name {
+.budget-lines .name {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -3536,7 +3534,6 @@ h2.late {
 }
 
 .budget-lines .over,
-.warnings .over,
 .goal-short {
   color: var(--danger);
   font-weight: 600;
@@ -4361,5 +4358,29 @@ label.position.pick {
   .entry-body > .position-beside {
     display: flex;
     grid-area: 1 / 2 / span 3;
+  }
+}
+
+.sentence::first-letter {
+  text-transform: uppercase;
+}
+
+.positions-table .under {
+  display: none;
+}
+
+/* A small computer screen: average and remaining cost under the name, rather than a table that scrolls. */
+@media (max-width: 1099px) {
+  .positions-table .spare {
+    display: none;
+  }
+
+  .positions-table .under {
+    display: block;
+    font-weight: 400;
+  }
+
+  .positions-table tbody th {
+    min-width: 8rem;
   }
 }

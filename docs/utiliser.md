@@ -15,7 +15,8 @@ Sur un écran très large, les filtres de **Opérations** restent ouverts à dro
 
 ## L'accueil
 
-L'accueil répond d'abord à trois questions. Chaque bloc s'ouvre en le touchant.
+L'accueil répond d'abord à trois questions. Sur un téléphone, chaque bloc s'ouvre en le touchant ; sur un
+ordinateur, par **Patrimoine net** ou **Tout voir**.
 
 - **Ma situation** : le total de chaque devise, comme sur la page Comptes, ce qu'il a fait **depuis un
   mois** et la courbe de l'année. L'écart ne compare que ce qui existait aux deux dates : un compte ou un
@@ -28,7 +29,8 @@ L'accueil répond d'abord à trois questions. Chaque bloc s'ouvre en le touchant
 Viennent ensuite les dépenses et les revenus du mois, vos comptes, les échéances et les dernières
 opérations. Sur un ordinateur, les mêmes blocs disent plus : une grande courbe où lire n'importe quel
 jour, chaque ligne de budget avec le dépensé, le prévu et le montant, les cinq plus grosses positions de
-chaque devise et ce qui vient dans les quinze jours. Sans réseau, seul le total s'affiche, sans évolution.
+chaque devise et ce qui vient dans les quinze jours. Sans réseau, **Ma situation** ne montre que le total,
+sans évolution, et les blocs **Mon budget** et **Ma bourse** n'y sont pas ; le reste de la page demeure.
 
 ## Ce qu'il reste à faire
 
