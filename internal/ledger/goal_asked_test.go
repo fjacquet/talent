@@ -69,4 +69,12 @@ func TestAskedThisMonth(t *testing.T) {
 	asked("provision", provision, "300.00")
 	b.must(b.SetAsideMonth(ctx, b.Alice, provision, goal(provision).Version))
 	asked("provision done", provision, "-")
+
+	// Due in the middle of a month, an effort made stays made once fewer months are left.
+	b = newBudgetBook(t)
+	due = "2026-06-10"
+	whole, err = b.SetGoal(ctx, b.Alice, uuid.Nil(), ledger.GoalInput{Name: "Mid", Account: b.Joint, Target: amount("CHF", "1500.00"), Due: &due})
+	b.must(err)
+	b.add(b.Joint, "2026-04-05", "500.00", nil)
+	asked("the effort is made, with one month left", whole, "-")
 }

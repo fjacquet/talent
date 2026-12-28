@@ -79,8 +79,9 @@ func findRegular(list []paid, today Date) (out []Regular, err error) {
 		best := -1
 		var closest apd.Decimal
 		for i, c := range chains {
+			// Two payments of one day are two things: the premiums of two people at one insurer.
 			last := c[len(c)-1].amount
-			if !near(p.amount, last) {
+			if c[len(c)-1].on == p.on || !near(p.amount, last) {
 				continue
 			}
 			var gap apd.Decimal
@@ -138,7 +139,8 @@ func findRegular(list []paid, today Date) (out []Regular, err error) {
 }
 
 // amongOthers reports that, while run lasted, the payee was also paid about the same outside it: a
-// shop visited often, where a few visits are a month apart by chance.
+// shop visited often, where a few visits are a month apart by chance. What is paid on the same days as run
+// goes along with it.
 func amongOthers(list, run []paid) bool {
 	in := map[uuid.UUID]bool{}
 	for _, p := range run {
@@ -146,6 +148,7 @@ func amongOthers(list, run []paid) bool {
 	}
 	return slices.ContainsFunc(list, func(p paid) bool {
 		return !in[p.id] && p.on >= run[0].on && p.on <= run[len(run)-1].on &&
+			!slices.ContainsFunc(run, func(q paid) bool { return q.on == p.on }) &&
 			slices.ContainsFunc(run, func(q paid) bool { return near(p.amount, q.amount) })
 	})
 }

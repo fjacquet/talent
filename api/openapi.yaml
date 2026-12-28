@@ -4335,7 +4335,7 @@ components:
       additionalProperties: false
       required: [kind, amount]
       properties:
-        kind: { type: string, enum: [balance, planned, minimum, set_aside, to_set_aside] }
+        kind: { type: string, enum: [balance, planned, fees, minimum, set_aside, to_set_aside] }
         amount: { $ref: "#/components/schemas/Money" }
         name: { type: string }
         date: { type: string, format: date }

@@ -27,8 +27,8 @@ type LeewayIncome struct {
 	Operation *uuid.UUID  `json:"operation_id,omitempty"`
 }
 
-// LeewayItem is one line of the calculation, with its sign: Kind is balance, planned, minimum, set_aside
-// or to_set_aside.
+// LeewayItem is one line of the calculation, with its sign: Kind is balance, planned, fees, minimum,
+// set_aside or to_set_aside.
 type LeewayItem struct {
 	Kind      string      `json:"kind"`
 	Amount    money.Money `json:"amount"`
@@ -82,9 +82,12 @@ type dueEntry struct {
 	// other is the account across a transfer, zero when the caller does not read it.
 	other    uuid.UUID
 	transfer bool
-	on       Date
-	amount   money.Money
-	name     string
+	// done: the other side has happened. pair names the transfer of a written operation.
+	done   bool
+	pair   uuid.UUID
+	on     Date
+	amount money.Money
+	name   string
 	// operation is nil for a day not written.
 	operation *uuid.UUID
 	// stopped names the stopped series of the entry, which counts for nothing.
@@ -111,6 +114,37 @@ func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.U
 	var currency, amount string
 	_, err = pgx.ForEachRow(rows, []any{&currency, &amount}, func() (err error) {
 		out[currency], err = money.Parse(amount, currency)
+		return err
+	})
+	return out, err
+}
+
+// arrived is what the transfers of this month brought, less what they took back, to the accounts of goals
+// other than the counted ones, per currency.
+func (s *Service) arrived(ctx context.Context, tx pgx.Tx, goals []Goal, counted []uuid.UUID, today time.Time) (map[string]map[uuid.UUID]money.Money, error) {
+	var ids []uuid.UUID
+	for _, g := range goals {
+		if !slices.Contains(counted, g.Account) {
+			ids = append(ids, g.Account)
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT o.account_id, o.currency, sum(o.amount)::text FROM operation o
+		WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		AND o.op_date BETWEEN date_trunc('month', $2::date)::date AND $2::date
+		AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id AND x.kind = 'transfer')
+		GROUP BY 1, 2 HAVING sum(o.amount) > 0`, ids, today)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[uuid.UUID]money.Money{}
+	var id uuid.UUID
+	var currency, amount string
+	_, err = pgx.ForEachRow(rows, []any{&id, &currency, &amount}, func() error {
+		m, err := money.Parse(amount, currency)
+		if out[currency] == nil {
+			out[currency] = map[uuid.UUID]money.Money{}
+		}
+		out[currency][id] = m
 		return err
 	})
 	return out, err
@@ -160,8 +194,10 @@ func least(a, b money.Money) money.Money {
 }
 
 // leeway computes the figure of one currency. accounts are those counted, entries what is planned in
-// that currency on any account, goals those of the caller, usual the income they are used to, if known.
-func leeway(currency string, today time.Time, accounts []leewayAccount, entries []dueEntry, goals []Goal, usual money.Money) (out Leeway, err error) {
+// that currency on any account, goals those of the caller, usual the income they are used to, if known,
+// and arrived what transfers brought this month to the accounts of goals that are not counted.
+func leeway(currency string, today time.Time, accounts []leewayAccount, entries []dueEntry, goals []Goal, usual money.Money,
+	arrived map[uuid.UUID]money.Money) (out Leeway, err error) {
 	day := day2date(today)
 	monthEnd := day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
 	zero, err := money.Parse("0", currency)
@@ -183,15 +219,15 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 	}
 	slices.SortStableFunc(entries, func(a, b dueEntry) int { return cmp.Compare(a.on, b.on) })
 
-	// The income run to: the first of the next two months worth at least half the largest, and half the
-	// usual one: a refund planned alone is no salary.
+	// The income run to: the first of the next two months worth at least half the usual one, or without a
+	// past half the largest. A refund planned alone is no salary, and a bonus to come hides none.
 	var incomes []dueEntry
 	largest := *new(apd.Decimal).Set(&usual.Amount)
 	for _, e := range entries {
 		if counted[e.account] && e.stopped == uuid.Nil() && !e.transfer && e.amount.Amount.Sign() > 0 &&
 			e.on > day && e.on <= day2date(addMonths(today, 2)) {
 			incomes = append(incomes, e)
-			if e.amount.Amount.Cmp(&largest) > 0 {
+			if usual.IsZero() && e.amount.Amount.Cmp(&largest) > 0 {
 				largest.Set(&e.amount.Amount)
 			}
 		}
@@ -217,6 +253,8 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 	covering := map[uuid.UUID]money.Money{}
 	bills := map[string]money.Money{}
 	stopped := map[uuid.UUID]bool{}
+	// What a transfer between two accounts counted takes from them, its fee, once it is sent.
+	nets, sent := map[uuid.UUID]money.Money{}, map[uuid.UUID]bool{}
 	for _, e := range entries {
 		if e.stopped != uuid.Nil() {
 			if counted[e.account] && out.before(e.on) {
@@ -235,7 +273,25 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 			}
 		}
 		switch {
-		case !counted[e.account] || e.transfer && counted[e.other]:
+		case !counted[e.account]:
+		case e.transfer && counted[e.other] && e.done:
+			// One side is in a balance already: the other is owed to it, whenever it was planned.
+			if err := add(LeewayItem{Kind: "planned", Amount: e.amount, Name: e.name, Date: e.on, Account: &e.account,
+				Operation: e.operation}); err != nil {
+				return out, err
+			}
+		case e.transfer && counted[e.other]:
+			if e.pair == uuid.Nil() {
+				continue
+			}
+			had, ok := nets[e.pair]
+			if !ok {
+				had = zero
+			}
+			if nets[e.pair], err = had.Add(e.amount); err != nil {
+				return out, err
+			}
+			sent[e.pair] = sent[e.pair] || !in && out.before(e.on)
 		case in && e.transfer:
 		case in && e.on <= day:
 			out.LateIncome = append(out.LateIncome, LeewayIncome{e.amount, e.name, e.on, e.operation})
@@ -256,6 +312,17 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 		}
 	}
 	out.Stopped = len(stopped)
+	fees := zero
+	for pair, net := range nets {
+		if sent[pair] {
+			if fees, err = fees.Add(net); err != nil {
+				return out, err
+			}
+		}
+	}
+	if err := add(LeewayItem{Kind: "fees", Amount: fees}); err != nil {
+		return out, err
+	}
 	for _, a := range accounts {
 		// A minimum below zero allows an overdraft: it adds nothing to spend.
 		if a.minimum != nil && a.minimum.Amount.Sign() > 0 {
@@ -265,6 +332,15 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 		}
 	}
 
+	// A transfer that has arrived covers the effort of the goals with an amount of their own, until the
+	// person raises it. What is already raised took its share of it.
+	for _, g := range goals {
+		if had, ok := arrived[g.Account]; ok && g.SetThisMonth && g.Monthly != nil && g.Target.Currency == currency {
+			if arrived[g.Account], err = had.Add(least(had, *g.Monthly).Neg()); err != nil {
+				return out, err
+			}
+		}
+	}
 	var aside, ask []LeewayItem
 	for _, g := range goals {
 		if g.Target.Currency != currency {
@@ -276,12 +352,21 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 		}
 		if g.AskedThisMonth != nil {
 			asked = *g.AskedThisMonth
-			if had, ok := covering[g.Account]; ok {
+			covers := []map[uuid.UUID]money.Money{covering}
+			// A goal that is its whole account has counted what arrived in its effort.
+			if g.SetAside != nil || g.Every > 0 {
+				covers = append(covers, arrived)
+			}
+			for _, cover := range covers {
+				had, ok := cover[g.Account]
+				if !ok {
+					continue
+				}
 				used := least(had, asked)
 				if asked, err = asked.Add(used.Neg()); err != nil {
 					return out, err
 				}
-				if covering[g.Account], err = had.Add(used.Neg()); err != nil {
+				if cover[g.Account], err = had.Add(used.Neg()); err != nil {
 					return out, err
 				}
 			}
@@ -379,6 +464,10 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 		if err != nil {
 			return err
 		}
+		arrived, err := s.arrived(ctx, tx, book.Goals, ids, today)
+		if err != nil {
+			return err
+		}
 		regular, err := s.regulars(ctx, tx, today)
 		if err != nil {
 			return err
@@ -388,7 +477,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 			if slices.Contains(out.OutOfRange, currency) {
 				continue
 			}
-			figure, err := leeway(currency, today, accounts[currency], entries[currency], book.Goals, usual[currency])
+			figure, err := leeway(currency, today, accounts[currency], entries[currency], book.Goals, usual[currency], arrived[currency])
 			if errors.Is(err, money.ErrAmount) {
 				out.OutOfRange = append(out.OutOfRange, currency)
 				continue
@@ -412,13 +501,13 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 	day, until := day2date(today), day2date(addMonths(today, 2))
 	out := map[string][]dueEntry{}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, o.amount::text,
-		coalesce(p.name, o.note, ''), t.transfer_id IS NOT NULL, far.account_id
+		coalesce(p.name, o.note, ''), t.transfer_id, far.account_id, coalesce(far.state = 'posted', false)
 		FROM operation o
 		LEFT JOIN payee y ON y.space_id = o.space_id AND y.id = o.payee_id
 		LEFT JOIN payee p ON p.space_id = y.space_id AND p.id = coalesce(y.merged_into, y.id)
 		LEFT JOIN LATERAL (SELECT transfer_id FROM split WHERE space_id = o.space_id AND operation_id = o.id
 		  AND kind = 'transfer' LIMIT 1) t ON true
-		LEFT JOIN LATERAL (SELECT x.account_id FROM split l JOIN operation x ON x.space_id = l.space_id AND x.id = l.operation_id
+		LEFT JOIN LATERAL (SELECT x.account_id, x.state FROM split l JOIN operation x ON x.space_id = l.space_id AND x.id = l.operation_id
 		  WHERE l.space_id = o.space_id AND l.transfer_id = t.transfer_id AND l.operation_id <> o.id
 		  AND x.state <> 'cancelled'`+s.readable("x")+` LIMIT 1) far ON true
 		WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.state = 'planned' AND o.op_date <= $1::text::date
@@ -427,11 +516,11 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 		return nil, err
 	}
 	var id, account uuid.UUID
-	var far *uuid.UUID
+	var far, pair *uuid.UUID
 	var on Date
 	var amount, name string
-	var transfer bool
-	if _, err := pgx.ForEachRow(rows, []any{&id, &account, &on, &amount, &name, &transfer, &far}, func() error {
+	var done bool
+	if _, err := pgx.ForEachRow(rows, []any{&id, &account, &on, &amount, &name, &pair, &far, &done}, func() error {
 		currency, open := currencyOf[account]
 		if !open {
 			return nil
@@ -440,7 +529,10 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 		if err != nil {
 			return err
 		}
-		e := dueEntry{account: account, transfer: transfer, on: on, amount: m, name: name, operation: new(id)}
+		e := dueEntry{account: account, transfer: pair != nil, done: done, on: on, amount: m, name: name, operation: new(id)}
+		if pair != nil {
+			e.pair = *pair
+		}
 		if far != nil {
 			e.other = *far
 		}

@@ -117,7 +117,7 @@ export function Leeway() {
   const link = (i: Item) =>
     i.goal_id
       ? '/budgets#goals'
-      : i.kind !== 'planned'
+      : i.account_id && i.kind !== 'planned'
         ? `/accounts/${i.account_id}`
         : i.operation_id
           ? `/operations/${i.operation_id}`

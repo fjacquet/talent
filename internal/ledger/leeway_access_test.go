@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -20,7 +21,7 @@ func TestLeewayOfWhatIsRead(t *testing.T) {
 	b.series(b.Alice, landlord)
 	move := chf(b.Private, b.Joint, "100.00")
 	move.Date = "2026-04-18"
-	b.transfer(b.Alice, move)
+	moved := b.transfer(b.Alice, move)
 	b.add(b.Joint, "2026-04-20", "-800.00", &b.Food)
 
 	for _, skip := range []bool{false, true} {
@@ -55,4 +56,28 @@ func TestLeewayOfWhatIsRead(t *testing.T) {
 			}
 		}
 	}
+
+	// Bruno confirms what arrives on the joint account: Alice's side stays planned, and nothing is counted twice.
+	b.Service.SkipAccessChecks = false
+	later := b.at("2026-04-19T10:00:00Z")
+	later.confirmed(b.Bruno, moved.Operations[1].ID)
+	out, err := later.Leeway(ctx, b.Alice)
+	b.must(err)
+	if got := out.Currencies[0].Left.String(); got != "2600.00" {
+		t.Errorf("with one side of the transfer confirmed: %s", got)
+	}
+	later.confirmed(b.Alice, moved.Operations[0].ID)
+	out, err = later.Leeway(ctx, b.Alice)
+	b.must(err)
+	if got := out.Currencies[0].Left.String(); got != "2600.00" {
+		t.Errorf("with both: %s", got)
+	}
+}
+
+// confirmed says that a planned operation has happened, as who.
+func (b book) confirmed(who store.Who, id uuid.UUID) {
+	b.t.Helper()
+	op := b.get(who, id)
+	_, err := b.Confirm(ctx, who, id, op.Version, nil)
+	b.must(err)
 }

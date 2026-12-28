@@ -8827,7 +8827,7 @@ export interface components {
         };
         LeewayItem: {
             /** @enum {string} */
-            kind: "balance" | "planned" | "minimum" | "set_aside" | "to_set_aside";
+            kind: "balance" | "planned" | "fees" | "minimum" | "set_aside" | "to_set_aside";
             amount: components["schemas"]["Money"];
             name?: string;
             /** Format: date */

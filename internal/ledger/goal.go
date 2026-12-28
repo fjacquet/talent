@@ -222,7 +222,8 @@ func (g Goal) asked(whole bool, balance, start apd.Decimal, today time.Time) (*m
 	if !whole {
 		return g.Monthly, nil
 	}
-	first, err := Goal{Target: g.Target, Due: g.Due}.pace(start, false, nil, today)
+	// Counted from the 1st too: with fewer months left at each mid-month, an effort made would be asked again.
+	first, err := Goal{Target: g.Target, Due: g.Due}.pace(start, false, nil, time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC))
 	if err != nil || first.Monthly == nil {
 		return nil, err
 	}
