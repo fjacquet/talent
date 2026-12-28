@@ -30,6 +30,7 @@ import { MarketBlock } from './MarketBlock'
 import { monthFigures } from './month'
 import { Situation } from './Situation'
 import { Expected } from './Expected'
+import { LeewayCard } from './Leeway'
 
 const lastOperations = 8
 /** How far ahead a computer shows what is planned. */
@@ -134,6 +135,7 @@ export function Home() {
         <Situation today={now} accounts={accounts.data} />
       </div>
       <div className="home-col">
+        {!offline && <LeewayCard />}
         {!offline && <BudgetBlock today={now} categories={categories.data} />}
         {!offline && <ProvisionLine />}
         {!offline && <Expected />}

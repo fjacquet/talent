@@ -137,10 +137,12 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/pension", "/spaces/{space}/pension?year=2026", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// The tax file of the current year, which anybody of the family may ask: it holds what one reads.
 	{"GET /api/v1/spaces/{space}/reports/tax", "/spaces/{space}/reports/tax", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/year", "/spaces/{space}/reports/year", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/tax/csv", "/spaces/{space}/reports/tax/csv?language=en", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/todo", "/spaces/{space}/todo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/portfolio", "/spaces/{space}/portfolio", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/reports/leeway", "/spaces/{space}/reports/leeway", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// A category is the family's, so anybody of it asks; the amounts are of what one reads. A budget line is
 	// for who sees the budget, and a line that is not of it is missing.
 	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?category={fees}&side=spent&currency=CHF", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},

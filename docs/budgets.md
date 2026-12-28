@@ -117,6 +117,12 @@ manque, divisé par les mois qui restent, arrondi vers le haut ; la date passée
 - **Annuler** remet comme avant le dernier de ces deux gestes, tant que rien d'autre n'a changé la
   provision.
 
-La page des objectifs et l'accueil disent le total **à mettre de côté ce mois**, par devise. Talent
+La page des objectifs et l'accueil disent le total **à mettre de côté ce mois**, par devise. Il compte
+les provisions et les objectifs avec une date ; un objectif en retard ou atteint n'y est pas. Un objectif
+seul sur son compte, sans montant mis de côté, calcule son effort sur le solde du 1er du mois et en
+retire ce que le compte a gagné depuis. Avec un montant mis de côté, l'effort du mois est fait dès que ce
+montant a augmenté dans le mois.
+
+Talent
 **propose** une provision pour chaque échéance de dépense qui revient tous les 2 mois ou plus et n'en a
 pas une du même nom : il reste à l'enregistrer. Comme un objectif, une provision n'est visible que de vous.

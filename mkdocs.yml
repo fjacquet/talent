@@ -79,3 +79,4 @@ nav:
           - "ADR-023 : une attente n'est pas une créance": adr/ADR-023-remboursements-attendus.md
           - "ADR-024 : le dossier impôts, des chiffres sous les codes vaudois": adr/ADR-024-dossier-impots.md
           - "ADR-025 : les paiements réguliers, trouvés dans l’historique": adr/ADR-025-paiements-reguliers.md
+          - "ADR-026 : le reste à vivre, jusqu'au prochain revenu": adr/ADR-026-reste-a-vivre.md
