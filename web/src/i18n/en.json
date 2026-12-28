@@ -1313,6 +1313,7 @@
   "goal": "Goal",
   "newGoal": "New goal",
   "goalTarget": "Target ({{currency}})",
+  "wasAmount": "was {{amount}}",
   "goalDate": "By",
   "goalCurrency": "The account changed currency",
   "goalReached": "Reached",

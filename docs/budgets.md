@@ -9,7 +9,10 @@ On ouvre les budgets depuis l'accueil (**Budgets**, puis **Tout voir**), ou par 
 ligne porte une catégorie, un montant et une période : semaine, mois, trimestre, semestre ou année.
 
 - Dès trois mois complets de données, **Proposer d'après les mois passés** remplit les lignes avec les
-  moyennes des douze derniers mois au plus. À corriger avant de créer.
+  moyennes des douze derniers mois au plus. À corriger avant de créer. Si vous changez les comptes, les
+  lignes proposées que vous n'avez pas retouchées s'effacent ; les vôtres restent.
+- Rien n'est converti : en changeant de devise, un montant saisi est vidé, et le champ rappelle ce qu'il
+  était (« était 1 500 CHF »).
 - Une ligne sur une catégorie comprend ses sous-catégories, sauf celles qui ont leur propre ligne.
 - **Autres catégories** prend tout ce que les autres lignes ne prennent pas.
 - Chaque dépense compte une fois et une seule. Un remboursement diminue la dépense. Les virements, les
@@ -52,6 +55,7 @@ Un objectif a un nom, un montant, un compte qui l'alimente et, si l'on veut, une
 atteint est le solde du compte. Avec une date, Talent donne l'effort par mois, arrondi vers le haut, sur
 le nombre d'échéances mensuelles qui restent jusqu'à elle (aujourd'hui non compris, une au moins) : du
 1er janvier au 28 février, une ; du 1er janvier au 1er mars, deux. L'écran dit sur combien de mois.
+Choisir un compte d'une autre devise vide de même le montant à atteindre.
 Sans date, le mois d'arrivée au rythme des trois derniers mois. Un objectif n'est visible que de vous.
 
 La page d'un objectif montre la [courbe](utiliser.md#lire-une-courbe) du solde de ce compte, avec un trait à la cible. Un objectif

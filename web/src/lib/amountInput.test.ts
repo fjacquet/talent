@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { parseAmountInput, parseBalanceInput } from './amountInput'
+import { inCurrency, parseAmountInput, parseBalanceInput } from './amountInput'
 
 describe('accepted', () => {
   test.each([
@@ -63,4 +63,12 @@ test('a balance that is refused says why', () => {
   expect(parseBalanceInput('999999999999999*10', 'CHF')).toEqual({ error: 'range' })
   expect(parseBalanceInput('1/0', 'CHF')).toEqual({ error: 'zero' })
   expect(parseBalanceInput('1,234.50', 'CHF')).toEqual({ error: 'separators' })
+})
+
+test('an amount typed in one currency is emptied in another, and said', () => {
+  const typed = { amount: '1 500' }
+  expect(inCurrency(typed, 'CHF', 'CHF')).toBe(typed)
+  expect(inCurrency(typed, 'CHF', 'EUR')).toEqual({ amount: '', was: '1 500 CHF' })
+  // Nothing typed since: what was said first stays.
+  expect(inCurrency({ amount: '', was: '1 500 CHF' }, 'EUR', 'USD')).toEqual({ amount: '', was: '1 500 CHF' })
 })

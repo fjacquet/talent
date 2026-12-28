@@ -9,7 +9,7 @@ import { api } from '../api/client'
 import { membersQuery, useBooks, useRefresh, type Account, type Category } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { parseBalanceInput } from '../lib/amountInput'
+import { inCurrency, parseBalanceInput } from '../lib/amountInput'
 import { monthOf, today } from '../lib/dateInput'
 import { D } from '../money/money'
 import { tree } from '../operations/CategoryPicker'
@@ -37,11 +37,12 @@ function budgetAmount(text: string, currency: string) {
   return new D(parsed.amount.amount).isNegative() ? ({ error: 'minus' } as const) : parsed
 }
 
-function AmountField({ label, value, currency, onChange }: { label: string; value: string; currency: string; onChange: (value: string) => void }) {
+function AmountField({ label, hint, value, currency, onChange }: { label: string; hint?: string; value: string; currency: string; onChange: (value: string) => void }) {
   const { t } = useTranslation()
   return (
     <Field
       label={label}
+      hint={hint}
       value={value}
       onChange={onChange}
       isRequired
@@ -62,9 +63,21 @@ const periods = [
   ['yearly', 1, 'year'],
 ] as const
 
-type Draft = { category: string; side: 'spent' | 'received'; amount: string; period: string; starts: string; ends: string; carry: boolean }
+type Draft = { category: string; side: 'spent' | 'received'; amount: string; period: string; starts: string; ends: string; carry: boolean; from?: 'proposal' | 'hand'; was?: string }
 
 const emptyLine = (): Draft => ({ category: '', side: 'spent', amount: '', period: 'monthly', starts: monthOf(today()).from, ends: '', carry: false })
+
+/** The lines but those that a proposal made and nobody changed: its figures hold for its accounts alone. */
+function unproposed(lines: Draft[]): Draft[] {
+  const kept = lines.filter((line) => line.from !== 'proposal')
+  return kept.length ? kept : [emptyLine()]
+}
+
+/** The lines changed by hand stay, and the proposal gives the others. */
+function withProposal(lines: Draft[], proposed: Draft[]): Draft[] {
+  const mine = lines.filter((line) => line.from === 'hand')
+  return [...mine, ...proposed.filter((p) => !mine.some((line) => line.category === p.category && line.side === p.side))]
+}
 
 function input(line: Draft, amount: Money): LineInput {
   const [, every, unit] = periods.find((p) => p[0] === line.period)!
@@ -108,7 +121,13 @@ function LineFields({ line, change, currency, categories }: { line: Draft; chang
           </select>
         </label>
       )}
-      <AmountField label={t('amount')} value={line.amount} currency={currency} onChange={(amount) => change({ amount })} />
+      <AmountField
+        label={t('amount')}
+        hint={line.was && t('wasAmount', { amount: line.was })}
+        value={line.amount}
+        currency={currency}
+        onChange={(amount) => change({ amount })}
+      />
       <label className="field">
         <span>{t('period')}</span>
         <select value={line.period} onChange={(event) => change({ period: event.target.value })}>
@@ -134,10 +153,10 @@ function LineFields({ line, change, currency, categories }: { line: Draft; chang
   )
 }
 
-function AccountChoice({ accounts, chosen, onChange }: { accounts: Account[]; chosen: string[]; onChange: (ids: string[]) => void }) {
+function AccountChoice({ accounts, chosen, disabled, onChange }: { accounts: Account[]; chosen: string[]; disabled?: boolean; onChange: (ids: string[]) => void }) {
   const { t } = useTranslation()
   return (
-    <fieldset className="ticks">
+    <fieldset className="ticks" disabled={disabled}>
       <legend>{t('budgetAccounts')}</legend>
       {accounts.map((a) => (
         <label key={a.id} className="check">
@@ -210,7 +229,11 @@ function New({ accounts, categories }: { accounts: Account[]; categories: Catego
       params: { path: { space: space.id }, query: { currency, account: chosen } },
     })
     if (!data!.lines.length) return setSaid(t('proposalTooEarly'))
-    setLines(data!.lines.map((l) => ({ ...emptyLine(), category: l.category_id ?? '', amount: typed(l.amount.amount, i18n.language) })))
+    const proposed = data!.lines.map(
+      (l): Draft => ({ ...emptyLine(), category: l.category_id ?? '', amount: typed(l.amount.amount, i18n.language), from: 'proposal' }),
+    )
+    // As they are by now: a line may have been typed while the answer came.
+    setLines((now) => withProposal(now, proposed))
     setSaid(t('proposalFrom', { count: data!.months }))
   }
 
@@ -240,9 +263,13 @@ function New({ accounts, categories }: { accounts: Account[]; categories: Catego
             <span>{t('currency')}</span>
             <select
               value={currency}
+              disabled={busy}
               onChange={(event) => {
-                setCurrency(event.target.value)
+                const next = event.target.value
+                setCurrency(next)
                 setPicked(undefined)
+                setLines(unproposed(lines).map((line) => inCurrency(line, currency, next)))
+                setSaid('')
               }}
             >
               {currencies.map((c) => (
@@ -251,7 +278,16 @@ function New({ accounts, categories }: { accounts: Account[]; categories: Catego
             </select>
           </label>
         )}
-        <AccountChoice accounts={of} chosen={chosen} onChange={setPicked} />
+        <AccountChoice
+          accounts={of}
+          chosen={chosen}
+          disabled={busy}
+          onChange={(ids) => {
+            setPicked(ids)
+            setLines(unproposed(lines))
+            setSaid('')
+          }}
+        />
       </Card>
       <h2>{t('budgetLines')}</h2>
       <Button isDisabled={busy || !chosen.length} onPress={() => void run(propose)}>
@@ -266,7 +302,7 @@ function New({ accounts, categories }: { accounts: Account[]; categories: Catego
             line={line}
             currency={currency}
             categories={categories}
-            change={(part) => setLines(lines.map((l, n) => (n === i ? { ...l, ...part } : l)))}
+            change={(part) => setLines(lines.map((l, n) => (n === i ? { ...l, ...part, from: 'hand' } : l)))}
           />
           {lines.length > 1 && (
             <Button variant="link" className="danger" aria-label={t('removeLine', { n: i + 1 })} onPress={() => setLines(lines.filter((_, n) => n !== i))}>

@@ -9,7 +9,7 @@ import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
-import { parseAmountInput } from '../lib/amountInput'
+import { inCurrency, parseAmountInput } from '../lib/amountInput'
 import { typed } from '../operations/fields'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
@@ -63,15 +63,19 @@ function Form({ goal, accounts }: { goal?: Goal; accounts: Account[] }) {
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
   const [name, setName] = useState(goal?.name ?? '')
-  const [target, setTarget] = useState(goal ? typed(goal.target.amount, i18n.language) : '')
   const [due, setDue] = useState(goal?.due_on ?? '')
   const [chosen, setAccount] = useState(goal?.account_id)
   // A savings account first: the one most often meant.
   const account = accounts.find((a) => a.id === chosen) ?? accounts.find((a) => a.type === 'savings') ?? accounts[0]
+  const [target, setTarget] = useState<{ amount: string; was?: string }>(() => {
+    if (!goal) return { amount: '' }
+    // The account may have changed currency since the goal was set.
+    return inCurrency({ amount: typed(goal.target.amount, i18n.language) }, goal.target.currency, account?.currency ?? goal.target.currency)
+  })
   if (!account) return <p className="card">{t('noBudgetAccount')}</p>
 
   async function save() {
-    const parsed = parseAmountInput(target, account!.currency, 'income')
+    const parsed = parseAmountInput(target.amount, account!.currency, 'income')
     if ('error' in parsed) return // the field says why
     const body = { name, account_id: account!.id, target: parsed.amount, due_on: due || null }
     if (goal) await api.PATCH('/spaces/{space}/goals/{id}', { params: { path: { space: space.id, id: goal.id } }, body })
@@ -91,7 +95,14 @@ function Form({ goal, accounts }: { goal?: Goal; accounts: Account[] }) {
         <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" />
         <label className="field">
           <span>{t('account')}</span>
-          <select value={account.id} onChange={(event) => setAccount(event.target.value)}>
+          <select
+            value={account.id}
+            onChange={(event) => {
+              const next = accounts.find((a) => a.id === event.target.value)!
+              setAccount(next.id)
+              setTarget(inCurrency(target, account.currency, next.currency))
+            }}
+          >
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} ({a.currency})
@@ -101,8 +112,9 @@ function Form({ goal, accounts }: { goal?: Goal; accounts: Account[] }) {
         </label>
         <Field
           label={t('goalTarget', { currency: account.currency })}
-          value={target}
-          onChange={setTarget}
+          hint={target.was && t('wasAmount', { amount: target.was })}
+          value={target.amount}
+          onChange={(amount) => setTarget({ ...target, amount })}
           isRequired
           validate={(text) => {
             const parsed = parseAmountInput(text, account.currency, 'income')
