@@ -4,6 +4,7 @@ package ledger
 // planned operations; schedule_occurrence keeps which day of which series each one is.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -423,12 +424,31 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date)
 }
 
 // covers is covered for the series: what was written before its step last changed was so under
-// another one, and stands for its own day alone.
+// another one, and stands for its own day alone. marks are ordered by day, and those near day alone are
+// looked at: a daily series has thousands.
 func (se *series) covers(marks []mark, day Date) bool {
+	// As far as covered can reach: 23 days within a month, else half a step.
+	reach := max(23, se.Rule.interval()/2)
+	from := addDays(day, -reach)
 	if se.StepFrom != nil {
-		marks = slices.DeleteFunc(slices.Clone(marks), func(m mark) bool { return m.Day < *se.StepFrom && m.Day != day })
+		if len(between(marks, day, day)) > 0 {
+			return true
+		}
+		from = max(from, *se.StepFrom)
 	}
-	return covered(se.Rule, marks, day)
+	return covered(se.Rule, between(marks, from, addDays(day, reach)), day)
+}
+
+// between are the marks of the days from from to to, both included, of marks ordered by day.
+func between(marks []mark, from, to Date) []mark {
+	i, _ := slices.BinarySearchFunc(marks, from, func(m mark, d Date) int { return cmp.Compare(m.Day, d) })
+	n, _ := slices.BinarySearchFunc(marks[i:], to, func(m mark, d Date) int {
+		if m.Day <= d {
+			return -1
+		}
+		return 1
+	})
+	return marks[i : i+n]
 }
 
 // covered reports that day needs nothing: the series wrote it, or an earlier rule wrote the same
