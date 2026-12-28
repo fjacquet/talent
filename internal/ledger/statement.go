@@ -41,15 +41,19 @@ type StatementView struct {
 }
 
 // StatementItem is one operation of a statement. Partial: its bank links do not add up to it, or
-// some of them belong to another statement, so it must be split first.
+// some of them belong to another statement, so it must be split first. Lines are those of the bank
+// on it, each with the part of it that is.
 type StatementItem struct {
-	Operation Operation `json:"operation"`
-	Ticked    bool      `json:"ticked"`
-	Partial   bool      `json:"partial,omitempty"`
+	Operation Operation    `json:"operation"`
+	Ticked    bool         `json:"ticked"`
+	Partial   bool         `json:"partial,omitempty"`
+	Lines     []LinkedLine `json:"lines,omitempty"`
 }
 
 // UnlinkedLine is a bank line that blocks a statement.
 type UnlinkedLine struct {
+	ID     uuid.UUID   `json:"id"`
+	Left   money.Money `json:"left"`
 	Date   string      `json:"date"`
 	Amount money.Money `json:"amount"`
 	Text   string      `json:"text"`
@@ -202,9 +206,13 @@ func (s *Service) view(ctx context.Context, tx pgx.Tx, st Statement) (out Statem
 		for _, o := range ops {
 			byID[o.ID] = o
 		}
+		lines, err := linkedLines(ctx, tx, ids, currency)
+		if err != nil {
+			return out, err
+		}
 		for _, id := range ids {
 			item := items[id]
-			item.Operation = byID[id]
+			item.Operation, item.Lines = byID[id], lines[id]
 			out.Lines = append(out.Lines, item)
 			if item.Ticked {
 				if ticked, err = ticked.Add(item.Operation.Amount); err != nil {
@@ -231,20 +239,23 @@ func (s *Service) view(ctx context.Context, tx pgx.Tx, st Statement) (out Statem
 			FROM statement s WHERE s.space_id = `+curSpace+` AND s.id = $1`, st.ID).Scan(&out.CanUnlock)
 		return out, err
 	}
-	rows, err = tx.Query(ctx, `SELECT coalesce(b.booked_on, b.operated_on, b.value_on)::text, b.amount::text, b.text
+	rows, err = tx.Query(ctx, `SELECT b.id, coalesce(b.booked_on, b.operated_on, b.value_on)::text, b.amount::text,
+		(b.amount - coalesce((SELECT sum(x.amount) FROM allocation x WHERE x.space_id = b.space_id AND x.line_id = b.id), 0))::text, b.text
 		FROM bank_line b WHERE b.space_id = `+curSpace+` AND b.account_id = $1
 		AND coalesce(b.booked_on, b.operated_on, b.value_on) BETWEEN $2::text::date AND $3::text::date
 		AND b.amount <> coalesce((SELECT sum(x.amount) FROM allocation x WHERE x.space_id = b.space_id AND x.line_id = b.id), 0)
-		ORDER BY 1, b.id`, st.Account, first, st.To)
+		ORDER BY 2, b.id`, st.Account, first, st.To)
 	if err != nil {
 		return out, err
 	}
 	var line UnlinkedLine
-	var amount string
-	_, err = pgx.ForEachRow(rows, []any{&line.Date, &amount, &line.Text}, func() (err error) {
-		line.Amount, err = money.Parse(amount, currency)
+	var amount, left string
+	_, err = pgx.ForEachRow(rows, []any{&line.ID, &line.Date, &amount, &left, &line.Text}, func() error {
+		var err1, err2 error
+		line.Amount, err1 = money.Parse(amount, currency)
+		line.Left, err2 = money.Parse(left, currency)
 		out.Unlinked = append(out.Unlinked, line)
-		return err
+		return errors.Join(err1, err2)
 	})
 	return out, err
 }

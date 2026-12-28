@@ -283,13 +283,20 @@ func TestStatementAndBank(t *testing.T) {
 	if !v.Gap.Amount.IsZero() || len(v.Lines) != 3 || !v.Lines[0].Ticked || len(v.Unlinked) != 0 {
 		t.Fatalf("draft = %+v", v)
 	}
+	// Each operation comes with the lines of the bank on it, for the two to be shown side by side.
+	for _, i := range v.Lines {
+		if len(i.Lines) != 1 || i.Lines[0].Amount.String() != i.Operation.Amount.String() ||
+			i.Lines[0].Total.String() != i.Operation.Amount.String() {
+			t.Fatalf("lines of the bank = %+v", i)
+		}
+	}
 	// A line no operation accounts for blocks, whatever the gap.
 	b.exec(b.Alice, "DELETE FROM allocation WHERE operation_id = $1", v.Lines[0].Operation.ID)
 	v, err = b.GetStatement(ctx, b.Alice, v.ID)
 	b.must(err)
 	v, err = b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{v.Lines[0].Operation.ID}, true)
 	b.must(err)
-	if len(v.Unlinked) != 1 {
+	if len(v.Unlinked) != 1 || v.Unlinked[0].ID == uuid.Nil() || v.Unlinked[0].Left.String() != v.Unlinked[0].Amount.String() {
 		t.Fatalf("unlinked = %+v", v.Unlinked)
 	}
 	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
