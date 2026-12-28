@@ -22,11 +22,13 @@ Le titre, sa cotation et son historique sont créés ensemble. La quantité est 
 plutôt un mouvement **Achat**. Sans quantité, le titre est ajouté sans mouvement.
 
 - Un titre déjà dans le compte (même cotation, sinon même ISIN) n'est pas créé deux fois : l'entrée s'y
-  ajoute, et l'écran le dit.
+  ajoute, et l'écran le dit. S'il est tenu dans une autre monnaie que la cotation choisie, sa cotation
+  reste à choisir sur sa page.
 - Après une division entre la date donnée et aujourd'hui, aucun coût n'est proposé : donnez la quantité
   de ce jour-là.
 - Une date avant le départ du compte est refusée : changez l'une ou l'autre.
-- Rien trouvé, cours automatiques éteints ou refusés par Yahoo : le formulaire à la main s'ouvre (nom,
+- **Saisir à la main**, sur l'écran de recherche, quand aucune cotation n'est la bonne. Rien trouvé,
+  cours automatiques éteints ou refusés par Yahoo : le même formulaire s'ouvre (nom,
   symbole, ISIN, nature, devise), avec ce que vous avez tapé. Saisissez ensuite un mouvement « Entrée de
   titres ».
 

@@ -36,9 +36,13 @@ type Asked = { query: string; day?: string }
 /** What the server says of every position with quotes on. */
 const quotesOn = (page: Page) =>
   page.route(/\/portfolio$/, async (route) => {
-    const response = await route.fetch()
-    const body = await response.json()
-    await route.fulfill({ response, json: { positions: body.positions.map((p: object) => ({ ...p, quotes_on: true })) } })
+    try {
+      const response = await route.fetch()
+      const body = await response.json()
+      await route.fulfill({ response, json: { positions: body.positions.map((p: object) => ({ ...p, quotes_on: true })) } })
+    } catch {
+      // The page has moved on while the answer was on its way.
+    }
   })
 
 /** Answers the searches; `onDay` is what is added to a listing asked for a day. Returns what was asked. */
@@ -153,26 +157,43 @@ test('add by symbol: a lost answer is pressed again, and no quantity makes no mo
   test.setTimeout(240_000)
   const { space, id } = await invest(page, server)
   await source(page, { price: '40000', day: '2026-06-12' })
-  let lost = true
-  await page.route(/\/api\/v1\/spaces\/[^/]+\/trades$/, (route) => {
-    if (!lost) return route.fallback()
-    lost = false
-    return route.abort()
-  })
+  // The server does each of the three writes, and its answer is lost once.
+  const lose = async (method: string, url: RegExp) => {
+    let lost = false
+    await page.route(url, async (route) => {
+      if (lost || route.request().method() !== method) return route.fallback()
+      lost = true
+      await route.fetch()
+      return route.abort()
+    })
+  }
+  await lose('POST', /\/api\/v1\/spaces\/[^/]+\/holdings$/)
+  await lose('POST', /\/api\/v1\/spaces\/[^/]+\/trades$/)
+  await lose('PATCH', /\/api\/v1\/spaces\/[^/]+\/holdings\/[^/]+$/)
 
   const dialog = await search(page, 'BTC')
   await dialog.getByRole('radio', { name: /BTC-CHF/ }).check()
   await dialog.getByLabel('Quantité').fill('0,08')
   await since(dialog, '2026-06-15')
   await dialog.getByRole('button', { name: /au cours du 12\.06\.2026/i }).click()
-  await button(page, 'Enregistrer').click()
-  await expect(dialog.getByRole('alert')).toBeVisible()
+  const pressAndLose = async (path: RegExp, method: string) => {
+    const failed = page.waitForEvent('requestfailed', (r) => r.method() === method && path.test(r.url()))
+    await button(page, 'Enregistrer').click()
+    await failed
+    await expect(dialog.getByRole('alert')).toBeVisible()
+  }
+  await pressAndLose(/\/holdings$/, 'POST')
   await expect(dialog.getByText('S’ajoute à')).toHaveCount(0)
+  await pressAndLose(/\/trades$/, 'POST')
+  await pressAndLose(/\/holdings\/[^/]+$/, 'PATCH')
+  // Changed after the movement was written: that movement is corrected, no second one.
+  await dialog.getByLabel('Quantité').fill('0,09')
+  await dialog.getByRole('button', { name: /au cours du 12\.06\.2026/i }).click()
   await button(page, 'Enregistrer').click()
   await expect(dialog).toBeHidden()
   const list = await positions(page, space, id)
   expect(list).toHaveLength(1)
-  expect(list[0].quote_symbol).toBe('BTC-CHF')
+  expect(list[0]).toMatchObject({ quote_symbol: 'BTC-CHF', quantity: '0.09' })
   expect(await trades(page, space, list[0].id)).toHaveLength(1)
 
   await search(page, 'BTC')
@@ -244,7 +265,9 @@ test('add by symbol: nothing found, no quotes, a source that refuses: the form b
   await expect(dialog.getByText('Les cours automatiques sont éteints. Saisissez le titre à la main.')).toBeVisible()
   await expect(dialog.getByLabel('Symbole', { exact: true })).toHaveValue('SEXA')
   await check(page, 'add-by-hand')
-  await dialog.getByLabel('Nom', { exact: true }).fill('Société Exemple')
+  // Key by key: the focus must stay where the person types.
+  await dialog.getByLabel('Nom', { exact: true }).pressSequentially('Société Exemple')
+  await expect(dialog.getByLabel('Nom', { exact: true })).toHaveValue('Société Exemple')
   await button(page, 'Enregistrer').click()
   await expect(dialog).toBeHidden()
   expect(await positions(page, space, id)).toMatchObject([{ symbol: 'SEXA', currency: 'CHF' }])
@@ -282,6 +305,59 @@ test('add by symbol: nothing found, no quotes, a source that refuses: the form b
   await page.route(/\/accounts\/[^/]+\/quote-search$/, () => undefined)
   await search(page, 'SLOW')
   await expect(dialog.getByText('Recherche chez Yahoo Finance…')).toBeVisible()
-  await button(page, 'Annuler').click()
+  // Searched again meanwhile: the first is cancelled, the second is still said to go on.
+  await dialog.getByLabel('Symbole ou ISIN').press('Enter')
   await expect.poll(() => cancelled).toBe(1)
+  await page.waitForTimeout(500)
+  await expect(dialog.getByText('Recherche chez Yahoo Finance…')).toBeVisible()
+  await button(page, 'Annuler').click()
+  await expect.poll(() => cancelled).toBe(2)
+})
+
+test('add by symbol: by hand at any time, a value taken is of its day, a holding in another currency', async ({ page, server, authenticator: _ }) => {
+  test.setTimeout(240_000)
+  const { space, id } = await invest(page, server)
+  await source(page)
+  await call(page, 'POST', `/spaces/${space}/holdings`, {
+    id: crypto.randomUUID(), account_id: id, name: 'Société Exemple', symbol: 'SEXA', isin: 'CH0000000001', nature: 'security', currency: 'CHF',
+  })
+  await page.reload()
+
+  // Listings are found and none is right.
+  let dialog = await search(page, 'btc')
+  await expect(dialog.getByRole('radio')).toHaveCount(3)
+  await button(page, 'Saisir à la main').click()
+  await expect(dialog.getByLabel('Symbole', { exact: true })).toHaveValue('BTC')
+  await expect(dialog.getByLabel('Nom', { exact: true })).toBeFocused()
+  await button(page, 'Annuler').click()
+
+  dialog = await search(page, 'ch0000000001')
+  // In the holding's currency, whatever the listing: a figure typed stays.
+  await dialog.getByRole('radio', { name: /BTC-CHF/ }).check()
+  await expect(dialog.getByText('S’ajoute à Société Exemple, déjà dans ce compte.')).toBeVisible()
+  await dialog.getByLabel('Quantité').fill('1')
+  await since(dialog, '2026-06-15')
+  const cost = dialog.getByLabel('Coût total (CHF)')
+  const take = dialog.getByRole('button', { name: /au cours de ce jour/i })
+  await take.click()
+  await expect(cost).toHaveValue('40000,00')
+  // Taken for that day and that quantity: it does not stay for others.
+  await since(dialog, '2026-06-16')
+  await expect(cost).toHaveValue('')
+  await take.click()
+  await dialog.getByLabel('Quantité').fill('2')
+  await expect(cost).toHaveValue('')
+  await take.click()
+  await dialog.getByRole('radio', { name: /Fonds Exemple/ }).check()
+  await expect(cost).toHaveValue('')
+  await cost.fill('100')
+  await since(dialog, '2026-06-15')
+  await expect(cost).toHaveValue('100')
+  await button(page, 'Enregistrer').click()
+  await expect(dialog).toBeHidden()
+  const [held, ...others] = await positions(page, space, id)
+  expect(others).toEqual([])
+  expect(held.quantity).toBe('2')
+  // A listing in another currency is not given to it unsaid.
+  expect(held.quote_symbol).toBeUndefined()
 })

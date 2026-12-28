@@ -1335,6 +1335,7 @@
   "addOther": "Pas la bonne ? Donnez l’ISIN ou le symbole complet, par exemple NESN.SW.",
   "addQuantityZero": "Laissez vide ou donnez plus que zéro.",
   "addSince": "Depuis le",
+  "addByHand": "Saisir à la main",
   "addCashStays": "L’argent du compte ne bouge pas. Pour un achat payé avec ce compte, saisissez un mouvement « Achat ».",
   "addToHeld": "S’ajoute à {{name}}, déjà dans ce compte.",
   "addPricing": "Recherche du cours de ce jour…",

@@ -12,7 +12,7 @@ import { parseAmountInput } from '../lib/amountInput'
 import { dateText, today } from '../lib/dateInput'
 import { newId } from '../lib/newId'
 import { currencies } from '../money/money'
-import { writtenDate } from '../operations/fields'
+import { typed, writtenDate } from '../operations/fields'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -43,6 +43,16 @@ export function AddHolding({ account, positions, onClose }: { account: Account; 
 
 const isinPattern = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/
 
+/** What was typed, read as a symbol or an ISIN. */
+function reading(query: string) {
+  const symbol = query.trim().toUpperCase()
+  const compact = symbol.replace(/\s/g, '')
+  return isinPattern.test(compact) ? { isin: compact, symbol: '' } : { isin: '', symbol }
+}
+
+// One identity: a new callback at each render would take the focus back at each key.
+const focusOnMount = (element: HTMLElement | null) => element?.focus()
+
 function BySymbol({ account, positions, onByHand, onClose }: { account: Account; positions: Position[]; onByHand: (from: ByHandFrom) => void; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
@@ -50,12 +60,14 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
   const search = useAction()
   const pricing = useAction()
   const { busy, error, run } = useAction()
-  const [typed, setTyped] = useState('')
+  const [query, setQuery] = useState('')
   const [found, setFound] = useState<{ isin: string; candidates: Candidate[] }>()
   const [chosen, setChosen] = useState<Candidate>()
   const [quantity, setQuantity] = useState('')
   const [day, setDay] = useState('')
   const [cost, setCost] = useState('')
+  /** The cost is the value of a day, taken from the button: it goes with what it was taken for. */
+  const [taken, setTaken] = useState(false)
   /** The listing as it was on the day asked, once answered. */
   const [onDay, setOnDay] = useState<{ key: string; done?: boolean; listing?: Candidate }>()
   // Ids for each listing: pressed again after a lost answer, nothing is entered twice.
@@ -73,23 +85,23 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
   const path = { space: space.id, id: account.id }
 
   const look = () => {
-    const text = typed.trim().toUpperCase()
-    const compact = text.replace(/\s/g, '')
-    const isin = isinPattern.test(compact) ? compact : ''
+    const from = reading(query)
+    const { isin } = from
     searching.current?.abort()
     asking.current?.abort()
     const { signal } = (searching.current = new AbortController())
     setFound(undefined)
     setChosen(undefined)
     setOnDay(undefined)
-    const byHand = (why: string) => onByHand({ ...(isin ? { isin } : { symbol: text }), why })
+    const byHand = (why: string) => onByHand({ ...from, why })
     void search.run(async () => {
       try {
-        const { data } = await api.POST('/spaces/{space}/accounts/{id}/quote-search', { params: { path }, body: { query: isin || text }, signal })
+        const { data } = await api.POST('/spaces/{space}/accounts/{id}/quote-search', { params: { path }, body: { query: isin || from.symbol }, signal })
         if (!data!.candidates.length) return byHand(t('addNotFound'))
         setFound({ isin, candidates: data!.candidates })
       } catch (failure) {
-        if (signal.aborted) return
+        // Never settles: its end would say that the newer search is over.
+        if (signal.aborted) return new Promise(() => {})
         if (failure instanceof ApiError && failure.status === 404) return byHand(t('addQuotesOff'))
         if (failure instanceof ApiError && failure.code === 'quotes_refused') return byHand(errorText(t, failure))
         throw failure
@@ -119,14 +131,19 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
   // The same listing, else the same ISIN, is one position. Never the one that this dialog is creating.
   const mine = [...ids.values()].map((i) => i.holding)
   const held = positions.filter((p) => !mine.includes(p.id))
-  const target = chosen && (held.find((p) => p.quote_symbol === chosen.symbol) ?? held.find((p) => !!found?.isin && p.isin === found.isin))
+  const holdingOf = (c: Candidate) => held.find((p) => p.quote_symbol === c.symbol) ?? held.find((p) => !!found?.isin && p.isin === found.isin)
+  const target = chosen && holdingOf(chosen)
   const currency = target?.currency ?? chosen?.currency ?? account.currency
   const units = parseDecimal(quantity)
   const asked = chosen && onDay?.key === `${chosen.symbol} ${day}` ? onDay : undefined
   const listing = asked?.listing
   const proposal = units && listing?.price && !listing.split && listing.currency === currency ? atPrice(units, listing.price, currency) : undefined
   const early = !!quantity && !!day && !!account.opening_date && day < account.opening_date
-  const written = (value: string) => (i18n.language === 'fr' ? value.replace('.', ',') : value)
+  const dropTaken = () => {
+    if (!taken) return
+    setCost('')
+    setTaken(false)
+  }
 
   async function save(c: Candidate) {
     if (early) return
@@ -150,13 +167,21 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
       }
       if (quantity) {
         const parsed = parseAmountInput(cost, currency, 'income')
-        await api.POST('/spaces/{space}/trades', {
-          params: { path: { space: space.id } },
-          body: { id: made.trade, holding_id: id, day, kind: 'in', quantity: units ?? '', amount: 'error' in parsed ? undefined : parsed.amount },
-        })
+        const body = { id: made.trade, holding_id: id, day, kind: 'in' as const, quantity: units ?? '', amount: 'error' in parsed ? undefined : parsed.amount }
+        try {
+          await api.POST('/spaces/{space}/trades', { params: { path: { space: space.id } }, body })
+        } catch (failure) {
+          if (!(failure instanceof ApiError && failure.code === 'id_reused')) throw failure
+          // Written before, its answer lost, and the form changed since: that movement is corrected.
+          const { data } = await api.GET('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id } } })
+          const written = data!.trades.find((x) => x.id === made.trade)
+          if (!written) throw failure
+          await api.PUT('/spaces/{space}/trades/{id}', { params: { path: { space: space.id, id: made.trade } }, body: { ...body, version: written.version } })
+        }
       }
       // After the movement: the server then reads the closes back to it.
-      if (!target?.quote_symbol) {
+      // A holding kept in another currency is left without a listing: it is chosen on its page, seen.
+      if (!target || (!target.quote_symbol && target.currency === c.currency)) {
         await api.PATCH('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id } }, body: { quote_symbol: c.symbol } })
       }
       onClose()
@@ -177,7 +202,7 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
           look()
         }}
       >
-        <Field label={t('addQuery')} value={typed} onChange={setTyped} isRequired maxLength={31} autoComplete="off" inputProps={{ autoCapitalize: 'characters', spellCheck: false }} />
+        <Field label={t('addQuery')} value={query} onChange={setQuery} isRequired maxLength={31} autoComplete="off" inputProps={{ autoCapitalize: 'characters', spellCheck: false }} />
         <Button type="submit" isPending={search.busy}>
           {t('quoteSearch')}
         </Button>
@@ -193,7 +218,8 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
             disabled={busy}
             onChoose={(c) => {
               // A cost typed in one currency means nothing in another.
-              if (c.currency !== chosen?.currency) setCost('')
+              if ((holdingOf(c)?.currency ?? c.currency) !== currency) setCost('')
+              dropTaken()
               setChosen(c)
               ask(c.symbol, day)
             }}
@@ -213,7 +239,10 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
             label={t('quantity')}
             hint={[readAs(quantity) && t('readAs', { value: decimalText(readAs(quantity)!, i18n.language) }), t('addCashStays')].filter(Boolean).join(' ')}
             value={quantity}
-            onChange={setQuantity}
+            onChange={(value) => {
+              setQuantity(value)
+              dropTaken()
+            }}
             // Without one, a new holding has no movement; there is nothing to add to one that is there.
             isRequired={!!target}
             validate={(text) => {
@@ -224,11 +253,17 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
             }}
             inputProps={decimal}
           />
-          <Field label={t('addSince')} value={day} onChange={setDay} onBlur={() => ask(chosen.symbol, day)} isRequired={!!quantity} inputProps={{ type: 'date', max: today() }} />
+          <Field label={t('addSince')} value={day} onChange={(value) => {
+            setDay(value)
+            dropTaken()
+          }} onBlur={() => ask(chosen.symbol, day)} isRequired={!!quantity} inputProps={{ type: 'date', max: today() }} />
           <Field
             label={t('amountOf_in', { currency })}
             value={cost}
-            onChange={setCost}
+            onChange={(value) => {
+              setCost(value)
+              setTaken(false)
+            }}
             isRequired={!!quantity}
             validate={(text) => {
               if (!text) return true
@@ -242,7 +277,13 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
             {listing?.split && <p>{t('addSplit')}</p>}
           </div>
           {proposal && (
-            <Button variant="link" onPress={() => setCost(written(proposal))}>
+            <Button
+              variant="link"
+              onPress={() => {
+                setCost(typed(proposal, i18n.language))
+                setTaken(true)
+              }}
+            >
               {t(listing!.day === day ? 'addAtDay' : 'addAtEarlier', {
                 day: writtenDate(listing!.day ?? day),
                 amount: `${decimalText(proposal, i18n.language, 2)} ${currency}`,
@@ -266,6 +307,9 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
           </Button>
         </form>
       )}
+      <Button variant="link" onPress={() => onByHand(reading(query))}>
+        {t('addByHand')}
+      </Button>
       <Button variant="link" onPress={onClose}>
         {t('cancel')}
       </Button>
@@ -301,11 +345,11 @@ function ByHand({ account, from, onClose }: { account: Account; from: ByHandFrom
     >
       {/* Taking the place of the search, it is where the focus goes. */}
       {from.why && (
-        <p tabIndex={-1} ref={(element) => element?.focus()}>
+        <p tabIndex={-1} ref={focusOnMount}>
           {from.why}
         </p>
       )}
-      <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" error={refused('name')} />
+      <Field autoFocus={!from.why} label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" error={refused('name')} />
       <Field label={t('symbol')} value={symbol} onChange={setSymbol} isRequired maxLength={40} autoComplete="off" error={refused('symbol')} inputProps={{ autoCapitalize: 'characters', spellCheck: false }} />
       <Field label={t('isin')} hint={t('optional')} value={isin} onChange={setIsin} maxLength={14} autoComplete="off" error={refused('isin')} />
       <label className="field">
