@@ -74,6 +74,16 @@ s'annule et ne se supprime que depuis le mouvement. « Défaire » reprend les d
 - **Gain latent** : valeur moins coût restant.
 - Une récompense entre au cours de son jour ; sans cours ce jour-là, à coût nul, et la page le dit.
 
+## Ma bourse
+
+La page **Ma bourse** (adresse `/portfolio`) réunit les positions de tous les comptes que vous lisez,
+dans le total ou non, par devise du cours. Pour chacune : la valeur, et le gain (valeur moins coût
+restant) avec sa part du coût. Un titre sans cours n'est pas compté ; un titre dont le coût est dans une
+autre devise que son cours compte dans la valeur, pas dans le gain. La page dit les deux. Un compte dont
+vous ne voyez que le solde n'y est pas, et les positions vendues non plus. Sur ordinateur, c'est un
+tableau : touchez un titre de colonne pour trier, et encore pour inverser. Sans réseau, la page ne
+s'affiche pas.
+
 ## Les cours
 
 Saisissez un cours sur la page d'un titre, ou importez un fichier CSV dont la première ligne nomme

@@ -1573,5 +1573,16 @@
   "beforePeriod": "En pointillé, la période d’avant : du {{from}} au {{to}}",
   "monthUnderWay": "en cours",
   "monthUntil": "jusqu’au {{day}}",
-  "monthSince": "depuis le {{day}}"
+  "monthSince": "depuis le {{day}}",
+  "marketTitle": "Ma bourse",
+  "marketValue": "Valeur",
+  "marketGain": "Gain",
+  "marketShare": "Gain %",
+  "marketUnpriced_one": "{{count}} titre sans cours",
+  "marketUnpriced_other": "{{count}} titres sans cours",
+  "marketWithoutGain_one": "gain sans {{count}} titre",
+  "marketWithoutGain_other": "gain sans {{count}} titres",
+  "marketLeftOut_one": "Sans {{count}} compte dont vous ne voyez que le solde.",
+  "marketLeftOut_other": "Sans {{count}} comptes dont vous ne voyez que le solde.",
+  "noMarket": "Aucune position dans vos comptes de titres et crypto."
 }
