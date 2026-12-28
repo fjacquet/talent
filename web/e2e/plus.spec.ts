@@ -148,7 +148,8 @@ test('an account opened today takes a crypto bought last year: one press moves i
   await dialog.getByLabel('Quantité').fill('0,5')
   await dialog.getByLabel('Depuis le').fill(lastYear)
   await dialog.getByLabel('Montant hors frais (CHF)').fill('2000')
-  await expect(dialog).toContainText(amount('Solde de départ inchangé : 5 000,00 CHF'))
+  await expect(dialog.getByLabel('Solde ce jour-là')).toHaveValue('7000,00')
+  await expect(dialog).toContainText(amount('Pour que le solde d’aujourd’hui reste 5 000,00 CHF.'))
   await check(page, 'plus-earlier')
   await moveIt.scrollIntoViewIfNeeded()
   if (shots) await page.screenshot({ path: `${shots}/plus-earlier.png` })
@@ -158,13 +159,13 @@ test('an account opened today takes a crypto bought last year: one press moves i
   await expect(dialog.getByLabel('Depuis le')).toHaveValue(lastYear)
   await dialog.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect.poll(() => books(page, space)).toEqual({ balance: '3000.00', held: ['Bitcoin 0.5'] })
+  await expect.poll(() => books(page, space)).toEqual({ balance: '5000.00', held: ['Bitcoin 0.5'] })
 
   // Nothing is gained by it: the same total today as a month ago, and along the curve since the purchase.
   const situation = await call<{ currencies: { change?: { amount: string }; added_accounts: number }[] }>(page, 'GET', `/spaces/${space}/reports/situation`)
   expect(situation.currencies.map((c) => c.change?.amount)).toEqual(['0.00'])
   const curve = await call<{ currencies: { points: { balance?: { amount: string } }[] }[] }>(page, 'GET', `/spaces/${space}/reports/net-worth?step=month&from=${lastYear}&account=${id}`)
-  expect(new Set(curve.currencies[0].points.map((p) => p.balance?.amount))).toEqual(new Set(['5000.00']))
+  expect(new Set(curve.currencies[0].points.map((p) => p.balance?.amount))).toEqual(new Set(['7000.00']))
 
   // From the page of the account: the form of a movement says it too.
   await page.goto(`/accounts/${other}/trade`)
@@ -180,8 +181,36 @@ test('an account opened today takes a crypto bought last year: one press moves i
   await account(page, space, 'Courant', 'CHF', '100')
   const fresh = (await call(page, 'POST', `/spaces/${space}/accounts`, { name: 'Neuf', type: 'current', currency: 'CHF', opening_balance: { amount: '0', currency: 'CHF' }, opening_date: now })).id
   await page.goto(`/operations/new?account=${fresh}`)
+  await page.locator('#amount').fill('12')
   await page.getByLabel('Choisir dans le calendrier').fill(lastYear)
+  await expect(page.getByLabel('Solde ce jour-là')).toHaveValue('12,00')
   await moveIt.click()
   await expect(page.getByText(/Le compte commence désormais/)).toBeVisible()
   await expect(page.getByLabel('Date', { exact: true })).toHaveValue(`12.03.${lastYear.slice(0, 4)}`)
+})
+
+test('a purchase dated before an empty account begins leaves it empty today, and loses nothing', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await source(page)
+  const space = await spaceId(page)
+  const now = new Date().toLocaleDateString('sv')
+  const lastYear = `${Number(now.slice(0, 4)) - 1}-03-12`
+  const opening_balance = { amount: '0', currency: 'CHF' }
+  const id = (await call(page, 'POST', `/spaces/${space}/accounts`, { name: 'Cryptos', type: 'invest', currency: 'CHF', opening_balance, opening_date: now })).id
+  await page.goto(`/operations/new?account=${id}`)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Symbole ou ISIN').fill('btc')
+  await dialog.getByLabel('Symbole ou ISIN').press('Enter')
+  await dialog.getByText('BTC-CHF').click()
+  await dialog.getByLabel('Quantité').fill('0,01')
+  await dialog.getByLabel('Depuis le').fill(lastYear)
+  await dialog.getByLabel('Montant hors frais (CHF)').fill('740')
+  await expect(dialog.getByLabel('Solde ce jour-là')).toHaveValue('740,00')
+  await button(page, `Faire commencer le compte le 12 mars ${lastYear.slice(0, 4)}`).click()
+  await expect(dialog.getByText(/Le compte commence désormais/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => books(page, space)).toEqual({ balance: '0.00', held: ['Bitcoin 0.01'] })
+  const situation = await call<{ currencies: { change?: { amount: string } }[] }>(page, 'GET', `/spaces/${space}/reports/situation`)
+  expect(situation.currencies.map((c) => c.change?.amount)).toEqual(['0.00'])
 })

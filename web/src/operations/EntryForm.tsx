@@ -590,7 +590,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                   </p>
                 )}
                 <DateRow value={dateText} onChange={setDateText} opened={opened} invalid={asked && !date} />
-                {!side && account && !offline && <BeforeOpening key={account.id} account={account} day={date ?? ''} />}
+                {!side && account && !offline && <BeforeOpening key={account.id} account={account} day={date ?? ''} entry={{ kind: direction, amount: amount?.amount.replace('-', '') }} />}
                 {!side && !lines && !adjustment && (
                   <button
                     type="button"

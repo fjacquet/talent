@@ -346,7 +346,12 @@ function BySymbol({ account, positions, onByHand, onClose, entry }: Props & { on
             </Button>
           )}
           <ErrorMessage error={pricing.error} />
-          <BeforeOpening account={account} day={quantity ? day : ''} onLeave={onClose} />
+          <BeforeOpening
+            account={account}
+            day={quantity ? day : ''}
+            entry={{ kind: how, amount: read(cost, currency)?.amount, fee: read(fee, currency)?.amount, foreign: currency !== account.currency, paid: read(paid, account.currency)?.amount }}
+            onLeave={onClose}
+          />
           <ErrorMessage error={error} />
           <Button variant="primary" type="submit" isPending={busy}>
             {t('save')}

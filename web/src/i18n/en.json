@@ -135,7 +135,7 @@
   "error_image_invalid": "This image is not accepted. Send a PNG, JPEG, GIF or WebP image of at most 512 KB and 1024 pixels a side.",
   "error_amount_scale": "This amount has too many decimals for its currency. Correct it.",
   "error_amount_range": "This amount is too large. Check it.",
-  "error_before_opening": "An operation cannot be dated before the start date of the account. If you move that date back, also replace the opening balance with what the account held on the new date.",
+  "error_before_opening": "An operation cannot be dated before the start date of the account. If you move that date back, give as opening balance what the account held on the new date, before this operation.",
   "error_category_depth": "A subcategory cannot hold others. Choose a main category.",
   "error_category_replacement": "Choose another category of the same kind, expense or income, to replace this one.",
   "error_operation_unbalanced": "The lines do not add up to the amount. Adjust the lines.",
@@ -1681,5 +1681,8 @@
   "addHowHeld": "I hold it already",
   "openingMove": "Start the account on {{day}}",
   "openingUnchanged": "Opening balance unchanged: {{amount}}",
-  "openingMoved": "The account now starts on {{day}}."
+  "openingMoved": "The account now starts on {{day}}.",
+  "openingThatDay": "Balance on that day",
+  "openingKeeps": "So that today’s balance stays {{amount}}.",
+  "openingAmountFirst": "Give the amount first."
 }

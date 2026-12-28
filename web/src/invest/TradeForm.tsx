@@ -295,7 +295,11 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
               />
             )}
             <Field label={t('date')} value={day} onChange={setDay} isRequired inputProps={{ type: 'date' }} />
-            <BeforeOpening account={account} day={day} />
+            <BeforeOpening
+              account={account}
+              day={day}
+              entry={{ kind, amount: read(amount, currency)?.amount, fee: read(fee, currency)?.amount, foreign: !same, paid: read(paid, account.currency)?.amount }}
+            />
             <ErrorMessage error={error} />
             <Button variant="primary" type="submit" isPending={busy}>
               {t('save')}

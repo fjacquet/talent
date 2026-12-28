@@ -30,8 +30,9 @@ mouvement.
 - Après une division entre la date donnée et aujourd'hui, aucun coût n'est proposé : donnez la quantité
   de ce jour-là.
 - Une date avant le départ du compte est refusée. Si vous avez le compte en main, un bouton **Faire
-  commencer le compte le …** recule sa date de départ : le solde de départ reste le même montant, à
-  vérifier dans les réglages du compte s'il n'était pas le bon à cette date.
+  commencer le compte le …** recule sa date de départ. Si l'opération déplace de l'argent, un champ
+  **Solde ce jour-là** est rempli pour que le solde d'aujourd'hui ne change pas ; corrigez-le s'il le
+  faut. Sinon (entrée de titres), le solde de départ reste le même.
 - **Saisir à la main**, sur l'écran de recherche, quand aucune cotation n'est la bonne. Rien trouvé,
   cours automatiques éteints ou refusés par Yahoo : le même formulaire s'ouvre (nom,
   symbole, ISIN, nature, devise), avec ce que vous avez tapé. Saisissez ensuite un mouvement « Entrée de
