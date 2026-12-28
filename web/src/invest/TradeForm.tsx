@@ -46,7 +46,8 @@ export function TradeScreen() {
   const shown = opened?.id === trade ? opened : undefined
   if (accounts.data && !canEdit(account)) return <Navigate to="/accounts" replace />
   if (positions.data && !positions.data.length) return <Navigate to={`/accounts/${id}`} replace />
-  if (trade && fresh && !current) return <Navigate to={`/accounts/${id}`} replace />
+  // Deleted while it was being edited: the form stays, and the refused save says why.
+  if (trade && fresh && !current && !shown) return <Navigate to={`/accounts/${id}`} replace />
   const ready = account && positions.data && (!trade || shown)
   return (
     <Page title={t(trade ? 'editTrade' : 'newTrade')}>

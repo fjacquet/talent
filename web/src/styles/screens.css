@@ -1868,6 +1868,12 @@ kbd {
   flex: 1 1 8rem;
 }
 
+/* Never narrower than its longest word, which the least width of an item would let past the edge. */
+.member > .member-actions {
+  flex-basis: 7rem;
+  min-width: min-content;
+}
+
 .member-actions {
   flex: 0 0 auto;
   max-width: 100%;
@@ -2701,7 +2707,7 @@ fieldset.card.doubt.answered {
 .forecast-figures {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 0.35rem 0.75rem;
+  row-gap: 0.35rem;
   margin: 0;
 }
 
@@ -2712,6 +2718,7 @@ fieldset.card.doubt.answered {
 
 .forecast-figures dd {
   margin: 0;
+  padding-left: 0.75rem;
   text-align: right;
 }
 

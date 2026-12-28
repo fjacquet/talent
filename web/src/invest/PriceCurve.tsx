@@ -20,12 +20,14 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
   const { t, i18n } = useTranslation()
   const [period, setPeriod] = useState<Period>('year')
   const symbol = h.quote_symbol !== '-' && h.quote_symbol
+  // A server older than this interface sends none.
+  const curve = h.curve ?? []
   // One price is no line.
-  if (h.curve.length < 2 && !symbol) return null
+  if (curve.length < 2 && !symbol) return null
   // Every day has the last price known on it. The server's day may be a day ahead of the device's.
-  const last = h.curve.at(-1)?.day ?? ''
+  const last = curve.at(-1)?.day ?? ''
   const to = last > today() ? last : today()
-  const prices = h.curve.map((p) => ({ day: p.day, value: p.price }))
+  const prices = curve.map((p) => ({ day: p.day, value: p.price }))
   const daily = during(carried(prices, prices[0]?.day ?? to, to), period, today())
   const points = thinned(daily)
   const currency = h.price_currency ?? h.currency
@@ -44,7 +46,7 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
   return (
     <Card className="history-card price-curve">
       <h2>{t('curve')}</h2>
-      {h.curve.length > 1 && (
+      {curve.length > 1 && (
         <Segments
           label={t('curvePeriod')}
           value={period}

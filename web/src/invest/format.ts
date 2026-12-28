@@ -15,6 +15,14 @@ export const decimalText = (value: string, language: string, least = 0) =>
   // A string keeps every digit: a number would be a float.
   new Intl.NumberFormat(language, { minimumFractionDigits: least, maximumFractionDigits: 18 }).format(value as `${number}`)
 
+/** An average cost, for display: a price's decimals and four at most, or six digits for one below 1. */
+export function averageText(value: string, language: string) {
+  const small = new D(value).abs().lt(1)
+  const options: Intl.NumberFormatOptions = small ? { maximumSignificantDigits: 6, useGrouping: false } : { maximumFractionDigits: 4, useGrouping: false }
+  // Cut first, as text, then written as every other price.
+  return decimalText(new Intl.NumberFormat('en', options).format(value as `${number}`), language, 2)
+}
+
 /** The amount of a quantity at a price, in the currency. */
 export const atPrice = (quantity: string, price: string, currency: string) => round(new D(quantity).times(price), currency).amount
 

@@ -5,7 +5,7 @@ import { Fragment, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { accountsQuery } from '../api/queries'
+import { accountsQuery, categoriesQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, shiftMonth, today } from '../lib/dateInput'
@@ -30,6 +30,10 @@ import { DateRange } from '../ui/DateRange'
 type Row = components['schemas']['ReportRow']
 type Side = 'spent' | 'received'
 type By = 'category' | 'payee' | 'account'
+
+/** The server answers the names as they are kept: a starting category has one per language. */
+const renamed = (rows: Row[], names: Map<string | null | undefined, string>): Row[] =>
+  rows.map((r) => ({ ...r, name: names.get(r.id) ?? r.name, ...(r.children && { children: renamed(r.children, names) }) }))
 
 // No account has it: a saved report of which none is read any longer shows nothing, and says no more.
 const noAccount = '00000000-0000-0000-0000-000000000000'
@@ -59,6 +63,9 @@ export function Reports() {
   // A free period still being typed compares with nothing.
   const sides = comparison && range.from && range.from <= range.to ? compared(period, range, comparison, today()) : undefined
 
+  const categories = useQuery(categoriesQuery(space.id))
+  const names = new Map<string | null | undefined, string>(categories.data?.map((c) => [c.id, c.name]))
+
   const spending = ({ from, to }: Range) => ({
     queryKey: ['spending', space.id, { from, to }, by, among],
     placeholderData: keepPreviousData,
@@ -71,6 +78,15 @@ export function Reports() {
       ).data!,
       by,
     }),
+    select: (data: components['schemas']['SpendingReport'] & { by: By }) =>
+      data.by !== 'category' ? data : {
+        ...data,
+        currencies: data.currencies.map((c) => ({
+          ...c,
+          spent: { ...c.spent, rows: renamed(c.spent.rows, names) },
+          received: { ...c.received, rows: renamed(c.received.rows, names) },
+        })),
+      },
   })
   const report = useQuery(spending(sides?.current ?? range))
   const other = useQuery({ ...spending(sides?.other ?? range), enabled: !!sides })

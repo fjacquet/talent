@@ -3,6 +3,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
+import { categoriesQuery } from '../api/queries'
+import { lineName } from '../budgets/lineName'
+import { budgetsQuery } from '../budgets/queries'
 import { useSession } from '../auth/session'
 import { dateText, ordinalDay, shiftDate, shiftMonth, today } from '../lib/dateInput'
 import { D, formatMoney } from '../money/money'
@@ -58,6 +61,11 @@ function Running({ filters }: { filters: Filtering }) {
     queryFn: async () =>
       (await api.GET('/spaces/{space}/reports/running', { params: { path: { space: space.id }, query } })).data!,
   })
+  // The line and its budget, as the page of the budgets names them.
+  const budgets = useQuery({ ...budgetsQuery(space.id, date || now), enabled: !!budget })
+  const categories = useQuery({ ...categoriesQuery(space.id), enabled: !!budget })
+  const counting = budgets.data?.find((b) => b.id === budget)
+  const counted = counting?.lines.find((l) => l.id === line)
   const report = useQuery({
     ...running(budget ? { budget, line, date } : { ...selection, ...(from && { from }), ...(filters.to && { to: filters.to }) }),
     placeholderData: keepPreviousData,
@@ -81,7 +89,10 @@ function Running({ filters }: { filters: Filtering }) {
   if (data && !data.points.length && (budget || dated)) return null
 
   const money = data?.points.find((p) => p.balance)?.balance?.currency ?? currency
-  const title = t(budget ? 'runningLine' : side === 'received' ? 'runningReceived' : 'runningSpent', { currency: money })
+  const title =
+    counting && counted && categories.data
+      ? t('runningNamed', { line: lineName(counted, new Map(categories.data.map((c) => [c.id, c])), t), budget: counting.name, currency: money })
+      : t(budget ? 'runningLine' : side === 'received' ? 'runningReceived' : 'runningSpent', { currency: money })
   const day = (d: string) => dateText(d, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   const monthName = (d: string) => dateText(d, i18n.language, { month: 'long', year: 'numeric' })
   // A month that the period cuts says from or to which day; the dates of the filters cut, not the first operation.
@@ -99,7 +110,8 @@ function Running({ filters }: { filters: Filtering }) {
   // Not while another period loads: the old answer would be shifted as if it were of the new one.
   const behind = other && last.data && !stale ? shifted(asPoints(last.data.points), other.shift) : undefined
   const change = (chosen: string, value: string) => {
-    if (!behind || byMonths) return null
+    // A period before without any operation has no point: nothing is said of it.
+    if (!behind?.length || byMonths) return null
     const difference = new D(value).minus(pointOn(behind, chosen)?.value ?? '0')
     if (difference.isZero()) return t('runningSame')
     return t(difference.gt(0) ? 'runningMore' : 'runningLess', {

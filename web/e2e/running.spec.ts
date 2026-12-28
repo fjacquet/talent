@@ -155,6 +155,31 @@ test('from a report, the last value is the total of the list', async ({ page, se
   await expect(card(page).locator('.now')).toContainText(amount('42,50 CHF'))
 })
 
+test('nothing is compared with a period before that has no operation, and a zero one is', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  const food = c['Alimentation']
+  await operation(page, space, courant, '-30', 'CHF', { category: food, payee: 'Marché' })
+  await page.goto(of(food))
+  // The one reading with an end is that of the period before.
+  const before = page.waitForResponse((r) => r.url().includes('/reports/running?') && new URL(r.url()).searchParams.has('to'))
+  await choose(page, '1 mois')
+  await expect(card(page).locator('.now')).toContainText(amount('30,00 CHF'))
+  // The period before has answered, with no point, and the page has drawn what follows from it.
+  await (await before).finished()
+  await page.evaluate(() => new Promise((drawn) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(drawn)), 100)))
+  await expect(card(page).locator('.curve-change')).toHaveCount(0)
+  await expect(card(page)).not.toContainText('En pointillé')
+  await expect(card(page).locator('polyline.behind')).toHaveCount(0)
+
+  // Spent and refunded before: nothing in all, and that is a figure to compare with.
+  await operation(page, space, courant, '-50', 'CHF', { category: food, date: ago(45) })
+  await operation(page, space, courant, '50', 'CHF', { category: food, date: ago(45) })
+  await page.reload()
+  await choose(page, '1 mois')
+  await expect(card(page).locator('.curve-change')).toHaveText(amount('30,00 CHF de plus que la période d’avant au même jour'))
+  await expect(card(page)).toContainText('En pointillé, la période d’avant : du')
+})
+
 test('a budget line shows its planned amount', async ({ page, server, authenticator: _ }) => {
   const { space, courant, c } = await books(page, server)
   const food = c['Alimentation']
@@ -168,7 +193,7 @@ test('a budget line shows its planned amount', async ({ page, server, authentica
   await expect(card(page).locator('.now')).toContainText(amount('90,00 CHF'))
   // The month before, whole: the same address with another day.
   await page.goto(page.url().replace(/date=[0-9-]+/, `date=${monthsAgo(1)}`))
-  await expect(card(page).getByRole('heading', { name: 'Ligne de budget en CHF' })).toBeVisible()
+  await expect(card(page).getByRole('heading', { name: 'Alimentation (budget Ménage), en CHF' })).toBeVisible()
   await expect(card(page).locator('.now')).toContainText(amount('60,00 CHF'))
   await expect(card(page).locator('.curve-level')).toContainText(amount('Prévu 400,00 CHF'))
   await expect(card(page).locator('line.level')).toHaveCount(1)
@@ -230,6 +255,7 @@ test('a period of years still has its months', async ({ page, server, authentica
 test('no period before is drawn or said while another period loads', async ({ page, server, authenticator: _ }) => {
   const { space, courant, c } = await books(page, server)
   await operation(page, space, courant, '-40', 'CHF', { category: c['Alimentation'], date: ago(400) })
+  await operation(page, space, courant, '-1', 'CHF', { category: c['Alimentation'], date: ago(45) })
   await operation(page, space, courant, '-2', 'CHF', { category: c['Alimentation'] })
   await page.goto(of(c['Alimentation']))
   await expect(card(page).locator('polyline.behind')).toHaveCount(1)
