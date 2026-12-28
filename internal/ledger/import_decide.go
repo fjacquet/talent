@@ -588,15 +588,18 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
 		if strings.HasPrefix(b, "ref:") {
 			// A reference may hold colons, so a fingerprint does not say whether its end is a rank, and no
-			// line keeps its reference: the ranks of this one are read up from the first.
-			// shortcut: a rank above one that an undo took away is not found, and its row is written twice;
-			// to end it, bank lines need their reference in a column.
+			// line keeps its reference: the ranks of this one are read up from the first, past as many
+			// free ones as the file has rows, for an undo leaves gaps.
+			// shortcut: a rank beyond that many free ones is not found and its row is written twice, and
+			// with two rows of "A" a held "A:2" of their amount and day passes for one of them; to end
+			// both, bank lines need their reference in a column.
 			have = nil
-			for n := 1; ; n++ {
-				if _, ok := linked[print{k.account, ranked(n)}]; !ok {
-					break
+			for n, free := 1, 0; free < len(list); n++ {
+				if _, ok := linked[print{k.account, ranked(n)}]; ok {
+					have = append(have, ranked(n))
+				} else {
+					free++
 				}
-				have = append(have, ranked(n))
 			}
 			// The rows held already first, each under a rank of its own amount and day: a reference
 			// held with another amount or day names another movement, which is not lost.

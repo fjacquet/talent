@@ -724,3 +724,15 @@ func TestReferenceEndingLikeARankIsItsOwn(t *testing.T) {
 		t.Fatalf("books = %s", r.Accounts[0].Talent.String())
 	}
 }
+
+// A rank that an undo freed does not hide the one held above it, as long as the file has the rows.
+func TestRankAboveAnUndoneOneIsFound(t *testing.T) {
+	b := newBook(t)
+	first := []bankEntry{{1, -1000, "X", "fee"}}
+	_, r := b.load(b.Alice, camt(ibanJoint, 100000, 1, 1, first))
+	both := camt(ibanJoint, 100000, 1, 5, append(first, bankEntry{5, -2000, "X", "shop"}))
+	p, _ := b.load(b.Alice, both)
+	want(t, decisions(p), "known", "new")
+	b.must(b.UndoImport(ctx, b.Alice, r.ID))
+	want(t, decisions(b.preview(b.Alice, both)), "new", "known")
+}
