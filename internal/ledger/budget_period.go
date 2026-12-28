@@ -38,6 +38,8 @@ type budgetEntry struct {
 	day      time.Time
 	// shift is -1 for the period before, 1 for the one after.
 	shift int
+	// floor is today for what is planned: it counts in no period, nor month, before that one.
+	floor time.Time
 	value apd.Decimal
 }
 
@@ -156,7 +158,7 @@ func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) 
 			if l.Side != side || !same(l.Category, category) {
 				continue
 			}
-			if k := l.periodAt(e.day) + e.shift; l.activeAt(k) {
+			if k := max(l.periodAt(e.day)+e.shift, l.periodAt(e.floor)); l.activeAt(k) {
 				return i, k
 			}
 		}
@@ -230,6 +232,9 @@ func outsideDays(shown []LineStatus, asOf time.Time) (first, last time.Time) {
 // isOutside: spent, taken by no line, and its day moved by its shift in months lies from first to last.
 func isOutside(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry, first, last time.Time) bool {
 	day := addMonths(e.day, e.shift)
+	if day.Before(e.floor) {
+		day = e.floor
+	}
 	i, _ := assign(lines, parents, e)
 	return i < 0 && e.spent && !day.Before(first) && !day.After(last)
 }
