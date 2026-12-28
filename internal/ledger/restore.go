@@ -649,6 +649,11 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 
+		for _, x := range d.Ignored {
+			exec("INSERT INTO regular_ignored (space_id, user_id, account_id, payee_id) VALUES ("+curSpace+", "+curUser+
+				", $1, $2)", x.Account, x.Payee)
+		}
+
 		for _, x := range d.Reports {
 			if err := x.check(); err != nil {
 				return fmt.Errorf("report %s: %w", x.ID, err)

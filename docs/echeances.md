@@ -22,6 +22,21 @@ répète**. Les mois plus lointains sont repliés sous **Plus tard**. Une série
 listée. L'accueil montre ce qui est en retard et ce qui arrive dans le délai de rappel choisi (le jour
 même, ou jusqu'à 14 jours avant).
 
+## Paiements réguliers
+
+Sous **Ce qui se répète**, Talent propose les paiements qui reviennent dans vos opérations et ne sont pas
+dans vos échéances : même tiers, même compte, à intervalle d'un mois, d'un trimestre (trois paiements au
+moins) ou d'une année (deux). Chaque ligne dit le dernier montant, le coût par an et, s'il a monté, le
+montant d'avant. Un paiement attendu depuis plus de 10 jours est dit **Pas vu depuis** ; après deux
+rythmes sans paiement il quitte la liste. En tête, le total par an, échéances de dépense comprises, par
+devise.
+
+- **Répéter…** ouvre le formulaire d'échéance, déjà rempli.
+- **Ne plus proposer** vaut pour vous seul, pour ce tiers sur ce compte. **Défaire**, dans le message,
+  le reprend.
+
+La liste se calcule à la lecture, en ligne seulement. Un membre ne voit que ce que ses comptes montrent.
+
 ## Confirmer
 
 Ouvrez l'échéance et touchez **Confirmer**, ou **Confirmer un autre montant** si vous avez payé une

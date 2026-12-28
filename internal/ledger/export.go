@@ -50,6 +50,7 @@ type Document struct {
 	Goals      []ExportGoal       `json:"goals"`
 	Loans      []ExportLoan       `json:"loans,omitempty"`
 	Claims     []ExportClaim      `json:"claims,omitempty"`
+	Ignored    []ExportIgnored    `json:"ignored_regulars,omitempty"`
 	Reports    []SavedReport      `json:"saved_reports"`
 	Rules      []ImportRule       `json:"import_rules"`
 	Holdings   []Holding          `json:"holdings,omitempty"`
@@ -178,6 +179,12 @@ type ExportClaimPart struct {
 	Refund  uuid.UUID   `json:"refund_id"`
 	Account uuid.UUID   `json:"account_id"`
 	Amount  money.Money `json:"amount"`
+}
+
+// ExportIgnored is a payment that comes back and that the exporter no longer wants proposed.
+type ExportIgnored struct {
+	Account uuid.UUID `json:"account_id"`
+	Payee   uuid.UUID `json:"payee_id"`
 }
 
 // ExportTick is what a person said of one operation in a statement.
@@ -532,6 +539,9 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		  SELECT coalesce(f.merged_into, f.id) FROM claim c JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
 		  WHERE c.space_id = `+curSpace+s.readable("c")+`
 		  UNION
+		  SELECT coalesce(f.merged_into, f.id) FROM regular_ignored r JOIN payee f ON f.space_id = r.space_id AND f.id = r.payee_id
+		  WHERE r.space_id = `+curSpace+` AND r.user_id = `+curUser+s.readable("r")+`
+		  UNION
 		  SELECT c.object_id FROM change_log c
 		  WHERE c.space_id = `+curSpace+` AND c.object = 'payee' AND c.action = 'merge' AND c.owner_id = `+curUser+`),
 		chosen AS (
@@ -720,6 +730,19 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	if err == nil {
 		doc.Claims, err = s.exportClaims(ctx, tx)
 	}
+	// A payee that is not the exporter's to see is not in the file: nothing names it.
+	named := ""
+	if !s.SkipAccessChecks {
+		named = " AND (t.shared OR t.owner_id = " + curUser + ")"
+	}
+	query(func(rows pgx.Rows) (err error) {
+		doc.Ignored, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportIgnored])
+		return err
+	}, `SELECT DISTINCT i.account_id, t.id FROM regular_ignored i
+		JOIN payee p ON p.space_id = i.space_id AND p.id = i.payee_id
+		JOIN payee t ON t.space_id = p.space_id AND t.id = coalesce(p.merged_into, p.id)`+named+`
+		WHERE i.space_id = `+curSpace+` AND i.user_id = `+curUser+s.readable("i")+`
+		ORDER BY i.account_id, t.id`)
 	if err == nil {
 		doc.Reports, err = s.savedReports(ctx, tx)
 	}

@@ -1265,6 +1265,45 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "410": { $ref: "#/components/responses/Gone" }
         "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/regulars:
+    get:
+      summary: >
+        The payments that come back in the history of the accounts that one reads and that no schedule
+        covers, by name, and what a year of them and of the expense series costs, by currency
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegularBook" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/regulars/ignored/{account}/{payee}:
+    put:
+      summary: Stop proposing what this account pays this payee, to oneself alone
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: account, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: payee, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/Gone" }
+    delete:
+      summary: Propose it again
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: account, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: payee, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/Gone" }
   /spaces/{space}/claims:
     get:
       summary: >
@@ -4757,6 +4796,30 @@ components:
       properties:
         claims: { type: array, items: { $ref: "#/components/schemas/Claim" } }
         totals: { type: array, description: "Still expected of the open ones, by currency", items: { $ref: "#/components/schemas/Money" } }
+    Regular:
+      type: object
+      additionalProperties: false
+      description: "before is the amount before, when the last one is more"
+      required: [payee_id, name, account_id, operation_id, every_months, last, last_on, next_on, missing, yearly]
+      properties:
+        payee_id: { type: string, format: uuid }
+        name: { type: string }
+        account_id: { type: string, format: uuid }
+        operation_id: { type: string, format: uuid, description: "The last payment" }
+        every_months: { type: integer, enum: [1, 3, 12] }
+        last: { $ref: "#/components/schemas/Money" }
+        last_on: { type: string, format: date }
+        before: { $ref: "#/components/schemas/Money" }
+        next_on: { type: string, format: date }
+        missing: { type: boolean, description: "Expected more than 10 days ago" }
+        yearly: { $ref: "#/components/schemas/Money" }
+    RegularBook:
+      type: object
+      additionalProperties: false
+      required: [regulars, yearly]
+      properties:
+        regulars: { type: array, items: { $ref: "#/components/schemas/Regular" } }
+        yearly: { type: array, description: "A year of them and of the expense series that have not ended, by currency", items: { $ref: "#/components/schemas/Money" } }
     OperationClaims:
       type: object
       additionalProperties: false

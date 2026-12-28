@@ -2967,6 +2967,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/regulars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The payments that come back in the history of the accounts that one reads and that no schedule covers, by name, and what a year of them and of the expense series costs, by currency */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RegularBook"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/regulars/ignored/{account}/{payee}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stop proposing what this account pays this payee, to oneself alone */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    account: string;
+                    payee: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        post?: never;
+        /** Propose it again */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    account: string;
+                    payee: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/claims": {
         parameters: {
             query?: never;
@@ -9152,6 +9260,35 @@ export interface components {
             claims: components["schemas"]["Claim"][];
             /** @description Still expected of the open ones, by currency */
             totals: components["schemas"]["Money"][];
+        };
+        /** @description before is the amount before, when the last one is more */
+        Regular: {
+            /** Format: uuid */
+            payee_id: string;
+            name: string;
+            /** Format: uuid */
+            account_id: string;
+            /**
+             * Format: uuid
+             * @description The last payment
+             */
+            operation_id: string;
+            /** @enum {integer} */
+            every_months: 1 | 3 | 12;
+            last: components["schemas"]["Money"];
+            /** Format: date */
+            last_on: string;
+            before?: components["schemas"]["Money"];
+            /** Format: date */
+            next_on: string;
+            /** @description Expected more than 10 days ago */
+            missing: boolean;
+            yearly: components["schemas"]["Money"];
+        };
+        RegularBook: {
+            regulars: components["schemas"]["Regular"][];
+            /** @description A year of them and of the expense series that have not ended, by currency */
+            yearly: components["schemas"]["Money"][];
         };
         OperationClaims: {
             claim?: components["schemas"]["Claim"];
