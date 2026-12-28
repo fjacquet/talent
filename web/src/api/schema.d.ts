@@ -6198,6 +6198,63 @@ export interface paths {
         };
         trace?: never;
     };
+    "/spaces/{space}/accounts/{id}/quote-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the source of quotes for the listings of a symbol or an ISIN; for who may edit the account */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description A symbol or an ISIN; with day, the symbol of one of the listings */
+                        query: string;
+                        /**
+                         * Format: date
+                         * @description The price is then the last close of that day or of the seven days before, and split says that a split came since
+                         */
+                        day?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QuoteSuggestions"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/holdings/{id}/quote-search": {
         parameters: {
             query?: never;
@@ -7994,6 +8051,9 @@ export interface components {
                 price?: string;
                 /** Format: date */
                 day?: string;
+                /** @enum {string} */
+                nature: "security" | "crypto";
+                split?: boolean;
             }[];
             trade_price?: string;
             /** Format: date */

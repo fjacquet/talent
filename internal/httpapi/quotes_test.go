@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -63,6 +64,7 @@ func TestQuotesAreRateLimited(t *testing.T) {
 	}
 	c.want(c.do("PATCH", path, `{"quote_symbol":"ONE"}`), http.StatusTooManyRequests)
 	c.want(c.do("POST", path+"/quote-search", `{}`), http.StatusTooManyRequests)
+	c.want(c.do("POST", s.fill("/spaces/{space}/accounts/{joint}/quote-search", holder), `{"query":"AAA"}`), http.StatusTooManyRequests)
 	// What asks nothing outside is not counted.
 	c.want(c.do("PATCH", path, `{"name":"Renamed"}`), http.StatusOK)
 	s.ledger.WaitQuotes()
@@ -95,5 +97,25 @@ func TestRestoreLimitsTheListings(t *testing.T) {
 	other.register(link)
 	if n := other.count("SELECT count(*) FROM talent.holding WHERE quote_symbol IS NOT NULL"); n != quoteRequests {
 		t.Errorf("%d listings restored", n)
+	}
+}
+
+type splitQuotes struct{ noQuotes }
+
+func (splitQuotes) History(_ context.Context, symbol string, _ time.Time) (quotes.History, error) {
+	return quotes.History{Listing: quotes.Listing{Symbol: symbol, Name: "Coin CHF", Exchange: "Example", Currency: "CHF", Crypto: true},
+		Splits: []quotes.Split{{Day: "2026-03-09", Numerator: "4", Denominator: "1"}}}, nil
+}
+
+// The whole of a candidate, as the description of the API says it.
+func TestSearchFromAnAccount(t *testing.T) {
+	s := newStage(t, false)
+	s.ledger.Quotes = splitQuotes{}
+	c := s.clients[holder]
+	res := c.do("POST", s.fill("/spaces/{space}/accounts/{joint}/quote-search", holder), `{"query":"AAA","day":"2026-03-01"}`)
+	c.want(res, http.StatusOK)
+	want := `{"candidates":[{"symbol":"AAA","name":"Coin","exchange":"Example","currency":"CHF","nature":"crypto","split":true}]}`
+	if got := strings.TrimSpace(res.Body.String()); got != want {
+		t.Errorf("answer %s", got)
 	}
 }

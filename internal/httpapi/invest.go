@@ -76,6 +76,26 @@ func (a *api) searchQuotes(w http.ResponseWriter, r *http.Request) {
 	a.reply(w, http.StatusOK, out, err)
 }
 
+// findListings asks the source for the listings of a symbol, from an account that may hold nothing of it
+// yet. As for searchQuotes, what is typed is in the body.
+func (a *api) findListings(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		Query string      `json:"query"`
+		Day   ledger.Date `json:"day"`
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	who := membership(r).who
+	if !a.quoting.allow(who.User.String()) {
+		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+		return
+	}
+	out, err := a.ledger.FindListings(r.Context(), who, id, body.Query, body.Day)
+	a.reply(w, http.StatusOK, out, err)
+}
+
 func (a *api) deleteHolding(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
 		a.reply(w, 0, nil, a.ledger.DeleteHolding(r.Context(), membership(r).who, id))

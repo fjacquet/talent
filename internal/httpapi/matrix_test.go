@@ -288,6 +288,8 @@ var matrix = []row{
 	// The source of the stage finds nothing.
 	{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", "/spaces/{space}/holdings/{jointHolding}/quote-search", `{}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", "/spaces/{space}/holdings/{privateHolding}/quote-search", `{}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/accounts/{id}/quote-search", "/spaces/{space}/accounts/{joint}/quote-search", `{"query":"BTC"}`, [people]int{200, 200, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/accounts/{id}/quote-search", "/spaces/{space}/accounts/{private}/quote-search", `{"query":"BTC"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{jointHolding}/prices", `{"day":"2026-02-02","price":"4.5"}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{privateHolding}/prices", `{"day":"2026-02-02","price":"4.5"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{emptyHolding}/prices", `{"day":"2026-02-02"}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},

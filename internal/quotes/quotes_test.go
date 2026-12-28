@@ -187,3 +187,14 @@ func TestAnswerForAnotherSymbol(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInstrumentTypeSaysWhatIsACrypto(t *testing.T) {
+	for kind, want := range map[string]bool{"CRYPTOCURRENCY": true, "ETF": false, "": false} {
+		h, err := source(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"CHF","instrumentType":"` + kind + `"}}]}}`))
+		}).History(context.Background(), "INVC", time.Now())
+		if err != nil || h.Crypto != want {
+			t.Errorf("%q: %v %v", kind, h.Crypto, err)
+		}
+	}
+}
