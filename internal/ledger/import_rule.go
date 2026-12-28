@@ -63,8 +63,9 @@ type SavedRule struct {
 }
 
 const (
-	maxRules   = 200
-	maxRuled   = 5000
+	maxRules = 200
+	// The undo of a change goes operation by operation: this many keep it to some seconds.
+	maxRuled   = 1000
 	shownRuled = 100
 )
 
@@ -443,7 +444,8 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		names := map[string]string{}
 		for i, o := range old {
 			to := after[o.ID]
-			old[i].Status = o.label()
+			// As apply does: the history keeps what the books hold, never what one person saw.
+			old[i].Status, old[i].Transfer, old[i].Logo, old[i].Schedule, old[i].Trade = o.label(), nil, nil, nil, nil
 			x := old[i]
 			x.Version++
 			x.Splits = slices.Clone(o.Splits)

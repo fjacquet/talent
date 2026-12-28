@@ -63,7 +63,8 @@ montant, une date, un compte, une note ni le texte entier de la banque. La ville
 colle au nom.
 
 De plus, un nom d'au moins deux mots sans mot de métier (boulangerie, restaurant, garage…) est pris pour
-celui d'une personne et laissé de côté, tout comme un nom qui contient une civilité ou le prénom d'un
+celui d'une personne et laissé de côté, sauf s'il est exactement celui d'une marque connue de Talent
+(« Coop Pronto », « Burger King »), tout comme un nom qui contient une civilité ou le prénom d'un
 membre de la famille. **Un commerce qui porte le nom de son propriétaire peut partir : c'est le nom du
 commerce** (« Garage Dupont », ou le nom seul en un mot). Le service apprend ces noms et l'adresse de
 votre serveur ; ses conditions disent ce qu'il en garde.

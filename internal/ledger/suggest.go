@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -30,27 +31,36 @@ var movesInText = set("virement virt vir twint transfer transfert ueberweisung u
 // statement.Row.Merchant, what the file itself says a card paid, and nothing else is ever given here.
 // Words with a digit go (references, dates, numbers), and so does the place after a comma.
 //
-// On top of the mark, what reads like a person is left out, whatever brand it holds: two words or more
-// without a word of trade. A shop named after its owner leaves, as it is the name of the shop.
+// On top of the mark, what reads like a person is left out: two words or more without a word of trade,
+// counted as the file gives the name, unless what would leave is exactly a brand of our list. A shop
+// named after its owner leaves, as it is the name of the shop.
 func (s *Service) merchantName(shop, text string, members map[string]bool) string {
 	if strings.Contains(shop, "@") {
 		return ""
 	}
-	clean := func(part string) string {
-		words := slices.DeleteFunc(strings.Fields(strings.ReplaceAll(plainText(part, 200), "*", " ")), func(w string) bool {
-			return strings.ContainsFunc(w, unicode.IsDigit) || !strings.ContainsFunc(w, unicode.IsLetter)
+	// The words that hold a letter, a digit in them or not.
+	words := func(t string) []string {
+		return slices.DeleteFunc(strings.Fields(strings.ReplaceAll(plainText(t, 200), "*", " ")), func(w string) bool {
+			return !strings.ContainsFunc(w, unicode.IsLetter)
 		})
-		return strings.Join(words, " ")
 	}
-	// The guards read the whole name: "Name, First name" must not become a name alone.
-	whole := clean(shop)
-	key := labelKey(whole)
-	words := strings.Fields(key)
-	if len(words) == 0 || len(words) > 5 || strings.ContainsFunc(whole, func(r rune) bool { return unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) }) {
+	clean := func(t string) string {
+		return strings.Join(slices.DeleteFunc(words(t), func(w string) bool { return strings.ContainsFunc(w, unicode.IsDigit) }), " ")
+	}
+	whole := strings.Join(words(shop), " ")
+	cut := statement.CleanPayee(shop)
+	for _, sep := range []string{",", ";", " - "} {
+		cut, _, _ = strings.Cut(cut, sep)
+	}
+	name := clean(cut)
+	key := labelKey(name)
+	all := strings.Fields(labelKey(whole))
+	if utf8.RuneCountInString(key) < 2 || utf8.RuneCountInString(name) > maxMerchant || len(all) > 5 ||
+		strings.ContainsFunc(whole, func(r rune) bool { return unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) }) {
 		return ""
 	}
 	own, trades := 0, false
-	for _, w := range words {
+	for _, w := range all {
 		if moves[w] || titles[w] || members[w] {
 			return ""
 		}
@@ -59,15 +69,9 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 			own++
 		}
 	}
-	if !trades && own >= 2 || slices.ContainsFunc(strings.Fields(labelKey(text)), func(w string) bool { return movesInText[w] }) {
-		return ""
-	}
-	cut := shop
-	for _, sep := range []string{",", ";", " - "} {
-		cut, _, _ = strings.Cut(cut, sep)
-	}
-	name := clean(cut)
-	if utf8.RuneCountInString(labelKey(name)) < 2 || utf8.RuneCountInString(name) > maxMerchant {
+	// Equality, never "contains": a brand may be a surname.
+	brand := slices.ContainsFunc(s.merchants, func(m merchant) bool { return m.name == key })
+	if !brand && !trades && own >= 2 || slices.ContainsFunc(strings.Fields(labelKey(text)), func(w string) bool { return movesInText[w] }) {
 		return ""
 	}
 	return name

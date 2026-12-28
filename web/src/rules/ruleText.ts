@@ -6,5 +6,8 @@ const fold = (text: string) =>
  * as somebody renamed it. */
 export function ruleText(payee = '', bank = '') {
   const named = payee && (!bank || fold(bank).includes(fold(payee)))
-  return (named ? payee : bank).slice(0, 200).trim()
+  // What comes before the first digit: a date or a reference is that of one payment.
+  const lasting = bank.split(/\s*\S*\p{N}/u)[0].trim()
+  const text = named ? payee : fold(lasting).replace(/ /g, '').length >= 2 ? lasting : bank
+  return text.slice(0, 200).trim()
 }

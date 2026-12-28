@@ -7,5 +7,8 @@ test('a renamed payee leaves the rule on the text of the bank, which comes back 
   expect(ruleText('Épicerie Modèle', 'EPICERIE MODELE SA')).toBe('Épicerie Modèle')
   expect(ruleText('Kiosque', undefined)).toBe('Kiosque')
   expect(ruleText(undefined, 'SUMUP KSQ LAC')).toBe('SUMUP KSQ LAC')
+  // The date and the reference of one payment are not those of the next.
+  expect(ruleText('Kiosque du Lac', 'SUMUP KSQ LAC 05.01.2026 REF 4471')).toBe('SUMUP KSQ LAC')
+  expect(ruleText('Kiosque', '4471 SUMUP KSQ')).toBe('4471 SUMUP KSQ')
   expect(ruleText(undefined, undefined)).toBe('')
 })

@@ -287,3 +287,46 @@ func TestImportRuleSurvivesItsCategoryWhenItSaysMore(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 }
+
+// The history holds what the books hold, never what one person saw of a series or a logo.
+func TestImportRuleHistoryKeepsNoView(t *testing.T) {
+	b := newBook(t)
+	series := b.series(b.Alice, b.rent(b.Joint, "2026-02-01"))
+	_, _, err := b.RunSchedule(ctx, b.Alice, series.ID)
+	b.must(err)
+	_, changed := b.rule(b.Alice, ledger.ImportRule{Text: "landlord", Sense: "expense", Category: &b.Fees}, true)
+	var seen int
+	b.must(b.db.Super.QueryRow(ctx, `SELECT count(*) FROM talent.change_log WHERE action = 'update' AND object = 'operation'
+		AND (before ?| array['schedule','logo','transfer','trade'] OR after ?| array['schedule','logo','transfer','trade'])`).Scan(&seen))
+	if changed == 0 || seen != 0 {
+		t.Fatal(changed, seen)
+	}
+}
+
+// A save changes a thousand operations at most: their undo goes one by one.
+func TestImportRuleChangesAThousandAtMost(t *testing.T) {
+	b := newBook(t)
+	for _, sql := range []string{
+		"SET session_replication_role = replica",
+		`INSERT INTO talent.payee (space_id, id, name, owner_id) VALUES ('$space', '$payee', 'Kiosque', '$user')`,
+		`INSERT INTO talent.operation (space_id, id, account_id, currency, amount, operated_on, state, payee_id, created_by)
+			SELECT '$space', uuidv7(), '$account', 'CHF', -1, '2026-02-01', 'posted', '$payee', '$user' FROM generate_series(1, 1001)`,
+		`INSERT INTO talent.split (space_id, id, operation_id, account_id, currency, amount, kind)
+			SELECT space_id, uuidv7(), id, account_id, currency, amount, 'category' FROM talent.operation WHERE payee_id = '$payee'`,
+		"SET session_replication_role = origin",
+	} {
+		_, err := b.db.Super.Exec(ctx, strings.NewReplacer("$space", b.Alice.Space.String(), "$user", b.Alice.User.String(),
+			"$account", b.Joint.String(), "$payee", "01890000-0000-7000-8000-000000000001").Replace(sql))
+		b.must(err)
+	}
+	in := ledger.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Fees}
+	p, err := b.PreviewImportRule(ctx, b.Alice, uuid.Nil(), in)
+	b.must(err)
+	if p.Count != 1001 || !p.TooMany {
+		t.Fatal(p.Count, p.TooMany)
+	}
+	var rule *ledger.ErrRule
+	if _, err := b.SaveImportRule(ctx, b.Alice, uuid.Nil(), in, true); !errors.As(err, &rule) || rule.Code != "too_large" {
+		t.Fatal(err)
+	}
+}

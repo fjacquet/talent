@@ -69,6 +69,7 @@ test('suggests categories for merchants alone, and accepts them as known names',
   await expect(title(page, 'Vérifier')).toBeVisible()
   await expect(page.getByText(/le nom des commerçants payés par carte \(2\)/)).toBeVisible()
   expect(asked).toHaveLength(0)
+  await expect(page.getByText(/Un commerce peut porter le nom de son propriétaire/)).toBeVisible()
   await page.screenshot({ path: shot('4-import-before'), fullPage: true })
   await phone(page, 'preview before')
   await button(page, 'Proposer des catégories').click()

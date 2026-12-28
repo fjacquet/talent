@@ -29,7 +29,13 @@ func TestSuggestionsSendMerchantsOfCardPaymentsAlone(t *testing.T) {
 		{"Modele, Jean", ""}, {"Jean Pierre Marie Modele", ""}, {"Jean et Marie Modele Exemple", ""},
 		{"Jean Modele Rue du Lac", ""}, {"Jean Modele Lausanne", ""}, {"Jean Modele 1003 Lausanne", ""},
 		{"张伟", ""}, {"SumUp *Jean Modele", ""}, {"Hoirie Modele", ""}, {"Etude Modele", ""},
-		{"Cabinet Dr Modele", ""}, {"Herr Modele", ""}, {"Quincaillerie Exemple", ""}, {"Coop Pronto", ""},
+		{"Cabinet Dr Modele", ""}, {"Herr Modele", ""}, {"Quincaillerie Exemple", ""},
+		// Words with a digit count before they go.
+		{"Jean 4471 Modele", ""}, {"Jean M0dele", ""},
+		// A brand of our list counts only as the whole name.
+		{"SumUp Jean Modele", ""}, {"Taxi Jean Modele", ""}, {"Pfister Anna", ""},
+		{"Coop Pronto", "Coop Pronto"}, {"Burger King", "Burger King"}, {"McDonald's", "McDonald's"},
+		{"Orell Füssli", "Orell Füssli"}, {"Coop-2231 Montreux", "Coop"},
 		// Shops, one named after its owner included: it is the name of the shop.
 		{"Jean Modele Auto", "Jean Modele Auto"}, {"Jean Modele Sport", "Jean Modele Sport"},
 		{"Cabinet Jean Modele", "Cabinet Jean Modele"}, {"Cabinet medical Modele", "Cabinet medical Modele"},

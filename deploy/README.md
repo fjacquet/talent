@@ -257,7 +257,8 @@ comme les autres) et ajoutez au service `talent` de `compose.yaml` :
 
 et sous la clé `secrets:` du fichier, `ai_key: {file: ./secrets/ai_key}`. Ce qui part vers ce service est
 décrit dans [Vie privée](../docs/vie-privee.md#ce-qui-sort-du-serveur) : prévenez les familles, et lisez ses
-conditions de conservation. Chaque famille a au plus 20 demandes par
+conditions de conservation. Les noms des catégories de départ sont envoyés au service : si vous avez posé votre propre liste avec
+`TALENT_CATEGORIES_FILE`, ce sont les vôtres, n'y mettez donc aucun nom de personne. Chaque famille a au plus 20 demandes par
 jour, comptées en mémoire : un redémarrage les remet à zéro, et il n'y a pas de limite pour tout le
 serveur. `TALENT_AI_URL` est en `https` ; `http` n'est accepté que pour `localhost`, une adresse privée
 ou un nom sans point (un autre service du réseau Docker).

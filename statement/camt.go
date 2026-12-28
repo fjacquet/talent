@@ -169,6 +169,10 @@ func (e camtEntry) shop(texts []string) string {
 		}
 		party = e.party(e.Details[0])
 	}
+	// A code that says something else than a card payment contradicts the line: not marked.
+	if code.Family != "" && !code.card() {
+		return ""
+	}
 	switch prefix := strings.ToUpper(paymentPrefix.FindString(info)); {
 	case strings.HasPrefix(prefix, "PMT CARTE"):
 		return shopName(merchant(info), texts...)

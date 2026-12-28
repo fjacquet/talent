@@ -298,12 +298,13 @@ var (
 	shopNumber = regexp.MustCompile(`^(.*\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})(?:[\s,]+[\p{L}. -]+)?$`)
 )
 
-// shopName is Merchant of a card payment whose shop the file names apart. TWINT pays persons as well.
+// shopName is Merchant of a card payment whose shop the file names apart, as the file gives it: who reads
+// it counts its words before any cleaning. TWINT pays persons as well.
 func shopName(name string, texts ...string) string {
 	if slices.ContainsFunc(append(texts, name), func(t string) bool { return strings.Contains(strings.ToLower(t), "twint") }) {
 		return ""
 	}
-	return CleanPayee(name)
+	return strings.TrimSpace(name)
 }
 
 // CleanPayee turns a bank's text into a name to read. When unsure it keeps the text.

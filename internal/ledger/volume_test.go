@@ -376,6 +376,16 @@ func TestVolumeRules(t *testing.T) {
 			saved, err = b.SaveImportRule(ctx, b.Alice, uuid.Nil(), rule, c.apply)
 			b.must(err)
 		})
+		// The undo goes one by one: said, not held to the second. It is what limits a save to 1000.
+		if saved.Changed > 0 {
+			begin := time.Now()
+			p, err := b.NextUndo(ctx, b.Alice)
+			b.must(err)
+			looked := time.Since(begin)
+			_, err = b.Undo(ctx, b.Alice, p.ActionRef)
+			b.must(err)
+			t.Logf("undo of %d: preview %v, undo %v", saved.Changed, looked, time.Since(begin)-looked)
+		}
 		measure("save again, "+c.name, func() {
 			_, err := b.SaveImportRule(ctx, b.Alice, saved.Rule.ID, saved.Rule, c.apply)
 			b.must(err)

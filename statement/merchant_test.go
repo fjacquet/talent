@@ -28,6 +28,12 @@ func TestMerchantIsSaidByTheFileAlone(t *testing.T) {
 		{entry("DBIT", bank("CCRD", "POSD")+party("Jean Modele"), "PMT TWINT Jean Modele"), ""},
 		{entry("DBIT", "", "PMT CARTE TWINT Jean Modele"), ""},
 		{entry("DBIT", "", "VIRT BANC Jean Modele"), ""},
+		// The line says a card and the code says otherwise: not marked.
+		{entry("DBIT", bank("ICDT", "ESCT"), "PMT CARTE Jean Modele"), ""},
+		{entry("DBIT", bank("CCRD", "CWDL"), "PMT CARTE Jean Modele"), ""},
+		{entry("DBIT", bank("CCRD", "POSD"), "PMT CARTE Kiosque Modele"), "Kiosque Modele"},
+		// As the file gives it: who reads it counts its words before cleaning.
+		{entry("DBIT", "", "PMT CARTE Jean 4471 Modele"), "Jean 4471 Modele"},
 		{entry("CRDT", "", "PMT CARTE Boulangerie Modele"), ""},
 	}
 	var body strings.Builder

@@ -56,7 +56,7 @@ Pour classer toujours de la même façon un libellé, ouvrez une de ses opérati
 - **alors** : un tiers, une catégorie, hors rapports et budgets. Jamais un montant, une devise, un compte
   ni une date.
 
-Avant d'enregistrer, Talent montre les opérations existantes qui changeraient, avant et après. Vous
+Un enregistrement change 1 000 opérations au plus. Avant d'enregistrer, Talent montre les opérations existantes qui changeraient, avant et après. Vous
 pouvez les changer, ou garder la règle pour la suite seulement. Le changement se défait d'un coup avec
 **Défaire**. Les opérations verrouillées par un relevé, les virements et les opérations à plusieurs
 lignes restent telles quelles ; quand vous modifiez une règle, celles que quelqu'un a classées à la main
