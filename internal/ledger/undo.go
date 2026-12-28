@@ -421,9 +421,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		} else if gone {
 			return block("changed")
 		}
-		for _, account := range change.series().accounts() {
-			accounts = append(accounts, account)
-		}
+		accounts = append(accounts, change.series().accounts()...)
 	}
 	// last_undoable answers only what the caller may still edit: this says it again.
 	for _, account := range accounts {

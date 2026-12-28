@@ -457,7 +457,7 @@ func TestValueInTotalsAndNetWorth(t *testing.T) {
 		t.Fatalf("net worth = %q", got)
 	}
 	// 3515 - 3500 = lines of the period (-105 of trade) + values (120).
-	if n := b.rowCount("SELECT (sum(amount))::int FROM talent.split"); n != -105 || 3515-3500 != n+120 {
+	if n := b.rowCount("SELECT (sum(amount))::int FROM talent.split"); n != -105 || n+120 != 3515-3500 {
 		t.Fatalf("lines = %d", n)
 	}
 }

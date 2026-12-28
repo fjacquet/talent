@@ -119,8 +119,8 @@ func TestAnOlderRowLeftOutLeavesTheOpening(t *testing.T) {
 		t.Fatalf("result = %+v, account = %+v", res, a)
 	}
 	// Answered again, the proof comes back.
-	p = b.preview(b.Alice, camt(ibanJoint, 100000, 1, 31, january))
-	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Ignore: true}})
+	b.preview(b.Alice, camt(ibanJoint, 100000, 1, 31, january))
+	b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Ignore: true}})
 	p = b.choose(b.Alice, ledger.RowChoice{Position: 1})
 	want(t, decisions(p), "new", "new", "known")
 	b.commit(b.Alice, p)
@@ -253,13 +253,13 @@ func TestACategoryDeletedSinceTheChoiceIsNoChoice(t *testing.T) {
 	b := newBook(t)
 	data, err := os.ReadFile("../../statement/testdata/camt053.xml")
 	b.must(err)
-	p := b.makeAccounts(b.Alice, b.preview(b.Alice, data))
+	b.makeAccounts(b.Alice, b.preview(b.Alice, data))
 	b.choose(b.Alice,
 		ledger.RowChoice{Position: 1, Choice: ledger.Choice{Category: ledger.Set(&b.Fees)}},
 		ledger.RowChoice{Position: 2, Choice: ledger.Choice{Category: ledger.Set(&b.Fees)}})
 	_, err = b.db.Super.Exec(ctx, "DELETE FROM talent.category WHERE id = $1", b.Fees)
 	b.must(err)
-	p, err = b.CurrentPreview(ctx, b.Alice)
+	p, err := b.CurrentPreview(ctx, b.Alice)
 	b.must(err)
 	if r := b.commit(b.Alice, p); r.Added != 2 || r.Uncategorised != 2 {
 		t.Fatalf("result = %+v", r)

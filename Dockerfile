@@ -1,4 +1,6 @@
 # The two build stages run on the build machine; Go cross-compiles for the target.
+# Node only builds here, nothing of it is served.
+# nosemgrep: dockerfile.node.vulnerable-components.node-brotli-usage.node-brotli-usage
 FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./

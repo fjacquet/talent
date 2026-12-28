@@ -113,7 +113,7 @@ func (c *Client) client() *http.Client {
 				}
 				return dialer.DialContext(ctx, network, address)
 			},
-			TLSClientConfig:        &tls.Config{RootCAs: c.roots},
+			TLSClientConfig:        &tls.Config{RootCAs: c.roots, MinVersion: tls.VersionTLS12},
 			DisableKeepAlives:      true,
 			ForceAttemptHTTP2:      true,
 			MaxResponseHeaderBytes: 32 << 10,

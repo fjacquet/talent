@@ -38,7 +38,6 @@ func Test34MergingCategoriesTellsNothingAndComesBack(t *testing.T) {
 	child := b.category("Snacks", "expense", &b.Food)
 	other := b.category("Groceries", "expense", nil)
 	b.must(b.SetKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "name", Sense: "expense", Label: "Corner", Category: b.Food}))
-	before := b.books()
 
 	p, err := b.PreviewCategoryMerge(ctx, b.Bruno, b.Food, other)
 	b.must(err)
@@ -49,7 +48,7 @@ func Test34MergingCategoriesTellsNothingAndComesBack(t *testing.T) {
 	code(t, err, "category_replacement")
 	_, err = b.PreviewCategoryMerge(ctx, b.Bruno, b.Food, child)
 	b.must(err) // the child of the merged one takes its place
-	before = b.books()
+	before := b.books()
 	b.must(b.MergeCategory(ctx, b.Bruno, b.Food, child))
 	b.undo(b.Bruno)
 	if now := b.books(); now != before {

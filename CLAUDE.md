@@ -9,8 +9,10 @@ Talent is a multi-currency budget app for families, installed from the browser. 
 Requires Go 1.27.5, Node 26 and a running Docker (the Go tests start PostgreSQL in a container).
 
 ```bash
-make check                 # everything CI runs on the code: go, vuln, web, e2e. Do not use -j: web and e2e both rebuild web/dist
+make check                 # everything CI runs on the code: go, lint, vuln, security, web, e2e. Do not use -j: web and e2e both rebuild web/dist
 make go                    # go vet + go test -race
+make lint                  # golangci-lint (.golangci.yml)
+make security              # Semgrep, needs uv; a false alarm gets a `nosemgrep: <rule>` with its reason
 make web                   # npm ci, typecheck, unit tests, build
 deploy/test-image.sh       # builds the image and runs it against a throwaway PostgreSQL
 deploy/test-backup.sh      # backup and restore against a throwaway PostgreSQL; needs restic on PATH
@@ -63,7 +65,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. Send nothing more without asking.
 
-**Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`.
+**Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`. It also makes the test parallel, so such a test cannot use `t.Setenv` or `t.Chdir`.
 
 **HTTP** (`internal/httpapi`): standard `net/http` routing. Errors go through `WriteProblem` (RFC 9457) with a stable `code` that the interface translates. The CSP is `default-src 'self'`, so no inline script and no third-party asset. The server starts and keeps running with the database down; only `/healthz` reports it.
 

@@ -117,7 +117,7 @@ func TestRefusalsAndBadAnswers(t *testing.T) {
 		// The target answers well: only the refusal to follow can fail.
 		"redirect": {func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/there" {
-				http.Redirect(w, r, "https://example.com/there", 302)
+				http.Redirect(w, r, "https://example.com/there", http.StatusFound)
 				return
 			}
 			w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"CHF"}}]}}`))

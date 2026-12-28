@@ -318,7 +318,7 @@ func TestExportReadBack(t *testing.T) {
 	c.want(c.do("POST", s.fill("/spaces/{space}/imports/preview/commit", holder), `{"digest":"`+sent["digest"].(string)+`"}`), http.StatusOK)
 
 	// The history of another application on the shared account.
-	sent = c.want(c.do("POST", s.fill("/spaces/{space}/imports", holder), `{"name":"history.csv","data":"`+
+	c.want(c.do("POST", s.fill("/spaces/{space}/imports", holder), `{"name":"history.csv","data":"`+
 		base64Of([]byte("Date;Amount\n2026-02-03;-7.00\n"))+`","mapping":{"encoding":"utf-8","separator":";","header":true,`+
 		`"history":true,"date":1,"amount":2,"date_format":"2006-01-02","decimal":".","money":"CHF"}}`), http.StatusOK)
 	c.want(c.do("PATCH", s.fill("/spaces/{space}/imports/preview", holder), s.fill(

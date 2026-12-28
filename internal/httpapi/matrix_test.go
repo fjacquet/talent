@@ -342,6 +342,7 @@ func runMatrix(t *testing.T, skipChecks bool) {
 	first := newStage(t, skipChecks)
 	for _, r := range matrix {
 		t.Run(r.route, func(t *testing.T) {
+			t.Parallel()
 			var s *stage
 			for person := range people {
 				if s == nil {

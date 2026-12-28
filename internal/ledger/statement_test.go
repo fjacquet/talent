@@ -235,11 +235,11 @@ func TestAccountWithStatements(t *testing.T) {
 	b := newBook(t)
 	a, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))
 	b.must(err)
-	v := b.open(a.ID, january31("0"))
+	b.open(a.ID, january31("0"))
 	b.must(b.DeleteAccount(ctx, b.Alice, a.ID)) // a draft goes with it
 	a, err = b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))
 	b.must(err)
-	v = b.open(a.ID, january31("0"))
+	v := b.open(a.ID, january31("0"))
 	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
 	b.must(err)
 	code(t, b.DeleteAccount(ctx, b.Alice, a.ID), "account_in_use")

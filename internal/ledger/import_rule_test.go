@@ -234,8 +234,8 @@ func TestImportRuleOfAnUnreadAccountIsNotExported(t *testing.T) {
 func TestImportRuleLeavesWhatWasAnsweredInAPreview(t *testing.T) {
 	b := newBook(t)
 	saved, _ := b.rule(b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Fees}, false)
-	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("05.01.2026;Kiosque du lac;-12,00;CHF", "06.01.2026;Kiosque du lac;-13,00;CHF")), b.Joint)
-	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Category: ledger.Set(&b.Food)}},
+	b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("05.01.2026;Kiosque du lac;-12,00;CHF", "06.01.2026;Kiosque du lac;-13,00;CHF")), b.Joint)
+	p := b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Category: ledger.Set(&b.Food)}},
 		ledger.RowChoice{Position: 2, Choice: ledger.Choice{Category: ledger.Nullable[uuid.UUID]{Present: true}}})
 	b.commit(b.Alice, p)
 	saved.Excluded = true

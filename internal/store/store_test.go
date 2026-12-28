@@ -6,12 +6,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/pressly/goose/v3/lock"
 )
 
 func must(t *testing.T, err error) {
@@ -65,6 +67,33 @@ func TestMigrateConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 	must(t, errors.Join(errs...))
+	assertOneRowPerVersion(t, url)
+}
+
+// While another one migrates, nothing is touched, not even the table of goose.
+func TestMigrateWaitsBeforeAnything(t *testing.T) {
+	url := testdb.Empty(t)
+	ctx := context.Background()
+	other, err := pgx.Connect(ctx, url)
+	must(t, err)
+	defer other.Close(ctx)
+	_, err = other.Exec(ctx, "SELECT pg_advisory_lock($1)", lock.DefaultLockID)
+	must(t, err)
+	done := make(chan error, 1)
+	go func() { done <- store.Migrate(ctx, url) }()
+	limit := time.Now().Add(10 * time.Second)
+	for waiting := false; !waiting && time.Now().Before(limit); time.Sleep(10 * time.Millisecond) {
+		must(t, other.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+			WHERE d.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted)`).Scan(&waiting))
+	}
+	var touched bool
+	must(t, other.QueryRow(ctx, "SELECT to_regclass('public.goose_db_version') IS NOT NULL").Scan(&touched))
+	if touched {
+		t.Error("the table of goose was created before the lock")
+	}
+	_, err = other.Exec(ctx, "SELECT pg_advisory_unlock_all()")
+	must(t, err)
+	must(t, <-done)
 	assertOneRowPerVersion(t, url)
 }
 
