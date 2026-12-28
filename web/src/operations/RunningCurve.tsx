@@ -99,7 +99,8 @@ function Running({ filters }: { filters: Filtering }) {
   // Not while another period loads: the old answer would be shifted as if it were of the new one.
   const behind = other && last.data && !stale ? shifted(asPoints(last.data.points), other.shift) : undefined
   const change = (chosen: string, value: string) => {
-    if (!behind || byMonths) return null
+    // A period before without any operation has no point: nothing is said of it.
+    if (!behind?.length || byMonths) return null
     const difference = new D(value).minus(pointOn(behind, chosen)?.value ?? '0')
     if (difference.isZero()) return t('runningSame')
     return t(difference.gt(0) ? 'runningMore' : 'runningLess', {

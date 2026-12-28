@@ -155,6 +155,28 @@ test('from a report, the last value is the total of the list', async ({ page, se
   await expect(card(page).locator('.now')).toContainText(amount('42,50 CHF'))
 })
 
+test('nothing is compared with a period before that has no operation, and a zero one is', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  const food = c['Alimentation']
+  await operation(page, space, courant, '-30', 'CHF', { category: food, payee: 'Marché' })
+  await page.goto(of(food))
+  await choose(page, '1 mois')
+  await expect(card(page).locator('.now')).toContainText(amount('30,00 CHF'))
+  // The period before has answered, with no point.
+  await page.waitForLoadState('networkidle')
+  await expect(card(page).locator('.curve-change')).toHaveCount(0)
+  await expect(card(page)).not.toContainText('En pointillé')
+  await expect(card(page).locator('polyline.behind')).toHaveCount(0)
+
+  // Spent and refunded before: nothing in all, and that is a figure to compare with.
+  await operation(page, space, courant, '-50', 'CHF', { category: food, date: ago(45) })
+  await operation(page, space, courant, '50', 'CHF', { category: food, date: ago(45) })
+  await page.reload()
+  await choose(page, '1 mois')
+  await expect(card(page).locator('.curve-change')).toHaveText(amount('30,00 CHF de plus que la période d’avant au même jour'))
+  await expect(card(page)).toContainText('En pointillé, la période d’avant : du')
+})
+
 test('a budget line shows its planned amount', async ({ page, server, authenticator: _ }) => {
   const { space, courant, c } = await books(page, server)
   const food = c['Alimentation']
