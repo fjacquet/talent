@@ -5,7 +5,8 @@ import { D, round, type Money } from '../money/money'
 /** A signed amount from a day on, once or every month. */
 export type Hypothesis = { amount: Money; from: string; monthly: boolean }
 
-type Line = { currency: string; points: { date: string; balance: Money }[]; minimum?: Money }
+type Point = { date: string; balance: Money }
+type Line = { currency: string; points: Point[]; minimum?: Money; lowest: Point; below?: string }
 
 /** The days after today, up to until, on which the hypothesis counts. */
 function days({ from, monthly }: Hypothesis, today: string, until: string) {
@@ -20,9 +21,10 @@ function days({ from, monthly }: Hypothesis, today: string, until: string) {
 
 /**
  * The line with the hypotheses added: its points, those of the server and both sides of each step, its lowest
- * and the first day under the minimum. Between two points of the server the line is straight.
+ * and the first day under the minimum. Between two points of the server the line is straight. Before the first
+ * imagined day the lowest and that day are the server's: its points are rounded, its figures are not.
  */
-export function withHypotheses({ currency, points, minimum }: Line, hypotheses: Hypothesis[]) {
+export function withHypotheses({ currency, points, minimum, ...server }: Line, hypotheses: Hypothesis[]) {
   const today = points[0].date
   const until = points[points.length - 1].date
   const added = new Map<string, InstanceType<typeof D>>()
@@ -33,8 +35,10 @@ export function withHypotheses({ currency, points, minimum }: Line, hypotheses: 
   const out: { day: string; value: string }[] = []
   let sum = new D(0)
   let next = 0
-  let lowest = { date: today, balance: points[0].balance }
-  let below: string | undefined
+  const first = [...added.keys()].sort()[0] ?? shiftDate(until, 1)
+  const stands = server.lowest.date < first
+  let lowest = stands ? server.lowest : points[0]
+  let below = server.below && server.below < first ? server.below : undefined
   // Every day, or the minimum could be crossed between two points without being seen.
   for (let day = today; day <= until; day = shiftDate(day, 1)) {
     while (points[next].date < day) next++
@@ -48,8 +52,8 @@ export function withHypotheses({ currency, points, minimum }: Line, hypotheses: 
     sum = sum.plus(added.get(day) ?? 0)
     const balance = round(base.plus(sum), currency)
     if (kept.has(day)) out.push({ day, value: balance.amount })
-    if (new D(balance.amount).lt(lowest.balance.amount)) lowest = { date: day, balance }
-    if (!below && minimum && new D(balance.amount).lt(minimum.amount)) below = day
+    if ((!stands || day >= first) && new D(balance.amount).lt(lowest.balance.amount)) lowest = { date: day, balance }
+    if (!below && day >= first && minimum && new D(balance.amount).lt(minimum.amount)) below = day
   }
   return { points: out, lowest, below }
 }

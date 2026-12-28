@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import { withHypotheses, type Hypothesis } from './whatIf'
 
-const line = (points: [string, string][], minimum?: string) => ({
+const at = (date: string, amount: string) => ({ date, balance: { amount, currency: 'CHF' } })
+/** The server's line: its lowest, on the first point unless said, and its first day under the minimum. */
+const line = (points: [string, string][], minimum?: string, server: { lowest?: [string, string]; below?: string } = {}) => ({
   currency: 'CHF',
-  points: points.map(([date, amount]) => ({ date, balance: { amount, currency: 'CHF' } })),
+  points: points.map((p) => at(...p)),
   minimum: minimum ? { amount: minimum, currency: 'CHF' } : undefined,
+  lowest: at(...(server.lowest ?? points[0])),
+  below: server.below,
 })
 const h = (amount: string, from: string, monthly = false): Hypothesis => ({ amount: { amount, currency: 'CHF' }, from, monthly })
 const balances = (points: { day: string; value?: string }[]) => Object.fromEntries(points.map((p) => [p.day, p.value]))
@@ -39,12 +43,22 @@ describe('what if', () => {
     expect(balances(got.points)).toMatchObject({ '2026-01-04': '70.00', '2026-01-05': '59.00' })
   })
 
+  test('before the first imagined day the figures of the server stand, computed on exact balances', () => {
+    // Rounded points that would say another lowest and another day than the server did.
+    const rounded = line([['2026-01-01', '100.00'], ['2026-01-11', '0.00'], ['2026-01-31', '90.00']], '50.00', {
+      lowest: ['2026-01-10', '3.20'],
+      below: '2026-01-05',
+    })
+    const got = withHypotheses(rounded, [h('-1.00', '2026-01-20')])
+    expect(got.lowest).toEqual(at('2026-01-10', '3.20'))
+    expect(got.below).toBe('2026-01-05')
+  })
+
   test('nothing is counted on today or before, and without a hypothesis nothing moves', () => {
-    const slope = line([['2026-01-01', '100.00'], ['2026-01-11', '0.00']], '50.00')
+    const slope = line([['2026-01-01', '100.00'], ['2026-01-11', '0.00']], '50.00', { lowest: ['2026-01-11', '0.00'], below: '2026-01-07' })
     const got = withHypotheses(slope, [h('-1.00', '2026-01-01')])
     expect(balances(got.points)).toEqual({ '2026-01-01': '100.00', '2026-01-11': '0.00' })
     expect(got.lowest.date).toBe('2026-01-11')
-    // The first day strictly under it, though the server wrote no point there.
     expect(got.below).toBe('2026-01-07')
   })
 })

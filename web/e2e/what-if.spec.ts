@@ -25,7 +25,9 @@ test('a hypothesis moves the lowest point and is gone on leaving', async ({ page
   await expect(card.locator('svg[role="img"] polyline.supposed')).toHaveCount(1)
   expect(new URL(page.url()).search).toBe('')
 
-  await page.goto('/operations')
+  // Inside the app: loading another document would forget it whatever the code did.
+  await page.getByRole('link', { name: 'Opérations', exact: true }).click()
+  await expect(card).toHaveCount(0)
   await page.goBack()
   await expect(card.getByRole('slider')).toBeVisible()
   await expect(card.locator('svg[role="img"] polyline.supposed')).toHaveCount(0)
