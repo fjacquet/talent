@@ -9687,7 +9687,6 @@ export interface components {
         TaxContribution: {
             name: string;
             paid: components["schemas"]["Money"];
-            ceiling?: components["schemas"]["Money"];
         };
         TaxDeduction: {
             code: string;

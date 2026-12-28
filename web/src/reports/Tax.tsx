@@ -158,7 +158,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
         )}
         <Figure label={t('taxValue')}>{h.value ? money(h.value) : t('taxUnknown')}</Figure>
         <Figure label={t('taxDividends')}>{money(h.dividends)}</Figure>
-        <Figure label={t('taxWithheld')}>{money(h.withheld_tax)}</Figure>
+        <Figure label={t('taxHeldBack')}>{money(h.withheld_tax)}</Figure>
         {h.rewards && <Figure label={t('taxRewards')}>{money(h.rewards)}</Figure>}
         {h.moves.map((m, i) => (
           <Figure key={i} label={t(`taxMove_${m.kind}`, { date: day(m.day) })}>
@@ -183,8 +183,8 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
                 </dl>
               </li>
             )),
-          ...(c.key === 'pillar3a' ? data.contributions : []).map((x) => (
-            <li key={x.name}>
+          ...(c.key === 'pillar3a' ? data.contributions : []).map((x, i) => (
+            <li key={i}>
               <dl>
                 <Figure label={x.name}>{money(x.paid)}</Figure>
               </dl>
@@ -207,6 +207,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
           <Card key={c.code} className="tax-block">
             <h2>{`${c.code} · ${c[language]}`}</h2>
             {c.key === 'donation' && <p className="hint">{t('taxGiftsNote')}</p>}
+            {c.key === 'other' && <p className="hint">{t('taxOtherNote')}</p>}
             {c.key === 'securities' && <p className="hint">{t('taxPricesNote')}</p>}
             <ul className="tax-lines">{lines}</ul>
             {data.totals

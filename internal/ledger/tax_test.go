@@ -237,3 +237,64 @@ func TestTaxOfWhoSeesLess(t *testing.T) {
 		code(t, err, "invalid_request")
 	}
 }
+
+// Pension accounts are apart from the wealth, what was paid into them stands under 310, a refund
+// still awaited beside the health costs, and a good under its own code.
+func TestTaxPensionAndExpectedRefunds(t *testing.T) {
+	b := newBook(t).at("2027-02-10T10:00:00Z")
+	open := func(name, kind, pension, opening string) uuid.UUID {
+		a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: name, Type: kind, Currency: "CHF", Pension: pension,
+			OpeningBalance: amount("CHF", opening), OpeningDate: "2026-01-01"})
+		b.must(err)
+		return a.ID
+	}
+	pillar := open("Pillar", "savings", "3a", "100.00")
+	open("Car", "asset", "", "9000.00")
+	in := chf(b.Private, pillar, "200.00")
+	in.Date = "2026-03-01"
+	b.transfer(b.Alice, in)
+
+	health, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Santé", Sense: "expense"})
+	b.must(err)
+	// 100 of health and 50 of something else, 140 asked, 30 back on an account that Bruno does not see.
+	bill := b.create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Joint, Amount: amount("CHF", "-150.00"), OperatedOn: date("2026-02-01"),
+		Splits: []ledger.SplitInput{{Category: &health.ID, Amount: amount("CHF", "-100.00")}, {Category: &b.Fees, Amount: amount("CHF", "-50.00")}}})
+	b.must(b.SetClaim(ctx, b.Alice, bill.ID, ledger.ClaimInput{Amount: amount("CHF", "140.00")}))
+	expected := func(who store.Who) string {
+		t.Helper()
+		for _, d := range b.tax(who, 2026).Deductions {
+			if d.Heading == "health" && d.Expected != nil {
+				return d.Total.String() + " " + d.Expected.String()
+			}
+		}
+		return ""
+	}
+	if got := expected(b.Alice); got != "100.00 100.00" { // no more than the health part
+		t.Errorf("health = %q", got)
+	}
+	back := b.repaid(b.Private, "90.00")
+	b.must(b.SetRefund(ctx, b.Alice, back.ID, []ledger.ClaimLink{link(bill, "90.00")}))
+
+	got := b.tax(b.Alice, 2026)
+	if len(got.Pension) != 1 || got.Pension[0].Name != "Pillar" || got.Pension[0].Balance.String() != "300.00" {
+		t.Errorf("pension = %+v", got.Pension)
+	}
+	if len(got.Contributions) != 1 || got.Contributions[0].Name != "Alice" || got.Contributions[0].Paid.String() != "200.00" {
+		t.Errorf("contributions = %+v", got.Contributions)
+	}
+	lines := taxLines(got)
+	if !slices.Contains(lines, "445 Car 9000.00 CHF") || !slices.Contains(lines, "total 445 9000.00 CHF") ||
+		slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "Pillar") }) {
+		t.Errorf("lines:\n%s", strings.Join(lines, "\n"))
+	}
+	if got := expected(b.Alice); got != "100.00 50.00" {
+		t.Errorf("health after the refund = %q", got)
+	}
+	// Bruno reads the joint account alone: nothing arrived for him, and there is no pension.
+	if got := expected(b.Bruno); got != "100.00 100.00" {
+		t.Errorf("health of Bruno = %q", got)
+	}
+	if other := b.tax(b.Bruno, 2026); len(other.Pension) != 0 || len(other.Contributions) != 0 {
+		t.Errorf("Bruno: %+v %+v", other.Pension, other.Contributions)
+	}
+}

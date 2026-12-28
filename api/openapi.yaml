@@ -5056,7 +5056,6 @@ components:
       properties:
         name: { type: string }
         paid: { $ref: "#/components/schemas/Money" }
-        ceiling: { $ref: "#/components/schemas/Money" }
     TaxDeduction:
       type: object
       additionalProperties: false

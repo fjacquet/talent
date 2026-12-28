@@ -54,9 +54,9 @@ type CategoryPatch struct {
 	Name, Sense *string
 	Icon, Color *string
 	// Tax "" goes back to what is proposed.
-	Tax         *string
-	Move        bool
-	Parent      *uuid.UUID
+	Tax    *string
+	Move   bool
+	Parent *uuid.UUID
 }
 
 const selectCategories = "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, '') FROM category WHERE space_id = " + curSpace

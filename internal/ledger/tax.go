@@ -176,9 +176,8 @@ type TaxDebt struct {
 
 // TaxContribution is what one person paid into their pillar 3a during the year.
 type TaxContribution struct {
-	Name    string       `json:"name"`
-	Paid    money.Money  `json:"paid"`
-	Ceiling *money.Money `json:"ceiling,omitempty"`
+	Name string      `json:"name"`
+	Paid money.Money `json:"paid"`
 }
 
 // TaxDeduction is what a heading adds up to in one currency, net of what was paid back during the year.
@@ -212,20 +211,56 @@ type TaxReport struct {
 	Pension []TaxAccount `json:"pension"`
 }
 
-// The three places where the other parts of the version plug in.
-
 // taxPension are the accounts marked as pension.
-func (s *Service) taxPension(context.Context, pgx.Tx) (map[uuid.UUID]bool, error) { return nil, nil }
+func (s *Service) taxPension(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]bool, error) {
+	rows, err := tx.Query(ctx, "SELECT id FROM account WHERE pension IS NOT NULL AND space_id = "+curSpace)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID]bool{}
+	var id uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&id}, func() error { out[id] = true; return nil })
+	return out, err
+}
 
-// taxContributions is what was paid into the pillar 3a in year.
-func (s *Service) taxContributions(context.Context, pgx.Tx, int) ([]TaxContribution, error) {
-	return []TaxContribution{}, nil
+// taxContributions is what was paid into the pillar 3a in year, under the name of the person, or of
+// the account when the caller cannot tell whose it is.
+func (s *Service) taxContributions(ctx context.Context, tx pgx.Tx, year int) ([]TaxContribution, error) {
+	list, err := s.contributions(ctx, tx, year)
+	if err != nil {
+		return nil, err
+	}
+	out := []TaxContribution{}
+	for _, c := range list {
+		line := TaxContribution{Paid: c.Paid}
+		if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT name FROM app_user WHERE id = $1),
+			(SELECT name FROM account WHERE space_id = `+curSpace+` AND id = $2), '')`, c.User, c.Accounts[0]).Scan(&line.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, line)
+	}
+	return out, nil
 }
 
 // taxExpected is what is still to be paid back of the expenses of these categories between from and to,
-// one amount per currency.
-func (s *Service) taxExpected(_ context.Context, _ pgx.Tx, _, _ Date, _ []uuid.UUID) ([]money.Money, error) {
-	return nil, nil
+// one amount per currency. Of an expense split over several categories, no more than their part counts.
+func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, out *TaxReport, from, to Date, accounts, categories []uuid.UUID) ([]money.Money, error) {
+	list, err := s.claims(ctx, tx, uuid.Nil())
+	if err != nil {
+		return nil, err
+	}
+	spent := map[uuid.UUID]money.Money{}
+	if err := s.taxLines(ctx, tx, out, "o.id", "", accounts, categories, from, to,
+		func(id uuid.UUID, m money.Money) { spent[id] = m.Neg() }); err != nil {
+		return nil, err
+	}
+	var sums taxSums
+	for _, c := range list {
+		if part, ok := spent[c.Operation]; ok && c.open() && part.Amount.Sign() > 0 {
+			sums.add(less(c.Left, part))
+		}
+	}
+	return sums.totals(&out.Missing.OutOfRange), nil
 }
 
 // taxSums adds up per currency; spoilt currencies get no total, being incomplete.
@@ -374,7 +409,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 
 		// What each code adds up to.
 		sums := map[string]*taxSums{}
-		for _, key := range []string{"securities", "cash", "debts"} {
+		for _, key := range []string{"securities", "cash", "other", "debts"} {
 			sums[taxCode(key)] = &taxSums{}
 		}
 		debts := sums[taxCode("debts")]
@@ -383,8 +418,11 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 			number := strings.ReplaceAll(a.IBAN, " ", "")
 			line := TaxAccount{Code: taxCode("securities"), ID: a.ID, Name: a.Name, Number: number[max(0, len(number)-8):],
 				Interest: interest[a.ID], Closed: closed}
-			if a.Type == "cash" {
+			switch a.Type {
+			case "cash":
 				line.Code = taxCode("cash")
+			case "asset":
+				line.Code = taxCode("other")
 			}
 			balance, known := balances[a.ID]
 			if !known && closed {
@@ -712,7 +750,7 @@ func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, out *TaxReport, 
 	}); err != nil {
 		return err
 	}
-	expected, err := s.taxExpected(ctx, tx, start, upTo, categories["health"])
+	expected, err := s.taxExpected(ctx, tx, out, start, upTo, accounts, categories["health"])
 	if err != nil {
 		return err
 	}

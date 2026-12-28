@@ -20,11 +20,13 @@ pas connus. Tant que cette liste n'est pas vide, les chiffres peuvent être inco
 | Code | Ce que Talent donne |
 | --- | --- |
 | 300 | Primes d'assurance maladie payées |
+| 310 | Versements au 3a, par personne |
 | 410 | Comptes : solde au 31.12 et intérêts bruts reçus. Titres : quantité, cours, valeur, dividendes, impôt retenu, achats et ventes |
 | 420 | Espèces et crypto |
+| 445 | Comptes de type Bien. Un immeuble va au code 500, à son estimation fiscale, le mobilier au 440 |
 | 610 | Prêts et comptes à découvert : dette au 31.12 et intérêts payés |
 | 618, 670 | Formation, frais de garde |
-| 710 | Frais de santé payés, moins les remboursements reçus dans l'année |
+| 710 | Frais de santé payés, moins les remboursements reçus dans l'année ; à côté, ce qui est encore attendu |
 | 720 | Dons. Ceux aux Églises et les cotisations de membre ne comptent pas |
 
 La rubrique vient de la catégorie. Les catégories de départ Revenus Financiers, Santé, Assurance
