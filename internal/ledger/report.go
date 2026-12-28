@@ -267,6 +267,19 @@ func backTo(from, to time.Time, days int) (out []time.Time) {
 	return out
 }
 
+// finest is the shortest step whose points from first to last fit in maxShort, quarters at worst.
+func finest(first, last time.Time) string {
+	switch {
+	case last.Sub(first) < maxShort*24*time.Hour:
+		return "day"
+	case last.Sub(first) < maxShort*7*24*time.Hour:
+		return "week"
+	case len(ends(first, last, 1)) <= maxShort:
+		return "month"
+	}
+	return "quarter"
+}
+
 // ends are the last days of the steps from the one that holds from, the last being to itself.
 func ends(from, to time.Time, months int) (days []time.Time) {
 	first := time.Date(from.Year(), from.Month()-time.Month((int(from.Month())-1)%months), 1, 0, 0, 0, 0, time.UTC)
@@ -283,10 +296,10 @@ func ends(from, to time.Time, months int) (days []time.Time) {
 // NetWorth gives, per currency, the balance at the end of each step of the accounts the caller reads
 // and counts in the total, a closed one while it was open. The last point is To, at most today; To
 // absent is today, and From absent the twelve steps that end there, a month of days or a year of weeks.
+// The step "auto" is the finest that fits, From absent then being the first day any counted account was open.
 func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, step string) (out NetWorthReport, err error) {
-	months, long := stepMonths[step]
-	short, ok := stepDays[step]
-	if !long && !ok {
+	auto := step == "auto"
+	if _, ok := stepDays[step]; !ok && stepMonths[step] == 0 && !auto {
 		return out, invalid("step")
 	}
 	for _, d := range []struct {
@@ -310,14 +323,42 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 				last = day
 			}
 		}
-		first := time.Date(last.Year(), last.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -11*months, 0)
-		if !long {
-			first = last.AddDate(0, 0, -short.days*short.back)
+		// The day an account was closed, in the space's time zone.
+		const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + curSpace + "))::date"
+		const counted = ` FROM account a
+			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + curUser + `
+			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + curUser
+		const inTotal = " WHERE a.space_id = " + curSpace + " AND coalesce(v.in_total, true)"
+		level := ""
+		if !s.SkipAccessChecks {
+			level = " AND x.level >= 2"
 		}
+
+		var first time.Time
 		if from != "" {
 			first, _ = time.Parse(time.DateOnly, string(from))
 			if first.After(last) {
 				return invalid("from")
+			}
+		} else if auto {
+			err := tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
+				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+inTotal+level, last).Scan(&first)
+			if err != nil {
+				return err
+			}
+			if first.After(last) {
+				first = last
+			}
+		}
+		if auto {
+			step = finest(first, last)
+		}
+		months, long := stepMonths[step]
+		short := stepDays[step]
+		if first.IsZero() {
+			first = time.Date(last.Year(), last.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -11*months, 0)
+			if !long {
+				first = last.AddDate(0, 0, -short.days*short.back)
 			}
 		}
 		var days []time.Time
@@ -328,21 +369,10 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 		} else {
 			days = backTo(first, last, short.days)
 		}
-
-		// The day an account was closed, in the space's time zone.
-		const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + curSpace + "))::date"
-		const counted = ` FROM account a
-			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + curUser + `
-			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + curUser
-		const inTotal = " WHERE a.space_id = " + curSpace + " AND coalesce(v.in_total, true)"
 		err = tx.QueryRow(ctx, "SELECT count(*)"+counted+inTotal+" AND x.level = 1 AND (a.closed_at IS NULL OR "+
 			closedOn+" > $1::date)", days[0]).Scan(&out.LeftOut)
 		if err != nil {
 			return err
-		}
-		level := ""
-		if !s.SkipAccessChecks {
-			level = " AND x.level >= 2"
 		}
 		// Each operation is added once, to the first step that ends on or after its day. The days go as
 		// dates: text would be parsed again for each operation. account_private answers only to who reads
@@ -439,8 +469,16 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 			}
 		}
 		for currency, byDay := range points {
-			for _, day := range sortedKeys(byDay) {
+			held := sortedKeys(byDay)
+			for _, day := range texts {
+				// A step between two figures on which no account was open is a point without one.
+				if day < held[0] || day > held[len(held)-1] {
+					continue
+				}
 				p := byDay[day]
+				if p == nil {
+					p = &point{}
+				}
 				var balance *money.Money
 				if p.known {
 					m, ok := p.sum.money(currency)

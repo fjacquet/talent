@@ -155,6 +155,7 @@ func TestVolume(t *testing.T) {
 	first, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{})
 	b.must(err)
 	t.Logf("Bruno reads %d operations", first.Count)
+	aYear := ledger.Date(time.Now().AddDate(-1, 0, 0).Format(time.DateOnly))
 	measure("list, first page", list(ledger.ListFilter{}))
 	measure("list, next page", list(ledger.ListFilter{Cursor: first.NextCursor}))
 	measure("list of one account", list(ledger.ListFilter{Account: &accounts[1]}))
@@ -183,6 +184,8 @@ func TestVolume(t *testing.T) {
 		return err
 	})
 	measure("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Bruno, "", "", "week"); return err })
+	measure("net worth by day over a year", func() error { _, err := b.NetWorth(ctx, b.Bruno, aYear, "", "day"); return err })
+	measure("net worth, all", func() error { _, err := b.NetWorth(ctx, b.Bruno, "", "", "auto"); return err })
 	measure("list behind a report row", list(ledger.ListFilter{Category: &b.Food, Subcategories: true, Side: "spent", State: "posted"}))
 	measure("payee suggestions, no prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, ""); return err })
 	measure("payee suggestions, prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, "epi"); return err })

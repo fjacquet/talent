@@ -290,3 +290,72 @@ func TestNetWorthCrossCheck(t *testing.T) {
 		}
 	}
 }
+
+// "auto" takes the finest step that keeps the points under 400, from the oldest account when nobody says from when.
+func TestNetWorthAutoStep(t *testing.T) {
+	b, _, _ := report(t)
+	opened := func(day string) {
+		_, err := b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = $1::text::date", day)
+		b.must(err)
+	}
+	francs := func(from, to ledger.Date) (days []ledger.Date) {
+		out, err := b.NetWorth(ctx, b.Bruno, from, to, "auto")
+		b.must(err)
+		for _, p := range out.Currencies[0].Points {
+			days = append(days, p.Date)
+		}
+		return days
+	}
+	opened("1960-01-01")
+	// The clock says 2026-04-15: 400 days with it, then 401, then sixty years.
+	if got := francs("2025-03-12", ""); len(got) != 400 || got[1] != "2025-03-13" {
+		t.Fatalf("400 days = %d %v", len(got), got[:2])
+	}
+	if got := francs("2025-03-11", ""); len(got) != 58 || got[57] != "2026-04-15" || got[56] != "2026-04-08" {
+		t.Fatalf("401 days = %d %v", len(got), got)
+	}
+	if got := francs("1966-04-15", ""); len(got) != 241 || got[0] != "1966-06-30" || got[1] != "1966-09-30" {
+		t.Fatalf("60 years = %d %v", len(got), got[:2])
+	}
+	leap := francs("2024-02-28", "2024-03-31")
+	if len(leap) != 33 || leap[1] != "2024-02-29" || len(slices.Compact(slices.Clone(leap))) != 33 {
+		t.Fatalf("leap = %d %v", len(leap), leap)
+	}
+	opened("2026-03-05")
+	_, err := b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2026-03-01' WHERE account_id = $1", b.Joint)
+	b.must(err)
+	if got := francs("", ""); len(got) != 46 || got[0] != "2026-03-01" {
+		t.Fatalf("no from = %d %v", len(got), got)
+	}
+}
+
+// Days on which no account of a currency was open are points without a figure, not joined over.
+func TestNetWorthGap(t *testing.T) {
+	b, _, _ := report(t)
+	later := cash("USD", "7.00")
+	later.OpeningDate = "2026-04-10"
+	_, err := b.CreateAccount(ctx, b.Alice, later)
+	b.must(err)
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-05T10:00:00Z' WHERE id = $1", b.Dollars)
+	b.must(err)
+	out, err := b.NetWorth(ctx, b.Alice, "2026-04-01", "", "day")
+	b.must(err)
+	for _, c := range out.Currencies {
+		if c.Currency != "USD" {
+			continue
+		}
+		var got string
+		for _, p := range c.Points {
+			if p.Balance == nil {
+				got += "-"
+			} else {
+				got += "x"
+			}
+		}
+		if got != "xxxx-----xxxxxx" {
+			t.Fatalf("USD = %s", got)
+		}
+		return
+	}
+	t.Fatal("no USD")
+}

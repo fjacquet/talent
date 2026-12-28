@@ -3709,8 +3709,9 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    step: "day" | "week" | "month" | "quarter" | "year";
-                    /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks; at most 400 days or weeks */
+                    /** @description auto: the finest of day, week, month and quarter that keeps at most 400 points */
+                    step: "day" | "week" | "month" | "quarter" | "year" | "auto";
+                    /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks */
                     from?: string;
                     /** @description Absent or later than today: today */
                     to?: string;

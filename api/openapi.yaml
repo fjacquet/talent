@@ -1584,8 +1584,8 @@ paths:
         total
       parameters:
         - { $ref: "#/components/parameters/Space" }
-        - { name: step, in: query, required: true, schema: { type: string, enum: [day, week, month, quarter, year] } }
-        - { name: from, in: query, schema: { type: string, format: date }, description: "Absent: the twelve steps that end at to, the last 31 days or 53 weeks; at most 400 days or weeks" }
+        - { name: step, in: query, required: true, schema: { type: string, enum: [day, week, month, quarter, year, auto] }, description: "auto: the finest of day, week, month and quarter that keeps at most 400 points" }
+        - { name: from, in: query, schema: { type: string, format: date }, description: "Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks" }
         - { name: to, in: query, schema: { type: string, format: date }, description: "Absent or later than today: today" }
       responses:
         "200":
