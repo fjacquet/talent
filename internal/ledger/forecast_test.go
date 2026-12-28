@@ -86,9 +86,10 @@ func TestForecastPlannedAndHabits(t *testing.T) {
 		t.Fatalf("until = %s", r.Until)
 	}
 	l := lineOf(t, r, "CHF", b.Joint)
-	// Planned: 31 January (written), 28 February and 31 March (later). Spent: 1780 × 90 / 184 = 870.65; received:
-	// 600 × 90 / 184 = 293.48. Estimates are round: tens, and hundreds from 10 000 (end: -19506.17).
-	wantFigures(t, l, "-15779.00", "-3150.00", "-870.00", "290.00", "-19500.00")
+	// Planned: 31 January (written), 28 February and 31 March (later). Spent: 1780 × 90 / 184 = 870.65, and the
+	// rent by hand until the series begins, 6000 × 20 / 184 = 652.17; received: 600 × 90 / 184 = 293.48. Estimates
+	// are round: tens, and hundreds from 10 000 (end: -20158.34).
+	wantFigures(t, l, "-15779.00", "-3150.00", "-1520.00", "290.00", "-20200.00")
 	// The car alone is exceptional, and it is named.
 	if x := l.LeftOut; x == nil || x.Spent.String() != "-8000.00" || !x.Received.IsZero() || len(x.Operations) != 1 ||
 		x.Operations[0].Date != "2026-09-15" || x.Operations[0].Amount.String() != "-8000.00" {
@@ -97,11 +98,11 @@ func TestForecastPlannedAndHabits(t *testing.T) {
 	if l.Habits.Months != 6 {
 		t.Fatalf("months = %d", l.Habits.Months)
 	}
-	if l.Lowest.Date != "2027-04-10" || l.Lowest.Balance.String() != "-19500.00" {
+	if l.Lowest.Date != "2027-04-10" || l.Lowest.Balance.String() != "-20200.00" {
 		t.Fatalf("lowest = %+v", l.Lowest)
 	}
 	first, last := l.Points[0], l.Points[len(l.Points)-1]
-	if first.Date != "2027-01-10" || first.Balance.String() != "-15779.00" || last.Date != "2027-04-10" || last.Balance.String() != "-19500.00" {
+	if first.Date != "2027-01-10" || first.Balance.String() != "-15779.00" || last.Date != "2027-04-10" || last.Balance.String() != "-20200.00" {
 		t.Fatalf("points = %+v", l.Points)
 	}
 }
@@ -290,7 +291,7 @@ func TestForecastWrittenBySeries(t *testing.T) {
 	}
 }
 
-// Rent paid by hand whose series starts after the forecast ends is still a habit.
+// Rent paid by hand stays a habit until the day before its series begins, then the series alone.
 func TestForecastSeriesStartingLater(t *testing.T) {
 	b, _ := clocked(t, "2027-01-10")
 	b.monthly(b.Joint, "-100.00", "Landlord")
@@ -298,7 +299,7 @@ func TestForecastSeriesStartingLater(t *testing.T) {
 	if got := b.habitual(3); got != "-290.00" { // 600 × 90 / 184
 		t.Fatalf("3 months: %s", got)
 	}
-	if got := b.habitual(6); got != "0.00" {
+	if got := b.habitual(6); got != "-470.00" { // 600 × 145 / 184, to 4 June
 		t.Fatalf("6 months: %s", got)
 	}
 }
@@ -331,7 +332,8 @@ func TestForecastBelowDecidedByHabits(t *testing.T) {
 	floor := amount("CHF", "400.00")
 	b.must(b.SetMinimum(ctx, b.Alice, b.Joint, &floor))
 	l := lineOf(t, b.forecast(b.Alice, 12), "CHF", b.Joint)
-	if l.Below == "" || !l.BelowAbout {
+	// 440 - 60 × 123 / 184 is the first figure under 400: the exact one, not the rounded one.
+	if l.Below != "2027-05-13" || !l.BelowAbout {
 		t.Fatalf("habits: %s %v", l.Below, l.BelowAbout)
 	}
 	b.series(b.Alice, b.rent(b.Joint, "2027-01-15"))
@@ -360,5 +362,51 @@ func TestForecastTradesAndTotal(t *testing.T) {
 	after := lineOf(t, b.forecast(b.Alice, 3), "CHF", uuid.Nil()).Today
 	if before.String() == after.String() {
 		t.Fatalf("total still %s", after)
+	}
+}
+
+// What rounding would make zero is kept to the cent: a zero is a zero.
+func TestForecastSmallEstimates(t *testing.T) {
+	b, _ := clocked(t, "2027-01-10")
+	b.monthly(b.Joint, "-1.40", "Bank")
+	if got := b.habitual(3); got != "-4.11" { // 8.40 × 90 / 184
+		t.Fatalf("spent = %s", got)
+	}
+	b, _ = clocked(t, "2027-01-10")
+	b.monthly(b.Joint, "-56.40", "Grocer") // 161.60 left
+	floor := amount("CHF", "0.00")
+	b.must(b.SetMinimum(ctx, b.Alice, b.Joint, &floor))
+	l := lineOf(t, b.forecast(b.Alice, 3), "CHF", b.Joint)
+	// Under the minimum, the lowest point is rounded away from it.
+	if l.End.String() != "-3.92" || l.Lowest.Balance.String() != "-10.00" {
+		t.Fatalf("end = %s, lowest = %s", l.End, l.Lowest.Balance)
+	}
+}
+
+func TestForecastLowestUnderMinimum(t *testing.T) {
+	b, _ := clocked(t, "2027-01-10")
+	b.monthly(b.Joint, "-9.00", "Grocer") // 446 left, 419.59 in three months
+	floor := amount("CHF", "420.00")
+	b.must(b.SetMinimum(ctx, b.Alice, b.Joint, &floor))
+	l := lineOf(t, b.forecast(b.Alice, 3), "CHF", b.Joint)
+	if l.Lowest.Balance.String() != "410.00" || l.End.String() != "420.00" {
+		t.Fatalf("lowest = %s, end = %s", l.Lowest.Balance, l.End)
+	}
+}
+
+// A stopped series with no day in the forecast misses nothing.
+func TestForecastStoppedSeriesWithoutDay(t *testing.T) {
+	b, _ := clocked(t, "2027-01-01")
+	rent := b.rent(b.Joint, "2027-07-20")
+	rent.Unit = "year"
+	b.series(b.Bruno, rent)
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	signer, err := auth.New(b.db.Auth, "http://localhost", time.Now)
+	b.must(err)
+	_, _, _ = b.RunSchedules(ctx, signer)
+	for months, want := range map[int]int{3: 0, 12: 1} {
+		if n := lineOf(t, b.forecast(b.Alice, months), "CHF", b.Joint).Stopped; n != want {
+			t.Errorf("%d months: %d stopped", months, n)
+		}
 	}
 }

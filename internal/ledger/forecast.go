@@ -97,6 +97,14 @@ type flow struct {
 	minimum         *money.Money
 	leftOut         []past
 	stopped         []uuid.UUID
+	drops           []drop
+}
+
+// drop is what an average day loses from the day a series begins: what was paid by hand until then.
+type drop struct {
+	from  Date
+	spent bool
+	rate  apd.Decimal
 }
 
 var exact = apd.BaseContext.WithPrecision(38)
@@ -133,7 +141,7 @@ func (s *Service) Forecast(ctx context.Context, who store.Who, months int) (out 
 		if err := s.planned(ctx, tx, accounts, series, today, out.Until); err != nil {
 			return err
 		}
-		if err := s.habits(ctx, tx, accounts, series, today, out.Until); err != nil {
+		if err := s.habits(ctx, tx, accounts, series, today); err != nil {
 			return err
 		}
 
@@ -258,9 +266,13 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 	}
 	for i := range list {
 		se := &list[i]
+		marks, err := marksOf(ctx, tx, se.ID)
+		if err != nil {
+			return err
+		}
 		if se.Stopped != nil {
-			// Counted, so that the screen can say that something is missing.
-			if !se.Rule.ended(day) {
+			// Counted when a day of the forecast is missing, so that the screen can say so.
+			if slices.ContainsFunc(se.Rule.Days(max(se.WriteFrom, day), until), func(d Date) bool { return !se.covers(marks, d) }) {
 				for _, account := range se.accounts() {
 					if f := of[account]; f != nil {
 						f.stopped = append(f.stopped, se.ID)
@@ -268,10 +280,6 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 				}
 			}
 			continue
-		}
-		marks, err := marksOf(ctx, tx, se.ID)
-		if err != nil {
-			return err
 		}
 		var ops []*Operation
 		for _, d := range se.Rule.Days(se.WriteFrom, until) {
@@ -305,11 +313,12 @@ type past struct {
 	categories []uuid.UUID
 	spent      bool
 	sum        apd.Decimal
+	// ends is the day a series that has not begun takes this payment over; empty, none.
+	ends Date
 }
 
 // habits sets what an average day spends and receives on each account with enough history.
-func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list []series, today time.Time,
-	until Date) error {
+func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list []series, today time.Time) error {
 	end := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
 	ids := make([]uuid.UUID, len(accounts))
 	for i, f := range accounts {
@@ -336,7 +345,7 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 		return err
 	}
 
-	running, err := s.running(ctx, tx, list, today, until)
+	running, err := s.running(ctx, tx, list, today)
 	if err != nil {
 		return err
 	}
@@ -372,9 +381,19 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 		if _, _, err := exact.SetString(&x.sum, sum); err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(running, x.is) {
-			lines[x.account] = append(lines[x.account], x)
+		// Of a series that has begun it is no habit; of one to come, it is until then.
+		for _, series := range running {
+			if !x.is(series) {
+				continue
+			}
+			if series.from == "" {
+				return nil
+			}
+			if x.ends == "" || series.from < x.ends {
+				x.ends = series.from
+			}
 		}
+		lines[x.account] = append(lines[x.account], x)
 		return nil
 	}); err != nil {
 		return err
@@ -406,6 +425,16 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 			}
 			if _, err := exact.Quo(side.rate, sum, days); err != nil {
 				return err
+			}
+			for _, p := range lines[f.id] {
+				if p.spent != side.spent || p.ends == "" || slices.ContainsFunc(out, func(o past) bool { return o.id == p.id }) {
+					continue
+				}
+				d := drop{from: p.ends, spent: p.spent}
+				if _, err := exact.Quo(&d.rate, &p.sum, days); err != nil {
+					return err
+				}
+				f.drops = append(f.drops, d)
 			}
 		}
 	}
@@ -470,18 +499,18 @@ type payment struct {
 	categories []uuid.UUID
 	amount     apd.Decimal
 	margin     apd.Decimal
+	// from is the first day of a series that has not begun; empty once it has.
+	from Date
 }
 
 // running reads what the series now running write, as the books name it today: a payee merged, a
 // category replaced. One query for all: asking series by series costs too much.
-func (s *Service) running(ctx context.Context, tx pgx.Tx, list []series, today time.Time,
-	until Date) (out []payment, err error) {
+func (s *Service) running(ctx context.Context, tx pgx.Tx, list []series, today time.Time) (out []payment, err error) {
 	day := Date(today.Format(time.DateOnly))
 	var payees, categories []uuid.UUID
 	for i := range list {
 		se := &list[i]
-		// One that starts after the forecast leaves the present as it is: nothing of it is counted.
-		if se.Stopped != nil || se.Rule.ended(day) || se.Rule.Start > until {
+		if se.Stopped != nil || se.Rule.ended(day) {
 			continue
 		}
 		ops, err := drafts(se, day)
@@ -494,6 +523,9 @@ func (s *Service) running(ctx context.Context, tx pgx.Tx, list []series, today t
 		}
 		for _, o := range ops {
 			x := payment{account: o.Account, payee: se.Template.PayeeID, amount: o.Amount.Amount}
+			if se.Rule.Start > day {
+				x.from = se.Rule.Start
+			}
 			for _, line := range o.Splits {
 				if line.Kind == "category" && line.Category != nil {
 					x.categories = append(x.categories, *line.Category)
@@ -570,7 +602,9 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 	planned := map[Date]*apdSum{}
 	stopped := map[uuid.UUID]bool{}
 	var leftOut []past
+	var drops []drop
 	for _, f := range group {
+		drops = append(drops, f.drops...)
 		leftOut = append(leftOut, f.leftOut...)
 		for _, id := range f.stopped {
 			stopped[id] = true
@@ -609,7 +643,7 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 		if !line.Estimated || k == 0 {
 			return m, nil
 		}
-		return roundEstimate(m)
+		return roundEstimate(m, apd.RoundHalfEven)
 	}
 	ahead := &apdSum{}
 	var habit Habits
@@ -617,18 +651,35 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 	// The first day that what is planned alone would be under the minimum.
 	var plannedBelow Date
 	days := 0
+	var spentSoFar, receivedSoFar apd.Decimal
 	for k, day := 0, today; !day.After(until); k, day = k+1, day.AddDate(0, 0, 1) {
 		date := Date(day.Format(time.DateOnly))
 		if p := planned[date]; p != nil {
 			ahead.add(money.Money{Amount: p.sum})
 		}
-		// The average day times the days gone by, rounded once: cents do not drift.
+		// The average days gone by, added up and then rounded once: cents do not drift.
 		for _, side := range []struct {
-			rate *apd.Decimal
-			into *money.Money
-		}{{spent, &habit.Spent}, {received, &habit.Received}} {
+			spent bool
+			rate  *apd.Decimal
+			sum   *apd.Decimal
+			into  *money.Money
+		}{{true, spent, &spentSoFar, &habit.Spent}, {false, received, &receivedSoFar, &habit.Received}} {
+			if k > 0 {
+				today := new(apd.Decimal).Set(side.rate)
+				for _, d := range drops {
+					if d.spent == side.spent && d.from <= date {
+						if _, err := exact.Sub(today, today, &d.rate); err != nil {
+							return line, err
+						}
+					}
+				}
+				if _, err := exact.Add(side.sum, side.sum, today); err != nil {
+					return line, err
+				}
+			}
+			// Far below a cent: what the adding up of an endless quotient leaves short of a half.
 			var x apd.Decimal
-			if _, err := exact.Mul(&x, side.rate, apd.New(int64(k), 0)); err != nil {
+			if _, err := exact.Quantize(&x, side.sum, -20); err != nil {
 				return line, err
 			}
 			if *side.into, err = money.Round(x, currency); err != nil {
@@ -670,6 +721,13 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 		line.End = shown
 	}
 	line.BelowAbout = line.Below != "" && line.Below != plannedBelow
+	// Under the minimum, the lowest point is rounded away from it: it must not read as the minimum.
+	if minimum != nil && line.Estimated && line.Lowest.Date != Date(today.Format(time.DateOnly)) &&
+		lowest.Amount.Cmp(&minimum.Amount) < 0 {
+		if line.Lowest.Balance, err = roundEstimate(lowest, apd.RoundFloor); err != nil {
+			return line, err
+		}
+	}
 	if line.Planned, err = money.Round(ahead.sum, currency); err != nil {
 		return line, err
 	}
@@ -685,15 +743,21 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 	return line, nil
 }
 
-// roundEstimate rounds an estimate to the ten of the currency, to the hundred from 10 000.
-func roundEstimate(m money.Money) (money.Money, error) {
+// roundEstimate rounds an estimate to the ten of the currency, to the hundred from 10 000. What would
+// become zero is kept: a zero is a zero.
+func roundEstimate(m money.Money, rounding apd.Rounder) (money.Money, error) {
 	step := int32(1)
 	if new(apd.Decimal).Abs(&m.Amount).Cmp(apd.New(1, 4)) >= 0 {
 		step = 2
 	}
+	rounded := *exact
+	rounded.Rounding = rounding
 	var x apd.Decimal
-	if _, err := exact.Quantize(&x, &m.Amount, step); err != nil {
+	if _, err := rounded.Quantize(&x, &m.Amount, step); err != nil {
 		return money.Money{}, err
+	}
+	if x.IsZero() {
+		return m, nil
 	}
 	return money.Round(x, m.Currency)
 }
