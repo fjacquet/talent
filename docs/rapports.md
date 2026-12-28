@@ -22,6 +22,24 @@ la ligne.
 **Choisir les comptes** : le bouton **Tous les comptes** ouvre la liste de ceux que vous lisez ;
 cochez ceux du rapport. Le patrimoine net, plus bas, ne change pas.
 
+## D'où vient l'argent, où il va
+
+Groupé par **catégorie** et sans comparaison, le rapport commence par un **Sankey** pour chaque devise :
+à gauche les catégories de revenus, à droite celles de dépenses, pour la période et les comptes choisis,
+quel que soit le choix entre dépenses et revenus. La largeur d'une bande au centre est proportionnelle à
+son montant ; la plus petite garde une taille qu'un doigt trouve.
+
+- **Reste** : ce qui a été reçu et pas dépensé. **Pris sur les réserves** : ce qui a été dépensé en plus.
+  Les virements n'y sont pas : l'argent mis de côté est dans « Reste ».
+- Une catégorie dont les remboursements dépassent les dépenses passe de l'autre côté, marquée
+  **Remboursé**.
+- Sept bandes au plus par côté, les plus petites réunies dans **Autres**.
+- Touchez une bande (ou Tab puis Entrée) pour lire son montant, sa part et ouvrir ses opérations. Un
+  second toucher la déplie en sous-catégories ; **Tout replier** revient.
+
+La liste des chiffres reste sous le dessin. **Barres**, au-dessus, ne garde que la liste ; le choix est
+retenu sur l'appareil. Le Sankey ne s'imprime pas.
+
 ## Comparer deux périodes
 
 **Comparer avec** met à côté de la période choisie **la période précédente**, de même durée, ou la

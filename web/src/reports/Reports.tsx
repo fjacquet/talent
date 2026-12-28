@@ -1,7 +1,7 @@
 // Spent and received by category, payee or account, and net worth. Every row opens its operations.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Printer, Save } from 'lucide-react'
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
@@ -15,11 +15,13 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
+import { useChart } from '../ui/useChart'
 import { compare } from './compare'
 import { Comparison } from './Comparison'
 import { Forecast } from './Forecast'
 import { NetWorth } from './NetWorth'
 import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
+import { Sankey } from './Sankey'
 import { NameDialog, SavedReports, useSavedReports, type ReportSettings, type SavedReport } from './Saved'
 import { Segments } from './Segments'
 
@@ -74,6 +76,7 @@ export function Reports() {
   const choose = (id: string, on: boolean) =>
     set({ accounts: readable.filter((a) => (a.id === id ? on : among?.includes(a.id))).map((a) => a.id).join(',') })
 
+  const [chart, setChart] = useChart('report', ['sankey', 'bars'])
   const saved = useSavedReports()
   const [naming, setNaming] = useState(false)
   const compareField = useId()
@@ -114,8 +117,8 @@ export function Reports() {
   }
 
   /** The list of the operations behind a row, with the same filters. */
-  const operations = (row: Row, currency: string, of = sides?.current ?? range) => {
-    const query = new URLSearchParams({ state: 'posted', side, currency })
+  const operations = (row: Row, currency: string, of = sides?.current ?? range, on = side) => {
+    const query = new URLSearchParams({ state: 'posted', side: on, currency })
     if (of.from) query.set('from', of.from)
     if (of.to) query.set('to', of.to)
     if (among) query.set('among', among.join(','))
@@ -232,6 +235,19 @@ export function Reports() {
       </div>
 
       {sides && <p className="hint compared">{comparedText}</p>}
+      {!sides && by === 'category' && (
+        <div className="no-print">
+          <Segments
+            label={t('chartKind')}
+            value={chart}
+            options={[
+              ['sankey', 'Sankey'],
+              ['bars', t('chartBars')],
+            ]}
+            onChange={setChart}
+          />
+        </div>
+      )}
       {sides ? (
         // Figures of another period or grouping must not stand under these dates.
         !report.data || !other.data || report.isPlaceholderData || other.isPlaceholderData ? (
@@ -249,8 +265,9 @@ export function Reports() {
         <Pending queries={[report]} />
       ) : (
         <div className={report.isPlaceholderData ? 'reports old' : 'reports'} aria-busy={report.isPlaceholderData}>
-          {report.data.currencies.map(({ currency, ...sections }) => {
-            const section = sections[side]
+          {report.data.currencies.map((figures) => {
+            const { currency } = figures
+            const section = figures[side]
             const row = (r: Row) => {
               // A share of the total; a row or a total that refunds turned around has none.
               const total = new D(section.total.amount)
@@ -272,14 +289,26 @@ export function Reports() {
               )
             }
             return (
-              <Card key={currency} className="report">
-                <h2>{currency}</h2>
-                <p className="total">
-                  <span>{t(side === 'spent' ? 'totalSpent' : 'totalReceived')}</span>
-                  <Money value={section.total.amount} currency={currency} emphasis />
-                </p>
-                {section.rows.length ? <ul className="report-rows">{section.rows.map(row)}</ul> : <p className="hint">{t('nothingInPeriod')}</p>}
-              </Card>
+              <Fragment key={currency}>
+                {chart === 'sankey' && by === 'category' && (figures.spent.rows.length > 0 || figures.received.rows.length > 0) && (
+                  <Card className="sankey-card no-print">
+                    <h2>{t('sankeyIn', { currency })}</h2>
+                    <Sankey
+                      key={`${range.from} ${range.to} ${among}`}
+                      report={figures}
+                      link={(r, on) => operations(r, currency, range, on)}
+                    />
+                  </Card>
+                )}
+                <Card className="report">
+                  <h2>{currency}</h2>
+                  <p className="total">
+                    <span>{t(side === 'spent' ? 'totalSpent' : 'totalReceived')}</span>
+                    <Money value={section.total.amount} currency={currency} emphasis />
+                  </p>
+                  {section.rows.length ? <ul className="report-rows">{section.rows.map(row)}</ul> : <p className="hint">{t('nothingInPeriod')}</p>}
+                </Card>
+              </Fragment>
             )
           })}
           {report.data.out_of_range?.map((currency) => (
