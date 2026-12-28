@@ -161,6 +161,14 @@ ont trois parties : **Moi** (vos clés d'accès, codes de secours, appareils con
 données), **Famille** (les membres, les catégories et les tiers) et **Cet appareil** (la langue, le thème,
 la police, la place du menu, les raccourcis et l'usage sans réseau).
 
+## Couleur
+
+Dans **Réglages**, **Moi** : vert (au départ), bleu, prune, terre cuite ou ardoise. La couleur est la vôtre :
+elle vous suit sur tous vos appareils, sans rien changer pour les autres membres. Elle s'applique aussi sans
+réseau ; pour la changer, le réseau est nécessaire. Après la déconnexion, l'appareil revient au vert. Ce qui a
+un sens ne change pas : le rouge d'un dépassement, le vert d'un gain, les couleurs des catégories. L'icône de
+l'application installée reste la même.
+
 ## Police et place du menu
 
 Dans **Réglages**, **Cet appareil**. Les deux choix s'appliquent tout de suite et restent sur cet appareil,

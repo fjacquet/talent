@@ -7,10 +7,14 @@ export type Font = (typeof fonts)[number]
 export const menus = ['left', 'top'] as const
 export type Menu = (typeof menus)[number]
 
+/** Chosen by a person rather than for a device: the server keeps it, the device a copy for the first paint. */
+export const colors = ['green', 'blue', 'plum', 'terracotta', 'slate'] as const
+export type Color = (typeof colors)[number]
+
 const listeners = new Set<() => void>()
 
 /** The usual choice leaves no attribute on the page. */
-function choose(name: 'theme' | 'font' | 'menu', choice: string, usual: string) {
+function choose(name: 'theme' | 'font' | 'menu' | 'color', choice: string, usual: string) {
   if (choice === usual) delete document.documentElement.dataset[name]
   else document.documentElement.dataset[name] = choice
   try {
@@ -22,7 +26,23 @@ function choose(name: 'theme' | 'font' | 'menu', choice: string, usual: string) 
 }
 
 export const theme = () => (document.documentElement.dataset.theme ?? 'system') as Theme
-export const chooseTheme = (choice: Theme) => choose('theme', choice, 'system')
+export function chooseTheme(choice: Theme) {
+  choose('theme', choice, 'system')
+  paintBrowser()
+}
+
+export const color = () => (document.documentElement.dataset.color ?? 'green') as Color
+
+export function chooseColor(choice: Color) {
+  choose('color', choice, 'green')
+  paintBrowser()
+}
+
+/** The bar of the browser takes the colour of the frame, read from the page rather than written twice. */
+export function paintBrowser() {
+  const frame = getComputedStyle(document.body, '::before').backgroundColor
+  if (frame) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', frame)
+}
 
 export const font = () => (document.documentElement.dataset.font ?? 'default') as Font
 

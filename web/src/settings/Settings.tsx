@@ -17,7 +17,7 @@ import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
 import { useShowCodes } from '../shell/Shell'
 import { chooseTheme, theme, type Theme } from '../theme'
-import { Appearance } from './Appearance'
+import { Appearance, ColorChoice } from './Appearance'
 import { LastBackup } from './LastBackup'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -52,6 +52,9 @@ export function Settings() {
         <div className="stack">
           <h2>{t('myself')}</h2>
           <NeedsNetwork>
+            <Card>
+              <ColorChoice />
+            </Card>
             <Passkeys />
             <Codes />
             <Sessions />

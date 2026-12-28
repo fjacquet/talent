@@ -19,6 +19,7 @@ import { forgetPerson, Sync, Unsent } from '../offline/Offline'
 import { SignIn, SignInButton } from './SignIn'
 import { endSignOut, signOut } from './signOut'
 import { onSignInElsewhere } from './tabs'
+import { chooseColor } from '../theme'
 
 export type Profile = components['schemas']['Profile']
 export type Space = components['schemas']['Space']
@@ -98,11 +99,18 @@ export function SessionGate({ children }: { children: ReactNode }) {
     if (me && !other) void keepOnly(me)
   }, [me, other])
 
+  // The colour of who is signed in, and the usual one before the sign-in screen. A profile kept by an earlier
+  // version has none.
+  const out = query.error instanceof ApiError && query.error.code === 'unauthenticated'
+  useEffect(() => {
+    if (me) chooseColor(me.color ?? 'green')
+    else if (out) chooseColor('green')
+  }, [me, out])
+
   if (other) return <div className="splash" />
   if (!me) {
     if (query.isPending) return <div className="splash" />
-    const signedOut = query.error instanceof ApiError && query.error.code === 'unauthenticated'
-    if (!signedOut) return <Unreachable error={query.error} retry={() => void refetch()} />
+    if (!out) return <Unreachable error={query.error} retry={() => void refetch()} />
     return <SignIn onDone={() => refetch()} />
   }
 

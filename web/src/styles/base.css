@@ -1,20 +1,21 @@
-/* Colours and shapes of private mockup v2: green for identity, gold for the main action, bright discs for categories. */
+/* Colours and shapes of private mockup v2: one colour for identity, gold for the main action, bright discs for
+   categories. Components name roles only:
+   --brand the frame (head, menu, check boxes), --on-brand and --on-brand-soft what is written on it,
+   --link links and focus, --accent the main action and the current place, --on-accent what is written on it,
+   --bg page, --card, --line quiet ground, --border edges, --text, --muted,
+   --in a gain, --danger an overrun or a loss, --warn a warning: these three keep their meaning in every palette. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f3f1ea, #101513);
-  --card: light-dark(#ffffff, #1b2320);
   --text: light-dark(#17201d, #edf1ef);
   --muted: light-dark(#56635d, #a5b3ad);
-  --line: light-dark(#e9e6dc, #2a3431);
   --border: light-dark(#6f7d77, #7c8a85);
-  --green: light-dark(#0f5c4d, #0d4a3f);
-  --on-green: #ffffff;
-  --on-green-soft: #cfe6df;
-  --link: light-dark(#0f5c4d, #7bdac3);
+  --on-brand: #ffffff;
   --in: light-dark(#22702f, #9adf9f);
   --danger: light-dark(#9d2318, #ff9f92);
-  --gold: #f2c14e;
-  --ink: #1d2a14;
+  --accent: #f2c14e;
+  /* A budget nearly spent, something to look at: a warning, whatever the colour of the app. */
+  --warn: #f2c14e;
+  --on-accent: #1d2a14;
   --radius: 18px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -24,6 +25,53 @@
   line-height: 1.4;
   background: var(--bg);
   color: var(--text);
+}
+
+/* The palettes a person chooses from. */
+:root,
+[data-color='green'] {
+  --brand: light-dark(#0f5c4d, #0d4a3f);
+  --on-brand-soft: #cfe6df;
+  --link: light-dark(#0f5c4d, #7bdac3);
+  --bg: light-dark(#f3f1ea, #101513);
+  --card: light-dark(#ffffff, #1b2320);
+  --line: light-dark(#e9e6dc, #2a3431);
+}
+
+[data-color='blue'] {
+  --brand: light-dark(#1b4f8c, #173f6e);
+  --on-brand-soft: #d6e4f7;
+  --link: light-dark(#1b4f8c, #93c2ff);
+  --bg: light-dark(#eff1f4, #0f1318);
+  --card: light-dark(#ffffff, #1a2029);
+  --line: light-dark(#e3e7ec, #29323e);
+}
+
+[data-color='plum'] {
+  --brand: light-dark(#6b2f6e, #55265a);
+  --on-brand-soft: #efdaf1;
+  --link: light-dark(#6b2f6e, #e6abea);
+  --bg: light-dark(#f3f0f3, #151116);
+  --card: light-dark(#ffffff, #231c25);
+  --line: light-dark(#e9e4ea, #352b38);
+}
+
+[data-color='terracotta'] {
+  --brand: light-dark(#8a4320, #6d3519);
+  --on-brand-soft: #f9e0d0;
+  --link: light-dark(#8a4320, #f3b48c);
+  --bg: light-dark(#f5f0ea, #16120f);
+  --card: light-dark(#ffffff, #241e1a);
+  --line: light-dark(#ebe4dc, #372e28);
+}
+
+[data-color='slate'] {
+  --brand: light-dark(#3d4b5a, #2f3b47);
+  --on-brand-soft: #dde4ec;
+  --link: light-dark(#3d4b5a, #b6c9de);
+  --bg: light-dark(#f1f1f2, #111315);
+  --card: light-dark(#ffffff, #1d2125);
+  --line: light-dark(#e5e6e9, #2c3238);
 }
 
 :root[data-theme='light'] {
@@ -68,7 +116,7 @@ body::before {
   z-index: 30;
   inset: 0 0 auto;
   height: var(--safe-top);
-  background: var(--green);
+  background: var(--brand);
 }
 
 /* Focused when the screen changes, but not something to operate. */
@@ -138,8 +186,8 @@ svg {
   padding-inline: 0.6rem;
   font-size: 1rem;
   font-weight: 700;
-  color: var(--ink);
-  background: var(--gold);
+  color: var(--on-accent);
+  background: var(--accent);
 }
 
 .button.link {
@@ -260,7 +308,7 @@ input[type='checkbox'] {
   width: 1.5rem;
   height: 1.5rem;
   flex: none;
-  accent-color: var(--green);
+  accent-color: var(--brand);
 }
 
 fieldset {
@@ -382,7 +430,7 @@ legend {
 
 .hero .money .dec,
 .hero .money .cur {
-  color: var(--on-green-soft);
+  color: var(--on-brand-soft);
 }
 
 /* Discs */

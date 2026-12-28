@@ -74,7 +74,8 @@ inscription publique.
 | | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
 | | Cinq dernières opérations d'un tiers, imports en attente sur l'accueil | Pas fait |
 
-L'interface est en français et en anglais, avec thèmes clair et sombre, police au choix (dont
+L'interface est en français et en anglais, avec thèmes clair et sombre, couleur au choix de
+chaque personne, police au choix (dont
 deux pour la lisibilité), menu à gauche ou en haut sur ordinateur, et raccourcis clavier. La cible
 d'accessibilité est WCAG 2.2 AA.
 
