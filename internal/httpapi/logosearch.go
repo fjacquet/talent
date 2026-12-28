@@ -277,7 +277,7 @@ func (a *api) changeProposal(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusUnprocessableEntity, err.Error(), "")
 		return
 	}
-	if !a.searches.allow(membership(r).who.User.String()) {
+	if a.searches.OnLimit(w, r, membership(r).who.User.String()) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}

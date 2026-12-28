@@ -34,7 +34,7 @@ func membership(r *http.Request) member { m, _ := r.Context().Value(memberKey).(
 
 func (a *api) limit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !a.limiter.allow(clientKey(r)) {
+		if a.limiter.OnLimit(w, r, clientKey(r)) {
 			WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 			return
 		}

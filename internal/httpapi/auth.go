@@ -14,6 +14,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/go-chi/httprate"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -27,18 +28,18 @@ type api struct {
 	app     *store.Store
 	ledger  *ledger.Service
 	log     *slog.Logger
-	limiter *limiter
+	limiter *httprate.RateLimiter
 	// searches and uploads count the logo searches and images of each person.
-	searches, uploads *limiter
+	searches, uploads *httprate.RateLimiter
 	// quoting counts what a person makes the server ask the source of quotes.
-	quoting *limiter
+	quoting *httprate.RateLimiter
 	// puts holds one place for each change of logo being handled.
 	puts chan struct{}
 	// imports counts the files of each person; reading holds one place for each being read.
-	imports *limiter
+	imports *httprate.RateLimiter
 	// suggest asks the AI service, nil without one; suggested counts the questions of each family.
 	suggest   func(context.Context, []string, []string) (map[int]string, error)
-	suggested *limiter
+	suggested *httprate.RateLimiter
 	reading   chan struct{}
 	find      func(context.Context, string) ([]byte, error)
 	visit     func(context.Context, string) ([]byte, []string, error)

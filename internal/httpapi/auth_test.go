@@ -56,9 +56,18 @@ func worldOn(t *testing.T, db *testdb.DB, now time.Time) *world {
 	svc.Log = slog.New(slog.NewTextHandler(w.log, nil))
 	w.svc = svc
 	w.ledger = ledger.New(w.db.App, svc.Now)
-	w.h = New(Deps{find: fakeFind, visit: fakeVisit, Ledger: w.ledger, Suggest: fakeSuggest, Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
+	w.newHandler()
 	return w
 }
+
+func (w *world) newHandler() {
+	log := slog.New(slog.NewTextHandler(w.log, nil))
+	w.h = New(Deps{find: fakeFind, visit: fakeVisit, Ledger: w.ledger, Suggest: fakeSuggest, Ping: ok, Log: log, Auth: w.svc, App: w.db.App})
+}
+
+// forget drops the counts of the rate limits, which run on the real clock: what a window gives back is
+// TestLimiterForgets.
+func (w *world) forget() { w.newHandler() }
 
 // fakeSuggest stands for the AI service: no test calls a real one.
 func fakeSuggest(context.Context, []string, []string) (map[int]string, error) {
@@ -791,10 +800,7 @@ func TestLoginRateLimit(t *testing.T) {
 	if code := try("", "203.0.113.9:6000"); code != 429 {
 		t.Fatalf("peer address: %d", code)
 	}
-	w.pass(time.Minute)
-	if code := try("203.0.113.7", ""); code != 401 {
-		t.Fatalf("after a minute: %d", code)
-	}
+	w.forget()
 
 	c := w.client()
 	for _, path := range []string{"/invitations/inspect", "/invitations/accept/begin", "/invitations/accept/finish", "/auth/login/begin", "/auth/login/finish"} {
@@ -803,7 +809,7 @@ func TestLoginRateLimit(t *testing.T) {
 			c.do("POST", path, `{}`)
 		}
 		c.problem(c.do("POST", path, `{}`), 429, "rate_limited")
-		w.pass(time.Minute)
+		w.forget()
 	}
 }
 
