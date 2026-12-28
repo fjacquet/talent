@@ -402,7 +402,12 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	super(`INSERT INTO talent.invitation (token_hash, kind, space_id, created_by, expires_at)
 		VALUES ('\x01', 'member', $1, $2, $3::timestamptz + interval '1 day')`, space, f.Alice.User, w.now)
 
-	s.values = map[string]string{"privateHolding": privateHolding, "jointHolding": jointHolding, "emptyHolding": emptyHolding,
+	// A token of Alice, to remove.
+	aliceToken := uuid.NewV7()
+	super(`INSERT INTO talent.access_token (id, token_hash, user_id, space_id, name, created_at, expires_at)
+		VALUES ($1, '\x02', $2, $3, 'assistant', $4, $4::timestamptz + interval '1 day')`, aliceToken, f.Alice.User, space, w.now)
+
+	s.values = map[string]string{"aliceToken": aliceToken.String(), "privateHolding": privateHolding, "jointHolding": jointHolding, "emptyHolding": emptyHolding,
 		"privateTrade": privateTrade, "jointTrade": jointTrade, "newHolding": uuid.NewV7().String(), "newTrade": uuid.NewV7().String(),
 		"memberInvitation": "01", "invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],

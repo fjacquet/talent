@@ -30,6 +30,8 @@ type Deps struct {
 	Ledger *ledger.Service
 	// Suggest asks an AI service to file merchants under categories; without it nothing is offered or sent.
 	Suggest func(ctx context.Context, categories, merchants []string) (map[int]string, error)
+	// MCP serves /mcp and the personal tokens that open it; without it neither exists.
+	MCP bool
 	// find stands for the web in the tests; the server has none and searches.
 	find func(context.Context, string) ([]byte, error)
 	// visit is find for the search of many names, which also reads what the page calls itself.
@@ -64,7 +66,9 @@ func New(d Deps) http.Handler {
 			reading:   make(chan struct{}, reading),
 			exporting: make(chan struct{}, exporting),
 			suggest:   d.Suggest,
-			suggested: &limiter{max: suggestions, window: suggestionWindow, now: d.Auth.Now, clients: map[string]*window{}}}
+			suggested: &limiter{max: suggestions, window: suggestionWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			mcpOn:     d.MCP, origin: d.Origin,
+			asked: &limiter{max: mcpRequests, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}}}
 		if d.Suggest != nil {
 			d.Ledger.Suggests = true
 		}
@@ -80,6 +84,10 @@ func New(d Deps) http.Handler {
 				w.Header().Set("Cache-Control", "no-store")
 				r.handler(w, req)
 			})
+		}
+		// Off, the address is left to the web interface, like any unknown one.
+		if d.MCP {
+			mux.Handle("/mcp", a.mcp())
 		}
 	}
 	if d.Web != nil {

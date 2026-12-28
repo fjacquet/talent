@@ -287,6 +287,10 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":{"amount":"10.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":null}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/me/tokens", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
+	// A token is for a family of one's own.
+	{"POST /api/v1/me/tokens", "", `{"name":"assistant","space_id":"{space}"}`, [people]int{201, 201, 201, 201, 201, 201, 201, 404, 404, 401}},
+	{"DELETE /api/v1/me/tokens/{id}", "/me/tokens/{aliceToken}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// {jointHolding} is a position of the shared account, {privateHolding} one of Alice's private one;
 	// {jointTrade} and {privateTrade} are their movements. Below the read level there is no position.
 	{"GET /api/v1/spaces/{space}/accounts/{id}/portfolio", "/spaces/{space}/accounts/{joint}/portfolio", "", [people]int{200, 200, 200, 403 + empty, 404, 404, 404, 404, 404, 401}},

@@ -147,6 +147,8 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		must(err)
 		return m
 	}
+	w.exec(`INSERT INTO talent.access_token (id, token_hash, user_id, space_id, name, created_at, expires_at)
+		VALUES (gen_random_uuid(), sha256(convert_to($1::text, 'UTF8')), $1::uuid, $2, 'x', now(), now() + interval '1 day')`, who.User, who.Space)
 	const iban = "CH5604835012345678009"
 	account, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Books", Type: "current", Currency: "CHF",
 		IBAN: iban, OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
@@ -638,13 +640,16 @@ func TestRestoreFamily(t *testing.T) {
 	alice.want(alice.do("GET", path+"/accounts", nil), 200)
 	after := w.rowsOf(f.Alice.Space)
 	for table, rows := range after {
-		// Deleting a family voids its invitations, and writing takes a number of the space.
-		if table != "invitation" && table != "space" && rows != before[table] {
+		// Deleting a family voids its invitations and tokens, and writing takes a number of the space.
+		if table != "invitation" && table != "access_token" && table != "space" && rows != before[table] {
 			t.Errorf("%s changed", table)
 		}
 	}
 	if after["invitation"] != "" {
 		t.Error("an old invitation came back")
+	}
+	if after["access_token"] != "" {
+		t.Error("a token came back")
 	}
 	if err := w.svc.RestoreSpace(ctx, f.Alice.Space); err != auth.ErrNotRestorable {
 		t.Errorf("restoring a family that is there: %v", err)
