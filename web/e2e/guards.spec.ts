@@ -155,6 +155,18 @@ test('a movement deleted meanwhile keeps what was typed, and says why it is not 
   await expect(page).toHaveURL(new RegExp(`/trade/${made.id}`))
 })
 
+test('a position answered without a curve, as an older server does, still shows', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const { holdings } = await securities(page, ['SEXA'])
+  await page.route(`**/holdings/${holdings[0]}`, async (route) => {
+    const response = await route.fetch()
+    const { curve: _, ...older } = await response.json()
+    await route.fulfill({ response, json: older })
+  })
+  await page.goto(`/holdings/${holdings[0]}`)
+  await expect(title(page, 'SEXA')).toBeVisible()
+})
+
 test('a movement opened from its operation is read anew, and a failed reading says so', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const { space, holdings } = await securities(page, ['SEXA'])
