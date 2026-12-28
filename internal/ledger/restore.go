@@ -241,8 +241,11 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			if err != nil {
 				return err
 			}
-			exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, shops, people) VALUES ("+curSpace+
-				", $1, $2, $3, $4, $5, $6, $7, $8)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color, c.Shops, c.People)
+			if !slices.Contains(taxChoices, c.Tax) {
+				return invalid("tax")
+			}
+			exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, shops, people) VALUES ("+curSpace+
+				", $1, $2, $3, $4, $5, $6, nullif($7, ''), $8, $9)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax, c.Shops, c.People)
 		}
 		for _, k := range d.Known {
 			exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+curSpace+
@@ -287,12 +290,15 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 				}
 			}
 			in := AccountInput{Name: x.Name, Type: x.Type, Currency: x.Currency, IBAN: x.IBAN, Note: x.Note,
-				OpeningBalance: *opening, OpeningDate: date}
+				OpeningBalance: *opening, OpeningDate: date, Pension: x.Pension}
 			if err := in.check(); err != nil {
 				return fmt.Errorf("account %s: %w", x.ID, err)
 			}
 			exec("SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
 				x.ID, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
+			if in.Pension != "" {
+				exec("UPDATE account SET pension = $2 WHERE space_id = "+curSpace+" AND id = $1", x.ID, in.Pension)
+			}
 			for _, r := range x.Rights {
 				level, ok := ParseLevel(r.Level)
 				if !ok || level == LevelNone {
@@ -307,9 +313,14 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			if x.Group != "" {
 				group = &x.Group
 			}
-			if group != nil || x.Position != 0 || x.Hidden || !x.InTotal {
+			// As in SetView: what the mark says anyway is not a choice.
+			var counted *bool
+			if x.InTotal != (x.Pension == "") {
+				counted = &x.InTotal
+			}
+			if group != nil || x.Position != 0 || x.Hidden || counted != nil {
 				exec(`INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
-					VALUES (`+curSpace+`, `+curUser+`, $1, $2, $3, $4, $5)`, x.ID, group, x.Position, x.Hidden, x.InTotal)
+					VALUES (`+curSpace+`, `+curUser+`, $1, $2, $3, $4, $5)`, x.ID, group, x.Position, x.Hidden, counted)
 			}
 			if x.Minimum != nil {
 				amount, currency := text(x.Minimum)
@@ -626,6 +637,15 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			for _, r := range x.Records {
 				exec("INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id) VALUES ("+curSpace+
 					", $1, $2::text::date, $3, $4)", x.Account, string(r.Day), r.Arrival, r.Expense)
+			}
+		}
+
+		for _, x := range d.Claims {
+			exec("INSERT INTO claim (space_id, operation_id, account_id, amount, from_payee_id, closed_at) VALUES ("+curSpace+
+				", $1, $2, $3::text::numeric, $4, $5)", x.Operation, x.Account, x.Amount.String(), x.From, x.ClosedAt)
+			for _, p := range x.Parts {
+				exec(`INSERT INTO claim_part (space_id, operation_id, account_id, refund_id, refund_account_id, amount)
+					VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric)`, x.Operation, x.Account, p.Refund, p.Account, p.Amount.String())
 			}
 		}
 

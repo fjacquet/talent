@@ -134,6 +134,10 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={private}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={newOp}", "", [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/situation", "/spaces/{space}/reports/situation", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/pension", "/spaces/{space}/pension?year=2026", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	// The tax file of the current year, which anybody of the family may ask: it holds what one reads.
+	{"GET /api/v1/spaces/{space}/reports/tax", "/spaces/{space}/reports/tax", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/tax/csv", "/spaces/{space}/reports/tax/csv?language=en", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/todo", "/spaces/{space}/todo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/portfolio", "/spaces/{space}/portfolio", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
@@ -167,6 +171,15 @@ var matrix = []row{
 	{"PUT /api/v1/spaces/{space}/accounts/{id}/loan", "/spaces/{space}/accounts/{loan}/loan", `{"kind":"interest","every_months":3,"first_on":"2026-02-01","insurance":{"amount":"0.00","currency":"CHF"},"rates":[{"from_on":"2026-01-01","rate":"2"}]}`, [people]int{204, 403, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/accounts/{id}/loan/instalments", "/spaces/{space}/accounts/{loan}/loan/instalments", `{"day":"2026-02-01","date":"2026-02-01","paid":{"amount":"101.00","currency":"CHF"},"interest":{"amount":"1.00","currency":"CHF"},"insurance":{"amount":"0.00","currency":"CHF"},"expense_id":"{newExpense}","id":"{newTransfer}","out_id":"{newOut}","in_id":"{newIn}","from":"{joint}"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/accounts/{id}/loan/instalments", "/spaces/{space}/accounts/{loan}/loan/instalments", `{"day":"2026-02-01","date":"2026-02-01","paid":{"amount":"101.00","currency":"CHF"},"interest":{"amount":"1.00","currency":"CHF"},"insurance":{"amount":"0.00","currency":"CHF"},"expense_id":"{newExpense}","id":"{newTransfer}","out_id":"{newOut}","in_id":"{newIn}","from":"{private}"}`, [people]int{201, 404, 403, 403, 404, 404, 404, 404, 404, 401}},
+	// {jointSpent} is claimed, and was partly paid back on Alice's private account, which nobody else learns.
+	// Database only: an outsider gets an empty list.
+	{"GET /api/v1/spaces/{space}/claims", "/spaces/{space}/claims?all=true", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}/claims", "/spaces/{space}/operations/{jointSpent}/claims", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/operations/{id}/claims", "/spaces/{space}/operations/{jointRefund}/claims", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/operations/{id}/claim", "/spaces/{space}/operations/{jointSpent}/claim", `{"amount":{"amount":"4.00","currency":"CHF"}}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/operations/{id}/claim", "/spaces/{space}/operations/{jointSpent}/claim", "", [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/{id}/claim/{action}", "/spaces/{space}/operations/{jointSpent}/claim/close", "", [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/operations/{id}/refunds", "/spaces/{space}/operations/{jointRefund}/refunds", `{"links":[{"operation_id":"{jointSpent}","amount":{"amount":"1.00","currency":"CHF"}}]}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{newOut}","in_id":"{newIn}","from":"{joint}","to":"{empty}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{201, 201, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{newOut}","in_id":"{newIn}","from":"{private}","to":"{joint}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{201, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// The hidden departure's id answers like any id in use.

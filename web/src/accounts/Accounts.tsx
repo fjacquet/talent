@@ -16,6 +16,7 @@ import { useAction } from '../ui/useAction'
 import { AccountMark } from './AccountMark'
 import { arrangement, moved, sections } from './arrange'
 import { Balance, Positions, Totals } from './Balance'
+import { PensionLine } from './Pension'
 
 export function Accounts() {
   const { t } = useTranslation()
@@ -57,6 +58,7 @@ export function Accounts() {
             </Card>
           )}
           <Totals totals={data.totals} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />
+          <PensionLine data={data} />
           {/* The column of a computer names them. */}
           <p className="actions phone-only">
             <Link to="/reports" className="button plain">

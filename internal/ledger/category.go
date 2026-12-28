@@ -31,6 +31,10 @@ type Category struct {
 	Parent *uuid.UUID `json:"parent_id,omitempty"`
 	Icon   string     `json:"icon"`
 	Color  string     `json:"color"`
+	// Tax is the heading of the tax file as chosen, "none" refusing the proposed one; TaxHeading is the
+	// one that applies, computed in Categories.
+	Tax        string `json:"tax,omitempty"`
+	TaxHeading string `json:"tax_heading,omitempty" db:"-"`
 	// Names are those of a starting category in each language, as long as it still bears one of them.
 	Names map[string]string `json:"names,omitempty" db:"-"`
 }
@@ -42,17 +46,20 @@ type CategoryInput struct {
 	Parent *uuid.UUID `json:"parent_id"`
 	Icon   string     `json:"icon"`  // the default when absent
 	Color  string     `json:"color"` // the default when absent
+	Tax    string     `json:"tax"`   // what is proposed when absent
 }
 
 // CategoryPatch changes what it names. Parent counts only when Move is set: nil means the top level.
 type CategoryPatch struct {
 	Name, Sense *string
 	Icon, Color *string
-	Move        bool
-	Parent      *uuid.UUID
+	// Tax "" goes back to what is proposed.
+	Tax    *string
+	Move   bool
+	Parent *uuid.UUID
 }
 
-const selectCategories = "SELECT id, name, sense, parent_id, icon, color FROM category WHERE space_id = " + curSpace
+const selectCategories = "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, '') FROM category WHERE space_id = " + curSpace
 
 // checkLook refuses an icon or a color that is not of the lists; nil is one that is not given.
 func checkLook(icon, color *string) error {
@@ -92,8 +99,8 @@ func category(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) {
 }
 
 func addCategory(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
-	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id, icon, color) VALUES ("+curSpace+
-		", $1, $2, $3, $4, $5, $6)", c.ID, c.Name, c.Sense, c.Parent, c.Icon, c.Color)
+	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax) VALUES ("+curSpace+
+		", $1, $2, $3, $4, $5, $6, nullif($7, ''))", c.ID, c.Name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax)
 	if err != nil {
 		return err
 	}
@@ -103,12 +110,15 @@ func addCategory(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
 // CreateCategory adds a category.
 func (s *Service) CreateCategory(ctx context.Context, who store.Who, in CategoryInput) (out Category, err error) {
 	out = Category{ID: uuid.NewV7(), Sense: in.Sense, Parent: in.Parent,
-		Icon: cmp.Or(in.Icon, Icons[0]), Color: cmp.Or(in.Color, Colors[0])}
+		Icon: cmp.Or(in.Icon, Icons[0]), Color: cmp.Or(in.Color, Colors[0]), Tax: in.Tax}
 	if out.Name, err = cleanName(in.Name, "name"); err != nil {
 		return out, err
 	}
 	if !slices.Contains(senses, in.Sense) {
 		return out, invalid("sense")
+	}
+	if !slices.Contains(taxChoices, in.Tax) {
+		return out, invalid("tax")
 	}
 	if err := checkLook(&out.Icon, &out.Color); err != nil {
 		return out, err
@@ -127,6 +137,9 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 	if p.Sense != nil && !slices.Contains(senses, *p.Sense) {
 		return out, invalid("sense")
 	}
+	if p.Tax != nil && !slices.Contains(taxChoices, *p.Tax) {
+		return out, invalid("tax")
+	}
 	if err := checkLook(p.Icon, p.Color); err != nil {
 		return out, err
 	}
@@ -137,8 +150,9 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 		}
 		_, err = tx.Exec(ctx, `UPDATE category SET name = coalesce($2, name), sense = coalesce($3, sense),
 			parent_id = CASE WHEN $4 THEN $5::uuid ELSE parent_id END,
-			icon = coalesce($6, icon), color = coalesce($7, color) WHERE space_id = `+curSpace+` AND id = $1`,
-			id, p.Name, p.Sense, p.Move, p.Parent, p.Icon, p.Color)
+			icon = coalesce($6, icon), color = coalesce($7, color),
+			tax = CASE WHEN $8::text IS NULL THEN tax ELSE nullif($8, '') END WHERE space_id = `+curSpace+` AND id = $1`,
+			id, p.Name, p.Sense, p.Move, p.Parent, p.Icon, p.Color, p.Tax)
 		if err != nil {
 			return err
 		}

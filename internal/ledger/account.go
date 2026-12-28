@@ -30,9 +30,11 @@ type AccountInput struct {
 	Note           string      `json:"note"`
 	OpeningBalance money.Money `json:"opening_balance"`
 	OpeningDate    string      `json:"opening_date"`
+	// Pension marks a pension account: "2", "3a" or none.
+	Pension string `json:"pension"`
 }
 
-// AccountPatch changes what it names; an empty IBAN or note removes it.
+// AccountPatch changes what it names; an empty IBAN, note or pension mark removes it.
 type AccountPatch struct {
 	Name           *string      `json:"name"`
 	Type           *string      `json:"type"`
@@ -41,6 +43,7 @@ type AccountPatch struct {
 	Note           *string      `json:"note"`
 	OpeningBalance *money.Money `json:"opening_balance"`
 	OpeningDate    *string      `json:"opening_date"`
+	Pension        *string      `json:"pension"`
 }
 
 // Account is one account as one person sees it. The balance level has neither the cleared balance
@@ -51,6 +54,7 @@ type Account struct {
 	Type           string       `json:"type"`
 	Currency       string       `json:"currency"`
 	Closed         bool         `json:"closed"`
+	Pension        string       `json:"pension,omitempty"`
 	Level          string       `json:"level"`
 	Balance        *money.Money `json:"balance,omitempty"`
 	ClearedBalance *money.Money `json:"cleared_balance,omitempty"`
@@ -85,7 +89,14 @@ type Accounts struct {
 	Totals           []money.Money `json:"totals"`
 	TotalsOutOfRange []string      `json:"totals_out_of_range,omitempty"`
 	Unpriced         []Unpriced    `json:"unpriced,omitempty"`
+	// Pension is the sum, per currency, of the open pension accounts left out of the total.
+	Pension         []money.Money `json:"pension,omitempty"`
+	PensionUnpriced []Unpriced    `json:"pension_unpriced,omitempty"`
 }
+
+// inTotal is whether the account a is in the total of the caller, whose view of it is v: what they
+// chose, and without a choice every account but the pension ones.
+const inTotal = "coalesce(v.in_total, a.pension IS NULL)"
 
 // accounts reads in one query the accounts the caller sees, or only the one of id only.
 // The left joins leave row-level security to decide what comes back.
@@ -94,7 +105,7 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		coalesce(x.level, 0), balance_today(a.id)::text,
 		(p.opening_balance + coalesce(c.total, 0))::text,
 		coalesce(p.iban, ''), coalesce(p.note, ''), p.opening_balance::text, coalesce(p.opening_date::text, ''),
-		coalesce(v.group_name, ''), coalesce(v.position, 0), coalesce(v.hidden, false), coalesce(v.in_total, true),
+		coalesce(v.group_name, ''), coalesce(v.position, 0), coalesce(v.hidden, false), `+inTotal+`, coalesce(a.pension, ''),
 		l.id, coalesce(l.site, ''),
 		CASE WHEN v.minimum_currency = a.currency THEN v.minimum::text END,
 		-- The lowest that the planned operations take the balance, day by day.
@@ -121,7 +132,7 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		var cleared, opening, minimum, ahead *string
 		var iban string
 		err = row.Scan(&a.ID, &a.Name, &a.Type, &a.Currency, &a.Closed, &level, &balance, &cleared,
-			&iban, &a.Note, &opening, &a.OpeningDate, &a.Group, &a.Position, &a.Hidden, &a.InTotal,
+			&iban, &a.Note, &opening, &a.OpeningDate, &a.Group, &a.Position, &a.Hidden, &a.InTotal, &a.Pension,
 			&a.Logo, &a.LogoSite, &minimum, &ahead)
 		if err != nil {
 			return a, err
@@ -214,18 +225,28 @@ func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts
 	if err != nil {
 		return Accounts{}, err
 	}
-	out.Totals, out.TotalsOutOfRange, out.Unpriced, err = totals(out.Accounts)
-	if err != nil {
+	if err := out.sum(); err != nil {
 		return Accounts{}, err
 	}
 	return out, nil
 }
 
+// sum fills the totals and the pension line from the accounts.
+func (l *Accounts) sum() (err error) {
+	l.Totals, l.TotalsOutOfRange, l.Unpriced, err = totals(l.Accounts, func(a Account) bool { return a.InTotal })
+	if err != nil {
+		return err
+	}
+	// shortcut: a pension sum too large for an amount is left out unsaid; name it if 10^15 is ever near.
+	l.Pension, _, l.PensionUnpriced, err = totals(l.Accounts, func(a Account) bool { return a.Pension != "" && !a.InTotal })
+	return err
+}
+
 // totals adds up per currency. The sum is exact, so that only the result has to fit.
-func totals(accounts []Account) (sums []money.Money, outOfRange []string, missing []Unpriced, err error) {
+func totals(accounts []Account, counted func(Account) bool) (sums []money.Money, outOfRange []string, missing []Unpriced, err error) {
 	exact, unknown := map[string]*apd.Decimal{}, map[string]bool{}
 	for _, a := range accounts {
-		if a.Closed || !a.InTotal {
+		if a.Closed || !counted(a) {
 			continue
 		}
 		for _, u := range a.Unpriced {
@@ -267,8 +288,12 @@ func totals(accounts []Account) (sums []money.Money, outOfRange []string, missin
 
 // snapshot is what the history keeps of an account: what a reader may see, and nothing personal.
 func snapshot(a Account) map[string]any {
-	return map[string]any{"name": a.Name, "type": a.Type, "currency": a.Currency, "closed": a.Closed,
+	s := map[string]any{"name": a.Name, "type": a.Type, "currency": a.Currency, "closed": a.Closed,
 		"iban_last4": a.IBANLast4, "note": a.Note, "opening_balance": a.OpeningBalance, "opening_date": a.OpeningDate}
+	if a.Pension != "" {
+		s["pension"] = a.Pension
+	}
+	return s
 }
 
 func checkType(t string) error {
@@ -276,6 +301,26 @@ func checkType(t string) error {
 		return invalid("type")
 	}
 	return nil
+}
+
+// checkPension allows a mark on an account that saves only.
+func checkPension(mark, accountType string) error {
+	switch {
+	case mark == "":
+		return nil
+	case (mark == "2" || mark == "3a") && slices.Contains([]string{"savings", "asset", "invest"}, accountType):
+		return nil
+	}
+	return invalid("pension")
+}
+
+// setPension marks an account, or removes its mark with "". The database lets holders do it.
+func setPension(ctx context.Context, tx pgx.Tx, account uuid.UUID, mark string) error {
+	tag, err := tx.Exec(ctx, "UPDATE account SET pension = nullif($2, '') WHERE space_id = "+curSpace+" AND id = $1", account, mark)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrNotFound
+	}
+	return err
 }
 
 func checkDate(d, field string) error {
@@ -301,7 +346,7 @@ func (in *AccountInput) check() (err error) {
 	if in.IBAN, err = cleanIBAN(in.IBAN); err != nil {
 		return err
 	}
-	for _, err := range []error{checkType(in.Type), checkDate(in.OpeningDate, "opening_date"), checkNote(in.Note)} {
+	for _, err := range []error{checkType(in.Type), checkDate(in.OpeningDate, "opening_date"), checkNote(in.Note), checkPension(in.Pension, in.Type)} {
 		if err != nil {
 			return err
 		}
@@ -336,7 +381,7 @@ func (s *Service) addAccount(ctx context.Context, tx pgx.Tx, seq int64, in Accou
 		// Sent again: the account as it is now. Anything else under this id is refused by create_account.
 		sent, err := s.account(ctx, tx, id)
 		switch {
-		case err == nil && sent.Level == levelNames[LevelHolder] && sent.Name == in.Name && sent.Type == in.Type && sent.Currency == in.Currency:
+		case err == nil && sent.Level == levelNames[LevelHolder] && sent.Name == in.Name && sent.Type == in.Type && sent.Currency == in.Currency && sent.Pension == in.Pension:
 			return sent, nil
 		case err != nil && !errors.Is(err, ErrNotFound):
 			return out, err
@@ -346,6 +391,11 @@ func (s *Service) addAccount(ctx context.Context, tx pgx.Tx, seq int64, in Accou
 		id, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
 	if err != nil {
 		return out, err
+	}
+	if in.Pension != "" {
+		if err = setPension(ctx, tx, id, in.Pension); err != nil {
+			return out, err
+		}
 	}
 	if out, err = s.account(ctx, tx, id); err != nil {
 		return out, err
@@ -420,6 +470,16 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		text := m.String()
 		opening = &text
 	}
+	mark, accountType := before.Pension, before.Type
+	if p.Pension != nil {
+		mark = *p.Pension
+	}
+	if p.Type != nil {
+		accountType = *p.Type
+	}
+	if err := checkPension(mark, accountType); err != nil {
+		return out, err
+	}
 	// A closed account keeps its zero balance.
 	if before.Closed && (opening != nil || currency != before.Currency) {
 		return out, conflict("account_closed")
@@ -430,6 +490,10 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	if currency != before.Currency {
 		// Amounts agreed in one currency say nothing in another: the terms of a loan are to be set again.
 		if _, err := tx.Exec(ctx, "DELETE FROM loan WHERE space_id = "+curSpace+" AND account_id = $1", id); err != nil {
+			return out, err
+		}
+		// The claims left by deleted expenses neither.
+		if _, err := tx.Exec(ctx, "DELETE FROM claim WHERE space_id = "+curSpace+" AND account_id = $1", id); err != nil {
 			return out, err
 		}
 		// The amount trigger checks the opening balance against each currency in turn.
@@ -449,6 +513,11 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	}
 	if tag.RowsAffected() != 1 {
 		return out, ErrNotFound
+	}
+	if p.Pension != nil {
+		if err := setPension(ctx, tx, id, *p.Pension); err != nil {
+			return out, err
+		}
 	}
 	if p.IBAN != nil || p.Note != nil || opening != nil || p.OpeningDate != nil {
 		tag, err = tx.Exec(ctx, `UPDATE account_private SET

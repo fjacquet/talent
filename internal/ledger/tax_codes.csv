@@ -1,0 +1,11 @@
+code,key,fr,en
+300,insurance,"Primes d’assurance-maladie et accidents, assurances sur la vie","Health and accident insurance premiums, life insurance"
+310,pillar3a,Prévoyance individuelle liée (pilier 3a),Tied pension savings (pillar 3a)
+410,securities,Titres et autres placements de capitaux,Securities and other capital investments
+420,cash,"Numéraire, billets de banque, métaux précieux et crypto-monnaies","Cash, banknotes, precious metals and cryptocurrencies"
+445,other,Autre fortune et revenus de fortune,Other wealth and income from it
+610,debts,Intérêts et dettes,Interest and debts
+618,training,"Frais de formation, de perfectionnement et de reconversion",Training and retraining costs
+670,childcare,Frais de garde,Childcare costs
+710,health,Frais médicaux et dentaires,Medical and dental costs
+720,donation,Dons à des institutions d’utilité publique,Gifts to public-interest institutions

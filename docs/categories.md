@@ -11,6 +11,8 @@ Dès que vous en renommez une, votre nom est le même pour tous et n'est jamais 
 figure dans la liste de départ : toute catégorie qui porte l'un de ces noms, même créée à la main,
 s'affiche traduite.
 
+Une catégorie peut aussi dire où ses lignes vont dans le [dossier impôts](impots.md).
+
 ## Fusionner deux catégories
 
 Ouvrez une catégorie, puis **Fusionner avec…**. Tout ce qu'elle contient passe dans l'autre : les

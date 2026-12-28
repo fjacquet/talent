@@ -24,7 +24,7 @@ est absent.
 | `family` | `id`, `name`, `timezone`. |
 | `members[]` | `id`, `name`, `role` (`admin` ou `member`). |
 | `former_members[]` | Ceux qui ont quitté la famille et que l'historique nomme : `id`, `name`. |
-| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`, `shops` et `people` (guident la recherche des logos). |
+| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`, `tax` (rubrique choisie pour le dossier impôts, `none` : aucune), `shops` et `people` (guident la recherche des logos). |
 | `known_labels[]` | Noms connus : `kind` (`name` ou `word`), `sense`, `label`, `category_id`, `position` (entre deux mots trouvés, le plus petit l'emporte). |
 | `known_sites[]` | Sites des commerçants : `label`, `site` (absent : refusé), `file` (le logo dans le ZIP). |
 | `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`, `merged_into` (un ancien nom, fusionné dans ce tiers, qui y mène toujours). |
@@ -38,6 +38,7 @@ est absent.
 | `budgets[]` | Budgets que vous voyez : `id`, `owner_id`, `name`, `currency`, `account_ids`, `shared_with` (pour vos budgets), `lines[]` (`id`, `category_id` absent pour les autres catégories, `side` (`spent`, `received`), `every`, `unit` (`week`, `month`, `year`), `starts_on`, `ends_on`, `carry`, `amounts[]` : `from_on`, `amount`). Ce qui est dépensé n'y est pas : il se calcule. |
 | `goals[]` | Vos objectifs d'épargne : `id`, `name`, `account_id`, `target`, `due_on`, `set_aside` (mis de côté pour cet objectif, absent sans montant). Une provision ajoute `every_months`, `due_anchor` (la date choisie) et `set_on` (dernier effort mis de côté). |
 | `loans[]` | Les emprunts des comptes que vous lisez : `account_id`, `kind` (`fixed` ou `interest`), `every_months`, `first_on`, `instalments`, `insurance`, `rates` (`from_on`, `rate`, `repayment`), `interest_category_id`, `insurance_category_id`, `paying_account_id` (si vous voyez ce compte) et `records` (`day`, `arrival_id`, `expense_id` : les opérations qui ont enregistré une échéance). |
+| `claims[]` | Les dépenses à vous faire rembourser, des comptes que vous lisez : `operation_id`, `account_id`, `amount`, `from_payee_id` (qui rembourse, si vous voyez ce tiers), `closed_at` (plus rien n'est attendu) et `parts` (`refund_id`, `account_id`, `amount` : les entrées d'argent reliées, des comptes que vous lisez). |
 | `saved_reports[]` | Vos rapports enregistrés : `id`, `name`, `period` (`month`, `quarter`, `year`, `free`), `back` (période relative : 0 celle en cours, 1 la précédente) ou `from` et `to` (dates fixes), `side`, `by`, `compare`, `account_ids` (absent : tous les comptes). |
 | `import_rules[]` | Vos règles d’import, la première gagne : `id`, `text` (le libellé contient), `sense` (`expense`, `income`), `min`, `max` (montant sans signe), `account_id`, `payee`, `category_id`, `excluded` (hors rapports et budgets). |
 | `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
@@ -45,7 +46,7 @@ est absent.
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
 
 **Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`, `invest`), `currency`,
-`closed`, `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
+`closed`, `pension` (`2` ou `3a`, sur un compte de prévoyance), `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
 `note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total`, `minimum` (votre
 rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux des comptes dont vous
 êtes titulaire), et pour un compte de titres `values[]` (la valeur des positions, par devise de cotation)

@@ -31,7 +31,8 @@ import { AccountCurve } from './AccountCurve'
 import { arrangement } from './arrange'
 import { AccountTotal, Balance, Positions } from './Balance'
 import { Below, MinimumForm } from './Minimum'
-import { AccountFields, opening, type Draft } from './fields'
+import { AccountFields, markOf, opening, type Draft } from './fields'
+import { Paid } from './Pension'
 
 /** The balance and the operations of an account; with `edit`, the forms that change it. */
 export function AccountPage({ edit }: { edit?: boolean }) {
@@ -141,6 +142,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
             {account.level !== 'balance' && <StatementLink accountId={account.id} />}
             {account.level !== 'balance' && <LinesLink accountId={account.id} />}
           </div>
+          {account.pension === '3a' && account.level !== 'balance' && <Paid account={account} />}
           <div className="columns wide">
             {account.level !== 'balance' && (
               <NeedsNetwork>
@@ -242,6 +244,7 @@ function draftOf(account: Account, language: string): Draft {
     date: account.opening_date ?? '',
     iban: '',
     note: account.note ?? '',
+    pension: account.pension ?? '',
   }
 }
 
@@ -272,6 +275,7 @@ function Edit({ account, language }: { account: Account; language: string }) {
         // Empty removes it.
         ...((changed('iban') || dropping) && { iban: draft.iban }),
         ...(changed('note') && { note: draft.note }),
+        ...(markOf(draft) !== markOf(before) && { pension: markOf(draft) }),
       },
     })
     saved(draftOf(data!, language))

@@ -1423,6 +1423,11 @@ export interface paths {
                         opening_balance: components["schemas"]["Money"];
                         /** Format: date */
                         opening_date: string;
+                        /**
+                         * @description A pension account, on savings, asset or invest only; it is then out of the total unless put there
+                         * @enum {string}
+                         */
+                        pension?: "" | "2" | "3a";
                     };
                 };
             };
@@ -1521,6 +1526,11 @@ export interface paths {
                         opening_balance?: components["schemas"]["Money"];
                         /** Format: date */
                         opening_date?: string;
+                        /**
+                         * @description Empty removes the mark
+                         * @enum {string}
+                         */
+                        pension?: "" | "2" | "3a";
                     };
                 };
             };
@@ -1792,7 +1802,7 @@ export interface paths {
                             /** Format: int32 */
                             position?: number;
                             hidden?: boolean;
-                            /** @description True when absent */
+                            /** @description When absent, true but for a pension account */
                             in_total?: boolean;
                         }[];
                     };
@@ -2097,6 +2107,7 @@ export interface paths {
                         icon?: components["schemas"]["Icon"];
                         /** @description slate when absent */
                         color?: components["schemas"]["Color"];
+                        tax?: components["schemas"]["TaxChoice"];
                     };
                 };
             };
@@ -2455,6 +2466,8 @@ export interface paths {
                         parent_id?: string | null;
                         icon?: components["schemas"]["Icon"];
                         color?: components["schemas"]["Color"];
+                        /** @description Empty: back to what is proposed */
+                        tax?: components["schemas"]["TaxChoice"];
                     };
                 };
             };
@@ -2948,6 +2961,264 @@ export interface paths {
                 422: components["responses"]["Refused"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The expenses that are to be paid back, oldest first, of the accounts that one reads. What arrived counts only when one reads the account where it did */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description true adds those closed or paid */
+                    all?: "true" | "false";
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClaimBook"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/{id}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The claim of an expense; for money received, those it may be linked to and what it paid */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OperationClaims"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/{id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Ask for an expense to be paid back, or change what is asked: at most the expense; from is the name of who pays back, absent or empty for nobody */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        amount: components["schemas"]["Money"];
+                        from?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        /** Stop expecting anything of an expense; asking again finds what was linked */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/{id}/claim/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a claim whose rest will not come (close), or take that back (reopen) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                    action: "close" | "reopen";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/{id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace what money received pays back. Not more than the money (`claim_over_refund`) nor than what is left of each claim (`claim_over_left`), both as far as one sees. Money without category takes that of the expenses when they have only one */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        links: {
+                            /** Format: uuid */
+                            operation_id: string;
+                            amount: components["schemas"]["Money"];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4169,6 +4440,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/tax": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The figures of one year to copy into a tax return, under the codes of the canton of Vaud, of the accounts one reads. Nothing is converted nor limited; what the figures lack is said */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: the current year, in January and February the one before */
+                    year?: number;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaxReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/tax/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same report as a CSV file, one figure a line, its code first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: the current year, in January and February the one before */
+                    year?: number;
+                    /** @description Absent: fr */
+                    language?: "fr" | "en";
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": unknown;
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/reports/situation": {
         parameters: {
             query?: never;
@@ -4197,6 +4560,64 @@ export interface paths {
                         "application/json": components["schemas"]["Situation"];
                     };
                 };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/pension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What was paid in a year into the 3a accounts that one reads */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: the current one */
+                    year?: number;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            year: number;
+                            contributions: {
+                                /**
+                                 * Format: uuid
+                                 * @description The one holder of the accounts; absent when there are several, or when one is no holder and so is not told
+                                 */
+                                user_id?: string;
+                                /** @description Transfers in, less those back to an account that is no 3a */
+                                paid: components["schemas"]["Money"];
+                                /** @description Of who is in a pension fund; absent without a holder, for another currency than CHF, or for a year that is not known */
+                                ceiling?: components["schemas"]["Money"];
+                                accounts: string[];
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
                 401: components["responses"]["Unauthenticated"];
                 404: components["responses"]["NotFound"];
             };
@@ -8687,6 +9108,57 @@ export interface components {
                 missing: boolean;
             };
         };
+        Claim: {
+            /**
+             * Format: uuid
+             * @description The expense
+             */
+            operation_id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            on: string;
+            /** @description That of the expense */
+            payee?: string;
+            /**
+             * Format: uuid
+             * @description Who pays back
+             */
+            from_payee_id?: string;
+            from_name?: string;
+            /** @description Asked, at most the expense as it is now */
+            amount: components["schemas"]["Money"];
+            received: components["schemas"]["Money"];
+            left: components["schemas"]["Money"];
+            closed: boolean;
+            parts: components["schemas"]["ClaimPart"][];
+        };
+        ClaimPart: {
+            /**
+             * Format: uuid
+             * @description The expense
+             */
+            operation_id: string;
+            /**
+             * Format: uuid
+             * @description The money received
+             */
+            refund_id: string;
+            /** Format: date */
+            on: string;
+            amount: components["schemas"]["Money"];
+        };
+        ClaimBook: {
+            claims: components["schemas"]["Claim"][];
+            /** @description Still expected of the open ones, by currency */
+            totals: components["schemas"]["Money"][];
+        };
+        OperationClaims: {
+            claim?: components["schemas"]["Claim"];
+            /** @description For money received: open claims in its currency and those it paid, on accounts whose operations the caller may change, what is left being told without it; the same payee first, then the oldest, 50 at most */
+            candidates: components["schemas"]["Claim"][];
+            parts: components["schemas"]["ClaimPart"][];
+        };
         Money: {
             amount: string;
             currency: string;
@@ -8825,6 +9297,8 @@ export interface components {
             }[];
         };
         Todo: {
+            /** @description Open claims older than 60 days, oldest first */
+            claims: components["schemas"]["Claim"][];
             /** @description Loans with an instalment past and not recorded, the oldest one */
             loans: {
                 /** Format: uuid */
@@ -9026,6 +9500,11 @@ export interface components {
             type: components["schemas"]["AccountType"];
             currency: string;
             closed: boolean;
+            /**
+             * @description Absent when the account is no pension account
+             * @enum {string}
+             */
+            pension?: "2" | "3a";
             /** @enum {string} */
             level: "balance" | "read" | "edit" | "holder";
             /** @description Absent when out of range */
@@ -9077,6 +9556,12 @@ export interface components {
             }[];
             accounts: components["schemas"]["Account"][];
             totals: components["schemas"]["Money"][];
+            /** @description As in Accounts */
+            pension?: components["schemas"]["Money"][];
+            pension_unpriced?: {
+                currency: string;
+                name?: string;
+            }[];
             totals_out_of_range?: string[];
             categories: components["schemas"]["Category"][];
             payees: components["schemas"]["PayeeSuggestion"][];
@@ -9098,6 +9583,13 @@ export interface components {
             }[];
             /** @description The currencies whose total is too large for an amount, and left out of totals */
             totals_out_of_range?: string[];
+            /** @description One per currency, over the open pension accounts left out of totals */
+            pension?: components["schemas"]["Money"][];
+            /** @description What the pension sum lacks for want of a price */
+            pension_unpriced?: {
+                currency: string;
+                name?: string;
+            }[];
         };
         Right: {
             /** Format: uuid */
@@ -9117,6 +9609,111 @@ export interface components {
              */
             recovered_at?: string;
         };
+        /**
+         * @description A heading of the tax file; none refuses the proposed one
+         * @enum {string}
+         */
+        TaxChoice: "" | "interest" | "health" | "insurance" | "donation" | "training" | "childcare" | "none";
+        TaxCode: {
+            code: string;
+            key: string;
+            fr: string;
+            en: string;
+        };
+        TaxNamed: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            account_id?: string;
+            /** Format: date */
+            day?: string;
+        };
+        TaxMissing: {
+            late: components["schemas"]["TaxNamed"][];
+            uncategorized: number;
+            unpriced: components["schemas"]["TaxNamed"][];
+            old_prices: components["schemas"]["TaxNamed"][];
+            splits: components["schemas"]["TaxNamed"][];
+            balance_only: components["schemas"]["TaxNamed"][];
+            interest_unknown: components["schemas"]["TaxNamed"][];
+            out_of_range: string[];
+        };
+        TaxAccount: {
+            code?: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            number?: string;
+            balance?: components["schemas"]["Money"];
+            interest?: components["schemas"]["Money"];
+            values?: components["schemas"]["Money"][];
+            closed?: boolean;
+        };
+        TaxMove: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            kind: "buy" | "sell" | "in" | "out";
+            quantity: string;
+        };
+        TaxHolding: {
+            code: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            account_name: string;
+            name: string;
+            isin?: string;
+            quantity: string;
+            price?: string;
+            /** Format: date */
+            price_day?: string;
+            value?: components["schemas"]["Money"];
+            dividends: components["schemas"]["Money"];
+            withheld_tax: components["schemas"]["Money"];
+            rewards?: components["schemas"]["Money"];
+            moves: components["schemas"]["TaxMove"][];
+        };
+        TaxDebt: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            loan: boolean;
+            due: components["schemas"]["Money"];
+            interest?: components["schemas"]["Money"];
+        };
+        TaxContribution: {
+            name: string;
+            paid: components["schemas"]["Money"];
+        };
+        TaxDeduction: {
+            code: string;
+            heading: components["schemas"]["TaxChoice"];
+            total: components["schemas"]["Money"];
+            expected?: components["schemas"]["Money"];
+        };
+        TaxTotal: {
+            code: string;
+            total: components["schemas"]["Money"];
+        };
+        TaxReport: {
+            year: number;
+            provisional: boolean;
+            /** Format: date */
+            day: string;
+            years: number[];
+            missing: components["schemas"]["TaxMissing"];
+            codes: components["schemas"]["TaxCode"][];
+            accounts: components["schemas"]["TaxAccount"][];
+            holdings: components["schemas"]["TaxHolding"][];
+            debts: components["schemas"]["TaxDebt"][];
+            contributions: components["schemas"]["TaxContribution"][];
+            deductions: components["schemas"]["TaxDeduction"][];
+            totals: components["schemas"]["TaxTotal"][];
+            pension: components["schemas"]["TaxAccount"][];
+        };
         Category: {
             /** Format: uuid */
             id: string;
@@ -9129,6 +9726,10 @@ export interface components {
              * @description Absent at the top level
              */
             parent_id?: string;
+            /** @description As chosen; absent when nothing was */
+            tax?: components["schemas"]["TaxChoice"];
+            /** @description The one that applies, chosen or proposed; absent: none */
+            tax_heading?: components["schemas"]["TaxChoice"];
             /** @description Of a starting category that still bears one of these names: show the one of the interface's language. Absent once the family renamed it */
             names?: {
                 fr: string;
@@ -9335,7 +9936,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer` */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer`, `claim_over_left` or `claim_over_refund` */
         Refused: {
             headers: {
                 [name: string]: unknown;

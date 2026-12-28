@@ -25,6 +25,8 @@ type Todo struct {
 	Late []Operation `json:"late"`
 	// Loans have an instalment past and not recorded.
 	Loans []LoanDue `json:"loans"`
+	// Claims are open and old, oldest first.
+	Claims []Claim `json:"claims"`
 }
 
 // ImportDue is an account whose latest bank line or imported movement, of the day Last, is old.
@@ -141,7 +143,10 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		for i, a := range accounts {
 			ids[i] = a.id
 		}
-		out.Loans, err = s.loansDue(ctx, tx, ids, today)
+		if out.Loans, err = s.loansDue(ctx, tx, ids, today); err != nil {
+			return err
+		}
+		out.Claims, err = s.lateClaims(ctx, tx, ids, today)
 		return err
 	})
 	if err != nil {

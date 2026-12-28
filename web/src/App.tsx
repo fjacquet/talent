@@ -7,6 +7,7 @@ import { NewAccount } from './accounts/NewAccount'
 import { SharePage } from './accounts/Share'
 import { BudgetScreen } from './budgets/BudgetForm'
 import { Budgets } from './budgets/Budgets'
+import { Claims } from './claims/Claims'
 import { GoalScreen } from './budgets/GoalForm'
 import { DeleteFamily } from './family/DeleteFamily'
 import { Family } from './family/Family'
@@ -22,6 +23,7 @@ import { EntryScreen } from './operations/EntryScreen'
 import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
 import { Reports } from './reports/Reports'
+import { Tax } from './reports/Tax'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
 import { ExportData } from './settings/ExportData'
@@ -61,6 +63,7 @@ export function App() {
                           <Route path="/todo" element={online(<TodoPage />)} />
                           <Route path="/operations" element={<OperationsScreen />} />
                           <Route path="/operations/:id" element={<OperationDetail />} />
+                          <Route path="/claims" element={online(<Claims />)} />
                           <Route path="/schedules" element={<Schedules />} />
                           <Route path="/accounts" element={<Accounts />} />
                           <Route path="/accounts/new" element={online(<NewAccount />)} />
@@ -77,6 +80,7 @@ export function App() {
                           <Route path="/portfolio" element={online(<AllPositions />)} />
                           <Route path="/settings/payees" element={online(<Payees />)} />
                           <Route path="/reports" element={online(<Reports />)} />
+                          <Route path="/reports/tax" element={online(<Tax />)} />
                           <Route path="/budgets" element={online(<Budgets />)} />
                           <Route path="/budgets/new" element={online(<BudgetScreen />)} />
                           <Route path="/budgets/:id" element={online(<BudgetScreen />)} />

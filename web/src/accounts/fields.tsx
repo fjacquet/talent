@@ -19,7 +19,16 @@ export type Draft = {
   date: string
   iban: string
   note: string
+  /** '', '2' or '3a'; counts only on a type that saves. */
+  pension: Pension
 }
+
+export type Pension = '' | '2' | '3a'
+
+const saves = (type: AccountType) => type === 'savings' || type === 'asset' || type === 'invest'
+
+/** The mark to send: none on a type that cannot have one. */
+export const markOf = (draft: Draft): Pension => (saves(draft.type) ? draft.pension : '')
 
 export function amountError(t: ReturnType<typeof useTranslation>['t'], error: AmountError, text: string, currency: string) {
   const count = scaleOf(currency)
@@ -89,6 +98,16 @@ export function AccountFields({
           ))}
         </select>
       </label>
+      {saves(draft.type) && (
+        <label className="field">
+          <span>{t('pension')}</span>
+          <select value={draft.pension} onChange={(event) => change({ pension: event.target.value as Pension })}>
+            <option value="">{t('pensionNone')}</option>
+            <option value="2">{t('pension2')}</option>
+            <option value="3a">{t('pension3a')}</option>
+          </select>
+        </label>
+      )}
       <label className="field">
         <span>{t('currency')}</span>
         <select value={draft.currency} onChange={(event) => change({ currency: event.target.value })}>
