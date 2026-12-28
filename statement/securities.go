@@ -354,21 +354,19 @@ func frenchTime(s string) (day, at string, ok bool) {
 // frenchMoney reads "69 924,87 CHF".
 func frenchMoney(s string) (decimal.Decimal, string, bool) {
 	s = strings.TrimSpace(s)
-	i := strings.LastIndexFunc(s, func(r rune) bool { return r < 'A' || r > 'Z' })
-	if i < 0 {
-		return decimal.Zero, "", false
-	}
-	cur, known := parseCurrency(s[i+1:])
-	amount, ok := parseAmount(s[:i+1], ",")
+	// The space before the code may be a no-break one, of several bytes.
+	figure := strings.TrimRightFunc(s, func(r rune) bool { return r >= 'A' && r <= 'Z' })
+	cur, known := parseCurrency(s[len(figure):])
+	amount, ok := parseAmount(figure, ",")
 	return amount, cur, known && ok && !amount.IsNegative()
 }
 
 func parseCrypto(b *builder, data []byte) error {
 	type reward struct {
-		rec      record
-		day, cur string
-		m        Movement
-		at       string
+		rec record
+		day string
+		m   Movement
+		at  string
 	}
 	var rewards []reward
 	var currencies []string

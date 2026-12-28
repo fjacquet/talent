@@ -125,8 +125,10 @@ type camtEntry struct {
 
 func joinTexts(texts ...string) string {
 	var kept []string
+	seen := map[string]bool{}
 	for _, t := range texts {
-		if t = strings.TrimSpace(t); t != "" && !slices.Contains(kept, t) {
+		if t = strings.TrimSpace(t); t != "" && !seen[t] {
+			seen[t] = true
 			kept = append(kept, t)
 		}
 	}

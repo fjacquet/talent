@@ -483,8 +483,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 		}
 	}
 	found := map[string]PayeeSuggestion{}
-	result, err := tx.Query(ctx, `SELECT n.name, p.id, p.name FROM unnest($1::text[]) n(name)
-		CROSS JOIN LATERAL (`+payeeByName("n.name")+`) p`, names)
+	result, err := tx.Query(ctx, payeesByName, names)
 	if err != nil {
 		return nil, err
 	}

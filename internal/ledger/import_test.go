@@ -680,4 +680,68 @@ func TestImportRowCap(t *testing.T) {
 	if !errors.As(err, &rule) || rule.Code != "too_large" {
 		t.Fatalf("csv: err = %v", err)
 	}
+
+	// Nor is one endless line, before the columns are known.
+	_, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: []byte("a;b\n" + strings.Repeat(";", 70_000))})
+	if !errors.As(err, &rule) || rule.Code != "too_large" {
+		t.Fatalf("line: err = %v", err)
+	}
+
+	// With the columns given too: a file that cannot be guessed is one whose lines are not counted.
+	_, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv",
+		Data: []byte(strings.Repeat("x", 70_000) + "\nD;A;T\n01.01.2026;1;a\n"),
+		Mapping: &statement.Mapping{Encoding: "utf-8", Separator: ";", Skip: 1, Header: true, Date: 1, Amount: 2, Text: 3,
+			DateFormat: "02.01.2006", Decimal: ".", Money: "CHF"}})
+	if !errors.As(err, &rule) || rule.Code != "too_large" {
+		t.Fatalf("above the header: err = %v", err)
+	}
+}
+
+// A reused reference met out of order: the row held already is found whatever its place in the file.
+func TestReusedReferenceOutOfOrderIsWrittenOnce(t *testing.T) {
+	b := newBook(t)
+	old := bankEntry{5, -2000, "X", "shop"}
+	all := []bankEntry{{1, -1000, "X", "fee"}, old}
+	b.load(b.Alice, camt(ibanJoint, 100000, 5, 5, all)) // the 5th alone
+	p, r := b.load(b.Alice, camt(ibanJoint, 100000, 1, 5, all))
+	want(t, decisions(p), "new", "known")
+	golden(t, r)
+	want(t, decisions(b.preview(b.Alice, camt(ibanJoint, 100000, 1, 5, all))), "known", "known")
+}
+
+// Three rows of one reference, two of them equal in amount and day, then read again in another order.
+func TestOneReferenceForThreeRowsIsHeldInAnyOrder(t *testing.T) {
+	b := newBook(t)
+	twin, other := bankEntry{5, -2000, "X", "shop"}, bankEntry{1, -1000, "X", "fee"}
+	p, r := b.load(b.Alice, camt(ibanJoint, 100000, 1, 5, []bankEntry{twin, other, twin}))
+	want(t, decisions(p), "new", "new", "new")
+	golden(t, r)
+	for _, order := range [][]bankEntry{{twin, other, twin}, {other, twin, twin}, {twin, twin, other}} {
+		want(t, decisions(b.preview(b.Alice, camt(ibanJoint, 100000, 1, 5, order))), "known", "known", "known")
+	}
+	// A row held without a bank link still says so.
+	b.exec(b.Alice, "DELETE FROM allocation WHERE line_id IN (SELECT id FROM bank_line WHERE amount = -10)")
+	want(t, decisions(b.preview(b.Alice, camt(ibanJoint, 100000, 1, 5, []bankEntry{twin, other, twin}))), "known", "known:unlinked", "known")
+}
+
+// A reference that ends like a rank of another is not that other one.
+func TestReferenceEndingLikeARankIsItsOwn(t *testing.T) {
+	b := newBook(t)
+	b.load(b.Alice, camt(ibanJoint, 100000, 1, 31, []bankEntry{{5, -2000, "A:2", "shop"}}))
+	_, r := b.load(b.Alice, camt(ibanJoint, 98000, 1, 31, []bankEntry{{5, -2000, "A", "other"}}))
+	if r.Accounts[0].Talent.String() != "960.00" {
+		t.Fatalf("books = %s", r.Accounts[0].Talent.String())
+	}
+}
+
+// A rank that an undo freed does not hide the one held above it, as long as the file has the rows.
+func TestRankAboveAnUndoneOneIsFound(t *testing.T) {
+	b := newBook(t)
+	first := []bankEntry{{1, -1000, "X", "fee"}}
+	_, r := b.load(b.Alice, camt(ibanJoint, 100000, 1, 1, first))
+	both := camt(ibanJoint, 100000, 1, 5, append(first, bankEntry{5, -2000, "X", "shop"}))
+	p, _ := b.load(b.Alice, both)
+	want(t, decisions(p), "known", "new")
+	b.must(b.UndoImport(ctx, b.Alice, r.ID))
+	want(t, decisions(b.preview(b.Alice, both)), "new", "known")
 }

@@ -148,8 +148,7 @@ func (s *Service) previewLogos(ctx context.Context, tx pgx.Tx, p *Preview) error
 	if len(names) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT n.name, logo.id FROM (SELECT DISTINCT unnest($1::text[]) AS name) n
-		CROSS JOIN LATERAL (`+payeeByName("n.name")+`) p
+	rows, err := tx.Query(ctx, `SELECT p.name, logo.id FROM (`+payeesByName+`) p(name, id, stored)
 		JOIN logo ON logo.space_id = `+curSpace+` AND logo.payee_id = p.id`+s.readableLogo(), names)
 	if err != nil {
 		return err
