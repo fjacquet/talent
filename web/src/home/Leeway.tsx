@@ -93,7 +93,7 @@ export function LeewayCard() {
   const figures = useLeeway().data?.currencies
   if (!figures?.length) return null
   return (
-    <Link to="/reports/leeway" className="card figures-link home-month">
+    <Link to="/reports/leeway" className="card figures-link home-leeway">
       {figures.map((figure) => (
         <div key={figure.currency}>
           <p className="hint">

@@ -67,6 +67,9 @@ func TestLeeway(t *testing.T) {
 			[]dueEntry{at("2027-03-12", "30", "Refund"), at("2027-03-15", "-200", "Bill"), salary, at("2027-03-25", "-900", "Rent"),
 				at("2027-04-25", "4100", "Salary")}, nil,
 			"2027-03-25 income=4000.00 days=15 left=830.00 per=55.33 balance=1000.00 planned=30.00 planned=-200.00"},
+		// The rule of the document as it is written: alone, a refund is the largest, so it is run to.
+		{"a small refund alone is taken for the income", bank, []dueEntry{at("2027-03-12", "30", "Refund")}, nil,
+			"2027-03-12 income=30.00 days=2 left=1000.00 per=500.00 balance=1000.00"},
 		{"a late income and one due today are named, not counted; a late bill is counted", bank,
 			[]dueEntry{at("2027-03-09", "4000", "Salary"), at("2027-03-10", "20", "Refund"), at("2027-03-01", "-100", "Late bill")}, nil,
 			"2027-03-31 days=22 left=900.00 per=40.90 late=4000.00 late=20.00 balance=1000.00 planned=-100.00"},

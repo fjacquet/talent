@@ -14,7 +14,9 @@ func TestYearRepeatsTheReports(t *testing.T) {
 	b := newBudgetBook(t) // 15 April 2026; the accounts open on testdb.Opening
 	b.add(b.Joint, "2026-01-10", "-120.00", &b.Food)
 	b.add(b.Joint, "2026-02-10", "4000.00", &b.salary)
-	b.add(b.Private, "2026-02-11", "-30.00", &b.Food)
+	secret := b.spend(b.Private, "-777.00")
+	secret.OperatedOn, secret.Payee = date("2026-02-11"), "Surgeon"
+	b.create(b.Alice, secret)
 	b.book = b.at("2027-03-01T10:00:00Z")
 
 	year, err := b.Year(ctx, b.Alice, 2026)
@@ -51,7 +53,11 @@ func TestYearRepeatsTheReports(t *testing.T) {
 	b.must(err)
 	text, err := json.Marshal(of)
 	b.must(err)
-	for _, hidden := range []string{b.Private.String(), "Private", "-30.00"} {
+	// The joint account alone: 120 of food.
+	if got := of.Flows.Currencies[0].Spent.String(); got != "120.00" {
+		t.Errorf("Bruno spent %s", got)
+	}
+	for _, hidden := range []string{b.Private.String(), "Surgeon", "777.00"} {
 		if strings.Contains(string(text), hidden) {
 			t.Errorf("Bruno is told %q: %s", hidden, text)
 		}
