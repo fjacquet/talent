@@ -474,6 +474,8 @@ func covered(rule Rule, marks []mark, day Date) bool {
 // pastDay is the day of cur, just before today, that stands for the next occurrence of old, written or
 // beyond the horizon: half a step back at most, and the same occurrence as that one. None when marks hold
 // that one (paid, or changed or removed by hand), hold the day or, of a single month, its month.
+// It asks covered of every mark, not covers as writeDue does: a day already past is written back only when
+// no payment of any step stands for it. Stricter, so writeDue still writes what is answered here.
 func pastDay(old, cur Rule, marks []mark, today Date) (Date, bool) {
 	// Further than this it is not the same occurrence as a day already past.
 	ahead := old.Days(today, addDays(today, max(31, cur.interval()/2)))
