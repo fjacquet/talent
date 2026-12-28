@@ -8178,6 +8178,8 @@ export interface components {
             every_months?: number;
             /** @description The month's effort was already set aside */
             set_this_month?: boolean;
+            /** @description What a provision or a dated goal still asks this month */
+            asked_this_month?: components["schemas"]["Money"];
             version: number;
             /**
              * @description What can still be taken back

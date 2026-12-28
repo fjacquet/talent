@@ -59,12 +59,12 @@ export function toTake(left: Decimal, target: Decimal | undefined, aside: Decima
   return take.gt(0) ? take : undefined
 }
 
-/** What the provisions still ask for this month, one sum per currency. */
-export function toSetAside(goals: { every_months?: number; monthly?: Amount; set_this_month?: boolean }[]): Amount[] {
+/** What the provisions and the dated goals still ask for this month, one sum per currency. */
+export function toSetAside(goals: { asked_this_month?: Amount }[]): Amount[] {
   const sums = new Map<string, Decimal>()
-  for (const { every_months, monthly, set_this_month } of goals) {
-    if (!every_months || !monthly || set_this_month) continue
-    sums.set(monthly.currency, (sums.get(monthly.currency) ?? new D(0)).plus(monthly.amount))
+  for (const { asked_this_month: asked } of goals) {
+    if (!asked) continue
+    sums.set(asked.currency, (sums.get(asked.currency) ?? new D(0)).plus(asked.amount))
   }
   return [...sums].map(([currency, sum]) => ({ amount: sum.toString(), currency }))
 }

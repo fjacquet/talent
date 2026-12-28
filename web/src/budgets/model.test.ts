@@ -67,22 +67,10 @@ describe('the figures of the table', () => {
 })
 
 describe('provisions', () => {
-  const goal = (monthly: string | undefined, currency = 'CHF', more = {}) => ({
-    name: 'Impôts',
-    every_months: 12,
-    monthly: monthly ? { amount: monthly, currency } : undefined,
-    ...more,
-  })
+  const goal = (asked?: string, currency = 'CHF') => ({ asked_this_month: asked ? { amount: asked, currency } : undefined })
 
-  it('adds what is to set aside this month, per currency, of provisions alone', () => {
-    const list = [
-      goal('10.10'),
-      goal('20.20'),
-      goal('5', 'JPY'),
-      goal('1.00', 'CHF', { set_this_month: true }),
-      goal('2.00', 'CHF', { every_months: undefined }),
-      goal(undefined),
-    ]
+  it('adds what the goals ask this month, per currency', () => {
+    const list = [goal('10.10'), goal('20.20'), goal('5', 'JPY'), goal()]
     expect(toSetAside(list)).toEqual([
       { amount: '30.3', currency: 'CHF' },
       { amount: '5', currency: 'JPY' },
@@ -119,6 +107,6 @@ describe('provisions', () => {
       series({ payee: 'impôts ' }),
       series({ count: 1 }),
     ]
-    expect(proposals(none, [goal('1')], '2026-02-01')).toEqual([])
+    expect(proposals(none, [{ name: 'Impôts', every_months: 12 }], '2026-02-01')).toEqual([])
   })
 })

@@ -48,8 +48,11 @@ type Goal struct {
 	Late bool `json:"late"`
 	// Every is set on a provision alone, which counts only what was set aside for it.
 	Every int `json:"every_months,omitempty"`
-	// SetThisMonth: the month's effort of a provision was already set aside.
+	// SetThisMonth: the month's effort was already set aside: a provision's by its gesture, another goal's
+	// by raising what is set aside for it.
 	SetThisMonth bool `json:"set_this_month,omitempty"`
+	// AskedThisMonth is what a provision or a dated goal still asks this month.
+	AskedThisMonth *money.Money `json:"asked_this_month,omitempty"`
 	// Version and Undo serve the gestures of a provision; Undo names the one that can be taken back.
 	Version int    `json:"version"`
 	Undo    string `json:"undo,omitempty"`
@@ -209,6 +212,34 @@ func (g Goal) pace(saved apd.Decimal, short bool, gained *apd.Decimal, today tim
 	return g, nil
 }
 
+// asked is what a goal still asks this month, nil when nothing: late, reached, without a date or already
+// done. whole: the goal is all its account, so its effort is that of the balance of the 1st, start, less
+// what the account gained since.
+func (g Goal) asked(whole bool, balance, start apd.Decimal, today time.Time) (*money.Money, error) {
+	if g.Monthly == nil || g.SetThisMonth {
+		return nil, nil
+	}
+	if !whole {
+		return g.Monthly, nil
+	}
+	first, err := Goal{Target: g.Target, Due: g.Due}.pace(start, false, nil, today)
+	if err != nil || first.Monthly == nil {
+		return nil, err
+	}
+	var gained, left apd.Decimal
+	if _, err := sum.Sub(&gained, &balance, &start); err != nil {
+		return nil, err
+	}
+	// What the account lost is not asked on top.
+	if gained.Sign() < 0 {
+		gained = apd.Decimal{}
+	}
+	if _, err := sum.Sub(&left, &first.Monthly.Amount, &gained); err != nil || left.Sign() <= 0 {
+		return nil, err
+	}
+	return asMoney(&left, g.Target.Currency), nil
+}
+
 // goals reads the goals of the caller, on the accounts they read.
 func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err error) {
 	book = GoalBook{Goals: []Goal{}, Accounts: []GoalAccount{}}
@@ -227,9 +258,13 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 		balance_today(g.account_id)::text,
 		(SELECT p.opening_balance + coalesce((SELECT sum(o.amount) FROM operation o WHERE o.space_id = g.space_id
 		  AND o.account_id = g.account_id AND o.state = 'posted' AND o.op_date <= $1::date), 0)
-		  FROM account_private p WHERE p.space_id = g.space_id AND p.account_id = g.account_id AND p.opening_date <= $1::date)::text
+		  FROM account_private p WHERE p.space_id = g.space_id AND p.account_id = g.account_id AND p.opening_date <= $1::date)::text,
+		(SELECT p.opening_balance + coalesce((SELECT sum(o.amount) FROM operation o WHERE o.space_id = g.space_id
+		  AND o.account_id = g.account_id AND o.state = 'posted' AND o.op_date < $2::date), 0)
+		  FROM account_private p WHERE p.space_id = g.space_id AND p.account_id = g.account_id)::text
 		FROM goal g JOIN account a ON a.space_id = g.space_id AND a.id = g.account_id
-		WHERE g.space_id = `+curSpace+mine+s.readable("g")+` ORDER BY g.due NULLS LAST, g.name, g.id`, addMonths(today, -3))
+		WHERE g.space_id = `+curSpace+mine+s.readable("g")+` ORDER BY g.due NULLS LAST, g.name, g.id`, addMonths(today, -3),
+		time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		return book, err
 	}
@@ -239,15 +274,16 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 		goals         []Goal
 		at            []int
 		balance, past *string
+		start         string
 	}
 	var accounts []*shared
 	byAccount := map[uuid.UUID]*shared{}
 	var g Goal
-	var currency, of, target, balance string
+	var currency, of, target, balance, start string
 	var due, aside, past *string
 	var anchor, setOn *Date
 	_, err = pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &g.Account, &currency, &of, &target, &due, &aside,
-		&g.Every, &anchor, &setOn, &g.Version, &g.Undo, &balance, &past}, func() (err error) {
+		&g.Every, &anchor, &setOn, &g.Version, &g.Undo, &balance, &past, &start}, func() (err error) {
 		row := Goal{ID: g.ID, Name: g.Name, Account: g.Account, Every: g.Every, Version: g.Version, Undo: g.Undo}
 		row.Anchor, row.SetOn = anchor, setOn
 		row.SetThisMonth = setOn != nil && string(*setOn)[:7] == today.Format("2006-01")
@@ -271,7 +307,7 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 		}
 		a := byAccount[row.Account]
 		if a == nil {
-			a = &shared{account: row.Account, balance: new(balance), past: past}
+			a = &shared{account: row.Account, balance: new(balance), past: past, start: start}
 			byAccount[row.Account], accounts = a, append(accounts, a)
 		}
 		a.goals, a.at = append(a.goals, row), append(a.at, len(book.Goals)-1)
@@ -295,7 +331,15 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 		if err != nil {
 			return book, err
 		}
+		start, _, err := apd.NewFromString(a.start)
+		if err != nil {
+			return book, err
+		}
 		for i, g := range goals {
+			whole := len(goals) == 1 && g.SetAside == nil && g.Every == 0
+			if g.AskedThisMonth, err = g.asked(whole, *balance, *start, today); err != nil {
+				return book, err
+			}
 			book.Goals[a.at[i]] = g
 		}
 		if account != nil {
@@ -378,11 +422,19 @@ func (s *Service) SetGoal(ctx context.Context, who store.Who, id uuid.UUID, in G
 				$8, nullif($6, '')::date)`,
 				id, in.Account, currency, name, in.Target.String(), in.Due.text(), aside, every)
 		} else {
-			err = one(ctx, tx, `UPDATE goal SET account_id = $2, currency = $3, name = $4, target = $5::text::numeric,
+			var today Date
+			if today, err = s.day(ctx, tx); err != nil {
+				return err
+			}
+			err = one(ctx, tx, `UPDATE goal SET set_on = CASE WHEN $9::int IS NOT NULL THEN set_on
+					WHEN account_id <> $2 OR currency <> $3 THEN NULL
+					WHEN NOT $8 OR $7::text::numeric IS NOT DISTINCT FROM set_aside THEN set_on
+					WHEN $7::text::numeric > coalesce(set_aside, 0) THEN $10::text::date END,
+				account_id = $2, currency = $3, name = $4, target = $5::text::numeric,
 				due = nullif($6, '')::date, set_aside = CASE WHEN $8 THEN $7::text::numeric WHEN account_id = $2 AND currency = $3 THEN set_aside END,
 				every_months = $9, due_anchor = CASE WHEN due IS DISTINCT FROM nullif($6, '')::date THEN nullif($6, '')::date ELSE due_anchor END,
 				version = version + 1, previous = NULL
-				WHERE space_id = `+curSpace+` AND id = $1`, id, in.Account, currency, name, in.Target.String(), in.Due.text(), aside, in.SetAside.Present, every)
+				WHERE space_id = `+curSpace+` AND id = $1`, id, in.Account, currency, name, in.Target.String(), in.Due.text(), aside, in.SetAside.Present, every, string(today))
 		}
 		if err != nil {
 			return err
