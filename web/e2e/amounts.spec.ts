@@ -75,17 +75,30 @@ test('an amount of fifteen digits breaks no screen', async ({ page, server, auth
   const name = page.locator('.sidebar .shortcuts a', { hasText: 'Courant' }).locator('.name')
   await expect(name).toHaveCount(1)
   expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(48)
+  // The balance is what gives way: cut at the edge of its line, not beyond it.
+  const beyond = await name.evaluate((e) => {
+    const balance = e.nextElementSibling!
+    return balance.getBoundingClientRect().right - e.closest('a')!.getBoundingClientRect().right
+  })
+  expect(beyond).toBeLessThanOrEqual(0)
+  expect(await name.evaluate((e) => getComputedStyle(e.nextElementSibling!).textOverflow)).toBe('ellipsis')
 
   await page.setViewportSize({ width: 390, height: 844 })
   for (const path of ['/', '/accounts', `/accounts/${courant}`, '/operations']) {
     await page.goto(path)
     await expect(page.getByRole('main').getByText(/999.999.999.999.999/).first()).toBeVisible()
     await page.waitForLoadState('networkidle')
-    expect([path, await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)]).toEqual([path, 0])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0)
     // Nor out of its card.
     const out = await page.getByRole('main').locator('.card a .money, .account a .money').evaluateAll((all) =>
       all.filter((e) => e.getBoundingClientRect().right > e.closest('a')!.getBoundingClientRect().right + 1).map((e) => e.textContent),
     )
     expect([path, out]).toEqual([path, []])
   }
+
+  // A row of the accounts stays in its card, and leaves the name room.
+  await page.goto('/accounts')
+  const row = page.getByRole('main').locator('.account-link', { hasText: 'Courant' })
+  expect(await row.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  expect((await row.locator('.name').boundingBox())!.width).toBeGreaterThanOrEqual(48)
 })
