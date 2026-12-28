@@ -76,7 +76,7 @@ inscription publique.
 | | Pénalités, taux variable suivi seul, prêt donné à quelqu'un | Pas fait |
 | Plus tard | Dépenses communes, autres formats | Pas fait |
 | | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
-| | Cinq dernières opérations d'un tiers, imports en attente sur l'accueil | Pas fait |
+| | Cinq dernières opérations d'un tiers | Pas fait |
 
 L'interface est en français et en anglais, avec thèmes clair et sombre, couleur au choix de
 chaque personne, police au choix (dont
