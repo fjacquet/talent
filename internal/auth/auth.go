@@ -17,6 +17,7 @@ import (
 	_ "time/tzdata"
 	"uuid"
 
+	"github.com/alexedwards/scs/v2"
 	"github.com/fjacquet/talent/internal/label"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/go-webauthn/webauthn/protocol"
@@ -67,6 +68,8 @@ type Service struct {
 	origin string
 	now    func() time.Time
 	wa     *webauthn.WebAuthn
+	// sessions is scs with our store, see store.go.
+	sessions *scs.SessionManager
 }
 
 // New prepares the service on the talent_auth pool. The relying party is the host of origin.
@@ -88,7 +91,9 @@ func New(s *store.Store, origin string, now func() time.Time) (*Service, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &Service{Log: slog.Default(), db: s, origin: origin, now: now, wa: wa}, nil
+	service := &Service{Log: slog.Default(), db: s, origin: origin, now: now, wa: wa}
+	service.sessions = service.newSessions()
+	return service, nil
 }
 
 // Local reports a server that is only reached from its own machine, without TLS.

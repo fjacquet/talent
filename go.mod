@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	code.dny.dev/ssrf v0.3.0
+	github.com/alexedwards/scs/v2 v2.9.0
 	github.com/cockroachdb/apd/v3 v3.2.3
 	github.com/descope/virtualwebauthn v1.0.5
 	github.com/getkin/kin-openapi v0.154.0

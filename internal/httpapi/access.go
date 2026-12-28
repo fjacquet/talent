@@ -56,7 +56,7 @@ func (a *api) requireSession(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if sess.Renewed {
-			a.setSession(w, token)
+			a.auth.SetCookie(w, token)
 		}
 		// An entry kept on a device says who typed it: under another session it writes nothing.
 		if user := r.Header.Get("Talent-User"); user != "" && user != sess.User.String() {

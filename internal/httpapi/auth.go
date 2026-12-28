@@ -275,10 +275,6 @@ func (a *api) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 		HttpOnly: true, Secure: !a.auth.Local(), SameSite: http.SameSiteLaxMode})
 }
 
-func (a *api) setSession(w http.ResponseWriter, token string) {
-	a.setCookie(w, sessionCookie, token, int(auth.SessionTTL.Seconds()))
-}
-
 func (a *api) cookie(r *http.Request, name string) string {
 	c, err := r.Cookie(a.cookieName(name))
 	if err != nil {
@@ -361,7 +357,7 @@ func (a *api) acceptFinish(w http.ResponseWriter, r *http.Request) {
 	if created != (store.Who{}) {
 		a.seed(r.Context(), created, lang)
 	}
-	a.setSession(w, token)
+	a.auth.SetCookie(w, token)
 	writeJSON(w, http.StatusCreated, map[string]any{"recovery_codes": codes})
 }
 
@@ -402,7 +398,7 @@ func (a *api) opened(w http.ResponseWriter, token string, err error) {
 		a.fail(w, err)
 		return
 	}
-	a.setSession(w, token)
+	a.auth.SetCookie(w, token)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -481,7 +477,7 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	a.setCookie(w, sessionCookie, "", -1)
+	a.auth.SetCookie(w, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -521,7 +517,7 @@ func (a *api) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == sess.ID {
-		a.setCookie(w, sessionCookie, "", -1)
+		a.auth.SetCookie(w, "")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -596,6 +592,6 @@ func (a *api) deleteProfile(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	a.setCookie(w, sessionCookie, "", -1)
+	a.auth.SetCookie(w, "")
 	w.WriteHeader(http.StatusNoContent)
 }
