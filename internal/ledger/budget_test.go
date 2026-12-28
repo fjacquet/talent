@@ -652,7 +652,7 @@ func TestBudgetPlanned(t *testing.T) {
 	b.book = b.at(today)
 	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
 
-	// Shifted, it waits for the next period; late, it counts today without its shift.
+	// Shifted, it waits for the next period; late, one shifted back counts today.
 	b.planned(today, "2026-04-20", "-100.00", &b.Fees, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
 	b.planned(today, "2026-04-21", "-90.00", nil)
 	b.planned("2026-03-01T10:00:00Z", "2026-03-20", "-30.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = -1 })
@@ -661,6 +661,29 @@ func TestBudgetPlanned(t *testing.T) {
 	rentAndFood(t, b.plan("2026-05-15"), "0.00 100.00 1500.00", "0.00 0.00 600.00", "2100.00 0.00 100.00 2000.00", "0.00")
 	if p, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, State: "planned"}); err != nil || p.Count != 1 || p.Totals[0].String() != "-90.00" {
 		t.Errorf("outside planned = %d %v %v", p.Count, p.Totals, err)
+	}
+}
+
+// A shift counts from the day of the payment: late, it is in the later of that period and today's.
+func TestBudgetPlannedShiftedLate(t *testing.T) {
+	for _, test := range []struct {
+		name, day, seen     string
+		april, may          string
+		outside, outsideMay string
+	}{
+		{"said for May, late in April", "2026-04-28", "2026-04-29T10:00:00Z", "0.00", "1500.00", "0.00", "7.00"},
+		{"said for April, late in April", "2026-03-28", "2026-04-10T10:00:00Z", "1500.00", "0.00", "7.00", "0.00"},
+	} {
+		b := newBudgetBook(t)
+		b.budget(b.Alice, []ledger.LineInput{envelope(&b.Fees, "spent", "1500.00")}, b.Joint)
+		next := func(l *ledger.SplitInput) { l.BudgetShift = 1 }
+		b.planned("2026-03-01T10:00:00Z", test.day, "-1500.00", &b.Fees, next)
+		b.planned("2026-03-01T10:00:00Z", test.day, "-7.00", nil, next)
+		b.book = b.at(test.seen)
+		april, may := b.plan(""), b.plan("2026-05-15")
+		if got := []string{april.Lines[0].Planned.String(), may.Lines[0].Planned.String(), april.OutsidePlanned.String(), may.OutsidePlanned.String()}; !slices.Equal(got, []string{test.april, test.may, test.outside, test.outsideMay}) {
+			t.Errorf("%s: %v", test.name, got)
+		}
 	}
 }
 

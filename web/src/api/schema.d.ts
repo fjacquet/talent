@@ -3816,7 +3816,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The change of the total of each currency since the same day of the month before, or since the first opening day when that is later, of what the net worth counts and had on both days */
+        /** The change of the total of each currency since the same day of the month before, or since the first opening day when that is later, of what the net worth counts; an account or a holding that came in since is no gain, and an account closed since counts for nothing today */
         get: {
             parameters: {
                 query?: never;
@@ -8129,7 +8129,7 @@ export interface components {
                 change?: components["schemas"]["Money"];
                 /** @description Accounts opened since */
                 added_accounts: number;
-                /** @description Holdings of the other accounts with securities entered or taken out since, on neither side */
+                /** @description Holdings of the other accounts with securities entered or taken out since, on neither side, as is the money of their buys and sales since */
                 added_holdings: number;
                 /** @description Holdings without a price on one of the two days */
                 unpriced: number;
