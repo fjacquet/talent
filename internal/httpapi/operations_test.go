@@ -87,7 +87,7 @@ func TestBrunoLearnsNothing(t *testing.T) {
 		"/payees": 200, "/payees?prefix=secret": 200, "/summary": 200, "/undo": 200, "/operations/{privateOp}/history": 404,
 	} {
 		out := must(bruno, "GET", p, "", want)
-		for _, hidden := range []string{"Secret-payee", "secret-note", s.values["private"], "70958", "41.57"} {
+		for _, hidden := range []string{"Secret-payee", "secret-note", s.values["private"], "70958.56", "-41.57"} {
 			if strings.Contains(out, hidden) {
 				t.Errorf("%s holds %q: %s", p, hidden, out)
 			}

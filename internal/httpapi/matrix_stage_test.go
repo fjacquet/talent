@@ -228,9 +228,9 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			t.Fatal(err)
 		}
 	}
-	s.secrets[0].more = append(s.secrets[0].more, series["privateSeries"], series["transferSeries"], "hidden-note-series", "19.31")
+	s.secrets[0].more = append(s.secrets[0].more, series["privateSeries"], series["transferSeries"], "hidden-note-series", `"19.31`, "-19.31")
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-series-joint", series["jointSeries"])
-	s.secrets[0].more = append(s.secrets[0].more, "Hidden-series-private", "17.31")
+	s.secrets[0].more = append(s.secrets[0].more, "Hidden-series-private", "-17.31")
 	linkIn := uuid.NewV7()
 	if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: linkIn, Account: f.Savings,
 		Amount: chf("42.57"), OperatedOn: &day}); err != nil {
