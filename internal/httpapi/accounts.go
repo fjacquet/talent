@@ -42,6 +42,7 @@ func (a *api) members(w http.ResponseWriter, r *http.Request) {
 func (a *api) accounts(w http.ResponseWriter, r *http.Request) {
 	list, err := a.ledger.ListAccounts(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, list, err)
+	a.quotesDue(err)
 }
 
 func (a *api) createAccount(w http.ResponseWriter, r *http.Request) {

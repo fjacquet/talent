@@ -96,6 +96,8 @@ async function serve(port: number, use: (server: Server) => Promise<void>, setti
       TALENT_AUTH_DATABASE_URL: url('auth'),
       TALENT_MIGRATE_URL: url('owner'),
       TALENT_OPERATOR: 'Camille Exemple',
+      // No test asks outside.
+      TALENT_QUOTES: 'off',
       ...settings,
     }
     const talent = (...args: string[]) => execFileSync(binary, args, { env, encoding: 'utf8' }).trim()

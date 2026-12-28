@@ -6151,7 +6151,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change the name, symbol or ISIN */
+        /** Change the name, symbol, ISIN or the symbol of the quotes, or dismiss an announced split */
         patch: {
             parameters: {
                 query?: never;
@@ -6168,6 +6168,12 @@ export interface paths {
                         name?: string;
                         symbol?: string;
                         isin?: string;
+                        quote_symbol?: string;
+                        /**
+                         * Format: date
+                         * @description Hides for good the split announced for that day
+                         */
+                        dismiss_split?: string;
                     };
                 };
             };
@@ -6186,8 +6192,61 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
+                429: components["responses"]["RateLimited"];
             };
         };
+        trace?: never;
+    };
+    "/spaces/{space}/holdings/{id}/quote-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the source of quotes for the listings of a position; for who may edit its account */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Typed by hand; else the ISIN or the symbol of the position is searched */
+                        symbol?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QuoteSuggestions"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/spaces/{space}/holdings/{id}/prices": {
@@ -7746,6 +7805,7 @@ export interface components {
             /** @enum {string} */
             nature: "security" | "crypto";
             currency: string;
+            quote_symbol?: string;
         };
         Position: {
             /** Format: uuid */
@@ -7758,6 +7818,7 @@ export interface components {
             /** @enum {string} */
             nature: "security" | "crypto";
             currency: string;
+            quote_symbol?: string;
             quantity: string;
             average_cost?: string;
             cost?: components["schemas"]["Money"];
@@ -7774,6 +7835,19 @@ export interface components {
             /** Format: date */
             split_day?: string;
             unpriced_reward?: boolean;
+            quoted?: boolean;
+            price_currency?: string;
+            quotes_on?: boolean;
+            announced_split?: {
+                /** Format: date */
+                day: string;
+                numerator: string;
+                denominator: string;
+                /** Format: date */
+                entered_day?: string;
+                /** Format: uuid */
+                trade_id?: string;
+            };
         };
         Portfolio: {
             positions: components["schemas"]["Position"][];
@@ -7789,6 +7863,7 @@ export interface components {
             /** @enum {string} */
             nature: "security" | "crypto";
             currency: string;
+            quote_symbol?: string;
             quantity: string;
             average_cost?: string;
             cost?: components["schemas"]["Money"];
@@ -7805,6 +7880,19 @@ export interface components {
             /** Format: date */
             split_day?: string;
             unpriced_reward?: boolean;
+            quoted?: boolean;
+            price_currency?: string;
+            quotes_on?: boolean;
+            announced_split?: {
+                /** Format: date */
+                day: string;
+                numerator: string;
+                denominator: string;
+                /** Format: date */
+                entered_day?: string;
+                /** Format: uuid */
+                trade_id?: string;
+            };
             trades: components["schemas"]["Trade"][];
             prices: {
                 /** Format: date */
@@ -7889,6 +7977,20 @@ export interface components {
             /** Format: uuid */
             to_holding_id?: string;
             to_quantity?: string;
+        };
+        QuoteSuggestions: {
+            candidates: {
+                symbol: string;
+                name: string;
+                exchange: string;
+                currency: string;
+                price?: string;
+                /** Format: date */
+                day?: string;
+            }[];
+            trade_price?: string;
+            /** Format: date */
+            trade_day?: string;
         };
         PriceImport: {
             prices: number;
@@ -8209,7 +8311,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;

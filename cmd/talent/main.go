@@ -21,6 +21,7 @@ import (
 	"github.com/fjacquet/talent/internal/demo"
 	"github.com/fjacquet/talent/internal/httpapi"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/web"
 )
@@ -253,6 +254,9 @@ func serve(cfg config.Config) error {
 	var suggest func(context.Context, []string, []string) (map[int]string, error)
 	if cfg.AIKey != "" {
 		suggest = ai.New(cfg.AIURL, cfg.AIModel, cfg.AIKey).Suggest
+	}
+	if cfg.Quotes {
+		book.Quotes, book.Log = &quotes.Client{}, log
 	}
 	if signer.Demo = cfg.Demo; cfg.Demo {
 		if err := demo.Fill(context.Background(), signer, book, time.Now()); err != nil {

@@ -39,6 +39,10 @@ type Trade struct {
 type Price struct {
 	Day   string
 	Price *big.Rat
+	// Currency is set on a quote of another currency than the holding's: it values the position in that
+	// one, and says nothing of what was paid. Quoted marks those of the source of quotes.
+	Currency string
+	Quoted   bool
 }
 
 // Position is what the movements add up to. All exact: round only to show.
@@ -111,6 +115,9 @@ func Compute(trades []Trade, prices []Price) (Position, error) {
 		}
 	}
 	for _, price := range prices {
+		if price.Currency != "" {
+			continue
+		}
 		of[price.Day] = price.Price
 	}
 	for _, t := range sorted {
@@ -199,7 +206,7 @@ func Latest(trades []Trade, prices []Price, day string) (best Price, ok bool) {
 	sorted := order(trades)
 	for _, t := range sorted {
 		if price, says := unit(t); says && t.Day <= day && t.Day >= best.Day {
-			best, ok = Price{t.Day, price}, true
+			best, ok = Price{Day: t.Day, Price: price}, true
 		}
 	}
 	for _, p := range prices {

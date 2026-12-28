@@ -399,10 +399,12 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 					if !known[i] || day < open[account][0] || open[account][1] != "" && open[account][1] <= day {
 						continue
 					}
-					p := at(h.currency, day)
+					// A value is in the currency of its price, which may not be that of the holding.
 					if values[i] == nil {
+						p := at(h.currency, day)
 						p.unpriced = append(p.unpriced, h.name)
 					} else {
+						p := at(values[i].Currency, day)
 						p.sum.add(*values[i])
 						p.known = true
 					}

@@ -22,6 +22,8 @@ type Config struct {
 	AIURL, AIModel, AIKey string
 	// Demo fills the server with a fictitious family that anybody enters without a key.
 	Demo bool
+	// Quotes asks Yahoo Finance for the closes of what is held; off in the demonstration.
+	Quotes bool
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -43,6 +45,13 @@ func Load(getenv func(string) string) (Config, error) {
 		c.Demo = v == "1"
 	default:
 		return Config{}, errors.New("TALENT_DEMO must be 1 or 0")
+	}
+
+	switch v := getenv("TALENT_QUOTES"); v {
+	case "", "on", "off":
+		c.Quotes = v != "off" && !c.Demo
+	default:
+		return Config{}, errors.New("TALENT_QUOTES must be on or off")
 	}
 
 	u, err := url.Parse(c.Origin)

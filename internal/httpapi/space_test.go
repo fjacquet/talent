@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -79,7 +80,7 @@ func (w *world) tables() map[string]bool {
 }
 
 // The tables without a space_id: the space itself, what belongs to people, the currencies and the server.
-var personTables = []string{"app_user", "ceremony", "credential", "currency", "last_backup", "recovery_code", "session", "space"}
+var personTables = []string{"app_user", "ceremony", "credential", "currency", "last_backup", "quote_stop", "recovery_code", "session", "space"}
 
 // rowsOf is every row of one family, table by table. A table that is new here is either of a family,
 // with a space_id, or listed in personTables.
@@ -100,6 +101,34 @@ func (w *world) rowsOf(space uuid.UUID) map[string]string {
 			" x WHERE "+column+" = $1", space)[0]
 	}
 	return out
+}
+
+// quoted confirms symbol for a holding and stores a close of day and a split, as the search for quotes does.
+func (w *world) quoted(who store.Who, holding uuid.UUID, symbol, day string) {
+	w.t.Helper()
+	ctx := context.Background()
+	if _, err := w.ledger.UpdateHolding(ctx, who, holding, ledger.HoldingPatch{QuoteSymbol: &symbol}); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := w.db.App.Write(ctx, store.Who{}, func(tx pgx.Tx) error {
+		// The turns of the day, until that of this holding has had its answer.
+		for {
+			var claim uuid.UUID
+			var asked string
+			err := tx.QueryRow(ctx, "SELECT claim, symbol FROM quote_claim($1::text::date)", day).Scan(&claim, &asked)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			} else if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "SELECT quote_store($1, 'CHF', ARRAY[$2]::text[]::date[], ARRAY[4]::numeric[],"+
+				" ARRAY[$2]::text[]::date[], ARRAY[2]::numeric[], ARRAY[1]::numeric[])", claim, day); err != nil {
+				return err
+			}
+		}
+	}); err != nil {
+		w.t.Fatal(err)
+	}
 }
 
 // fillBooks leaves in the family of who at least one row in every table that a family has.
@@ -163,6 +192,7 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		Kind: "buy", Quantity: "1", Amount: &cost})
 	must(err)
 	must(w.ledger.SetPrice(ctx, who, held.ID, "2026-02-02", "3"))
+	w.quoted(who, held.ID, "SMPL", "2026-02-03")
 	// A validated statement locks the operation; a draft holds a tick.
 	v, err := w.ledger.OpenStatement(ctx, who, account.ID, ledger.StatementInput{To: "2026-02-28", Closing: chf("9.00")})
 	must(err)

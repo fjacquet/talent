@@ -20,6 +20,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { decimalText, parseDecimal, readAs } from './format'
+import { QuoteCard, QuoteSource, SplitWarning } from './Quotes'
 import { holdingQuery, type Holding } from './queries'
 
 export function HoldingPage() {
@@ -47,7 +48,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
   const refresh = useRefresh()
   const { error, run } = useAction()
   const [renaming, setRenaming] = useState(false)
-  const price = (value: string) => `${decimalText(value, i18n.language, 2)} ${h.currency}`
+  const price = (value: string, currency = h.currency) => `${decimalText(value, i18n.language, 2)} ${currency}`
   const money = (m?: { amount: string; currency: string }, signed?: boolean) =>
     m ? <Money value={m.amount} currency={m.currency} signed={signed} /> : '—'
   const some = (m?: { amount: string }) => !!m && /[1-9]/.test(m.amount)
@@ -55,7 +56,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
     ['quantity', decimalText(h.quantity, i18n.language)],
     ['averageCost', h.average_cost ? price(h.average_cost) : '—'],
     ['cost', money(h.cost)],
-    ['lastPrice', h.price ? [price(h.price), writtenDate(h.price_day!), h.old_price && t('oldPrice')].filter(Boolean).join(' · ') : t('noPrice')],
+    ['lastPrice', h.price ? [price(h.price, h.price_currency), writtenDate(h.price_day!), h.old_price && t('oldPrice')].filter(Boolean).join(' · ') : t('noPrice')],
     ['unrealised', money(h.unrealised, true)],
     ['realised', money(h.realised, true)],
     ['dividends', money(h.dividends)],
@@ -97,6 +98,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
         </div>
       )}
       <ErrorMessage error={error} />
+      <SplitWarning position={h} editable={editable} />
       <Card>
         <dl className="facts">
           {facts.map(([name, value]) => (
@@ -107,7 +109,10 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
           ))}
         </dl>
         {h.unpriced_reward && <p className="hint">{t('unpricedReward')}</p>}
+        {h.price_currency && h.cost && <p className="hint">{t('twoCurrencies', { cost: h.cost.currency, price: h.price_currency })}</p>}
+        {h.quoted && <QuoteSource symbol={h.quote_symbol!} day={h.price_day!} />}
       </Card>
+      {h.quotes_on && editable && <QuoteCard holding={h} />}
       <h2>{t('trades')}</h2>
       {h.trades.length === 0 ? (
         <p className="card">{t('noTrade')}</p>

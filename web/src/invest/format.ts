@@ -19,8 +19,8 @@ export const atPrice = (quantity: string, price: string, currency: string) => ro
 export const readAs = (text: string) => (/[.,]/.test(text) ? (parseDecimal(text) ?? undefined) : undefined)
 
 /** The amount of a quantity at the last price, never for a day before the split that price has taken in. */
-export function proposed(quantity: string | null, held: { currency: string; price?: string; split_day?: string }, day: string) {
-  if (!quantity || !held.price || (held.split_day && day < held.split_day)) return undefined
+export function proposed(quantity: string | null, held: { currency: string; price?: string; price_currency?: string; split_day?: string }, day: string) {
+  if (!quantity || !held.price || held.price_currency || (held.split_day && day < held.split_day)) return undefined
   return atPrice(quantity, held.price, held.currency)
 }
 

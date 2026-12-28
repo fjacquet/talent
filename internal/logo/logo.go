@@ -93,8 +93,8 @@ var reserved4 = prefixes("0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.
 // IPv6 is public in 2000::/3 only, which leaves out NAT64 and the mapped and compatible IPv4.
 var global6, reserved6 = netip.MustParsePrefix("2000::/3"), prefixes("2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20")
 
-// public judges an address at the moment of the connection.
-func public(a netip.AddrPort) bool {
+// Public judges an address at the moment of the connection.
+func Public(a netip.AddrPort) bool {
 	ip := a.Addr()
 	if a.Port() != 443 || ip.Zone() != "" || !ip.IsGlobalUnicast() || ip.IsPrivate() {
 		return false
@@ -122,7 +122,7 @@ type Finder struct {
 func (f *Finder) client() *http.Client {
 	allow := f.allow
 	if allow == nil {
-		allow = public
+		allow = Public
 	}
 	// Control sees the address that is about to be connected to: no second DNS answer gets past it.
 	dialer := &net.Dialer{Resolver: f.resolver, Control: func(_, address string, _ syscall.RawConn) error {
