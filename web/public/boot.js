@@ -1,7 +1,10 @@
-// Runs before the first paint: the chosen theme must not wait for the application script.
+// Runs before the first paint: the chosen theme, font and menu must not wait for the application script.
 try {
-  var theme = localStorage.getItem('talent.theme')
-  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+  var choices = { theme: ['light', 'dark'], font: ['legible', 'dyslexic', 'serif'], menu: ['top'] }
+  for (var name in choices) {
+    var chosen = localStorage.getItem('talent.' + name)
+    if (choices[name].indexOf(chosen) >= 0) document.documentElement.dataset[name] = chosen
+  }
 } catch (e) {
-  // Storage blocked: the theme follows the device.
+  // Storage blocked: the theme follows the device, the rest is as usual.
 }

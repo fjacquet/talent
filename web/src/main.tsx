@@ -9,10 +9,13 @@ import { App } from './App'
 import { meQuery } from './auth/session'
 import { initI18n } from './i18n'
 import './styles/base.css'
+import './styles/fonts.css'
 import './styles/screens.css'
+import { loadFont } from './theme'
 import { ToastProvider } from './ui/Toast'
 
 initI18n()
+loadFont()
 
 // A page restored from the back cache could show what a signed-out person saw.
 addEventListener('pageshow', (event) => event.persisted && location.reload())

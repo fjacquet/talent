@@ -17,6 +17,7 @@ import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
 import { useShowCodes } from '../shell/Shell'
 import { chooseTheme, theme, type Theme } from '../theme'
+import { Appearance } from './Appearance'
 import { LastBackup } from './LastBackup'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -133,6 +134,7 @@ export function Settings() {
                 ))}
               </div>
             </fieldset>
+            <Appearance />
           </Card>
           <Keyboard />
           <DeviceStorage />

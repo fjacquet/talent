@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, ChartColumn, ChevronDown, FileUp, House, List, ListChecks, PiggyBank, Plus, Settings, Target, TrendingUp, Wallet, type LucideIcon } from 'lucide-react'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
@@ -13,6 +13,7 @@ import { useSession } from '../auth/session'
 import { useKeys } from '../lib/shortcuts'
 import { Estimate, Network } from '../offline/Offline'
 import { useUndo } from '../operations/UndoDialog'
+import { useMenu } from '../theme'
 import { Stale } from '../ui/Pending'
 import { Money } from '../ui/Money'
 import { ShortcutsHelp } from '../ui/ShortcutsHelp'
@@ -36,7 +37,7 @@ const ShowCodes = createContext<(codes: Codes) => void>(() => {})
 /** New recovery codes take the whole screen: nothing to tap or go back to until they are kept. */
 export const useShowCodes = () => useContext(ShowCodes)
 
-/** The frame of the app: a bottom bar with + on a phone, a column that names every screen from 900 px. */
+/** The frame of the app: a bottom bar with + on a phone; from 900 px every screen named, in a column or a bar at the top. */
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname, hash } = useLocation()
   const wide = useWide()
@@ -109,15 +110,16 @@ function Bar() {
   )
 }
 
-/** On a computer, to work: every screen named. */
+/** On a computer, to work: every screen named, at the left or at the top as chosen. */
 function Column() {
   const { t } = useTranslation()
+  const top = useMenu() === 'top'
   const plus = useNewOperation()
   const { pathname, hash } = useLocation()
   const goals = onGoals(pathname, hash)
   const budget = pathname.startsWith('/budgets') && !goals
   return (
-    <header className="sidebar">
+    <header className={top ? 'menubar' : 'sidebar'}>
       <Brand />
       <nav aria-label={t('mainNavigation')}>
         <Link to={plus} className="button primary">
@@ -138,7 +140,7 @@ function Column() {
           <Target aria-hidden="true" />
           {t('navGoals')}
         </Link>
-        <AccountShortcuts />
+        {top ? <AccountMenu /> : <AccountShortcuts />}
         <Entry to="/portfolio" icon={TrendingUp} label={t('marketTitle')} />
         <Entry to="/reports" icon={ChartColumn} label={t('reports')} />
         <Entry to="/settings" icon={Settings} label={t('navSettings')} />
@@ -147,15 +149,19 @@ function Column() {
   )
 }
 
-/** « Comptes » and under it, unless folded, those that are neither hidden nor closed, as their page lists them. */
+/** The accounts that are neither hidden nor closed, as their page lists them. */
+function useShortcuts() {
+  const { space } = useSession()
+  const list = useQuery(accountsQuery(space.id)).data?.accounts ?? []
+  return sections(list).filter((s) => s.kind === 'group')
+}
+
+/** « Comptes » and under it, unless folded, its shortcuts. */
 function AccountShortcuts() {
   const { t } = useTranslation()
-  const { space } = useSession()
   const { pathname } = useLocation()
   const [fold, setFold] = useChart('menu-accounts', ['open', 'shut'])
-  const list = useQuery(accountsQuery(space.id)).data?.accounts ?? []
-  const groups = sections(list).filter((s) => s.kind === 'group')
-  const named = groups.some((s) => s.group)
+  const groups = useShortcuts()
   const open = fold === 'open' && groups.length > 0
   // A shortcut to the screen shown is the current one, in place of « Comptes ».
   const shortcut = open && groups.some((s) => s.accounts.some((a) => `${pathname}/`.startsWith(`/accounts/${a.id}/`)))
@@ -174,37 +180,87 @@ function AccountShortcuts() {
       </div>
       {open && (
         <div className="shortcuts">
-          {groups.map(({ group, accounts }) => (
-            <div key={group}>
-              {named && <p>{group || t('noGroup')}</p>}
-              <ul aria-label={named ? group || t('noGroup') : t('accountShortcuts')}>
-                {accounts.map((account) => (
-                  <li key={account.id}>
-                    <NavLink to={`/accounts/${account.id}`}>
-                      <AccountMark account={account} space={space.id} />
-                      <span className="name">{account.name}</span>
-                      {/* Without the cents, to fit on the line; a screen reader has them. */}
-                      {account.balance && (
-                        <>
-                          <span aria-hidden="true">
-                            <Money value={account.balance.amount} currency={account.currency} round />
-                          </span>
-                          <span className="sr-only">
-                            <Balance currency={account.currency} amount={account.balance.amount} />
-                          </span>
-                        </>
-                      )}
-                      <Estimate account={account} />
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <ShortcutList groups={groups} />
         </div>
       )}
     </>
   )
+}
+
+/** In the bar at the top, the shortcuts are a menu under « Comptes ». The browser closes it on Escape or a click elsewhere. */
+function AccountMenu() {
+  const { t } = useTranslation()
+  const { pathname } = useLocation()
+  const groups = useShortcuts()
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => panel.current?.hidePopover(), [pathname])
+  // The arrows open it and go from one account to the next, round the ends.
+  const arrows = (event: KeyboardEvent) => {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    if (!step) return
+    event.preventDefault()
+    panel.current!.showPopover()
+    const links = [...panel.current!.querySelectorAll('a')]
+    const at = links.indexOf(document.activeElement as HTMLAnchorElement)
+    links.at(at < 0 ? Math.min(step, 0) : (at + step) % links.length)?.focus()
+  }
+  return (
+    <div className="entry-fold">
+      <NavLink to="/accounts">
+        <Wallet aria-hidden="true" />
+        {t('navAccounts')}
+      </NavLink>
+      {groups.length > 0 && (
+        <button type="button" className="fold" popoverTarget="account-menu" aria-label={t('accountShortcuts')} onKeyDown={arrows}>
+          <ChevronDown aria-hidden="true" />
+        </button>
+      )}
+      <div
+        id="account-menu"
+        ref={panel}
+        popover="auto"
+        className="shortcuts"
+        onKeyDown={arrows}
+        // The one already shown changes no address.
+        onClick={(event) => (event.target as Element).closest('a') && panel.current!.hidePopover()}
+      >
+        <ShortcutList groups={groups} />
+      </div>
+    </div>
+  )
+}
+
+function ShortcutList({ groups }: { groups: ReturnType<typeof useShortcuts> }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const named = groups.some((s) => s.group)
+  return groups.map(({ group, accounts }) => (
+    <div key={group}>
+      {named && <p>{group || t('noGroup')}</p>}
+      <ul aria-label={named ? group || t('noGroup') : t('accountShortcuts')}>
+        {accounts.map((account) => (
+          <li key={account.id}>
+            <NavLink to={`/accounts/${account.id}`}>
+              <AccountMark account={account} space={space.id} />
+              <span className="name">{account.name}</span>
+              {/* Without the cents, to fit on the line; a screen reader has them. */}
+              {account.balance && (
+                <>
+                  <span aria-hidden="true">
+                    <Money value={account.balance.amount} currency={account.currency} round />
+                  </span>
+                  <span className="sr-only">
+                    <Balance currency={account.currency} amount={account.balance.amount} />
+                  </span>
+                </>
+              )}
+              <Estimate account={account} />
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))
 }
 
 /** What is left to do, first, with its number while there is something. */
