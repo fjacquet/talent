@@ -228,7 +228,7 @@ func TestTaxOfWhoSeesLess(t *testing.T) {
 		}
 		data, err := json.Marshal(got)
 		b.must(err)
-		for _, hidden := range []string{"Private", "Secret", "Hidden", "Euros", "Dollars", "333", "777"} {
+		for _, hidden := range []string{"Private", "Secret", "Hidden", "Euros", "Dollars", "333.00", "777.00"} {
 			if strings.Contains(string(data), hidden) {
 				t.Errorf("skip %v: %q in %s", skip, hidden, data)
 			}

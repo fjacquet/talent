@@ -146,7 +146,7 @@ test('categories', async ({ page, server, authenticator: _ }) => {
   await button(page, 'Nouvelle catégorie').click()
   await dialog(page).getByLabel('Nom').fill('Marché')
   await expect(dialog(page).getByRole('radio', { name: 'Gris' })).toBeChecked()
-  await dialog(page).getByLabel('Dans').selectOption({ label: 'Alimentation' })
+  await dialog(page).getByLabel(/^Dans(?! le dossier)/).selectOption({ label: 'Alimentation' })
   await expect(dialog(page).getByRole('radio', { name: 'Vert', exact: true })).toBeChecked()
   await dialog(page).getByRole('radio', { name: 'Cadeau' }).check({ force: true })
   await dialog(page).getByRole('button', { name: 'Enregistrer' }).click()
