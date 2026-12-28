@@ -2030,6 +2030,23 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/leeway:
+    get:
+      summary: >
+        What is left to spend until the next planned income, per currency: of the current, card and cash
+        accounts one reads and counts in one's total, what is planned before then, the minimum balances and
+        what one's goals keep and still ask for
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+      responses:
+        "200":
+          description: Figures
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LeewayReport" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/budgets:
     get:
       summary: "The budgets one sees, as they stand on a day: each line in its period that holds it"
@@ -4165,6 +4182,59 @@ components:
               spent: { $ref: "#/components/schemas/ReportSection" }
               received: { $ref: "#/components/schemas/ReportSection" }
         out_of_range: { type: array, items: { type: string } }
+    LeewayReport:
+      type: object
+      additionalProperties: false
+      required: [currencies]
+      properties:
+        currencies: { type: array, items: { $ref: "#/components/schemas/Leeway" } }
+        out_of_range: { type: array, items: { type: string } }
+    Leeway:
+      type: object
+      additionalProperties: false
+      required: [currency, until, late_income, left, days, items]
+      properties:
+        currency: { type: string }
+        until: { type: string, format: date, description: "The day of the income, or without one the last day of the month" }
+        income: { $ref: "#/components/schemas/LeewayIncome" }
+        late_income:
+          type: array
+          description: "Due today or before and not confirmed: neither counted nor run to"
+          items: { $ref: "#/components/schemas/LeewayIncome" }
+        left: { $ref: "#/components/schemas/Money", description: "Exactly the sum of items" }
+        per_day: { $ref: "#/components/schemas/Money", description: "Rounded down; absent when left is below zero" }
+        days: { type: integer, minimum: 1, description: "From today to the eve of the income" }
+        items: { type: array, items: { $ref: "#/components/schemas/LeewayItem" } }
+        unscheduled:
+          type: object
+          additionalProperties: false
+          required: [count, about]
+          description: "Regular payments expected until then that are not in the schedules: not taken off"
+          properties:
+            count: { type: integer, minimum: 1 }
+            about: { $ref: "#/components/schemas/Money" }
+        stopped: { type: integer, minimum: 1, description: "Stopped series with a day before until, not counted" }
+    LeewayIncome:
+      type: object
+      additionalProperties: false
+      required: [amount, name, date]
+      properties:
+        amount: { $ref: "#/components/schemas/Money" }
+        name: { type: string }
+        date: { type: string, format: date }
+        operation_id: { type: string, format: uuid }
+    LeewayItem:
+      type: object
+      additionalProperties: false
+      required: [kind, amount]
+      properties:
+        kind: { type: string, enum: [balance, planned, minimum, set_aside, to_set_aside] }
+        amount: { $ref: "#/components/schemas/Money" }
+        name: { type: string }
+        date: { type: string, format: date }
+        account_id: { type: string, format: uuid }
+        operation_id: { type: string, format: uuid, description: "Absent for a day that a series has still to write" }
+        goal_id: { type: string, format: uuid }
     ForecastReport:
       type: object
       additionalProperties: false

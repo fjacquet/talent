@@ -4755,6 +4755,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/leeway": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is left to spend until the next planned income, per currency: of the current, card and cash accounts one reads and counts in one's total, what is planned before then, the minimum balances and what one's goals keep and still ask for */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Figures */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeewayReport"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/budgets": {
         parameters: {
             query?: never;
@@ -8551,6 +8592,60 @@ export interface components {
                 received: components["schemas"]["ReportSection"];
             }[];
             out_of_range?: string[];
+        };
+        LeewayReport: {
+            currencies: components["schemas"]["Leeway"][];
+            out_of_range?: string[];
+        };
+        Leeway: {
+            currency: string;
+            /**
+             * Format: date
+             * @description The day of the income, or without one the last day of the month
+             */
+            until: string;
+            income?: components["schemas"]["LeewayIncome"];
+            /** @description Due today or before and not confirmed: neither counted nor run to */
+            late_income: components["schemas"]["LeewayIncome"][];
+            /** @description Exactly the sum of items */
+            left: components["schemas"]["Money"];
+            /** @description Rounded down; absent when left is below zero */
+            per_day?: components["schemas"]["Money"];
+            /** @description From today to the eve of the income */
+            days: number;
+            items: components["schemas"]["LeewayItem"][];
+            /** @description Regular payments expected until then that are not in the schedules: not taken off */
+            unscheduled?: {
+                count: number;
+                about: components["schemas"]["Money"];
+            };
+            /** @description Stopped series with a day before until, not counted */
+            stopped?: number;
+        };
+        LeewayIncome: {
+            amount: components["schemas"]["Money"];
+            name: string;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            operation_id?: string;
+        };
+        LeewayItem: {
+            /** @enum {string} */
+            kind: "balance" | "planned" | "minimum" | "set_aside" | "to_set_aside";
+            amount: components["schemas"]["Money"];
+            name?: string;
+            /** Format: date */
+            date?: string;
+            /** Format: uuid */
+            account_id?: string;
+            /**
+             * Format: uuid
+             * @description Absent for a day that a series has still to write
+             */
+            operation_id?: string;
+            /** Format: uuid */
+            goal_id?: string;
         };
         ForecastReport: {
             /** Format: date */
