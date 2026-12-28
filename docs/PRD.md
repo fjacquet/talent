@@ -38,7 +38,7 @@ inscription publique.
 
 ## Exigences et état
 
-« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.1.
+« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.2.
 
 | Étape | Exigence | État |
 | --- | --- | --- |

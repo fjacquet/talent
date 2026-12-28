@@ -18,7 +18,7 @@ navigateur, sur téléphone comme sur ordinateur.
 *Talent is a self-hosted, multi-currency family budget app. The documentation is in French; the
 interface is in French and English.*
 
-> **Version 0.1.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
+> **Version 0.2.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
 > d'accès et tenir ses comptes à l'écran : comptes en plusieurs devises avec leur logo, saisie,
 > virements et changes, liste des opérations, gestion des conflits et « Défaire », import des relevés
 > bancaires avec aperçu, contrôle avec la banque, rapports, export, invitation des membres de la famille et
