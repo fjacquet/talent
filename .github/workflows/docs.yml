@@ -15,4 +15,4 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    uses: fjacquet/ci/.github/workflows/docs-publish.yml@v1
+    uses: fjacquet/ci/.github/workflows/docs-publish.yml@971cfa2b1dc56620822798110ad40a45f8eab4bb # v1
