@@ -735,6 +735,7 @@
   "yearPension": "Prévoyance, à part",
   "yearPayees": "Cinq premiers tiers en {{currency}}",
   "yearCategories": "Dépenses par catégorie",
+  "yearBeforeStarted": "{{year}} peut être incomplète : ces comptes y commencent en cours d'année : {{names}}.",
   "yearNoBefore": "Pas de comparaison : l'année {{year}} n'est pas complète dans Talent.",
   "taxFile": "Dossier impôts",
   "taxSubtitle": "Codes de la déclaration vaudoise, guide 2025",

@@ -4243,7 +4243,7 @@ components:
     YearReport:
       type: object
       additionalProperties: false
-      required: [year, provisional, day, years, flows, categories, payees, worth_start, worth_end, pension, started]
+      required: [year, provisional, day, years, flows, categories, payees, worth_start, worth_end, pension, started, before_started]
       properties:
         year: { type: integer }
         provisional: { type: boolean, description: "The year is not over, and day is today" }
@@ -4270,6 +4270,17 @@ components:
         started:
           type: array
           description: "Accounts opened during the year"
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, opened_on]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              opened_on: { type: string, format: date }
+        before_started:
+          type: array
+          description: "Accounts opened during the year before, which lacks what they held until then; empty without a comparison"
           items:
             type: object
             additionalProperties: false

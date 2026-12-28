@@ -43,10 +43,17 @@ func TestYearRepeatsTheReports(t *testing.T) {
 	if year.Provisional || year.Before != nil {
 		t.Fatalf("%+v: 2025 is not in the books", year)
 	}
+	in := cash("CHF", "0")
+	in.Name, in.OpeningDate = "Late in 2026", "2026-05-01"
+	_, err = b.CreateAccount(ctx, b.Alice, in)
+	b.must(err)
 	now, err := b.Year(ctx, b.Alice, 2027)
 	b.must(err)
 	if !now.Provisional || now.Before == nil {
 		t.Fatalf("%+v: 2026 is", now)
+	}
+	if len(now.BeforeStarted) != 1 || now.BeforeStarted[0].Name != "Late in 2026" || len(year.BeforeStarted) != 0 {
+		t.Fatalf("begun in the year before = %+v, %+v", now.BeforeStarted, year.BeforeStarted)
 	}
 	// Bruno does not read the private account: nothing of it, its name neither.
 	of, err := b.Year(ctx, b.Bruno, 2026)

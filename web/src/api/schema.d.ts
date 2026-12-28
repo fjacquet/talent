@@ -8779,6 +8779,14 @@ export interface components {
                 /** Format: date */
                 opened_on: string;
             }[];
+            /** @description Accounts opened during the year before, which lacks what they held until then; empty without a comparison */
+            before_started: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** Format: date */
+                opened_on: string;
+            }[];
         };
         LeewayReport: {
             currencies: components["schemas"]["Leeway"][];

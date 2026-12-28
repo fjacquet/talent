@@ -206,6 +206,9 @@ function Blocks({ data, day }: { data: Report; day: (d: string) => string }) {
         ))}
 
       <h2>{t('yearCategories')}</h2>
+      {data.before_started.length > 0 && (
+        <p className="hint">{t('yearBeforeStarted', { year: data.year - 1, names: data.before_started.map((a) => a.name).join(', ') })}</p>
+      )}
       {data.before ? (
         <Comparison
           report={compare(named(data.categories), named(data.before), 'spent')}

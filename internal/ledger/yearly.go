@@ -51,13 +51,15 @@ type YearReport struct {
 	Pension    []YearPension  `json:"pension"`
 	// Started are the accounts opened during the year: they raise the net worth.
 	Started []YearAccount `json:"started"`
+	// BeforeStarted are those opened during the year before: Before lacks what they held until then.
+	BeforeStarted []YearAccount `json:"before_started"`
 }
 
 // Year reports the year asked for, 0 being the current one, in January and February the one before.
 func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearReport, err error) {
 	var today time.Time
 	complete := false
-	out.Pension, out.Started = []YearPension{}, []YearAccount{}
+	out.Pension, out.Started, out.BeforeStarted = []YearPension{}, []YearAccount{}, []YearAccount{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
 		if today, err = s.today(ctx, tx); err != nil {
 			return err
@@ -69,7 +71,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 		if err != nil {
 			return err
 		}
-		var accounts []YearAccount
+		var accounts, all []YearAccount
 		var pension []uuid.UUID
 		var a YearAccount
 		var total, retirement bool
@@ -80,6 +82,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 				return err
 			}
 			first = min(first, opened.Year())
+			all = append(all, a)
 			if total || retirement {
 				accounts = append(accounts, a)
 			}
@@ -117,6 +120,11 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 		for _, a := range accounts {
 			if string(a.Opened)[:4] == prefix && string(a.Opened) <= today.Format(time.DateOnly) {
 				out.Started = append(out.Started, a)
+			}
+		}
+		for _, a := range all {
+			if complete && a.Opened > firstDay && string(a.Opened) < prefix {
+				out.BeforeStarted = append(out.BeforeStarted, a)
 			}
 		}
 		for _, id := range pension {

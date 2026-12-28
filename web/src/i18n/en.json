@@ -735,6 +735,7 @@
   "yearPension": "Pension, apart",
   "yearPayees": "Five largest payees in {{currency}}",
   "yearCategories": "Spending by category",
+  "yearBeforeStarted": "{{year}} may be incomplete: these accounts begin during it: {{names}}.",
   "yearNoBefore": "No comparison: {{year}} is not complete in Talent.",
   "taxFile": "Tax file",
   "taxSubtitle": "Codes of the Vaud tax return, 2025 guide",

@@ -91,17 +91,62 @@ type dueEntry struct {
 	stopped uuid.UUID
 }
 
-// regularDue is a regular payment that no series holds, expected before the day asked.
-type regularDue struct {
-	account uuid.UUID
-	amount  money.Money
+// incomeWindow is over a month, so that a salary paid a few days late is still in each window.
+const incomeWindow = 35
+
+// usualIncomes gives per currency the largest income that these accounts receive month after month: the
+// smaller of the largest of the last window and of the one before it, so that a bonus alone is none.
+func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today time.Time) (map[string]money.Money, error) {
+	day := day2date(today)
+	rows, err := tx.Query(ctx, `SELECT o.currency, least(max(o.amount) FILTER (WHERE o.op_date > $2::text::date),
+		max(o.amount) FILTER (WHERE o.op_date <= $2::text::date))::text
+		FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		AND o.amount > 0 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`+noTransfer("o")+`
+		GROUP BY o.currency HAVING count(DISTINCT o.op_date > $2::text::date) = 2`,
+		accounts, string(addDays(day, -incomeWindow)), string(addDays(day, -2*incomeWindow)), string(day))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]money.Money{}
+	var currency, amount string
+	_, err = pgx.ForEachRow(rows, []any{&currency, &amount}, func() (err error) {
+		out[currency], err = money.Parse(amount, currency)
+		return err
+	})
+	return out, err
 }
 
-// unscheduled are the regular payments expected from today to until that are not in the series.
-// shortcut: none until the regular payments of this version are merged in.
-func (s *Service) unscheduled(ctx context.Context, tx pgx.Tx, today time.Time, until Date) ([]regularDue, error) {
-	return nil, nil
+// unscheduled adds up what these regular payments, which no series holds, still take from the accounts
+// before the end of the figure; nil when nothing. One that is missing may have stopped: it is left out.
+func (l Leeway) unscheduled(regular []Regular, accounts []leewayAccount) (*Unscheduled, error) {
+	var out *Unscheduled
+	for _, r := range regular {
+		if r.Missing || r.Last.Currency != l.Currency ||
+			!slices.ContainsFunc(accounts, func(a leewayAccount) bool { return a.id == r.Account }) {
+			continue
+		}
+		next, err := time.Parse(time.DateOnly, string(r.Next))
+		if err != nil {
+			return nil, err
+		}
+		for k, on := 0, r.Next; l.before(on); on = day2date(Rule{Every: r.Every, Unit: "month"}.nth(next, k)) {
+			if out == nil {
+				out = &Unscheduled{About: money.Money{Currency: l.Currency}}
+			}
+			if k == 0 {
+				out.Count++
+			}
+			k++
+			if out.About, err = out.About.Add(r.Last); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
 }
+
+// before reports that what is due on d comes before the income, or by the end of the month without one.
+func (l Leeway) before(d Date) bool { return d < l.Until || l.Income == nil && d == l.Until }
 
 // sameName is how a bill and a provision are recognised, as the proposals of provisions do.
 func sameName(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
@@ -115,8 +160,8 @@ func least(a, b money.Money) money.Money {
 }
 
 // leeway computes the figure of one currency. accounts are those counted, entries what is planned in
-// that currency on any account, goals those of the caller.
-func leeway(currency string, today time.Time, accounts []leewayAccount, entries []dueEntry, goals []Goal) (out Leeway, err error) {
+// that currency on any account, goals those of the caller, usual the income they are used to, if known.
+func leeway(currency string, today time.Time, accounts []leewayAccount, entries []dueEntry, goals []Goal, usual money.Money) (out Leeway, err error) {
 	day := day2date(today)
 	monthEnd := day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
 	zero, err := money.Parse("0", currency)
@@ -138,9 +183,10 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 	}
 	slices.SortStableFunc(entries, func(a, b dueEntry) int { return cmp.Compare(a.on, b.on) })
 
-	// The income run to: the first of the next two months worth at least half the largest.
+	// The income run to: the first of the next two months worth at least half the largest, and half the
+	// usual one: a refund planned alone is no salary.
 	var incomes []dueEntry
-	var largest apd.Decimal
+	largest := *new(apd.Decimal).Set(&usual.Amount)
 	for _, e := range entries {
 		if counted[e.account] && e.stopped == uuid.Nil() && !e.transfer && e.amount.Amount.Sign() > 0 &&
 			e.on > day && e.on <= day2date(addMonths(today, 2)) {
@@ -160,20 +206,20 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 			break
 		}
 	}
-	before := func(d Date) bool { return d < out.Until || out.Income == nil && d == out.Until }
 
 	for _, a := range accounts {
 		if err := add(LeewayItem{Kind: "balance", Amount: a.balance, Name: a.name, Account: &a.id}); err != nil {
 			return out, err
 		}
 	}
-	// What is planned to reach an account of a goal this month counts towards its effort, unless it only // moves between two accounts counted: that money stays here and is still to be put aside.
+	// What is planned to reach an account of a goal this month counts towards its effort, unless it only
+	// moves between two accounts counted: that money stays here and is still to be put aside.
 	covering := map[uuid.UUID]money.Money{}
 	bills := map[string]money.Money{}
 	stopped := map[uuid.UUID]bool{}
 	for _, e := range entries {
 		if e.stopped != uuid.Nil() {
-			if counted[e.account] && before(e.on) {
+			if counted[e.account] && out.before(e.on) {
 				stopped[e.stopped] = true
 			}
 			continue
@@ -193,7 +239,7 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 		case in && e.transfer:
 		case in && e.on <= day:
 			out.LateIncome = append(out.LateIncome, LeewayIncome{e.amount, e.name, e.on, e.operation})
-		case before(e.on):
+		case out.before(e.on):
 			if err := add(LeewayItem{Kind: "planned", Amount: e.amount, Name: e.name, Date: e.on, Account: &e.account,
 				Operation: e.operation}); err != nil {
 				return out, err
@@ -323,12 +369,26 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 		if err != nil {
 			return err
 		}
+		var ids []uuid.UUID
+		for _, list := range accounts {
+			for _, a := range list {
+				ids = append(ids, a.id)
+			}
+		}
+		usual, err := s.usualIncomes(ctx, tx, ids, today)
+		if err != nil {
+			return err
+		}
+		regular, err := s.regulars(ctx, tx, today)
+		if err != nil {
+			return err
+		}
 		for _, currency := range slices.Sorted(maps.Keys(accounts)) {
 			// A balance left out would make the others say too much or too little.
 			if slices.Contains(out.OutOfRange, currency) {
 				continue
 			}
-			figure, err := leeway(currency, today, accounts[currency], entries[currency], book.Goals)
+			figure, err := leeway(currency, today, accounts[currency], entries[currency], book.Goals, usual[currency])
 			if errors.Is(err, money.ErrAmount) {
 				out.OutOfRange = append(out.OutOfRange, currency)
 				continue
@@ -336,21 +396,8 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 			if err != nil {
 				return err
 			}
-			missing, err := s.unscheduled(ctx, tx, today, figure.Until)
-			if err != nil {
+			if figure.Unscheduled, err = figure.unscheduled(regular, accounts[currency]); err != nil {
 				return err
-			}
-			for _, m := range missing {
-				if m.amount.Currency != currency || !slices.ContainsFunc(accounts[currency], func(a leewayAccount) bool { return a.id == m.account }) {
-					continue
-				}
-				if figure.Unscheduled == nil {
-					figure.Unscheduled = &Unscheduled{About: money.Money{Currency: currency}}
-				}
-				figure.Unscheduled.Count++
-				if figure.Unscheduled.About, err = figure.Unscheduled.About.Add(m.amount); err != nil {
-					return err
-				}
 			}
 			out.Currencies = append(out.Currencies, figure)
 		}

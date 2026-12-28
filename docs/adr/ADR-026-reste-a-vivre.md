@@ -12,8 +12,10 @@ est promis à un objectif et de ce que l'on ne sait pas. Un chiffre rassurant et
 ## Décision
 
 Le chiffre part de l'argent des comptes courants, cartes et espèces de la personne et va jusqu'à la
-première rentrée prévue qui vaut au moins la moitié de la plus grosse des deux prochains mois, sinon
-jusqu'à la fin du mois. Il est la somme exacte de lignes montrées une à une. Il se calcule à chaque
+première rentrée prévue qui vaut au moins la moitié de la plus grosse des deux prochains mois, et la
+moitié de ce que ces comptes reçoivent d'habitude (la plus grosse rentrée présente dans chacune des deux
+dernières périodes de 35 jours), sinon jusqu'à la fin du mois. Un petit remboursement prévu seul n'est
+donc pas un salaire, et une prime isolée n'en fait pas une habitude. Il est la somme exacte de lignes montrées une à une. Il se calcule à chaque
 lecture, sur ce que la personne lit, et rien n'est stocké.
 
 Dans le doute, il est prudent : un revenu en retard ou du jour n'est pas compté, un virement qui arrive
