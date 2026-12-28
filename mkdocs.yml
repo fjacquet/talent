@@ -74,3 +74,4 @@ nav:
           - "ADR-019 : les cours viennent de Yahoo Finance": adr/ADR-019-cours.md
           - "ADR-020 : une IA peut proposer des catégories, sur des noms seulement": adr/ADR-020-categories-par-ia.md
           - "ADR-021 : un assistant personnel lit, avec les droits de la personne": adr/ADR-021-assistant-personnel.md
+          - "ADR-023 : une attente n'est pas une créance": adr/ADR-023-remboursements-attendus.md

@@ -25,3 +25,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [019](ADR-019-cours.md) | Les cours viennent de Yahoo Finance |
 | [020](ADR-020-categories-par-ia.md) | Une IA peut proposer des catégories, sur des noms seulement |
 | [021](ADR-021-assistant-personnel.md) | Un assistant personnel lit, avec les droits de la personne |
+| [023](ADR-023-remboursements-attendus.md) | Une attente n'est pas une créance, et n'est pas une opération |
