@@ -162,10 +162,14 @@ function Invite({ space }: { space: string }) {
             </label>
             <p className="hint">{t('inviteOnce', { date: until(link.expires_at) })}</p>
             <div className="actions">
-              <Button onPress={() => run(async () => {
-                await navigator.clipboard.writeText(link.url)
-                toast({ message: t('copied') })
-              })}>
+              <Button
+                onPress={() =>
+                  navigator.clipboard.writeText(link.url).then(
+                    () => toast({ message: t('copied') }),
+                    () => toast({ message: t('linkNotCopied') }),
+                  )
+                }
+              >
                 {t('copy')}
               </Button>
               {!!navigator.share && (

@@ -7,13 +7,19 @@ import {
 } from '@simplewebauthn/browser'
 import { api } from '../api/client'
 import { announceSignIn } from './tabs'
+import { PasskeyError } from '../ui/errorText'
 
 // The contract only says "object" for these.
+const ceremony = <T>(asked: Promise<T>) =>
+  asked.catch((error: unknown) => {
+    throw new PasskeyError(error)
+  })
+
 export const assert = async (options: unknown) =>
-  (await startAuthentication({ optionsJSON: options as PublicKeyCredentialRequestOptionsJSON })) as object as Record<string, never>
+  (await ceremony(startAuthentication({ optionsJSON: options as PublicKeyCredentialRequestOptionsJSON }))) as object as Record<string, never>
 
 export const register = async (options: unknown) =>
-  (await startRegistration({ optionsJSON: options as PublicKeyCredentialCreationOptionsJSON })) as object as Record<string, never>
+  (await ceremony(startRegistration({ optionsJSON: options as PublicKeyCredentialCreationOptionsJSON }))) as object as Record<string, never>
 
 export async function signIn() {
   const { data } = await api.POST('/auth/login/begin')

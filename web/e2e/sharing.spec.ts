@@ -49,6 +49,10 @@ test('invite, join a second family, share at each level, withdraw, leave', async
   await expect(page.getByText('Elle ne verra aucun compte')).toBeVisible()
   await button(page, 'Inviter une personne').click()
   const link = await page.getByLabel('Lien d’invitation').inputValue()
+  // A refused copy says so, and nothing of a passkey.
+  await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new DOMException('', 'NotAllowedError'))))
+  await button(page, 'Copier').click()
+  await expect(page.locator('.toast')).toContainText('La copie n’a pas fonctionné.')
   await expect(page.getByRole('list', { name: 'Invitations en attente' }).getByRole('listitem')).toHaveCount(1)
   await page.reload()
   await expect(page.getByRole('list', { name: 'Invitations en attente' })).toBeVisible()

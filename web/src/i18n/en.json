@@ -649,6 +649,8 @@
   "inviteLink": "Invitation link",
   "inviteOnce": "Good once, until {{date}}. This link will not be shown again: send it now, to that person only.",
   "copied": "Link copied",
+  "linkNotCopied": "Copying did not work. Select the link and copy it.",
+  "failed": "That did not work. Try again.",
   "shareLink": "Send",
   "pendingInvitations": "Pending invitations",
   "expiresOn": "Valid until {{date}}",

@@ -18,6 +18,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
+import { readText } from '../imports/upload'
 
 type Label = components['schemas']['KnownLabel']
 
@@ -188,7 +189,7 @@ function Import() {
     setStrange(files.filter((file) => !kindOf(file)).map((file) => file.name))
     const known = files.filter(kindOf)
     if (known.length === 0) return
-    const body = Object.fromEntries(await Promise.all(known.map(async (file) => [kindOf(file)!, await file.text()] as const)))
+    const body = Object.fromEntries(await Promise.all(known.map(async (file) => [kindOf(file)!, await readText(file)] as const)))
     const { data } = await api.POST('/spaces/{space}/categories/known', { params: { path: { space: space.id } }, body })
     setResult(data)
     await refresh()
