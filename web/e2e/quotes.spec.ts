@@ -131,6 +131,9 @@ test('the price of a crypto as a line, its movements on it, and the way to Yahoo
   const curve = page.locator('.price-curve')
   // A year: the purchase is before it, and its price is the one known as the year begins.
   await expect(curve.getByRole('img')).toHaveAccessibleName(/^Cours en CHF .* au plus haut 91.000,50 CHF, au plus bas 40.000,00 CHF\.$/)
+  // The price the year begins with is older, and its day is said.
+  await expect(curve.getByRole('img')).toHaveAccessibleName(/de 40.000,00 CHF \(cours du [^)]+\) à 78.000,00 CHF/)
+  await expect(curve.locator('.curve-change')).toContainText(/depuis le .* \(cours du .+\)/)
   await expect(curve.getByRole('img').locator('circle.mark')).toHaveCount(1)
   await expect(curve.getByText('Vente ou sortie')).toBeVisible()
   await expect(curve.getByText('Achat ou entrée')).toHaveCount(0)

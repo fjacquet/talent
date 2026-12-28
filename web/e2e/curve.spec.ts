@@ -96,6 +96,19 @@ test('any day of the net worth, by mouse, keyboard and finger', async ({ page, s
   await page.getByRole('radio', { name: '1 an' }).check()
   await expect(chosen).toHaveText(lastDay)
 
+  // Two fingers, as to zoom, choose nothing.
+  await page.getByRole('radio', { name: '1 an' }).check()
+  await curve.scrollIntoViewIfNeeded()
+  const on = (await curve.boundingBox())!
+  const fingers = (type: 'touchStart' | 'touchMove', ...xs: number[]) =>
+    touch.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ id, x: on.x + x * on.width, y: on.y + on.height / 2 })) })
+  await fingers('touchStart', 0.3)
+  await fingers('touchStart', 0.3, 0.7)
+  for (const apart of [0.01, 0.05, 0.1, 0.2]) await fingers('touchMove', 0.3 - apart, 0.7 + apart)
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(chosen).toHaveText(lastDay)
+  expect(await curve.evaluate((e) => getComputedStyle(e).touchAction)).toBe('pan-y pinch-zoom')
+
   await accessible(page, 'reports with a curve')
 })
 
@@ -136,4 +149,15 @@ test('a price carried on is read with the day it is of', async ({ page, server, 
   // A month holds the one price known before it, carried: no line.
   await curve.getByRole('radio', { name: '1 mois' }).check()
   await expect(curve.getByText('Pas assez de cours sur cette période')).toBeVisible()
+})
+
+test('days on which no account was open have no row in the table', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const francs = (amount: string) => ({ amount, currency: 'CHF' })
+  const points = [{ date: ago(2), balance: francs('1.00') }, { date: ago(1) }, { date: ago(0), balance: francs('2.00') }]
+  await page.route(/\/reports\/net-worth/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
+  await page.goto('/reports')
+  await page.getByText('Tableau des chiffres').click()
+  await expect(page.locator('.history-card tbody tr')).toHaveCount(2)
+  await expect(page.locator('.history-card tbody')).not.toContainText('Valeur inconnue')
 })

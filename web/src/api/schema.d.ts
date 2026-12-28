@@ -7315,7 +7315,7 @@ export interface components {
                 points: {
                     /** Format: date */
                     date: string;
-                    /** @description Absent when nothing of the currency is known: positions without any price, and no money */
+                    /** @description Absent when nothing of the currency is known: positions without any price and no money, or no account open on that day */
                     balance?: components["schemas"]["Money"];
                     /** @description Holdings without a price on that day, not counted */
                     unpriced?: string[];

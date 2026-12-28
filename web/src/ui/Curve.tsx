@@ -4,8 +4,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode
 import { useTranslation } from 'react-i18next'
 import { dateText, shiftDate } from '../lib/dateInput'
 import { D } from '../money/money'
-import { runs } from '../reports/runs'
-import { knownDays, nearest, pointOn, type Point } from './points'
+import { drawn, knownDays, nearest, pointOn, type Point } from './points'
 
 const width = 320
 const height = 140
@@ -21,6 +20,7 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
   text: (value: string) => string
   /** The difference since the first point also as a percentage. */
   percent?: boolean
+  /** True of the last points alone, those still to come: said "about" and drawn dashed. */
   approximate?: (p: Point) => boolean
   marks?: { day: string; hollow: boolean }[]
   level?: { value: string; label: string }
@@ -52,15 +52,12 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
   const from = Date.parse(points[0].day)
   const span = Date.parse(points[points.length - 1].day) - from
   const x = (date: string) => margin + ((Date.parse(date) - from) * (width - 2 * margin)) / (span || 1)
-  const other = behind?.filter((p) => p.day >= points[0].day && p.day <= points[points.length - 1].day) ?? []
-  const values = [...points, ...other, ...(level ? [level] : [])].flatMap((p) => (p.value === undefined ? [] : [Number(p.value)]))
-  const [low, high] = [Math.min(...values), Math.max(...values)]
+  const { real, tail, behind: before, low, high } = drawn(points, { approximate, level: level?.value, behind })
   const y = (v: number) => (high === low ? height / 2 : margin + ((high - v) * (height - 2 * margin)) / (high - low))
-  const lines = (list: Point[], keep: (p: Point, i: number) => boolean, className?: string) =>
-    runs(list.map((p, i) => (p.value !== undefined && keep(p, i) ? Number(p.value) : undefined))).map((run) => (
-      <polyline key={run[0][0]} className={className} points={run.map(([i, v]) => `${x(list[i].day)},${y(v)}`).join(' ')} />
+  const lines = (list: typeof real, className?: string) =>
+    list.map((run) => (
+      <polyline key={run[0][0]} className={className} points={run.map(([on, v]) => `${x(on)},${y(v)}`).join(' ')} />
     ))
-  const expected = (i: number) => !!(approximate && points[i] && approximate(points[i]))
   // Dots while they can be told apart, and where there is no line to see.
   const dots = known.filter((i) => points.length <= 13 || (points[i - 1]?.value === undefined && points[i + 1]?.value === undefined))
 
@@ -80,6 +77,10 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
   }
   // A finger chooses once it goes sideways or lifts where it came down: one that scrolls the page chooses nothing.
   const down = (e: PointerEvent<SVGSVGElement>) => {
+    if (!e.isPrimary) {
+      press.current = null
+      return
+    }
     if (e.button) return
     press.current = { x: e.clientX, y: e.clientY, drag: e.pointerType === 'mouse' }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -87,12 +88,13 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
   }
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const p = press.current
-    if (!p) return
+    if (!p || !e.isPrimary) return
     const [dx, dy] = [Math.abs(e.clientX - p.x), Math.abs(e.clientY - p.y)]
     p.drag ||= dx > still && dx > dy
     if (p.drag) choose(e)
   }
   const up = (e: PointerEvent<SVGSVGElement>) => {
+    if (!e.isPrimary) return
     const p = press.current
     press.current = null
     if (p && (p.drag || Math.hypot(e.clientX - p.x, e.clientY - p.y) <= still)) choose(e)
@@ -113,6 +115,7 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
             {difference.gt(0) && '+'}
             {say(difference.toFixed())}
             {share && ` (${share})`} {t('curveSince', { day: day(first.day) })}
+            {carriedOn(first) && ` (${carriedOn(first)})`}
           </p>
           <input
             type="range"
@@ -133,13 +136,15 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
-            onPointerCancel={() => (press.current = null)}
+            onPointerCancel={(e) => {
+              if (e.isPrimary) press.current = null
+            }}
           >
             {low < 0 && high > 0 && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
             {level && <line className="level" x1={0} x2={width} y1={y(Number(level.value))} y2={y(Number(level.value))} />}
-            {lines(other, () => true, 'behind')}
-            {lines(points, (_, i) => !expected(i))}
-            {approximate && lines(points, (_, i) => expected(i) || expected(i + 1), 'expected')}
+            {lines(before, 'behind')}
+            {lines(real)}
+            {lines(tail, 'expected')}
             {dots.map((i) => (
               <circle key={points[i].day} cx={x(points[i].day)} cy={y(Number(points[i].value))} r={3} />
             ))}
@@ -153,7 +158,7 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
             <circle className="chosen" cx={x(chosen.day)} cy={y(Number(chosen.value))} r={5} />
           </svg>
           {level && (
-            <p className="hint">
+            <p className="hint curve-level">
               {level.label} {say(level.value)}
             </p>
           )}

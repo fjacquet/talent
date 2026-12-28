@@ -116,7 +116,8 @@ function History({ line, period }: { line: Line; period: Period }) {
             </tr>
           </thead>
           <tbody>
-            {opened && points.map((p) => (
+            {/* A day without any account has no row. */}
+            {opened && points.filter((p) => p.balance || p.unpriced).map((p) => (
               <tr key={p.date}>
                 <th scope="row">{day(p.date)}</th>
                 <td>

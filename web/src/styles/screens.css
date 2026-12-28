@@ -2527,7 +2527,7 @@ fieldset.card.doubt.answered {
 
 /* A finger that goes up or down scrolls the page; sideways it chooses a day. */
 .curve svg {
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   cursor: crosshair;
   user-select: none;
 }
@@ -2546,15 +2546,18 @@ fieldset.card.doubt.answered {
   font-weight: 700;
 }
 
-.curve .curve-change .money.big {
+.curve .curve-change .money.big,
+.curve .curve-level .money.big {
   font: inherit;
 }
 
-.curve .curve-change .money.big .dec {
+.curve .curve-change .money.big .dec,
+.curve .curve-level .money.big .dec {
   font-size: 0.8em;
 }
 
-.curve .curve-change .money.big .cur {
+.curve .curve-change .money.big .cur,
+.curve .curve-level .money.big .cur {
   font-size: 0.68em;
 }
 

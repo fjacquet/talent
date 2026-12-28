@@ -33,6 +33,9 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
   const values = daily.map((p) => Number(p.value))
   const high = daily[values.indexOf(Math.max(...values))]?.value ?? ''
   const low = daily[values.indexOf(Math.min(...values))]?.value ?? ''
+  // A price carried into the period is said with its own day.
+  const [start, end] = [daily[0], daily[daily.length - 1]]
+  const opening = start?.known && start.known !== start.day ? ` (${t('quotesDay', { day: day(start.known) })})` : ''
   const marks = h.trades
     .filter((trade) => !trade.cancelled && [...into, ...out].includes(trade.kind) && pointOn(points, trade.day))
     .map((trade) => ({ day: trade.day, hollow: out.includes(trade.kind) }))
@@ -59,10 +62,10 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
             key={period}
             label={t('curveLabel', {
               currency,
-              from: day(daily[0].day),
-              to: day(daily[daily.length - 1].day),
-              first: price(daily[0].value!),
-              last: price(daily[daily.length - 1].value!),
+              from: day(start.day),
+              to: day(end.day),
+              first: price(start.value!) + opening,
+              last: price(end.value!),
               high: price(high),
               low: price(low),
             })}

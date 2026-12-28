@@ -3624,7 +3624,7 @@ components:
                   required: [date]
                   properties:
                     date: { type: string, format: date }
-                    balance: { $ref: "#/components/schemas/Money", description: "Absent when nothing of the currency is known: positions without any price, and no money" }
+                    balance: { $ref: "#/components/schemas/Money", description: "Absent when nothing of the currency is known: positions without any price and no money, or no account open on that day" }
                     unpriced: { type: array, items: { type: string }, description: "Holdings without a price on that day, not counted" }
         out_of_range: { type: array, items: { type: string } }
         left_out: { type: integer, description: Accounts of which one sees the balance alone }

@@ -321,7 +321,15 @@ func TestNetWorthAutoStep(t *testing.T) {
 	if len(leap) != 33 || leap[1] != "2024-02-29" || len(slices.Compact(slices.Clone(leap))) != 33 {
 		t.Fatalf("leap = %d %v", len(leap), leap)
 	}
-	opened("2026-03-05")
+	// 2800 days with today is the first that 400 weeks do not hold.
+	if got := francs("2018-08-16", ""); len(got) != 400 || got[398] != "2026-04-08" {
+		t.Fatalf("2800 days = %d %v", len(got), got[:2])
+	}
+	if got := francs("2018-08-15", ""); len(got) != 93 || got[0] != "2018-08-31" || got[92] != "2026-04-15" {
+		t.Fatalf("2801 days = %d %v", len(got), got[:2])
+	}
+	// Without from, only the accounts Bruno counts say where it starts: not Alice's private one, nor the one
+	// whose balance alone he sees, both opened in 1960.
 	_, err := b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2026-03-01' WHERE account_id = $1", b.Joint)
 	b.must(err)
 	if got := francs("", ""); len(got) != 46 || got[0] != "2026-03-01" {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { carried, during, knownDays, nearest, pointOn, thinned } from './points'
+import { carried, drawn, during, knownDays, nearest, pointOn, thinned } from './points'
 
 const points = ['2025-03-01', '2025-04-15', '2026-03-14', '2026-03-15', '2026-04-10'].map((day) => ({ day, value: '1' }))
 const days = (list: { day: string }[]) => list.map((p) => p.day)
@@ -51,4 +51,24 @@ it('keeps 400 points at most, the first and the last among them', () => {
   const quarterly = thinned(daily(22000))
   expect(days(quarterly).slice(0, 3)).toEqual(['2000-01-01', '2000-03-31', '2000-06-30'])
   expect(quarterly.length).toBeLessThanOrEqual(400)
+})
+
+const line = (...values: (string | undefined)[]) => values.map((value, i) => ({ day: `2026-01-0${i + 1}`, value }))
+const daysOf = (runs: (readonly [string, number])[][]) => runs.map((run) => run.map(([day]) => Number(day.slice(8))))
+
+it('draws the approximate tail from the last real point on, and nothing approximate as real', () => {
+  const points = line('1', '2', undefined, '4', '5', '6')
+  const out = drawn(points, { approximate: (p) => p.day >= '2026-01-05' })
+  expect(daysOf(out.real)).toEqual([[1, 2], [4]])
+  expect(daysOf(out.tail)).toEqual([[4, 5, 6]])
+  expect(drawn(points).tail).toEqual([])
+})
+
+it('takes the level and the line behind into the vertical range, within the days of the line', () => {
+  const points = line('10', '20')
+  expect(drawn(points)).toMatchObject({ low: 10, high: 20, behind: [] })
+  expect(drawn(points, { level: '50' })).toMatchObject({ low: 10, high: 50 })
+  const out = drawn(points, { behind: [{ day: '2025-12-31', value: '900' }, { day: '2026-01-01', value: '-5' }, { day: '2026-01-02', value: '30' }] })
+  expect(out).toMatchObject({ low: -5, high: 30 })
+  expect(daysOf(out.behind)).toEqual([[1, 2]])
 })

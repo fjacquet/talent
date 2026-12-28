@@ -1,5 +1,6 @@
 // The points of a curve: civil days, and on each the exact value if one is known.
 import { shiftDate, shiftMonth } from '../lib/dateInput'
+import { runs } from '../reports/runs'
 
 /** Without a value the line has a gap. known is the day of a price, carried on to a later day. */
 export type Point = { day: string; value?: string; known?: string }
@@ -53,4 +54,26 @@ export function thinned<P extends { day: string }>(points: P[], most = 400): P[]
   }
   const monthly = ends(1)
   return monthly.length <= most ? monthly : ends(3)
+}
+
+/** What is drawn of a curve: the stretches of each line, and the lowest and highest to make room for. */
+export function drawn(points: Point[], { approximate, level, behind = [] }: {
+  approximate?: (p: Point) => boolean
+  level?: string
+  behind?: Point[]
+} = {}) {
+  const other = behind.filter((p) => p.day >= points[0].day && p.day <= points[points.length - 1].day)
+  const expected = (i: number) => !!(approximate && points[i] && approximate(points[i]))
+  const lines = (list: Point[], keep: (i: number) => boolean) =>
+    runs(list.map((p, i) => (p.value !== undefined && keep(i) ? Number(p.value) : undefined)))
+      .map((run) => run.map(([i, v]) => [list[i].day, v] as const))
+  const values = [...points, ...other, { value: level }].flatMap((p) => (p.value === undefined ? [] : [Number(p.value)]))
+  return {
+    real: lines(points, (i) => !expected(i)),
+    // From the last real point on: the approximate points are the end of the line.
+    tail: approximate ? lines(points, (i) => expected(i) || expected(i + 1)) : [],
+    behind: lines(other, () => true),
+    low: Math.min(...values),
+    high: Math.max(...values),
+  }
 }
