@@ -22,6 +22,8 @@ type Icon = components['schemas']['Icon']
 type Sense = components['schemas']['Sense']
 
 const senses: Sense[] = ['expense', 'income', 'both']
+type Heading = components['schemas']['TaxChoice']
+const headings = ['interest', 'insurance', 'training', 'childcare', 'health', 'donation'] as const
 const colors: Color[] = ['slate', 'green', 'blue', 'amber', 'indigo', 'red', 'purple', 'pink', 'teal', 'orange']
 
 /** What the editor opens on: a category, or a new one, maybe under a mother. */
@@ -108,6 +110,7 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
   const [pickedSense, setSense] = useState(category?.sense)
   const [icon, setIcon] = useState<Icon>(category?.icon ?? 'tag')
   const [pickedColor, setColor] = useState(category?.color)
+  const [tax, setTax] = useState<Heading>(category?.tax ?? '')
   const [deleting, setDeleting] = useState(false)
   const [merging, setMerging] = useState(false)
   const [replacement, setReplacement] = useState('')
@@ -123,7 +126,7 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
   }
 
   async function save() {
-    const body = { name, sense, icon, color }
+    const body = { name, sense, icon, color, tax }
     if (!category) {
       await api.POST('/spaces/{space}/categories', { params: { path }, body: { ...body, parent_id: parent || null } })
     } else {
@@ -210,6 +213,22 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
             {mothers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>{t('taxHeadingField')}</span>
+          <select value={tax} onChange={(event) => setTax(event.target.value as Heading)}>
+            <option value="">
+              {category && !category.tax && category.tax_heading
+                ? t('taxProposedIs', { heading: t(`taxHeading_${category.tax_heading as (typeof headings)[number]}`) })
+                : t('taxProposed')}
+            </option>
+            <option value="none">{t('taxNone')}</option>
+            {headings.map((h) => (
+              <option key={h} value={h}>
+                {t(`taxHeading_${h}`)}
               </option>
             ))}
           </select>

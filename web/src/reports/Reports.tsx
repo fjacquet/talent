@@ -172,6 +172,9 @@ export function Reports() {
         {chosen.length > 0 && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
         <p>{t('printedOn', { date: dateText(today(), i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
       </header>
+      <Link to="/reports/tax" className="button plain no-print">
+        {t('taxFile')}
+      </Link>
       {worthFirst && <NetWorth />}
       <SavedReports saved={saved} onOpen={open} />
       <div className="report-controls no-print">

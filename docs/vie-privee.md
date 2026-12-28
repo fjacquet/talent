@@ -118,6 +118,8 @@ mise à jour, pendant une restauration) restent jusqu'à ce qu'elle les supprime
 
 ## Exporter et effacer
 
+- [Dossier impôts](impots.md) : les chiffres d'une année de ce que vous lisez, avec la fin du numéro de
+  vos comptes. Le CSV est en clair : gardez-le en lieu sûr.
 - [Exporter](export.md) : tout ce que vous voyez, en JSON et CSV, après une nouvelle vérification de
   votre clé d'accès. Le fichier est en clair : gardez-le en lieu sûr.
 - Effacer une famille : un administrateur le demande dans l'application, après une nouvelle

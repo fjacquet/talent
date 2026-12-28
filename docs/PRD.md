@@ -25,7 +25,7 @@ Il lit et organise. Il ne fait aucun paiement et ne demande jamais d'identifiant
 
 ## Hors du produit
 
-Paiements et virements réels, connexion directe aux banques, fiscalité, comptabilité d'entreprise,
+Paiements et virements réels, connexion directe aux banques, fiscalité (sauf les chiffres à reporter), comptabilité d'entreprise,
 inscription publique.
 
 ## Principes
@@ -57,6 +57,7 @@ inscription publique.
 | | Courbes des soldes, du patrimoine, des cours, des catégories, des budgets, des objectifs et de la prévision, dont chaque point se lit | Fait |
 | | Sankey des revenus et des dépenses | Fait |
 | | Reprise d'un historique complet (essai sur un vrai export d'iCompta à faire) | Fait |
+| | Dossier impôts : les chiffres d'une année sous les codes de la déclaration vaudoise, imprimable et en CSV ([guide](impots.md)) | Fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
 | | Consulter et saisir sans réseau, avec l'application installée | Fait |

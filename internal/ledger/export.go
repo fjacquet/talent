@@ -481,7 +481,7 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	query(func(rows pgx.Rows) (err error) {
 		doc.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportCategory])
 		return err
-	}, "SELECT id, name, sense, parent_id, icon, color, shops, people FROM category WHERE space_id = "+curSpace+" ORDER BY name, id")
+	}, "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), shops, people FROM category WHERE space_id = "+curSpace+" ORDER BY name, id")
 	query(func(rows pgx.Rows) (err error) {
 		doc.Sites, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportSite])
 		return err

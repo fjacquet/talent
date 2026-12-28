@@ -2107,6 +2107,7 @@ export interface paths {
                         icon?: components["schemas"]["Icon"];
                         /** @description slate when absent */
                         color?: components["schemas"]["Color"];
+                        tax?: components["schemas"]["TaxChoice"];
                     };
                 };
             };
@@ -2465,6 +2466,8 @@ export interface paths {
                         parent_id?: string | null;
                         icon?: components["schemas"]["Icon"];
                         color?: components["schemas"]["Color"];
+                        /** @description Empty: back to what is proposed */
+                        tax?: components["schemas"]["TaxChoice"];
                     };
                 };
             };
@@ -4421,6 +4424,98 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["NetWorthReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/tax": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The figures of one year to copy into a tax return, under the codes of the canton of Vaud, of the accounts one reads. Nothing is converted nor limited; what the figures lack is said */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: the current year, in January and February the one before */
+                    year?: number;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaxReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/tax/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same report as a CSV file, one figure a line, its code first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: the current year, in January and February the one before */
+                    year?: number;
+                    /** @description Absent: fr */
+                    language?: "fr" | "en";
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": unknown;
                     };
                 };
                 400: components["responses"]["InvalidRequest"];
@@ -9514,6 +9609,112 @@ export interface components {
              */
             recovered_at?: string;
         };
+        /**
+         * @description A heading of the tax file; none refuses the proposed one
+         * @enum {string}
+         */
+        TaxChoice: "" | "interest" | "health" | "insurance" | "donation" | "training" | "childcare" | "none";
+        TaxCode: {
+            code: string;
+            key: string;
+            fr: string;
+            en: string;
+        };
+        TaxNamed: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            account_id?: string;
+            /** Format: date */
+            day?: string;
+        };
+        TaxMissing: {
+            late: components["schemas"]["TaxNamed"][];
+            uncategorized: number;
+            unpriced: components["schemas"]["TaxNamed"][];
+            old_prices: components["schemas"]["TaxNamed"][];
+            splits: components["schemas"]["TaxNamed"][];
+            balance_only: components["schemas"]["TaxNamed"][];
+            interest_unknown: components["schemas"]["TaxNamed"][];
+            out_of_range: string[];
+        };
+        TaxAccount: {
+            code?: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            number?: string;
+            balance?: components["schemas"]["Money"];
+            interest?: components["schemas"]["Money"];
+            values?: components["schemas"]["Money"][];
+            closed?: boolean;
+        };
+        TaxMove: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            kind: "buy" | "sell" | "in" | "out";
+            quantity: string;
+        };
+        TaxHolding: {
+            code: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            account_name: string;
+            name: string;
+            isin?: string;
+            quantity: string;
+            price?: string;
+            /** Format: date */
+            price_day?: string;
+            value?: components["schemas"]["Money"];
+            dividends: components["schemas"]["Money"];
+            withheld_tax: components["schemas"]["Money"];
+            rewards?: components["schemas"]["Money"];
+            moves: components["schemas"]["TaxMove"][];
+        };
+        TaxDebt: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            loan: boolean;
+            due: components["schemas"]["Money"];
+            interest?: components["schemas"]["Money"];
+        };
+        TaxContribution: {
+            name: string;
+            paid: components["schemas"]["Money"];
+            ceiling?: components["schemas"]["Money"];
+        };
+        TaxDeduction: {
+            code: string;
+            heading: components["schemas"]["TaxChoice"];
+            total: components["schemas"]["Money"];
+            expected?: components["schemas"]["Money"];
+        };
+        TaxTotal: {
+            code: string;
+            total: components["schemas"]["Money"];
+        };
+        TaxReport: {
+            year: number;
+            provisional: boolean;
+            /** Format: date */
+            day: string;
+            years: number[];
+            missing: components["schemas"]["TaxMissing"];
+            codes: components["schemas"]["TaxCode"][];
+            accounts: components["schemas"]["TaxAccount"][];
+            holdings: components["schemas"]["TaxHolding"][];
+            debts: components["schemas"]["TaxDebt"][];
+            contributions: components["schemas"]["TaxContribution"][];
+            deductions: components["schemas"]["TaxDeduction"][];
+            totals: components["schemas"]["TaxTotal"][];
+            pension: components["schemas"]["TaxAccount"][];
+        };
         Category: {
             /** Format: uuid */
             id: string;
@@ -9526,6 +9727,10 @@ export interface components {
              * @description Absent at the top level
              */
             parent_id?: string;
+            /** @description As chosen; absent when nothing was */
+            tax?: components["schemas"]["TaxChoice"];
+            /** @description The one that applies, chosen or proposed; absent: none */
+            tax_heading?: components["schemas"]["TaxChoice"];
             /** @description Of a starting category that still bears one of these names: show the one of the interface's language. Absent once the family renamed it */
             names?: {
                 fr: string;

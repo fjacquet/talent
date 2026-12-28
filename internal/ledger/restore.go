@@ -241,8 +241,11 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			if err != nil {
 				return err
 			}
-			exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, shops, people) VALUES ("+curSpace+
-				", $1, $2, $3, $4, $5, $6, $7, $8)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color, c.Shops, c.People)
+			if !slices.Contains(taxChoices, c.Tax) {
+				return invalid("tax")
+			}
+			exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, shops, people) VALUES ("+curSpace+
+				", $1, $2, $3, $4, $5, $6, nullif($7, ''), $8, $9)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax, c.Shops, c.People)
 		}
 		for _, k := range d.Known {
 			exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+curSpace+
