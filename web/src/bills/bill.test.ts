@@ -25,6 +25,9 @@ describe('parseBill', () => {
     expect(parseBill(text())).toEqual(read)
     expect(parseBill(text({}, '\r\n'))).toEqual(read)
   })
+  it('takes a lower-case IBAN and gives it in capitals', () => {
+    expect(parseBill(text({ 4: 'ch4431999123000889012' }))).toEqual(read)
+  })
   it('leaves an empty or null amount out', () => {
     const { amount: _, ...without } = read
     expect(parseBill(text({ 19: '' }))).toStrictEqual(without)
@@ -45,6 +48,8 @@ describe('parseBill', () => {
     const bill = parseBill(text({ 6: ` Ex\u0000emple\t${'é'.repeat(200)} `, 30: 'a\rb\u007f' }))!
     expect(bill.creditor).toBe(`Exemple${'é'.repeat(93)}`)
     expect(bill.message).toBe('ab')
+    // SIX allows the soft hyphen, the API does not.
+    expect(parseBill(text({ 6: 'Exem\u00adple\u200b SA' }))!.creditor).toBe('Exemple SA')
   })
 })
 

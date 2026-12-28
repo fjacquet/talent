@@ -7,8 +7,8 @@ import { canEdit } from '../operations/actions'
 
 export type Bill = { iban: string; creditor: string; amount?: string; currency: 'CHF' | 'EUR'; reference: string; message: string }
 
-/** What the API accepts of a text: no control character, and no longer than it takes. */
-const field = (text: string, max: number) => [...text.replace(/\p{Cc}/gu, '').trim()].slice(0, max).join('')
+/** What the API accepts of a text: no control nor format character, and no longer than it takes. */
+const field = (text: string, max: number) => [...text.replace(/[\p{Cc}\p{Cf}]/gu, '').trim()].slice(0, max).join('')
 
 export function parseBill(text: string): Bill | undefined {
   if (text.length > 2000) return undefined
@@ -18,10 +18,10 @@ export function parseBill(text: string): Bill | undefined {
   const [amount, currency] = lines.slice(18, 20)
   const [reference = '', message = '', trailer] = lines.slice(28, 31)
   if (type !== 'SPC' || version !== '0200' || trailer !== 'EPD') return undefined
-  if (!/^(CH|LI)[0-9A-Z]{19}$/.test(iban) || (currency !== 'CHF' && currency !== 'EUR')) return undefined
+  if (!/^(CH|LI)[0-9A-Z]{19}$/i.test(iban) || (currency !== 'CHF' && currency !== 'EUR')) return undefined
   if (amount && !/^[0-9]{1,9}(\.[0-9]{1,2})?$/.test(amount)) return undefined
   return {
-    iban,
+    iban: iban.toUpperCase(),
     creditor: field(lines[5], 100),
     // Zero marks a notice that asks for no payment.
     ...(/[1-9]/.test(amount) && { amount: parseMoney(amount, currency).amount }),
