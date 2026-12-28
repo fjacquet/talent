@@ -1789,6 +1789,11 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/LinePatch" }
       responses:
+        "200":
+          description: "Done, for a change with was: the amounts of the line before and after it"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LineAmounts" }
         "204": { description: Done }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -3246,8 +3251,25 @@ components:
         amount: { $ref: "#/components/schemas/Money" }
         scope: { type: string, enum: [period, from, all], description: "The period that holds date, it and those after (the default), or all" }
         date: { type: string, format: date }
+        was: { $ref: "#/components/schemas/Money", description: "What the caller saw allowed in the period of date: with another amount there, 409 `version_conflict` and nothing is written" }
         carry: { type: boolean }
         ends_on: { type: [string, "null"], format: date }
+        amounts: { type: array, items: { $ref: "#/components/schemas/LineAmount" }, description: "The whole list to put back, as an earlier change answered it, in place of replacing; without amount" }
+        replacing: { type: array, items: { $ref: "#/components/schemas/LineAmount" }, description: "What the line must still hold for amounts to be written; else 409 `version_conflict`" }
+    LineAmounts:
+      type: object
+      additionalProperties: false
+      required: [previous, amounts]
+      properties:
+        previous: { type: array, items: { $ref: "#/components/schemas/LineAmount" } }
+        amounts: { type: array, items: { $ref: "#/components/schemas/LineAmount" } }
+    LineAmount:
+      type: object
+      additionalProperties: false
+      required: [from, amount]
+      properties:
+        from: { type: string, format: date, description: The first day of the first period it applies to }
+        amount: { $ref: "#/components/schemas/Money" }
     BudgetLine:
       type: object
       additionalProperties: false
@@ -3268,6 +3290,7 @@ components:
         carried: { $ref: "#/components/schemas/Money" }
         spent: { $ref: "#/components/schemas/Money" }
         left: { $ref: "#/components/schemas/Money" }
+        later: { type: array, items: { $ref: "#/components/schemas/LineAmount" }, description: "Amounts dated after the period shown: a change from this one replaces them" }
         planned: { $ref: "#/components/schemas/Money", description: "Still planned and falling in the period, what is late counting today; left does not count it" }
     BudgetMonth:
       type: object

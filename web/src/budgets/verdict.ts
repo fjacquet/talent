@@ -1,5 +1,6 @@
 // Whether a budget holds, spent and still planned together. Pure: the home page and its tests read it.
 import { D } from '../money/money'
+import { rest } from './model'
 import type { Budget, BudgetLine } from './queries'
 
 type Money = BudgetLine['amount']
@@ -11,10 +12,7 @@ const money = (amount: InstanceType<typeof D>, currency: string): Money => ({ am
 /** By how much a spending line is above what it allows, carried included; nothing when it holds. */
 function excess(line: BudgetLine): Over[] {
   if (line.side !== 'spent' || !line.active || !line.spent) return []
-  const by = new D(line.spent.amount)
-    .plus(line.planned?.amount ?? '0')
-    .minus(line.amount.amount)
-    .minus(line.carried?.amount ?? '0')
+  const by = rest(line).neg()
   return by.gt(0) ? [{ line, by: money(by, line.amount.currency) }] : []
 }
 

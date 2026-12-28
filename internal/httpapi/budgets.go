@@ -55,7 +55,12 @@ func (a *api) updateBudgetLine(w http.ResponseWriter, r *http.Request) {
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.UpdateBudgetLine(r.Context(), membership(r).who, id, line, body))
+	changed, err := a.ledger.UpdateBudgetLine(r.Context(), membership(r).who, id, line, body)
+	if changed == nil {
+		a.reply(w, 0, nil, err)
+		return
+	}
+	a.reply(w, http.StatusOK, changed, err)
 }
 
 func (a *api) deleteBudgetLine(w http.ResponseWriter, r *http.Request) {

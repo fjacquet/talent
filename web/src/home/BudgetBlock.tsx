@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 import type { Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { lineName } from '../budgets/lineName'
-import { otherDays, some } from '../budgets/model'
+import { otherDays, room, some } from '../budgets/model'
 import { budgetsQuery, type Budget, type BudgetLine } from '../budgets/queries'
 import { verdict, type Over } from '../budgets/verdict'
 import { dateText, monthOf } from '../lib/dateInput'
@@ -180,7 +180,7 @@ function Lines({ budget, over, today, name }: { budget: Budget; over: Over[]; to
               </th>
               <td>{cell(line.spent!.amount)}</td>
               <td>{some(line.planned) ? cell(line.planned!.amount) : '—'}</td>
-              <td>{cell(new D(line.amount.amount).plus(line.carried?.amount ?? '0').toFixed())}</td>
+              <td>{cell(room(line).toFixed())}</td>
             </tr>
           )
         })}

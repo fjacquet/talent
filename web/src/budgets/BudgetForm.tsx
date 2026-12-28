@@ -1,5 +1,6 @@
 // A new budget, and the changes its owner makes: lines, amounts, accounts, sharing.
 import { useQuery } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 import { ChevronLeft, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,10 +32,17 @@ type LineInput = components['schemas']['LineInput']
 type Money = components['schemas']['Money']
 
 /** An amount of a budget: zero or more. */
-function budgetAmount(text: string, currency: string) {
+export function budgetAmount(text: string, currency: string) {
   const parsed = parseBalanceInput(text, currency)
   if ('error' in parsed) return parsed
   return new D(parsed.amount.amount).isNegative() ? ({ error: 'minus' } as const) : parsed
+}
+
+/** Why an amount of a budget cannot be read, or nothing. */
+export function amountProblem(t: TFunction, text: string, currency: string) {
+  const parsed = budgetAmount(text, currency)
+  if (!('error' in parsed)) return undefined
+  return parsed.error === 'minus' ? t('amountSign') : amountError(t, parsed.error, text, currency)
 }
 
 function AmountField({ label, hint, value, currency, onChange }: { label: string; hint?: string; value: string; currency: string; onChange: (value: string) => void }) {
@@ -46,10 +54,7 @@ function AmountField({ label, hint, value, currency, onChange }: { label: string
       value={value}
       onChange={onChange}
       isRequired
-      validate={(text) => {
-        const parsed = budgetAmount(text, currency)
-        return 'error' in parsed ? (parsed.error === 'minus' ? t('amountSign') : amountError(t, parsed.error, text, currency)) : true
-      }}
+      validate={(text) => amountProblem(t, text, currency) ?? true}
       inputProps={{ inputMode: 'decimal', autoComplete: 'off' }}
     />
   )

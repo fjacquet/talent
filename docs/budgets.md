@@ -32,6 +32,20 @@ total. Au-dessus, la [courbe](utiliser.md#lire-une-courbe) du dépensé (ou du r
 période de la ligne, et un trait au montant de la ligne, report compris. L'[accueil](utiliser.md#laccueil)
 dit si vous êtes dans le budget et nomme les lignes qui dépassent.
 
+## Sur ordinateur
+
+Le budget est un tableau : les trois périodes précédentes (le dépensé), puis le **dépensé**, le **prévu**,
+le **montant** et le **reste** (montant + report − dépensé − prévu). Le total ne compte que les lignes au
+mois ; les autres périodes et les revenus viennent dessous. Toucher un dépensé ou un prévu ouvre ses
+opérations.
+
+La personne qui a créé le budget tape le montant directement dans sa case. **Entrée** enregistre et
+descend, **Maj + Entrée** monte, les flèches haut et bas changent de ligne, **Tab** continue, **Échap**
+abandonne. Le nouveau montant vaut pour cette période et les suivantes, et il est enregistré aussitôt ;
+Si un autre montant était prévu pour plus tard, la case le dit avant d'enregistrer (« remplace aussi 750
+dès mars »). **Annuler**, dans le message, remet tous les montants comme ils étaient, ceux prévus plus tard
+compris. Si le montant a changé entre-temps, rien n'est écrit et la case montre le montant actuel. On ajoute une ligne au mois sous le tableau et on en retire une au bout de sa rangée.
+
 ## Changer un budget
 
 **Modifier** est réservé à la personne qui l'a créé.
