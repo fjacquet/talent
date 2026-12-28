@@ -13,7 +13,6 @@ import (
 	"io"
 	"math/big"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -78,11 +77,11 @@ var minor = map[string]string{"GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "
 // Client is the Source of the server. Its fields are seams for the tests of this package: the zero
 // value is what the server uses.
 type Client struct {
-	host  string
-	allow func(netip.AddrPort) bool
-	route func(address string) string
-	roots *x509.CertPool
-	pause time.Duration
+	host    string
+	control logo.Control
+	route   func(address string) string
+	roots   *x509.CertPool
+	pause   time.Duration
 
 	// One request at a time, a pause apart.
 	mu   sync.Mutex
@@ -92,7 +91,7 @@ type Client struct {
 func (c *Client) client() *http.Client {
 	return &http.Client{
 		// The guard of the logos, no cookie jar, no redirect.
-		Transport:     logo.Transport(c.allow, c.route, c.roots, nil),
+		Transport:     logo.Transport(c.control, c.route, c.roots, nil),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrFailed },
 	}
 }

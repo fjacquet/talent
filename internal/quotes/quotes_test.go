@@ -7,11 +7,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -25,8 +25,8 @@ func source(t *testing.T, serve http.HandlerFunc) *Client {
 	roots.AddCert(srv.Certificate())
 	// The certificate of httptest names example.com.
 	return &Client{host: "example.com", roots: roots, pause: time.Millisecond,
-		allow: func(netip.AddrPort) bool { return true },
-		route: func(string) string { return srv.Listener.Addr().String() }}
+		control: func(string, string, syscall.RawConn) error { return nil },
+		route:   func(string) string { return srv.Listener.Addr().String() }}
 }
 
 func file(t *testing.T, name string) http.HandlerFunc {

@@ -29,6 +29,7 @@ import (
 	"syscall"
 	"time"
 
+	"code.dny.dev/ssrf"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 	"golang.org/x/net/html"
@@ -79,60 +80,30 @@ func Site(s string) (string, error) {
 	return s, nil
 }
 
-func prefixes(list ...string) (out []netip.Prefix) {
-	for _, p := range list {
-		out = append(out, netip.MustParsePrefix(p))
-	}
-	return out
-}
+// Control is the Control of a net.Dialer: it judges the address that is about to be connected to.
+type Control = func(network, address string, c syscall.RawConn) error
 
-// Besides loopback, private, link-local and multicast, which netip knows.
-var reserved4 = prefixes("0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24",
-	"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
-	"168.63.129.16/32") // Azure reaches its host platform by this public address
-
-// IPv6 is public in 2000::/3 only, which leaves out NAT64 and the mapped and compatible IPv4.
-var global6, reserved6 = netip.MustParsePrefix("2000::/3"), prefixes("2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20")
-
-// Public judges an address at the moment of the connection.
-func Public(a netip.AddrPort) bool {
-	ip := a.Addr()
-	if a.Port() != 443 || ip.Zone() != "" || !ip.IsGlobalUnicast() || ip.IsPrivate() {
-		return false
-	}
-	reserved := reserved4
-	if !ip.Is4() {
-		if !global6.Contains(ip) {
-			return false
-		}
-		reserved = reserved6
-	}
-	return !slices.ContainsFunc(reserved, func(p netip.Prefix) bool { return p.Contains(ip) })
-}
+// Guard refuses every address that is not public, and every port but 443. Azure reaches its host
+// platform by a public address, which the library does not list.
+var Guard = ssrf.New(ssrf.WithPorts(443), ssrf.WithDeniedV4Prefixes(netip.MustParsePrefix("168.63.129.16/32")))
 
 // Finder looks for logos on the web. Its fields are seams for the tests of this package: the zero
 // value is what the server uses.
 type Finder struct {
-	allow    func(netip.AddrPort) bool
+	control  Control
 	route    func(address string) string
 	resolver *net.Resolver
 	roots    *x509.CertPool
 	timeout  time.Duration
 }
 
-// Transport connects only to the addresses that allow accepts, Public when nil: no proxy from the
-// environment. route, roots and resolver are seams for tests, nil on the server.
-func Transport(allow func(netip.AddrPort) bool, route func(string) string, roots *x509.CertPool, resolver *net.Resolver) *http.Transport {
-	if allow == nil {
-		allow = Public
+// Transport connects only where control lets it, Guard when nil: no proxy from the environment, and no
+// second DNS answer gets past. route, roots and resolver are seams for tests, nil on the server.
+func Transport(control Control, route func(string) string, roots *x509.CertPool, resolver *net.Resolver) *http.Transport {
+	if control == nil {
+		control = Guard.Safe
 	}
-	// Control sees the address that is about to be connected to: no second DNS answer gets past it.
-	dialer := &net.Dialer{Resolver: resolver, Control: func(_, address string, _ syscall.RawConn) error {
-		if a, err := netip.ParseAddrPort(address); err != nil || !allow(a) {
-			return ErrNotFound
-		}
-		return nil
-	}}
+	dialer := &net.Dialer{Resolver: resolver, Control: control}
 	return &http.Transport{
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			if route != nil {
@@ -150,7 +121,7 @@ func Transport(allow func(netip.AddrPort) bool, route func(string) string, roots
 func (f *Finder) client() *http.Client {
 	return &http.Client{
 		// No cookie jar.
-		Transport: Transport(f.allow, f.route, f.roots, f.resolver),
+		Transport: Transport(f.control, f.route, f.roots, f.resolver),
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			r.Header.Del("Referer")
 			if len(via) > maxRedirects || !followable(r.URL) {
