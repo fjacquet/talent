@@ -97,6 +97,14 @@ const ownId = /\/spaces\/[^/]+\/(operations|transfers)$/
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+const codeOf = (text: string) => {
+  try {
+    return (JSON.parse(text) as { code?: unknown } | null)?.code
+  } catch {
+    return undefined
+  }
+}
+
 async function send(request: Request): Promise<Response> {
   const attempts = request.method === 'GET' || (request.method === 'POST' && ownId.test(new URL(request.url).pathname)) ? 2 : 1
   const asked = Date.now()
@@ -109,6 +117,8 @@ async function send(request: Request): Promise<Response> {
       const text = await response.text()
       // A proxy that cannot reach the server answers for it.
       if (response.status === 502 || response.status === 504) return await unanswered(request, new ApiError(response.status, 'bad_answer'))
+      // So does the server itself when its database is out of reach.
+      if (response.status === 503 && codeOf(text) === 'unavailable') return await unanswered(request, new ApiError(503, 'unavailable'))
       connection.set(false)
       const checked = check(response, text)
       if (response.ok) heard(request, asked, response, text)

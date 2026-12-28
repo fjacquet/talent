@@ -80,6 +80,21 @@ test('nothing answering is offline, after one retry of a read', async () => {
   expect(sent).toHaveLength(2)
 })
 
+test('a database out of reach is no answer: the device reads instead, a write keeps its failure', async () => {
+  const { connection, readFromDevice } = await import('./client')
+  readFromDevice(async () => ({ body: { id: 'kept' }, asked: 1 }))
+  server(() => problem(503, 'unavailable'))
+  expect((await api.GET('/spaces/{space}/accounts', { params: { path: { space } } })).data).toEqual({ id: 'kept' })
+  expect(connection.down()).toBe(true)
+  const sent = server(() => problem(503, 'unavailable'))
+  expect(await failure(enter())).toMatchObject({ status: 503, code: 'unavailable' })
+  expect(sent).toHaveLength(1)
+  server(() => problem(503, 'busy'))
+  expect(await failure(me())).toMatchObject({ status: 503, code: 'busy' })
+  expect(connection.down()).toBe(false)
+  readFromDevice(undefined)
+})
+
 test('a read that answers the second time succeeds', async () => {
   server(lost, () => json(200, { id: space }))
   expect((await me()).data).toEqual({ id: space })
