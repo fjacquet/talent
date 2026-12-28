@@ -29,8 +29,9 @@ docker exec -e PGOPTIONS='-c statement_timeout=10s' "$PG_CONTAINER" psql -qtA -v
   -c 'SELECT talent.record_backup()' >/dev/null ||
   echo "AVERTISSEMENT : sauvegarde réussie, mais elle n'est pas notée dans la base (Réglages)." >&2
 
+# --group-by tags: one set across servers. By host, those of a server that was left would be kept for ever.
 # --keep-within: a manual backup after an incident must not replace the good snapshot of the same day.
-restic forget --tag talent --keep-within 7d --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune || {
+restic forget --tag talent --group-by tags --keep-within 7d --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune || {
   echo "Sauvegarde RÉUSSIE, mais ÉCHEC de la conservation (restic forget --prune) : les anciens instantanés restent." >&2
   exit 1
 }

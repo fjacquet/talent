@@ -208,6 +208,21 @@ grep -q 'Sauvegarde RÉUSSIE, mais ÉCHEC de la conservation' <<<"$out" || fail 
 [ "$(snapshots)" = "$((n + 1))" ] || fail "failing retention: snapshot lost"
 [ -s ping.log ] || fail "failing retention: no ping although the backup succeeded"
 
+# A move to another server changes the host name, and retention must still reach the snapshots of the
+# old one. A repository apart, with days and months enough to fill every rule: the 2020 one is old
+# enough to go.
+moved() { restic -r "$work/moved" -p "$work/secrets/restic_password" "$@"; }
+earlier() { echo old | moved backup -q --tag talent --host "$1" --stdin --stdin-filename talent.dump --time "$2 03:00:00"; }
+moved init >/dev/null
+earlier old-server 2020-01-01
+for day in 2021-{01..12}-01 2021-12-02 2021-12-03; do earlier new-server "$day"; done
+set_env RESTIC_REPOSITORY "$work/moved" backup.env
+run ./backup.sh
+[ "$status" = 0 ] || fail "backup after a move"
+! moved snapshots --json | grep -q '"hostname":"old-server"' ||
+  fail "a snapshot taken before a move is kept for ever"
+set_env RESTIC_REPOSITORY "$work/repo" backup.env
+
 # The backup holds talent, and nothing of the other database.
 dumped=$(restic -r repo -p secrets/restic_password dump latest talent.dump | docker exec -i "$pg" pg_restore -f -)
 grep -q TALENT-MARKER <<<"$dumped" || fail "the backup does not hold the talent rows"
