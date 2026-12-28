@@ -18,7 +18,7 @@ import (
 
 const (
 	maxClaimCandidates = 50
-	maxClaimLinks = 50
+	maxClaimLinks      = 50
 	// claimLate is the age in days from which an open claim is something to do.
 	claimLate = 60
 )

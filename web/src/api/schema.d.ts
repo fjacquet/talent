@@ -2954,6 +2954,264 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The expenses that are to be paid back, oldest first, of the accounts that one reads. What arrived counts only when one reads the account where it did */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description true adds those closed or paid */
+                    all?: "true" | "false";
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClaimBook"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/{id}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The claim of an expense; for money received, those it may be linked to and what it paid */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OperationClaims"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/{id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Ask for an expense to be paid back, or change what is asked: at most the expense; `from` is the name of who pays back, absent or empty for nobody */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        amount: components["schemas"]["Money"];
+                        from?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        /** Stop expecting anything of an expense; asking again finds what was linked */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/{id}/claim/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a claim whose rest will not come (close), or take that back (reopen) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                    action: "close" | "reopen";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/{id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace what money received pays back. Not more than the money (`claim_over_refund`) nor than what is left of each claim (`claim_over_left`), both as far as one sees. Money without category takes that of the expenses when they have only one */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        links: {
+                            /** Format: uuid */
+                            operation_id: string;
+                            amount: components["schemas"]["Money"];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/transfers": {
         parameters: {
             query?: never;
@@ -8687,6 +8945,57 @@ export interface components {
                 missing: boolean;
             };
         };
+        Claim: {
+            /**
+             * Format: uuid
+             * @description The expense
+             */
+            operation_id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            on: string;
+            /** @description That of the expense */
+            payee?: string;
+            /**
+             * Format: uuid
+             * @description Who pays back
+             */
+            from_payee_id?: string;
+            from_name?: string;
+            /** @description Asked, at most the expense as it is now */
+            amount: components["schemas"]["Money"];
+            received: components["schemas"]["Money"];
+            left: components["schemas"]["Money"];
+            closed: boolean;
+            parts: components["schemas"]["ClaimPart"][];
+        };
+        ClaimPart: {
+            /**
+             * Format: uuid
+             * @description The expense
+             */
+            operation_id: string;
+            /**
+             * Format: uuid
+             * @description The money received
+             */
+            refund_id: string;
+            /** Format: date */
+            on: string;
+            amount: components["schemas"]["Money"];
+        };
+        ClaimBook: {
+            claims: components["schemas"]["Claim"][];
+            /** @description Still expected of the open ones, by currency */
+            totals: components["schemas"]["Money"][];
+        };
+        OperationClaims: {
+            claim?: components["schemas"]["Claim"];
+            /** @description For money received: open claims in its currency and those it paid, what is left being told without it; the same payee first, then the oldest, 50 at most */
+            candidates: components["schemas"]["Claim"][];
+            parts: components["schemas"]["ClaimPart"][];
+        };
         Money: {
             amount: string;
             currency: string;
@@ -8825,6 +9134,8 @@ export interface components {
             }[];
         };
         Todo: {
+            /** @description Open claims older than 60 days, oldest first */
+            claims: components["schemas"]["Claim"][];
             /** @description Loans with an instalment past and not recorded, the oldest one */
             loans: {
                 /** Format: uuid */

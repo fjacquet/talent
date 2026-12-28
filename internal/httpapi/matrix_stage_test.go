@@ -231,6 +231,27 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	s.secrets[0].more = append(s.secrets[0].more, series["privateSeries"], series["transferSeries"], "hidden-note-series", `"19.31`, "-19.31")
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-series-joint", series["jointSeries"])
 	s.secrets[0].more = append(s.secrets[0].more, "Hidden-series-private", "-17.31")
+	// A claim on the shared account, paid from the private one, which only Alice may learn of; and one on the
+	// private account. {jointRefund} is money on the shared account.
+	jointSpent, jointRefund, hiddenRefund := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	// The balances stay what the secrets say.
+	for _, x := range []struct {
+		id, account uuid.UUID
+		amount      string
+	}{{jointSpent, f.Joint, "-5.00"}, {jointRefund, f.Joint, "5.00"}, {hiddenRefund, f.Private, "2.00"},
+		{uuid.NewV7(), f.Private, "-2.00"}} {
+		if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: x.id, Account: x.account,
+			Amount: chf(x.amount), OperatedOn: &day}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.ledger.SetClaim(ctx, f.Alice, jointSpent, ledger.ClaimInput{Amount: chf("5.00")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.ledger.SetRefund(ctx, f.Alice, hiddenRefund,
+		[]ledger.ClaimLink{{Operation: jointSpent, Amount: chf("2.00")}}); err != nil {
+		t.Fatal(err)
+	}
 	linkIn := uuid.NewV7()
 	if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: linkIn, Account: f.Savings,
 		Amount: chf("42.57"), OperatedOn: &day}); err != nil {
@@ -429,6 +450,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
+		"jointSpent": jointSpent.String(), "jointRefund": jointRefund.String(),
 		"loan": loanID.String(), "newExpense": uuid.NewV7().String(), "newTransfer": uuid.NewV7().String(),
 		"jointDone": jointDone, "savingsDone": savingsDone, "jointDraft": jointDraft, "emptyDraft": emptyDraft,
 		"privatePayee": privatePayee, "sharedPayee": sharedPayee, "payeeLogo": payeeLogo, "sharedLogo": sharedLogo,
@@ -508,7 +530,7 @@ func (s *stage) ledgerState(t *testing.T) (state string) {
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
 		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "quote_split", "saved_report", "saved_report_account", "import_rule",
-		"loan", "loan_rate", "loan_payer", "loan_record"} {
+		"loan", "loan_rate", "loan_payer", "loan_record", "claim", "claim_part"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)
