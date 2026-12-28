@@ -252,6 +252,7 @@ test('a period of years still has its months', async ({ page, server, authentica
 test('no period before is drawn or said while another period loads', async ({ page, server, authenticator: _ }) => {
   const { space, courant, c } = await books(page, server)
   await operation(page, space, courant, '-40', 'CHF', { category: c['Alimentation'], date: ago(400) })
+  await operation(page, space, courant, '-1', 'CHF', { category: c['Alimentation'], date: ago(45) })
   await operation(page, space, courant, '-2', 'CHF', { category: c['Alimentation'] })
   await page.goto(of(c['Alimentation']))
   await expect(card(page).locator('polyline.behind')).toHaveCount(1)
