@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/logo"
@@ -148,9 +147,7 @@ func TestLogoRequests(t *testing.T) {
 	}
 	ann.problem(ann.do("PUT", path, `{"site":"found.example.org"}`), 429, "rate_limited")
 	ann.want(ann.do("PUT", path, imageBody()), 200)
-	w.pass(59 * time.Minute)
-	ann.problem(ann.do("PUT", path, `{"site":"found.example.org"}`), 429, "rate_limited")
-	w.pass(time.Minute)
+	w.forget()
 	ann.want(ann.do("PUT", path, `{"site":"found.example.org"}`), 200)
 }
 
@@ -215,7 +212,7 @@ func TestLogoUploadsAreLimited(t *testing.T) {
 	}
 	ann.problem(ann.do("PUT", path, imageBody()), 429, "rate_limited")
 	ann.want(ann.do("PUT", path, `{"site":"found.example.org"}`), 200)
-	w.pass(time.Hour)
+	w.forget()
 	ann.want(ann.do("PUT", path, imageBody()), 200)
 }
 

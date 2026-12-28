@@ -56,9 +56,18 @@ func worldOn(t *testing.T, db *testdb.DB, now time.Time) *world {
 	svc.Log = slog.New(slog.NewTextHandler(w.log, nil))
 	w.svc = svc
 	w.ledger = ledger.New(w.db.App, svc.Now)
-	w.h = New(Deps{find: fakeFind, visit: fakeVisit, Ledger: w.ledger, Suggest: fakeSuggest, MCP: true, Origin: testOrigin, Ping: ok, Log: slog.New(slog.NewTextHandler(w.log, nil)), Auth: svc, App: w.db.App})
+	w.newHandler()
 	return w
 }
+
+func (w *world) newHandler() {
+	log := slog.New(slog.NewTextHandler(w.log, nil))
+	w.h = New(Deps{find: fakeFind, visit: fakeVisit, Ledger: w.ledger, Suggest: fakeSuggest, MCP: true, Origin: testOrigin, Ping: ok, Log: log, Auth: w.svc, App: w.db.App})
+}
+
+// forget drops the counts of the rate limits, which run on the real clock: what a window gives back is
+// TestLimiterForgets.
+func (w *world) forget() { w.newHandler() }
 
 // fakeSuggest stands for the AI service: no test calls a real one.
 func fakeSuggest(context.Context, []string, []string) (map[int]string, error) {
@@ -554,6 +563,19 @@ func TestSessionCookie(t *testing.T) {
 	}
 }
 
+// What the base holds opens nothing: only the hash of a session token is in it.
+func TestSessionTokenIsStoredHashed(t *testing.T) {
+	w := newWorld(t)
+	c, _ := w.founder("Ann")
+	token := c.cookies["__Host-talent"].Value
+	if n := w.count("SELECT count(*) FROM talent.session WHERE token_hash = sha256(convert_to($1, 'UTF8'))", token); n != 1 {
+		t.Fatalf("%d sessions under the hash of the cookie", n)
+	}
+	if n := w.count("SELECT count(*) FROM talent.session s WHERE strpos(s::text, $1) > 0", token); n != 0 {
+		t.Fatal("the token itself is stored")
+	}
+}
+
 func TestSessionRenewedAtMostHourly(t *testing.T) {
 	w := newWorld(t)
 	c, _ := w.founder("Ann")
@@ -778,10 +800,7 @@ func TestLoginRateLimit(t *testing.T) {
 	if code := try("", "203.0.113.9:6000"); code != 429 {
 		t.Fatalf("peer address: %d", code)
 	}
-	w.pass(time.Minute)
-	if code := try("203.0.113.7", ""); code != 401 {
-		t.Fatalf("after a minute: %d", code)
-	}
+	w.forget()
 
 	c := w.client()
 	for _, path := range []string{"/invitations/inspect", "/invitations/accept/begin", "/invitations/accept/finish", "/auth/login/begin", "/auth/login/finish"} {
@@ -790,7 +809,7 @@ func TestLoginRateLimit(t *testing.T) {
 			c.do("POST", path, `{}`)
 		}
 		c.problem(c.do("POST", path, `{}`), 429, "rate_limited")
-		w.pass(time.Minute)
+		w.forget()
 	}
 }
 

@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/go-chi/httprate"
 )
 
 const maxBody = 1 << 20
@@ -42,7 +42,6 @@ func decodeUpTo(w http.ResponseWriter, r *http.Request, dst any, limit int64) bo
 const (
 	attempts      = 20
 	attemptWindow = time.Minute
-	maxClients    = 10_000
 	// Logo searches of one person.
 	searches     = 20
 	searchWindow = time.Hour
@@ -55,55 +54,10 @@ const (
 	puts = 8
 )
 
-// limiter counts attempts per client, max of them per window, in memory: there is one process.
-type limiter struct {
-	max     int
-	window  time.Duration
-	now     func() time.Time
-	mu      sync.Mutex
-	clients map[string]*window
-	swept   time.Time
-}
-
-type window struct {
-	start time.Time
-	count int
-}
-
-func (l *limiter) allow(key string) bool {
-	now := l.now()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	c := l.clients[key]
-	if c == nil || now.Sub(c.start) >= l.window {
-		if c == nil && len(l.clients) >= maxClients {
-			l.evict(now)
-		}
-		c = &window{start: now}
-		l.clients[key] = c
-	}
-	c.count++
-	return c.count <= l.max
-}
-
-// evict makes room. It drops the finished windows at most once per window, so that a flood of
-// new addresses does not scan the table each time, and otherwise any one entry: forgetting a
-// count is harmless against 80-bit codes, locking everyone out would not be.
-func (l *limiter) evict(now time.Time) {
-	if now.Sub(l.swept) >= l.window {
-		l.swept = now
-		for k, c := range l.clients {
-			if now.Sub(c.start) >= l.window {
-				delete(l.clients, k)
-			}
-		}
-	}
-	for k := range l.clients {
-		if len(l.clients) < maxClients {
-			return
-		}
-		delete(l.clients, k)
-	}
+// newLimiter allows max requests per key in any window, counted in memory: there is one process.
+// Its counts are gone two windows later, and it says nothing of them but Retry-After.
+func newLimiter(max int, window time.Duration) *httprate.RateLimiter {
+	return httprate.NewRateLimiter(max, window, httprate.WithResponseHeaders(httprate.ResponseHeaders{RetryAfter: "Retry-After"}))
 }
 
 // clientKey names the caller. Only the last element of X-Forwarded-For is trusted: our reverse
@@ -129,10 +83,6 @@ func clientKey(r *http.Request) string {
 			return host
 		}
 	}
-	addr = addr.Unmap().WithZone("")
 	// One IPv6 subscriber holds a whole /64.
-	if addr.Is6() {
-		return netip.PrefixFrom(addr, 64).Masked().String()
-	}
-	return addr.String()
+	return httprate.CanonicalizeIP(addr.WithZone("").String())
 }

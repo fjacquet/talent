@@ -16,6 +16,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/logo"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/go-chi/httprate"
 )
 
 type Deps struct {
@@ -57,18 +58,19 @@ func New(d Deps) http.Handler {
 	if d.Auth != nil {
 		a := &api{runs: logoRuns{now: d.Auth.Now, of: map[uuid.UUID]*logoRun{}}, visit: d.visit,
 			auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, find: d.find,
-			limiter:   &limiter{max: attempts, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			searches:  &limiter{max: searches, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			quoting:   &limiter{max: quoteRequests, window: searchWindow, now: d.Auth.Now, clients: map[string]*window{}},
-			uploads:   &limiter{max: uploads, window: uploadWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			limiter:   newLimiter(attempts, attemptWindow),
+			searches:  newLimiter(searches, searchWindow),
+			quoting:   newLimiter(quoteRequests, searchWindow),
+			uploads:   newLimiter(uploads, uploadWindow),
 			puts:      make(chan struct{}, puts),
-			imports:   &limiter{max: imports, window: importWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			imports:   newLimiter(imports, importWindow),
 			reading:   make(chan struct{}, reading),
 			exporting: make(chan struct{}, exporting),
 			suggest:   d.Suggest,
-			suggested: &limiter{max: suggestions, window: suggestionWindow, now: d.Auth.Now, clients: map[string]*window{}},
+			suggested: newLimiter(suggestions, suggestionWindow),
 			mcpOn:     d.MCP, origin: d.Origin,
-			asked: &limiter{max: mcpRequests, window: attemptWindow, now: d.Auth.Now, clients: map[string]*window{}}}
+			asked:     newLimiter(mcpRequests, attemptWindow),
+			questions: httprate.NewRateLimiter(mcpRequests, attemptWindow, httprate.WithResponseHeaders(httprate.ResponseHeaders{}))}
 		if d.Suggest != nil {
 			d.Ledger.Suggests = true
 		}

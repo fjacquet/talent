@@ -1,31 +1,38 @@
 package httpapi
 
 import (
+	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
-// A full table stays full, and is swept at most once per window.
-func TestLimiterStaysBounded(t *testing.T) {
-	now := time.Now()
-	l := &limiter{max: attempts, window: attemptWindow, now: func() time.Time { return now }, clients: map[string]*window{}}
-	for i := range maxClients + 100 {
-		if !l.allow(itoa(i)) {
-			t.Fatalf("client %d refused", i)
+// A key that is spent stays spent however many others come, and is given back once two windows have
+// passed: the count of the one before weighs on the next.
+func TestLimiterForgets(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLimiter(3, time.Minute)
+		refused := func(key string) bool {
+			return l.OnLimit(httptest.NewRecorder(), httptest.NewRequest("POST", "/", nil), key)
 		}
-	}
-	if len(l.clients) != maxClients || l.swept != now {
-		t.Fatalf("%d entries, swept %v", len(l.clients), l.swept)
-	}
-	first := now
-	now = now.Add(time.Second)
-	l.allow("one more")
-	if l.swept != first {
-		t.Fatal("swept twice in one window")
-	}
-	now = now.Add(attemptWindow)
-	l.allow("later")
-	if len(l.clients) != 1 {
-		t.Fatalf("%d entries after the sweep", len(l.clients))
-	}
+		for i := range 3 {
+			if refused("a") {
+				t.Fatalf("request %d refused", i+1)
+			}
+		}
+		for i := range 20_000 {
+			refused(itoa(i))
+		}
+		if !refused("a") {
+			t.Fatal("a 4th request in the window")
+		}
+		time.Sleep(time.Minute)
+		if !refused("a") {
+			t.Fatal("the window before counts for nothing")
+		}
+		time.Sleep(time.Minute)
+		if refused("a") {
+			t.Fatal("still refused two windows later")
+		}
+	})
 }

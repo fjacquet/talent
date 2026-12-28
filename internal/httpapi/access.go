@@ -34,7 +34,7 @@ func membership(r *http.Request) member { m, _ := r.Context().Value(memberKey).(
 
 func (a *api) limit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !a.limiter.allow(clientKey(r)) {
+		if a.limiter.OnLimit(w, r, clientKey(r)) {
 			WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 			return
 		}
@@ -56,7 +56,7 @@ func (a *api) requireSession(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if sess.Renewed {
-			a.setSession(w, token)
+			a.auth.SetCookie(w, token)
 		}
 		// An entry kept on a device says who typed it: under another session it writes nothing.
 		if user := r.Header.Get("Talent-User"); user != "" && user != sess.User.String() {

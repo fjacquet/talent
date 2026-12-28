@@ -47,13 +47,13 @@ func (a *api) putLogo(of ledger.LogoOf) http.HandlerFunc {
 		var image []byte
 		var err error
 		if body.Site == nil {
-			if !a.uploads.allow(who.User.String()) {
+			if a.uploads.OnLimit(w, r, who.User.String()) {
 				WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 				return
 			}
 			image, err = logo.Render(r.Context(), body.Image)
 		} else if site, err = logo.Site(*body.Site); err == nil {
-			if !a.searches.allow(who.User.String()) {
+			if a.searches.OnLimit(w, r, who.User.String()) {
 				WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 				return
 			}

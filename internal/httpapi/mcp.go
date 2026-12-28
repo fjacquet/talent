@@ -55,7 +55,7 @@ func (a *api) mcp() http.Handler {
 			WriteProblem(w, http.StatusForbidden, "cross_origin", "")
 			return
 		}
-		if !a.mayAsk(clientKey(r)) {
+		if a.asked.OnLimit(w, r, clientKey(r)) {
 			WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 			return
 		}
@@ -75,15 +75,12 @@ func (a *api) mcp() http.Handler {
 	})
 }
 
-// mayAsk counts one request of an address, or one question of a person. The only use of the limiter here.
-func (a *api) mayAsk(key string) bool { return a.asked.allow(key) }
-
 // addTool registers a question: counted against the person, bounded in time, and told no more of a
 // failure than a route would.
 func addTool[In any](a *api, s *mcp.Server, who store.Who, name, description string, answer func(context.Context, store.Who, In) (any, error)) {
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (_ *mcp.CallToolResult, out any, err error) {
-			if !a.mayAsk(who.User.String()) {
+			if a.questions.OnLimit(nil, &http.Request{}, who.User.String()) {
 				return nil, nil, errors.New("rate_limited")
 			}
 			// The SDK runs this on a goroutine of its own, where a panic would stop the server.

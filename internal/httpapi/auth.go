@@ -14,6 +14,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/go-chi/httprate"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -27,18 +28,18 @@ type api struct {
 	app     *store.Store
 	ledger  *ledger.Service
 	log     *slog.Logger
-	limiter *limiter
+	limiter *httprate.RateLimiter
 	// searches and uploads count the logo searches and images of each person.
-	searches, uploads *limiter
+	searches, uploads *httprate.RateLimiter
 	// quoting counts what a person makes the server ask the source of quotes.
-	quoting *limiter
+	quoting *httprate.RateLimiter
 	// puts holds one place for each change of logo being handled.
 	puts chan struct{}
 	// imports counts the files of each person; reading holds one place for each being read.
-	imports *limiter
+	imports *httprate.RateLimiter
 	// suggest asks the AI service, nil without one; suggested counts the questions of each family.
 	suggest   func(context.Context, []string, []string) (map[int]string, error)
-	suggested *limiter
+	suggested *httprate.RateLimiter
 	reading   chan struct{}
 	find      func(context.Context, string) ([]byte, error)
 	visit     func(context.Context, string) ([]byte, []string, error)
@@ -47,10 +48,12 @@ type api struct {
 	// exporting holds one place for each export being sent, exporters who has one.
 	exporting chan struct{}
 	exporters sync.Map
-	// mcpOn serves the personal tokens and /mcp; asked counts what is asked there.
+	// mcpOn serves the personal tokens and /mcp; asked counts the requests of each address there.
 	mcpOn  bool
 	origin string
-	asked  *limiter
+	asked  *httprate.RateLimiter
+	// questions counts those of each person. It writes no header: a tool has no response of its own.
+	questions *httprate.RateLimiter
 }
 
 type route struct {
@@ -287,10 +290,6 @@ func (a *api) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 		HttpOnly: true, Secure: !a.auth.Local(), SameSite: http.SameSiteLaxMode})
 }
 
-func (a *api) setSession(w http.ResponseWriter, token string) {
-	a.setCookie(w, sessionCookie, token, int(auth.SessionTTL.Seconds()))
-}
-
 func (a *api) cookie(r *http.Request, name string) string {
 	c, err := r.Cookie(a.cookieName(name))
 	if err != nil {
@@ -373,7 +372,7 @@ func (a *api) acceptFinish(w http.ResponseWriter, r *http.Request) {
 	if created != (store.Who{}) {
 		a.seed(r.Context(), created, lang)
 	}
-	a.setSession(w, token)
+	a.auth.SetCookie(w, token)
 	writeJSON(w, http.StatusCreated, map[string]any{"recovery_codes": codes})
 }
 
@@ -414,7 +413,7 @@ func (a *api) opened(w http.ResponseWriter, token string, err error) {
 		a.fail(w, err)
 		return
 	}
-	a.setSession(w, token)
+	a.auth.SetCookie(w, token)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -493,7 +492,7 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	a.setCookie(w, sessionCookie, "", -1)
+	a.auth.SetCookie(w, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -533,7 +532,7 @@ func (a *api) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == sess.ID {
-		a.setCookie(w, sessionCookie, "", -1)
+		a.auth.SetCookie(w, "")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -608,6 +607,6 @@ func (a *api) deleteProfile(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	a.setCookie(w, sessionCookie, "", -1)
+	a.auth.SetCookie(w, "")
 	w.WriteHeader(http.StatusNoContent)
 }

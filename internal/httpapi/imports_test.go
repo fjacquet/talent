@@ -133,7 +133,7 @@ func TestImportsAreLimited(t *testing.T) {
 		}
 	}
 	ann.problem(ann.do("POST", path, upload("f", nil)), 429, "rate_limited")
-	w.pass(time.Hour)
+	w.forget()
 	ann.problem(ann.do("POST", path, upload("f", nil)), 422, "import_format")
 
 	// Two files at a time in the whole server, and no body is read beyond them.

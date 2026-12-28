@@ -57,34 +57,38 @@ func holdSession(ctx context.Context, tx pgx.Tx, sess Session) error {
 
 // Authenticate returns the session of a token, and extends it.
 func (s *Service) Authenticate(ctx context.Context, token string) (sess Session, err error) {
-	now := s.now()
 	err = s.write(ctx, func(tx pgx.Tx) error {
-		var used time.Time
-		err := tx.QueryRow(ctx, `SELECT id, user_id, verified_at, limited, used_at FROM session
-			WHERE token_hash = $1 AND expires_at > $2`, hashOf(token), now).
-			Scan(&sess.ID, &sess.User, &sess.VerifiedAt, &sess.Limited, &used)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoSession
-		}
-		if err != nil || now.Sub(used) < renewAfter {
+		ctx, err := s.sessions.Load(withTx(ctx, tx), token)
+		if err != nil {
 			return err
 		}
+		row, ok := s.sessions.Get(ctx, sessionValue).(stored)
+		if !ok {
+			return ErrNoSession
+		}
+		sess = row.Session
+		if s.now().Sub(row.Used) < renewAfter {
+			return nil
+		}
 		sess.Renewed = true
-		_, err = tx.Exec(ctx, "UPDATE session SET used_at = $2, expires_at = $3 WHERE id = $1", sess.ID, now, now.Add(SessionTTL))
+		_, _, err = s.sessions.Commit(ctx)
 		return err
 	})
 	return sess, err
 }
 
 func (s *Service) createSession(ctx context.Context, tx pgx.Tx, user uuid.UUID, userAgent string, limited bool, credential []byte) (string, error) {
-	now := s.now()
-	if _, err := tx.Exec(ctx, "DELETE FROM session WHERE expires_at <= $1", now); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM session WHERE expires_at <= $1", s.now()); err != nil {
 		return "", err
 	}
-	token, hash := newToken()
-	_, err := tx.Exec(ctx, `INSERT INTO session (id, token_hash, user_id, device, limited, created_at, used_at, verified_at, expires_at, credential_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $6, $6, $7, $8)`,
-		uuid.NewV7(), hash, user, device(userAgent), limited, now, now.Add(SessionTTL), credential)
+	// No token to load: scs makes a new one at each sign-in.
+	ctx, err := s.sessions.Load(withTx(ctx, tx), "")
+	if err != nil {
+		return "", err
+	}
+	s.sessions.Put(ctx, sessionValue, stored{Session: Session{User: user, Limited: limited},
+		Device: device(userAgent), Credential: credential})
+	token, _, err := s.sessions.Commit(ctx)
 	return token, err
 }
 
