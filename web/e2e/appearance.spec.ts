@@ -232,3 +232,82 @@ test('a font is downloaded when chosen only, keeps figures aligned, and works wi
   expect(await page.evaluate(async () => (await document.fonts.load('16px OpenDyslexic')).map((f) => f.status))).toContain('loaded')
   expect(refused).toEqual([])
 })
+
+/** The blocks of the home share its width: every line of them ends at the right edge. */
+const filled = (page: Page) =>
+  page.evaluate(() => {
+    const home = document.querySelector('.home')!
+    const edge = home.getBoundingClientRect().right - parseFloat(getComputedStyle(home).paddingRight)
+    const lines = new Map<number, number>()
+    for (const block of home.children) {
+      const box = block.getBoundingClientRect()
+      if (box.height) lines.set(Math.round(box.top), Math.max(lines.get(Math.round(box.top)) ?? 0, box.right))
+    }
+    return [...lines.values()].map((right) => Math.round(edge - right))
+  })
+
+test('the home fills its width, and the bar at the top stays without hiding anything', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  await books(page)
+  for (const place of ['left', 'top']) {
+    await page.evaluate((chosen) => localStorage.setItem('talent.menu', chosen), place)
+    for (const width of [900, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 844 })
+      await home(page)
+      for (const gap of await filled(page)) expect(Math.abs(gap), `${place} ${width}`).toBeLessThanOrEqual(1)
+      await shot(page, `home-menu-${place}-${width}`)
+    }
+  }
+
+  await page.setViewportSize({ width: 1280, height: 540 })
+  await home(page)
+  const bar = page.locator('header.menubar')
+  const height = (await bar.boundingBox())!.height
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  expect((await bar.boundingBox())!.y).toBe(0)
+  await shot(page, 'menu-top-scrolled')
+  // Going back up by keyboard, what takes the focus comes out from under the bar.
+  const links = page.getByRole('main').getByRole('link')
+  const count = await links.count()
+  await links.nth(count - 1).focus()
+  for (let n = 0; n < count - 1; n++) {
+    await page.keyboard.press('Shift+Tab')
+    const top = await page.evaluate(() => document.activeElement!.closest('main') && document.activeElement!.getBoundingClientRect().top)
+    if (top !== null) expect(top, `link ${count - 2 - n}`).toBeGreaterThanOrEqual(height - 1)
+  }
+})
+
+test.describe('a browser that cannot anchor', () => {
+  // The service worker would serve the style sheet unchanged.
+  test.use({ serviceWorkers: 'block' })
+
+  test('opens the menu of the accounts under its button', async ({ page, server, authenticator: _ }) => {
+    let rewritten = false
+    await page.route(/\/assets\/.*\.css$/, async (route) => {
+      const response = await route.fetch()
+      const sheet = await response.text()
+      rewritten ||= sheet.includes('position-area')
+      await route.fulfill({ response, body: sheet.replaceAll('position-area', 'no-position-area') })
+    })
+    await start(page, server)
+    await books(page)
+    await page.evaluate(() => localStorage.setItem('talent.menu', 'top'))
+    const button = page.getByRole('button', { name: 'Raccourcis des comptes' })
+    for (const width of [900, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 844 })
+      await home(page)
+      await button.click()
+      const panel = (await page.locator('#account-menu').boundingBox())!
+      const at = (await button.boundingBox())!
+      expect(panel.y, `${width}`).toBeGreaterThanOrEqual(at.y + at.height)
+      expect(panel.y, `${width}`).toBeLessThan(at.y + at.height + 8)
+      expect(panel.x + panel.width, `${width}`).toBeLessThanOrEqual(width)
+      // It covers its button from below, as far as the window lets it.
+      expect(panel.x, `${width}`).toBeLessThanOrEqual(at.x)
+      expect(panel.x + panel.width, `${width}`).toBeGreaterThanOrEqual(at.x + at.width)
+    }
+    expect(rewritten).toBe(true)
+    await shot(page, 'menu-top-accounts-no-anchor')
+  })
+})

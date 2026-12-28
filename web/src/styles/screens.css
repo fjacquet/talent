@@ -476,7 +476,15 @@
   }
 
   /* The bar at the top: the same entries, each under its mark, on as many lines as they need. */
+  /* It stays while the page scrolls, as the column does; what is brought into view stops under it. */
+  :root {
+    scroll-padding-top: var(--menubar, 0px);
+  }
+
   .menubar {
+    position: sticky;
+    z-index: 10;
+    top: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -556,6 +564,14 @@
     box-shadow: 0 8px 30px #0005;
   }
 
+  /* Without anchors: under its button all the same, as measured when it opens, and never off the window. */
+  @supports not (position-area: block-end) {
+    .menubar .shortcuts {
+      top: var(--menu-top);
+      left: max(1rem, min(var(--menu-left), 100vw - 25rem));
+    }
+  }
+
   .menubar .shortcuts p {
     color: var(--muted);
   }
@@ -610,10 +626,6 @@
 
 /* On a narrow window, the entries get a line of their own, under the name and « + ». */
 @media (min-width: 900px) and (max-width: 1099px) {
-  .menubar {
-    position: relative;
-  }
-
   .menubar .brand {
     min-height: 52px;
     display: inline-flex;
@@ -1592,15 +1604,26 @@ h4 {
 }
 
 @media (min-width: 900px) {
+  /* Whatever blocks there are share the width: two, three or one, never an empty column. */
   .home {
-    display: grid;
-    align-items: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     gap: 1.5rem;
   }
 
+  .home-col {
+    flex: 1 1 19rem;
+  }
+
+  .home-col:empty {
+    display: none;
+  }
+
   .home-alerts,
-  .home > .situation {
-    grid-column: 1 / -1;
+  .home > .situation,
+  .home-ops {
+    flex-basis: 100%;
   }
 
   .home-alerts {
@@ -3026,7 +3049,8 @@ fieldset.card.doubt.answered {
 
 .bench-bar {
   position: sticky;
-  top: 0;
+  /* Under the bar at the top, when the menu is there. */
+  top: var(--menubar, 0px);
   z-index: 2;
   display: flex;
   flex-direction: row;
@@ -4214,7 +4238,6 @@ label.position.pick {
   }
 
   .home {
-    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
     max-width: 120rem;
     margin: 0;
     padding: var(--gutter) var(--gutter) 0;
@@ -4364,14 +4387,6 @@ label.position.pick {
 }
 
 /* Where one stands on a computer: budget, securities and what comes side by side, the operations under them. */
-@media (min-width: 900px) {
-  .home-alerts,
-  .home > .situation,
-  .home-ops {
-    grid-column: 1 / -1;
-  }
-}
-
 /* Beside the column, a small computer screen is tight for the table of a budget. */
 @media (min-width: 900px) and (max-width: 1099px) {
   .budget-table table {

@@ -110,6 +110,17 @@ function Bar() {
   )
 }
 
+/** The bar stays at the top: its height, which changes with the width, is left clear of it. */
+function measured(bar: HTMLElement) {
+  const root = document.documentElement
+  const watch = new ResizeObserver(() => root.style.setProperty('--menubar', `${bar.offsetHeight}px`))
+  watch.observe(bar)
+  return () => {
+    watch.disconnect()
+    root.style.removeProperty('--menubar')
+  }
+}
+
 /** On a computer, to work: every screen named, at the left or at the top as chosen. */
 function Column() {
   const { t } = useTranslation()
@@ -119,7 +130,7 @@ function Column() {
   const goals = onGoals(pathname, hash)
   const budget = pathname.startsWith('/budgets') && !goals
   return (
-    <header className={top ? 'menubar' : 'sidebar'}>
+    <header ref={top ? measured : undefined} className={top ? 'menubar' : 'sidebar'}>
       <Brand />
       <nav aria-label={t('mainNavigation')}>
         <Link to={plus} className="button primary">
@@ -221,6 +232,13 @@ function AccountMenu() {
         popover="auto"
         className="shortcuts"
         onKeyDown={arrows}
+        // For the browsers that cannot anchor it to its button.
+        onBeforeToggle={(event) => {
+          const panel = event.currentTarget
+          const at = panel.previousElementSibling!.getBoundingClientRect()
+          panel.style.setProperty('--menu-top', `${at.bottom}px`)
+          panel.style.setProperty('--menu-left', `${at.left}px`)
+        }}
         // The one already shown changes no address.
         onClick={(event) => (event.target as Element).closest('a') && panel.current!.hidePopover()}
       >
