@@ -208,6 +208,7 @@ test('quotes: the listings of several positions are chosen in turn, and an annou
   await expect(button(page, 'Choisir les cours (2)')).toBeVisible()
 
   await page.goto(`/holdings/${holdings[0]}`)
+  await expect(title(page, 'Alpha')).toBeVisible()
   await check(page, 'split-position')
   await page.getByRole('link', { name: 'Saisir la division' }).click()
   await expect(page.getByLabel('Mouvement')).toHaveValue('split')
