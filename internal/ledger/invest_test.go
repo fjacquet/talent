@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"uuid"
@@ -158,7 +159,7 @@ func TestTradeAndItsMoneyLiveTogether(t *testing.T) {
 
 func (b book) tradeOf(id uuid.UUID) ledger.Trade {
 	b.t.Helper()
-	p, err := b.Portfolio(ctx, b.Alice, b.Joint)
+	p, err := b.Portfolio(ctx, b.Alice, &b.Joint)
 	b.must(err)
 	for _, x := range p.Positions {
 		h, err := b.HoldingDetail(ctx, b.Alice, x.ID)
@@ -209,7 +210,7 @@ func TestSwapAndOpeningMovements(t *testing.T) {
 	if len(out.Trades) != 2 || !again.Replayed() || out.Trades[0].Operation != nil || b.rowCount("SELECT count(*) FROM talent.operation") != 0 {
 		t.Fatalf("swap = %+v, again %+v", out, again)
 	}
-	p, err := b.Portfolio(ctx, b.Alice, b.Joint)
+	p, err := b.Portfolio(ctx, b.Alice, &b.Joint)
 	b.must(err)
 	var got []string
 	for _, x := range p.Positions {
@@ -306,7 +307,7 @@ func TestTaxWithheldFromADividend(t *testing.T) {
 	if got := lines(*d.Operation); !slices.Equal(got, []string{"11.00 income", "-2.50 -"}) {
 		t.Fatalf("lines = %v", got)
 	}
-	p, err := b.Portfolio(ctx, b.Alice, b.Joint)
+	p, err := b.Portfolio(ctx, b.Alice, &b.Joint)
 	b.must(err)
 	if x := p.Positions[0]; x.Dividends.String() != "11.00" || x.Withheld.String() != "2.50" {
 		t.Fatalf("position = %s %s", x.Dividends, x.Withheld)
@@ -430,7 +431,7 @@ func TestValueInTotalsAndNetWorth(t *testing.T) {
 		t.Fatalf("balance level = %+v", seen)
 	}
 	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", "12"))
-	_, err := b.Portfolio(ctx, b.Bruno, b.Joint)
+	_, err := b.Portfolio(ctx, b.Bruno, &b.Joint)
 	if !errors.Is(err, ledger.ErrForbidden) {
 		t.Fatalf("portfolio = %v", err)
 	}
@@ -458,5 +459,143 @@ func TestValueInTotalsAndNetWorth(t *testing.T) {
 	// 3515 - 3500 = lines of the period (-105 of trade) + values (120).
 	if n := b.rowCount("SELECT (sum(amount))::int FROM talent.split"); n != -105 || 3515-3500 != n+120 {
 		t.Fatalf("lines = %d", n)
+	}
+}
+
+func changed(out ledger.Situation) (s []string) {
+	for _, l := range out.Currencies {
+		change := "-"
+		if l.Change != nil {
+			change = l.Change.String()
+		}
+		s = append(s, l.Currency+" "+change+" "+strconv.Itoa(l.Added)+" "+strconv.Itoa(l.Unpriced))
+	}
+	return s
+}
+
+func (b book) situation(who store.Who) ledger.Situation {
+	b.t.Helper()
+	out, err := b.Situation(ctx, who)
+	b.must(err)
+	return out
+}
+
+// sinceThen is the change of each currency that the curve of the net worth says between since and now.
+func (b book) sinceThen(who store.Who, since ledger.Date) (s []string) {
+	b.t.Helper()
+	out, err := b.NetWorth(ctx, who, ledger.NetWorthQuery{From: since, Step: "day"})
+	b.must(err)
+	for _, line := range out.Currencies {
+		d, err := line.Points[len(line.Points)-1].Balance.Add(line.Points[0].Balance.Neg())
+		b.must(err)
+		s = append(s, line.Currency+" "+d.String()+" 0 0")
+	}
+	return s
+}
+
+func TestSituation(t *testing.T) {
+	b, h := investBook(t)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", "12"))
+	spend := b.spend(b.Private, "-70.00")
+	spend.OperatedOn = date("2026-04-01")
+	b.create(b.Alice, spend)
+	// A split inside the month: twice the units at half the price is no change.
+	b.trade(b.Alice, deal(h, "2026-04-15", "split", "2", "", ""))
+	got := b.situation(b.Alice)
+	if want := b.sinceThen(b.Alice, got.Since); got.Since != "2026-03-15" || got.LeftOut != 0 || !slices.Equal(changed(got), want) {
+		t.Fatalf("%s %v, net worth %v", got.Since, changed(got), want)
+	}
+
+	// An account added since, one closed, a holding entered and one never priced.
+	in := cash("CHF", "5000.00")
+	in.OpeningDate = "2026-04-02"
+	added, err := b.CreateAccount(ctx, b.Alice, in)
+	b.must(err)
+	spend = b.spend(added.ID, "-80.00")
+	spend.OperatedOn = date("2026-04-03")
+	b.create(b.Alice, spend)
+	gone, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "40.00"))
+	b.must(err)
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-08T10:00:00Z' WHERE id = $1", gone.ID)
+	b.must(err)
+	coin := b.holding(b.Alice, b.Joint, "Sample Coin", "COIN", "USD")
+	b.trade(b.Alice, deal(coin, "2026-04-02", "in", "0.5", "10.00", ""))
+	old := b.holding(b.Alice, b.Joint, "Old Coin", "OLD", "GBP")
+	b.trade(b.Alice, deal(old, "2026-02-02", "in", "1", "10.00", ""))
+	after := b.situation(b.Alice)
+	lines := changed(after)
+	// 120 - 100 of value, 70 and 80 spent; the buy is before.
+	if !slices.Contains(lines, "CHF -130.00 1 0") || !slices.Contains(lines, "USD 0.00 1 0") || !slices.Contains(lines, "GBP - 0 1") {
+		t.Fatalf("%v (before %v)", lines, changed(got))
+	}
+
+	// 31 March: since the last day of February.
+	b = b.at("2026-03-31T10:00:00Z")
+	if got := b.situation(b.Alice); got.Since != "2026-02-28" {
+		t.Fatalf("since %s", got.Since)
+	}
+
+	// The balance level counts the account and says no figure of it. Bruno sees Savings so from the
+	// start; Private, hidden from him, leaves no trace, not even in the count.
+	b = b.at("2026-04-15T10:00:00Z")
+	hidden := b.situation(b.Bruno)
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	seen := b.situation(b.Bruno)
+	if hidden.LeftOut != 1 || seen.LeftOut != 2 || len(seen.Currencies) != 0 {
+		t.Fatalf("hidden %d %v, seen %d %v", hidden.LeftOut, changed(hidden), seen.LeftOut, changed(seen))
+	}
+
+	// Everything opened on 3 April: since then.
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2026-04-03' WHERE account_id <> $1", gone.ID)
+	b.must(err)
+	if got := b.situation(b.Alice); got.Since != "2026-04-03" {
+		t.Fatalf("since %s", got.Since)
+	}
+	// Everything opened today: since today.
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2026-04-15' WHERE account_id <> $1", gone.ID)
+	b.must(err)
+	if got := b.situation(b.Alice); got.Since != "2026-04-15" {
+		t.Fatalf("since %s", got.Since)
+	}
+}
+
+func TestPortfolioOfAll(t *testing.T) {
+	b, h := investBook(t)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	kind := "invest"
+	_, err := b.UpdateAccount(ctx, b.Alice, b.Private, ledger.AccountPatch{Type: &kind})
+	b.must(err)
+	mine := b.holding(b.Alice, b.Private, "Private Fund", "PRV", "CHF")
+	b.trade(b.Alice, deal(mine, "2026-02-02", "buy", "1", "10.00", ""))
+	sold := b.holding(b.Alice, b.Joint, "Sold Fund", "OLD", "CHF")
+	b.trade(b.Alice, deal(sold, "2026-02-02", "buy", "1", "10.00", ""))
+	b.trade(b.Alice, deal(sold, "2026-02-03", "sell", "1", "10.00", ""))
+	// An account left out of the total is in all the same.
+	b.must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Private, InTotal: new(false)}}))
+
+	names := func(who store.Who, account *uuid.UUID) (s []string, left int) {
+		out, err := b.Portfolio(ctx, who, account)
+		b.must(err)
+		for _, p := range out.Positions {
+			s = append(s, p.Name+" "+p.Quantity)
+			if account == nil && p.Account != b.Joint && p.Account != b.Private {
+				t.Fatalf("account of %s", p.Name)
+			}
+		}
+		return s, out.LeftOut
+	}
+	if got, left := names(b.Alice, nil); left != 0 || !slices.Equal(got, []string{"Private Fund 1", "Sample Fund 10"}) {
+		t.Fatalf("all = %v %d", got, left)
+	}
+	if got, left := names(b.Alice, &b.Joint); left != 0 || !slices.Equal(got, []string{"Sample Fund 10", "Sold Fund 0"}) {
+		t.Fatalf("one = %v %d", got, left)
+	}
+	if got, left := names(b.Bruno, nil); left != 0 || !slices.Equal(got, []string{"Sample Fund 10"}) {
+		t.Fatalf("Bruno = %v %d", got, left)
+	}
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	if got, left := names(b.Bruno, nil); left != 1 || got != nil {
+		t.Fatalf("balance level = %v %d", got, left)
 	}
 }

@@ -301,6 +301,78 @@ type NetWorthQuery struct {
 	Account  *uuid.UUID
 }
 
+// The day an account was closed, in the space's time zone.
+const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + curSpace + "))::date"
+
+// counted are the accounts the caller sees, with their level x and their view v of each.
+const counted = ` FROM account a
+	JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + curUser + `
+	LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + curUser
+
+// scope keeps the accounts of a line of the net worth: the one asked for, whose id is then the
+// parameter n, else those in the total.
+func scope(n int) string {
+	id := "$" + strconv.Itoa(n) + "::uuid"
+	return " WHERE a.space_id = " + curSpace + " AND CASE WHEN " + id + " IS NULL THEN coalesce(v.in_total, true) ELSE a.id = " + id + " END"
+}
+
+// atRead keeps those of counted that the caller reads.
+func (s *Service) atRead() string {
+	if s.SkipAccessChecks {
+		return ""
+	}
+	return " AND x.level >= 2"
+}
+
+// leftOut counts the accounts of the line seen at the balance level only, and open after day.
+func leftOut(ctx context.Context, tx pgx.Tx, day time.Time, account *uuid.UUID) (n int, err error) {
+	err = tx.QueryRow(ctx, "SELECT count(*)"+counted+scope(2)+" AND x.level = 1 AND (a.closed_at IS NULL OR "+
+		closedOn+" > $1::date)", day, account).Scan(&n)
+	return n, err
+}
+
+// balances begins a query of the money of the accounts of the line, $3 naming one of them, at the end of
+// each of the days $1, the last taking what is dated up to $2. It selects from o: one row per account
+// and day k on which the account was open. Each operation is added once, to the first step that ends on
+// or after its day. The days go as dates: text would be parsed again for each operation.
+// account_private answers only to who reads the account.
+func (s *Service) balances() string {
+	return `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, ` + closedOn + ` AS closed_on` +
+		counted + ` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id` + scope(3) + s.atRead() + `),
+	m AS MATERIALIZED (SELECT o.account_id,
+	  least(width_bucket(o.op_date - 1, $1::date[]) + 1, cardinality($1::date[])) AS k, sum(o.amount) AS amount
+	  FROM operation o WHERE o.space_id = ` + curSpace + s.readable("o") + ` AND o.state = 'posted'
+	  AND o.op_date <= $2::date GROUP BY 1, 2),
+	b AS (SELECT a.id, a.currency, a.opening_balance, a.opening_date, a.closed_on, d.day, d.k,
+	  a.opening_balance + coalesce(sum(m.amount) OVER (PARTITION BY a.id ORDER BY d.k), 0) AS balance
+	  FROM a CROSS JOIN unnest($1::date[]) WITH ORDINALITY d(day, k)
+	  LEFT JOIN m ON m.account_id = a.id AND m.k = d.k),
+	o AS (SELECT * FROM b WHERE opening_date <= CASE WHEN k = cardinality($1::date[]) THEN $2::date ELSE day END
+	  AND (closed_on IS NULL OR closed_on > day))
+	`
+}
+
+// securities reads the accounts of securities of the line that the caller reads, with their opening day
+// and their closing day, "" when open, and what their positions are computed from.
+func (s *Service) securities(ctx context.Context, tx pgx.Tx, account *uuid.UUID) (map[uuid.UUID][2]string, map[uuid.UUID][]*held, error) {
+	rows, err := tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+closedOn+"::text, '')"+counted+
+		" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+s.atRead()+" AND a.type = 'invest'", account)
+	if err != nil {
+		return nil, nil, err
+	}
+	open := map[uuid.UUID][2]string{}
+	var id uuid.UUID
+	var opened, closed string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &opened, &closed}, func() error {
+		open[id] = [2]string{opened, closed}
+		return nil
+	}); err != nil {
+		return nil, nil, err
+	}
+	of, err := s.facts(ctx, tx, slices.Collect(maps.Keys(open)))
+	return open, of, err
+}
+
 // NetWorth gives, per currency, the balance at the end of each step of the accounts the caller reads
 // and counts in the total, a closed one while it was open. The last point is To, at most today; To
 // absent is today, and the last point then takes what is dated up to latest, as balances do. From absent the twelve steps that end there, a month of days or a year of weeks.
@@ -334,27 +406,12 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 				last = day
 			}
 		}
-		// The day an account was closed, in the space's time zone.
-		const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + curSpace + "))::date"
-		const counted = ` FROM account a
-			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + curUser + `
-			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + curUser
-		// The accounts of the line: the one asked for, whose id is then the parameter n, else those in the total.
-		scope := func(n int) string {
-			id := "$" + strconv.Itoa(n) + "::uuid"
-			return " WHERE a.space_id = " + curSpace + " AND CASE WHEN " + id + " IS NULL THEN coalesce(v.in_total, true) ELSE a.id = " + id + " END"
-		}
-		level := ""
-		if !s.SkipAccessChecks {
-			level = " AND x.level >= 2"
-		}
-
 		asked, cut := last, false
 		if q.Account != nil {
 			// The opening day answers only to who reads the account, with the Go check or without it.
 			var closed string
 			err := tx.QueryRow(ctx, "SELECT coalesce("+closedOn+"::text, '')"+counted+
-				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+level, q.Account).Scan(&closed)
+				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+s.atRead(), q.Account).Scan(&closed)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -383,7 +440,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 			}
 		} else if auto {
 			err := tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
-				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+level, last, q.Account).Scan(&first)
+				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+s.atRead(), last, q.Account).Scan(&first)
 			if err != nil {
 				return err
 			}
@@ -410,9 +467,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		} else {
 			days = backTo(first, last, short.days)
 		}
-		err = tx.QueryRow(ctx, "SELECT count(*)"+counted+scope(2)+" AND x.level = 1 AND (a.closed_at IS NULL OR "+
-			closedOn+" > $1::date)", days[0], q.Account).Scan(&out.LeftOut)
-		if err != nil {
+		if out.LeftOut, err = leftOut(ctx, tx, days[0], q.Account); err != nil {
 			return err
 		}
 		// Balances and the values of positions count what is dated up to tomorrow: with no day asked for,
@@ -425,23 +480,8 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 			}
 			upTo = string(day)
 		}
-		// Each operation is added once, to the first step that ends on or after its day. The days go as
-		// dates: text would be parsed again for each operation. account_private answers only to who reads
-		// the account.
-		rows, err := tx.Query(ctx, `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, `+closedOn+` AS closed_on`+
-			counted+` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id`+scope(3)+level+`),
-			m AS MATERIALIZED (SELECT o.account_id,
-			  least(width_bucket(o.op_date - 1, $1::date[]) + 1, cardinality($1::date[])) AS k, sum(o.amount) AS amount
-			  FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.state = 'posted'
-			  AND o.op_date <= $2::date GROUP BY 1, 2),
-			b AS (SELECT a.currency, a.opening_date, a.closed_on, d.day, d.k,
-			  a.opening_balance + coalesce(sum(m.amount) OVER (PARTITION BY a.id ORDER BY d.k), 0) AS balance
-			  FROM a CROSS JOIN unnest($1::date[]) WITH ORDINALITY d(day, k)
-			  LEFT JOIN m ON m.account_id = a.id AND m.k = d.k)
-			SELECT currency, day::text, sum(balance)::text FROM b
-			WHERE opening_date <= CASE WHEN k = cardinality($1::date[]) THEN $2::date ELSE day END
-			  AND (closed_on IS NULL OR closed_on > day)
-			GROUP BY currency, day ORDER BY currency, day`, days, upTo, q.Account)
+		rows, err := tx.Query(ctx, s.balances()+"SELECT currency, day::text, sum(balance)::text FROM o GROUP BY currency, day ORDER BY currency, day",
+			days, upTo, q.Account)
 		if err != nil {
 			return err
 		}
@@ -480,21 +520,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		}
 
 		// The positions of the same accounts, over the days each was open.
-		rows, err = tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+closedOn+"::text, '')"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+level+" AND a.type = 'invest'", q.Account)
-		if err != nil {
-			return err
-		}
-		open := map[uuid.UUID][2]string{}
-		var id uuid.UUID
-		var opened, closed string
-		if _, err := pgx.ForEachRow(rows, []any{&id, &opened, &closed}, func() error {
-			open[id] = [2]string{opened, closed}
-			return nil
-		}); err != nil {
-			return err
-		}
-		of, err := s.facts(ctx, tx, slices.Collect(maps.Keys(open)))
+		open, of, err := s.securities(ctx, tx, q.Account)
 		if err != nil {
 			return err
 		}

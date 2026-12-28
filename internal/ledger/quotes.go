@@ -75,11 +75,11 @@ type splitFact struct {
 }
 
 // splitFacts reads those the caller reads that match condition, per holding, oldest first.
-func (s *Service) splitFacts(ctx context.Context, tx pgx.Tx, condition string, id uuid.UUID) (map[uuid.UUID][]splitFact, error) {
+func (s *Service) splitFacts(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]splitFact, error) {
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text, trim_scale(p.numerator)::text, trim_scale(p.denominator)::text,"+
 		" p.dismissed, m.trade, m.entered_day::text, m.counts::text FROM quote_split p"+
 		" LEFT JOIN LATERAL split_matches(p.space_id, p.holding_id) m ON m.announced = p.day"+
-		" WHERE p.space_id = "+curSpace+s.readable("p")+" AND "+condition+" ORDER BY p.day", id)
+		" WHERE p.space_id = "+curSpace+s.readable("p")+" AND "+condition+" ORDER BY p.day", of)
 	if err != nil {
 		return nil, err
 	}

@@ -3809,6 +3809,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/situation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The change of the total of each currency since the same day of the month before, or since the first opening day when that is later, of what the net worth counts and had on both days */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Situation"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The positions still held in every open account of securities that one reads, computed now */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Portfolio"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/reports/forecast": {
         parameters: {
             query?: never;
@@ -7992,6 +8072,23 @@ export interface components {
         };
         Portfolio: {
             positions: components["schemas"]["Position"][];
+            /** @description Accounts of securities seen at the balance level only; 0 for one account */
+            left_out: number;
+        };
+        Situation: {
+            /** Format: date */
+            since: string;
+            /** @description Accounts of the total seen at the balance level only */
+            left_out: number;
+            currencies: {
+                currency: string;
+                /** @description Absent when nothing of the currency was there on both days */
+                change?: components["schemas"]["Money"];
+                /** @description Accounts and holdings that came in since */
+                added: number;
+                /** @description Holdings without a price on one of the two days */
+                unpriced: number;
+            }[];
         };
         HoldingDetail: {
             /** @description The price of one unit held today on each day with one, oldest first, in price_currency or else currency */
