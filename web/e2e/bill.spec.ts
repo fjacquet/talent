@@ -137,3 +137,52 @@ test('an existing operation has no bill to read', async ({ page, server, authent
   await expect(title(page, 'Modifier l’opération')).toBeVisible()
   await expect(button(page, 'Facture QR')).toHaveCount(0)
 })
+
+/** The screen of the entry again, with nothing of the bill that was saved; its way back still leads home. */
+async function forgotten(page: Page) {
+  await expect(title(page, 'Nouvelle opération')).toBeVisible()
+  await expect(amountField(page)).toHaveValue('')
+  await expect(payee(page)).toHaveValue('')
+  await button(page, 'Annuler').click()
+  await expect(page).toHaveURL(/\/$/)
+}
+
+test('a saved bill is not filled in again by a reload', async ({ page, server, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  await open(page)
+  await paste(page, bill('1949.75'))
+  await expect(amountField(page)).toHaveValue('1949,75')
+  await button(page, 'Enregistrer').click()
+  await expect(page.getByRole('heading', { name: /Un logo pour/ })).toBeVisible()
+  await page.reload()
+  await forgotten(page)
+  expect(await entered(page, space)).toHaveLength(1)
+})
+
+test('a saved bill is not filled in again on the way back', async ({ page, server, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  await operation(page, space, courant, '-10', 'CHF', { payee: 'Exemple SA' })
+  await open(page)
+  await paste(page, bill('1949.75'))
+  await expect(amountField(page)).toHaveValue('1949,75')
+  await button(page, 'Enregistrer').click()
+  await expect(title(page, 'Nouvelle opération')).toHaveCount(0)
+  await page.goBack()
+  await forgotten(page)
+})
+
+test('a bill kept without network is not filled in again on the way back', async ({ page, context, server, authenticator: _ }) => {
+  await installed(context)
+  await books(page, server)
+  await page.goto('/')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await expect.poll(async () => JSON.stringify(await stored(page, 'copy'))).toContain('Courant')
+  await open(page)
+  await context.setOffline(true)
+  await paste(page, bill('1949.75'))
+  await expect(amountField(page)).toHaveValue('1949,75')
+  await button(page, 'Enregistrer').click()
+  await expect(page.getByText('Gardé sur cet appareil.')).toBeVisible()
+  await page.goBack()
+  await forgotten(page)
+})

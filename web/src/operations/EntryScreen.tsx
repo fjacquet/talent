@@ -79,9 +79,15 @@ function Screen({ id }: { id?: string }) {
     left.current = true
     return key === 'default' || direct ? navigate('/') : navigate(-1)
   }
+  // Once saved or queued, a bill leaves this entry of the history: a reload or Back would fill it in again.
+  // In place: a navigation would mount another screen and lose the question of the logo.
+  const forgetBill = () => {
+    if (bill && !left.current) history.replaceState({ ...history.state, usr: direct ? { direct } : null }, '')
+  }
   const again = () => navigate('/operations/new', { replace: true })
 
   function saved(o: Operation, newPayee: boolean, written: Written) {
+    forgetBill()
     if (written === 'none') return left.current ? undefined : back()
     const sign = o.transfer ? '' : o.amount.amount.startsWith('-') ? '−' : '+'
     const amount = sign + formatMoney({ ...o.amount, amount: o.amount.amount.replace('-', '') }, i18n.language)
@@ -142,11 +148,15 @@ function Screen({ id }: { id?: string }) {
             initial={id ? operation.data : undefined}
             copy={entry.data ? asOperation(entry.data) : bill ? asOperation({ input: bill }) : copy ? operation.data : undefined}
             queued={entry.data ?? undefined}
-            onQueued={back}
+            onQueued={() => {
+              forgetBill()
+              void back()
+            }}
             account={search.get('account') ?? undefined}
             empty={search.get('empty') ?? undefined}
             holding={search.get('holding') ?? undefined}
             onTraded={() => {
+              forgetBill()
               if (!left.current) back()
             }}
             onSaved={saved}
