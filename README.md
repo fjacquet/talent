@@ -28,8 +28,8 @@ interface is in French and English.*
 > C'est une première version : gardez vos relevés de banque et vérifiez vos sauvegardes.
 
 > **Cours automatiques.** « Cours fournis par [Yahoo Finance](https://finance.yahoo.com/) » : le serveur
-> lui envoie les symboles (ou l'ISIN lors d'une recherche) des titres que quelqu'un a choisi de suivre,
-> jamais une quantité, un montant ni un nom. Le service n'est pas officiel et Yahoo n'a aucun lien avec
+> lui envoie le texte cherché (symbole ou ISIN) et les symboles des titres que quelqu'un a choisi de suivre,
+> avec une date, jamais une quantité, un montant ni un nom. Le service n'est pas officiel et Yahoo n'a aucun lien avec
 > Talent. `TALENT_QUOTES=off` l'éteint.
 
 > **Catégories proposées (facultatif).** Si la personne qui héberge règle un service d'IA, il reçoit sur
@@ -53,13 +53,15 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 
 | Étape | Contenu | État |
 | --- | --- | --- |
-| Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Presque terminé |
+| Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Terminé |
 | Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | À l'écran |
 | Imports | Relevés bancaires, rapprochement, catégories | À l’écran |
 | Historique | Reprise des anciennes données, rapports, export | À l’écran |
 | Partage | Invitations, partage et usage hors ligne | À l'écran |
 | Échéances | Ce qui se répète, calendrier, solde minimal ([guide](docs/echeances.md)) | À l'écran |
 | Budgets | Budgets et [objectifs d'épargne](docs/budgets.md) | À l'écran |
+| Titres | Titres et crypto, cours automatiques, imports ([guide](docs/titres.md)) | À l'écran |
+| Courbes | Patrimoine, comptes, catégories, budgets, cours, et Sankey ([guide](docs/rapports.md)) | À l'écran |
 
 ## Confidentialité
 

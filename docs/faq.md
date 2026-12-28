@@ -44,9 +44,29 @@ importés eux-mêmes ne sont pas gardés. Les journaux de Talent ne contiennent 
 d'un serveur placé devant lui peuvent garder les noms et les mots cherchés, s'il est mal réglé. Utilisez
 seulement le serveur de quelqu'un en qui vous avez confiance.
 
+## Comment ajouter mes titres ou ma crypto ?
+
+Créez un compte **Titres et crypto**, puis **Nouveau titre** : tapez un symbole (`BTC`, `NESN.SW`) ou un ISIN,
+choisissez la cotation, puis donnez la quantité, la date et le coût. **Saisir à la main** reste possible.
+Selma, Revolut Invest et Revolut Crypto s'importent. Voir [Titres et crypto](titres.md#commencer).
+
+## « Modifié entre-temps », que faire ?
+
+Une autre personne, ou vous sur un autre appareil, a changé la même chose pendant que vous écriviez. Votre
+version n'a pas été enregistrée, et la sienne est intacte. Rouvrez pour voir les nouvelles valeurs, puis
+refaites votre changement s'il est encore utile.
+
 ## Est-ce que mes données partent ailleurs ?
 
-L'interface ne charge rien d'un autre site. Le serveur visite un site pour y chercher un logo : celui que
+L'interface ne charge rien d'un autre site. Le serveur, lui, peut contacter :
+
+- **Yahoo Finance**, pour les cours de vos titres et de votre crypto : le texte cherché, un symbole ou un ISIN, et
+  une date. Jamais une quantité, un montant ni un nom. Rien ne part tant que personne ne cherche une cotation,
+  et la personne qui héberge peut l'éteindre ;
+- **un service d'IA**, seulement si la personne qui héberge en a réglé un : des noms de commerçants, sur demande ;
+- **des sites, pour un logo**.
+
+Les détails sont dans [Vie privée](vie-privee.md). Pour un logo, le serveur visite celui que
 vous saisissez, celui de votre banque quand vous créez un compte et laissez le champ **Site de la
 banque** rempli, et ceux des commerçants quand vous lancez [la recherche des logos](categories.md#sites-et-logos). Voir [ADR-014](adr/ADR-014-logos.md).
 
