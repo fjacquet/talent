@@ -51,14 +51,14 @@ inscription publique.
 | Imports | camt.053, Revolut, Viseca, autres CSV, avec aperçu et annulation | Fait |
 | | Catégories, noms connus, import et export de ces listes | Fait |
 | | Contrôle avec la banque et verrouillage | Fait |
-| | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Pas fait |
+| | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Fait |
 | Historique | Rapports de dépenses, de revenus et de patrimoine ; recherche | Fait |
 | | Export de toutes les données, relu par l'exploitant | Fait |
 | | Reprise d'un historique complet (essai sur un vrai export d'iCompta à faire) | Fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
-| | Consulter et saisir sans réseau, avec l'application installée (essai sur un vrai iPhone à faire) | Fait |
-| Robustesse | Suppression d'une famille depuis l'application | Pas fait |
+| | Consulter et saisir sans réseau, avec l'application installée | Fait |
+| Robustesse | Suppression d'une famille depuis l'application | Fait |
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
 | Pilotage | Échéances : opérations et virements qui se répètent, calendrier, rappel, rapprochement à l'import ; solde minimal | Fait |
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
@@ -67,6 +67,8 @@ inscription publique.
 | | Imports des courtiers | Fait pour Selma, Revolut Invest et Revolut Crypto |
 | | Indices | Pas fait |
 | Plus tard | Dépenses communes, prêts, autres formats | Pas fait |
+| | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
+| | Cinq dernières opérations d'un tiers, imports en attente sur l'accueil | Pas fait |
 
 L'interface est en français et en anglais, avec thèmes clair et sombre et raccourcis clavier. La cible
 d'accessibilité est WCAG 2.2 AA.
