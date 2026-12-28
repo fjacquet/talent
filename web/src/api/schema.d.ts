@@ -515,7 +515,34 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Choose the colour of the app, for all one's devices */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        color: components["schemas"]["Palette"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Kept */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
         trace?: never;
     };
     "/me/sessions": {
@@ -8023,10 +8050,13 @@ export interface components {
              */
             last_backup_at?: string;
         };
+        /** @enum {string} */
+        Palette: "green" | "blue" | "plum" | "terracotta" | "slate";
         Profile: {
             /** Format: uuid */
             id: string;
             name: string;
+            color: components["schemas"]["Palette"];
             spaces: components["schemas"]["Space"][];
             recovery_codes_left: number;
             passkey_required: boolean;
