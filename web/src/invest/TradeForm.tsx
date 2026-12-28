@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { BeforeOpening } from '../accounts/BeforeOpening'
 import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
 import { accountsQuery, useRefresh, useRenewing, type Account } from '../api/queries'
@@ -52,7 +53,7 @@ export function TradeScreen() {
   return (
     <Page title={t(trade ? 'editTrade' : 'newTrade')}>
       {ready ? (
-        <Form key={shown?.id ?? 'new'} account={account} positions={positions.data!} trade={shown} />
+        <TradeFields key={shown?.id ?? 'new'} account={account} positions={positions.data!} trade={shown} />
       ) : (
         // What was read before this visit is not shown: a failed reading says so instead.
         <Pending queries={trade ? [accounts, positions, fresh ? holding : { ...holding, data: undefined }] : [accounts, positions]} />
@@ -61,7 +62,21 @@ export function TradeScreen() {
   )
 }
 
-function Form({ account, positions, trade }: { account: Account; positions: Position[]; trade?: Trade }) {
+/** What the entry screen holds of the form, so that a change of account keeps it: the text of the amount, in
+ * the currency of the account, and the day, ISO. */
+export type Shared = { amount: string; setAmount: (text: string) => void; day: string; setDay: (iso: string) => void }
+
+type Props = {
+  account: Account
+  positions: Position[]
+  trade?: Trade
+  /** The security to start with. */
+  holding?: string
+  /** In the entry screen: what it holds, where to go once saved, and how a security is added. */
+  embedded?: { shared: Shared; onSaved: () => void; onNew: () => void }
+}
+
+export function TradeFields({ account, positions, trade, holding: asked, embedded }: Props) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
@@ -75,20 +90,26 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   const given = (m?: { amount: string }) => (m && /[1-9]/.test(m.amount) ? written(m.amount) : '')
   const [holdingId, setHolding] = useState(() => {
     const known = (value: string | null) => positions.find((p) => p.id === value)?.id
-    return trade?.holding_id ?? known(search.get('holding')) ?? known(localStorage.getItem(lastHolding(account.id))) ?? positions[0].id
+    return trade?.holding_id ?? known(asked ?? search.get('holding')) ?? known(localStorage.getItem(lastHolding(account.id))) ?? positions[0].id
   })
   const holding = positions.find((p) => p.id === holdingId)!
   const currency = holding.currency
   // A split that the source announced comes filled in by the address.
   const announced = (name: string) => (!trade && search.get('kind') === 'split' ? (search.get(name) ?? undefined) : undefined)
   const [kind, setKind] = useState<Kind>(trade?.kind ?? (announced('kind') as Kind | undefined) ?? 'buy')
-  const [day, setDay] = useState(() => search.get('day') ?? trade?.day ?? today())
+  const [ownDay, setOwnDay] = useState(() => search.get('day') ?? trade?.day ?? today())
+  const shared = embedded?.shared
+  const [day, setDay] = shared ? [shared.day, shared.setDay] : [ownDay, setOwnDay]
   const [quantity, setQuantity] = useState(written(trade?.kind === 'dividend' ? '' : (trade?.quantity ?? announced('quantity'))))
   const [per, setPer] = useState(written(trade?.per ?? announced('per')) || '1')
   // Shown even when zero: a position brought in at no cost is edited without typing it again.
-  const [amount, setAmount] = useState(written(trade?.amount.amount))
+  const [ownAmount, setOwnAmount] = useState(written(trade?.amount.amount))
   const [fee, setFee] = useState(given(trade?.fee))
-  const [paid, setPaid] = useState(written(trade?.money?.amount.replace('-', '')))
+  const [ownPaid, setOwnPaid] = useState(written(trade?.money?.amount.replace('-', '')))
+  // What was typed before is money of the account: the amount, or what was paid for a security of another currency.
+  const same = currency === account.currency
+  const [amount, setAmount] = shared && same ? [shared.amount, shared.setAmount] : [ownAmount, setOwnAmount]
+  const [paid, setPaid] = shared && !same ? [shared.amount, shared.setAmount] : [ownPaid, setOwnPaid]
   const [to, setTo] = useState('')
   const [toQuantity, setToQuantity] = useState('')
   // One id for this form: pressed again after a lost answer, it enters nothing twice.
@@ -145,8 +166,9 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
     if (trade) await renewing(api.PUT('/spaces/{space}/trades/{id}', { params: { path: { ...path, id: trade.id } }, body: { ...body, id: trade.id, version: trade.version } }))
     else await api.POST('/spaces/{space}/trades', { params: { path }, body: { ...body, id } })
     localStorage.setItem(lastHolding(account.id), holding.id)
-    navigate(`/holdings/${holding.id}`, { replace: true })
+    if (!embedded) navigate(`/holdings/${holding.id}`, { replace: true })
     toast({ message: t('saved'), action: { label: t('undo'), run: undo } })
+    embedded?.onSaved()
     await refresh()
   }
 
@@ -168,10 +190,12 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   const swapped = !!trade?.swap_id
   return (
     <>
-      <Link to={trade || search.get('holding') ? `/holdings/${holding.id}` : `/accounts/${account.id}`} className="back">
-        <ChevronLeft aria-hidden="true" />
-        {t('cancel')}
-      </Link>
+      {!embedded && (
+        <Link to={trade || search.get('holding') ? `/holdings/${holding.id}` : `/accounts/${account.id}`} className="back">
+          <ChevronLeft aria-hidden="true" />
+          {t('cancel')}
+        </Link>
+      )}
       {!swapped && !trade?.cancelled && (
         <form
           ref={form}
@@ -183,12 +207,13 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
           <Card>
             <label className="field">
               <span>{t('holding')}</span>
-              <select value={holding.id} disabled={!!trade} onChange={(event) => (setHolding(event.target.value), setKind('buy'), setTo(''))}>
+              <select value={holding.id} disabled={!!trade} onChange={(event) => (event.target.value ? (setHolding(event.target.value), setKind('buy'), setTo('')) : embedded!.onNew())}>
                 {positions.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.currency})
                   </option>
                 ))}
+                {embedded && <option value="">{t('newHoldingOption')}</option>}
               </select>
             </label>
             <label className="field">
@@ -270,6 +295,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
               />
             )}
             <Field label={t('date')} value={day} onChange={setDay} isRequired inputProps={{ type: 'date' }} />
+            <BeforeOpening account={account} day={day} />
             <ErrorMessage error={error} />
             <Button variant="primary" type="submit" isPending={busy}>
               {t('save')}

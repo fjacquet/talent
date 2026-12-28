@@ -102,6 +102,11 @@ Touchez **+**, tapez le montant, puis le commerçant. La catégorie se propose s
 **Répartir** partage une opération entre plusieurs catégories. Un revenu dans une catégorie de dépense
 est un remboursement : il diminue cette dépense.
 
+Sur un compte de titres et crypto, **+** propose d'abord les [mouvements de titres](titres.md#depuis).
+
+Une date avant le départ du compte est refusée : un bouton **Faire commencer le compte le …** recule
+cette date, sans changer le solde de départ.
+
 Une opération datée du futur est **prévue** : elle ne compte pas dans le solde avant d'être confirmée.
 
 ## Virements et changes

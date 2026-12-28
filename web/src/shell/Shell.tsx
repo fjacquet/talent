@@ -22,6 +22,12 @@ import { Brand } from './Brand'
 
 const newOperation = '/operations/new'
 
+/** « + » on the page of an account or of a security comes with it chosen. */
+function useNewOperation() {
+  const [, of, id] = /^\/(accounts|holdings)\/([^/]+)/.exec(useLocation().pathname) ?? []
+  return id && id !== 'new' ? `${newOperation}?${of === 'accounts' ? 'account' : 'holding'}=${id}` : newOperation
+}
+
 type Codes = { codes: string[]; onDone: () => void }
 
 const ShowCodes = createContext<(codes: Codes) => void>(() => {})
@@ -75,6 +81,7 @@ const wheeled = ['/', '/operations', '/budgets', '/accounts']
 /** On a phone, to look: five entries, and the settings behind a wheel. */
 function Bar() {
   const { t } = useTranslation()
+  const plus = useNewOperation()
   const { pathname } = useLocation()
   const budget = pathname.startsWith('/budgets') || pathname.startsWith('/goals')
   return (
@@ -88,7 +95,7 @@ function Bar() {
       <nav aria-label={t('mainNavigation')}>
         <Entry to="/" icon={House} label={t('navHome')} />
         <Entry to="/operations" icon={List} label={t('navOperations')} />
-        <Link to={newOperation} className="plus" aria-label={t('newOperation')}>
+        <Link to={plus} className="plus" aria-label={t('newOperation')}>
           <Plus aria-hidden="true" />
         </Link>
         <Link to="/budgets" aria-current={budget ? 'page' : undefined}>
@@ -104,6 +111,7 @@ function Bar() {
 /** On a computer, to work: every screen named. */
 function Column() {
   const { t } = useTranslation()
+  const plus = useNewOperation()
   const { pathname, hash } = useLocation()
   const goals = onGoals(pathname, hash)
   const budget = pathname.startsWith('/budgets') && !goals
@@ -111,7 +119,7 @@ function Column() {
     <header className="sidebar">
       <Brand />
       <nav aria-label={t('mainNavigation')}>
-        <Link to={newOperation} className="button primary">
+        <Link to={plus} className="button primary">
           <Plus aria-hidden="true" />
           {t('newOperation')}
         </Link>
@@ -210,6 +218,7 @@ function Entry({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label:
 /** The keys that work on every screen of the app. */
 function Shortcuts() {
   const navigate = useNavigate()
+  const plus = useNewOperation()
   const undo = useUndo()
   const [help, setHelp] = useState(false)
   // On a list already: its search, with the filters as they are.
@@ -219,7 +228,7 @@ function Shortcuts() {
     else navigate('/operations', { state: { search: true } })
   }
   useKeys({
-    n: () => navigate(newOperation),
+    n: () => navigate(plus),
     r: search,
     '/': search,
     z: undo,

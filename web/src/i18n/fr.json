@@ -1671,5 +1671,15 @@
   "todoSee": "Voir",
   "todoBudget": "Budget",
   "todoAbove": "au-dessus de",
-  "todoAdjust": "Ajuster"
+  "todoAdjust": "Ajuster",
+  "entryOf": "Que saisir",
+  "entryTitles": "Titres",
+  "entryMoney": "Argent",
+  "newHoldingOption": "Nouveau titre ou crypto…",
+  "addHow": "Comment l’ajouter",
+  "addHowBuy": "Je l’achète avec ce compte",
+  "addHowHeld": "Je le détiens déjà",
+  "openingMove": "Faire commencer le compte le {{day}}",
+  "openingUnchanged": "Solde de départ inchangé : {{amount}}",
+  "openingMoved": "Le compte commence désormais le {{day}}."
 }

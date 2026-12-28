@@ -1671,5 +1671,15 @@
   "todoSee": "See",
   "todoBudget": "Budget",
   "todoAbove": "over by",
-  "todoAdjust": "Adjust"
+  "todoAdjust": "Adjust",
+  "entryOf": "What to enter",
+  "entryTitles": "Securities",
+  "entryMoney": "Money",
+  "newHoldingOption": "New security or crypto…",
+  "addHow": "How to add it",
+  "addHowBuy": "I buy it with this account",
+  "addHowHeld": "I hold it already",
+  "openingMove": "Start the account on {{day}}",
+  "openingUnchanged": "Opening balance unchanged: {{amount}}",
+  "openingMoved": "The account now starts on {{day}}."
 }
