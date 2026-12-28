@@ -1452,7 +1452,7 @@ h4 {
 @media (min-width: 900px) {
   .home {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 1.5rem;
     max-width: 72rem;
@@ -1487,6 +1487,13 @@ h4 {
 
   .home .home-col {
     padding: 0;
+  }
+}
+
+/* Two columns once the one of operations has room beside the column of the menu. */
+@media (min-width: 1150px) {
+  .home {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 

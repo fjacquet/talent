@@ -26,6 +26,7 @@ const onPhone: [screen: string, ...presses: string[]][] = [
   ['Nouvel objectif', 'Budget', 'Nouvel objectif'],
   ['Comptes', 'Comptes'],
   ['Rapports', 'Comptes', 'Rapports'],
+  ['Ma bourse', 'Comptes', 'Ma bourse'],
   ['Réglages', 'Réglages'],
 ]
 
@@ -43,9 +44,6 @@ test('a phone reaches every everyday screen in two presses', async ({ page, serv
     await expect(page.getByRole('heading', { level: 1, name: screen })).toBeVisible()
   }
 
-  // The page of « Ma bourse » comes from another branch: its link alone is checked here.
-  await page.goto('/accounts')
-  await expect(page.getByRole('main').getByRole('link', { name: 'Ma bourse' })).toHaveAttribute('href', '/portfolio')
 
   // The wheel, at the top right of the four screens of the menu only.
   for (const path of ['/', '/operations', '/budgets', '/accounts']) {
@@ -86,8 +84,6 @@ test('a computer names every screen in a column that stays', async ({ page, serv
   for (const name of column.slice(1)) {
     await page.goto('/')
     await nav(page).getByRole('link', { name, exact: true }).click()
-    // The page of « Ma bourse » comes from another branch.
-    if (name === 'Ma bourse') continue
     await expect(current).toHaveText(name)
   }
 

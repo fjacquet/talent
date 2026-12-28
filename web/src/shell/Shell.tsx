@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, ChartColumn, ChevronDown, FileUp, House, List, PiggyBank, Plus, Settings, Target, TrendingUp, Wallet, type LucideIcon } from 'lucide-react'
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
@@ -16,6 +16,7 @@ import { useUndo } from '../operations/UndoDialog'
 import { Stale } from '../ui/Pending'
 import { ShortcutsHelp } from '../ui/ShortcutsHelp'
 import { useChart } from '../ui/useChart'
+import { useWide } from '../ui/useWide'
 import { Brand } from './Brand'
 
 const newOperation = '/operations/new'
@@ -27,18 +28,10 @@ const ShowCodes = createContext<(codes: Codes) => void>(() => {})
 /** New recovery codes take the whole screen: nothing to tap or go back to until they are kept. */
 export const useShowCodes = () => useContext(ShowCodes)
 
-/** As in the style sheets: from here a computer, to work; below a phone, to look. */
-const computer = '(min-width: 900px)'
-const watchWidth = (changed: () => void) => {
-  const query = matchMedia(computer)
-  query.addEventListener('change', changed)
-  return () => query.removeEventListener('change', changed)
-}
-
 /** The frame of the app: a bottom bar with + on a phone, a column that names every screen from 900 px. */
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname, hash } = useLocation()
-  const wide = useSyncExternalStore(watchWidth, () => matchMedia(computer).matches)
+  const wide = useWide()
   const navigation = useNavigationType()
   // Braces: scrollTo may answer a promise, which React would take for a clean-up.
   useEffect(() => {
@@ -135,7 +128,7 @@ function Column() {
           {t('navGoals')}
         </Link>
         <AccountShortcuts />
-        <Entry to="/portfolio" icon={TrendingUp} label={t('navPortfolio')} />
+        <Entry to="/portfolio" icon={TrendingUp} label={t('marketTitle')} />
         <Entry to="/reports" icon={ChartColumn} label={t('reports')} />
         <Entry to="/settings" icon={Settings} label={t('navSettings')} />
       </nav>

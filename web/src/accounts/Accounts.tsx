@@ -61,7 +61,7 @@ export function Accounts() {
               {t('reports')}
             </Link>
             <Link to="/portfolio" className="button plain">
-              {t('navPortfolio')}
+              {t('marketTitle')}
             </Link>
           </p>
           <ErrorMessage error={error} />

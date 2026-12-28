@@ -342,7 +342,7 @@ func (s *Service) SetGoal(ctx context.Context, who store.Who, id uuid.UUID, in G
 				id, in.Account, currency, name, in.Target.String(), in.Due.text(), aside)
 		} else {
 			err = one(ctx, tx, `UPDATE goal SET account_id = $2, currency = $3, name = $4, target = $5::text::numeric,
-				due = nullif($6, '')::date, set_aside = CASE WHEN $8 THEN $7::text::numeric WHEN account_id = $2 THEN set_aside END
+				due = nullif($6, '')::date, set_aside = CASE WHEN $8 THEN $7::text::numeric WHEN account_id = $2 AND currency = $3 THEN set_aside END
 				WHERE space_id = `+curSpace+` AND id = $1`, id, in.Account, currency, name, in.Target.String(), in.Due.text(), aside, in.SetAside.Present)
 		}
 		if err != nil {

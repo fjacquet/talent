@@ -88,7 +88,8 @@ export function Home() {
 
   const { spent, received } = monthFigures(summary.data, accounts.data.accounts)
   const name = dateText(month.from, i18n.language, { month: 'long' })
-  const shown = accounts.data.accounts.filter((a) => !a.hidden && !a.closed)
+  // On a computer the column lists the accounts and their balances: the page keeps those to watch.
+  const shown = accounts.data.accounts.filter((a) => !a.hidden && !a.closed && (!wide || a.below))
   return (
     <div className="home">
       <div className="home-alerts">
@@ -124,30 +125,34 @@ export function Home() {
             <ChevronRight aria-hidden="true" />
           </p>
         </Link>
-        <div className="section-head">
-          <h2>{t('navAccounts')}</h2>
-          <Link to="/accounts" aria-label={t('allAccounts')}>
-            {t('seeAll')}
-          </Link>
-        </div>
-        <ul className="account-grid">
-          {shown.map((account) => (
-            <li key={account.id} className="account">
-              <Link to={`/accounts/${account.id}`} className="card">
-                <span className="head">
-                  <AccountMark account={account} space={space.id} />
-                  <span className="name">{account.name}</span>
-                </span>
-                <Balance currency={account.currency} amount={account.balance?.amount} />
-                <Estimate account={account} />
-                <Positions account={account} />
-                <Below account={account} />
-                {!account.in_total && <span className="hint">{t('excluded')}</span>}
+        {shown.length > 0 && (
+          <>
+            <div className="section-head">
+              <h2>{t('navAccounts')}</h2>
+              <Link to="/accounts" aria-label={t('allAccounts')}>
+                {t('seeAll')}
               </Link>
-            </li>
-          ))}
-        </ul>
-        <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />
+            </div>
+            <ul className="account-grid">
+              {shown.map((account) => (
+                <li key={account.id} className="account">
+                  <Link to={`/accounts/${account.id}`} className="card">
+                    <span className="head">
+                      <AccountMark account={account} space={space.id} />
+                      <span className="name">{account.name}</span>
+                    </span>
+                    <Balance currency={account.currency} amount={account.balance?.amount} />
+                    <Estimate account={account} />
+                    <Positions account={account} />
+                    <Below account={account} />
+                    {!account.in_total && <span className="hint">{t('excluded')}</span>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!wide && <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />}
       </div>
       <div className="home-col">
         {due.length > 0 && (
