@@ -188,6 +188,16 @@ var matrix = []row{
 	// {linkOut} is on the shared account, {linkIn} on the savings, which Bruno sees only the balance of.
 	{"POST /api/v1/spaces/{space}/transfers/link", "/spaces/{space}/transfers/link", `{"operation_ids":["{jointOp}","{linkIn}"]}`, [people]int{200, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
 
+	// What comes back is computed from the accounts that one reads; setting it aside is personal, and
+	// {privatePayee} is Alice's: hidden, it answers like one that is not there. Database only: an outsider
+	// of the space gets no list at all, and the balance level learns nothing.
+	{"GET /api/v1/spaces/{space}/regulars", "/spaces/{space}/regulars", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{joint}/{sharedPayee}", "", [people]int{204, 204, 204, 403, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{joint}/{privatePayee}", "", [people]int{204, 404, 404, 403, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{private}/{privatePayee}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{joint}/{sharedPayee}", "", [people]int{204, 204, 204, 403, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{private}/{privatePayee}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+
 	// {jointSeries} is on the shared account, {privateSeries} on Alice's private one, {transferSeries} goes
 	// from the private one to the shared one: whoever reads one side learns nothing of it. Database only:
 	// an outsider of the space gets no list at all.
