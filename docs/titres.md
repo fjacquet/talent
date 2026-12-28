@@ -13,26 +13,41 @@ Acheter déplace de l'argent vers une position ; vendre fait l'inverse.
 3. Choisissez la cotation. Chacune montre son nom, sa nature (titre ou crypto), sa place, sa monnaie et
    son dernier cours ; rien n'est choisi d'avance. Pas la bonne ? Donnez l'ISIN ou le symbole complet,
    par exemple `NESN.SW`.
-4. Donnez la **quantité** détenue, la date **depuis le**, et le **coût total** dans la monnaie de la
+4. Dites comment l'ajouter : **Je l'achète avec ce compte** (un mouvement **Achat** : l'argent sort, les
+   frais peuvent être donnés) ou **Je le détiens déjà** (l'argent ne bouge pas). Depuis **+**, l'achat
+   est proposé en premier ; depuis la page du compte, « Je le détiens déjà ».
+5. Donnez la **quantité**, la date **depuis le**, et le montant dans la monnaie de la
    cotation. Sous le coût, un bouton reprend la valeur au cours de ce jour (ou du dernier jour coté,
    sept jours au plus avant). **Enregistrer**.
 
-Le titre, sa cotation et son historique sont créés ensemble. La quantité est enregistrée comme une
-« Entrée de titres » : **l'argent du compte ne bouge pas**. Pour un achat payé avec ce compte, saisissez
-plutôt un mouvement **Achat**. Sans quantité, le titre est ajouté sans mouvement.
+Le titre, sa cotation et son historique sont créés ensemble. Avec « Je le détiens déjà », la quantité
+est enregistrée comme une « Entrée de titres » et le titre peut être ajouté sans quantité, donc sans
+mouvement.
 
 - Un titre déjà dans le compte (même cotation, sinon même ISIN) n'est pas créé deux fois : l'entrée s'y
   ajoute, et l'écran le dit. S'il est tenu dans une autre monnaie que la cotation choisie, sa cotation
   reste à choisir sur sa page.
 - Après une division entre la date donnée et aujourd'hui, aucun coût n'est proposé : donnez la quantité
   de ce jour-là.
-- Une date avant le départ du compte est refusée : changez l'une ou l'autre.
+- Une date avant le départ du compte est refusée. Si vous avez le compte en main, **Faire commencer le
+  compte le …** marque ce choix ; rien n'est écrit avant **Enregistrer**. Si le mouvement déplace de
+  l'argent, **Solde ce jour-là** est rempli pour que le solde d'aujourd'hui ne change pas ; corrigez-le
+  s'il le faut. Avec un relevé validé, le solde de départ ne change pas : l'écran dit ce que devient le
+  solde d'aujourd'hui.
 - **Saisir à la main**, sur l'écran de recherche, quand aucune cotation n'est la bonne. Rien trouvé,
   cours automatiques éteints ou refusés par Yahoo : le même formulaire s'ouvre (nom,
   symbole, ISIN, nature, devise), avec ce que vous avez tapé. Saisissez ensuite un mouvement « Entrée de
   titres ».
 
 Les exports de Selma et de Revolut s'[importent](importer.md#titres-et-crypto) au lieu d'être saisis.
+
+## Depuis « + »
+
+Choisissez un compte de titres et crypto : **Titres** est proposé (achat, vente, dividende, entrée de
+titres…), avec le titre en premier et « Nouveau titre ou crypto… » au bout de la liste ; rien de détenu,
+l'ajout s'ouvre aussitôt. **Argent** rend le formulaire habituel (dépôt, frais, virement). Le montant et
+la date déjà saisis restent quand vous passez de l'un à l'autre. Depuis la page d'un compte ou d'un
+titre, **+** les choisit d'avance. « Titres » demande le réseau.
 
 ## Les mouvements
 

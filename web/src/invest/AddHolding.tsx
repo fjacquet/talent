@@ -2,14 +2,14 @@
 // The form by hand takes over when no listing can be had.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { useOpening } from '../accounts/BeforeOpening'
 import { amountError } from '../accounts/fields'
 import { api, ApiError } from '../api/client'
 import { useRefresh, type Account } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
-import { dateText, today } from '../lib/dateInput'
+import { today } from '../lib/dateInput'
 import { newId } from '../lib/newId'
 import { currencies } from '../money/money'
 import { typed, writtenDate } from '../operations/fields'
@@ -26,16 +26,25 @@ import { Listings, refreshWithCloses, type Candidate } from './Quotes'
 /** What the form by hand starts with, and why it is there. */
 type ByHandFrom = { symbol?: string; isin?: string; why?: string }
 
-export function AddHolding({ account, positions, onClose }: { account: Account; positions: Position[]; onClose: () => void }) {
+type Props = {
+  account: Account
+  positions: Position[]
+  onClose: () => void
+  /** From « + »: a purchase is the first choice, what was typed comes along, and the entry screen is told what
+   * was added and whether money or units were written. */
+  entry?: { day: string; amount: string; onAdded: (holding: string, written: boolean) => void }
+}
+
+export function AddHolding({ account, positions, onClose, entry }: Props) {
   const { t } = useTranslation()
   // Quotes that are off are told by any position; without one, by the answer to the search.
   const [hand, setHand] = useState<ByHandFrom | undefined>(positions.length > 0 && !positions[0].quotes_on ? {} : undefined)
   return (
     <Dialog title={t('newHolding')} onClose={onClose}>
       {hand ? (
-        <ByHand account={account} from={hand} onClose={onClose} />
+        <ByHand account={account} from={hand} onClose={onClose} onAdded={entry && ((id) => entry.onAdded(id, false))} />
       ) : (
-        <BySymbol account={account} positions={positions} onByHand={setHand} onClose={onClose} />
+        <BySymbol account={account} positions={positions} onByHand={setHand} onClose={onClose} entry={entry} />
       )}
     </Dialog>
   )
@@ -53,7 +62,7 @@ function reading(query: string) {
 // One identity: a new callback at each render would take the focus back at each key.
 const focusOnMount = (element: HTMLElement | null) => element?.focus()
 
-function BySymbol({ account, positions, onByHand, onClose }: { account: Account; positions: Position[]; onByHand: (from: ByHandFrom) => void; onClose: () => void }) {
+function BySymbol({ account, positions, onByHand, onClose, entry }: Props & { onByHand: (from: ByHandFrom) => void }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -64,8 +73,12 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
   const [found, setFound] = useState<{ isin: string; candidates: Candidate[] }>()
   const [chosen, setChosen] = useState<Candidate>()
   const [quantity, setQuantity] = useState('')
-  const [day, setDay] = useState('')
-  const [cost, setCost] = useState('')
+  const [day, setDay] = useState(entry?.day ?? '')
+  // Bought with this account, or held already: the money of the account moves in the first alone.
+  const [how, setHow] = useState<'buy' | 'in'>(entry ? 'buy' : 'in')
+  const [fee, setFee] = useState('')
+  const [paid, setPaid] = useState(entry?.amount ?? '')
+  const [cost, setCost] = useState(entry?.amount ?? '')
   /** The cost is the value of a day, taken from the button: it goes with what it was taken for. */
   const [taken, setTaken] = useState(false)
   /** The listing as it was on the day asked, once answered. */
@@ -93,8 +106,8 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
     setFound(undefined)
     setChosen(undefined)
     setOnDay(undefined)
-    // Its currency was that of the listing left behind.
-    setCost('')
+    // Its currency was that of the listing left behind: what was typed before is in the account's.
+    setCost(entry?.amount ?? '')
     setTaken(false)
     const byHand = (why: string) => onByHand({ ...from, why })
     void search.run(async () => {
@@ -141,19 +154,38 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
   const asked = chosen && onDay?.key === `${chosen.symbol} ${day}` ? onDay : undefined
   const listing = asked?.listing
   const proposal = units && listing?.price && !listing.split && listing.currency === currency ? atPrice(units, listing.price, currency) : undefined
-  const early = !!quantity && !!day && !!account.opening_date && day < account.opening_date
   const dropTaken = () => {
     if (!taken) return
     setCost('')
     setTaken(false)
   }
 
+  const foreign = how === 'buy' && currency !== account.currency
+  const read = (text: string, code: string) => {
+    const parsed = parseAmountInput(text, code, 'income')
+    return 'error' in parsed ? undefined : parsed.amount
+  }
+  const validAmount = (code: string) => (text: string) => {
+    if (!text) return true
+    const parsed = parseAmountInput(text, code, 'income')
+    return 'error' in parsed ? amountError(t, parsed.error, text, code) : true
+  }
+
+  const opening = useOpening(
+    account,
+    quantity ? day : '',
+    { kind: how, amount: read(cost, currency)?.amount, fee: read(fee, currency)?.amount, foreign: currency !== account.currency, paid: read(paid, account.currency)?.amount },
+    onClose,
+  )
+
   async function save(c: Candidate) {
-    if (early) return
+    if (opening.blocked) return
     let made = ids.get(c.symbol)
     if (!made) ids.set(c.symbol, (made = { holding: newId(), trade: newId() }))
     const id = target?.id ?? made.holding
     try {
+      // First the account, when it is to begin earlier.
+      await opening.write()
       if (!target) {
         await api.POST('/spaces/{space}/holdings', {
           params: { path: { space: space.id } },
@@ -169,8 +201,16 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
         })
       }
       if (quantity) {
-        const parsed = parseAmountInput(cost, currency, 'income')
-        const body = { id: made.trade, holding_id: id, day, kind: 'in' as const, quantity: units ?? '', amount: 'error' in parsed ? undefined : parsed.amount }
+        const body = {
+          id: made.trade,
+          holding_id: id,
+          day,
+          kind: how,
+          quantity: units ?? '',
+          amount: read(cost, currency),
+          ...(how === 'buy' && fee && { fee: read(fee, currency) }),
+          ...(foreign && { money: read(paid, account.currency) }),
+        }
         try {
           await api.POST('/spaces/{space}/trades', { params: { path: { space: space.id } }, body })
         } catch (failure) {
@@ -180,7 +220,14 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
           const written = data!.trades.find((x) => x.id === made.trade)
           // Changed since, by someone: theirs stays.
           if (written?.version !== 1) throw failure
-          await api.PUT('/spaces/{space}/trades/{id}', { params: { path: { space: space.id, id: made.trade } }, body: { ...body, version: written.version } })
+          const path = { space: space.id, id: made.trade }
+          if (written.kind === how) await api.PUT('/spaces/{space}/trades/{id}', { params: { path }, body: { ...body, version: written.version } })
+          else {
+            // A movement keeps its kind: the one written the other way is replaced.
+            await api.DELETE('/spaces/{space}/trades/{id}', { params: { path }, body: { version: written.version } })
+            made.trade = newId()
+            await api.POST('/spaces/{space}/trades', { params: { path: { space: space.id } }, body: { ...body, id: made.trade } })
+          }
         }
       }
       // After the movement: the server then reads the closes back to it.
@@ -188,7 +235,11 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
       if (!target || (!target.quote_symbol && target.currency === c.currency)) {
         await api.PATCH('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id } }, body: { quote_symbol: c.symbol } })
       }
-      onClose()
+      if (entry) {
+        // The form that follows needs the new security in its list.
+        if (!quantity) await refresh()
+        entry.onAdded(id, !!quantity)
+      } else onClose()
       await refreshWithCloses(refresh)
     } catch (failure) {
       // What was written before the failure shows on the page.
@@ -222,7 +273,8 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
             disabled={busy}
             onChoose={(c) => {
               // A cost typed in one currency means nothing in another.
-              if ((holdingOf(c)?.currency ?? c.currency) !== currency) setCost('')
+              const next = holdingOf(c)?.currency ?? c.currency
+              if (next !== currency) setCost(next === account.currency ? (entry?.amount ?? '') : '')
               dropTaken()
               setChosen(c)
               ask(c.symbol, day)
@@ -239,16 +291,25 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
           }}
         >
           {target && <p role="status">{t('addToHeld', { name: target.name })}</p>}
+          <fieldset className="how-choices">
+            <legend className="sr-only">{t('addHow')}</legend>
+            {(['buy', 'in'] as const).map((value) => (
+              <label key={value}>
+                <input type="radio" name="how" checked={how === value} onChange={() => setHow(value)} />
+                {t(value === 'buy' ? 'addHowBuy' : 'addHowHeld')}
+              </label>
+            ))}
+          </fieldset>
           <Field
             label={t('quantity')}
-            hint={[readAs(quantity) && t('readAs', { value: decimalText(readAs(quantity)!, i18n.language) }), t('addCashStays')].filter(Boolean).join(' ')}
+            hint={[readAs(quantity) && t('readAs', { value: decimalText(readAs(quantity)!, i18n.language) }), how === 'in' && t('addCashStays')].filter(Boolean).join(' ') || undefined}
             value={quantity}
             onChange={(value) => {
               setQuantity(value)
               dropTaken()
             }}
             // Without one, a new holding has no movement; there is nothing to add to one that is there.
-            isRequired={!!target}
+            isRequired={how === 'buy' || !!target}
             validate={(text) => {
               if (!text) return true
               const read = parseDecimal(text)
@@ -262,20 +323,18 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
             dropTaken()
           }} onBlur={() => ask(chosen.symbol, day)} isRequired={!!quantity} inputProps={{ type: 'date', max: today() }} />
           <Field
-            label={t('amountOf_in', { currency })}
+            label={t(`amountOf_${how}`, { currency })}
             value={cost}
             onChange={(value) => {
               setCost(value)
               setTaken(false)
             }}
             isRequired={!!quantity}
-            validate={(text) => {
-              if (!text) return true
-              const parsed = parseAmountInput(text, currency, 'income')
-              return 'error' in parsed ? amountError(t, parsed.error, text, currency) : true
-            }}
+            validate={validAmount(currency)}
             inputProps={decimal}
           />
+          {how === 'buy' && <Field label={t('tradeFee', { currency })} hint={t('optional')} value={fee} onChange={setFee} validate={validAmount(currency)} inputProps={decimal} />}
+          {foreign && <Field label={t('paidIn', { currency: account.currency })} value={paid} onChange={setPaid} isRequired validate={validAmount(account.currency)} inputProps={decimal} />}
           <div role="status">
             {asked && !asked.done && <p className="hint">{t('addPricing')}</p>}
             {listing?.split && <p>{t('addSplit')}</p>}
@@ -295,16 +354,7 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
             </Button>
           )}
           <ErrorMessage error={pricing.error} />
-          {early && (
-            <div role="alert">
-              <p className="error">{t('addBeforeOpening', { day: dateText(account.opening_date!, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
-              {account.level === 'holder' && (
-                <Link to={`/accounts/${account.id}/edit`} onClick={onClose}>
-                  {t('addAccountSettings')}
-                </Link>
-              )}
-            </div>
-          )}
+          {opening.node}
           <ErrorMessage error={error} />
           <Button variant="primary" type="submit" isPending={busy}>
             {t('save')}
@@ -321,7 +371,7 @@ function BySymbol({ account, positions, onByHand, onClose }: { account: Account;
   )
 }
 
-function ByHand({ account, from, onClose }: { account: Account; from: ByHandFrom; onClose: () => void }) {
+function ByHand({ account, from, onClose, onAdded }: { account: Account; from: ByHandFrom; onClose: () => void; onAdded?: (holding: string) => void }) {
   const { t } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -342,8 +392,13 @@ function ByHand({ account, from, onClose }: { account: Account; from: ByHandFrom
             params: { path: { space: space.id } },
             body: { id, account_id: account.id, name, symbol, isin, nature, currency },
           })
-          onClose()
-          await refresh()
+          if (onAdded) {
+            await refresh()
+            onAdded(id)
+          } else {
+            onClose()
+            await refresh()
+          }
         })
       }}
     >
