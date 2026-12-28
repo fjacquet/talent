@@ -260,7 +260,8 @@ type QuoteCandidate struct {
 	Price    string `json:"price,omitempty"`
 	Day      string `json:"day,omitempty"`
 	Nature   string `json:"nature"`
-	// Split says that the units of the day asked are no longer those of today: no price is given.
+	// Split says that a split came since the day asked, or between the last close and that day: the price
+	// is then not that of the units of that day, and none is given.
 	Split bool `json:"split,omitempty"`
 }
 
