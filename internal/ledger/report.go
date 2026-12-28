@@ -251,6 +251,22 @@ func (s *Service) today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
 
 var stepMonths = map[string]int{"month": 1, "quarter": 3, "year": 12}
 
+// stepDays are the short steps, counted back from the last day, and how many of them reach a month or a
+// year back when nobody says from when.
+var stepDays = map[string]struct{ days, back int }{"day": {1, 30}, "week": {7, 52}}
+
+// maxShort keeps a daily history from being asked over a century.
+const maxShort = 400
+
+// backTo are the days from to back to from, days apart, oldest first.
+func backTo(from, to time.Time, days int) (out []time.Time) {
+	for d := to; !d.Before(from); d = d.AddDate(0, 0, -days) {
+		out = append(out, d)
+	}
+	slices.Reverse(out)
+	return out
+}
+
 // ends are the last days of the steps from the one that holds from, the last being to itself.
 func ends(from, to time.Time, months int) (days []time.Time) {
 	first := time.Date(from.Year(), from.Month()-time.Month((int(from.Month())-1)%months), 1, 0, 0, 0, 0, time.UTC)
@@ -266,10 +282,11 @@ func ends(from, to time.Time, months int) (days []time.Time) {
 
 // NetWorth gives, per currency, the balance at the end of each step of the accounts the caller reads
 // and counts in the total, a closed one while it was open. The last point is To, at most today; To
-// absent is today, and From absent the twelve steps that end there.
+// absent is today, and From absent the twelve steps that end there, a month of days or a year of weeks.
 func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, step string) (out NetWorthReport, err error) {
-	months, ok := stepMonths[step]
-	if !ok {
+	months, long := stepMonths[step]
+	short, ok := stepDays[step]
+	if !long && !ok {
 		return out, invalid("step")
 	}
 	for _, d := range []struct {
@@ -294,13 +311,23 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 			}
 		}
 		first := time.Date(last.Year(), last.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -11*months, 0)
+		if !long {
+			first = last.AddDate(0, 0, -short.days*short.back)
+		}
 		if from != "" {
 			first, _ = time.Parse(time.DateOnly, string(from))
 			if first.After(last) {
 				return invalid("from")
 			}
 		}
-		days := ends(first, last, months)
+		var days []time.Time
+		if long {
+			days = ends(first, last, months)
+		} else if last.Sub(first) >= time.Duration(maxShort*short.days)*24*time.Hour {
+			return invalid("from")
+		} else {
+			days = backTo(first, last, short.days)
+		}
 
 		// The day an account was closed, in the space's time zone.
 		const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + curSpace + "))::date"

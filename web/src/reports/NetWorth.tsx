@@ -3,9 +3,10 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
+import { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { dateText } from '../lib/dateInput'
+import { dateText, shiftMonth, today } from '../lib/dateInput'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
@@ -13,30 +14,37 @@ import { runs } from './runs'
 import { Segments } from './Segments'
 
 type Line = components['schemas']['NetWorthReport']['currencies'][number]
-type Step = 'month' | 'quarter' | 'year'
+type Period = 'month' | 'year' | 'all'
 
 export function NetWorth() {
   const { t } = useTranslation()
   const { space } = useSession()
-  const [step, setStep] = useState<Step>('month')
+  const [period, setPeriod] = useState<Period>('year')
+  const accounts = useQuery(accountsQuery(space.id))
+  // From the first account on, those whose balance alone is seen having no history.
+  const opened = accounts.data?.accounts.flatMap((a) => a.opening_date ?? []).sort()[0]
+  const query =
+    period === 'month' ? ({ step: 'day' } as const)
+    : period === 'year' || !opened || opened > today() ? ({ step: 'week' } as const)
+    : { from: opened, step: opened < shiftMonth(today(), -120) ? ('quarter' as const) : ('month' as const) }
   const report = useQuery({
-    queryKey: ['net-worth', space.id, step],
+    queryKey: ['net-worth', space.id, query],
     placeholderData: keepPreviousData,
     queryFn: async () =>
-      (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space: space.id }, query: { step } } })).data!,
+      (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space: space.id }, query } })).data!,
   })
   return (
     <section aria-labelledby="net-worth" className="no-print">
       <h2 id="net-worth">{t('netWorth')}</h2>
       <Segments
         label={t('netWorthStep')}
-        value={step}
+        value={period}
         options={[
-          ['month', t('byMonth')],
-          ['quarter', t('byQuarter')],
-          ['year', t('byYear')],
+          ['month', t('curveMonth')],
+          ['year', t('curveYear')],
+          ['all', t('curveAll')],
         ]}
-        onChange={setStep}
+        onChange={setPeriod}
       />
       {!report.data ? (
         <Pending queries={[report]} />
@@ -108,9 +116,9 @@ function History({ line }: { line: Line }) {
         {runs(points.map((p) => (p.balance ? Number(p.balance.amount) : undefined))).map((run) => (
           <g key={run[0][0]}>
             <polyline points={run.map(([i, v]) => `${x(i)},${y(v)}`).join(' ')} />
-            {run.map(([i, v]) => (
-              <circle key={points[i].date} cx={x(i)} cy={y(v)} r={3} />
-            ))}
+            {/* Dots while they can be told apart, and where there is no line to see. */}
+            {(points.length <= 13 || run.length === 1) &&
+              run.map(([i, v]) => <circle key={points[i].date} cx={x(i)} cy={y(v)} r={3} />)}
           </g>
         ))}
       </svg>

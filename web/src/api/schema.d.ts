@@ -3709,8 +3709,8 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    step: "month" | "quarter" | "year";
-                    /** @description Absent: the twelve steps that end at to */
+                    step: "day" | "week" | "month" | "quarter" | "year";
+                    /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks; at most 400 days or weeks */
                     from?: string;
                     /** @description Absent or later than today: today */
                     to?: string;

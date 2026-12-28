@@ -194,9 +194,32 @@ func TestNetWorth(t *testing.T) {
 	if got := worth(out); !slices.Equal(got, []string{"CHF 2026-03-31 368.00", "EUR 2026-03-31 3053.00", "USD 2026-03-31 0.00"}) {
 		t.Fatalf("quarter = %v", got)
 	}
-	_, err = b.NetWorth(ctx, b.Alice, "", "", "week")
+	_, err = b.NetWorth(ctx, b.Alice, "", "", "decade")
 	code(t, err, "invalid_request")
 	_, err = b.NetWorth(ctx, b.Alice, "2026-03-02", "2026-03-01", "month")
+	code(t, err, "invalid_request")
+}
+
+// By day and by week the points are counted back from today, a month or a year of them unless told.
+func TestNetWorthByDayAndWeek(t *testing.T) {
+	b, _, _ := report(t)
+	joint := func(from, to ledger.Date, step string) (points []string) {
+		out, err := b.NetWorth(ctx, b.Bruno, from, to, step)
+		b.must(err)
+		return worth(out)
+	}
+	if got := joint("", "", "day"); len(got) != 31 || got[0] != "CHF 2026-03-16 368.00" || got[30] != "CHF 2026-04-15 368.00" {
+		t.Fatalf("days = %v", got)
+	}
+	// 53 weeks, of which those since the account opened; the same figures as by month on the same day.
+	weeks := joint("", "", "week")
+	if len(weeks) < 14 || len(weeks) > 53 || weeks[len(weeks)-1] != "CHF 2026-04-15 368.00" || weeks[len(weeks)-2][:14] != "CHF 2026-04-08" {
+		t.Fatalf("weeks = %v", weeks)
+	}
+	if got := joint("2026-02-27", "2026-02-28", "day"); len(got) != 2 || got[1] != "CHF 2026-02-28 423.00" {
+		t.Fatalf("two days = %v", got)
+	}
+	_, err := b.NetWorth(ctx, b.Bruno, "2020-01-01", "", "day")
 	code(t, err, "invalid_request")
 }
 

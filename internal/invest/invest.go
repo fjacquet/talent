@@ -204,9 +204,13 @@ func places(r *big.Rat) *big.Rat {
 // it changes what it says of one unit held. A price of nothing is none.
 func Latest(trades []Trade, prices []Price, day string) (best Price, ok bool) {
 	sorted := order(trades)
-	for _, t := range sorted {
-		if price, says := unit(t); says && t.Day <= day && t.Day >= best.Day {
+	for _, t := range slices.Backward(sorted) {
+		if t.Day > day {
+			continue
+		}
+		if price, says := unit(t); says {
 			best, ok = Price{Day: t.Day, Price: price}, true
+			break
 		}
 	}
 	for _, p := range prices {

@@ -91,9 +91,16 @@ test('figures, and the operations behind each', async ({ page, server, authentic
   await expect(chf.getByRole('img', { name: /Courbe du patrimoine en CHF/ })).toBeVisible()
   await expect(chf.locator('.now')).toContainText(amount('2’900,00 CHF'))
   await chf.getByText('Tableau des chiffres').click()
-  await expect(chf.getByRole('row')).toHaveCount(13)
+  await expect(chf.getByRole('row')).toHaveCount(54)
   await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))
-  await choose(page, 'Par an')
+  // Dots only where there are few.
+  await expect(chf.locator('circle')).toHaveCount(0)
+  await choose(page, '1 mois')
+  await expect(chf.getByRole('row')).toHaveCount(32)
+  await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))
+  // By month since the first account.
+  await choose(page, 'Tout')
+  await expect(chf.getByRole('row')).toHaveCount(1 + 12 * (Number(day().slice(0, 4)) - 2020) + Number(day().slice(5, 7)))
   await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))
 })
 
