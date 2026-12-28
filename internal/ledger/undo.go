@@ -428,12 +428,9 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		if err != nil {
 			return p, nil, err
 		}
-		if now != 0 {
-			if now, err = effectiveVersion(ctx, tx, "operation", id, now); err != nil {
-				return p, nil, err
-			}
-		}
-		if now != versions[id] {
+		if same, err := unchangedSince(ctx, tx, "operation", id, now, versions[id]); err != nil {
+			return p, nil, err
+		} else if !same {
 			return block("changed")
 		}
 		if c := step.current; c != nil {
@@ -538,6 +535,16 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 // version, and what it cleared is not taken back.
 func clearedSince(current, left *Operation) bool {
 	return current.ClearedBy != nil && (left == nil || left.ClearedBy == nil)
+}
+
+// unchangedSince reports that an object of version current still says what an action left as version
+// left: changed and changed back counts as not changed.
+func unchangedSince(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, current, left int) (bool, error) {
+	if current == left {
+		return true, nil
+	}
+	effective, err := effectiveVersion(ctx, tx, object, id, current)
+	return err == nil && effective == left, err
 }
 
 // effectiveVersion follows the undos back: what an undo left is what the action it undid had found, so

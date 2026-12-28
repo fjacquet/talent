@@ -109,15 +109,10 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 	var restoredTo []*Operation
 	for i := range current {
 		c := &current[i]
-		if c.Version != versions[c.ID] {
-			// Changed and changed back counts as not changed.
-			now, err := effectiveVersion(ctx, tx, "operation", c.ID, c.Version)
-			if err != nil {
-				return p, nil, err
-			}
-			if now != versions[c.ID] {
-				return block("changed")
-			}
+		if same, err := unchangedSince(ctx, tx, "operation", c.ID, c.Version, versions[c.ID]); err != nil {
+			return p, nil, err
+		} else if !same {
+			return block("changed")
 		}
 		if c.StatementID != nil {
 			return block("locked")
