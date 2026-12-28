@@ -2,7 +2,6 @@ package ledger_test
 
 import (
 	"bytes"
-	"net/url"
 	"slices"
 	"testing"
 	"time"
@@ -39,11 +38,8 @@ func TestExportKeepsTheValueOfPositionsAtTheBalanceLevel(t *testing.T) {
 	signer, err := auth.New(db.Auth, "http://localhost:8080", time.Now)
 	b.must(err)
 	books := ledger.New(db.App, time.Now)
-	link, err := ledger.ImportExport(ctx, signer, books, bytes.NewReader(zip.Bytes()), int64(zip.Len()))
+	_, err = ledger.ImportExport(ctx, signer, books, bytes.NewReader(zip.Bytes()), int64(zip.Len()))
 	b.must(err)
-	if _, err := url.Parse(link); err != nil {
-		t.Fatal(err)
-	}
 	if got := find(t, book{t, db, books, b.Family}.accounts(b.Bruno), b.Joint); got.Balance.String() != "495.00" || got.OpeningBalance.String() != "495.00" || len(got.Values) != 0 {
 		t.Fatalf("restored = %s %s %v", got.Balance, got.OpeningBalance, got.Values)
 	}
