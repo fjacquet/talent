@@ -9,8 +9,10 @@ Talent is a multi-currency budget app for families, installed from the browser. 
 Requires Go 1.27.5, Node 26 and a running Docker (the Go tests start PostgreSQL in a container).
 
 ```bash
-make check                 # everything CI runs on the code: go, vuln, web, e2e. Do not use -j: web and e2e both rebuild web/dist
+make check                 # everything CI runs on the code: go, lint, vuln, security, web, e2e. Do not use -j: web and e2e both rebuild web/dist
 make go                    # go vet + go test -race
+make lint                  # golangci-lint (.golangci.yml)
+make security              # Semgrep, needs uv; a false alarm gets a `nosemgrep: <rule>` with its reason
 make web                   # npm ci, typecheck, unit tests, build
 deploy/test-image.sh       # builds the image and runs it against a throwaway PostgreSQL
 deploy/test-backup.sh      # backup and restore against a throwaway PostgreSQL; needs restic on PATH

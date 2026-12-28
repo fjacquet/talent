@@ -389,9 +389,9 @@ func TestImportMeetsSchedule(t *testing.T) {
 		p = b.choose(b.Alice, ledger.RowChoice{Position: row.Position, Choice: ledger.Choice{Link: row.Targets[0].Operation}})
 		b.commit(b.Alice, p)
 	}
-	got := b.wantWritten(b.Joint, "2026-01-05 posted -104.00")
+	b.wantWritten(b.Joint, "2026-01-05 posted -104.00")
 	b.undo(b.Alice)
-	got = b.wantWritten(b.Joint, "2026-01-05 planned -100.00")
+	got := b.wantWritten(b.Joint, "2026-01-05 planned -100.00")
 	if got[0].Schedule == nil {
 		t.Fatal("no longer an occurrence")
 	}

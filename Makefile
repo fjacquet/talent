@@ -1,12 +1,26 @@
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
+# The same version in ci.yml.
+GOLANGCI := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
-.PHONY: check go vuln web-deps web e2e docs
+.PHONY: check go lint vuln security web-deps web e2e docs
 
-check: go vuln web e2e
+check: go lint vuln security web e2e
 
+# CI gives one machine to each of the two big packages: make go PKG=./internal/ledger
+PKG ?= ./...
 go:
-	go vet ./...
-	go test -race -timeout 30m ./...
+	go vet $(PKG)
+	go test -race -timeout 30m $(PKG)
+
+lint:
+	go run $(GOLANGCI) run
+
+# Needs uv. The rules come from semgrep.dev; nothing about the code is sent.
+# The rule left out expects HTML pages written by hand; every answer here says its type, with nosniff.
+security:
+	uvx semgrep@1.190.0 scan --config p/default --metrics=off --error --quiet \
+		--exclude-rule go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter \
+		--exclude web/e2e --exclude '*.test.ts' --exclude '*.test.tsx'
 
 vuln:
 	go run $(GOVULNCHECK) ./...

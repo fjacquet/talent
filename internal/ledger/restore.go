@@ -71,6 +71,8 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 		return nil, err
 	}
 	sum := sha256.New()
+	// The file as it came, not decompressed.
+	// nosemgrep: go.lang.security.decompression_bomb.potential-dos-via-decompression-bomb
 	if _, err := io.Copy(sum, io.NewSectionReader(r, 0, size)); err != nil {
 		return nil, err
 	}

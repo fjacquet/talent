@@ -140,7 +140,7 @@ func (f *Finder) client() *http.Client {
 				}
 				return dialer.DialContext(ctx, network, address)
 			},
-			TLSClientConfig:        &tls.Config{RootCAs: f.roots},
+			TLSClientConfig:        &tls.Config{RootCAs: f.roots, MinVersion: tls.VersionTLS12},
 			DisableKeepAlives:      true,
 			ForceAttemptHTTP2:      true, // lost with a DialContext of one's own; some sites leave HTTP/1.1 waiting
 			MaxResponseHeaderBytes: 32 << 10,

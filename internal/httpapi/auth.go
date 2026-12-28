@@ -255,7 +255,7 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v) // the client may be gone
 }
 
 // cookieName is name as this server writes it. Browsers want TLS for the __Host- prefix and for Secure;
@@ -268,6 +268,8 @@ func (a *api) cookieName(name string) string {
 }
 
 func (a *api) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	// Secure everywhere but on http://localhost.
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 	http.SetCookie(w, &http.Cookie{Name: a.cookieName(name), Value: value, Path: "/", MaxAge: maxAge,
 		HttpOnly: true, Secure: !a.auth.Local(), SameSite: http.SameSiteLaxMode})
 }

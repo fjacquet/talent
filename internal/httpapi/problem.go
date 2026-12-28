@@ -14,7 +14,7 @@ func WriteProblem(w http.ResponseWriter, status int, code, field string) {
 func writeProblem(w http.ResponseWriter, status int, code, field string, current any) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(struct {
+	_ = json.NewEncoder(w).Encode(struct {
 		Type    string `json:"type"`
 		Title   string `json:"title"`
 		Status  int    `json:"status"`

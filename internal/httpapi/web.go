@@ -22,6 +22,8 @@ func webHandler(files fs.FS) http.HandlerFunc {
 			WriteProblem(w, http.StatusServiceUnavailable, "web_not_built", "")
 			return
 		}
+		// An fs.FS refuses to leave its root.
+		// nosemgrep: go.lang.security.filepath-clean-misuse.filepath-clean-misuse
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		body, err := fs.ReadFile(files, name)
 		switch {
