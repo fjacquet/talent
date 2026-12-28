@@ -1868,9 +1868,10 @@ kbd {
   flex: 1 1 8rem;
 }
 
-/* A long word must not reach the edge of its button: the buttons move under the name instead. */
-.member-actions button {
-  white-space: nowrap;
+/* Never narrower than its longest word, which the least width of an item would let past the edge. */
+.member > .member-actions {
+  flex-basis: 7rem;
+  min-width: min-content;
 }
 
 .member-actions {
