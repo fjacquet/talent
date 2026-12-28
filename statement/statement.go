@@ -144,7 +144,7 @@ func Parse(ctx context.Context, format string, r io.Reader, m *Mapping) (Result,
 	if err != nil {
 		return Result{}, fmt.Errorf("statement: read: %w", err)
 	}
-	if len(data) > maxBytes || format != "camt053" && longLine(data) {
+	if len(data) > maxBytes {
 		return Result{}, ErrTooLarge
 	}
 	b := &builder{ctx: ctx, res: Result{Format: format}, index: map[string]int{}}
