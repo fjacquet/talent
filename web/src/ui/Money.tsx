@@ -8,6 +8,7 @@ export function Money({
   emphasis,
   signed,
   neutral,
+  round,
 }: {
   value: string
   currency: string
@@ -15,10 +16,12 @@ export function Money({
   signed?: boolean
   /** Signed, but a plus is no income: it keeps the colour of the text. */
   neutral?: boolean
+  /** An estimate already rounded: no decimals. */
+  round?: boolean
 }) {
   const { i18n } = useTranslation()
   const { amount } = parseMoney(value, currency)
-  const digits = scaleOf(currency)
+  const digits = round ? 0 : scaleOf(currency)
   const format = new Intl.NumberFormat(i18n.language, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
