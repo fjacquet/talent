@@ -178,6 +178,7 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   above_header: 'importRejected_above_header',
   edge_day: 'importDoubt_edge_day',
   unlinked: 'importDoubt_unlinked',
+  investment: 'importRejected_investment',
   amount: 'importRejected_amount',
   date: 'importRejected_date',
   currency: 'importRejected_currency',
