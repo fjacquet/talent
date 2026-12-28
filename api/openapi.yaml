@@ -864,6 +864,7 @@ paths:
                 parent_id: { type: [string, "null"], format: uuid }
                 icon: { $ref: "#/components/schemas/Icon", description: "tag when absent" }
                 color: { $ref: "#/components/schemas/Color", description: "slate when absent" }
+                tax: { $ref: "#/components/schemas/TaxChoice" }
       responses:
         "201":
           description: Created
@@ -1007,6 +1008,7 @@ paths:
                 parent_id: { type: [string, "null"], format: uuid, description: "null: to the top level" }
                 icon: { $ref: "#/components/schemas/Icon" }
                 color: { $ref: "#/components/schemas/Color" }
+                tax: { $ref: "#/components/schemas/TaxChoice", description: "Empty: back to what is proposed" }
       responses:
         "200":
           description: Changed
@@ -1804,6 +1806,40 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/NetWorthReport" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/tax:
+    get:
+      summary: >
+        The figures of one year to copy into a tax return, under the codes of the canton of Vaud, of
+        the accounts one reads. Nothing is converted nor limited; what the figures lack is said
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: year, in: query, schema: { type: integer }, description: "Absent: the current year, in January and February the one before" }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaxReport" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/tax/csv:
+    get:
+      summary: The same report as a CSV file, one figure a line, its code first
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: year, in: query, schema: { type: integer }, description: "Absent: the current year, in January and February the one before" }
+        - { name: language, in: query, schema: { type: string, enum: [fr, en] }, description: "Absent: fr" }
+      responses:
+        "200":
+          description: The file
+          content:
+            text/csv: {}
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -4753,6 +4789,133 @@ components:
         name: { type: string }
         role: { type: string, enum: [admin, member] }
         recovered_at: { type: string, format: date-time, description: The last time a link of the operator gave this person's access back }
+    TaxChoice:
+      type: string
+      enum: ["", interest, health, insurance, donation, training, childcare, none]
+      description: A heading of the tax file; none refuses the proposed one
+    TaxCode:
+      type: object
+      additionalProperties: false
+      required: [code, key, fr, en]
+      properties:
+        code: { type: string }
+        key: { type: string }
+        fr: { type: string }
+        en: { type: string }
+    TaxNamed:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        account_id: { type: string, format: uuid }
+        day: { type: string, format: date }
+    TaxMissing:
+      type: object
+      additionalProperties: false
+      required: [late, uncategorized, unpriced, old_prices, splits, balance_only, interest_unknown, out_of_range]
+      properties:
+        late: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
+        uncategorized: { type: integer }
+        unpriced: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
+        old_prices: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
+        splits: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
+        balance_only: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
+        interest_unknown: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
+        out_of_range: { type: array, items: { type: string } }
+    TaxAccount:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        code: { type: string }
+        id: { type: string, format: uuid }
+        name: { type: string }
+        number: { type: string }
+        balance: { $ref: "#/components/schemas/Money" }
+        interest: { $ref: "#/components/schemas/Money" }
+        values: { type: array, items: { $ref: "#/components/schemas/Money" } }
+        closed: { type: boolean }
+    TaxMove:
+      type: object
+      additionalProperties: false
+      required: [day, kind, quantity]
+      properties:
+        day: { type: string, format: date }
+        kind: { type: string, enum: [buy, sell, in, out] }
+        quantity: { type: string }
+    TaxHolding:
+      type: object
+      additionalProperties: false
+      required: [code, id, account_id, account_name, name, quantity, dividends, withheld_tax, moves]
+      properties:
+        code: { type: string }
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        account_name: { type: string }
+        name: { type: string }
+        isin: { type: string }
+        quantity: { type: string }
+        price: { type: string }
+        price_day: { type: string, format: date }
+        value: { $ref: "#/components/schemas/Money" }
+        dividends: { $ref: "#/components/schemas/Money" }
+        withheld_tax: { $ref: "#/components/schemas/Money" }
+        rewards: { $ref: "#/components/schemas/Money" }
+        moves: { type: array, items: { $ref: "#/components/schemas/TaxMove" } }
+    TaxDebt:
+      type: object
+      additionalProperties: false
+      required: [id, name, loan, due]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        loan: { type: boolean }
+        due: { $ref: "#/components/schemas/Money" }
+        interest: { $ref: "#/components/schemas/Money" }
+    TaxContribution:
+      type: object
+      additionalProperties: false
+      required: [name, paid]
+      properties:
+        name: { type: string }
+        paid: { $ref: "#/components/schemas/Money" }
+        ceiling: { $ref: "#/components/schemas/Money" }
+    TaxDeduction:
+      type: object
+      additionalProperties: false
+      required: [code, heading, total]
+      properties:
+        code: { type: string }
+        heading: { $ref: "#/components/schemas/TaxChoice" }
+        total: { $ref: "#/components/schemas/Money" }
+        expected: { $ref: "#/components/schemas/Money" }
+    TaxTotal:
+      type: object
+      additionalProperties: false
+      required: [code, total]
+      properties:
+        code: { type: string }
+        total: { $ref: "#/components/schemas/Money" }
+    TaxReport:
+      type: object
+      additionalProperties: false
+      required: [year, provisional, day, years, missing, codes, accounts, holdings, debts, contributions, deductions, totals, pension]
+      properties:
+        year: { type: integer }
+        provisional: { type: boolean }
+        day: { type: string, format: date }
+        years: { type: array, items: { type: integer } }
+        missing: { $ref: "#/components/schemas/TaxMissing" }
+        codes: { type: array, items: { $ref: "#/components/schemas/TaxCode" } }
+        accounts: { type: array, items: { $ref: "#/components/schemas/TaxAccount" } }
+        holdings: { type: array, items: { $ref: "#/components/schemas/TaxHolding" } }
+        debts: { type: array, items: { $ref: "#/components/schemas/TaxDebt" } }
+        contributions: { type: array, items: { $ref: "#/components/schemas/TaxContribution" } }
+        deductions: { type: array, items: { $ref: "#/components/schemas/TaxDeduction" } }
+        totals: { type: array, items: { $ref: "#/components/schemas/TaxTotal" } }
+        pension: { type: array, items: { $ref: "#/components/schemas/TaxAccount" } }
     Category:
       type: object
       additionalProperties: false
@@ -4764,6 +4927,8 @@ components:
         icon: { $ref: "#/components/schemas/Icon" }
         color: { $ref: "#/components/schemas/Color" }
         parent_id: { type: string, format: uuid, description: Absent at the top level }
+        tax: { $ref: "#/components/schemas/TaxChoice", description: As chosen; absent when nothing was }
+        tax_heading: { $ref: "#/components/schemas/TaxChoice", description: "The one that applies, chosen or proposed; absent: none" }
         names:
           type: object
           description: "Of a starting category that still bears one of these names: show the one of the interface's language. Absent once the family renamed it"

@@ -29,6 +29,8 @@ type startingCategory struct {
 	Shops, People      *bool // the marks of the search for logos; absent: those of the program
 	// The category a dividend, and the tax withheld from it, are filed under.
 	Dividends, Withholding *bool
+	// The heading of the tax file it is proposed for.
+	Tax string
 }
 
 // UseCategories replaces the starting categories by those of a file.
@@ -68,6 +70,7 @@ func completeCategories(file []byte) ([]startingCategory, error) {
 		c.Sense = cmp.Or(c.Sense, d.Sense, "expense")
 		c.Icon = cmp.Or(c.Icon, d.Icon, Icons[0])
 		c.Color = cmp.Or(c.Color, d.Color, Colors[0])
+		c.Tax = cmp.Or(c.Tax, d.Tax)
 		c.Shops, c.People = cmp.Or(c.Shops, d.Shops), cmp.Or(c.People, d.People)
 		if !ownDividends {
 			c.Dividends = d.Dividends
@@ -86,6 +89,9 @@ func completeCategories(file []byte) ([]startingCategory, error) {
 		names[c.Name] = true
 		if !slices.Contains(senses, c.Sense) {
 			return nil, fmt.Errorf("category %q: unknown sense %q", c.Name, c.Sense)
+		}
+		if !slices.Contains(taxChoices, c.Tax) {
+			return nil, fmt.Errorf("category %q: unknown tax heading %q", c.Name, c.Tax)
 		}
 		if checkLook(&c.Icon, &c.Color) != nil {
 			return nil, fmt.Errorf("category %q: unknown icon %q or color %q", c.Name, c.Icon, c.Color)
@@ -122,6 +128,10 @@ func (s *Service) namesOf(name string) map[string]string {
 func (s *Service) translate(list []Category) {
 	for i := range list {
 		list[i].Names = s.namesOf(list[i].Name)
+	}
+	headings := taxHeadings(list, s.proposedHeadings(list))
+	for i := range list {
+		list[i].TaxHeading = headings[list[i].ID]
 	}
 }
 

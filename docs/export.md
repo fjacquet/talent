@@ -24,7 +24,7 @@ est absent.
 | `family` | `id`, `name`, `timezone`. |
 | `members[]` | `id`, `name`, `role` (`admin` ou `member`). |
 | `former_members[]` | Ceux qui ont quitté la famille et que l'historique nomme : `id`, `name`. |
-| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`, `shops` et `people` (guident la recherche des logos). |
+| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`, `tax` (rubrique choisie pour le dossier impôts, `none` : aucune), `shops` et `people` (guident la recherche des logos). |
 | `known_labels[]` | Noms connus : `kind` (`name` ou `word`), `sense`, `label`, `category_id`, `position` (entre deux mots trouvés, le plus petit l'emporte). |
 | `known_sites[]` | Sites des commerçants : `label`, `site` (absent : refusé), `file` (le logo dans le ZIP). |
 | `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`, `merged_into` (un ancien nom, fusionné dans ce tiers, qui y mène toujours). |

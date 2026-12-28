@@ -336,9 +336,12 @@ func leftOut(ctx context.Context, tx pgx.Tx, day time.Time, account *uuid.UUID) 
 // and day k on which the account was open. Each operation is added once, to the first step that ends on
 // or after its day. The days go as dates: text would be parsed again for each operation.
 // account_private answers only to who reads the account.
-func (s *Service) balances() string {
+func (s *Service) balances() string { return s.balancesOf(scope(3)) }
+
+// balancesOf is balances over the accounts that the condition keeps, with its parameter $3.
+func (s *Service) balancesOf(condition string) string {
 	return `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, ` + closedOn + ` AS closed_on` +
-		counted + ` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id` + scope(3) + s.atRead() + `),
+		counted + ` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id` + condition + s.atRead() + `),
 	m AS MATERIALIZED (SELECT o.account_id,
 	  least(width_bucket(o.op_date - 1, $1::date[]) + 1, cardinality($1::date[])) AS k, sum(o.amount) AS amount
 	  FROM operation o WHERE o.space_id = ` + curSpace + s.readable("o") + ` AND o.state = 'posted'
