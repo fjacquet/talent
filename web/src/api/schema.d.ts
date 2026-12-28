@@ -3549,6 +3549,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/running": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a category or a budget line adds up to, at the end of each step: a day, or the finest of week, month and quarter that fits in 400 points. The last point is "to", at most today, and holds what is posted a day ahead. Without anything to add there is no point */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A category id, or "none" for the lines without one; required without budget */
+                    category?: string;
+                    /** @description With those of the category, as in the operation list */
+                    subcategories?: boolean;
+                    /** @description Required with category */
+                    side?: "spent" | "received";
+                    /** @description Required with category */
+                    currency?: string;
+                    /** @description These accounts only */
+                    among?: string[];
+                    /** @description Absent, the first operation */
+                    from?: string;
+                    to?: string;
+                    /** @description With line; then only date is read besides */
+                    budget?: string;
+                    line?: string;
+                    /** @description The budget period that holds this day; today without one */
+                    date?: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Running total */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Running"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/reports/saved": {
         parameters: {
             query?: never;
@@ -7222,6 +7282,20 @@ export interface components {
             compare?: "previous" | "year";
             /** @description Absent: all that one reads. Empty in an answer: none of those chosen is read any longer */
             account_ids?: string[];
+        };
+        Running: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            points: {
+                /** Format: date */
+                date: string;
+                /** @description What was added up from the start to the end of that day; absent when no amount can hold it */
+                balance?: components["schemas"]["Money"];
+            }[];
+            /** @description Of a budget line: its amount in the period and what is carried over */
+            planned?: components["schemas"]["Money"];
         };
         SavedReport: {
             /** Format: uuid */

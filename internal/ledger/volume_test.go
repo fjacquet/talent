@@ -193,6 +193,14 @@ func TestVolume(t *testing.T) {
 		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "auto", Account: &accounts[1]})
 		return err
 	})
+	measure("running total of a category, a year", func() error {
+		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{From: aYear, Category: &b.Food, Side: "spent", Currency: "CHF"})
+		return err
+	})
+	measure("running total of a category, all", func() error {
+		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{Category: &b.Food, Side: "spent", Currency: "CHF"})
+		return err
+	})
 	measure("list behind a report row", list(ledger.ListFilter{Category: &b.Food, Subcategories: true, Side: "spent", State: "posted"}))
 	measure("payee suggestions, no prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, ""); return err })
 	measure("payee suggestions, prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, "epi"); return err })
@@ -293,6 +301,10 @@ func TestVolumeBudgets(t *testing.T) {
 		if err == nil {
 			line = list[0].Lines[0].ID
 		}
+		return err
+	})
+	measure("running total of a budget line", func() error {
+		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{Budget: &id, Line: &line, Date: day})
 		return err
 	})
 	measure("list of a budget line", func() error {

@@ -133,6 +133,11 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={private}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={newOp}", "", [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	// A category is the family's, so anybody of it asks; the amounts are of what one reads. A budget line is
+	// for who sees the budget, and a line that is not of it is missing.
+	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?category={fees}&side=spent&currency=CHF", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?budget={budget}&line={budgetLine}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?budget={budget}&line={newOp}", "", [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// Everyone exports what they see, in their own space too.
 	{"POST /api/v1/spaces/{space}/export", "/spaces/{space}/export", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},

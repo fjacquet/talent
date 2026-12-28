@@ -1506,6 +1506,33 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/running:
+    get:
+      summary: >
+        What a category or a budget line adds up to, at the end of each step: a day, or the finest of week,
+        month and quarter that fits in 400 points. The last point is "to", at most today, and holds what
+        is posted a day ahead. Without anything to add there is no point
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: category, in: query, schema: { type: string }, description: 'A category id, or "none" for the lines without one; required without budget' }
+        - { name: subcategories, in: query, schema: { type: boolean }, description: 'With those of the category, as in the operation list' }
+        - { name: side, in: query, schema: { type: string, enum: [spent, received] }, description: Required with category }
+        - { name: currency, in: query, schema: { type: string }, description: Required with category }
+        - { name: among, in: query, schema: { type: array, items: { type: string, format: uuid } }, description: These accounts only }
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Absent, the first operation' }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: budget, in: query, schema: { type: string, format: uuid }, description: With line; then only date is read besides }
+        - { name: line, in: query, schema: { type: string, format: uuid } }
+        - { name: date, in: query, schema: { type: string, format: date }, description: The budget period that holds this day; today without one }
+      responses:
+        "200":
+          description: Running total
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Running" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/reports/saved:
     get:
       summary: The saved reports of the caller, by name
@@ -3502,6 +3529,23 @@ components:
           maxItems: 500
           items: { type: string, format: uuid }
           description: "Absent: all that one reads. Empty in an answer: none of those chosen is read any longer"
+    Running:
+      type: object
+      additionalProperties: false
+      required: [from, to, points]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        points:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [date]
+            properties:
+              date: { type: string, format: date }
+              balance: { $ref: "#/components/schemas/Money", description: "What was added up from the start to the end of that day; absent when no amount can hold it" }
+        planned: { $ref: "#/components/schemas/Money", description: "Of a budget line: its amount in the period and what is carried over" }
     SavedReport:
       type: object
       required: [id, name, period, side, by]
