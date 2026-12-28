@@ -11,6 +11,7 @@ import { dateText, shiftDate, shiftMonth, today } from '../lib/dateInput'
 import { formatMoney } from '../money/money'
 import { Card } from '../ui/Card'
 import { Curve } from '../ui/Curve'
+import { Figures } from '../ui/Figures'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import type { Period } from '../ui/points'
@@ -86,7 +87,6 @@ function History({ line, period, stale, account, level }: {
   level?: Level
 }) {
   const { t, i18n } = useTranslation()
-  const [opened, setOpened] = useState(false)
   const { space } = useSession()
   const accounts = useQuery(accountsQuery(space.id)).data?.accounts
   const { currency, points } = line
@@ -100,12 +100,9 @@ function History({ line, period, stale, account, level }: {
       : undefined
   const title = t(account ? 'accountCurveIn' : 'netWorthIn', { currency })
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
-  // Floats order the figures; those shown are the amounts as they came.
-  const known = points.flatMap((p) => (p.balance ? [{ date: p.date, balance: p.balance }] : []))
-  const values = known.map((p) => Number(p.balance.amount))
   const last = points[points.length - 1]
   const unpriced = (names?: string[]) => names && <p className="hint">{t('unpriced', { what: names.join(', ') })}</p>
-  if (!known.length) {
+  if (!points.some((p) => p.balance)) {
     return (
       <Card className="history-card">
         <h3>{title}</h3>
@@ -114,8 +111,6 @@ function History({ line, period, stale, account, level }: {
       </Card>
     )
   }
-  const highest = known[values.indexOf(Math.max(...values))].balance
-  const lowest = known[values.indexOf(Math.min(...values))].balance
   return (
     <Card className="history-card">
       <h3>{title}</h3>
@@ -143,37 +138,7 @@ function History({ line, period, stale, account, level }: {
           </>
         )}
       </Curve>
-      <p className="hint">
-        {t('highest')} <Money value={highest.amount} currency={currency} />
-      </p>
-      <p className="hint">
-        {t('lowest')} <Money value={lowest.amount} currency={currency} />
-      </p>
-      {/* A year has 365 rows: written once the table is opened. */}
-      <details onToggle={(e) => e.currentTarget.open && setOpened(true)}>
-        <summary className="button plain">{t('figures')}</summary>
-        <table>
-          <caption className="sr-only">{title}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('date')}</th>
-              <th scope="col">{t('balance')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {/* A day without any account has no row. */}
-            {opened && points.filter((p) => p.balance || p.unpriced).map((p) => (
-              <tr key={p.date}>
-                <th scope="row">{day(p.date)}</th>
-                <td>
-                  {p.balance ? <Money value={p.balance.amount} currency={currency} /> : t('valueUnknown')}
-                  {p.unpriced && <small className="hint">{t('unpriced', { what: p.unpriced.join(', ') })}</small>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+      <Figures title={title} column={t('balance')} currency={currency} rows={points} day={day} />
     </Card>
   )
 }

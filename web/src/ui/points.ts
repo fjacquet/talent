@@ -1,5 +1,5 @@
 // The points of a curve: civil days, and on each the exact value if one is known.
-import { shiftDate, shiftMonth } from '../lib/dateInput'
+import { monthOf, shiftDate, shiftMonth } from '../lib/dateInput'
 import { runs } from '../reports/runs'
 
 /** Without a value the line has a gap. known is the day of a price, carried on to a later day. */
@@ -76,4 +76,17 @@ export function drawn(points: Point[], { approximate, level, behind = [] }: {
     low: Math.min(...values),
     high: Math.max(...values),
   }
+}
+
+/**
+ * The days of the month of day that the period from..to holds, and how the period cuts it: since or until
+ * a day of it. An empty from cuts nothing. The month of today is under way, not cut at its end.
+ */
+export function monthWithin(day: string, from: string, to: string, today: string) {
+  const month = monthOf(`${day.slice(0, 7)}-01`)
+  const underWay = day.slice(0, 7) === today.slice(0, 7) && to >= today
+  const since = from > month.from ? from : undefined
+  const end = to < month.to ? to : month.to
+  const until = !underWay && end < month.to ? end : undefined
+  return { from: since ?? month.from, to: end, ...(since && { since }), ...(until && { until }), underWay }
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { carried, drawn, during, knownDays, nearest, pointOn, thinned } from './points'
+import { carried, drawn, during, knownDays, monthWithin, nearest, pointOn, thinned } from './points'
 
 const points = ['2025-03-01', '2025-04-15', '2026-03-14', '2026-03-15', '2026-04-10'].map((day) => ({ day, value: '1' }))
 const days = (list: { day: string }[]) => list.map((p) => p.day)
@@ -71,4 +71,13 @@ it('takes the level and the line behind into the vertical range, within the days
   const out = drawn(points, { behind: [{ day: '2025-12-31', value: '900' }, { day: '2026-01-01', value: '-5' }, { day: '2026-01-02', value: '30' }] })
   expect(out).toMatchObject({ low: -5, high: 30 })
   expect(daysOf(out.behind)).toEqual([[1, 2]])
+})
+
+it('says which days of a month a period holds, and how it is cut', () => {
+  const today = '2026-04-15'
+  expect(monthWithin('2025-12', '2025-12-28', today, today)).toEqual({ from: '2025-12-28', to: '2025-12-31', since: '2025-12-28', underWay: false })
+  expect(monthWithin('2026-02-28', '2025-12-28', '2026-02-14', today)).toEqual({ from: '2026-02-01', to: '2026-02-14', until: '2026-02-14', underWay: false })
+  expect(monthWithin('2026-02', '2026-02-03', '2026-02-14', today)).toEqual({ from: '2026-02-03', to: '2026-02-14', since: '2026-02-03', until: '2026-02-14', underWay: false })
+  expect(monthWithin('2026-04', '', today, today)).toEqual({ from: '2026-04-01', to: today, underWay: true })
+  expect(monthWithin('2026-03', '2026-03-01', '2026-03-31', today)).toEqual({ from: '2026-03-01', to: '2026-03-31', underWay: false })
 })

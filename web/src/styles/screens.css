@@ -2735,6 +2735,12 @@ fieldset.card.doubt.answered {
 .forecast-card .span {
   display: flex;
   justify-content: space-between;
+  gap: 1.5rem;
+}
+
+/* The month that ends the bars may take two lines: it stays at its end. */
+.history-card .span span:last-child {
+  text-align: end;
 }
 
 .forecast-card table,
@@ -3206,4 +3212,15 @@ label.position.pick {
 .history-card .money.big {
   font-size: clamp(2rem, 11vw, 3.1rem);
   white-space: normal;
+}
+
+/* Bars of the months: the chosen one is filled and outlined, so that it is not told by its shade alone. */
+.line-chart rect {
+  fill: var(--link);
+  opacity: 0.55;
+}
+
+.line-chart rect.chosen {
+  opacity: 1;
+  stroke: var(--text);
 }

@@ -110,6 +110,7 @@ func answers(t *testing.T, person, hidden int) string {
 		"/operations?category=none&side=spent", "/operations?payee=none&side=received",
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy",
 		"/reports/net-worth?step=auto&account=" + account,
+		"/reports/running?category=none&side=spent&currency=CHF",
 		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account} {
 		call("GET", "/spaces/{space}"+path, "")
 	}

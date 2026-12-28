@@ -1,0 +1,251 @@
+package ledger
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strconv"
+	"time"
+	"uuid"
+
+	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// RunningQuery selects what is added up: either the posted lines of a category, as the operation list
+// selects them for one side and currency, or what the line of a budget counts in the period that holds
+// Date (today without one). With Budget, only Line and Date are read.
+type RunningQuery struct {
+	From, To Date
+	Category *uuid.UUID
+	// Subcategories takes those of Category with it; Uncategorized selects the lines without one.
+	Subcategories, Uncategorized bool
+	// Side is "spent" or "received".
+	Side, Currency string
+	// Among keeps the lines of these accounts only; empty, all.
+	Among        []uuid.UUID
+	Budget, Line *uuid.UUID
+	Date         Date
+}
+
+// Running is what was added up from From, at the end of each step; the last point is To. A category
+// without anything to add has no point, a budget line has them at zero once its period has begun. Months
+// is of a category alone, Planned of a budget line, what is carried over included.
+type Running struct {
+	From    Date            `json:"from"`
+	To      Date            `json:"to"`
+	Points  []NetWorthPoint `json:"points"`
+	Months  []MonthTotal    `json:"months,omitempty"`
+	Planned *money.Money    `json:"planned,omitempty"`
+}
+
+// MonthTotal is what the days of one calendar month (YYYY-MM) within From and To add up to; Total is
+// absent when no amount can hold it.
+type MonthTotal struct {
+	Month string       `json:"month"`
+	Total *money.Money `json:"total,omitempty"`
+}
+
+// RunningTotal adds up a category or a budget line day by day, in steps as those of NetWorth's "auto".
+// It ends at To, at most today, and without From begins with the first operation. An operation can be
+// posted a day ahead: the last point holds it, as the list and the report do.
+func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuery) (out Running, err error) {
+	out.Points = []NetWorthPoint{}
+	if q.Budget != nil || q.Line != nil {
+		if q.Budget == nil || q.Line == nil {
+			return out, invalid("line")
+		}
+		err = s.read(ctx, who, func(tx pgx.Tx) error { return s.runningLine(ctx, tx, q, &out) })
+		return out, err
+	}
+	if q.Category == nil && !q.Uncategorized {
+		return out, invalid("category")
+	}
+	if q.Side != "spent" && q.Side != "received" {
+		return out, invalid("side")
+	}
+	if _, err := money.Parse("0", q.Currency); err != nil {
+		return out, invalid("currency")
+	}
+	w, err := s.selection(q.From, q.To)
+	if err != nil {
+		return out, err
+	}
+	w.add("o.currency = ?", q.Currency)
+	if len(q.Among) > 0 {
+		w.add("o.account_id = ANY(?)", q.Among)
+	}
+	// The lines of the operation list, so that the two cannot differ.
+	f := ListFilter{Category: q.Category, Subcategories: q.Subcategories, Uncategorized: q.Uncategorized, Side: q.Side}
+	category := ""
+	if q.Category != nil {
+		w.args = append(w.args, *q.Category)
+		category = "$" + strconv.Itoa(len(w.args))
+	}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		last, err := s.today(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if to, _ := time.Parse(time.DateOnly, string(q.To)); q.To != "" && to.Before(last) {
+			last = to
+		}
+		sum := "sum(m.amount)"
+		if q.Side == "spent" {
+			sum = "-sum(m.amount)"
+		}
+		rows, err := tx.Query(ctx, "SELECT o.op_date, ("+sum+")::text FROM operation o JOIN ("+f.lines(category, "")+
+			") m ON m.operation_id = o.id WHERE o.state = 'posted' AND "+w.sql.String()+" GROUP BY o.op_date", w.args...)
+		if err != nil {
+			return err
+		}
+		byDay := map[time.Time]*apd.Decimal{}
+		var day time.Time
+		var value string
+		if _, err := pgx.ForEachRow(rows, []any{&day, &value}, func() error {
+			d, _, err := apd.BaseContext.WithPrecision(38).NewFromString(value)
+			if err != nil {
+				return err
+			}
+			byDay[day] = d
+			return nil
+		}); err != nil {
+			return err
+		}
+		first, _ := time.Parse(time.DateOnly, string(q.From))
+		if q.From == "" {
+			first = last
+			if len(byDay) > 0 {
+				if d := slices.MinFunc(slices.Collect(maps.Keys(byDay)), time.Time.Compare); d.Before(last) {
+					first = d
+				}
+			}
+		}
+		out.From, out.To = day2date(first), day2date(last)
+		if first.After(last) {
+			out.To = out.From
+		}
+		if len(byDay) > 0 {
+			out.Points = addedUp(byDay, first, last, q.Currency)
+			out.Months = monthTotals(byDay, first, last, q.Currency)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// runningLine is RunningTotal for the line of a budget: each entry that the line counts in the period,
+// one shifted from before it on its first day and one from after it on its last.
+func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, out *Running) error {
+	b, err := s.budget(ctx, tx, *q.Budget)
+	if err != nil {
+		return err
+	}
+	want := slices.IndexFunc(b.lines, func(l budgetLine) bool { return l.ID == *q.Line })
+	if want < 0 {
+		return ErrNotFound
+	}
+	asOf, err := s.asOf(ctx, tx, q.Date)
+	if err != nil {
+		return err
+	}
+	today, err := s.today(ctx, tx)
+	if err != nil {
+		return err
+	}
+	parents, err := parentsOf(ctx, tx)
+	if err != nil {
+		return err
+	}
+	entries, _, err := s.budgetEntries(ctx, tx, b, asOf, false)
+	if err != nil {
+		return err
+	}
+	l := b.lines[want]
+	k := l.shown(asOf)
+	first, last := l.periodStart(k), l.periodStart(k+1).AddDate(0, 0, -1)
+	// Under way, the period stops today.
+	if !first.After(today) && today.Before(last) {
+		last = today
+	}
+	byDay := map[time.Time]*apd.Decimal{}
+	for _, e := range entries {
+		if i, period := assign(b.lines, parents, e); i == want && period == k {
+			addTo(byDay, e.day, &e.value)
+		}
+	}
+	amount := l.amountAt(k)
+	carried := l.carried(k, spread(b.lines, parents, entries).lines[want])
+	if _, err := sum.Add(&amount, &amount, &carried); err != nil {
+		return err
+	}
+	out.Planned = asMoney(&amount, b.Currency)
+	out.From, out.To = day2date(first), day2date(last)
+	// A period that has not begun has no day to show.
+	if !first.After(today) {
+		out.Points = addedUp(byDay, first, last, b.Currency)
+	}
+	return nil
+}
+
+// totalsAt gives the sum of byDay at the end of each of days, which are in order: what is before the
+// first is in it, and what is after the last is in that one.
+func totalsAt(byDay map[time.Time]*apd.Decimal, days []time.Time) []apd.Decimal {
+	held := slices.SortedFunc(maps.Keys(byDay), time.Time.Compare)
+	out := make([]apd.Decimal, len(days))
+	var total apd.Decimal
+	for i, day := range days {
+		for len(held) > 0 && (i == len(days)-1 || !held[0].After(day)) {
+			_, _ = sum.Add(&total, &total, byDay[held[0]])
+			held = held[1:]
+		}
+		out[i].Set(&total)
+	}
+	return out
+}
+
+// addedUp gives the running total at the end of each step from first to last, none when first is after
+// last. A sum that no amount can hold is a point without one.
+func addedUp(byDay map[time.Time]*apd.Decimal, first, last time.Time, currency string) []NetWorthPoint {
+	points := []NetWorthPoint{}
+	if first.After(last) {
+		return points
+	}
+	step := finest(first, last)
+	var days []time.Time
+	if months, long := stepMonths[step]; long {
+		days = ends(first, last, months)
+	} else {
+		days = backTo(first, last, stepDays[step].days)
+	}
+	for i, total := range totalsAt(byDay, days) {
+		points = append(points, NetWorthPoint{Date: day2date(days[i]), Balance: asMoney(&total, currency)})
+	}
+	return points
+}
+
+// monthTotals is the difference of the running total over each calendar month from first to last, so
+// that the months add up to the last point. None beyond maxShort of them, as for the points: a day typed
+// far in the past would give thousands.
+func monthTotals(byDay map[time.Time]*apd.Decimal, first, last time.Time, currency string) []MonthTotal {
+	if first.After(last) {
+		return nil
+	}
+	days := ends(first, last, 1)
+	if len(days) > maxShort {
+		return nil
+	}
+	totals := totalsAt(byDay, days)
+	out := make([]MonthTotal, len(days))
+	for i := range days {
+		var before, of apd.Decimal
+		if i > 0 {
+			before = totals[i-1]
+		}
+		_, _ = sum.Sub(&of, &totals[i], &before)
+		out[i] = MonthTotal{days[i].Format("2006-01"), asMoney(&of, currency)}
+	}
+	return out
+}

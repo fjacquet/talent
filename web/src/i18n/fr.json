@@ -1551,5 +1551,21 @@
   "splitEnter": "Saisir la division",
   "splitNot": "Ce n’est pas le cas",
   "splitOtherDay": "La division est saisie au {{entered}}, Yahoo Finance l’annonce le {{day}}, et un mouvement se trouve entre les deux. La valeur peut être fausse.",
-  "splitCorrect": "Corriger la date"
+  "splitCorrect": "Corriger la date",
+  "running": "Cumul",
+  "runningByMonth": "Par mois",
+  "runningSpent": "Dépensé en {{currency}}",
+  "runningReceived": "Reçu en {{currency}}",
+  "runningLine": "Ligne de budget en {{currency}}",
+  "runningLabel": "{{title}}, du {{from}} au {{to}}. Les chiffres sont dans le tableau.",
+  "runningMonthsLabel": "{{title}} par mois, du {{from}} au {{to}}. Les chiffres sont dans le tableau.",
+  "runningPlanned": "Prévu",
+  "runningEmpty": "Rien sur cette période.",
+  "runningMore": "{{amount}} de plus que la période d’avant au même jour",
+  "runningLess": "{{amount}} de moins que la période d’avant au même jour",
+  "runningSame": "Autant que la période d’avant au même jour",
+  "beforePeriod": "En pointillé, la période d’avant : du {{from}} au {{to}}",
+  "monthUnderWay": "en cours",
+  "monthUntil": "jusqu’au {{day}}",
+  "monthSince": "depuis le {{day}}"
 }

@@ -12,7 +12,7 @@ const margin = 6
 /** The pixels within which a finger counts as still. */
 const still = 8
 
-export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, stale, children }: {
+export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, stale, running, bars, children }: {
   label: string
   points: Point[]
   /** Draws a value, and says it aloud; about is true of an approximate one. */
@@ -30,6 +30,13 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   behind?: Point[]
   /** The line is still that of another period: a day chosen on it would be forgotten, so none is. */
   stale?: boolean
+  /**
+   * The values are totals added up since the start: the line stands on zero, and in place of the difference
+   * since the first point comes what change says of the day chosen, if anything.
+   */
+  running?: { change: (day: string, value: string) => ReactNode }
+  /** One bar per point instead of a line, each as wide as the others. */
+  bars?: boolean
   /** Said under the line about the days that the chosen point covers, both included. */
   children?: (from: string, to: string) => ReactNode
 }) {
@@ -53,12 +60,17 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   const rough = !!approximate?.(chosen)
   const about = rough ? t('about') : undefined
   const on = when ?? day
+  const said = running?.change(chosen.day, chosen.value!)
 
   // Floats place the line; the figures shown are the values as they came.
   const from = Date.parse(points[0].day)
   const span = Date.parse(points[points.length - 1].day) - from
-  const x = (date: string) => margin + ((Date.parse(date) - from) * (width - 2 * margin)) / (span || 1)
-  const { real, tail, behind: before, low, high } = drawn(points, { approximate, level: level?.value, behind })
+  const slot = (width - 2 * margin) / points.length
+  const x = (date: string) =>
+    bars ? margin + (points.findIndex((p) => p.day === date) + 0.5) * slot
+    : margin + ((Date.parse(date) - from) * (width - 2 * margin)) / (span || 1)
+  const { real, tail, behind: before, ...range } = drawn(points, { approximate, level: level?.value, behind })
+  const [low, high] = running ? [Math.min(0, range.low), Math.max(0, range.high)] : [range.low, range.high]
   const y = (v: number) => (high === low ? height / 2 : margin + ((high - v) * (height - 2 * margin)) / (high - low))
   const lines = (list: typeof real, className?: string) =>
     list.map((run) => (
@@ -82,7 +94,8 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   const choose = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     const at = (((e.clientX - box.left) / box.width) * width - margin) / (width - 2 * margin)
-    pick(nearest(points, Math.max(0, Math.min(1, at))))
+    const share = Math.max(0, Math.min(1, at))
+    pick(bars ? Math.min(points.length - 1, Math.floor(share * points.length)) : nearest(points, share))
   }
   // A finger chooses once it goes sideways or lifts where it came down: one that scrolls the page chooses nothing.
   const down = (e: PointerEvent<SVGSVGElement>) => {
@@ -109,6 +122,12 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
     if (p && (p.drag || Math.hypot(e.clientX - p.x, e.clientY - p.y) <= still)) choose(e)
   }
 
+  const levelLine = level && (
+    <p className="hint curve-level">
+      {level.label} {say(level.value)}
+    </p>
+  )
+
   return (
     <div className="curve">
       <p className="hint curve-day">{on(chosen.day)}</p>
@@ -120,13 +139,17 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
       </p>
       {knownDays(points) > 1 && (
         <>
-          <p className="hint curve-change">
-            {about && `${about} `}
-            {difference.gt(0) && '+'}
-            {say(difference.toFixed(), rough)}
-            {share && ` (${share})`} {t('curveSince', { day: day(first.day) })}
-            {carriedOn(first) && ` (${carriedOn(first)})`}
-          </p>
+          {running ? (
+            said && <p className="hint curve-change">{said}</p>
+          ) : (
+            <p className="hint curve-change">
+              {about && `${about} `}
+              {difference.gt(0) && '+'}
+              {say(difference.toFixed(), rough)}
+              {share && ` (${share})`} {t('curveSince', { day: day(first.day) })}
+              {carriedOn(first) && ` (${carriedOn(first)})`}
+            </p>
+          )}
           <input
             type="range"
             className="sr-only"
@@ -150,34 +173,51 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
               if (e.isPrimary) press.current = null
             }}
           >
-            {low < 0 && high > 0 && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
-            {level && <line className="level" x1={0} x2={width} y1={y(Number(level.value))} y2={y(Number(level.value))} />}
-            {lines(before, 'behind')}
-            {lines(real)}
-            {lines(tail, 'expected')}
-            {dots.map((i) => (
-              <circle key={points[i].day} cx={x(points[i].day)} cy={y(Number(points[i].value))} r={3} />
-            ))}
-            {marks?.map((m, i) => {
-              const on = pointOn(points, m.day)
-              return on?.value === undefined ? null : (
-                <circle key={i} className={m.hollow ? 'mark sold' : 'mark'} cx={x(on.day)} cy={y(Number(on.value))} r={4} />
-              )
-            })}
-            <line className="cursor" x1={x(chosen.day)} x2={x(chosen.day)} y1={0} y2={height} />
-            <circle className="chosen" cx={x(chosen.day)} cy={y(Number(chosen.value))} r={5} />
+            {(bars ? low < 0 : low < 0 && high > 0) && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
+            {bars ? (
+              known.map((i) => {
+                const top = y(Number(points[i].value))
+                return (
+                  <rect
+                    key={points[i].day}
+                    className={i === found ? 'chosen' : undefined}
+                    x={x(points[i].day) - slot * 0.35}
+                    y={Math.min(top, y(0))}
+                    width={slot * 0.7}
+                    // A month at zero is a thin mark: without a height there is nothing to see when it is chosen.
+                    height={Math.max(1, Math.abs(y(0) - top))}
+                  />
+                )
+              })
+            ) : (
+              <>
+                {level && <line className="level" x1={0} x2={width} y1={y(Number(level.value))} y2={y(Number(level.value))} />}
+                {lines(before, 'behind')}
+                {lines(real)}
+                {lines(tail, 'expected')}
+                {dots.map((i) => (
+                  <circle key={points[i].day} cx={x(points[i].day)} cy={y(Number(points[i].value))} r={3} />
+                ))}
+                {marks?.map((m, i) => {
+                  const on = pointOn(points, m.day)
+                  return on?.value === undefined ? null : (
+                    <circle key={i} className={m.hollow ? 'mark sold' : 'mark'} cx={x(on.day)} cy={y(Number(on.value))} r={4} />
+                  )
+                })}
+                <line className="cursor" x1={x(chosen.day)} x2={x(chosen.day)} y1={0} y2={height} />
+                <circle className="chosen" cx={x(chosen.day)} cy={y(Number(chosen.value))} r={5} />
+              </>
+            )}
           </svg>
-          {level && (
-            <p className="hint curve-level">
-              {level.label} {say(level.value)}
-            </p>
-          )}
+          {levelLine}
           <p className="hint span">
             <span>{on(points[0].day)}</span>
             <span>{on(points[points.length - 1].day)}</span>
           </p>
         </>
       )}
+      {/* Said without a line too: a budget period one day old has its planned amount. */}
+      {knownDays(points) <= 1 && levelLine}
       {children?.(found ? shiftDate(points[found - 1].day, 1) : chosen.day, chosen.day)}
     </div>
   )
