@@ -27,6 +27,8 @@ type tradeStep struct {
 type tradeUndo struct {
 	trades     []tradeStep
 	operations []reversal
+	// openings are those that came with the movement: they go back with it.
+	openings []movedOpening
 }
 
 // isTradeAction reports that the action seq wrote a movement.
@@ -209,6 +211,14 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 	if closed {
 		return block("account_closed")
 	}
+	if u.openings, err = openingsOf(ctx, tx, seq); err != nil {
+		return p, u, err
+	}
+	if stands, err := s.openingStands(ctx, tx, u.openings); err != nil {
+		return p, u, err
+	} else if !stands {
+		return block("changed")
+	}
 	p.Possible = true
 	return p, u, nil
 }
@@ -242,6 +252,15 @@ func (s *Service) takeBackTrade(ctx context.Context, tx pgx.Tx, next, seq int64)
 	}
 	for _, step := range u.operations {
 		if err := s.applyOwned(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
+			return err
+		}
+	}
+	for _, m := range u.openings {
+		// A movement entered since may need the earlier day.
+		if err := positionsAllow(ctx, tx, m.account, AccountPatch{OpeningDate: &m.before.Date}); err != nil {
+			return err
+		}
+		if err := s.moveOpening(ctx, tx, next, m.account, m.before.Balance, m.before.Date); err != nil {
 			return err
 		}
 	}

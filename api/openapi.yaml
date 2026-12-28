@@ -4329,6 +4329,7 @@ components:
         amount: { $ref: "#/components/schemas/Money", description: "In the currency of the holding, before the fee" }
         fee: { $ref: "#/components/schemas/Money", description: "For a dividend, the tax withheld from the gross amount" }
         money: { $ref: "#/components/schemas/Money", description: "What the account paid or received, when its currency is not that of the holding" }
+        opening: { type: object, additionalProperties: false, required: [date, balance, was_date, was_balance], description: "For a new movement dated before its account begins, by its holder: the opening moves in the same write. was_* is the opening the figure was computed from; changed meanwhile, version_conflict", properties: { date: { type: string, format: date }, balance: { $ref: "#/components/schemas/Money" }, was_date: { type: string, format: date }, was_balance: { $ref: "#/components/schemas/Money" } } }
         to_holding_id: { type: string, format: uuid }
         to_quantity: { type: string }
     TradeUpdate:

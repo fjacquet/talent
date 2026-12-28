@@ -184,8 +184,6 @@ function BySymbol({ account, positions, onByHand, onClose, entry }: Props & { on
     if (!made) ids.set(c.symbol, (made = { holding: newId(), trade: newId() }))
     const id = target?.id ?? made.holding
     try {
-      // First the account, when it is to begin earlier.
-      await opening.write()
       if (!target) {
         await api.POST('/spaces/{space}/holdings', {
           params: { path: { space: space.id } },
@@ -210,24 +208,21 @@ function BySymbol({ account, positions, onByHand, onClose, entry }: Props & { on
           amount: read(cost, currency),
           ...(how === 'buy' && fee && { fee: read(fee, currency) }),
           ...(foreign && { money: read(paid, account.currency) }),
+          // The account is moved in the same write, when it is to begin earlier.
+          opening: opening.opening,
         }
         try {
           await api.POST('/spaces/{space}/trades', { params: { path: { space: space.id } }, body })
         } catch (failure) {
           if (!(failure instanceof ApiError && failure.code === 'id_reused')) throw failure
           // Written before, its answer lost, and the form changed since: that movement is corrected.
+          // One that moves the account is not: its figure was computed for what was typed then.
+          if (body.opening) throw failure
           const { data } = await api.GET('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id } } })
           const written = data!.trades.find((x) => x.id === made.trade)
-          // Changed since, by someone: theirs stays.
-          if (written?.version !== 1) throw failure
-          const path = { space: space.id, id: made.trade }
-          if (written.kind === how) await api.PUT('/spaces/{space}/trades/{id}', { params: { path }, body: { ...body, version: written.version } })
-          else {
-            // A movement keeps its kind: the one written the other way is replaced.
-            await api.DELETE('/spaces/{space}/trades/{id}', { params: { path }, body: { version: written.version } })
-            made.trade = newId()
-            await api.POST('/spaces/{space}/trades', { params: { path: { space: space.id } }, body: { ...body, id: made.trade } })
-          }
+          // Changed since, by someone, or written the other way: it stays.
+          if (written?.version !== 1 || written.kind !== how) throw failure
+          await api.PUT('/spaces/{space}/trades/{id}', { params: { path: { space: space.id, id: made.trade } }, body: { ...body, version: written.version } })
         }
       }
       // After the movement: the server then reads the closes back to it.

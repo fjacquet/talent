@@ -65,7 +65,16 @@ export function TradeScreen() {
 
 /** What the entry screen holds of the form, so that a change of account keeps it: the text of the amount, in
  * the currency of the account, and the day, ISO. */
-export type Shared = { amount: string; setAmount: (text: string) => void; day: string; setDay: (iso: string) => void }
+export type Shared = {
+  amount: string
+  setAmount: (text: string) => void
+  day: string
+  setDay: (iso: string) => void
+  quantity: string
+  setQuantity: (text: string) => void
+  fee: string
+  setFee: (text: string) => void
+}
 
 type Props = {
   account: Account
@@ -101,11 +110,13 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
   const [ownDay, setOwnDay] = useState(() => search.get('day') ?? trade?.day ?? today())
   const shared = embedded?.shared
   const [day, setDay] = shared ? [shared.day, shared.setDay] : [ownDay, setOwnDay]
-  const [quantity, setQuantity] = useState(written(trade?.kind === 'dividend' ? '' : (trade?.quantity ?? announced('quantity'))))
+  const [ownQuantity, setOwnQuantity] = useState(written(trade?.kind === 'dividend' ? '' : (trade?.quantity ?? announced('quantity'))))
+  const [quantity, setQuantity] = shared ? [shared.quantity, shared.setQuantity] : [ownQuantity, setOwnQuantity]
   const [per, setPer] = useState(written(trade?.per ?? announced('per')) || '1')
   // Shown even when zero: a position brought in at no cost is edited without typing it again.
   const [ownAmount, setOwnAmount] = useState(written(trade?.amount.amount))
-  const [fee, setFee] = useState(given(trade?.fee))
+  const [ownFee, setOwnFee] = useState(given(trade?.fee))
+  const [fee, setFee] = shared ? [shared.fee, shared.setFee] : [ownFee, setOwnFee]
   const [ownPaid, setOwnPaid] = useState(written(trade?.money?.amount.replace('-', '')))
   // What was typed before is money of the account: the amount, or what was paid for a security of another currency.
   const same = currency === account.currency
@@ -151,16 +162,15 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
   }
   const validDecimal = (text: string) => (parseDecimal(text) ? true : t('decimalUnreadable'))
 
-  // A movement being changed has moved its money already: a new day leaves the opening figure.
+  // For a new movement alone: a change of one moves no account.
   const opening = useOpening(
     account,
-    day,
-    { kind: trade ? 'in' : kind, amount: read(amount, currency)?.amount, fee: read(fee, currency)?.amount, foreign: currency !== account.currency, paid: read(paid, account.currency)?.amount },
+    trade ? '' : day,
+    { kind, amount: read(amount, currency)?.amount, fee: read(fee, currency)?.amount, foreign: currency !== account.currency, paid: read(paid, account.currency)?.amount },
   )
 
   async function save() {
     if (opening.blocked) return
-    await opening.write()
     const body = {
       holding_id: holding.id,
       day,
@@ -174,7 +184,7 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
     }
     const path = { space: space.id }
     if (trade) await renewing(api.PUT('/spaces/{space}/trades/{id}', { params: { path: { ...path, id: trade.id } }, body: { ...body, id: trade.id, version: trade.version } }))
-    else await api.POST('/spaces/{space}/trades', { params: { path }, body: { ...body, id } })
+    else await api.POST('/spaces/{space}/trades', { params: { path }, body: { ...body, id, opening: opening.opening } })
     localStorage.setItem(lastHolding(account.id), holding.id)
     if (!embedded) navigate(`/holdings/${holding.id}`, { replace: true })
     toast({ message: t('saved'), action: { label: t('undo'), run: undo } })

@@ -1,11 +1,12 @@
 // A securities movement dated before its account begins is refused. Who may change the account marks here
-// that it will begin that day; the account is written when the movement is saved, and just before it.
+// that it will begin that day; the server moves it in the write of the movement, or not at all.
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Account } from '../api/queries'
+import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { parseBalanceInput } from '../lib/amountInput'
 import { dateText } from '../lib/dateInput'
@@ -18,17 +19,15 @@ import { openingThatDay, type Moving } from './openingThatDay'
 
 /**
  * Said under a date: `day` is the one chosen, ISO, and `entry` what is about to be written on it; onLeave
- * closes what would hide the settings. Save nothing while `blocked`, and call `write` first.
+ * closes what would hide the settings. Save nothing while `blocked`, and send `opening` with the movement.
  */
 export function useOpening(account: Account, day: string, entry: Moving, onLeave?: () => void) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const [chosen, setChosen] = useState(false)
   const [own, setOwn] = useState<string>()
-  // As it was before the first write: saved again, the entry is given back once.
-  const [former, setFormer] = useState<{ date: string; opening: string; balance: string; changed: boolean }>()
 
-  const begins = former?.date ?? account.opening_date
+  const begins = account.opening_date
   const early = !!day && !!begins && day < begins
   const holder = account.level === 'holder'
   const statements = useQuery({
@@ -39,7 +38,7 @@ export function useOpening(account: Account, day: string, entry: Moving, onLeave
   // A validated statement adds up from the opening balance: that one stays.
   const locked = !!statements.data?.statements.some((s) => s.state === 'done')
 
-  const was = former ?? { date: account.opening_date ?? '', opening: account.opening_balance?.amount ?? '0', balance: account.balance?.amount ?? '0', changed: false }
+  const was = { opening: account.opening_balance?.amount ?? '0', balance: account.balance?.amount ?? '0' }
   const money = (amount: string) => formatMoney({ amount, currency: account.currency }, i18n.language)
   const words = (iso: string) => dateText(iso, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' })
   const thatDay = openingThatDay(was.opening, account.currency, entry)
@@ -53,23 +52,17 @@ export function useOpening(account: Account, day: string, entry: Moving, onLeave
 
   const blocked = early && (!chosen || !figure || statements.isFetching)
 
-  async function write() {
-    if (!early || !chosen || !figure) return
-    const changed = changes || was.changed
-    // The same figures sent again change nothing.
-    await api.PATCH('/spaces/{space}/accounts/{id}', {
-      params: { path: { space: space.id, id: account.id } },
-      body: { opening_date: day < (account.opening_date ?? day) ? day : account.opening_date!, ...(changed && { opening_balance: figure }) },
-    })
-    setFormer({ ...was, changed })
-  }
+  const opening: components['schemas']['TradeInput']['opening'] =
+    early && chosen && figure
+      ? { date: day, balance: figure, was_date: begins!, was_balance: { amount: was.opening, currency: account.currency } }
+      : undefined
 
   const node = early ? (
     <div role="alert">
       {!chosen ? (
         <p className="error">{t('addBeforeOpening', { day: words(account.opening_date!) })}</p>
       ) : (
-        <p>{t(former ? 'openingMoved' : 'openingWill', { day: words(day), amount: figure ? money(figure.amount) : '…' })}</p>
+        <p>{t('openingWill', { day: words(day), amount: figure ? money(figure.amount) : '…' })}</p>
       )}
       {holder && locked && moves && (
         <p className="hint">
@@ -92,7 +85,7 @@ export function useOpening(account: Account, day: string, entry: Moving, onLeave
       )}
       {holder && chosen && !moves && <p className="hint">{t('openingUnchanged', { amount: money(was.opening) })}</p>}
       {holder && !chosen && <Button onPress={() => setChosen(true)}>{t('openingMove', { day: words(day) })}</Button>}
-      {holder && chosen && !former && (
+      {holder && chosen && (
         <Button variant="link" onPress={() => (setChosen(false), setOwn(undefined))}>
           {t('openingBack')}
         </Button>
@@ -105,5 +98,5 @@ export function useOpening(account: Account, day: string, entry: Moving, onLeave
     </div>
   ) : null
 
-  return { node, blocked, write }
+  return { node, blocked, opening }
 }

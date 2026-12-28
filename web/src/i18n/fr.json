@@ -1681,7 +1681,6 @@
   "addHowHeld": "Je le détiens déjà",
   "openingMove": "Faire commencer le compte le {{day}}",
   "openingUnchanged": "Solde de départ inchangé : {{amount}}",
-  "openingMoved": "Le compte commence désormais le {{day}}.",
   "openingThatDay": "Solde ce jour-là",
   "openingKeeps": "Pour que le solde d’aujourd’hui reste {{amount}}.",
   "openingAmountFirst": "Donnez d’abord le montant.",

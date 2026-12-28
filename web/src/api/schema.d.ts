@@ -8355,6 +8355,15 @@ export interface components {
             fee?: components["schemas"]["Money"];
             /** @description What the account paid or received, when its currency is not that of the holding */
             money?: components["schemas"]["Money"];
+            /** @description For a new movement dated before its account begins, by its holder: the opening moves in the same write. was_* is the opening the figure was computed from; changed meanwhile, version_conflict */
+            opening?: {
+                /** Format: date */
+                date: string;
+                balance: components["schemas"]["Money"];
+                /** Format: date */
+                was_date: string;
+                was_balance: components["schemas"]["Money"];
+            };
             /** Format: uuid */
             to_holding_id?: string;
             to_quantity?: string;

@@ -620,26 +620,28 @@ func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved [
 	if err != nil {
 		return nil, nil, err
 	}
+	moved, err = openingsOf(ctx, tx, seq)
+	return &found, moved, err
+}
+
+// openingsOf are the openings that the action seq moved.
+func openingsOf(ctx context.Context, tx pgx.Tx, seq int64) (moved []movedOpening, err error) {
 	rows, err := tx.Query(ctx, "SELECT object_id, before, after FROM change_log WHERE space_id = "+curSpace+
 		" AND seq = $1 AND object = 'account' AND action = 'update'", seq)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var m movedOpening
 	_, err = pgx.ForEachRow(rows, []any{&m.account, &m.before, &m.after}, func() error {
 		moved = append(moved, m)
 		return nil
 	})
-	return &found, moved, err
+	return moved, err
 }
 
-// openingStands reports that each opening an import moved is still where it left it, and that the
+// openingStands reports that each opening an action moved is still where it left it, and that the
 // caller may move it back.
-func (s *Service) openingStands(ctx context.Context, tx pgx.Tx, seq int64) (bool, error) {
-	_, moved, err := importOf(ctx, tx, seq)
-	if err != nil {
-		return false, err
-	}
+func (s *Service) openingStands(ctx context.Context, tx pgx.Tx, moved []movedOpening) (bool, error) {
 	for _, m := range moved {
 		a, err := s.account(ctx, tx, m.account)
 		if err != nil {
