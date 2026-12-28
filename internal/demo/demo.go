@@ -93,6 +93,7 @@ func (b *books) write(alix, sacha store.Who) {
 	b.repeat(alix, joint, 1, "Régie du Lac", "Logement", "-1850 CHF")
 	b.repeat(alix, joint, 25, "Atelier Nord", "Salaire", "5200 CHF")
 	b.securities(alix)
+	b.loan(alix, joint)
 
 	b.move(alix, joint, euros, 2, 10, "480 CHF", "500 EUR")
 	b.spend(alix, euros, 2, 16, "Hôtel de la Plage", "Vacances", "-312.00 EUR")
@@ -107,6 +108,33 @@ func (b *books) write(alix, sacha store.Who) {
 		Splits: []ledger.SplitInput{b.line("Voiture", "-640 CHF")}}, b.today.AddDate(0, 0, 10))
 	b.budget(alix, joint, sacha)
 	b.goal(alix, savings)
+}
+
+// loan is a car bought on credit, paid from the shared account, its instalments recorded up to today.
+func (b *books) loan(who store.Who, from uuid.UUID) {
+	owed := b.account(who, "Crédit voiture", "loan", "-18000 CHF")
+	if b.err != nil {
+		return
+	}
+	first := ledger.Date(b.day(months-1, 20).Format(time.DateOnly))
+	b.keep(b.ledger.SetLoan(b.ctx, who, owed, ledger.LoanInput{Kind: "fixed", Every: 1, FirstOn: first, Count: 48,
+		Insurance: b.money("0 CHF"), Rates: []ledger.LoanRate{{From: first, Rate: "3.9"}},
+		InterestCategory: b.category("Frais Bancaires"), Paying: ledger.Set(&from)}))
+	for range months {
+		if b.err != nil {
+			return
+		}
+		view, err := b.ledger.Loan(b.ctx, who, owed)
+		b.keep(err)
+		if b.err != nil || len(view.Rows) == 0 || view.Rows[0].Day > b.today.Format(time.DateOnly) {
+			return
+		}
+		r := view.Rows[0]
+		_, err = b.ledger.RecordInstalment(b.ctx, who, owed, ledger.InstalmentInput{Day: ledger.Date(r.Day), Date: ledger.Date(r.Day),
+			Paid: r.Payment, Interest: r.Interest, Insurance: r.Insurance, ExpenseID: uuid.NewV7(), ID: uuid.NewV7(),
+			OutID: uuid.NewV7(), InID: uuid.NewV7(), From: from})
+		b.keep(err)
+	}
 }
 
 // budget is the one of the household, on the shared account, which both read.

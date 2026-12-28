@@ -1,0 +1,685 @@
+package ledger
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"time"
+	"uuid"
+
+	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/loan"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// Loans (CPT-7). An account of type loan owes: its balance is minus the capital still due. The table
+// is computed on reading from that balance and the terms; an instalment is recorded as a transfer
+// from the paying account for all that was paid, and an expense on the loan for interest and insurance.
+
+const maxInstalments = 1200
+
+// LoanRate is the annual rate in percent from a day on. Repayment is the instalment of a fixed loan
+// without insurance (absent: computed), or the capital paid back each time on an interest one.
+type LoanRate struct {
+	From      Date         `json:"from_on"`
+	Rate      string       `json:"rate"`
+	Repayment *money.Money `json:"repayment,omitempty"`
+}
+
+// LoanTerms is what a loan was agreed on.
+type LoanTerms struct {
+	Kind              string      `json:"kind"`
+	Every             int         `json:"every_months"`
+	FirstOn           Date        `json:"first_on"`
+	Count             int         `json:"instalments,omitempty"`
+	Insurance         money.Money `json:"insurance"`
+	Rates             []LoanRate  `json:"rates"`
+	InterestCategory  *uuid.UUID  `json:"interest_category_id,omitempty"`
+	InsuranceCategory *uuid.UUID  `json:"insurance_category_id,omitempty"`
+	// Paying is told to who reads that account only.
+	Paying *uuid.UUID `json:"paying_account_id,omitempty"`
+}
+
+// LoanInput replaces the terms. A paying account that is absent stays, null removes it.
+type LoanInput struct {
+	Kind              string              `json:"kind"`
+	Every             int                 `json:"every_months"`
+	FirstOn           Date                `json:"first_on"`
+	Count             int                 `json:"instalments"`
+	Insurance         money.Money         `json:"insurance"`
+	Rates             []LoanRate          `json:"rates"`
+	InterestCategory  *uuid.UUID          `json:"interest_category_id"`
+	InsuranceCategory *uuid.UUID          `json:"insurance_category_id"`
+	Paying            Nullable[uuid.UUID] `json:"paying_account_id"`
+}
+
+// LoanTransfer is money that already came to the loan and records no instalment yet.
+type LoanTransfer struct {
+	ID     uuid.UUID   `json:"id"`
+	Date   Date        `json:"date"`
+	Amount money.Money `json:"amount"`
+}
+
+// LoanView is a loan today. Without terms there is the capital alone.
+type LoanView struct {
+	Terms *LoanTerms `json:"terms,omitempty"`
+	// Capital still due, zero when nothing is.
+	Capital money.Money `json:"capital"`
+	// Rows are the instalments not recorded yet, oldest first.
+	Rows []loan.Row `json:"rows"`
+	// EndOn and InterestLeft are absent when the capital is never all paid back.
+	EndOn        Date           `json:"end_on,omitempty"`
+	InterestLeft *money.Money   `json:"interest_left,omitempty"`
+	NeverRepaid  bool           `json:"never_repaid,omitempty"`
+	Transfers    []LoanTransfer `json:"transfers"`
+}
+
+// InstalmentInput records the instalment of Day, paid on Date. Paid is all that was paid; interest and
+// insurance are the part of it that is spent. It is a new transfer (ID, OutID, InID, From), or one that
+// is there already, named by its arrival on the loan.
+type InstalmentInput struct {
+	Day       Date        `json:"day"`
+	Date      Date        `json:"date"`
+	Paid      money.Money `json:"paid"`
+	Interest  money.Money `json:"interest"`
+	Insurance money.Money `json:"insurance"`
+	ExpenseID uuid.UUID   `json:"expense_id"`
+	ID        uuid.UUID   `json:"id"`
+	OutID     uuid.UUID   `json:"out_id"`
+	InID      uuid.UUID   `json:"in_id"`
+	From      uuid.UUID   `json:"from"`
+	Existing  uuid.UUID   `json:"existing_id"`
+}
+
+// Recorded is what an instalment wrote, or found written.
+type Recorded struct {
+	Operations []Operation `json:"operations"`
+	replayed   bool
+}
+
+// Replayed reports that the instalment was recorded already and nothing was written.
+func (r Recorded) Replayed() bool { return r.replayed }
+
+// loanDays are the days still to pay, from the day from on: one instalment in a month at most, and a
+// month that has a record has its instalment. count 0: no end.
+func loanDays(first Date, every, count int, from Date, done map[string]bool) []string {
+	start, err := time.Parse(time.DateOnly, string(first))
+	if err != nil || every < 1 {
+		return nil
+	}
+	var days []string
+	for k := 0; len(days) < maxInstalments && (count == 0 || k < count); k++ {
+		d := addMonths(start, every*k)
+		if d.Year() > 2200 {
+			break
+		}
+		if day := d.Format(time.DateOnly); day >= string(from) && !done[day[:7]] {
+			days = append(days, day)
+		}
+	}
+	return days
+}
+
+// loanRecord is what recorded the instalment of a day; Stands when both its operations are still there.
+type loanRecord struct {
+	Day     Date
+	Arrival uuid.UUID
+	Expense *uuid.UUID
+	Stands  bool
+}
+
+func loanRecords(ctx context.Context, tx pgx.Tx, account uuid.UUID) ([]loanRecord, error) {
+	there := func(id string) string {
+		return `EXISTS (SELECT FROM operation o WHERE o.space_id = r.space_id AND o.id = ` + id +
+			` AND o.account_id = r.account_id AND o.state <> 'cancelled')`
+	}
+	rows, err := tx.Query(ctx, "SELECT r.day::text, r.arrival_id, r.expense_id, "+there("r.arrival_id")+
+		" AND (r.expense_id IS NULL OR "+there("r.expense_id")+") FROM loan_record r WHERE r.space_id = "+curSpace+
+		" AND r.account_id = $1", account)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[loanRecord])
+}
+
+// recordedMonths are the months, "2030-01", whose instalment is recorded.
+func recordedMonths(records []loanRecord) map[string]bool {
+	done := map[string]bool{}
+	for _, r := range records {
+		if r.Stands {
+			done[string(r.Day[:7])] = true
+		}
+	}
+	return done
+}
+
+// loanTerms reads the terms of the loan account, nil when none are set.
+func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, currency string) (*LoanTerms, error) {
+	t := &LoanTerms{}
+	var insurance string
+	err := tx.QueryRow(ctx, `SELECT kind, every_months, first_on::text, coalesce(instalments, 0), insurance::text,
+		interest_category_id, insurance_category_id FROM loan WHERE space_id = `+curSpace+` AND account_id = $1`, account).
+		Scan(&t.Kind, &t.Every, &t.FirstOn, &t.Count, &insurance, &t.InterestCategory, &t.InsuranceCategory)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if t.Insurance, err = money.Parse(insurance, currency); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT from_on::text, trim_scale(rate)::text, repayment::text FROM loan_rate
+		WHERE space_id = `+curSpace+` AND account_id = $1 ORDER BY from_on`, account)
+	if err != nil {
+		return nil, err
+	}
+	var r LoanRate
+	var repayment string
+	if _, err := pgx.ForEachRow(rows, []any{&r.From, &r.Rate, &repayment}, func() error {
+		m, err := money.Parse(repayment, currency)
+		if err != nil {
+			return err
+		}
+		r.Repayment = nil
+		if !m.IsZero() {
+			r.Repayment = &m
+		}
+		t.Rates = append(t.Rates, r)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	visible := ""
+	if !s.SkipAccessChecks {
+		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
+			" AND user_id = " + curUser + " AND level >= 2)"
+	}
+	err = tx.QueryRow(ctx, "SELECT payer_id FROM loan_payer WHERE space_id = "+curSpace+" AND account_id = $1"+visible+
+		" ORDER BY set_at DESC, payer_id LIMIT 1", account).Scan(&t.Paying)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return t, err
+}
+
+// reckon is the table of terms from capital, for the days not recorded from the opening of the account.
+func reckon(t LoanTerms, capital money.Money, opened Date, records []loanRecord) ([]loan.Row, error) {
+	terms := loan.Terms{Fixed: t.Kind == "fixed", Every: t.Every, Insurance: t.Insurance.Amount}
+	for _, r := range t.Rates {
+		rate, _, err := apd.NewFromString(r.Rate)
+		if err != nil {
+			return nil, err
+		}
+		x := loan.Rate{From: string(r.From), Rate: *rate}
+		if r.Repayment != nil {
+			x.Repayment = r.Repayment.Amount
+		}
+		terms.Rates = append(terms.Rates, x)
+	}
+	return loan.Table(capital, terms, loanDays(t.FirstOn, t.Every, t.Count, opened, recordedMonths(records)))
+}
+
+// loanAccount is the account of a loan that the caller reads; any other is not found.
+func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (Account, error) {
+	a, err := s.account(ctx, tx, id)
+	if err != nil {
+		return a, err
+	}
+	if a.Type != "loan" {
+		return a, ErrNotFound
+	}
+	return a, s.require(ctx, tx, id, min)
+}
+
+// dueOf is the capital still due on the loan account a, never less than nothing.
+func dueOf(a Account) (money.Money, error) {
+	if a.Balance == nil {
+		return money.Money{}, &ErrRule{Code: "amount_range"}
+	}
+	due := a.Balance.Neg()
+	if due.Amount.Sign() < 0 {
+		return money.Parse("0", a.Currency)
+	}
+	return due, nil
+}
+
+// Loan reads the loan of an account, for who reads the account.
+func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (out LoanView, err error) {
+	out.Rows, out.Transfers = []loan.Row{}, []LoanTransfer{}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		a, err := s.loanAccount(ctx, tx, account, LevelRead)
+		if err != nil {
+			return err
+		}
+		if out.Capital, err = dueOf(a); err != nil {
+			return err
+		}
+		if out.Terms, err = s.loanTerms(ctx, tx, account, a.Currency); err != nil || out.Terms == nil {
+			return err
+		}
+		records, err := loanRecords(ctx, tx, account)
+		if err != nil {
+			return err
+		}
+		rows, err := reckon(*out.Terms, out.Capital, Date(a.OpeningDate), records)
+		if errors.Is(err, loan.ErrNeverRepaid) {
+			out.NeverRepaid = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		out.Rows = rows
+		if n := len(rows); n > 0 && rows[n-1].Remaining.IsZero() {
+			out.EndOn = Date(rows[n-1].Day)
+			total, err := money.Parse("0", a.Currency)
+			for _, r := range rows {
+				if err == nil {
+					total, err = total.Add(r.Interest)
+				}
+			}
+			if err != nil {
+				return &ErrRule{Code: "amount_range"}
+			}
+			out.InterestLeft = &total
+		}
+		out.Transfers, err = s.loanTransfers(ctx, tx, a, records)
+		return err
+	})
+	return out, err
+}
+
+// loanTransfers are the latest arrivals on the loan that record no instalment.
+func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a Account, records []loanRecord) ([]LoanTransfer, error) {
+	used := []uuid.UUID{}
+	for _, r := range records {
+		if r.Stands {
+			used = append(used, r.Arrival)
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT o.id, o.op_date::text, s.amount::text FROM operation o
+		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'transfer' AND s.amount > 0
+		WHERE o.space_id = `+curSpace+` AND o.account_id = $1 AND o.state = 'posted' AND o.id <> ALL($2)
+		ORDER BY o.op_date DESC, o.id DESC LIMIT 12`, a.ID, used)
+	if err != nil {
+		return nil, err
+	}
+	list := []LoanTransfer{}
+	var x LoanTransfer
+	var amount string
+	_, err = pgx.ForEachRow(rows, []any{&x.ID, &x.Date, &amount}, func() (err error) {
+		x.Amount, err = money.Parse(amount, a.Currency)
+		list = append(list, x)
+		return err
+	})
+	return list, err
+}
+
+// check verifies the terms of a loan in currency.
+func (in *LoanInput) check(currency string) error {
+	switch {
+	case in.Kind != "fixed" && in.Kind != "interest":
+		return invalid("kind")
+	case !slices.Contains([]int{1, 3, 6, 12}, in.Every):
+		return invalid("every_months")
+	case in.Kind == "fixed" && (in.Count < 1 || in.Count > maxInstalments):
+		return invalid("instalments")
+	case len(in.Rates) == 0 || len(in.Rates) > 100:
+		return invalid("rates")
+	}
+	if in.Kind != "fixed" {
+		in.Count = 0
+	}
+	if err := checkDate(string(in.FirstOn), "first_on"); err != nil {
+		return err
+	}
+	if err := checkAmount(in.Insurance, currency); err != nil {
+		return err
+	}
+	seen := map[Date]bool{}
+	for _, r := range in.Rates {
+		if err := checkDate(string(r.From), "from_on"); err != nil {
+			return err
+		}
+		if seen[r.From] {
+			return invalid("from_on")
+		}
+		seen[r.From] = true
+		d, _, err := apd.NewFromString(r.Rate)
+		if err != nil || d.Form != apd.Finite || d.Negative || d.Cmp(apd.New(100, 0)) > 0 || d.Exponent < -6 || len(r.Rate) > 12 {
+			return invalid("rate")
+		}
+		if r.Repayment != nil {
+			if err := checkAmount(*r.Repayment, currency); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// SetLoan writes the terms of a loan, for who may change its account. Terms that would never repay the
+// capital are kept, and the reading says so: the capital may change.
+func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID, in LoanInput) error {
+	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		a, err := s.loanAccount(ctx, tx, account, LevelHolder)
+		if err != nil {
+			return err
+		}
+		if err := in.check(a.Currency); err != nil {
+			return err
+		}
+		for _, c := range []*uuid.UUID{in.InterestCategory, in.InsuranceCategory} {
+			var there bool
+			if c == nil {
+				continue
+			}
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+curSpace+" AND id = $1)", *c).
+				Scan(&there); err != nil {
+				return err
+			}
+			if !there {
+				return invalid("category_id")
+			}
+		}
+		before, err := s.loanTerms(ctx, tx, account, a.Currency)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO loan (space_id, account_id, kind, every_months, first_on, instalments, insurance,
+			interest_category_id, insurance_category_id)
+			VALUES (`+curSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0), $6::text::numeric, $7, $8)
+			ON CONFLICT (space_id, account_id) DO UPDATE SET kind = excluded.kind, every_months = excluded.every_months,
+			  first_on = excluded.first_on, instalments = excluded.instalments, insurance = excluded.insurance,
+			  interest_category_id = excluded.interest_category_id, insurance_category_id = excluded.insurance_category_id`,
+			account, in.Kind, in.Every, string(in.FirstOn), in.Count, in.Insurance.String(), in.InterestCategory,
+			in.InsuranceCategory); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM loan_rate WHERE space_id = "+curSpace+" AND account_id = $1", account); err != nil {
+			return err
+		}
+		for _, r := range in.Rates {
+			repayment := "0"
+			if r.Repayment != nil {
+				repayment = r.Repayment.String()
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO loan_rate (space_id, account_id, from_on, rate, repayment) VALUES ("+
+				curSpace+", $1, $2::text::date, $3::text::numeric, $4::text::numeric)", account, string(r.From), r.Rate, repayment); err != nil {
+				return err
+			}
+		}
+		if err := s.setPayer(ctx, tx, account, in.Paying); err != nil {
+			return err
+		}
+		after, err := s.loanTerms(ctx, tx, account, a.Currency)
+		if err != nil {
+			return err
+		}
+		// The history is read by all who read the loan: the paying account stays out of it.
+		after.Paying = nil
+		c := Change{Object: "loan", ID: account, Account: account, Action: "create", After: after}
+		if before != nil {
+			before.Paying = nil
+			c.Action, c.Before = "update", before
+		}
+		return record(ctx, tx, seq, c)
+	})
+}
+
+// setPayer replaces the paying accounts that the caller sees; the others are not theirs to touch.
+func (s *Service) setPayer(ctx context.Context, tx pgx.Tx, account uuid.UUID, payer Nullable[uuid.UUID]) error {
+	if !payer.Present {
+		return nil
+	}
+	if p := payer.Value; p != nil {
+		if *p == account {
+			return invalid("paying_account_id")
+		}
+		if err := s.require(ctx, tx, *p, LevelRead); err != nil {
+			return err
+		}
+		if _, err := accountCurrency(ctx, tx, *p); err != nil {
+			return err
+		}
+	}
+	visible := ""
+	if !s.SkipAccessChecks {
+		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
+			" AND user_id = " + curUser + " AND level >= 2)"
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM loan_payer WHERE space_id = "+curSpace+" AND account_id = $1"+visible, account); err != nil {
+		return err
+	}
+	if payer.Value == nil {
+		return nil
+	}
+	_, err := tx.Exec(ctx, "INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+curSpace+", $1, $2)",
+		account, *payer.Value)
+	return err
+}
+
+// RecordInstalment writes one instalment in one write, so that one undo takes back both operations.
+// Sent again it answers what it wrote.
+func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account uuid.UUID, in InstalmentInput) (out Recorded, err error) {
+	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		a, err := s.loanAccount(ctx, tx, account, LevelEdit)
+		if err != nil {
+			return err
+		}
+		t, err := s.loanTerms(ctx, tx, account, a.Currency)
+		if err != nil {
+			return err
+		}
+		if t == nil {
+			return &ErrRule{Code: "loan_terms"}
+		}
+		if err := checkDate(string(in.Day), "day"); err != nil {
+			return err
+		}
+		if !slices.Contains(loanDays(t.FirstOn, t.Every, t.Count, Date(a.OpeningDate), nil), string(in.Day)) {
+			return invalid("day")
+		}
+		if err := checkDate(string(in.Date), "date"); err != nil {
+			return err
+		}
+		for field, m := range map[string]money.Money{"interest": in.Interest, "insurance": in.Insurance} {
+			if err := checkAmount(m, a.Currency); err != nil {
+				return &ErrRule{Code: "invalid_request", Field: field}
+			}
+		}
+		spent, err := in.Interest.Add(in.Insurance)
+		if err != nil {
+			return &ErrRule{Code: "amount_range"}
+		}
+		if (in.ExpenseID == uuid.Nil()) != spent.IsZero() {
+			return invalid("expense_id")
+		}
+		arrival := cmp.Or(in.Existing, in.InID)
+		var expense *uuid.UUID
+		if !spent.IsZero() {
+			expense = &in.ExpenseID
+		}
+		records, err := loanRecords(ctx, tx, account)
+		if err != nil {
+			return err
+		}
+		var stale []loanRecord
+		for _, r := range records {
+			switch {
+			case r.Day[:7] != in.Day[:7] && !(r.Stands && r.Arrival == arrival):
+			case r.Stands && r.Day[:7] == in.Day[:7] && r.Arrival == arrival && same(r.Expense, expense):
+				out.replayed = true
+				ids := []uuid.UUID{r.Arrival}
+				if expense != nil {
+					ids = append(ids, *expense)
+				}
+				out.Operations, err = s.operations(ctx, tx, ids)
+				return err
+			case r.Stands:
+				return conflict("loan_recorded")
+			default:
+				stale = append(stale, r)
+			}
+		}
+		latest, err := s.latest(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if in.Date > latest {
+			return &ErrRule{Code: "date_in_future"}
+		}
+		// What an instalment whose transfer is gone had spent is replaced, not spent twice.
+		for _, r := range stale {
+			if r.Expense != nil {
+				old, err := s.operation(ctx, tx, *r.Expense)
+				if err != nil {
+					return err
+				}
+				if old != nil && old.Account == account {
+					if err := s.apply(ctx, tx, seq, "delete", old, nil, 0); err != nil {
+						return err
+					}
+				}
+			}
+			if _, err := tx.Exec(ctx, "DELETE FROM loan_record WHERE space_id = "+curSpace+
+				" AND account_id = $1 AND day = $2::text::date", account, string(r.Day)); err != nil {
+				return err
+			}
+		}
+		paid, date := in.Paid, in.Date
+		var existing *Operation
+		if in.Existing != uuid.Nil() {
+			if existing, err = s.visible(ctx, tx, in.Existing, LevelEdit); err != nil {
+				return err
+			}
+			if existing.Account != account || existing.State != "posted" || existing.transferLine() == nil || departs(existing) {
+				return &ErrRule{Code: "loan_transfer"}
+			}
+			// Both accounts, as for a new one; a transfer whose other side is awaited has none yet.
+			if existing.Transfer.State == "complete" {
+				both, err := s.editsBoth(ctx, tx, existing)
+				if err != nil {
+					return err
+				}
+				if !both {
+					return ErrForbidden
+				}
+			}
+			paid, date = existing.transferLine().Amount, existing.effective()
+		}
+		if err := positive("paid", paid); err != nil {
+			return err
+		}
+		if paid.Currency != a.Currency {
+			return &ErrRule{Code: "currency_mismatch"}
+		}
+		if rest, err := minus(paid, spent); err != nil || rest.Amount.Sign() < 0 {
+			return &ErrRule{Code: "loan_parts"}
+		}
+		if existing != nil {
+			out.Operations = []Operation{*existing}
+		} else {
+			transfer := TransferInput{ID: in.ID, OutID: in.OutID, InID: in.InID, From: in.From, To: account,
+				Sent: paid, Received: paid, Date: date}
+			leaving, arriving, err := transfer.drafts()
+			if err != nil {
+				return err
+			}
+			made, err := s.enterTransfer(ctx, tx, seq, who, in.ID, &leaving, &arriving)
+			if err != nil {
+				return err
+			}
+			// Ids that a transfer used already record nothing new.
+			if made.replayed {
+				return conflict("id_reused")
+			}
+			out.Operations = made.Operations
+		}
+		if expense != nil {
+			o, err := s.enterSpent(ctx, tx, seq, who, a, t, *expense, date, in)
+			if err != nil {
+				return err
+			}
+			out.Operations = append(out.Operations, o)
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id)
+			VALUES (`+curSpace+`, $1, $2::text::date, $3, $4)`, account, string(in.Day), arrival, expense)
+		return err
+	})
+	return out, err
+}
+
+// enterSpent writes the expense of an instalment on the loan: one line for the interest, one for the
+// insurance.
+func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, a Account, t *LoanTerms,
+	id uuid.UUID, date Date, in InstalmentInput) (o Operation, err error) {
+	total, err := in.Interest.Add(in.Insurance)
+	if err != nil {
+		return o, &ErrRule{Code: "amount_range"}
+	}
+	input := OperationInput{ID: id, Account: a.ID, Amount: total.Neg(), OperatedOn: &date}
+	for _, l := range []SplitInput{{Category: t.InterestCategory, Amount: in.Interest.Neg()},
+		{Category: t.InsuranceCategory, Amount: in.Insurance.Neg()}} {
+		if !l.Amount.IsZero() {
+			input.Splits = append(input.Splits, l)
+		}
+	}
+	if o, err = input.draft(); err != nil {
+		return o, err
+	}
+	if used, err := s.replay(ctx, tx, o); used != nil || err != nil {
+		return o, cmp.Or(err, conflict("id_reused"))
+	}
+	o.State, o.CreatedBy = "posted", who.User
+	if err := s.apply(ctx, tx, seq, "create", nil, &o, 0); err != nil {
+		return o, err
+	}
+	return o, s.decorate(ctx, tx, &o)
+}
+
+// LoanDue is a loan whose instalment of Day is past and not recorded.
+type LoanDue struct {
+	Account uuid.UUID `json:"account_id"`
+	Day     Date      `json:"day"`
+}
+
+// loansDue says it of the open loans among accounts.
+func (s *Service) loansDue(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today Date) ([]LoanDue, error) {
+	out := []LoanDue{}
+	rows, err := tx.Query(ctx, `SELECT a.id FROM account a JOIN loan l ON l.space_id = a.space_id AND l.account_id = a.id
+		WHERE a.space_id = `+curSpace+` AND a.type = 'loan' AND a.id = ANY($1) ORDER BY a.name, a.id`, accounts)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		a, err := s.account(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		// Nothing is due once nothing is owed.
+		if a.Balance == nil || a.Balance.Amount.Sign() >= 0 {
+			continue
+		}
+		t, err := s.loanTerms(ctx, tx, id, a.Currency)
+		if err != nil {
+			return nil, err
+		}
+		records, err := loanRecords(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if days := loanDays(t.FirstOn, t.Every, t.Count, Date(a.OpeningDate), recordedMonths(records)); len(days) > 0 && Date(days[0]) < today {
+			out = append(out, LoanDue{id, Date(days[0])})
+		}
+	}
+	return out, nil
+}

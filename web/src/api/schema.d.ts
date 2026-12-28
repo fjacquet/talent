@@ -3012,6 +3012,212 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/accounts/{id}/loan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The loan of an account of type loan, with the instalments still to pay, computed from its balance */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            terms?: components["schemas"]["LoanTerms"];
+                            /** @description Still due */
+                            capital: components["schemas"]["Money"];
+                            /** @description Instalments not recorded yet, oldest first */
+                            rows: components["schemas"]["LoanRow"][];
+                            /** Format: date */
+                            end_on?: string;
+                            interest_left?: components["schemas"]["Money"];
+                            /** @description An instalment does not reach beyond its interest: no table */
+                            never_repaid?: boolean;
+                            /** @description Money that came to the loan and records no instalment yet */
+                            transfers: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: date */
+                                date: string;
+                                amount: components["schemas"]["Money"];
+                            }[];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        /** Set the terms of a loan; needs what changing its account needs */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "fixed" | "interest";
+                        /** @enum {integer} */
+                        every_months: 1 | 3 | 6 | 12;
+                        /** Format: date */
+                        first_on: string;
+                        /** @description Of a fixed loan */
+                        instalments?: number;
+                        /** @description Per instalment */
+                        insurance: components["schemas"]["Money"];
+                        rates: components["schemas"]["LoanRate"][];
+                        /** Format: uuid */
+                        interest_category_id?: string | null;
+                        /** Format: uuid */
+                        insurance_category_id?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Absent: stays; null: removed
+                         */
+                        paying_account_id?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/accounts/{id}/loan/instalments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record one instalment: a transfer for all that was paid and an expense for interest and insurance, in one action. existing_id names a transfer that is there already, and only the expense is written. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description Of the instalment
+                         */
+                        day: string;
+                        /**
+                         * Format: date
+                         * @description When it was paid
+                         */
+                        date: string;
+                        paid: components["schemas"]["Money"];
+                        interest: components["schemas"]["Money"];
+                        insurance: components["schemas"]["Money"];
+                        /**
+                         * Format: uuid
+                         * @description Given when interest or insurance is not zero
+                         */
+                        expense_id?: string;
+                        /**
+                         * Format: uuid
+                         * @description Of a new transfer, like the three that follow
+                         */
+                        id?: string;
+                        /** Format: uuid */
+                        out_id?: string;
+                        /** Format: uuid */
+                        in_id?: string;
+                        /** Format: uuid */
+                        from?: string;
+                        /**
+                         * Format: uuid
+                         * @description The arrival on the loan of a transfer
+                         */
+                        existing_id?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Already recorded with this content */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Recorded"];
+                    };
+                };
+                /** @description Recorded */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Recorded"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/transfers/link": {
         parameters: {
             query?: never;
@@ -8581,6 +8787,13 @@ export interface components {
             }[];
         };
         Todo: {
+            /** @description Loans with an instalment past and not recorded, the oldest one */
+            loans: {
+                /** Format: uuid */
+                account_id: string;
+                /** Format: date */
+                day: string;
+            }[];
             /** @description Accounts that have had a file and neither a bank line nor an imported movement for 31 days */
             imports: {
                 /** Format: uuid */
@@ -8721,8 +8934,47 @@ export interface components {
                 reason: "columns" | "holding" | "day" | "price" | "currency";
             }[];
         };
+        LoanRate: {
+            /** Format: date */
+            from_on: string;
+            /** @description Percent a year */
+            rate: string;
+            /** @description Fixed loan: the instalment without insurance, computed when absent. Interest loan: the capital paid back each time */
+            repayment?: components["schemas"]["Money"];
+        };
+        LoanTerms: {
+            /** @enum {string} */
+            kind: "fixed" | "interest";
+            every_months: number;
+            /** Format: date */
+            first_on: string;
+            instalments?: number;
+            insurance: components["schemas"]["Money"];
+            rates: components["schemas"]["LoanRate"][];
+            /** Format: uuid */
+            interest_category_id?: string;
+            /** Format: uuid */
+            insurance_category_id?: string;
+            /**
+             * Format: uuid
+             * @description Told to who reads that account
+             */
+            paying_account_id?: string;
+        };
+        LoanRow: {
+            /** Format: date */
+            day: string;
+            payment: components["schemas"]["Money"];
+            interest: components["schemas"]["Money"];
+            capital: components["schemas"]["Money"];
+            insurance: components["schemas"]["Money"];
+            remaining: components["schemas"]["Money"];
+        };
+        Recorded: {
+            operations: components["schemas"]["Operation"][];
+        };
         /** @enum {string} */
-        AccountType: "current" | "savings" | "cash" | "card" | "asset" | "invest";
+        AccountType: "current" | "savings" | "cash" | "card" | "asset" | "invest" | "loan";
         /** @enum {string} */
         Sense: "expense" | "income" | "both";
         /** @enum {string} */
@@ -9036,7 +9288,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `loan_recorded`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -9045,7 +9297,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period` */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer` */
         Refused: {
             headers: {
                 [name: string]: unknown;

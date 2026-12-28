@@ -20,7 +20,7 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { arrangement } from './arrange'
 import { BankPicker } from './BankPicker'
-import { AccountFields, type Draft } from './fields'
+import { AccountFields, opening, type Draft } from './fields'
 import { currencyOf, loadBanks, readIban, type Bank } from './iban'
 
 export function NewAccount() {
@@ -87,7 +87,7 @@ function Form({ accounts }: { accounts: Account[] }) {
           currency: draft.currency,
           iban: draft.iban,
           note: draft.note,
-          opening_balance: parsed.amount,
+          opening_balance: opening(draft.type, parsed.amount),
           opening_date: draft.date,
         },
       })

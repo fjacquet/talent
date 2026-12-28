@@ -203,7 +203,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const lost = !!entry && !usable.some((a) => a.id === chosenAccount)
   const accountId = lost
     ? ''
-    : (chosenAccount ?? proposed ?? (usable.some((a) => a.id === stored) ? stored! : (usable[0]?.id ?? '')))
+    : (chosenAccount ?? proposed ?? (usable.some((a) => a.id === stored) ? stored! : ((usable.find((a) => a.type !== 'loan') ?? usable[0])?.id ?? '')))
   const account = usable.find((a) => a.id === accountId)
   // What one does with an account of securities: movements of securities first, or money as with any other.
   // Without network it starts on money, which can be typed at once.
