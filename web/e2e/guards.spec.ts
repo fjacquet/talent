@@ -220,3 +220,17 @@ test('without network, a total that the copy cannot make whole says from which d
   await expect(total).toContainText('20,00')
   await expect(total).not.toContainText('Complet depuis')
 })
+
+test('a dialog keeps its scrolling, and forced colours keep the edges', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant')
+  await page.goto('/operations')
+  await button(page, 'Filtres').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveCSS('overscroll-behavior-y', 'contain')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(dialog.getByRole('button', { name: 'Terminé' })).toHaveCSS('outline-style', 'solid')
+  await page.goto('/reports')
+  await expect(page.locator('.segments input:checked + span').first()).toHaveCSS('outline-style', 'solid')
+})
