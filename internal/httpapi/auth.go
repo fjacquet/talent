@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -240,7 +241,8 @@ func (a *api) routes() []route {
 func unavailable(err error) bool {
 	var connect *pgconn.ConnectError
 	var database *pgconn.PgError
-	if errors.As(err, &connect) {
+	// The last: a connection cut in the middle of a request.
+	if errors.As(err, &connect) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
 	if !errors.As(err, &database) {

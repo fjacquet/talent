@@ -153,6 +153,7 @@ func TestDatabaseOutOfReachIsUnavailable(t *testing.T) {
 		{&pgconn.PgError{Code: "57P01"}, 503, "unavailable"},
 		{&pgconn.PgError{Code: "57P02"}, 503, "unavailable"},
 		{&pgconn.PgError{Code: "57P03"}, 503, "unavailable"},
+		{io.ErrUnexpectedEOF, 503, "unavailable"},
 		{&pgconn.PgError{Code: "23505"}, 500, "internal"},
 	} {
 		var log bytes.Buffer
