@@ -5,9 +5,9 @@ navigateur, sur téléphone comme sur ordinateur.
 
 *This documentation is in French. The application itself is in French and English.*
 
-!!! warning "Version alpha"
-    Talent est en construction : tout peut encore changer. Gardez vos relevés de banque et n'en
-    faites pas votre seul suivi.
+!!! warning "Version 0.1"
+    C'est une première version : des écrans peuvent encore changer. Gardez vos relevés de banque et
+    vérifiez vos sauvegardes.
 
 ## Ce que l'on peut faire aujourd'hui
 
