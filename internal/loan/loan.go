@@ -6,9 +6,6 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/money"
-	gofinancial "github.com/razorpay/go-financial"
-	"github.com/razorpay/go-financial/enums/paymentperiod"
-	"github.com/shopspring/decimal"
 )
 
 // ErrNeverRepaid: an instalment does not reach beyond its interest, so the capital never falls.
@@ -118,24 +115,26 @@ func Table(capital money.Money, t Terms, days []string) (rows []Row, err error) 
 	return rows, nil
 }
 
-// annuity is the constant instalment that pays p back in n times at i a period, by go-financial's Pmt
-// (which answers the outgoing payment, negative). Only that formula is taken from it: its dates are wrong
-// at the end of a month, and its table knows neither a change of rate nor our rounding. It panics on no
-// period, so that is refused here.
+// annuity is the constant instalment that pays p back in n times at i a period: p·i·(1+i)ⁿ / ((1+i)ⁿ − 1),
+// taken over from the Pmt of github.com/razorpay/go-financial v1.1.0 (MIT, LICENSE-go-financial), which is
+// that of spreadsheets, with nothing left at the end and paid at the end of each period.
 func annuity(p, i *apd.Decimal, n int) (out apd.Decimal, err error) {
 	if n < 1 {
 		return out, errors.New("loan: no instalment left")
 	}
-	// The two decimal types meet as plain text, which is exact both ways.
-	rate, err := decimal.NewFromString(i.Text('f'))
-	if err != nil {
-		return out, err
+	periods := apd.New(int64(n), 0)
+	ed := apd.MakeErrDecimal(calc)
+	if i.IsZero() {
+		ed.Quo(&out, p, periods)
+		return out, ed.Err()
 	}
-	capital, err := decimal.NewFromString(p.Text('f'))
-	if err != nil {
-		return out, err
-	}
-	pmt := gofinancial.Pmt(rate, int64(n), capital, decimal.Zero, paymentperiod.ENDING).Neg()
-	_, _, err = out.SetString(pmt.String())
-	return out, err
+	one := apd.New(1, 0)
+	var factor, less apd.Decimal
+	ed.Add(&factor, one, i)
+	ed.Pow(&factor, &factor, periods)
+	ed.Sub(&less, &factor, one)
+	ed.Mul(&out, p, i)
+	ed.Mul(&out, &out, &factor)
+	ed.Quo(&out, &out, &less)
+	return out, ed.Err()
 }

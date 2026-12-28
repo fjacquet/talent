@@ -165,3 +165,17 @@ func TestLoanTermsGoWithTheCurrency(t *testing.T) {
 		t.Fatalf("view = %+v", v)
 	}
 }
+
+// Bruno replaces the category of a loan that he does not see.
+func TestReplacingACategoryMovesTheLoansOn(t *testing.T) {
+	b := newBook(t)
+	id := b.loan(nil)
+	b.must(b.DeleteCategory(ctx, b.Bruno, b.Fees, &b.Food))
+	if c := b.loanView(b.Alice, id).Terms.InterestCategory; c == nil || *c != b.Food {
+		t.Fatalf("category = %v", c)
+	}
+	b.must(b.DeleteCategory(ctx, b.Bruno, b.Food, nil))
+	if c := b.loanView(b.Alice, id).Terms.InterestCategory; c != nil {
+		t.Fatalf("category = %v", c)
+	}
+}

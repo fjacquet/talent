@@ -145,7 +145,8 @@ test('the menu goes to the top on a computer, and a phone does not change', asyn
   await expect(euros).toBeHidden()
   await expect(nav(page, 'Comptes')).toHaveAttribute('aria-current', 'page')
   await button.click()
-  await page.getByRole('heading', { level: 1 }).click()
+  // Beside the panel, which may lie over the title.
+  await page.mouse.click(4, 700)
   await expect(euros).toBeHidden()
 
   // accessible() looks at 390 and 1280.

@@ -160,7 +160,7 @@ func table2(t *testing.T, capital string) []Row {
 	return rows
 }
 
-// go-financial divides by zero on no period, with or without a rate: it must not reach it.
+// No period is an error, with or without a rate, never a division by zero.
 func TestNoPeriodDoesNotPanic(t *testing.T) {
 	p := dec("1000")
 	for _, rate := range []string{"0", "0.01"} {

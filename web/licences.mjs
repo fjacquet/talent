@@ -37,6 +37,8 @@ const server = [
     const [name, dir] = line.split('\t')
     return section(name, texts(dir))
   }),
+  // Its formula of the instalment is taken over in internal/loan.
+  section('github.com/razorpay/go-financial v1.1.0 (part)', [readFileSync(join(web, '../internal/loan/LICENSE-go-financial'), 'utf8').trim()]),
 ]
 
 const lock = JSON.parse(readFileSync(join(web, 'package-lock.json'), 'utf8'))

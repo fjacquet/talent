@@ -100,3 +100,26 @@ CREATE POLICY read ON talent.loan_record FOR SELECT TO talent_app
 CREATE POLICY change ON talent.loan_record TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
     AND account_id IN (SELECT talent.accounts_at(3::smallint)));
+
+-- Replacing a category moves the loans on to the new one, on every account, hidden ones included. Without
+-- a replacement the foreign keys leave none.
+-- +goose StatementBegin
+CREATE FUNCTION talent.replace_loan_category(p_from uuid, p_to uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+DECLARE
+  sid uuid := nullif(current_setting('app.space_id', true), '')::uuid;
+BEGIN
+  IF NOT is_member() THEN
+    RAISE EXCEPTION 'not_found' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT FROM category WHERE space_id = sid AND id = p_to) THEN
+    RETURN;
+  END IF;
+  UPDATE loan SET interest_category_id = p_to WHERE space_id = sid AND interest_category_id = p_from;
+  UPDATE loan SET insurance_category_id = p_to WHERE space_id = sid AND insurance_category_id = p_from;
+END $$;
+-- +goose StatementEnd
+REVOKE EXECUTE ON FUNCTION talent.replace_loan_category(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.replace_loan_category(uuid, uuid) TO talent_app;
+GRANT SELECT, UPDATE (interest_category_id, insurance_category_id) ON talent.loan TO talent_policy;
+ALTER FUNCTION talent.replace_loan_category(uuid, uuid) OWNER TO talent_policy;

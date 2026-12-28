@@ -19,7 +19,7 @@ test('a provision is proposed, set aside for, paid and undone', async ({ page, s
   })
 
   await page.goto('/budgets')
-  await page.getByRole('link', { name: 'Créer la provision : Assurance' }).click()
+  await page.getByRole('link', { name: /Créer la provision : Assurance/ }).click()
   await expect(page.getByLabel('Nom')).toHaveValue('Assurance')
   await expect(page.getByLabel('Revient tous les (mois)')).toHaveValue('12')
   await expect(page.getByLabel(/^Montant à atteindre/)).toHaveValue(/^1.?200/)
@@ -32,7 +32,7 @@ test('a provision is proposed, set aside for, paid and undone', async ({ page, s
   await expect(total).toBeVisible()
   await page.goto('/')
   await page.getByRole('link', { name: /^À mettre de côté ce mois/ }).click()
-  await page.getByRole('button', { name: /^Mettre de côté : Assurance/ }).click()
+  await page.getByRole('button', { name: /^Mettre de côté .* : Assurance/ }).click()
   await expect(row).toContainText('Mis de côté ce mois-ci')
   await expect(total).toBeHidden()
   await accessible(page, 'provisions')

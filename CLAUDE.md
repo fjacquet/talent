@@ -59,7 +59,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Schedules** (`internal/ledger/schedule.go`): a near occurrence is an ordinary planned operation; `schedule_occurrence` remembers each day written, even once deleted, so that it is never written twice. After a change of step, `StepFrom` says which of them still count.
 
-**Loans** (`internal/loan` pure, `internal/ledger/loan.go`): an account of type `loan`, whose balance is minus what is due. Only the terms are stored; the table is computed on reading. Only `Pmt` of go-financial is used, and `go get -u` must leave go-echarts at the version noted in `go.mod`.
+**Loans** (`internal/loan` pure, `internal/ledger/loan.go`): an account of type `loan`, whose balance is minus what is due. Only the terms are stored; the table is computed on reading.
 
 **AI assistants** (`internal/httpapi/mcp.go`): `/mcp`, off without `TALENT_MCP=on`, answers a few read-only questions with the rights of the person whose personal token it gets. A new tool goes through the functions of the ledger, never SQL of its own.
 

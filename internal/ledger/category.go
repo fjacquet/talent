@@ -169,6 +169,9 @@ func (s *Service) DeleteCategory(ctx context.Context, who store.Who, id uuid.UUI
 		if _, err := tx.Exec(ctx, "SELECT replace_schedule_category($1, $2)", id, replacement); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, "SELECT replace_loan_category($1, $2)", id, replacement); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "SELECT delete_category($1, $2)", id, replacement); err != nil {
 			return err
 		}

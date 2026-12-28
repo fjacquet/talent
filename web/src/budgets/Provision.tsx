@@ -62,8 +62,9 @@ export function ProvisionGestures({ goal, named }: { goal: Goal; named?: boolean
   return (
     <div className="provision-gestures">
       {ask && (
-        <Button isDisabled={busy} aria-label={label(t('setAside'))} onPress={() => act(() => api.POST('/spaces/{space}/goals/{id}/set-aside', { params: { path }, body }))}>
+        <Button isDisabled={busy} onPress={() => act(() => api.POST('/spaces/{space}/goals/{id}/set-aside', { params: { path }, body }))}>
           {t('setAside')} <Money value={ask.amount} currency={ask.currency} />
+          {named && <span className="sr-only"> : {goal.name}</span>}
         </Button>
       )}
       <Button isDisabled={busy} aria-label={label(t('provisionPaid'))} onPress={() => setPaying(true)}>
@@ -162,9 +163,10 @@ export function Proposals({ goals }: { goals: Goal[] }) {
       <ul className="card list budget-lines">
         {found.map((p) => (
           <li key={p.id}>
-            <Link to="/goals/new" state={p} aria-label={`${t('newProvision')} : ${p.name}`}>
+            <Link to="/goals/new" state={p}>
               <span className="name">
-                <Plus aria-hidden="true" /> {p.name}
+                <Plus aria-hidden="true" /> <span className="sr-only">{t('newProvision')} : </span>
+                {p.name}
               </span>
               <Money value={p.amount.amount} currency={p.amount.currency} />
               <span className="hint">{t('everyMonths', { count: p.every })}</span>

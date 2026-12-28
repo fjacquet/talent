@@ -95,6 +95,12 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 			total += n
 		}
 	}
+	for _, x := range d.Loans {
+		in := LoanInput{Kind: x.Kind, Every: x.Every, FirstOn: x.FirstOn, Count: x.Count, Insurance: x.Insurance, Rates: x.Rates}
+		if err := in.check(x.Insurance.Currency); err != nil {
+			return nil, unreadable("loan %s: %w", x.Account, err)
+		}
+	}
 	var logos []*ExportLogo
 	for _, x := range d.Accounts {
 		logos = append(logos, x.Logo)
