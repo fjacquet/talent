@@ -56,7 +56,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Addr: ":8080", Origin: "https://a.example"}
+	want := Config{Addr: ":8080", Origin: "https://a.example", Quotes: true}
 	if c != want {
 		t.Fatalf("got %+v, want %+v", c, want)
 	}
@@ -106,5 +106,22 @@ func TestDemoStaysOnOneMachine(t *testing.T) {
 	}
 	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "http://localhost:8080", "TALENT_DEMO": "yes"})); err == nil {
 		t.Error("TALENT_DEMO=yes: want an error")
+	}
+}
+
+// Automatic quotes are on unless the server says off; the demonstration never asks outside.
+func TestQuotesSetting(t *testing.T) {
+	for value, want := range map[string]bool{"": true, "on": true, "off": false} {
+		c, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_QUOTES": value}))
+		if err != nil || c.Quotes != want {
+			t.Errorf("%q: quotes = %v, %v", value, c.Quotes, err)
+		}
+	}
+	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_QUOTES": "no"})); err == nil {
+		t.Error("TALENT_QUOTES=no: want an error")
+	}
+	c, err := Load(env(map[string]string{"TALENT_ORIGIN": "http://localhost:8080", "TALENT_DEMO": "1"}))
+	if err != nil || c.Quotes {
+		t.Errorf("demonstration: quotes = %v, %v", c.Quotes, err)
 	}
 }

@@ -2820,6 +2820,24 @@ td small.hint {
   color: var(--on-green-soft);
 }
 
+/* Automatic quotes: a listing to choose is a row that is pressed; the source is a link like the others. */
+button.position {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hint a {
+  color: var(--link);
+}
+
+.split-warning {
+  padding-bottom: 0.5rem;
+}
+
 /* Reports: the choice of accounts, the saved ones, two periods side by side, and the printed page. */
 .report-controls,
 .report-accounts fieldset {

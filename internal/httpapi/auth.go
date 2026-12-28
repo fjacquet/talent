@@ -30,6 +30,8 @@ type api struct {
 	limiter *limiter
 	// searches and uploads count the logo searches and images of each person.
 	searches, uploads *limiter
+	// quoting counts what a person makes the server ask the source of quotes.
+	quoting *limiter
 	// puts holds one place for each change of logo being handled.
 	puts chan struct{}
 	// imports counts the files of each person; reading holds one place for each being read.
@@ -190,6 +192,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.holding)},
 		{"PATCH /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.updateHolding)},
 		{"DELETE /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.deleteHolding)},
+		{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", a.requireSpace(a.searchQuotes)},
 		{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", a.requireSpace(a.setPrice)},
 		{"DELETE /api/v1/spaces/{space}/holdings/{id}/prices", a.requireSpace(a.deletePrice)},
 		{"POST /api/v1/spaces/{space}/prices", a.requireSpace(a.importPrices)},

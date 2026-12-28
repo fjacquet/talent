@@ -482,15 +482,21 @@ func TestRestorePositions(t *testing.T) {
 	c := s.clients[holder]
 	c.want(c.do("POST", s.fill("/spaces/{space}/trades", holder), s.fill(`{"id":"{newTrade}","holding_id":"{jointHolding}",
 		"day":"2026-02-02","kind":"buy","quantity":"0.00012345","amount":{"amount":"2.00","currency":"CHF"}}`, holder)), http.StatusCreated)
+	var alice store.Who
+	if err := s.db.Super.QueryRow(context.Background(), "SELECT space_id, user_id FROM talent.account_access WHERE account_id = $1",
+		s.values["private"]).Scan(&alice.Space, &alice.User); err != nil {
+		t.Fatal(err)
+	}
+	s.quoted(alice, uuid.MustParse(s.values["jointHolding"]), "HID2.SW", "2026-02-03")
 	positions := func(export []byte) string {
 		var d map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(unzip(t, export)["talent.json"]), &d); err != nil {
 			t.Fatal(err)
 		}
-		if len(d["holdings"]) == 0 || len(d["trades"]) == 0 || len(d["prices"]) == 0 {
+		if len(d["holdings"]) == 0 || len(d["trades"]) == 0 || len(d["prices"]) == 0 || len(d["quotes"]) == 0 || len(d["quote_splits"]) == 0 {
 			t.Fatal("no positions in the export")
 		}
-		return string(d["holdings"]) + string(d["trades"]) + string(d["prices"])
+		return string(d["holdings"]) + string(d["trades"]) + string(d["prices"]) + string(d["quotes"]) + string(d["quote_splits"])
 	}
 	export := s.export(t, holder, "fr")
 	other := newWorld(t)

@@ -10,6 +10,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -224,6 +225,8 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 	number := func(n, places int) string {
 		return strconv.Itoa(r.IntN(n)) + "." + fmt.Sprintf("%0*d", places, r.IntN(pow(places)))
 	}
+	// The money of the account, which the movements of this test do not touch.
+	cash := b.lastWorth()
 	compare := func(round string) {
 		t.Helper()
 		full, seen := find(t, b.accounts(b.Alice), b.Joint), find(t, b.accounts(b.Bruno), b.Joint)
@@ -240,6 +243,46 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 			}
 			return strings.Join(s, ", ") + " without " + strings.Join(lacks(a), ",")
 		}
+		// The pages of the positions add up to the total of the account, and the net worth to both.
+		list, err := b.Portfolio(ctx, b.Alice, b.Joint)
+		b.must(err)
+		pages, totals := map[string]*apd.Decimal{}, map[string]*apd.Decimal{}
+		add := func(into map[string]*apd.Decimal, currency string, v *apd.Decimal) {
+			if into[currency] == nil {
+				into[currency] = new(apd.Decimal)
+			}
+			_, err := apd.BaseContext.WithPrecision(38).Add(into[currency], into[currency], v)
+			b.must(err)
+		}
+		for _, p := range list.Positions {
+			if p.Value != nil {
+				add(pages, p.Value.Currency, &p.Value.Amount)
+			}
+		}
+		for _, v := range full.Values {
+			add(totals, v.Currency, &v.Amount)
+		}
+		worth := b.lastWorth()
+		for _, currency := range []string{"CHF", "USD", "EUR", "JPY"} {
+			want := new(apd.Decimal)
+			if totals[currency] != nil {
+				want = totals[currency]
+			}
+			page, net := new(apd.Decimal), new(apd.Decimal)
+			if pages[currency] != nil {
+				page = pages[currency]
+			}
+			if worth[currency] != nil {
+				net.Set(worth[currency])
+			}
+			if cash[currency] != nil {
+				_, err := apd.BaseContext.WithPrecision(38).Sub(net, net, cash[currency])
+				b.must(err)
+			}
+			if page.Cmp(want) != 0 || net.Cmp(want) != 0 {
+				t.Fatalf("%s %s: pages %s, account %s, net worth %s", round, currency, page.Text('f'), want.Text('f'), net.Text('f'))
+			}
+		}
 		if text(full) != text(seen) {
 			t.Fatalf("%s: the balance level sees %s, a reader %s", round, text(seen), text(full))
 		}
@@ -252,10 +295,16 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 			currency := []string{"CHF", "USD", "JPY"}[r.IntN(3)]
 			super(`INSERT INTO talent.holding (space_id, id, account_id, name, symbol, nature, currency)
 				VALUES ($1, $2, $3, $4, $4, 'security', $5)`, b.Alice.Space, id, b.Joint, "H"+strconv.Itoa(i), currency)
+			super(`INSERT INTO talent.trade (space_id, id, holding_id, account_id, currency, day, kind, quantity)
+				VALUES ($1, gen_random_uuid(), $2, $3, $4, '2025-12-01', 'in', 1000000000)`, b.Alice.Space, id, b.Joint, currency)
 			for j := range r.IntN(12) {
 				day := time.Date(2026, 1, 1+r.IntN(100), 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
 				kind := []string{"buy", "buy", "in", "reward", "split", "sell", "out", "fee", "dividend"}[r.IntN(9)]
 				quantity, per, amount := number(20, 8), "1", number(5000, 2)
+				// As the program writes them: in the decimals of the currency.
+				if currency == "JPY" {
+					amount, _, _ = strings.Cut(amount, ".")
+				}
 				switch kind {
 				case "split":
 					quantity, per = strconv.Itoa(1+r.IntN(7)), strconv.Itoa(1+r.IntN(7))
@@ -271,12 +320,36 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 					cancelled, entered) VALUES ($1, gen_random_uuid(), $2, $3, $4, $5::text::date, $6, $7::text::numeric,
 					$8::text::numeric, $9::text::numeric, $10, now() + make_interval(secs => $11))`,
 					b.Alice.Space, id, b.Joint, currency, day, kind, quantity, per, amount, r.IntN(10) == 0, j)
+				// The source announces most of them, on the day or near it, with the ratio or another.
+				if kind == "split" && r.IntN(4) != 0 {
+					said, _ := time.Parse(time.DateOnly, day)
+					ratio := quantity
+					if r.IntN(5) == 0 {
+						ratio = "9"
+					}
+					super(`INSERT INTO talent.quote_split (space_id, holding_id, account_id, day, numerator, denominator)
+						VALUES ($1, $2, $3, $4::text::date, $5::text::numeric, $6::text::numeric) ON CONFLICT DO NOTHING`,
+						b.Alice.Space, id, b.Joint, said.AddDate(0, 0, r.IntN(7)-3).Format(time.DateOnly), ratio, per)
+				}
 			}
 			for range r.IntN(3) {
 				day := time.Date(2026, 1, 1+r.IntN(100), 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
 				super(`INSERT INTO talent.price (space_id, holding_id, account_id, currency, day, price, source)
 					VALUES ($1, $2, $3, $4, $5::text::date, $6::text::numeric, 'manual') ON CONFLICT DO NOTHING`,
 					b.Alice.Space, id, b.Joint, currency, day, number(300, 1+r.IntN(12)))
+			}
+			// Quotes in any currency, on days that may have a price too, and splits of the source.
+			unit := []string{"CHF", "USD", "EUR"}[r.IntN(3)]
+			for _, table := range []string{"quote (space_id, holding_id, account_id, currency, day, price) VALUES ($1, $2, $3, $4, $5::text::date, $6::text::numeric)",
+				"quote_split (space_id, holding_id, account_id, day, numerator, denominator) VALUES ($1, $2, $3, $5::text::date, $6::text::numeric, $4::text::numeric)"} {
+				for range r.IntN(3) {
+					day := time.Date(2026, 1, 1+r.IntN(100), 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+					first := unit
+					if strings.HasPrefix(table, "quote_split") {
+						first = strconv.Itoa(1 + r.IntN(4))
+					}
+					super("INSERT INTO talent."+table+" ON CONFLICT DO NOTHING", b.Alice.Space, id, b.Joint, first, day, number(300, 2))
+				}
 			}
 		}
 		compare("round " + strconv.Itoa(round))

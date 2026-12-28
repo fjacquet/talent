@@ -14,10 +14,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/testdb"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
@@ -47,10 +49,20 @@ type stage struct {
 	member [people]string
 }
 
+// noQuotes is a source that finds nothing: nothing leaves a test.
+type noQuotes struct{}
+
+func (noQuotes) Search(context.Context, string) ([]string, error) { return nil, nil }
+
+func (noQuotes) History(context.Context, string, time.Time) (quotes.History, error) {
+	return quotes.History{}, quotes.ErrFailed
+}
+
 func newStage(t *testing.T, skipChecks bool) *stage {
 	t.Helper()
 	w := newWorld(t)
 	w.ledger.SkipAccessChecks = skipChecks
+	w.ledger.Quotes = noQuotes{}
 	f := testdb.Seed(t, w.db)
 	ctx := context.Background()
 	space := f.Alice.Space
@@ -442,6 +454,7 @@ func (s *stage) copy(t *testing.T) *stage {
 	c := *s
 	c.world = worldOn(t, s.db.Copy(t), s.now)
 	c.ledger.SkipAccessChecks = s.ledger.SkipAccessChecks
+	c.ledger.Quotes = s.ledger.Quotes
 	for i, from := range s.clients {
 		to := *from
 		to.w, to.cookies = c.world, maps.Clone(from.cookies)
@@ -463,7 +476,7 @@ func (s *stage) ledgerState(t *testing.T) (state string) {
 	t.Helper()
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
-		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "saved_report", "saved_report_account"} {
+		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "quote_split", "saved_report", "saved_report_account"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

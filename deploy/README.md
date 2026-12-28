@@ -188,6 +188,17 @@ personne. L'ouvrir révoque ses anciennes clés, ses sessions et ses codes.
 docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 ```
 
+## Cours automatiques
+
+Pour les titres et la crypto détenus, et seulement après qu'une personne a confirmé le symbole, le
+serveur demande les cours à **Yahoo Finance** (`query1.finance.yahoo.com`, en HTTPS), à l'ouverture de
+Talent et au plus une fois par jour et par position. Seuls partent un symbole, un ISIN lors d'une
+recherche, et une date : ni quantité, ni montant, ni nom. Yahoo voit l'adresse du serveur. Le service
+n'est pas officiel : il peut refuser ou changer ; un refus arrête les demandes jusqu'au lendemain.
+
+Pour tout éteindre, mettez `TALENT_QUOTES=off` dans `.env`, puis `docker compose up -d --wait`. Les cours
+déjà reçus restent, la saisie et les fichiers CSV aussi.
+
 ## Familles supprimées
 
 Un administrateur supprime sa famille depuis l'application : elle devient aussitôt inaccessible.
