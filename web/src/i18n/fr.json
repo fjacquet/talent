@@ -197,7 +197,7 @@
   "awaited": "l’autre côté manque encore",
   "arrived": "reçu {{amount}}",
   "left": "parti {{amount}}",
-  "isCleared": "✓ pointée",
+  "isCleared": "✓\u00a0pointée",
   "planned": "Prévue",
   "cancelled": "Annulée",
   "newAccount": "Nouveau compte",
