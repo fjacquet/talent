@@ -104,9 +104,10 @@ export function Home() {
               <ChevronRight aria-hidden="true" />
             </p>
           </Link>
-          <CompleteFrom from={month.from} />
         </div>
         <div className="home-body">
+          {/* Below the green head, where a hint can be read. */}
+          <CompleteFrom from={month.from} />
           <div className="section-head">
             <h2>{t('navAccounts')}</h2>
             <Link to="/accounts" aria-label={t('allAccounts')}>
