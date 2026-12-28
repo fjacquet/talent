@@ -57,3 +57,9 @@ export function monthOf(date: string) {
 /** A civil date in words, such as "Friday 25 December". */
 export const dateText = (date: string, language: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+
+const ordinals: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
+
+/** A day of a month in figures, as said after "the": 1st, 2nd; in French 1er, then the number alone. */
+export const ordinalDay = (day: number, language: string) =>
+  language.startsWith('fr') ? `${day}${day === 1 ? 'er' : ''}` : `${day}${ordinals[new Intl.PluralRules('en', { type: 'ordinal' }).select(day)]}`

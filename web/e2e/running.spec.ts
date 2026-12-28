@@ -269,3 +269,16 @@ test('back from an operation, the list under a curve is where it was left', asyn
     expect(Math.abs((await top()) - left), path).toBeLessThanOrEqual(2)
   }
 })
+
+test('a period before that cannot be read is said, and nothing is drawn of it', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  await operation(page, space, courant, '-40', 'CHF', { category: c['Alimentation'], date: ago(400) })
+  await operation(page, space, courant, '-2', 'CHF', { category: c['Alimentation'] })
+  // Of the two readings, only that of the period before has an end.
+  await page.route(/\/reports\/running\?.*[?&]to=/, (route) => route.fulfill({ status: 500, body: '' }))
+  await page.goto(of(c['Alimentation']))
+  await expect(card(page).locator('.now')).toContainText(amount('2,00 CHF'))
+  await expect(card(page).getByRole('alert')).toBeVisible()
+  await expect(card(page).locator('polyline.behind')).toHaveCount(0)
+  await expect(card(page)).not.toContainText('En pointillé')
+})

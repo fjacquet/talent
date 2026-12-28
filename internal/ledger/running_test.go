@@ -268,3 +268,15 @@ func TestRunningTotalByMonth(t *testing.T) {
 		t.Errorf("nothing = %+v", got.Months)
 	}
 }
+
+// Months are given for as many as the line has points at most: a day typed far in the past gives none.
+func TestRunningTotalOfTooManyMonths(t *testing.T) {
+	b := newBudgetBook(t) // the clock says 2026-04-15
+	b.add(b.Joint, "2026-04-01", "-5.00", &b.Food)
+	for from, months := range map[ledger.Date]int{"1993-01-01": 400, "1992-12-31": 0} {
+		got := b.running(b.Alice, ledger.RunningQuery{From: from, Category: &b.Food, Side: "spent", Currency: "CHF"})
+		if len(got.Months) != months || end(t, got) != "5.00" {
+			t.Errorf("from %s: %d months, want %d", from, len(got.Months), months)
+		}
+	}
+}

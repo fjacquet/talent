@@ -7294,7 +7294,7 @@ export interface components {
                 /** @description What was added up from the start to the end of that day; absent when no amount can hold it */
                 balance?: components["schemas"]["Money"];
             }[];
-            /** @description Of a category: the total of each calendar month from from to to, both possibly in part */
+            /** @description Of a category: the total of each calendar month from from to to, both possibly in part; absent beyond 400 months */
             months?: {
                 /** @description YYYY-MM */
                 month: string;

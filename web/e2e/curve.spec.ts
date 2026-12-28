@@ -350,8 +350,9 @@ test('the forecast of a currency lists what is late with its own day, and the cu
   await call(page, 'PUT', `/spaces/${space}/accounts/view`, {
     accounts: accounts.map((a, position) => ({ account_id: a.id, group: '', position, hidden: false, in_total: a.id !== aside })),
   })
-  await operation(page, space, courant, '-40', 'CHF', { payee: 'En retard', date: ago(3) })
-  server.sql("UPDATE talent.operation SET state = 'planned'")
+  const late = await operation(page, space, courant, '-40', 'CHF', { payee: 'En retard', date: ago(3) })
+  // This one alone: the database is shared with the other tests of the worker.
+  server.sql(`UPDATE talent.operation SET state = 'planned' WHERE id = '${late.id}'`)
   for (const [account_id, payee] of [[courant, 'Régie'], [second, 'Club'], [aside, 'Ailleurs']]) {
     await call(page, 'POST', `/spaces/${space}/schedules`, {
       id: crypto.randomUUID(), account_id, amount: { amount: '-500', currency: 'CHF' }, payee, every: 1, unit: 'month', start: day(5),

@@ -3548,7 +3548,7 @@ components:
               balance: { $ref: "#/components/schemas/Money", description: "What was added up from the start to the end of that day; absent when no amount can hold it" }
         months:
           type: array
-          description: "Of a category: the total of each calendar month from from to to, both possibly in part"
+          description: "Of a category: the total of each calendar month from from to to, both possibly in part; absent beyond 400 months"
           items:
             type: object
             additionalProperties: false

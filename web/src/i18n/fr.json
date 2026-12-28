@@ -1550,5 +1550,6 @@
   "runningSame": "Autant que la période d’avant au même jour",
   "beforePeriod": "En pointillé, la période d’avant : du {{from}} au {{to}}",
   "monthUnderWay": "en cours",
-  "monthUntil": "jusqu’au {{day}}"
+  "monthUntil": "jusqu’au {{day}}",
+  "monthSince": "depuis le {{day}}"
 }

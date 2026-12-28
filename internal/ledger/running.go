@@ -227,12 +227,16 @@ func addedUp(byDay map[time.Time]*apd.Decimal, first, last time.Time, currency s
 }
 
 // monthTotals is the difference of the running total over each calendar month from first to last, so
-// that the months add up to the last point.
+// that the months add up to the last point. None beyond maxShort of them, as for the points: a day typed
+// far in the past would give thousands.
 func monthTotals(byDay map[time.Time]*apd.Decimal, first, last time.Time, currency string) []MonthTotal {
 	if first.After(last) {
 		return nil
 	}
 	days := ends(first, last, 1)
+	if len(days) > maxShort {
+		return nil
+	}
 	totals := totalsAt(byDay, days)
 	out := make([]MonthTotal, len(days))
 	for i := range days {

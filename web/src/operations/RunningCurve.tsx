@@ -4,13 +4,14 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import { useSession } from '../auth/session'
-import { dateText, shiftDate, shiftMonth, today } from '../lib/dateInput'
+import { dateText, ordinalDay, shiftDate, shiftMonth, today } from '../lib/dateInput'
 import { D, formatMoney } from '../money/money'
 import { useOffline } from '../offline/Offline'
 import { periodBefore, shifted } from '../reports/before'
 import { Segments } from '../reports/Segments'
 import { Card } from '../ui/Card'
 import { Curve } from '../ui/Curve'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { Figures } from '../ui/Figures'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
@@ -62,7 +63,7 @@ function Running({ filters }: { filters: Filtering }) {
     placeholderData: keepPreviousData,
   })
   const end = filters.to || now
-  const other = !budget && from && from <= now && from <= end ? periodBefore(from, end, now) : undefined
+  const other = !budget && from && from <= now && from <= end ? periodBefore(from, end, now, dated) : undefined
   const last = useQuery({
     ...running({ ...selection, from: other?.from, to: other?.to }),
     enabled: !!other,
@@ -85,12 +86,12 @@ function Running({ filters }: { filters: Filtering }) {
   const monthName = (d: string) => dateText(d, i18n.language, { month: 'long', year: 'numeric' })
   // A month that the period cuts says from or to which day; the dates of the filters cut, not the first operation.
   const within = (d: string) => monthWithin(d, from && data!.from, data!.to, now)
-  const dayNumber = (d: string) => dateText(d, i18n.language, { day: 'numeric' })
+  const dayNumber = (d: string) => ordinalDay(Number(d.slice(8)), i18n.language)
   const monthSaid = (d: string) => {
     const { since, until, underWay } = within(d)
     return [
       monthName(d),
-      since && t('curveSince', { day: dayNumber(since) }),
+      since && t('monthSince', { day: dayNumber(since) }),
       until && t('monthUntil', { day: dayNumber(until) }),
       underWay && t('monthUnderWay'),
     ].filter(Boolean).join(', ')
@@ -189,6 +190,7 @@ function Running({ filters }: { filters: Filtering }) {
               )
             }}
           </Curve>
+          {!byMonths && <ErrorMessage error={last.error} />}
           {!byMonths && !!behind?.length && (
             <p className="hint">{t('beforePeriod', { from: day(other!.from), to: day(other!.to) })}</p>
           )}
