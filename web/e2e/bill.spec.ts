@@ -102,11 +102,24 @@ test('a picture of a bill fills the entry, also without network', async ({ page,
   expect(violations).toEqual([])
 })
 
+test('a picture larger than the reading size is reduced, then read', async ({ page, server, authenticator: _ }) => {
+  await books(page, server)
+  await open(page)
+  const large = Buffer.from(encodeQR(bill('1949.75'), 'gif', { scale: 32 }))
+  // The width, as the GIF header says it.
+  expect(large.readUInt16LE(6)).toBeGreaterThan(1600)
+  await picture(page).setInputFiles(image(large))
+  await expect(amountField(page)).toHaveValue('1949,75')
+})
+
 test('an unreadable picture says so', async ({ page, server, authenticator: _ }) => {
   await books(page, server)
   await page.goto('/operations/new')
   await amountField(page).fill('12')
   await button(page, 'Facture QR').click()
+  // Under 16 px, a phone zooms the page on focus.
+  const font = await dialog(page).getByLabel('Ou collez le texte du QR').evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
+  expect(font).toBeGreaterThanOrEqual(16)
   const unreadable = dialog(page).getByText('Aucun code QR n’a été lu sur cette image.')
   await picture(page).setInputFiles(image(drawnPng(600, 600, [20, 80, 60]), 'png'))
   await expect(unreadable).toBeVisible()
