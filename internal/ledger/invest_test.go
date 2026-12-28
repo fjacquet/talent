@@ -591,6 +591,35 @@ func TestSituationOfSecuritiesEnteredAndTakenOut(t *testing.T) {
 	}
 }
 
+func TestSituationLeavesTheMoneyOfWhatItLeavesAside(t *testing.T) {
+	b, h := investBook(t) // the clock says 2026-04-15: since 2026-03-15
+	coin := b.holding(b.Alice, b.Joint, "Sample Coin", "COIN", "CHF")
+	chf := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, l := range changed(b.situation(b.Alice)) {
+			if strings.HasPrefix(l, "CHF") {
+				got = append(got, l)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%v, want %v", got, want)
+		}
+	}
+	// Bought since for 10 000, fee included, then one entry: neither the units nor their money.
+	b.trade(b.Alice, deal(h, "2026-04-01", "buy", "10", "9995.00", "5.00"))
+	b.trade(b.Alice, deal(h, "2026-04-02", "in", "1", "900.00", ""))
+	chf("CHF 0.00 0 1 0")
+	// Sold in part: that money goes too. The dividend stays, less its tax.
+	b.trade(b.Alice, deal(h, "2026-04-03", "sell", "4", "4000.00", "1.00"))
+	b.trade(b.Alice, deal(h, "2026-04-04", "dividend", "", "20.00", "7.00"))
+	chf("CHF 13.00 0 1 0")
+	// Held before without a price of that day, bought since for 10 000: the purchase is no loss.
+	b.trade(b.Alice, deal(coin, "2026-03-01", "reward", "1", "", ""))
+	b.trade(b.Alice, deal(coin, "2026-04-05", "buy", "1", "10000.00", ""))
+	chf("CHF 13.00 0 1 1")
+}
+
 func TestPortfolioOfAll(t *testing.T) {
 	b, h := investBook(t)
 	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))

@@ -33,7 +33,8 @@ type SituationLine struct {
 	Change *money.Money `json:"change,omitempty"`
 	// AddedAccounts counts the accounts opened since, AddedHoldings the holdings of the others that had
 	// securities entered or taken out by hand, Unpriced the holdings without a price on one of the two days. A
-	// holding counted in one of the last two is on neither side.
+	// holding counted in one of the last two is on neither side, and so is the money of its buys and
+	// sales since.
 	AddedAccounts int `json:"added_accounts"`
 	AddedHoldings int `json:"added_holdings"`
 	Unpriced      int `json:"unpriced"`
@@ -54,6 +55,10 @@ type part struct {
 	opening *apd.Decimal
 	// entered marks a holding with securities entered or taken out by hand since.
 	entered bool
+	// money is what the buys and sales of a holding moved since, fees included, in paidIn, the currency
+	// of its account.
+	money  *apd.Decimal
+	paidIn string
 }
 
 // changes compares what there was with what there is now, per currency. What there was has its own
@@ -90,15 +95,23 @@ func changes(then, now []part) []SituationLine {
 		}
 		_, _ = sign(l.total, l.total, amount)
 	}
+	// A holding left aside takes the money it moved with it.
+	leave := func(p part) {
+		if p.money != nil {
+			add(p.paidIn, p.money, exact.Sub)
+		}
+	}
 	for _, p := range now {
 		old, there := before[p.of]
 		switch {
 		case p.entered:
+			leave(p)
 			// A holding of an account opened since counts as that account only.
 			if l := of(p.currency); !opened[p.of.account] {
 				l.holdings++
 			}
 		case p.amount == nil || there && old.amount == nil:
+			leave(p)
 			of(p.currency).unpriced++
 		default:
 			add(p.currency, p.amount, exact.Add)
@@ -131,6 +144,35 @@ func (h *held) entered(since, upTo string) bool {
 	return slices.ContainsFunc(h.trades, func(t invest.Trade) bool {
 		return t.Day > since && t.Day <= upTo && (t.Kind == "in" || t.Kind == "out")
 	})
+}
+
+// paid reads, by movement, the money that the buys and sales of these accounts moved within what the
+// change compares: after since, or all of it in an account opened since. Dividends and the tax withheld
+// stay: they are money whatever the price.
+func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]string, since, upTo string) (map[string]*apd.Decimal, error) {
+	var all, added []uuid.UUID
+	for account, days := range open {
+		all = append(all, account)
+		if days[0] > since {
+			added = append(added, account)
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT t.id::text, o.amount::text FROM trade t
+		JOIN operation o ON o.space_id = t.space_id AND o.id = t.operation_id
+		WHERE t.space_id = `+curSpace+s.readable("t")+` AND t.account_id = ANY($1) AND NOT t.cancelled
+		AND t.kind IN ('buy', 'sell') AND o.state = 'posted' AND o.op_date <= $2::date
+		AND (o.op_date > $3::date OR t.account_id = ANY($4))`, all, upTo, since, added)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]*apd.Decimal{}
+	var id, amount string
+	_, err = pgx.ForEachRow(rows, []any{&id, &amount}, func() error {
+		m, _, err := apd.NewFromString(amount)
+		out[id] = m
+		return err
+	})
+	return out, err
 }
 
 // Situation gives, per currency, the change of the total since the same day of the month before, or
@@ -169,6 +211,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 		upTo := string(latest)
 
 		var then, now []part
+		currencies := map[uuid.UUID]string{}
 		rows, err := tx.Query(ctx, s.balances()+"SELECT id, k, currency, balance::text, opening_balance::text FROM o WHERE closed_on IS NULL",
 			[]time.Time{since, today}, upTo, nil)
 		if err != nil {
@@ -179,6 +222,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 		var currency, balance, opening string
 		_, err = pgx.ForEachRow(rows, []any{&id, &k, &currency, &balance, &opening}, func() error {
 			p := part{of: partKey{account: id}, currency: currency}
+			currencies[id] = currency
 			var err1, err2 error
 			p.amount, _, err1 = apd.NewFromString(balance)
 			p.opening, _, err2 = apd.NewFromString(opening)
@@ -198,6 +242,10 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 			return err
 		}
 		days := []string{string(out.Since), upTo}
+		paid, err := s.paid(ctx, tx, open, days[0], upTo)
+		if err != nil {
+			return err
+		}
 		for account, holdings := range of {
 			if opened, closed := open[account][0], open[account][1]; closed != "" || opened > upTo {
 				continue
@@ -217,6 +265,16 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 				}
 				p := value(values[1])
 				p.entered = h.entered(days[0], upTo)
+				p.paidIn = currencies[account]
+				for _, t := range h.trades {
+					if m := paid[t.ID]; m != nil {
+						if p.money == nil {
+							p.money = new(apd.Decimal)
+						}
+						// Sums of bounded amounts stay far within the precision.
+						_, _ = apd.BaseContext.WithPrecision(38).Add(p.money, p.money, m)
+					}
+				}
 				now = append(now, p)
 				if known[0] {
 					then = append(then, value(values[0]))
