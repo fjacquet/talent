@@ -49,10 +49,22 @@ func resolvePayee(ctx context.Context, tx pgx.Tx, name string) (*uuid.UUID, stri
 
 // payeeByName finds the payee that a name leads to: one of that name, else the target of a merged one.
 func payeeByName(name string) string {
-	return `SELECT t.id, t.name FROM payee p JOIN payee t ON t.space_id = p.space_id AND t.id = coalesce(p.merged_into, p.id)
+	return `SELECT t.id, t.name FROM ` + payeeTargets + `
 		WHERE p.space_id = ` + curSpace + ` AND lower(p.name) = lower(` + name + `)
-		ORDER BY p.merged_into IS NOT NULL, p.shared DESC, p.owner_id = ` + curUser + ` DESC, p.id LIMIT 1`
+		ORDER BY ` + payeeChoice + ` LIMIT 1`
 }
+
+// payeesByName is payeeByName for the names of the array $1 in one join: a lookup a name scans every
+// payee each time. It gives the name asked, then the id and name of its payee.
+const payeesByName = `SELECT DISTINCT ON (n.name) n.name, t.id, t.name FROM unnest($1::text[]) n(name)
+	JOIN ` + payeeTargets + ` ON p.space_id = ` + curSpace + ` AND lower(p.name) = lower(n.name)
+	ORDER BY n.name, ` + payeeChoice
+
+// payeeTargets is each payee p with the payee t that it stands for; payeeChoice says which p wins.
+const (
+	payeeTargets = `(payee p JOIN payee t ON t.space_id = p.space_id AND t.id = coalesce(p.merged_into, p.id))`
+	payeeChoice  = `p.merged_into IS NOT NULL, p.shared DESC, p.owner_id = ` + curUser + ` DESC, p.id`
+)
 
 // PayeeSuggestion is a payee and what its last operation had, when that one had a single line.
 type PayeeSuggestion struct {
