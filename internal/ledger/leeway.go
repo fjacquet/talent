@@ -91,11 +91,10 @@ type dueEntry struct {
 	stopped uuid.UUID
 }
 
-// regularDue is a regular payment that no series holds, expected on a day.
+// regularDue is a regular payment that no series holds, expected before the day asked.
 type regularDue struct {
 	account uuid.UUID
 	amount  money.Money
-	on      Date
 }
 
 // unscheduled are the regular payments expected from today to until that are not in the series.
