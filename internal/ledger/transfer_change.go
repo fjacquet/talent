@@ -306,9 +306,12 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		if !departs(live[0]) {
 			live[0], live[1] = live[1], live[0]
 		}
-		for _, o := range live {
-			if o.StatementID != nil || o.ClearedBy != nil {
-				return conflict("transfer_side_locked")
+		// Checked or locked, a side still takes a note.
+		if p.Sent != nil || p.Received != nil || p.Fee.Present || p.Date != nil {
+			for _, o := range live {
+				if o.StatementID != nil || o.ClearedBy != nil {
+					return conflict("transfer_side_locked")
+				}
 			}
 		}
 		for i, o := range live {

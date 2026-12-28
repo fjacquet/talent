@@ -512,3 +512,36 @@ func TestDeleteWithHiddenPartlyLinkedSide(t *testing.T) {
 		t.Fatalf("ids = %v, deleted = %v", ids, deleted)
 	}
 }
+
+// The note and nothing else is free on a side that is checked or locked (transitions.md).
+func TestNoteOfTransferWithCheckedSide(t *testing.T) {
+	for _, locked := range []bool{false, true} {
+		b := newBook(t)
+		move := chf(b.Private, b.Joint, "30.00")
+		b.transfer(b.Alice, move)
+		out := b.move(b.Alice, b.get(b.Alice, move.OutID), "clear")
+		if locked {
+			b.db.Lock(t, out.ID)
+		}
+		note := "x"
+		got, err := b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, 1}, ledger.TransferPatch{ReceivedNote: &note})
+		b.must(err)
+		if got.Operations[1].Note != "x" || got.Operations[0].Version != out.Version {
+			t.Fatalf("locked %v: %+v", locked, got.Operations)
+		}
+		got, err = b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, 2}, ledger.TransferPatch{Note: &note})
+		b.must(err)
+		if got.Operations[0].Note != "x" {
+			t.Fatalf("locked %v: %+v", locked, got.Operations[0])
+		}
+		day := ledger.Date("2026-02-02")
+		for _, p := range []ledger.TransferPatch{{Sent: money2("CHF", "31.00")}, {Received: money2("CHF", "31.00")},
+			{Fee: ledger.Set(money2("CHF", "1.00"))}, {Date: &day}} {
+			_, err = b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version + 1, 2}, p)
+			code(t, err, "transfer_side_locked")
+		}
+		// Bruno does not see the checked side: the answer of any side out of his reach.
+		_, err = b.UpdateTransfer(ctx, b.Bruno, move.ID, [2]int{out.Version + 1, 2}, ledger.TransferPatch{ReceivedNote: &note})
+		code(t, err, "transfer_other_side")
+	}
+}
