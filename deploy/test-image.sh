@@ -114,6 +114,7 @@ case $page in
 *"200 OK"*'<div id='*) ;;
 *) fail "the interface is not in the image: $page" ;;
 esac
+grep -qi '^Strict-Transport-Security: max-age=31536000' <<<"$page" || fail "no HSTS behind an https origin"
 # The text itself, not the interface answering for a missing file.
 licences=$(get /third-party-licences.txt)
 case $licences in

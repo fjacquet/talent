@@ -10,6 +10,7 @@ go:
 
 vuln:
 	go run $(GOVULNCHECK) ./...
+	cd web && npm audit --omit=dev --audit-level=high
 
 web-deps:
 	cd web && npm ci

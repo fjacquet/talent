@@ -15,7 +15,7 @@ export COMPOSE_PROJECT_NAME=$id
 export RESTIC_CACHE_DIR=$work/cache
 
 cleanup() {
-  docker rm -f -v "$pg" >/dev/null 2>&1 || true
+  docker rm -f -v "$pg" "talent-restore-check-$$-leftover" "$id-talent-restore-check-other" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -208,6 +208,32 @@ grep -q 'Sauvegarde RÉUSSIE, mais ÉCHEC de la conservation' <<<"$out" || fail 
 [ "$(snapshots)" = "$((n + 1))" ] || fail "failing retention: snapshot lost"
 [ -s ping.log ] || fail "failing retention: no ping although the backup succeeded"
 
+# A move to another server changes the host name, and retention must still reach the snapshots of the
+# old one. A repository apart, with days and months enough to fill every rule: the 2020 one is old
+# enough to go.
+moved() { restic -r "$work/moved" -p "$work/secrets/restic_password" "$@"; }
+earlier() { echo old | moved backup -q --tag talent --host "$1" --stdin --stdin-filename talent.dump --time "$2 03:00:00"; }
+moved init >/dev/null
+earlier old-server 2020-01-01
+for day in 2021-{01..12}-01 2021-12-02 2021-12-03; do earlier new-server "$day"; done
+set_env RESTIC_REPOSITORY "$work/moved" backup.env
+run ./backup.sh
+[ "$status" = 0 ] || fail "backup after a move"
+! moved snapshots --json | grep -q '"hostname":"old-server"' ||
+  fail "a snapshot taken before a move is kept for ever"
+# Nobody watches the monthly check: meeting the hourly backup, either one waits for the other's lock.
+(sleep 10; echo old) | moved backup -q --tag talent --stdin --stdin-filename talent.dump &
+holder=$!
+for _ in $(seq 50); do
+  [ -n "$(moved list locks --no-lock -q)" ] && break
+  sleep 0.2
+done
+[ -n "$(moved list locks --no-lock -q)" ] || fail "no lock to meet"
+run ./backup.sh
+[ "$status" = 0 ] || fail "retention does not wait for the lock of a reader"
+wait "$holder"
+set_env RESTIC_REPOSITORY "$work/repo" backup.env
+
 # The backup holds talent, and nothing of the other database.
 dumped=$(restic -r repo -p secrets/restic_password dump latest talent.dump | docker exec -i "$pg" pg_restore -f -)
 grep -q TALENT-MARKER <<<"$dumped" || fail "the backup does not hold the talent rows"
@@ -218,17 +244,35 @@ grep -qx 'talent.sealed 3' <<<"$live" && grep -qx 'talent.note 2' <<<"$live" || 
 hashes=$(sql 'SELECT rolname, rolpassword FROM pg_authid ORDER BY 1' postgres)
 left=$(restore_containers)
 : >docker.log
+: >restic.log
 run step restore-check
 [ "$status" = 0 ] || fail "restore check"
+[ "$(grep -cE '^(snapshots|dump) --retry-lock ' restic.log)" = 2 ] || fail "the restore check does not wait for a lock"
 # Read before the test's own queries are logged.
 ! grep "^exec .*$pg" docker.log | grep -v 'sh -c echo "${POSTGRES_USER:-postgres}"$' || fail "restore-check ran something on the live instance"
 [ "$(grep -E '^(talent|public)\.' <<<"$out")" = "$live" ] || fail "restored counts differ from: $live"
 grep -q "Instantané $(latest) du 2" <<<"$out" || fail "the snapshot and its time are not printed"
 grep -q '^run .*--network none .*--memory 512m' docker.log || fail "the throwaway container is not isolated"
+grep -q '^run .*--cpus 1 --oom-score-adj 1000 ' docker.log || fail "the throwaway container can starve its neighbours"
 [ "$(restore_containers)" = "$left" ] || fail "the throwaway container is still there"
 [ "$(sql 'SELECT rolname, rolpassword FROM pg_authid ORDER BY 1' postgres)" = "$hashes" ] || fail "the live roles changed"
 
 good=$(latest)
+
+# A power loss or a kill leaves a stopped throwaway instance holding a copy of the database: the next
+# check removes it with its volume, and nothing that another application runs on the server.
+leftover=talent-restore-check-$$-leftover
+other=$id-talent-restore-check-other
+docker run --name "$leftover" pgvector/pgvector:pg18 true >/dev/null
+docker run --name "$other" pgvector/pgvector:pg18 true >/dev/null
+volume=$(docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' "$leftover")
+[ -n "$volume" ] || fail "the leftover has no volume"
+run ./restore-check.sh
+[ "$status" = 0 ] || fail "restore check with a leftover"
+! docker inspect "$leftover" >/dev/null 2>&1 || fail "the leftover of an earlier check is kept"
+! docker volume inspect "$volume" >/dev/null 2>&1 || fail "the leftover's copy of the database is kept"
+docker inspect "$other" >/dev/null 2>&1 || fail "a container of another name was removed"
+docker rm -f -v "$other" >/dev/null
 
 # A docker error is not "POSTGRES_USER is unset", and a database without Talent's tables is not a success.
 FAIL_USER_PROBE=1 run ./restore-check.sh
