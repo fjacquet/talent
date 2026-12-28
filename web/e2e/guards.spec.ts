@@ -159,3 +159,38 @@ test('leaving while the one file is written stays away', async ({ page, server, 
   await page.waitForTimeout(1000)
   await expect(page).toHaveURL(/\/accounts$/)
 })
+
+test('Enter pressed twice saves a report once, and again after a failure', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  await operation(page, space, courant, '-20', 'CHF', { payee: 'Boulangerie' })
+  await page.goto('/reports')
+  await button(page, 'Enregistrer le rapport').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Nom').fill('Courses')
+  // The first answer is a failure: the next Enter must still send.
+  await page.route('**/reports/saved', (route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"code":"internal"}' }), { times: 1 })
+  await dialog.getByLabel('Nom').press('Enter')
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  const sent = await slowly(page, '**/reports/saved')
+  await dialog.getByLabel('Nom').press('Enter')
+  await dialog.getByLabel('Nom').press('Enter')
+  await expect(dialog).toBeHidden()
+  expect(sent).toHaveLength(1)
+})
+
+test('Enter pressed twice spends a recovery code once', async ({ page, server, authenticator }) => {
+  const [code] = await register(page, server)
+  await openApp(page)
+  await page.context().clearCookies()
+  await page.goto('/')
+  await authenticator.replace()
+  await button(page, 'Utiliser un code de secours').click()
+  await page.getByLabel('Code de secours').fill(code)
+  const sent = await slowly(page, '**/auth/recovery')
+  await page.getByLabel('Code de secours').press('Enter')
+  await page.getByLabel('Code de secours').press('Enter')
+  await expect(title(page, 'Ajoutez une clé d’accès')).toBeVisible()
+  expect(sent).toHaveLength(1)
+})

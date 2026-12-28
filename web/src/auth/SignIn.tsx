@@ -79,6 +79,8 @@ export function SignIn({ onDone }: { onDone: () => unknown }) {
           <form
             onSubmit={(event) => {
               event.preventDefault()
+              // Enter sends even while the button waits: a second sending would spend a used code.
+              if (busy) return
               void run(async () => {
                 await api.POST('/auth/recovery', { body: { code } })
                 announceSignIn()
