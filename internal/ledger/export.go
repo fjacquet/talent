@@ -201,6 +201,9 @@ type ExportAccount struct {
 	Minimum        *money.Money `json:"minimum,omitempty"`
 	Logo           *ExportLogo  `json:"logo,omitempty"`
 	Rights         []Right      `json:"rights"`
+	// Values and Unpriced are what the positions are worth, as the list of accounts says it.
+	Values   []money.Money `json:"values,omitempty"`
+	Unpriced []Unpriced    `json:"unpriced,omitempty"`
 }
 
 // ExportImport is one import of the person; Rows counts its rows by what became of them.
@@ -539,7 +542,8 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	for _, a := range accounts {
 		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, Closed: a.Closed, Level: a.Level,
 			Balance: a.Balance, Note: a.Note, OpeningBalance: a.OpeningBalance, OpeningDate: a.OpeningDate, Group: a.Group,
-			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID], Minimum: a.Minimum}
+			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID], Minimum: a.Minimum,
+			Values: a.Values, Unpriced: a.Unpriced}
 		if a.Level != levelNames[LevelBalance] {
 			out.IBAN, out.ClosedAt = iban[a.ID], closed[a.ID]
 		}

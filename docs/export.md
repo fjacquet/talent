@@ -47,7 +47,9 @@ est absent.
 `closed`, `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
 `note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total`, `minimum` (votre
 rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux des comptes dont vous
-êtes titulaire). Avec le droit `balance`, ni IBAN, ni note, ni ouverture, ni opérations.
+êtes titulaire), et pour un compte de titres `values[]` (la valeur des positions, par devise de cotation)
+et `unpriced[]` (ce qui n'a pas de cours : `currency`, `name` à partir du droit `read`). Avec le droit
+`balance`, ni IBAN, ni note, ni ouverture, ni opérations.
 
 **`logo`** : `id`, `file` (le chemin dans le ZIP), `site` (d'où vient l'image, s'il est connu).
 
@@ -106,7 +108,9 @@ Ce qui change :
 - les autres membres ne sont que des noms, avec leurs droits mais sans clé d'accès ;
 - on ne recrée que ce que la personne voyait : d'un virement dont elle ne voyait qu'un côté, l'autre
   moitié est « attendue » ; d'un compte dont elle ne voyait que le solde, il reste un compte ouvert à
-  ce solde ;
+  ce solde ; pour un compte de titres, la valeur des positions dans la devise du compte s'ajoute à ce
+  solde, en argent ; les valeurs dans une autre devise restent dans le fichier et ne sont pas reprises,
+  car rien n'est converti ;
 - la personne devient titulaire de chacun de ces comptes ;
 - les liens avec les lignes de banque sont datés du jour de la reprise ;
 - un import repris ne peut plus être annulé ;
