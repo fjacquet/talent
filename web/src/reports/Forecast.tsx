@@ -94,7 +94,7 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
   const estimate = (value: { amount: string }, signed?: boolean) =>
     line.estimated && Number(value.amount) !== 0 ? (
       <>
-        {t('about')} <Money value={value.amount} currency={currency} signed={signed} neutral={signed} round />
+        {t('about')} <Money value={value.amount} currency={currency} signed={signed} neutral={signed} round={Math.abs(Number(value.amount)) > 5} />
       </>
     ) : (
       money(value, signed)
@@ -136,12 +136,13 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
             : t('habitsSum')}
       </p>
       {habits && line.without_habits ? <p className="hint">{t('withoutHabits', { count: line.without_habits })}</p> : null}
+      {line.estimated && <p className="hint">{t('roundedSum')}</p>}
       {line.left_out && (
         <p className="hint">
           {t('leftOutExceptional')}
           {Number(line.left_out.spent.amount) !== 0 && <> {t('spent').toLocaleLowerCase(i18n.language)} {money(line.left_out.spent, true)}</>}
           {Number(line.left_out.received.amount) !== 0 && <> {t('receivedSide').toLocaleLowerCase(i18n.language)} {money(line.left_out.received, true)}</>}
-          {' · '}
+          {(Number(line.left_out.spent.amount) !== 0 || Number(line.left_out.received.amount) !== 0) && ' ·'}{' '}
           {line.left_out.operations.map((o) => (
             <Link key={`${o.id} ${o.amount.amount}`} className="left-out" to={`/operations/${o.id}`}>
               {day(o.date)} ({money(o.amount, true)})

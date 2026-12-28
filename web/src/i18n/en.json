@@ -736,6 +736,7 @@
   "about": "about",
   "belowAround": "Planned below the minimum around {{date}}:",
   "lowestToday": "Nothing planned below today.",
+  "roundedSum": "Rounded amounts: their sum may differ.",
   "leftOutExceptional": "Left out as exceptional:",
   "stoppedSeries_one": "{{count}} stopped series is not counted.",
   "stoppedSeries_other": "{{count}} stopped series are not counted.",

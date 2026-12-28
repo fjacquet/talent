@@ -736,6 +736,7 @@
   "about": "environ",
   "belowAround": "Prévu sous le minimum vers le {{date}} :",
   "lowestToday": "Rien de plus bas prévu qu’aujourd’hui.",
+  "roundedSum": "Montants arrondis : leur somme peut différer.",
   "leftOutExceptional": "Laissé de côté comme exceptionnel :",
   "stoppedSeries_one": "{{count}} série à l’arrêt n’est pas comptée.",
   "stoppedSeries_other": "{{count}} séries à l’arrêt ne sont pas comptées.",

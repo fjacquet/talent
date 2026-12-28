@@ -74,8 +74,8 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
     amount: { amount: '-20', currency: 'CHF' },
     payee: 'Club',
     every: 1,
-    unit: 'year',
-    start: day(200),
+    unit: 'month',
+    start: day(60),
   })
   server.sql('UPDATE talent.schedule SET stopped_at = now()')
   await call(page, 'POST', `/spaces/${space}/schedules`, {
@@ -98,6 +98,7 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
   await expect(forecast(page)).toContainText('des 6 derniers mois entiers')
   await expect(forecast(page)).toContainText('Prévu sous le minimum dès le')
   await expect(forecast(page)).toContainText('Au plus bas prévu')
+  await expect(forecast(page)).toContainText('Montants arrondis : leur somme peut différer.')
   await expect(forecast(page).locator('dd').last()).toContainText('environ')
   await expect(forecast(page)).toContainText('1 série à l’arrêt n’est pas comptée')
   await expect(forecast(page)).toContainText('Laissé de côté comme exceptionnel')
@@ -124,4 +125,19 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
   await expect(forecast(noe.page).getByRole('heading', { name: 'Euros (EUR)' })).toBeVisible()
   await expect(noe.page.locator('section[aria-labelledby="forecast"]')).not.toContainText('Courant')
   await noe.context.close()
+})
+
+test('a small estimate keeps its cents, and a purchase paid back leaves no stray separator', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const food = (await categories(page, space))['Alimentation']
+  for (let month = 1; month <= 6; month++) {
+    await operation(page, space, courant, '-1.40', 'CHF', { payee: 'Banque', category: food, date: before(month, 1) })
+  }
+  await operation(page, space, courant, '-9000', 'CHF', { payee: 'Garage', category: food, date: before(2, 10) })
+  await operation(page, space, courant, '9000', 'CHF', { payee: 'Garage', category: food, date: before(2, 12) })
+  await page.goto('/reports')
+  await expect(forecast(page).locator('dd').nth(2)).toContainText(/environ\s−4,\d\d/)
+  await expect(forecast(page)).toContainText(/Laissé de côté comme exceptionnel :\s?\d/)
 })

@@ -66,7 +66,9 @@ des comptes, sans la valeur des titres.
 
 Seul **Aujourd'hui** est un chiffre réel. Tout ce qui est marqué **Prévu**, en italique, et la courbe
 en tirets sont une estimation. Aujourd'hui et ce qui est à venir restent au centime ; ce qui dépend des
-habitudes est arrondi et précédé d'« environ » : à la dizaine, à la centaine dès 10 000. Elle se compose
+habitudes est arrondi et précédé d'« environ » : à la dizaine, à la centaine dès 10 000. Chaque
+montant est arrondi pour lui-même : leur somme peut différer du total affiché. Un montant que l'arrondi
+réduirait à zéro reste au centime, et un point le plus bas sous le minimum est arrondi vers le bas. Elle se compose
 de deux parts, montrées à part :
 
 - **Les opérations et séries à venir** : les opérations prévues et les jours suivants de vos
@@ -77,8 +79,9 @@ de deux parts, montrées à part :
 Les habitudes ne comptent que les lignes classées des opérations comptabilisées. N'y sont pas : les
 virements, les ajustements, les opérations sur titres, les lignes mises hors des rapports, ce qu'une
 échéance a écrit, et ce qui ressemble à une échéance en cours (même tiers, ou sans tiers mêmes
-catégories, et montant à 10 % près ou dans sa tolérance), pour ne pas compter deux fois un loyer. Une
-échéance qui commence après la fin de la prévision n'écarte rien.
+catégories, et montant à 10 % près ou dans sa tolérance), pour ne pas compter deux fois un loyer. Devant
+une échéance qui n'a pas encore commencé, les paiements faits à la main restent une habitude jusqu'à la
+veille de sa première occurrence.
 
 Une échéance **à l'arrêt** n'ajoute aucun jour à venir ; la page dit combien il y en a.
 
