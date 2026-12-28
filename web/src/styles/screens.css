@@ -457,7 +457,7 @@
   /* One line each: the mark, the name cut short, the balance. */
   .sidebar nav .shortcuts a {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(4rem, 1fr) minmax(0, auto);
     column-gap: 0.4rem;
     min-height: 32px;
     padding-inline: 0.75rem 0.4rem;
@@ -582,7 +582,7 @@
 
   .menubar .shortcuts a {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(4rem, 1fr) minmax(0, auto);
     align-items: center;
     column-gap: 0.5rem;
     min-height: 44px;
@@ -599,6 +599,12 @@
 
   .shortcuts a > :is(.hint, .estimate) {
     grid-column: 2 / -1;
+  }
+
+  /* Too long for its line, the balance is what is cut; its page and screen readers have it whole. */
+  .shortcuts a > [aria-hidden]:has(> .money) {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .sidebar .shortcuts :is(.money, .money .dec, .money .cur, .hint, .out-of-range) {
@@ -1078,6 +1084,8 @@ h4 {
 .account-grid .money {
   font-size: 1.2rem;
   white-space: normal;
+  /* Too long for its card, it wraps: never cut. */
+  overflow-wrap: anywhere;
 }
 
 /* The sign of an account: its logo on white, seen in both themes, else the icon of its type. */
@@ -1285,7 +1293,7 @@ h4 {
   /* On a phone the buttons that move an account go under it, and leave its name whole. */
   flex: 1 1 18rem;
   min-width: 0;
-  grid-template-columns: 32px 1fr auto 20px;
+  grid-template-columns: 32px minmax(5rem, 1fr) minmax(0, auto) 20px;
   align-items: center;
   column-gap: 0.6rem;
   min-height: 60px;
@@ -1307,6 +1315,8 @@ h4 {
 
 .account-link .money {
   text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .account-link .sub,
