@@ -504,13 +504,6 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		}
 		k := print{p.account, base(p.text)}
 		ranks[k] = append(ranks[k], p.text)
-		// A reference may hold colons: one that ends like a rank is also a rank of what precedes it.
-		if i := strings.LastIndexByte(p.text, ':'); strings.HasPrefix(p.text, "ref:") && i > len("ref:1") {
-			if n, err := strconv.Atoi(p.text[i+1:]); err == nil && n > 1 {
-				k.text = p.text[:i]
-				ranks[k] = append(ranks[k], p.text)
-			}
-		}
 		return nil
 	}); err != nil {
 		return nil, err
@@ -594,6 +587,17 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		var fresh []*importRow
 		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
 		if strings.HasPrefix(b, "ref:") {
+			// A reference may hold colons, so a fingerprint does not say whether its end is a rank, and no
+			// line keeps its reference: the ranks of this one are read up from the first.
+			// shortcut: a rank above one that an undo took away is not found, and its row is written twice;
+			// to end it, bank lines need their reference in a column.
+			have = nil
+			for n := 1; ; n++ {
+				if _, ok := linked[print{k.account, ranked(n)}]; !ok {
+					break
+				}
+				have = append(have, ranked(n))
+			}
 			// The rows held already first, each under a rank of its own amount and day: a reference
 			// held with another amount or day names another movement, which is not lost.
 			for _, r := range list {

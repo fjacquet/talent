@@ -714,3 +714,13 @@ func TestOneReferenceForThreeRowsIsHeldInAnyOrder(t *testing.T) {
 	b.exec(b.Alice, "DELETE FROM allocation WHERE line_id IN (SELECT id FROM bank_line WHERE amount = -10)")
 	want(t, decisions(b.preview(b.Alice, camt(ibanJoint, 100000, 1, 5, []bankEntry{twin, other, twin}))), "known", "known:unlinked", "known")
 }
+
+// A reference that ends like a rank of another is not that other one.
+func TestReferenceEndingLikeARankIsItsOwn(t *testing.T) {
+	b := newBook(t)
+	b.load(b.Alice, camt(ibanJoint, 100000, 1, 31, []bankEntry{{5, -2000, "A:2", "shop"}}))
+	_, r := b.load(b.Alice, camt(ibanJoint, 98000, 1, 31, []bankEntry{{5, -2000, "A", "other"}}))
+	if r.Accounts[0].Talent.String() != "960.00" {
+		t.Fatalf("books = %s", r.Accounts[0].Talent.String())
+	}
+}
