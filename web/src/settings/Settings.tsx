@@ -47,7 +47,7 @@ export function Settings() {
 
   return (
     <Page title={t('navSettings')} eyebrow={me.name}>
-      <div className="columns">
+      <div className="columns narrow">
         <div className="stack">
           <h2>{t('myself')}</h2>
           <NeedsNetwork>

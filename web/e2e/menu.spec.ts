@@ -9,7 +9,9 @@ test.use({ locale: 'fr-CH' })
 const phone = { width: 390, height: 844 }
 const computer = { width: 1280, height: 844 }
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Principale' })
-const column = ['Nouvelle opération', 'Accueil', 'Opérations', 'Échéances', 'Importer', 'Budget', 'Objectifs', 'Comptes', 'Ma bourse', 'Rapports', 'Réglages']
+// « À faire » says its number after its name.
+const named = (name: string) => new RegExp(`^${name}(, |$)`)
+const column = ['Nouvelle opération', 'À faire', 'Accueil', 'Opérations', 'Échéances', 'Importer', 'Budget', 'Objectifs', 'Comptes', 'Ma bourse', 'Rapports', 'Réglages']
 
 async function books(page: Page) {
   const space = await spaceId(page)
@@ -39,7 +41,7 @@ test('a phone reaches every everyday screen in two presses', async ({ page, serv
   await expect(nav(page).getByRole('link')).toHaveText(['Accueil', 'Opérations', '', 'Budget', 'Comptes'])
   for (const [screen, ...presses] of onPhone) {
     await page.goto('/')
-    for (const name of presses) await page.getByRole('link', { name, exact: true }).click()
+    for (const name of presses) await page.getByRole('link', { name: named(name) }).click()
     // The entry screen has a heading of its own.
     await expect(page.getByRole('heading', { level: 1, name: screen })).toBeVisible()
   }
@@ -66,7 +68,7 @@ test('a computer names every screen in a column that stays', async ({ page, serv
   await books(page)
   await page.goto('/')
   await expect(page.getByRole('navigation')).toHaveCount(1)
-  await expect(nav(page).getByRole('link')).toHaveText([...column.slice(0, 8), /^Courant/, ...column.slice(8)])
+  await expect(nav(page).getByRole('link')).toHaveText([column[0], /^À faire/, ...column.slice(2, 9), /^Courant/, ...column.slice(9)])
 
   // Once the figures are there: the title of the page then takes the focus.
   await page.waitForLoadState('networkidle')
@@ -74,7 +76,7 @@ test('a computer names every screen in a column that stays', async ({ page, serv
   await nav(page).getByRole('link', { name: column[0] }).focus()
   for (const name of column.slice(1)) {
     await page.keyboard.press('Tab')
-    await expect(nav(page).getByRole('link', { name, exact: true })).toBeFocused()
+    await expect(nav(page).getByRole('link', { name: named(name) })).toBeFocused()
     if (name !== 'Comptes') continue
     await page.keyboard.press('Tab')
     await expect(nav(page).getByRole('button', { name: 'Raccourcis des comptes' })).toBeFocused()
@@ -85,7 +87,7 @@ test('a computer names every screen in a column that stays', async ({ page, serv
   const current = nav(page).locator('[aria-current="page"]')
   for (const name of column.slice(1)) {
     await page.goto('/')
-    await nav(page).getByRole('link', { name, exact: true }).click()
+    await nav(page).getByRole('link', { name: named(name) }).click()
     await expect(current).toHaveText(name)
   }
 

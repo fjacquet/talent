@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useLocation } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { useBooks, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
@@ -21,6 +21,7 @@ import { useAction } from '../ui/useAction'
 import { useWide } from '../ui/useWide'
 import { SideBySide } from './SideBySide'
 import { useItems, type Books, type View } from './items'
+import { BackLink } from '../ui/BackLink'
 
 type Asked = 'adjust' | 'drop' | 'unlock'
 type Question = { asking?: Asked; setAsking: (asked?: Asked) => void }
@@ -47,10 +48,12 @@ function Screen({ id }: { id: string }) {
   const gone = query.error instanceof ApiError && query.error.status === 404
   const view = query.data
   const back = (
-    <Link to={`/accounts/${accountId}/statements`} className="back">
-      <ChevronLeft aria-hidden="true" />
-      {t('checkWithBank')}
-    </Link>
+    <BackLink>
+      <Link to={`/accounts/${accountId}/statements`} className="back">
+        <ChevronLeft aria-hidden="true" />
+        {t('checkWithBank')}
+      </Link>
+    </BackLink>
   )
   if (!view || !books || gone) {
     return (
@@ -112,6 +115,7 @@ function Screen({ id }: { id: string }) {
 }
 
 function Items({ view, books, editable, queryKey }: { view: View; books: Books; editable: boolean; queryKey: string[] }) {
+  const { state } = useLocation()
   const { t } = useTranslation()
   const { rows, shown, ticked, search, setSearch, tick, mark } = useItems(view, books, queryKey)
 
@@ -132,7 +136,7 @@ function Items({ view, books, editable, queryKey }: { view: View; books: Books; 
               </li>
             ))}
           </ul>
-          <Link to={`/accounts/${view.account_id}/lines`} className="button plain">
+          <Link to={`/accounts/${view.account_id}/lines`} state={state} className="button plain">
             {t('linesTitle')}
           </Link>
         </>

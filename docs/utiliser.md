@@ -7,9 +7,11 @@ Sur un téléphone, le menu du bas mène à l'**Accueil**, aux **Opérations**, 
 ces quatre écrans. **Rapports** et **Ma bourse** s'ouvrent depuis **Comptes** ; **Échéances** et
 **Importer** depuis **Opérations**.
 
-Sur un grand écran, une colonne à gauche nomme tous les écrans, avec **Nouvelle opération** en tête. Sous
+Sur un grand écran, une colonne à gauche nomme tous les écrans, avec **Nouvelle opération** en tête. **À faire** vient
+ensuite, avec le nombre de choses qui attendent. Sous
 **Comptes**, des raccourcis mènent à chaque compte qui n'est ni masqué ni clôturé, avec son solde ; le
 petit bouton à côté les replie, et l'appareil s'en souvient.
+Sur un écran très large, les filtres de **Opérations** restent ouverts à droite de la liste.
 
 ## L'accueil
 

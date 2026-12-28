@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, ChartColumn, ChevronDown, FileUp, House, List, PiggyBank, Plus, Settings, Target, TrendingUp, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarClock, ChartColumn, ChevronDown, FileUp, House, List, ListChecks, PiggyBank, Plus, Settings, Target, TrendingUp, Wallet, type LucideIcon } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router'
@@ -19,6 +19,7 @@ import { ShortcutsHelp } from '../ui/ShortcutsHelp'
 import { useChart } from '../ui/useChart'
 import { useWide } from '../ui/useWide'
 import { Brand } from './Brand'
+import { useTodoCount } from '../todo/useTodo'
 
 const newOperation = '/operations/new'
 
@@ -115,6 +116,7 @@ function Column() {
           <Plus aria-hidden="true" />
           {t('newOperation')}
         </Link>
+        <Todo />
         <Entry to="/" icon={House} label={t('navHome')} />
         <Entry to="/operations" icon={List} label={t('navOperations')} />
         <Entry to="/schedules" icon={CalendarClock} label={t('schedules')} />
@@ -197,12 +199,31 @@ function AccountShortcuts() {
   )
 }
 
+/** What is left to do, first, with its number while there is something. */
+function Todo() {
+  const { t } = useTranslation()
+  const count = useTodoCount()
+  return (
+    <Entry to="/todo" icon={ListChecks} label={t('todo')}>
+      {!!count && (
+        <>
+          <span className="count" aria-hidden="true">
+            {count}
+          </span>
+          <span className="sr-only">, {t('todoCount', { count })}</span>
+        </>
+      )}
+    </Entry>
+  )
+}
+
 /** A screen of the menu, marked while it or one under it is shown. */
-function Entry({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
+function Entry({ to, icon: Icon, label, children }: { to: string; icon: LucideIcon; label: string; children?: ReactNode }) {
   return (
     <NavLink to={to} end={to === '/'}>
       <Icon aria-hidden="true" />
       {label}
+      {children}
     </NavLink>
   )
 }

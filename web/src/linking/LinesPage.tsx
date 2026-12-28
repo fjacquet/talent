@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useLocation } from 'react-router'
 import { api } from '../api/client'
 import { useBooks, useRefresh, type Category } from '../api/queries'
 import { useSession } from '../auth/session'
@@ -22,21 +22,26 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { CategorySelect } from './CategorySelect'
 import { bankLinesQuery, type OpenLine } from './queries'
+import { BackLink } from '../ui/BackLink'
 
 export function LinesPage() {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const { id } = useParams()
+  // Where one came from goes along to the line and back.
+  const { state } = useLocation()
   const { books, queries } = useBooks(space.id)
   const query = useQuery(bankLinesQuery(space.id, id!))
   const [creating, setCreating] = useState<OpenLine>()
   const account = books?.accounts.get(id!)
   return (
     <Page title={t('linesTitle')} eyebrow={account?.name}>
-      <Link to={`/accounts/${id}`} className="back">
-        <ChevronLeft aria-hidden="true" />
-        {account?.name ?? t('navAccounts')}
-      </Link>
+      <BackLink>
+        <Link to={`/accounts/${id}`} className="back">
+          <ChevronLeft aria-hidden="true" />
+          {account?.name ?? t('navAccounts')}
+        </Link>
+      </BackLink>
       {!query.data || !books ? (
         <Pending queries={[query, ...queries]} />
       ) : query.data.length === 0 ? (
@@ -56,7 +61,7 @@ export function LinesPage() {
                 </span>
                 {canEdit(account) && (
                   <span className="bank-actions">
-                    <Link to={`/accounts/${id}/lines/${line.id}`} className="button plain" aria-label={`${t('lineLink')} : ${line.text}, ${writtenDate(line.date)}`}>
+                    <Link to={`/accounts/${id}/lines/${line.id}`} state={state} className="button plain" aria-label={`${t('lineLink')} : ${line.text}, ${writtenDate(line.date)}`}>
                       {t('lineLink')}
                     </Link>
                     <Button aria-label={`${t('lineCreate')} : ${line.text}, ${writtenDate(line.date)}`} onPress={() => setCreating(line)}>

@@ -2844,9 +2844,6 @@ fieldset.card.doubt.answered {
 
 /* A statement on a computer: the bank and Talent side by side, each side scrolling on its own, what is
    left to explain above both. */
-.page-body:has(.bench) {
-  max-width: 80rem;
-}
 
 /* A compact head: whose account, the title and the way back on one line. */
 .shell .hero:has(+ .page-body .bench) {
@@ -2854,7 +2851,6 @@ fieldset.card.doubt.answered {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 1rem;
-  max-width: 78rem;
   margin-top: 0.75rem;
   padding-block: 0.25rem;
 }
@@ -4097,6 +4093,11 @@ label.position.pick {
   }
 
   /* Two columns; the price stands at the right of all the rest. */
+  /* Three of them on a laptop. */
+  .columns.narrow {
+    --column: 18rem;
+  }
+
   .columns.holding {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto auto 1fr;
@@ -4247,5 +4248,65 @@ label.position.pick {
 
   .budget-table input {
     width: 5.5rem;
+  }
+}
+
+.sidebar .count {
+  margin-inline-start: auto;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--gold);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* On a computer « À faire » reads as one table: the step, the account, what, the button. */
+@media (min-width: 900px) {
+  .todo-steps {
+    gap: 0.75rem;
+  }
+
+  .todo-steps > li {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gutter);
+  }
+
+  .todo-steps h2 {
+    padding-top: 1rem;
+  }
+
+  .todo-row .what {
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1rem;
+  }
+
+  .todo-row .what > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .todo-row .button {
+    min-width: 8rem;
+  }
+}
+
+/* Beside the column, the table of the securities is tight up to a wide screen. */
+@media (min-width: 900px) and (max-width: 1399px) {
+  .positions-table table {
+    font-size: 0.8rem;
+  }
+
+  .positions-table th,
+  .positions-table td {
+    padding-inline: 0.2rem;
+  }
+
+  .positions-table .money .cur {
+    font-size: 0.75em;
   }
 }

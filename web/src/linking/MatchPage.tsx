@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router'
 import { api, type Operation } from '../api/client'
 import { useBooks, useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
@@ -24,6 +24,7 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { CategorySelect } from './CategorySelect'
 import { asTyped, isZero, minus, sum } from './queries'
+import { BackLink } from '../ui/BackLink'
 
 type View = components['schemas']['LineView']
 type Books = NonNullable<ReturnType<typeof useBooks>['books']>
@@ -33,6 +34,7 @@ export function MatchPage() {
   const { t } = useTranslation()
   const { space } = useSession()
   const { id: account, line } = useParams()
+  const { state } = useLocation()
   const { books, queries } = useBooks(space.id)
   const query = useQuery({
     queryKey: ['bankLine', space.id, line],
@@ -40,10 +42,12 @@ export function MatchPage() {
   })
   return (
     <Page title={t('lineTitle')} eyebrow={books?.accounts.get(account!)?.name}>
-      <Link to={`/accounts/${account}/lines`} className="back">
-        <ChevronLeft aria-hidden="true" />
-        {t('linesTitle')}
-      </Link>
+      <BackLink>
+        <Link to={`/accounts/${account}/lines`} state={state} className="back">
+          <ChevronLeft aria-hidden="true" />
+          {t('linesTitle')}
+        </Link>
+      </BackLink>
       {!query.data || !books ? <Pending queries={[query, ...queries]} /> : <Match key={line} view={query.data} books={books} />}
     </Page>
   )
@@ -56,6 +60,7 @@ function Match({ view, books }: { view: View; books: Books }) {
   const { space } = useSession()
   const { id: account } = useParams()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const refresh = useRefresh()
   const toast = useToast()
   const undo = useUndo()
@@ -157,7 +162,7 @@ function Match({ view, books }: { view: View; books: Books }) {
     }
     toast({ message: t('lineDone'), action: { label: t('undo'), run: undo } })
     // Away first: asked again here, the line is linked and the form would show nothing left.
-    navigate(`/accounts/${account}/lines`, { replace: true })
+    navigate(`/accounts/${account}/lines`, { replace: true, state })
     await refresh()
   }
 
