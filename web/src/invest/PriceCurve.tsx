@@ -1,17 +1,16 @@
-// The price of a position day by day, with its purchases and sales on the line, and the way to its page at the source.
+// The price of a position day by day, with its purchases and sales on the line, and the way to its page at
+// the source.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { dateText, today } from '../lib/dateInput'
 import { Segments } from '../reports/Segments'
 import { Card } from '../ui/Card'
-import { during, pointOn, type Period } from './curve'
+import { Curve } from '../ui/Curve'
+import { carried, during, knownDays, pointOn, thinned, type Period } from '../ui/points'
 import { decimalText } from './format'
 import type { Holding } from './queries'
 import { SeeOnYahoo } from './Quotes'
 
-const width = 320
-const height = 140
-const margin = 6
 const into = ['buy', 'in']
 const out = ['sell', 'out']
 
@@ -21,21 +20,22 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
   const symbol = h.quote_symbol !== '-' && h.quote_symbol
   // One price is no line.
   if (h.curve.length < 2 && !symbol) return null
-  const points = during(h.curve, period, today())
+  // Every day has the last price known on it. The server's day may be a day ahead of the device's.
+  const last = h.curve.at(-1)?.day ?? ''
+  const to = last > today() ? last : today()
+  const prices = h.curve.map((p) => ({ day: p.day, value: p.price }))
+  const daily = during(carried(prices, prices[0]?.day ?? to, to), period, today())
+  const points = thinned(daily)
   const currency = h.price_currency ?? h.currency
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   const price = (value: string) => `${decimalText(value, i18n.language, 2)} ${currency}`
-  // Floats place the line; the prices shown are those that came.
-  const values = points.map((p) => Number(p.price))
-  const [low, high] = [Math.min(...values), Math.max(...values)]
-  const [first, last] = [points[0], points[points.length - 1]]
-  const time = (date: string) => Date.parse(date)
-  const x = (date: string) => margin + ((time(date) - time(first.day)) * (width - 2 * margin)) / (time(last.day) - time(first.day))
-  const y = (value: string) => (high === low ? height / 2 : margin + ((high - Number(value)) * (height - 2 * margin)) / (high - low))
-  const moves = points.length < 2 ? [] : h.trades.flatMap((trade) => {
-    const on = trade.cancelled || ![...into, ...out].includes(trade.kind) ? undefined : pointOn(points, trade.day)
-    return on ? [{ id: trade.id, on, sold: out.includes(trade.kind) }] : []
-  })
+  // Highest and lowest of every day of the period, also of those that the line leaves out.
+  const values = daily.map((p) => Number(p.value))
+  const high = daily[values.indexOf(Math.max(...values))]?.value ?? ''
+  const low = daily[values.indexOf(Math.min(...values))]?.value ?? ''
+  const marks = h.trades
+    .filter((trade) => !trade.cancelled && [...into, ...out].includes(trade.kind) && pointOn(points, trade.day))
+    .map((trade) => ({ day: trade.day, hollow: out.includes(trade.kind) }))
   return (
     <Card className="history-card price-curve">
       <h2>{t('curve')}</h2>
@@ -51,42 +51,36 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
           onChange={setPeriod}
         />
       )}
-      {points.length < 2 ? (
+      {knownDays(daily) < 2 ? (
         <p className="hint">{t('curveShort')}</p>
       ) : (
         <>
-          <p className="hint">
-            {t('highest')} {price(points[values.indexOf(high)].price)}
-          </p>
-          <svg
-            className="line-chart"
-            viewBox={`0 0 ${width} ${height}`}
-            role="img"
-            aria-label={t('curveLabel', {
+          <Curve
+            key={period}
+            label={t('curveLabel', {
               currency,
-              from: day(first.day),
-              to: day(last.day),
-              first: price(first.price),
-              last: price(last.price),
-              high: price(points[values.indexOf(high)].price),
-              low: price(points[values.indexOf(low)].price),
+              from: day(daily[0].day),
+              to: day(daily[daily.length - 1].day),
+              first: price(daily[0].value!),
+              last: price(daily[daily.length - 1].value!),
+              high: price(high),
+              low: price(low),
             })}
-          >
-            <polyline points={points.map((p) => `${x(p.day)},${y(p.price)}`).join(' ')} />
-            {moves.map((m) => (
-              <circle key={m.id} className={m.sold ? 'sold' : undefined} cx={x(m.on.day)} cy={y(m.on.price)} r={4} />
-            ))}
-          </svg>
+            points={points}
+            say={price}
+            text={price}
+            percent
+            marks={marks}
+          />
           <p className="hint">
-            {t('lowest')} {price(points[values.indexOf(low)].price)}
+            {t('highest')} {price(high)}
           </p>
-          <p className="hint span">
-            <span>{day(first.day)}</span>
-            <span>{day(last.day)}</span>
+          <p className="hint">
+            {t('lowest')} {price(low)}
           </p>
-          {moves.length > 0 && (
+          {marks.length > 0 && (
             <p className="hint curve-key">
-              {[false, true].filter((sold) => moves.some((m) => m.sold === sold)).map((sold) => (
+              {[false, true].filter((sold) => marks.some((m) => m.hollow === sold)).map((sold) => (
                 <span key={String(sold)}>
                   <svg className="line-chart" viewBox="0 0 10 10" aria-hidden="true">
                     <circle className={sold ? 'sold' : undefined} cx={5} cy={5} r={4} />

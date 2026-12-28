@@ -1,0 +1,54 @@
+import { expect, it } from 'vitest'
+import { carried, during, knownDays, nearest, pointOn, thinned } from './points'
+
+const points = ['2025-03-01', '2025-04-15', '2026-03-14', '2026-03-15', '2026-04-10'].map((day) => ({ day, value: '1' }))
+const days = (list: { day: string }[]) => list.map((p) => p.day)
+
+it('keeps the points of the period that ends today', () => {
+  expect(days(during(points, 'month', '2026-04-15'))).toEqual(['2026-03-15', '2026-04-10'])
+  expect(days(during(points, 'year', '2026-04-15'))).toEqual(['2025-04-15', '2026-03-14', '2026-03-15', '2026-04-10'])
+  expect(during(points, 'all', '2026-04-15')).toEqual(points)
+})
+
+it('draws a movement on the last point known on its day', () => {
+  expect(pointOn(points, '2026-03-20')?.day).toBe('2026-03-15')
+  expect(pointOn(points, '2025-02-01')).toBeUndefined()
+})
+
+it('takes the closer neighbour by date, never a gap', () => {
+  const uneven = [{ day: '2026-01-01', value: '1' }, { day: '2026-01-02' }, { day: '2026-01-03', value: '2' }, { day: '2026-01-31', value: '3' }]
+  expect(nearest(uneven, 0)).toBe(0)
+  // By rank half way is the third point; by date 16 January is closer to the 3rd than to the 31st.
+  expect(nearest(uneven, 0.5)).toBe(2)
+  expect(nearest(uneven, 0.6)).toBe(3)
+  expect(nearest(uneven, 1 / 30)).toBe(0)
+  expect(nearest([{ day: '2026-01-01' }], 0)).toBe(-1)
+})
+
+it('carries the last price on, one point a day, over the change to summer time', () => {
+  const prices = [{ day: '2026-03-27', value: '10' }, { day: '2026-03-30', value: '12' }]
+  expect(carried(prices, '2026-03-28', '2026-03-31')).toEqual([
+    { day: '2026-03-28', value: '10', known: '2026-03-27' },
+    { day: '2026-03-29', value: '10', known: '2026-03-27' },
+    { day: '2026-03-30', value: '12', known: '2026-03-30' },
+    { day: '2026-03-31', value: '12', known: '2026-03-30' },
+  ])
+  // Nothing before the first price.
+  expect(days(carried(prices, '2026-03-25', '2026-03-28'))).toEqual(['2026-03-27', '2026-03-28'])
+  expect(days(carried(prices, '2028-02-28', '2028-03-01'))).toEqual(['2028-02-28', '2028-02-29', '2028-03-01'])
+  expect(knownDays(carried(prices, '2026-03-28', '2026-03-29'))).toBe(1)
+})
+
+it('keeps 400 points at most, the first and the last among them', () => {
+  const daily = (n: number) => carried([{ day: '2000-01-01', value: '1' }], '2000-01-01', new Date(Date.UTC(2000, 0, n)).toISOString().slice(0, 10))
+  expect(thinned(daily(400))).toHaveLength(400)
+  const weekly = thinned(daily(401))
+  expect(weekly).toHaveLength(59)
+  expect([weekly[0].day, weekly[1].day, weekly.at(-1)!.day]).toEqual(['2000-01-01', '2000-01-02', '2001-02-04'])
+  const monthly = thinned(daily(3000))
+  expect(days(monthly).slice(0, 3)).toEqual(['2000-01-01', '2000-01-31', '2000-02-29'])
+  expect(monthly.length).toBeLessThanOrEqual(400)
+  const quarterly = thinned(daily(22000))
+  expect(days(quarterly).slice(0, 3)).toEqual(['2000-01-01', '2000-03-31', '2000-06-30'])
+  expect(quarterly.length).toBeLessThanOrEqual(400)
+})

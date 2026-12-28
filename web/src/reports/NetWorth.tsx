@@ -1,32 +1,31 @@
-// What the accounts were worth at the end of each step: a line and the same figures in a table, per currency.
+// What the accounts were worth at the end of each step: a line that is read day by day and the same figures
+// in a table, per currency.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, shiftMonth, today } from '../lib/dateInput'
+import { formatMoney } from '../money/money'
 import { Card } from '../ui/Card'
+import { Curve } from '../ui/Curve'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
-import { runs } from './runs'
+import type { Period } from '../ui/points'
 import { Segments } from './Segments'
 
 type Line = components['schemas']['NetWorthReport']['currencies'][number]
-type Period = 'month' | 'year' | 'all'
 
 export function NetWorth() {
   const { t } = useTranslation()
   const { space } = useSession()
   const [period, setPeriod] = useState<Period>('year')
-  const accounts = useQuery(accountsQuery(space.id))
-  // From the first account on, those whose balance alone is seen having no history.
-  const opened = accounts.data?.accounts.flatMap((a) => a.opening_date ?? []).sort()[0]
+  // A year asks every day of it; all asks the finest step that fits, from the first account on.
   const query =
     period === 'month' ? ({ step: 'day' } as const)
-    : period === 'year' || !opened || opened > today() ? ({ step: 'week' } as const)
-    : { from: opened, step: opened < shiftMonth(today(), -120) ? ('quarter' as const) : ('month' as const) }
+    : period === 'year' ? ({ step: 'day', from: shiftMonth(today(), -12) } as const)
+    : ({ step: 'auto' } as const)
   const report = useQuery({
     queryKey: ['net-worth', space.id, query],
     placeholderData: keepPreviousData,
@@ -51,7 +50,7 @@ export function NetWorth() {
       ) : (
         <>
           {report.data.currencies.map((line) => (
-            <History key={line.currency} line={line} />
+            <History key={line.currency} line={line} period={period} />
           ))}
           {report.data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
@@ -66,70 +65,47 @@ export function NetWorth() {
   )
 }
 
-const width = 320
-const height = 120
-const margin = 6
-
-function History({ line }: { line: Line }) {
+function History({ line, period }: { line: Line; period: Period }) {
   const { t, i18n } = useTranslation()
+  const [opened, setOpened] = useState(false)
   const { currency, points } = line
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
-  // Floats place the dots; the figures shown are the amounts as they came.
-  // A day on which nothing of the currency is known has no dot.
+  // Floats order the figures; those shown are the amounts as they came.
   const known = points.flatMap((p) => (p.balance ? [{ date: p.date, balance: p.balance }] : []))
   const values = known.map((p) => Number(p.balance.amount))
-  const low = Math.min(...values)
-  const high = Math.max(...values)
-  const x = (i: number) => (points.length < 2 ? width / 2 : margin + (i * (width - 2 * margin)) / (points.length - 1))
-  const y = (v: number) => (high === low ? height / 2 : margin + ((high - v) * (height - 2 * margin)) / (high - low))
   const last = points[points.length - 1]
-  const unpriced = last.unpriced && <p className="hint">{t('unpriced', { what: last.unpriced.join(', ') })}</p>
+  const unpriced = (names?: string[]) => names && <p className="hint">{t('unpriced', { what: names.join(', ') })}</p>
   if (!known.length) {
     return (
       <Card className="history-card">
         <h3>{t('netWorthIn', { currency })}</h3>
         <p className="now">{t('valueUnknown')}</p>
-        {unpriced}
+        {unpriced(last.unpriced)}
       </Card>
     )
   }
-  const highest = known[values.indexOf(high)].balance
-  const lowest = known[values.indexOf(low)].balance
+  const highest = known[values.indexOf(Math.max(...values))].balance
+  const lowest = known[values.indexOf(Math.min(...values))].balance
   return (
     <Card className="history-card">
       <h3>{t('netWorthIn', { currency })}</h3>
-      <p className="now">
-        {last.balance ? <Money value={last.balance.amount} currency={currency} emphasis /> : t('valueUnknown')}
-      </p>
-      {unpriced}
+      <Curve
+        key={period}
+        label={t('chartLabel', { currency, from: day(points[0].date), to: day(last.date) })}
+        points={points.map((p) => ({ day: p.date, value: p.balance?.amount }))}
+        say={(value) => <Money value={value} currency={currency} emphasis />}
+        text={(value) => formatMoney({ amount: value, currency }, i18n.language)}
+      >
+        {(_, to) => unpriced(points.find((p) => p.date === to)?.unpriced)}
+      </Curve>
       <p className="hint">
         {t('highest')} <Money value={highest.amount} currency={currency} />
       </p>
-      <svg
-        className="line-chart"
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={t('chartLabel', { currency, from: day(points[0].date), to: day(last.date) })}
-      >
-        {low < 0 && high > 0 && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
-        {/* A day without a figure leaves a gap. */}
-        {runs(points.map((p) => (p.balance ? Number(p.balance.amount) : undefined))).map((run) => (
-          <g key={run[0][0]}>
-            <polyline points={run.map(([i, v]) => `${x(i)},${y(v)}`).join(' ')} />
-            {/* Dots while they can be told apart, and where there is no line to see. */}
-            {(points.length <= 13 || run.length === 1) &&
-              run.map(([i, v]) => <circle key={points[i].date} cx={x(i)} cy={y(v)} r={3} />)}
-          </g>
-        ))}
-      </svg>
       <p className="hint">
         {t('lowest')} <Money value={lowest.amount} currency={currency} />
       </p>
-      <p className="hint span">
-        <span>{day(points[0].date)}</span>
-        <span>{day(last.date)}</span>
-      </p>
-      <details>
+      {/* A year has 365 rows: written once the table is opened. */}
+      <details onToggle={(e) => e.currentTarget.open && setOpened(true)}>
         <summary className="button plain">{t('figures')}</summary>
         <table>
           <caption className="sr-only">{t('netWorthIn', { currency })}</caption>
@@ -140,7 +116,7 @@ function History({ line }: { line: Line }) {
             </tr>
           </thead>
           <tbody>
-            {points.map((p) => (
+            {opened && points.map((p) => (
               <tr key={p.date}>
                 <th scope="row">{day(p.date)}</th>
                 <td>

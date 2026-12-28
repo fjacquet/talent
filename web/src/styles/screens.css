@@ -2525,6 +2525,59 @@ fieldset.card.doubt.answered {
   width: 0.7rem;
 }
 
+/* A finger that goes up or down scrolls the page; sideways it chooses a day. */
+.curve svg {
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.curve input:focus-visible + svg {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+.curve p {
+  margin: 0.25rem 0;
+}
+
+.curve .now {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.curve .curve-change .money.big {
+  font: inherit;
+}
+
+.curve .curve-change .money.big .dec {
+  font-size: 0.8em;
+}
+
+.curve .curve-change .money.big .cur {
+  font-size: 0.68em;
+}
+
+.curve .cursor {
+  stroke: var(--border);
+}
+
+.line-chart .chosen {
+  stroke: var(--card);
+  stroke-width: 2;
+}
+
+.line-chart polyline.behind {
+  stroke: var(--muted);
+  stroke-dasharray: 2 4;
+}
+
+.line-chart polyline.expected,
+.line-chart .level {
+  stroke: var(--link);
+  stroke-dasharray: 6 5;
+}
+
 .line-chart .zero {
   stroke: var(--border);
   stroke-dasharray: 4 4;

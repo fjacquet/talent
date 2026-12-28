@@ -1404,6 +1404,7 @@
   "curveYear": "1 an",
   "curveAll": "Tout",
   "curveLabel": "Cours en {{currency}} du {{from}} au {{to}} : de {{first}} à {{last}}, au plus haut {{high}}, au plus bas {{low}}.",
+  "curveSince": "depuis le {{day}}",
   "curveShort": "Pas assez de cours sur cette période pour une courbe.",
   "curveIn": "Achat ou entrée",
   "curveOut": "Vente ou sortie",

@@ -129,20 +129,21 @@ test('the price of a crypto as a line, its movements on it, and the way to Yahoo
   await call(page, 'PATCH', path, { quote_symbol: 'BTC-CHF' })
   await page.reload()
   const curve = page.locator('.price-curve')
-  // A year: the purchase is before it.
-  await expect(curve.getByRole('img')).toHaveAccessibleName(/^Cours en CHF .* au plus haut 91.000,50 CHF, au plus bas 52.000,00 CHF\.$/)
-  await expect(curve.getByRole('img').locator('circle')).toHaveCount(1)
+  // A year: the purchase is before it, and its price is the one known as the year begins.
+  await expect(curve.getByRole('img')).toHaveAccessibleName(/^Cours en CHF .* au plus haut 91.000,50 CHF, au plus bas 40.000,00 CHF\.$/)
+  await expect(curve.getByRole('img').locator('circle.mark')).toHaveCount(1)
   await expect(curve.getByText('Vente ou sortie')).toBeVisible()
   await expect(curve.getByText('Achat ou entrée')).toHaveCount(0)
   await curve.getByRole('radio', { name: 'Tout' }).check()
-  await expect(curve.getByRole('img').locator('circle')).toHaveCount(2)
+  await expect(curve.getByRole('img').locator('circle.mark')).toHaveCount(2)
   await expect(curve.getByRole('img')).toHaveAccessibleName(/au plus bas 40.000,00 CHF\.$/)
   const link = curve.getByRole('link', { name: 'Voir BTC-CHF sur Yahoo Finance' })
   await expect(link).toHaveAttribute('href', 'https://finance.yahoo.com/quote/BTC-CHF')
   await expect(link).toHaveAttribute('rel', 'noreferrer')
   await check(page, 'price-curve')
   await curve.getByRole('radio', { name: '1 mois' }).check()
-  await expect(curve.getByText('Pas assez de cours sur cette période')).toBeVisible()
+  // The price known as the month begins is carried into it.
+  await expect(curve.getByRole('img')).toHaveAccessibleName(/au plus haut 78.000,00 CHF, au plus bas 74.000,00 CHF\.$/)
   await expect(link).toBeVisible()
 })
 

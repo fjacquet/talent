@@ -50,9 +50,14 @@ Le rapport est imprimé seul : le patrimoine net, qui porte sur tous les comptes
 
 ## Patrimoine net
 
-Une courbe par devise donne le solde de vos comptes, valeur des titres comprise : sur **1 mois**, un point
-par jour ; sur **1 an**, un par semaine ; **Tout**, un par mois depuis le premier compte (un par trimestre
-au-delà de dix ans). Le dernier point est aujourd'hui. **Tableau des chiffres** affiche les mêmes valeurs.
+Une courbe par devise donne le solde de vos comptes, valeur des titres comprise : un point par jour sur
+**1 mois** et sur **1 an** ; **Tout** part du premier compte, avec un point par jour, semaine, mois ou
+trimestre, le plus fin qui tient en 400 points. Le dernier point est aujourd'hui. **Tableau des chiffres**
+affiche les mêmes valeurs.
+
+Au-dessus de la courbe : la date choisie, sa valeur et l'écart depuis le début. Touchez la courbe ou glissez
+à l'horizontale pour choisir une autre date ; glisser à la verticale fait défiler la page. Au clavier :
+flèches (un point), Page haut et Page bas (dix), Début et Fin.
 
 - Les comptes que vous avez retirés du total n'y sont pas.
 - Un compte clôturé compte tant qu'il était ouvert.
