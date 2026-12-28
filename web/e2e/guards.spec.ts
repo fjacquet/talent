@@ -102,6 +102,52 @@ test('a series opened before it is read again shows what it is now', async ({ pa
   await expect(page.getByRole('dialog').getByLabel('Montant')).toHaveValue('80,00')
 })
 
+test('a series stopped elsewhere is said to be gone, not left loading or closed without a word', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const op = await operation(page, space, courant, '-50.00', 'CHF', { payee: 'Loyer' })
+  await call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), from_operation: op.id, every: 1, unit: 'month' })
+  await page.goto('/schedules')
+  await expect(page.getByRole('button', { name: 'Loyer' })).toBeVisible()
+  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await expect(title(page, 'Comptes')).toBeVisible()
+  const [series] = (await call<{ schedules: any[] }>(page, 'GET', `/spaces/${space}/schedules`)).schedules
+  await call(page, 'DELETE', `/spaces/${space}/schedules/${series.id}`, { version: series.version })
+  await page.route('**/schedules?*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
+  await page.goBack()
+  await page.getByRole('button', { name: 'Loyer' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Cela a été supprimé')
+  await dialog.getByRole('button', { name: 'Fermer' }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('a series that cannot be read again offers to try, not its old values', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const op = await operation(page, space, courant, '-50.00', 'CHF', { payee: 'Loyer' })
+  await call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), from_operation: op.id, every: 1, unit: 'month' })
+  await page.goto('/schedules')
+  await expect(page.getByRole('button', { name: 'Loyer' })).toBeVisible()
+  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await expect(title(page, 'Comptes')).toBeVisible()
+  await changeSeries(page, space, '-80.00')
+  await page.route('**/schedules?*', (route) => route.fulfill({ status: 500, body: '' }))
+  await page.goBack()
+  await page.getByRole('button', { name: 'Loyer' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Réessayer' })).toBeVisible({ timeout: 15_000 })
+  await expect(dialog.getByLabel('Montant')).toHaveCount(0)
+  await page.unroute('**/schedules?*')
+  await dialog.getByRole('button', { name: 'Réessayer' }).click()
+  await expect(dialog.getByLabel('Montant')).toHaveValue('80,00')
+})
+
 async function securities(page: Page, names: string[], nature = 'security') {
   const space = await spaceId(page)
   const id = (await account(page, space, 'Courtage', 'USD', '5000', 'invest')).id
@@ -173,9 +219,13 @@ test('the reports name a starting category in the language of the interface', as
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
   const c = await categories(page, space)
   await operation(page, space, courant, '-50.00', 'CHF', { category: c['Courses'] })
+  // One that the family renamed keeps the name it was given.
+  await call(page, 'PATCH', `/spaces/${space}/categories/${c['Restaurants']}`, { name: 'Cantine' })
+  await operation(page, space, courant, '-20.00', 'CHF', { category: c['Restaurants'] })
   await page.evaluate(() => localStorage.setItem('talent.language', 'en'))
   await page.goto('/reports')
   await expect(page.locator('.report-rows')).toContainText('Groceries')
+  await expect(page.locator('.report-rows')).toContainText('Cantine')
   await expect(page.getByRole('button', { name: /^Groceries/ })).toBeVisible()
   await page.getByLabel('Compare with').selectOption('previous')
   await expect(page.getByRole('rowheader', { name: 'Groceries' })).toBeVisible()
