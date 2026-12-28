@@ -1419,6 +1419,11 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	return d, nil
 }
 
+// namedByFile says that the file itself names an account the caller edits: none is made in its place.
+func (d *importDraft) namedByFile(a *importAccount) bool {
+	return matchAccount(d.editable, d.format, a.key, a.currency, uuid.Nil()) != nil
+}
+
 // suggest is the account to create for a key that nothing matches.
 func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 	out := &AccountSuggestion{Name: a.name, Type: "current", OpeningDate: a.from}
@@ -1486,8 +1491,10 @@ func (d *importDraft) preview() Preview {
 	for _, a := range d.accounts {
 		out := PreviewAccount{Key: a.masked, Currency: a.currency, Name: a.name, From: a.from, To: a.to, Opening: a.opening,
 			Closing: a.closing, Account: a.account, Earlier: a.earlier}
-		// Also of a known account: the screen can replace it with a new one.
-		out.Suggested = d.suggest(a)
+		// Also of a chosen account: the screen can replace it with a new one.
+		if !d.namedByFile(a) {
+			out.Suggested = d.suggest(a)
+		}
 		if a.account != nil && a.key == "" {
 			// Only the account used last for these titles says which it is.
 			open := 0

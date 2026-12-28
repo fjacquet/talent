@@ -223,7 +223,7 @@ export function AccountStep({
                       ))}
                     </Select>
                 )}
-                {(!d.create || others.length > 0) && (
+                {(d.create ? others.length > 0 : a.suggested) && (
                   <Button variant="link" onPress={() => set({ create: !d.create })}>
                     {t(d.create ? 'importExisting' : 'importCreate')}
                   </Button>

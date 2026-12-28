@@ -728,7 +728,7 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 				}
 			} else {
 				// What the file itself names is not made again, nor a key sent twice.
-				if matchAccount(d.editable, d.format, a.key, a.currency, uuid.Nil()) != nil || made[[2]string{a.key, a.currency}] {
+				if d.namedByFile(a) || made[[2]string{a.key, a.currency}] {
 					return invalid("accounts")
 				}
 				if securitiesFormats[d.format] != "" && c.Create.Type != "invest" {

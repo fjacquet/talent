@@ -187,6 +187,16 @@ test('changing the account of a file can create one', async ({ page, server, aut
   expect(list.operations[0].account_id).not.toBe(courant)
 })
 
+test('changing the account a file names offers no new one', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await books(page, server)
+  await page.goto('/import')
+  await choose(page, camt('mois.xml', iban, [[3, '-10.00', 'Kiosque']]))
+  await button(page, 'Changer le compte Courant').click()
+  await expect(page.getByLabel('Compte', { exact: true })).toBeVisible()
+  await expect(button(page, 'Créer un nouveau compte')).toHaveCount(0)
+})
+
 test('an answer on one row is seen on the others', async ({ page, server, authenticator: _ }) => {
   test.slow()
   await start(page, server)

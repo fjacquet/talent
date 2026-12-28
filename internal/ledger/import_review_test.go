@@ -293,6 +293,14 @@ func TestAChosenAccountCanBeReplacedByANewOne(t *testing.T) {
 	}
 }
 
+func TestNothingIsSuggestedForAnAccountTheFileNames(t *testing.T) {
+	b := newBook(t)
+	b.newAccount(b.Alice, "A", ibanJoint, "0")
+	if p := b.preview(b.Alice, camt(ibanJoint, 100000, 1, 31, january)); p.Accounts[0].Suggested != nil {
+		t.Fatalf("named by the file: %+v", p.Accounts[0].Suggested)
+	}
+}
+
 func TestAnAccountTheFileNamesIsNotMadeAgain(t *testing.T) {
 	b := newBook(t)
 	b.newAccount(b.Alice, "A", ibanJoint, "0")
