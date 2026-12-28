@@ -21,6 +21,19 @@ Talent ne le fait jamais sans vous.
 La validation est refusée tant qu'une ligne de la banque de la période n'est pas entièrement reliée
 à des opérations, ou qu'une opération cochée n'est reliée qu'en partie.
 
+## Sur un ordinateur
+
+Dès que la fenêtre est assez large, le relevé montre la banque à gauche et Talent à droite. Le solde
+initial, le total coché, le solde final, l'écart et **Valider le relevé** restent en haut.
+
+- À gauche, les lignes à relier sont les premières. Pointez une ligne : ses opérations sont mises en
+  évidence à droite ; pointez une opération : sa ligne l'est à gauche.
+- Choisissez une ligne à relier : les opérations probables (même montant, à trois jours près, les
+  prévues aussi) s'affichent en tête à droite, avec **Relier**. **Relier autrement** ouvre
+  la page de la ligne, pour plusieurs opérations ou un montant différent.
+- Au clavier : haut et bas parcourent un côté, gauche et droite en changent, **Espace** coche une
+  opération, **Entrée** relie la ligne et l'opération choisie, puis passe à la ligne suivante.
+
 ## Les lignes à traiter
 
 Une ligne de la banque qui n'est pas entièrement reliée apparaît dans **À traiter**, depuis le compte

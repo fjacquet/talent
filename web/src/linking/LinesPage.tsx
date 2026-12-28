@@ -74,7 +74,7 @@ export function LinesPage() {
   )
 }
 
-function Create({ line, categories, onClose }: { line: OpenLine; categories: Category[]; onClose: () => void }) {
+export function Create({ line, categories, onClose }: { line: OpenLine; categories: Category[]; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()

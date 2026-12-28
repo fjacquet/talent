@@ -2710,6 +2710,170 @@ fieldset.card.doubt.answered {
   scroll-margin-block: 1rem 6rem;
 }
 
+/* A statement on a computer: the bank and Talent side by side, each side scrolling on its own, what is
+   left to explain above both. */
+.page-body:has(.bench) {
+  max-width: 80rem;
+}
+
+.shell .hero:has(+ .page-body .bench) {
+  max-width: 78rem;
+}
+
+.bench {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+
+.bench-bar,
+.bench-keys {
+  grid-column: 1 / -1;
+}
+
+.bench-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+}
+
+.bench-bar .facts {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.bench-bar .facts > div {
+  display: block;
+}
+
+.bench-bar .statement-gap {
+  align-items: flex-end;
+  margin-inline-start: auto;
+}
+
+.bench-actions {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.bench-actions .hint,
+.bench-actions .error {
+  flex-basis: 100%;
+}
+
+.bench > section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  height: max(28rem, 100dvh - 14rem);
+}
+
+.bench .bench-scroll,
+.bench > section > ul {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.bench li {
+  /* A thousand lines: only those in sight are drawn. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 4.25rem;
+  padding-inline: 0.5rem;
+}
+
+.bench li.pointed {
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
+  box-shadow: inset 4px 0 var(--gold);
+}
+
+/* Muted text is too faint on the gold. */
+.bench li.pointed :is(.sub, .hint) {
+  color: inherit;
+}
+
+.bench-line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bench-line[aria-current] .who {
+  text-decoration: underline 2px var(--gold);
+  text-underline-offset: 4px;
+}
+
+.bench-line .who,
+.bench-likely .who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.bench-line .hint {
+  grid-column: 1 / -1;
+}
+
+.bench li :focus-visible {
+  outline-offset: -2px;
+}
+
+/* In sight however far the list under it has gone. */
+.bench-likely {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  max-height: 100%;
+  overflow-y: auto;
+  border: 2px solid var(--gold);
+}
+
+.bench-likely h3 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.bench-likely ul {
+  list-style: none;
+  padding: 0;
+}
+
+.bench-likely li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+.bench-likely .hint {
+  grid-row: 2;
+}
+
+.bench-likely .button {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
 .op .locked-mark {
   width: 0.9em;
   height: 0.9em;
