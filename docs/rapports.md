@@ -26,7 +26,8 @@ cochez ceux du rapport. Le patrimoine net, plus bas, ne change pas.
 
 Ouverte depuis un rapport par catégorie, ou depuis le Sankey, la liste commence par une
 [courbe](utiliser.md#lire-une-courbe) : le **dépensé** (ou le **reçu**) additionné depuis le début de la
-période. En pointillé, la période d'avant ; au-dessus, l'écart avec elle au même jour. **Par mois**,
+période. En pointillé, la période d'avant ; au-dessus, l'écart avec elle au même jour (rien si elle n'a
+aucune opération). **Par mois**,
 proposé dès deux mois, montre une barre par mois. Sans les filtres de dates, vous choisissez 1 mois, 1 an
 ou Tout ; Tout n'a pas de période d'avant. Un autre filtre (compte, tiers, recherche) retire la courbe.
 
@@ -42,7 +43,8 @@ son montant ; la plus petite garde une taille qu'un doigt trouve.
 - Une catégorie dont les remboursements dépassent les dépenses passe de l'autre côté, marquée
   **Remboursé**.
 - Sept bandes au plus par côté avant de déplier, les plus petites réunies dans **Autres**.
-- Touchez une bande (ou Tab puis Entrée) pour lire son montant, sa part et ouvrir ses opérations. Un
+- Touchez une bande (ou Tab puis Entrée) pour lire son montant, sa part (de l'argent entré, ou de l'argent
+  sorti quand il a fallu prendre sur les réserves) et ouvrir ses opérations. Un
   second toucher la déplie en sous-catégories ; **Tout replier** revient.
 
 La liste des chiffres reste sous le dessin. **Barres**, au-dessus, ne garde que la liste ; le choix est
