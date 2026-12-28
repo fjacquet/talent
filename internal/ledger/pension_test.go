@@ -1,6 +1,7 @@
 package ledger_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"uuid"
@@ -162,6 +163,14 @@ func TestContributions(t *testing.T) {
 		t.Fatalf("Bruno = %+v", out.Contributions)
 	}
 	paid("Bruno", 2026, out.Contributions, other, "1100.00", "", true)
+	// The database alone says the same.
+	b.SkipAccessChecks = true
+	bare, err := b.Pension(ctx, b.Bruno, 2026)
+	b.must(err)
+	b.SkipAccessChecks = false
+	if !reflect.DeepEqual(bare, out) {
+		t.Fatalf("without the Go checks = %+v", bare)
+	}
 
 	// Two holders: the account alone, without a person or a ceiling.
 	b.must(b.SetAccess(ctx, b.Alice, other, b.Chloe.User, 4))
