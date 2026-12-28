@@ -27,6 +27,14 @@ async function slowly(page: Page, url: string, wait = 1500) {
   return sent
 }
 
+/** Another member's change of the one series. */
+async function changeSeries(page: Page, space: string, value: string) {
+  const [series] = (await call<{ schedules: any[] }>(page, 'GET', `/spaces/${space}/schedules`)).schedules
+  const { id, account_id, to_account_id, stopped, ended, later, ...said } = series
+  const amount = money(value)
+  await call(page, 'PATCH', `/spaces/${space}/schedules/${id}`, { ...said, amount, splits: [{ ...said.splits[0], amount }] })
+}
+
 test('a series changed meanwhile is not overwritten, and what was typed stays', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
@@ -39,9 +47,8 @@ test('a series changed meanwhile is not overwritten, and what was typed stays', 
   await expect(dialog.getByLabel('Montant')).toHaveValue('50,00')
 
   const series = async () => (await call<{ schedules: any[] }>(page, 'GET', `/spaces/${space}/schedules`)).schedules[0]
-  const { id, account_id, to_account_id, stopped, ended, later, ...rest } = await series()
-  const amount = money('-80.00')
-  await call(page, 'PATCH', `/spaces/${space}/schedules/${id}`, { ...rest, amount, splits: [{ ...rest.splits[0], amount }] })
+  const change = (value: string) => changeSeries(page, space, value)
+  await change('-80.00')
   await refetch(page, '/schedules?')
 
   await dialog.getByLabel('Chez qui ?').fill('Loyer maison')
@@ -55,26 +62,23 @@ test('a series changed meanwhile is not overwritten, and what was typed stays', 
   await expect(dialog.getByLabel('Montant')).toHaveValue('80,00')
 
   // Changed again, and nothing read it meanwhile: the refusal does.
-  const now = await series()
-  const next = money('-90.00')
-  const { id: _i, account_id: _a, to_account_id: _t, stopped: _s, ended: _e, later: _l, ...said } = now
-  await call(page, 'PATCH', `/spaces/${space}/schedules/${id}`, { ...said, amount: next, splits: [{ ...said.splits[0], amount: next }] })
+  await change('-90.00')
   await dialog.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(dialog.getByRole('alert')).toContainText('Modifié entre-temps')
   await dialog.getByRole('button', { name: 'Fermer' }).click()
   await page.getByRole('button', { name: 'Loyer' }).click()
   await expect(dialog.getByLabel('Montant')).toHaveValue('90,00')
-})
 
-async function securities(page: Page, names: string[], nature = 'security') {
-  const space = await spaceId(page)
-  const id = (await account(page, space, 'Courtage', 'USD', '5000', 'invest')).id
-  const holdings: string[] = []
-  for (const name of names) {
-    holdings.push((await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: id, name, symbol: name, nature, currency: 'USD' })).id)
-  }
-  return { space, id, holdings }
-}
+  // The same for stopping it: refused once, then on the series as it is.
+  await change('-95.00')
+  await dialog.getByRole('button', { name: 'Arrêter la série' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Modifié entre-temps')
+  await dialog.getByRole('button', { name: 'Fermer' }).click()
+  await page.getByRole('button', { name: 'Loyer' }).click()
+  await expect(dialog.getByLabel('Montant')).toHaveValue('95,00')
+  await dialog.getByRole('button', { name: 'Arrêter la série' }).click()
+  await expect(dialog).toBeHidden()
+})
 
 test('a movement changed meanwhile does not replace what is typed', async ({ page, server, authenticator: _ }) => {
   await start(page, server)

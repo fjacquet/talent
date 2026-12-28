@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import { useRefresh, type Category } from '../api/queries'
+import { useRefresh, useRenewing, type Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
 import { CategoryPicker } from '../operations/CategoryPicker'
@@ -28,6 +28,7 @@ export function SeriesDialog({ series, title, categories, onClose }: { series: S
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
+  const renewing = useRenewing()
   const toast = useToast()
   const { busy, error, run } = useAction()
   const params = { path: { space: space.id, id: s.id } }
@@ -50,7 +51,7 @@ export function SeriesDialog({ series, title, categories, onClose }: { series: S
     if (typeof rule === 'string' || 'error' in parsed || !start) return
     const { until, count, tolerance, ...kept } = said(s)
     const line = s.splits?.[0]
-    await api.PATCH('/spaces/{space}/schedules/{id}', {
+    await renewing(api.PATCH('/spaces/{space}/schedules/{id}', {
       params,
       body: {
         ...kept,
@@ -63,11 +64,7 @@ export function SeriesDialog({ series, title, categories, onClose }: { series: S
           ...(!transfer && { splits: [{ ...line, category_id: category, amount: parsed.amount, refund: line?.refund ?? false }] }),
         }),
       },
-      // Refused, perhaps as changed meanwhile: opened again, it is read anew.
-    }).catch((error: unknown) => {
-      void refresh()
-      throw error
-    })
+    }))
     onClose()
     toast({ message: t('saved') })
     await refresh()
@@ -118,7 +115,7 @@ export function SeriesDialog({ series, title, categories, onClose }: { series: S
           isDisabled={busy}
           onPress={() =>
             void run(async () => {
-              await api.DELETE('/spaces/{space}/schedules/{id}', { params, body: { version: s.version } })
+              await renewing(api.DELETE('/spaces/{space}/schedules/{id}', { params, body: { version: s.version } }))
               onClose()
               toast({ message: t('repeatStopped') })
               await refresh()
