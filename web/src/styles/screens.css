@@ -3981,6 +3981,29 @@ label.position.pick {
   font-weight: 400;
 }
 
+/* The tax file: one figure a line, its name before it. */
+.tax-lines {
+  list-style: none;
+  padding: 0;
+}
+
+.tax-lines h3 {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+.tax-lines dl > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.tax-lines dd {
+  margin: 0 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
 .print-head {
   display: none;
 }
@@ -4024,7 +4047,7 @@ label.position.pick {
     break-after: avoid;
   }
 
-  body:has(.print-head) :is(tr, .report-rows li > a) {
+  body:has(.print-head) :is(tr, .report-rows li > a, .tax-lines > li) {
     break-inside: avoid;
   }
 }

@@ -22,6 +22,7 @@ import { EntryScreen } from './operations/EntryScreen'
 import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
 import { Reports } from './reports/Reports'
+import { Tax } from './reports/Tax'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
 import { ExportData } from './settings/ExportData'
@@ -77,6 +78,7 @@ export function App() {
                           <Route path="/portfolio" element={online(<AllPositions />)} />
                           <Route path="/settings/payees" element={online(<Payees />)} />
                           <Route path="/reports" element={online(<Reports />)} />
+                          <Route path="/reports/tax" element={online(<Tax />)} />
                           <Route path="/budgets" element={online(<Budgets />)} />
                           <Route path="/budgets/new" element={online(<BudgetScreen />)} />
                           <Route path="/budgets/:id" element={online(<BudgetScreen />)} />
