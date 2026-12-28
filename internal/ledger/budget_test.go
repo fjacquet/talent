@@ -562,3 +562,149 @@ func TestGoalOfAnAccountOfAnotherCurrency(t *testing.T) {
 	}
 	b.must(b.DeleteGoal(ctx, b.Alice, id))
 }
+
+// planned writes an operation that is still to come, as the day of the instant sees it.
+func (b budgetBook) planned(written, day, total string, category *uuid.UUID, change ...func(*ledger.SplitInput)) ledger.Operation {
+	b.t.Helper()
+	b.book = b.at(written)
+	op := b.add(b.Joint, day, total, category, change...)
+	if op.Status != "planned" {
+		b.t.Fatalf("status = %s", op.Status)
+	}
+	return op
+}
+
+// figures are what one budget says on a day: per line spent, planned and left, the month and the rest.
+func (b budgetBook) plan(day string) ledger.Budget {
+	b.t.Helper()
+	list := b.seen(b.Alice, day)
+	if len(list) != 1 {
+		b.t.Fatalf("budgets = %+v", list)
+	}
+	return list[0]
+}
+
+func rentAndFood(t *testing.T, v ledger.Budget, rent, food, month, outsidePlanned string) {
+	t.Helper()
+	got := map[uuid.UUID]string{}
+	for _, l := range v.Lines {
+		got[*l.Category] = l.Spent.String() + " " + l.Planned.String() + " " + l.Left.String()
+	}
+	m := v.Month
+	sums := m.Amount.String() + " " + m.Spent.String() + " " + m.Planned.String() + " " + m.Left.String()
+	if len(got) != 2 || got[*v.Lines[0].Category] == "" || sums != month || v.OutsidePlanned.String() != outsidePlanned {
+		t.Errorf("lines %v, month %q, outside %s", got, sums, v.OutsidePlanned)
+	}
+	for _, l := range v.Lines {
+		want := food
+		if l.Amount.String() == "1500.00" {
+			want = rent
+		}
+		if got[*l.Category] != want {
+			t.Errorf("line of %s = %q, want %q", l.Amount, got[*l.Category], want)
+		}
+	}
+}
+
+// What is planned stands beside what is spent, and what is late counts today.
+func TestBudgetPlanned(t *testing.T) {
+	b := newBudgetBook(t)
+	const today = "2026-04-10T10:00:00Z"
+	b.book = b.at(today)
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Fees, "spent", "1500.00"), envelope(&b.Food, "spent", "600.00")}, b.Joint)
+	b.add(b.Joint, "2026-04-05", "-400.00", &b.Food)
+	b.planned(today, "2026-04-25", "-1500.00", &b.Fees)
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
+
+	// Last month's rent, never confirmed: once, in the month of today.
+	late := b.planned("2026-03-01T10:00:00Z", "2026-03-25", "-1500.00", &b.Fees)
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 3000.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 3000.00 -1300.00", "0.00")
+	rentAndFood(t, b.plan("2026-03-15"), "0.00 0.00 1500.00", "0.00 0.00 600.00", "2100.00 0.00 0.00 2100.00", "0.00")
+
+	line := b.plan("").Lines[0].ID
+	if b.plan("").Lines[0].Amount.String() != "1500.00" {
+		line = b.plan("").Lines[1].ID
+	}
+	list := func(state string, line *uuid.UUID) ledger.Page {
+		page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, Line: line, State: state})
+		b.must(err)
+		return page
+	}
+	if p := list("planned", &line); p.Count != 2 || len(p.Totals) != 1 || p.Totals[0].String() != "-3000.00" {
+		t.Errorf("planned list = %d %v", p.Count, p.Totals)
+	}
+	if p := list("", &line); p.Count != 0 {
+		t.Errorf("list without state = %d %v", p.Count, p.Totals)
+	}
+
+	_, err := b.Confirm(ctx, b.Alice, late.ID, late.Version, nil)
+	b.must(err)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
+
+	// No transfer, nothing left out on purpose, no adjustment.
+	in := chf(b.Joint, b.Savings, "50.00")
+	in.Date = "2026-04-20"
+	b.transfer(b.Alice, in)
+	b.planned(today, "2026-04-20", "-7.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
+	b.planned(today, "2026-04-20", "-5.00", nil, func(l *ledger.SplitInput) { l.Kind = "adjustment" })
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
+
+	// Shifted, it waits for the next period; late, it counts today without its shift.
+	b.planned(today, "2026-04-20", "-100.00", &b.Fees, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.planned(today, "2026-04-21", "-90.00", nil)
+	b.planned("2026-03-01T10:00:00Z", "2026-03-20", "-30.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = -1 })
+	b.book = b.at(today)
+	rentAndFood(t, b.plan(""), "0.00 1500.00 1500.00", "400.00 30.00 200.00", "2100.00 400.00 1530.00 170.00", "90.00")
+	rentAndFood(t, b.plan("2026-05-15"), "0.00 100.00 1500.00", "0.00 0.00 600.00", "2100.00 0.00 100.00 2000.00", "0.00")
+	if p, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, State: "planned"}); err != nil || p.Count != 1 || p.Totals[0].String() != "-90.00" {
+		t.Errorf("outside planned = %d %v %v", p.Count, p.Totals, err)
+	}
+}
+
+// Without a right on every account there is no budget, so nothing planned either.
+func TestBudgetPlannedIsHidden(t *testing.T) {
+	b := newBudgetBook(t)
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelRead))
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00")}, b.Joint, b.Savings)
+	b.add(b.Savings, "2026-04-25", "-60.00", &b.Food)
+	b.must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
+	if got := b.seen(b.Bruno, ""); len(got) != 1 || got[0].Month.Planned.String() != "60.00" {
+		t.Fatalf("Bruno sees %+v", got)
+	}
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelBalance))
+	if got := b.seen(b.Bruno, ""); len(got) != 0 {
+		t.Fatalf("after the right is gone, Bruno sees %+v", got)
+	}
+	line := b.seen(b.Alice, "")[0].Lines[0].ID
+	_, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Budget: &id, Line: &line, State: "planned"})
+	code(t, err, "not_found")
+}
+
+// From pay to pay, what no line takes is said of the days of the figures, not of the calendar month, and
+// the list of it shows the same.
+func TestBudgetOutsideFollowsThePeriod(t *testing.T) {
+	b := newBudgetBook(t)
+	const today = "2026-04-10T10:00:00Z"
+	line := envelope(&b.Food, "spent", "400.00")
+	line.Starts = "2026-01-25"
+	id := b.budget(b.Alice, []ledger.LineInput{line}, b.Joint)
+	b.add(b.Joint, "2026-03-24", "-1.00", &b.Fees)
+	b.add(b.Joint, "2026-03-25", "-2.00", &b.Fees)
+	b.add(b.Joint, "2026-02-26", "-4.00", &b.Fees, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.planned(today, "2026-04-24", "-8.00", &b.Fees)
+	b.planned(today, "2026-04-25", "-16.00", &b.Fees)
+	b.book = b.at(today)
+	v := b.plan("")
+	if v.Month.From != "2026-03-25" || v.Month.To != "2026-04-24" || v.Outside.String() != "6.00" || v.OutsidePlanned.String() != "8.00" {
+		t.Errorf("month = %+v, outside %s, planned %s", v.Month, v.Outside, v.OutsidePlanned)
+	}
+	for state, want := range map[string]string{"": "-6.00", "planned": "-8.00"} {
+		p, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, State: state})
+		if err != nil || len(p.Totals) != 1 || p.Totals[0].String() != want {
+			t.Errorf("list %q = %v %v, want %s", state, p.Totals, err, want)
+		}
+	}
+}

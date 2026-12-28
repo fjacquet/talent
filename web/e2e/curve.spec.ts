@@ -69,11 +69,17 @@ test('any day of the net worth, by mouse, keyboard and finger', async ({ page, s
   await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await page.evaluate(() => window.scrollTo(0, 0))
   await curve.scrollIntoViewIfNeeded()
+  // Finger events one by one: the ready-made gesture of the browser does not scroll on the machines of GitHub.
   const swipe = async (xDistance: number, yDistance: number) => {
     const at = (await curve.boundingBox())!
-    await touch.send('Input.synthesizeScrollGesture', {
-      x: Math.round(at.x + at.width / 4), y: Math.round(at.y + at.height / 2), xDistance, yDistance, gestureSourceType: 'touch', speed: 600,
-    })
+    const x = at.x + at.width / 4
+    const y = at.y + at.height / 2
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (let step = 1; step <= 10; step++) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (xDistance * step) / 10, y: y + (yDistance * step) / 10 }] })
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)))
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
   const scrolled = () => page.evaluate(() => window.scrollY)
   const before = await scrolled()

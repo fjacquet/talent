@@ -583,9 +583,16 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			if err != nil {
 				return err
 			}
-			exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due)
-				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date)`,
-				g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text())
+			var aside *string
+			if g.SetAside != nil {
+				if err := checkAmount(*g.SetAside, g.Target.Currency); err != nil {
+					return fmt.Errorf("goal %s: %w", g.ID, err)
+				}
+				aside = new(g.SetAside.String())
+			}
+			exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside)
+				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, $7::text::numeric)`,
+				g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text(), aside)
 		}
 
 		for _, x := range d.Reports {

@@ -972,8 +972,8 @@ paths:
         - { name: payee, in: query, schema: { type: string }, description: "A payee id, or none" }
         - { name: currency, in: query, schema: { type: string } }
         - { name: side, in: query, schema: { type: string, enum: [spent, received] }, description: "The category lines of one side, as the reports have them; the totals are theirs" }
-        - { name: budget, in: query, schema: { type: string, format: uuid }, description: "With line: what that line of the budget counts in the period that holds date" }
-        - { name: line, in: query, schema: { type: string }, description: "A line of the budget, or none for what was spent in the month and no line takes" }
+        - { name: budget, in: query, schema: { type: string, format: uuid }, description: "With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs" }
+        - { name: line, in: query, schema: { type: string }, description: "A line of the budget, or none for what was spent and no line takes, over the days that outside of the budget covers" }
         - { name: date, in: query, schema: { type: string, format: date }, description: "The day of the budget period; absent: today" }
         - { name: from, in: query, schema: { type: string, format: date }, description: "By effective date, the day of the operation or else of the booking" }
         - { name: to, in: query, schema: { type: string, format: date } }
@@ -1836,7 +1836,24 @@ paths:
           description: Done
           content:
             application/json:
-              schema: { type: object, additionalProperties: false, required: [goals], properties: { goals: { type: array, items: { $ref: "#/components/schemas/Goal" } } } }
+              schema:
+                type: object
+                additionalProperties: false
+                required: [goals, accounts]
+                properties:
+                  goals: { type: array, items: { $ref: "#/components/schemas/Goal" } }
+                  accounts:
+                    type: array
+                    description: The accounts that several goals of the caller share, or that hold less than was set aside
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [account_id, balance, set_aside, left]
+                      properties:
+                        account_id: { type: string, format: uuid }
+                        balance: { $ref: "#/components/schemas/Money" }
+                        set_aside: { $ref: "#/components/schemas/Money" }
+                        left: { $ref: "#/components/schemas/Money" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -3250,6 +3267,20 @@ components:
         carried: { $ref: "#/components/schemas/Money" }
         spent: { $ref: "#/components/schemas/Money" }
         left: { $ref: "#/components/schemas/Money" }
+        planned: { $ref: "#/components/schemas/Money", description: "Still planned and falling in the period, what is late counting today; left does not count it" }
+    BudgetMonth:
+      type: object
+      additionalProperties: false
+      description: The monthly spending lines of one period added up, that which most of them share
+      required: [from, to, lines, amount, spent, planned, left]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        lines: { type: array, items: { type: string, format: uuid } }
+        amount: { $ref: "#/components/schemas/Money", description: With what is carried }
+        spent: { $ref: "#/components/schemas/Money" }
+        planned: { $ref: "#/components/schemas/Money" }
+        left: { $ref: "#/components/schemas/Money", description: amount less spent and planned }
     Budget:
       type: object
       additionalProperties: false
@@ -3263,7 +3294,9 @@ components:
         account_ids: { type: array, items: { type: string, format: uuid } }
         shares: { type: array, items: { type: object, additionalProperties: false, required: [user_id], properties: { user_id: { type: string, format: uuid }, has: { type: boolean, description: "Whether they see it now; told to an owner who holds every account" } } } }
         lines: { type: array, items: { $ref: "#/components/schemas/BudgetLine" } }
-        outside: { $ref: "#/components/schemas/Money", description: Spent in the month of the day and taken by no line }
+        outside: { $ref: "#/components/schemas/Money", description: "Spent and taken by no line, over the days of month, else the calendar month of the day" }
+        outside_planned: { $ref: "#/components/schemas/Money", description: Planned over the same days and taken by no line }
+        month: { $ref: "#/components/schemas/BudgetMonth", description: Absent without an active monthly spending line }
     BudgetProposal:
       type: object
       additionalProperties: false
@@ -3280,6 +3313,9 @@ components:
         account_id: { type: string, format: uuid }
         target: { $ref: "#/components/schemas/Money" }
         due_on: { type: [string, "null"], format: date }
+        set_aside:
+          description: Of the balance, for this goal, in the currency of the account. Absent keeps it, unless the account changes; null empties it
+          oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }]
     Goal:
       type: object
       additionalProperties: false
@@ -3290,8 +3326,11 @@ components:
         account_id: { type: string, format: uuid }
         target: { $ref: "#/components/schemas/Money" }
         due_on: { type: string, format: date }
+        set_aside: { $ref: "#/components/schemas/Money" }
+        undivided: { type: boolean, description: "The account carries several goals and nothing is set aside for this one" }
         saved: { $ref: "#/components/schemas/Money" }
         monthly: { $ref: "#/components/schemas/Money" }
+        months: { type: integer, minimum: 1, description: "Monthly dates left until due_on" }
         arrival_on: { type: string, format: date }
         reached: { type: boolean }
         late: { type: boolean }
@@ -3329,7 +3368,7 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/Operation" } }
         count: { type: integer, description: Of the whole selection }
         totals:
-          description: "One per currency, over the posted operations of the whole selection; with a category, over its lines only"
+          description: "One per currency, over the posted operations of the whole selection, or the planned ones for a budget with state planned; with a category, over its lines only"
           type: array
           items: { $ref: "#/components/schemas/Money" }
         totals_out_of_range: { type: array, items: { type: string } }
@@ -3439,6 +3478,17 @@ components:
       properties:
         operations: { type: integer, description: "Those one reads; there may always be others" }
         becomes_shared: { type: boolean }
+        budget_lines:
+          type: array
+          description: "Of categories: budgets seen that have a line for both on one side"
+          items:
+            type: object
+            additionalProperties: false
+            required: [budget, side, added]
+            properties:
+              budget: { type: string }
+              side: { type: string, enum: [spent, received] }
+              added: { type: boolean, description: "The amounts add up; else the line of the target stays as it is" }
     PayeeSummary:
       type: object
       additionalProperties: false

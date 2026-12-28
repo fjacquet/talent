@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -137,7 +138,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 			}
 		}
 		var entries []budgetEntry
-		total := map[string]*apd.Decimal{}
+		total, counted := map[string]*apd.Decimal{}, map[string]*apd.Decimal{}
 		for range 200 {
 			e := budgetEntry{category: pick(), spent: r.IntN(2) == 0, day: day("2025-06-01").AddDate(0, 0, r.IntN(1200)),
 				shift: r.IntN(3) - 1, value: dec("0")}
@@ -165,26 +166,59 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 					best, rank = i, n
 				}
 			}
-			if got, _ := assign(lines, parents, e); got != best {
+			got, _ := assign(lines, parents, e)
+			if got < 0 {
+				addTo(counted, sideName(e.spent), &e.value)
+			}
+			if got != best {
 				t.Fatalf("seed %d: assigned to %d, want %d", seed, got, best)
 			}
 		}
-		spent := spread(lines, parents, entries)
-		counted := map[string]*apd.Decimal{}
-		for i, periods := range spent.lines {
+		for i, periods := range spread(lines, parents, entries) {
 			for _, v := range periods {
 				addTo(counted, lines[i].Side, v)
-			}
-		}
-		for side, months := range spent.outside {
-			for _, v := range months {
-				addTo(counted, side, v)
 			}
 		}
 		for side, want := range total {
 			if got := counted[side]; got == nil || got.Cmp(want) != 0 {
 				t.Fatalf("seed %d, %s: counted %v, entered %s", seed, side, got, want.Text('f'))
 			}
+		}
+	}
+}
+
+// The lines of one month add up over the period that most of them share, the later one on a tie.
+func TestMonthly(t *testing.T) {
+	line := func(n byte, from Date, change ...func(*LineStatus)) LineStatus {
+		l := LineStatus{ID: uuid.UUID{n}, Side: "spent", Every: 1, Unit: "month", Active: true, From: from,
+			To: day2date(addMonths(day(string(from)), 1).AddDate(0, 0, -1))}
+		for _, c := range change {
+			c(&l)
+		}
+		return l
+	}
+	const first, pay = Date("2026-12-01"), Date("2026-12-25")
+	for name, c := range map[string]struct {
+		lines []LineStatus
+		from  Date
+		in    []uuid.UUID
+	}{
+		"most frequent": {[]LineStatus{line(1, first), line(2, pay), line(3, first)}, first, []uuid.UUID{{1}, {3}}},
+		"tie":           {[]LineStatus{line(1, pay), line(2, first)}, pay, []uuid.UUID{{1}}},
+		"pay to pay":    {[]LineStatus{line(1, pay), line(2, pay)}, pay, []uuid.UUID{{1}, {2}}},
+		"none": {[]LineStatus{
+			line(1, first, func(l *LineStatus) { l.Unit = "year" }),
+			line(2, first, func(l *LineStatus) { l.Every = 2 }),
+			line(3, first, func(l *LineStatus) { l.Active = false }),
+			line(4, first, func(l *LineStatus) { l.Side = "received" }),
+		}, "", nil},
+	} {
+		from, to, in := monthly(c.lines)
+		if from != c.from || !slices.Equal(in, c.in) {
+			t.Errorf("%s: %s %v, want %s %v", name, from, in, c.from, c.in)
+		}
+		if from == pay && to != "2027-01-24" {
+			t.Errorf("%s: to = %s", name, to)
 		}
 	}
 }

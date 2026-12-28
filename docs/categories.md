@@ -15,7 +15,9 @@ s'affiche traduite.
 
 Ouvrez une catégorie, puis **Fusionner avec…**. Tout ce qu'elle contient passe dans l'autre : les
 opérations, les noms connus et les sous-catégories. Une dépense ne se fusionne pas dans un revenu.
-L'aperçu compte les opérations que vous voyez, « et peut-être d'autres, non visibles ». **Défaire**
+L'aperçu compte les opérations que vous voyez, « et peut-être d'autres, non visibles ». Pour chaque budget
+que vous voyez et qui a une ligne sur les deux catégories, il dit si leurs montants sont additionnés (même
+période) ou si la ligne de la catégorie qui reste est seule gardée. **Défaire**
 remet ce qui est encore là où la fusion l'a mis ; ce qui a changé depuis reste comme maintenant.
 
 ## Les tiers

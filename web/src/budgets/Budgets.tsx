@@ -15,7 +15,7 @@ import { Pending } from '../ui/Pending'
 import { D } from '../money/money'
 import { Bar } from './Bar'
 import { lineName } from './lineName'
-import { elapsed, progress, warning } from './model'
+import { elapsed, otherDays, progress, some, warning } from './model'
 import { budgetsQuery, goalsQuery, type Budget, type BudgetLine, type Goal } from './queries'
 
 /** The day looked at: today in this month, else the last day of the month. */
@@ -69,10 +69,33 @@ export function Budgets() {
       </Link>
 
       <h2>{t('goals')}</h2>
-      {goals.data.length > 0 && (
+      {/* What each shared account has left to give, or lacks. */}
+      {goals.data.accounts.map(({ account_id, balance, set_aside, left }) => (
+        <p key={account_id}>
+          {t('goalAccount', { account: books.accounts.get(account_id)?.name })} <Money value={balance.amount} currency={balance.currency} />
+          {', '}
+          {t('goalDivided')} <Money value={set_aside.amount} currency={set_aside.currency} />
+          {', '}
+          {new D(left.amount).isNegative() ? (
+            <span className="goal-short">
+              {t('goalMissing')} <Money value={new D(left.amount).abs().toString()} currency={left.currency} /> {t('goalMissingOn')}
+            </span>
+          ) : (
+            <>
+              {t('goalRest')} <Money value={left.amount} currency={left.currency} />
+            </>
+          )}
+        </p>
+      ))}
+      {goals.data.goals.length > 0 && (
         <ul className="card list budget-lines">
-          {goals.data.map((goal) => (
-            <GoalRow key={goal.id} goal={goal} account={books.accounts.get(goal.account_id)} />
+          {goals.data.goals.map((goal) => (
+            <GoalRow
+              key={goal.id}
+              goal={goal}
+              account={books.accounts.get(goal.account_id)}
+              shared={goals.data.accounts.some((a) => a.account_id === goal.account_id)}
+            />
           ))}
         </ul>
       )}
@@ -87,7 +110,10 @@ export function Budgets() {
 function BudgetCard({ budget, date, categories }: { budget: Budget; date: string; categories: Map<string, Category> }) {
   const { t } = useTranslation()
   const list = (line: string) => `/operations?${new URLSearchParams({ budget: budget.id, line, date })}`
-  const outside = budget.outside && !new D(budget.outside.amount).isZero() ? budget.outside : undefined
+  const coming = some(budget.outside_planned)
+  const outside = some(budget.outside) || coming ? budget.outside : undefined
+  // Over the period of the monthly lines, which the server counts this over.
+  const days = otherDays(budget.month, monthOf(date))
   return (
     <section className="budget" aria-label={budget.name}>
       <div className="section-head">
@@ -111,6 +137,8 @@ function BudgetCard({ budget, date, categories }: { budget: Budget; date: string
             <Link to={list('none')}>
               <span className="name">{t('outsideBudget')}</span>
               <Money value={outside.amount} currency={outside.currency} />
+              {coming && <StillPlanned value={coming} />}
+              {days && <span className="hint">{periodText(days)}</span>}
             </Link>
           </li>
         )}
@@ -123,6 +151,8 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
   const { t } = useTranslation()
   const state = warning(line)
   const left = line.left && new D(line.left.amount)
+  const coming = line.active && some(line.planned)
+  const days = otherDays(line, monthOf(date))
   return (
     <>
       <span className="name">{name}</span>
@@ -145,9 +175,10 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
           </>
         )}
       </span>
+      {coming && <StillPlanned value={coming} />}
       {/* A period that is not the month shown is said. */}
       <span className="hint">
-        {line.from !== monthOf(date).from || line.to !== monthOf(date).to ? `${writtenDate(line.from)} – ${writtenDate(line.to)}` : ''}
+        {days && periodText(days)}
         {line.carried && !new D(line.carried.amount).isZero() && (
           <>
             {' '}
@@ -159,7 +190,19 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
   )
 }
 
-function GoalRow({ goal, account }: { goal: Goal; account?: Account }) {
+const periodText = ({ from, to }: { from: string; to: string }) => `${writtenDate(from)} – ${writtenDate(to)}`
+
+function StillPlanned({ value }: { value: { amount: string; currency: string } }) {
+  const { t } = useTranslation()
+  return (
+    <span className="left">
+      {t('stillPlannedLine')} <Money value={value.amount} currency={value.currency} />
+    </span>
+  )
+}
+
+// shared: the account is divided or short, so its pace says nothing of this goal.
+function GoalRow({ goal, account, shared }: { goal: Goal; account?: Account; shared: boolean }) {
   const { t, i18n } = useTranslation()
   const share = goal.saved ? new D(goal.saved.amount).div(goal.target.amount).toNumber() : 0
   const month = (date: string) => dateText(date, i18n.language, { month: 'long', year: 'numeric' })
@@ -172,22 +215,24 @@ function GoalRow({ goal, account }: { goal: Goal; account?: Account }) {
           <span className="hint"> / </span>
           <Money value={goal.target.amount} currency={goal.target.currency} />
         </span>
-        <Bar share={Math.max(share, 0)} />
+        {!goal.undivided && <Bar share={Math.max(share, 0)} />}
         <span className="left">
           {account && account.currency !== goal.target.currency ? (
             t('goalCurrency')
+          ) : goal.undivided ? (
+            t('goalUndivided')
           ) : goal.reached ? (
             t('goalReached')
           ) : goal.late ? (
             t('goalLate', { date: writtenDate(goal.due_on!) })
           ) : goal.monthly ? (
             <>
-              <Money value={goal.monthly.amount} currency={goal.monthly.currency} /> {t('perMonthUntil', { month: month(goal.due_on!) })}
+              <Money value={goal.monthly.amount} currency={goal.monthly.currency} /> {t('perMonths', { count: goal.months })}
             </>
           ) : goal.arrival_on ? (
             t('arrivalAbout', { month: month(goal.arrival_on) })
           ) : (
-            t('noArrival')
+            !shared && t('noArrival')
           )}
         </span>
         <span className="hint">{account?.name}</span>

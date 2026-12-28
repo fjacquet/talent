@@ -2349,9 +2349,9 @@ export interface paths {
                     currency?: string;
                     /** @description The category lines of one side, as the reports have them; the totals are theirs */
                     side?: "spent" | "received";
-                    /** @description With line: what that line of the budget counts in the period that holds date */
+                    /** @description With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs */
                     budget?: string;
-                    /** @description A line of the budget, or none for what was spent in the month and no line takes */
+                    /** @description A line of the budget, or none for what was spent and no line takes, over the days that outside of the budget covers */
                     line?: string;
                     /** @description The day of the budget period; absent: today */
                     date?: string;
@@ -4335,6 +4335,14 @@ export interface paths {
                     content: {
                         "application/json": {
                             goals: components["schemas"]["Goal"][];
+                            /** @description The accounts that several goals of the caller share, or that hold less than was set aside */
+                            accounts: {
+                                /** Format: uuid */
+                                account_id: string;
+                                balance: components["schemas"]["Money"];
+                                set_aside: components["schemas"]["Money"];
+                                left: components["schemas"]["Money"];
+                            }[];
                         };
                     };
                 };
@@ -7086,6 +7094,22 @@ export interface components {
             carried?: components["schemas"]["Money"];
             spent?: components["schemas"]["Money"];
             left?: components["schemas"]["Money"];
+            /** @description Still planned and falling in the period, what is late counting today; left does not count it */
+            planned?: components["schemas"]["Money"];
+        };
+        /** @description The monthly spending lines of one period added up, that which most of them share */
+        BudgetMonth: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            lines: string[];
+            /** @description With what is carried */
+            amount: components["schemas"]["Money"];
+            spent: components["schemas"]["Money"];
+            planned: components["schemas"]["Money"];
+            /** @description amount less spent and planned */
+            left: components["schemas"]["Money"];
         };
         Budget: {
             /** Format: uuid */
@@ -7103,8 +7127,12 @@ export interface components {
                 has?: boolean;
             }[];
             lines: components["schemas"]["BudgetLine"][];
-            /** @description Spent in the month of the day and taken by no line */
+            /** @description Spent and taken by no line, over the days of month, else the calendar month of the day */
             outside?: components["schemas"]["Money"];
+            /** @description Planned over the same days and taken by no line */
+            outside_planned?: components["schemas"]["Money"];
+            /** @description Absent without an active monthly spending line */
+            month?: components["schemas"]["BudgetMonth"];
         };
         BudgetProposal: {
             months: number;
@@ -7121,6 +7149,8 @@ export interface components {
             target: components["schemas"]["Money"];
             /** Format: date */
             due_on?: string | null;
+            /** @description Of the balance, for this goal, in the currency of the account. Absent keeps it, unless the account changes; null empties it */
+            set_aside?: components["schemas"]["Money"] | null;
         };
         Goal: {
             /** Format: uuid */
@@ -7131,8 +7161,13 @@ export interface components {
             target: components["schemas"]["Money"];
             /** Format: date */
             due_on?: string;
+            set_aside?: components["schemas"]["Money"];
+            /** @description The account carries several goals and nothing is set aside for this one */
+            undivided?: boolean;
             saved?: components["schemas"]["Money"];
             monthly?: components["schemas"]["Money"];
+            /** @description Monthly dates left until due_on */
+            months?: number;
             /** Format: date */
             arrival_on?: string;
             reached: boolean;
@@ -7181,7 +7216,7 @@ export interface components {
             operations: components["schemas"]["Operation"][];
             /** @description Of the whole selection */
             count: number;
-            /** @description One per currency, over the posted operations of the whole selection; with a category, over its lines only */
+            /** @description One per currency, over the posted operations of the whole selection, or the planned ones for a budget with state planned; with a category, over its lines only */
             totals: components["schemas"]["Money"][];
             totals_out_of_range?: string[];
             /** @description Absent on the last page */
@@ -7278,6 +7313,14 @@ export interface components {
             /** @description Those one reads; there may always be others */
             operations: number;
             becomes_shared: boolean;
+            /** @description Of categories: budgets seen that have a line for both on one side */
+            budget_lines?: {
+                budget: string;
+                /** @enum {string} */
+                side: "spent" | "received";
+                /** @description The amounts add up; else the line of the target stays as it is */
+                added: boolean;
+            }[];
         };
         PayeeSummary: {
             /** Format: uuid */

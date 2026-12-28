@@ -164,13 +164,6 @@ func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) 
 	return -1, 0
 }
 
-// budgetSpent is where the entries went: per line and period, and per side and month for those that no
-// line takes.
-type budgetSpent struct {
-	lines   []map[int]*apd.Decimal
-	outside map[string]map[int]*apd.Decimal
-}
-
 // monthNumber counts the months, so that a shift moves to the neighbour.
 func monthNumber(d time.Time) int { return d.Year()*12 + int(d.Month()) - 1 }
 
@@ -181,21 +174,113 @@ func addTo[K comparable](into map[K]*apd.Decimal, key K, v *apd.Decimal) {
 	_, _ = sum.Add(into[key], into[key], v)
 }
 
-func spread(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry) budgetSpent {
-	out := budgetSpent{lines: make([]map[int]*apd.Decimal, len(lines)), outside: map[string]map[int]*apd.Decimal{}}
-	for i := range out.lines {
-		out.lines[i] = map[int]*apd.Decimal{}
+// valueOf is a copy of the sum at key, zero without one.
+func valueOf[K comparable](from map[K]*apd.Decimal, key K) (out apd.Decimal) {
+	if v := from[key]; v != nil {
+		out.Set(v)
+	}
+	return out
+}
+
+// monthly gives the period of the monthly spending lines, and the lines that have it: the period most of
+// them share, the later one on a tie. None without an active one.
+func monthly(lines []LineStatus) (from, to Date, in []uuid.UUID) {
+	periods := map[[2]Date][]uuid.UUID{}
+	for _, l := range lines {
+		if l.Active && l.Side == "spent" && l.Every == 1 && l.Unit == "month" {
+			key := [2]Date{l.From, l.To}
+			periods[key] = append(periods[key], l.ID)
+		}
+	}
+	for p, ids := range periods {
+		// The end tells apart two periods of one start, so that the order of a map decides nothing.
+		if len(ids) > len(in) || len(ids) == len(in) && (p[0] > from || p[0] == from && p[1] > to) {
+			from, to, in = p[0], p[1], ids
+		}
+	}
+	return from, to, in
+}
+
+// status is the line as it stands on asOf, without its figures.
+func (l budgetLine) status(asOf time.Time) LineStatus {
+	k := l.shown(asOf)
+	out := LineStatus{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit, Starts: day2date(l.starts),
+		Carry: l.Carry, Active: l.activeAt(l.periodAt(asOf)), From: day2date(l.periodStart(k)), To: day2date(l.periodStart(k+1).AddDate(0, 0, -1))}
+	if l.ends != nil {
+		end := day2date(*l.ends)
+		out.Ends = &end
+	}
+	return out
+}
+
+// outsideDays are the days over which what no line takes is said, on the page, on the home page and in
+// the list alike: the period that monthly gives, else the calendar month of asOf.
+func outsideDays(shown []LineStatus, asOf time.Time) (first, last time.Time) {
+	from, to, in := monthly(shown)
+	if in == nil {
+		first = time.Date(asOf.Year(), asOf.Month(), 1, 0, 0, 0, 0, time.UTC)
+		return first, first.AddDate(0, 1, -1)
+	}
+	// Both are dates that day2date wrote.
+	first, _ = time.Parse(time.DateOnly, string(from))
+	last, _ = time.Parse(time.DateOnly, string(to))
+	return first, last
+}
+
+// isOutside: spent, taken by no line, and its day moved by its shift in months lies from first to last.
+func isOutside(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry, first, last time.Time) bool {
+	day := addMonths(e.day, e.shift)
+	i, _ := assign(lines, parents, e)
+	return i < 0 && e.spent && !day.Before(first) && !day.After(last)
+}
+
+func outsideBetween(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, first, last time.Time) (out apd.Decimal) {
+	for _, e := range entries {
+		if isOutside(lines, parents, e, first, last) {
+			_, _ = sum.Add(&out, &out, &e.value)
+		}
+	}
+	return out
+}
+
+// budgetMonth adds up the lines that monthly gives; nil without one, or when no amount can hold a figure.
+func budgetMonth(currency string, shown []LineStatus) *BudgetMonth {
+	from, to, in := monthly(shown)
+	if in == nil {
+		return nil
+	}
+	var amount, spent, planned, left apd.Decimal
+	for _, l := range shown {
+		if !slices.Contains(in, l.ID) {
+			continue
+		}
+		if l.Carried == nil || l.Spent == nil || l.Planned == nil {
+			return nil
+		}
+		_, _ = sum.Add(&amount, &amount, &l.Amount.Amount)
+		_, _ = sum.Add(&amount, &amount, &l.Carried.Amount)
+		_, _ = sum.Add(&spent, &spent, &l.Spent.Amount)
+		_, _ = sum.Add(&planned, &planned, &l.Planned.Amount)
+	}
+	_, _ = sum.Sub(&left, &amount, &spent)
+	_, _ = sum.Sub(&left, &left, &planned)
+	a, s, p, l := asMoney(&amount, currency), asMoney(&spent, currency), asMoney(&planned, currency), asMoney(&left, currency)
+	if a == nil || s == nil || p == nil || l == nil {
+		return nil
+	}
+	return &BudgetMonth{From: from, To: to, Lines: in, Amount: *a, Spent: *s, Planned: *p, Left: *l}
+}
+
+// spread adds up, per line and period, the entries that a line takes.
+func spread(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry) []map[int]*apd.Decimal {
+	out := make([]map[int]*apd.Decimal, len(lines))
+	for i := range out {
+		out[i] = map[int]*apd.Decimal{}
 	}
 	for _, e := range entries {
 		if i, k := assign(lines, parents, e); i >= 0 {
-			addTo(out.lines[i], k, &e.value)
-			continue
+			addTo(out[i], k, &e.value)
 		}
-		side := sideName(e.spent)
-		if out.outside[side] == nil {
-			out.outside[side] = map[int]*apd.Decimal{}
-		}
-		addTo(out.outside[side], monthNumber(e.day)+e.shift, &e.value)
 	}
 	return out
 }
