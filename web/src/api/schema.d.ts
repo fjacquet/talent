@@ -7053,6 +7053,8 @@ export interface components {
             due_on?: string;
             saved?: components["schemas"]["Money"];
             monthly?: components["schemas"]["Money"];
+            /** @description Monthly dates left until due_on */
+            months?: number;
             /** Format: date */
             arrival_on?: string;
             reached: boolean;

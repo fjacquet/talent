@@ -22,7 +22,7 @@ type GoalInput struct {
 	Due     *Date       `json:"due_on"`
 }
 
-// Goal is a goal and where it stands. Monthly is what is needed each month to be there by Due;
+// Goal is a goal and where it stands. Monthly is what is needed each month to be there by Due, over Months;
 // Arrival is the day expected at the pace of the last three months, for a goal without a date.
 type Goal struct {
 	ID      uuid.UUID    `json:"id"`
@@ -32,10 +32,20 @@ type Goal struct {
 	Due     *Date        `json:"due_on,omitempty"`
 	Saved   *money.Money `json:"saved,omitempty"`
 	Monthly *money.Money `json:"monthly,omitempty"`
+	Months  int          `json:"months,omitempty"`
 	Arrival *Date        `json:"arrival_on,omitempty"`
 	Reached bool         `json:"reached"`
 	// Late: the date has passed and the target is not reached.
 	Late bool `json:"late"`
+}
+
+// monthsLeft counts the monthly dates that remain until due, today excluded; one at least.
+func monthsLeft(today, due time.Time) int {
+	n := monthNumber(due) - monthNumber(today)
+	if addMonths(today, n).After(due) {
+		n--
+	}
+	return max(n, 1)
 }
 
 // pace fills what follows from the balance, the target and the dates. past is the balance three months
@@ -60,7 +70,7 @@ func (g *Goal) pace(saved apd.Decimal, past *apd.Decimal, today time.Time) error
 			g.Late = true
 			return nil
 		}
-		months := max(monthNumber(due)-monthNumber(today), 1)
+		g.Months = monthsLeft(today, due)
 		// Rounded up: a little more each month rather than a last one that is short.
 		zero, err := money.Parse("0", currency)
 		if err != nil {
@@ -69,7 +79,7 @@ func (g *Goal) pace(saved apd.Decimal, past *apd.Decimal, today time.Time) error
 		up := apd.BaseContext.WithPrecision(38)
 		up.Rounding = apd.RoundCeiling
 		var each apd.Decimal
-		if _, err := up.Quo(&each, &left, apd.New(int64(months), 0)); err != nil {
+		if _, err := up.Quo(&each, &left, apd.New(int64(g.Months), 0)); err != nil {
 			return err
 		}
 		if _, err := up.Quantize(&each, &each, zero.Amount.Exponent); err != nil {

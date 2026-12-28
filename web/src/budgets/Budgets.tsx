@@ -182,7 +182,7 @@ function GoalRow({ goal, account }: { goal: Goal; account?: Account }) {
             t('goalLate', { date: writtenDate(goal.due_on!) })
           ) : goal.monthly ? (
             <>
-              <Money value={goal.monthly.amount} currency={goal.monthly.currency} /> {t('perMonthUntil', { month: month(goal.due_on!) })}
+              <Money value={goal.monthly.amount} currency={goal.monthly.currency} /> {t('perMonths', { count: goal.months })}
             </>
           ) : goal.arrival_on ? (
             t('arrivalAbout', { month: month(goal.arrival_on) })

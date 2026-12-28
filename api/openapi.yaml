@@ -3266,6 +3266,7 @@ components:
         due_on: { type: string, format: date }
         saved: { $ref: "#/components/schemas/Money" }
         monthly: { $ref: "#/components/schemas/Money" }
+        months: { type: integer, minimum: 1, description: "Monthly dates left until due_on" }
         arrival_on: { type: string, format: date }
         reached: { type: boolean }
         late: { type: boolean }
