@@ -1,7 +1,7 @@
 // What a screen must not do on its own: overwrite what another wrote, go on after being left, send twice,
 // or show a part of a figure as the whole.
 import type { Page } from '@playwright/test'
-import { account, call, day, operation, spaceId, start } from './app'
+import { account, call, categories, day, operation, spaceId, start } from './app'
 import { camt, iban } from './bank-files'
 import { button, expect, installed, register, openApp, test, title } from './fixtures'
 
@@ -165,6 +165,20 @@ test('a position answered without a curve, as an older server does, still shows'
   })
   await page.goto(`/holdings/${holdings[0]}`)
   await expect(title(page, 'SEXA')).toBeVisible()
+})
+
+test('the reports name a starting category in the language of the interface', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const c = await categories(page, space)
+  await operation(page, space, courant, '-50.00', 'CHF', { category: c['Courses'] })
+  await page.evaluate(() => localStorage.setItem('talent.language', 'en'))
+  await page.goto('/reports')
+  await expect(page.locator('.report-rows')).toContainText('Groceries')
+  await expect(page.getByRole('button', { name: /^Groceries/ })).toBeVisible()
+  await page.getByLabel('Compare with').selectOption('previous')
+  await expect(page.getByRole('rowheader', { name: 'Groceries' })).toBeVisible()
 })
 
 test('a movement opened from its operation is read anew, and a failed reading says so', async ({ page, server, authenticator: _ }) => {
