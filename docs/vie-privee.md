@@ -81,6 +81,10 @@ un montant, un compte, un nom de personne ni de famille. Yahoo voit l'adresse du
 savoir quels titres y sont suivis. Le service n'est pas officiel, et Yahoo n'a aucun lien avec Talent.
 La personne qui héberge l'éteint avec le réglage `TALENT_QUOTES=off`.
 
+**Un assistant IA**, si la personne qui héberge l'a permis (`TALENT_MCP=on`) et si vous créez un jeton :
+ses questions reçoivent ce que vous voyez, **montants, libellés et notes compris**, et l'envoient au
+service d'IA que vous utilisez. Le serveur n'envoie rien de lui-même. Voir [Assistant IA](assistant.md).
+
 **Les sauvegardes** partent chiffrées vers un autre espace de stockage, choisi par la personne qui
 héberge.
 
