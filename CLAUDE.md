@@ -19,12 +19,13 @@ go test -race -run TestMigrateTwice ./internal/store/      # one Go test
 cd web && npx vitest run src/i18n/i18n.test.ts             # one unit test file
 cd web && npm run build && npx playwright test -g 'offline' # one e2e test
 cd web && npx playwright install chromium                  # once, before the first e2e run
+cd web && TALENT_E2E_PORT=4200 npx playwright test         # on another port, for a second worktree
 # e2e/auth.spec.ts needs Docker too: it runs the binary against a throwaway PostgreSQL (e2e/fixtures.ts)
 ```
 
 Try it by hand: `docker compose up --build --wait` runs the working tree and a PostgreSQL of its own on http://localhost:8080 (`compose.yaml` at the root; `deploy/compose.yaml` is the one for servers).
 
-Run the server: `TALENT_ORIGIN=http://localhost:8080 TALENT_DATABASE_URL=... TALENT_AUTH_DATABASE_URL=... go run ./cmd/talent serve`. The other subcommands are `migrate` (needs `TALENT_MIGRATE_URL`), `healthcheck`, `invite-space` (needs `TALENT_OPERATOR`), `invite-recovery <user id>`, `restore-space [<space id>]` (lists without one) and `purge` (deleted families: erased 30 days after `space.deleted_at`; the server does it daily). Every URL also has a `_FILE` variant for secrets. `TALENT_DEMO=1` adds a fictitious family (`internal/demo`) that anybody enters without a key; the server refuses it unless `TALENT_ORIGIN` is `http://localhost[:port]`. `TALENT_CATEGORIES_FILE` replaces the starting categories (`internal/ledger/categories.yaml`, same format and French names as in camt-csv).
+Run the server: `TALENT_ORIGIN=http://localhost:8080 TALENT_DATABASE_URL=... TALENT_AUTH_DATABASE_URL=... go run ./cmd/talent serve`. The other subcommands are `migrate` (needs `TALENT_MIGRATE_URL`), `healthcheck`, `invite-space` (needs `TALENT_OPERATOR`), `invite-recovery <user id>`, `restore-space [<space id>]` (lists without one), `import-export <file>`, `drop-restoring <file>` and `purge` (deleted families: erased 30 days after `space.deleted_at`; the server does it daily). Every URL also has a `_FILE` variant for secrets. `TALENT_DEMO=1` adds a fictitious family (`internal/demo`) that anybody enters without a key; the server refuses it unless `TALENT_ORIGIN` is `http://localhost[:port]`. `TALENT_CATEGORIES_FILE` replaces the starting categories (`internal/ledger/categories.yaml`, same format and French names as in camt-csv).
 
 The binary embeds `web/dist`: rebuild the web part before running Go if the interface changed. `e2e/shell.spec.ts` drives the real binary with an unreachable database, on purpose.
 
@@ -48,11 +49,15 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 - Ledger writes go through `ledger.write`, which takes the sequence number of the space first. `internal/httpapi/matrix_test.go` sends every route as every kind of person, with and without the Go checks (`Service.SkipAccessChecks`, tests only). To add a route: list it in `routes()`, describe it in `api/openapi.yaml` (all test responses are validated against it), and add one row to `matrix` with the status each person gets; what the row needs goes in `newStage` (`matrix_stage_test.go`).
 - The PostgreSQL instance is shared with unrelated applications. Nothing may reach outside the `talent` database and the `talent_*` roles, so cluster-wide grants such as `pg_read_all_data` are ruled out.
 
-**Money model** (`private/docs/design/grand-livre.md`): an operation belongs to one account, and the sum of its split lines equals its amount, which is what makes it double-entry. A transfer is two operations, each balanced on its own and linked by a shared id, so nothing common can leak private data. Amounts are exact decimals, sent as strings with their currency. Balances are never stored, and a missing exchange rate stays missing, never 1.
+**Money model** (`private/docs/design/grand-livre.md`): an operation belongs to one account, and the sum of its split lines equals its amount, which is what makes it double-entry. A transfer is two operations, each balanced on its own and linked by a shared id, so nothing common can leak private data. Amounts are exact decimals, sent as strings with their currency. Balances are never stored. Nothing is ever converted: totals are given per currency.
 
-**Migrations** (`migrations/`, goose, embedded): business objects go in schema `talent`, goose's own table in `public`. `search_path` is set per role, because the test databases are template copies and those drop per-database settings.
+**Migrations** (`migrations/`, goose, embedded): business objects go in schema `talent`, goose's own table in `public`. `search_path` is set per role, because the test databases are template copies and those drop per-database settings. Never edit a migration that is on `main`: servers have run it, add a new one. A table with family data must also be erased: copy the latest full `purge_space` into the new migration and extend it, unless a cascade does it.
 
-**Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
+**Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut (accounts, Invest, Crypto), Selma and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
+
+**Schedules** (`internal/ledger/schedule.go`): a near occurrence is an ordinary planned operation; `schedule_occurrence` remembers each day written, even once deleted, so that it is never written twice. After a change of step, `StepFrom` says which of them still count.
+
+**What leaves the server**: `internal/quotes` sends Yahoo Finance the symbol or ISIN of what is held, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. Send nothing more without asking.
 
 **Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`.
 
