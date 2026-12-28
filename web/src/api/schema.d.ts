@@ -3556,7 +3556,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What a category or a budget line adds up to, at the end of each step: a day, or the finest of week, month and quarter that fits in 400 points. The last point is "to", at most today, and holds what is posted a day ahead. Without anything to add there is no point */
+        /** What a category or a budget line adds up to, at the end of each step: a day, or the finest of week, month and quarter that fits in 400 points. The last point is "to", at most today, and holds what is posted a day ahead. A category without anything to add has no point; a budget line has them at zero once its period has begun */
         get: {
             parameters: {
                 query?: {
@@ -7293,6 +7293,13 @@ export interface components {
                 date: string;
                 /** @description What was added up from the start to the end of that day; absent when no amount can hold it */
                 balance?: components["schemas"]["Money"];
+            }[];
+            /** @description Of a category: the total of each calendar month from from to to, both possibly in part */
+            months?: {
+                /** @description YYYY-MM */
+                month: string;
+                /** @description Absent when no amount can hold it */
+                total?: components["schemas"]["Money"];
             }[];
             /** @description Of a budget line: its amount in the period and what is carried over */
             planned?: components["schemas"]["Money"];

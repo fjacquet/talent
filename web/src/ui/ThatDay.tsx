@@ -1,5 +1,5 @@
 // Under a curve: what happened on the day chosen, or over the days that its point covers.
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -62,16 +62,21 @@ export function ThatDay({ from, to, until = to, filter }: {
   const { space } = useSession()
   const { books } = useBooks(space.id)
   const words = useDays(from, to)
-  const [asked, setAsked] = useState<{ from: string; to: string; until: string }>()
+  // An empty value of the filter removes: from, to reach back to what is late.
+  const selection = (days: { from: string; until: string }) =>
+    Object.fromEntries(Object.entries({ state: 'posted', from: days.from, to: days.until, ...filter }).filter(([, v]) => v))
+  const keyOf = (days: { from: string; until: string }) => ['operations', space.id, 'day', selection(days)]
+  const client = useQueryClient()
+  // Days already answered are in the first paint, so that a page come back to is as tall as it was left.
+  const [asked, setAsked] = useState<{ from: string; to: string; until: string } | undefined>(() =>
+    client.getQueryData(keyOf({ from, until })) ? { from, to, until } : undefined,
+  )
   useEffect(() => {
     const timer = setTimeout(() => setAsked({ from, to, until }), settling)
     return () => clearTimeout(timer)
   }, [from, to, until])
-  // An empty value of the filter removes: from, to reach back to what is late.
-  const selection = (days: { from: string; until: string }) =>
-    Object.fromEntries(Object.entries({ state: 'posted', from: days.from, to: days.until, ...filter }).filter(([, v]) => v))
   const found = useQuery({
-    queryKey: ['operations', space.id, 'day', asked && selection(asked)],
+    queryKey: asked ? keyOf(asked) : ['operations', space.id, 'day'],
     enabled: !!asked,
     queryFn: async () => {
       const { among, state, ...rest } = selection(asked!)

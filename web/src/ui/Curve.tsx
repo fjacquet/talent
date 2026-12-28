@@ -122,6 +122,12 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
     if (p && (p.drag || Math.hypot(e.clientX - p.x, e.clientY - p.y) <= still)) choose(e)
   }
 
+  const levelLine = level && (
+    <p className="hint curve-level">
+      {level.label} {say(level.value)}
+    </p>
+  )
+
   return (
     <div className="curve">
       <p className="hint curve-day">{on(chosen.day)}</p>
@@ -178,7 +184,8 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
                     x={x(points[i].day) - slot * 0.35}
                     y={Math.min(top, y(0))}
                     width={slot * 0.7}
-                    height={Math.abs(y(0) - top)}
+                    // A month at zero is a thin mark: without a height there is nothing to see when it is chosen.
+                    height={Math.max(1, Math.abs(y(0) - top))}
                   />
                 )
               })
@@ -202,17 +209,15 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
               </>
             )}
           </svg>
-          {level && (
-            <p className="hint curve-level">
-              {level.label} {say(level.value)}
-            </p>
-          )}
+          {levelLine}
           <p className="hint span">
             <span>{on(points[0].day)}</span>
             <span>{on(points[points.length - 1].day)}</span>
           </p>
         </>
       )}
+      {/* Said without a line too: a budget period one day old has its planned amount. */}
+      {knownDays(points) <= 1 && levelLine}
       {children?.(found ? shiftDate(points[found - 1].day, 1) : chosen.day, chosen.day)}
     </div>
   )

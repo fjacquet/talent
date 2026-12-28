@@ -2735,6 +2735,12 @@ fieldset.card.doubt.answered {
 .forecast-card .span {
   display: flex;
   justify-content: space-between;
+  gap: 1.5rem;
+}
+
+/* The month that ends the bars may take two lines: it stays at its end. */
+.history-card .span span:last-child {
+  text-align: end;
 }
 
 .forecast-card table,

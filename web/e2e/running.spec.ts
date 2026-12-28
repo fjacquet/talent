@@ -100,6 +100,16 @@ test('a category: its total, the period before in words, and by month', async ({
   await press(page, 'End')
   await expect(card(page).getByRole('slider')).toHaveAttribute('aria-valuetext', /en cours/)
   await expect(card(page).locator('.curve-day')).toContainText('en cours')
+  // The first month of the year shown is cut, and says from which day.
+  await press(page, 'Home')
+  const since = new RegExp(`, depuis le ${Number(ago(0).slice(8))}$`)
+  await expect(card(page).locator('.curve-day')).toHaveText(since)
+  await expect(card(page).getByRole('slider')).toHaveAttribute('aria-valuetext', /, depuis le \d+, 0/)
+  // A month without anything is chosen all the same, and seen.
+  await expect(curve(page).locator('rect.chosen')).toHaveAttribute('height', '1')
+  await card(page).getByText('Tableau des chiffres').click()
+  await expect(card(page).locator('tbody th').first()).toHaveText(since)
+  await card(page).getByText('Tableau des chiffres').click()
   expect(await tableSum(page)).toBeCloseTo(350)
   await accessible(page, 'category by month')
   await shot(page, 'months')
@@ -112,6 +122,14 @@ test('a category: its total, the period before in words, and by month', async ({
   await expect(card(page).locator('.now')).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Par mois' })).toHaveCount(0)
   await expect(page.getByRole('radio', { name: '1 an' })).toHaveCount(0)
+
+  // Cut at both ends by the dates of the filters.
+  await page.goto(of(food, `&from=${monthsAgo(2).slice(0, 8)}03&to=${monthsAgo(1).slice(0, 8)}14`))
+  await choose(page, 'Par mois')
+  await press(page, 'Home')
+  await expect(card(page).locator('.curve-day')).toHaveText(/, depuis le 3$/)
+  await press(page, 'End')
+  await expect(card(page).locator('.curve-day')).toHaveText(/, jusqu’au 14$/)
 
   // What the list selects otherwise has no curve.
   for (const path of [of(food, '&q=Mar'), `/operations?category=${food}`, of(food, '&payee=none')]) {
@@ -160,6 +178,20 @@ test('a budget line shows its planned amount', async ({ page, server, authentica
   await expect(card(page).locator('.that-day .op')).toContainText('Boulangerie')
   await accessible(page, 'budget line')
   await shot(page, 'budget')
+  // Nothing spent in the period yet: its planned amount all the same.
+  await page.goto(`/operations?${new URLSearchParams({ ...Object.fromEntries(new URL(page.url()).searchParams), date: monthsAgo(2) })}`)
+  await expect(card(page).locator('.now')).toContainText(amount('0,00 CHF'))
+  await expect(card(page).locator('.curve-level')).toContainText(amount('Prévu 400,00 CHF'))
+  // A period that began today has one point, and its planned amount.
+  await call(page, 'POST', `/spaces/${space}/budgets`, {
+    name: 'Neuf', currency: 'CHF', account_ids: [courant], lines: [{ ...line, category_id: c['Sport'], starts_on: ago(0) }],
+  })
+  await page.goto('/budgets')
+  await page.getByRole('region', { name: 'Neuf' }).getByRole('link', { name: /^Sport/ }).click()
+  await expect(card(page).locator('.now')).toContainText(amount('0,00 CHF'))
+  await expect(card(page).locator('.curve-level')).toContainText(amount('Prévu 400,00 CHF'))
+  await page.goto('/budgets')
+  await page.getByRole('region', { name: 'Ménage' }).getByRole('link', { name: /^Alimentation/ }).click()
   // What no line takes has no curve.
   await page.goto(`/operations?${new URLSearchParams({ ...Object.fromEntries(new URL(page.url()).searchParams), line: 'none' })}`)
   await expect(page.getByRole('heading', { name: 'Aucune opération ne correspond.' }).or(summary(page))).toBeVisible()
@@ -182,4 +214,58 @@ test('without network the list asks for no curve and says why', async ({ page, c
   await expect(page.getByText('Cumul : Cela demande le réseau.')).toBeVisible()
   await expect(card(page)).toHaveCount(0)
   expect(asked).toEqual([])
+})
+
+test('a period of years still has its months', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  await operation(page, space, courant, '-40', 'CHF', { category: c['Alimentation'], date: ago(500) })
+  await operation(page, space, courant, '-2', 'CHF', { category: c['Alimentation'] })
+  await page.goto(of(c['Alimentation']))
+  await choose(page, 'Tout')
+  await choose(page, 'Par mois')
+  await expect.poll(() => curve(page).locator('rect').count()).toBeGreaterThan(16)
+  expect(await tableSum(page)).toBeCloseTo(42)
+})
+
+test('no period before is drawn or said while another period loads', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  await operation(page, space, courant, '-40', 'CHF', { category: c['Alimentation'], date: ago(400) })
+  await operation(page, space, courant, '-2', 'CHF', { category: c['Alimentation'] })
+  await page.goto(of(c['Alimentation']))
+  await expect(card(page).locator('polyline.behind')).toHaveCount(1)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/reports/running?*', async (route) => {
+    await held
+    await route.continue()
+  })
+  await choose(page, '1 mois')
+  await expect(card(page).locator('polyline.behind')).toHaveCount(0)
+  await expect(card(page).locator('.curve-change')).toHaveCount(0)
+  await expect(card(page)).not.toContainText('En pointillé')
+  answer()
+  await expect(card(page).locator('.curve-change')).toContainText('de plus')
+})
+
+test('back from an operation, the list under a curve is where it was left', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  const { space, courant, c } = await books(page, server)
+  for (let i = 0; i < 14; i++) {
+    await operation(page, space, courant, '-5', 'CHF', { category: c['Alimentation'], date: ago(i * 2), payee: `Étal ${i}` })
+  }
+  for (const path of [of(c['Alimentation']), `/accounts/${courant}`]) {
+    await page.goto(path)
+    await expect(card(page).locator('.that-day .op').first()).toBeVisible()
+    const row = page.locator('[data-chunk] a[data-id]').nth(10)
+    await row.scrollIntoViewIfNeeded()
+    const top = () => row.evaluate((e) => Math.round(e.getBoundingClientRect().top))
+    const left = await top()
+    await row.click()
+    await expect(row).toHaveCount(0)
+    await page.goBack()
+    await expect(card(page).locator('.that-day .op').first()).toBeAttached()
+    // Past the time a choice settles before its operations are asked for.
+    await page.waitForTimeout(700)
+    expect(Math.abs((await top()) - left), path).toBeLessThanOrEqual(2)
+  }
 })

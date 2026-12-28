@@ -1549,5 +1549,6 @@
   "runningLess": "{{amount}} less than the period before on the same day",
   "runningSame": "As much as the period before on the same day",
   "beforePeriod": "Dashed, the period before: from {{from}} to {{to}}",
-  "monthUnderWay": "under way"
+  "monthUnderWay": "under way",
+  "monthUntil": "to the {{day}}"
 }

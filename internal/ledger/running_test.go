@@ -5,7 +5,9 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -144,7 +146,8 @@ func TestRunningTotalOfABudgetLine(t *testing.T) {
 	}
 	// Under way, it stops today.
 	now := b.running(b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID})
-	if now.From != "2026-06-01" || now.To != "2026-06-15" || len(now.Points) != 0 {
+	// Nothing spent yet: the period has begun all the same, at zero under its planned amount.
+	if now.From != "2026-06-01" || now.To != "2026-06-15" || len(now.Points) != 15 || end(t, now) != "0.00" || now.Planned == nil || now.Months != nil {
 		t.Errorf("June = %+v", now)
 	}
 	b.add(b.Joint, "2026-06-03", "-4.00", &b.Food)
@@ -223,5 +226,45 @@ func TestRunningTotalBounds(t *testing.T) {
 	got = b.running(b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID})
 	if end(t, got) != "5000.00" || l.Spent.String() != "5000.00" || got.Planned.String() != "6000.00" {
 		t.Errorf("received = %+v %q, budget %s", got, curve(got), l.Spent)
+	}
+}
+
+// Each calendar month of the period has its exact total, however far apart the points are.
+func TestRunningTotalByMonth(t *testing.T) {
+	b := newBudgetBook(t) // the clock says 2026-04-15
+	b.add(b.Joint, "2023-05-10", "-3.00", &b.Food)
+	b.add(b.Joint, "2025-03-11", "-5.00", &b.Food)
+	b.add(b.Joint, "2025-03-31", "-1.00", &b.Food)
+	b.add(b.Joint, "2025-04-01", "-2.00", &b.Food)
+	b.add(b.Joint, "2025-06-02", "-4.00", &b.Food)
+	b.add(b.Joint, "2025-06-03", "20.00", &b.Food) // refund
+	b.add(b.Joint, "2026-04-16", "-7.00", &b.Food) // tomorrow: in the month of today
+	for _, c := range []struct {
+		from   ledger.Date
+		months int
+	}{{"2025-03-11", 14}, {"2023-04-16", 37}} {
+		got := b.running(b.Alice, ledger.RunningQuery{From: c.from, Category: &b.Food, Side: "spent", Currency: "CHF"})
+		of := map[string]string{}
+		sum := new(apd.Decimal)
+		for _, m := range got.Months {
+			of[m.Month] = m.Total.String()
+			_, err := apd.BaseContext.WithPrecision(38).Add(sum, sum, &m.Total.Amount)
+			b.must(err)
+		}
+		if len(got.Months) != c.months || got.Months[0].Month != string(c.from)[:7] || got.Months[c.months-1].Month != "2026-04" {
+			t.Fatalf("from %s: %d months %v", c.from, len(got.Months), of)
+		}
+		last, _ := money.Parse(sum.Text('f'), "CHF")
+		if last.String() != end(t, got) {
+			t.Errorf("from %s: months add up to %s, the line ends at %s", c.from, last, end(t, got))
+		}
+		for month, want := range map[string]string{"2025-03": "6.00", "2025-04": "2.00", "2025-05": "0.00", "2025-06": "-16.00", "2026-04": "7.00"} {
+			if of[month] != want {
+				t.Errorf("from %s: %s = %s, want %s", c.from, month, of[month], want)
+			}
+		}
+	}
+	if got := b.running(b.Alice, ledger.RunningQuery{Category: &b.salary, Side: "received", Currency: "CHF"}); got.Months != nil {
+		t.Errorf("nothing = %+v", got.Months)
 	}
 }

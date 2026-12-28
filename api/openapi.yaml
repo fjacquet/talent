@@ -1511,7 +1511,8 @@ paths:
       summary: >
         What a category or a budget line adds up to, at the end of each step: a day, or the finest of week,
         month and quarter that fits in 400 points. The last point is "to", at most today, and holds what
-        is posted a day ahead. Without anything to add there is no point
+        is posted a day ahead. A category without anything to add has no point; a budget line has them at
+        zero once its period has begun
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: category, in: query, schema: { type: string }, description: 'A category id, or "none" for the lines without one; required without budget' }
@@ -3545,6 +3546,16 @@ components:
             properties:
               date: { type: string, format: date }
               balance: { $ref: "#/components/schemas/Money", description: "What was added up from the start to the end of that day; absent when no amount can hold it" }
+        months:
+          type: array
+          description: "Of a category: the total of each calendar month from from to to, both possibly in part"
+          items:
+            type: object
+            additionalProperties: false
+            required: [month]
+            properties:
+              month: { type: string, description: YYYY-MM }
+              total: { $ref: "#/components/schemas/Money", description: "Absent when no amount can hold it" }
         planned: { $ref: "#/components/schemas/Money", description: "Of a budget line: its amount in the period and what is carried over" }
     SavedReport:
       type: object

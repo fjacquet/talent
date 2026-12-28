@@ -4,17 +4,17 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import { useSession } from '../auth/session'
-import { dateText, monthOf, shiftDate, shiftMonth, today } from '../lib/dateInput'
+import { dateText, shiftDate, shiftMonth, today } from '../lib/dateInput'
 import { D, formatMoney } from '../money/money'
 import { useOffline } from '../offline/Offline'
-import { compared, periodMonths, periodOf } from '../reports/period'
+import { periodBefore, shifted } from '../reports/before'
 import { Segments } from '../reports/Segments'
 import { Card } from '../ui/Card'
 import { Curve } from '../ui/Curve'
 import { Figures } from '../ui/Figures'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
-import { byMonth, exactMonths, pointOn, type Period, type Point } from '../ui/points'
+import { monthWithin, pointOn, type Period, type Point } from '../ui/points'
 import { ThatDay } from '../ui/ThatDay'
 import { useChart } from '../ui/useChart'
 import { names, type Filtering } from './FilterBar'
@@ -34,20 +34,6 @@ export function RunningCurve({ filters }: { filters: Filtering }) {
   // The device's copy adds nothing up.
   if (offline) return <p className="hint">{t('running')} : {t('needsNetwork')}</p>
   return <Running key={JSON.stringify(filters)} filters={filters} />
-}
-
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
-
-/** The period before from to to, and how one of its days is brought into this one. */
-function before(from: string, to: string) {
-  const kind = (['month', 'quarter', 'year'] as const).find((k) => {
-    const whole = periodOf(k, from)
-    return whole.from === from && whole.to === to
-  })
-  const { other } = compared(kind ?? 'free', { from, to }, 'previous', today())
-  const offset = daysBetween(other.from, from)
-  const shift = (day: string) => (kind ? shiftMonth(day, periodMonths[kind]) : shiftDate(day, offset))
-  return { ...other, shift }
 }
 
 function Running({ filters }: { filters: Filtering }) {
@@ -76,7 +62,7 @@ function Running({ filters }: { filters: Filtering }) {
     placeholderData: keepPreviousData,
   })
   const end = filters.to || now
-  const other = !budget && from && from <= end ? before(from, end) : undefined
+  const other = !budget && from && from <= now && from <= end ? periodBefore(from, end, now) : undefined
   const last = useQuery({
     ...running({ ...selection, from: other?.from, to: other?.to }),
     enabled: !!other,
@@ -85,8 +71,9 @@ function Running({ filters }: { filters: Filtering }) {
 
   const data = report.data
   const stale = report.isPlaceholderData || (!!other && last.isPlaceholderData)
-  const points: Point[] = data?.points.map((p) => ({ day: p.date, value: p.balance?.amount })) ?? []
-  const months = !budget && data && exactMonths(data.from, points) ? byMonth(points) : []
+  const asPoints = (list: NonNullable<typeof data>['points']): Point[] => list.map((p) => ({ day: p.date, value: p.balance?.amount }))
+  const points = data ? asPoints(data.points) : []
+  const months = data?.months ?? []
   const byMonths = kind === 'months' && months.length > 1
   const choices = !dated && !budget
   // A budget line with nothing counted has nothing to show, nor a period that has not begun.
@@ -96,13 +83,20 @@ function Running({ filters }: { filters: Filtering }) {
   const title = t(budget ? 'runningLine' : side === 'received' ? 'runningReceived' : 'runningSpent', { currency: money })
   const day = (d: string) => dateText(d, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   const monthName = (d: string) => dateText(d, i18n.language, { month: 'long', year: 'numeric' })
-  const underWay = (d: string) =>
-    d.slice(0, 7) === now.slice(0, 7) && data!.to >= now ? `${monthName(d)}, ${t('monthUnderWay')}` : monthName(d)
-  // One point a day of the period before, brought into this one: of two that fall on one day, the later.
-  const behind: Point[] | undefined =
-    other && last.data
-      ? [...new Map(last.data.points.map((p) => [other.shift(p.date), p.balance?.amount]))].map(([d, value]) => ({ day: d, value }))
-      : undefined
+  // A month that the period cuts says from or to which day; the dates of the filters cut, not the first operation.
+  const within = (d: string) => monthWithin(d, from && data!.from, data!.to, now)
+  const dayNumber = (d: string) => dateText(d, i18n.language, { day: 'numeric' })
+  const monthSaid = (d: string) => {
+    const { since, until, underWay } = within(d)
+    return [
+      monthName(d),
+      since && t('curveSince', { day: dayNumber(since) }),
+      until && t('monthUntil', { day: dayNumber(until) }),
+      underWay && t('monthUnderWay'),
+    ].filter(Boolean).join(', ')
+  }
+  // Not while another period loads: the old answer would be shifted as if it were of the new one.
+  const behind = other && last.data && !stale ? shifted(asPoints(last.data.points), other.shift) : undefined
   const change = (chosen: string, value: string) => {
     if (!behind || byMonths) return null
     const difference = new D(value).minus(pointOn(behind, chosen)?.value ?? '0')
@@ -111,12 +105,7 @@ function Running({ filters }: { filters: Filtering }) {
       amount: formatMoney({ amount: difference.abs().toFixed(), currency: money }, i18n.language),
     })
   }
-  const shown: Point[] = byMonths
-    ? months.map((m) => {
-        const to = monthOf(`${m.month}-01`).to
-        return { day: to < data!.to ? to : data!.to, value: m.value }
-      })
-    : points
+  const shown: Point[] = byMonths ? months.map((m) => ({ day: within(m.month).to, value: m.total?.amount })) : points
   const label = data ? t(byMonths ? 'runningMonthsLabel' : 'runningLabel', { title, from: day(data.from), to: day(data.to) }) : ''
 
   return (
@@ -159,7 +148,7 @@ function Running({ filters }: { filters: Filtering }) {
             points={shown}
             say={(value) => <Money value={value} currency={money} emphasis />}
             text={(value) => formatMoney({ amount: value, currency: money }, i18n.language)}
-            when={byMonths ? underWay : undefined}
+            when={byMonths ? monthSaid : undefined}
             level={data.planned && { value: data.planned.amount, label: t('runningPlanned') }}
             behind={byMonths ? undefined : behind}
             running={{ change }}
@@ -178,10 +167,10 @@ function Running({ filters }: { filters: Filtering }) {
                   />
                 )
               }
-              const month = monthOf(to)
+              const month = byMonths ? within(to) : undefined
               // The first point of a long step holds all from the start.
-              const start = byMonths ? (month.from > data.from ? month.from : data.from) : to === points[0].day ? data.from : since
-              const stop = byMonths && month.to < data.to ? month.to : to
+              const start = month ? month.from : to === points[0].day ? data.from : since
+              const stop = month ? month.to : to
               // The last figure counts what is dated tomorrow.
               const tomorrow = stop === now && !(filters.to && filters.to <= now)
               return (
@@ -208,7 +197,7 @@ function Running({ filters }: { filters: Filtering }) {
             column={t(byMonths ? 'runningByMonth' : 'running')}
             currency={money}
             rows={shown.map((p) => ({ date: p.day, balance: p.value === undefined ? undefined : { amount: p.value } }))}
-            day={byMonths ? underWay : day}
+            day={byMonths ? monthSaid : day}
           />
         </Card>
       )}

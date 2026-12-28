@@ -13,7 +13,8 @@ export function periodOf(period: keyof typeof periodMonths, date: string) {
   return { from, to: shiftDate(shiftMonth(from, months), -1) }
 }
 
-const daysFrom = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1
+/** How many days from to to hold, both included. */
+export const daysFrom = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1
 
 // The last day of a month stays one: the 28th of February goes back to the 29th of a leap year.
 const yearBefore = (date: string) => (date === monthOf(date).to ? monthOf(shiftMonth(date, -12)).to : shiftMonth(date, -12))
