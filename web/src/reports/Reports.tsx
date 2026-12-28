@@ -290,15 +290,8 @@ export function Reports() {
             }
             return (
               <Fragment key={currency}>
-                {chart === 'sankey' && by === 'category' && (figures.spent.rows.length > 0 || figures.received.rows.length > 0) && (
-                  <Card className="sankey-card no-print">
-                    <h2>{t('sankeyIn', { currency })}</h2>
-                    <Sankey
-                      key={`${range.from} ${range.to} ${among}`}
-                      report={figures}
-                      link={(r, on) => operations(r, currency, range, on)}
-                    />
-                  </Card>
+                {chart === 'sankey' && by === 'category' && (
+                  <Sankey key={`${range.from} ${range.to} ${among}`} report={figures} link={(r, on) => operations(r, currency, range, on)} />
                 )}
                 <Card className="report">
                   <h2>{currency}</h2>

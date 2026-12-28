@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import type { components } from '../api/schema'
 import { D, formatMoney, scaleOf } from '../money/money'
 import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { bandOf, flows, place, type Band } from './flows'
 
@@ -112,7 +113,8 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
   const from = band && chosen[0].startsWith('left') === (band.kind !== 'refunded') ? 'received' : 'spent'
 
   return (
-    <>
+    <Card className="sankey-card no-print">
+      <h2>{t('sankeyIn', { currency })}</h2>
       <svg ref={svg} className="sankey" viewBox={`0 0 358 ${height}`} role="group" aria-label={t('sankeyIn', { currency })}>
         <rect className="centre" x="175" width="8" height={height} />
         {draw('left')}
@@ -142,6 +144,6 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
         </Button>
       )}
       <p className="hint">{t('noTransfers')}</p>
-    </>
+    </Card>
   )
 }
