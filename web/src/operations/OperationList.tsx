@@ -20,6 +20,7 @@ import { useToast } from '../ui/Toast'
 import { canEdit, transition } from './actions'
 import { companions, FilterBar, names, type Filtering } from './FilterBar'
 import { dayOf, OperationDays } from './OperationRow'
+import { RunningCurve } from './RunningCurve'
 import { writtenDate } from './fields'
 import { parseSearch } from './search'
 import { useUndo } from './UndoDialog'
@@ -199,6 +200,7 @@ export function Operations({ account }: { account?: Account }) {
       <Waiting account={account?.id} />
       {offline && kept && <p className="hint">{t('olderNeedsNetwork', { date: writtenDate(kept.data.from) })}</p>}
       {books && <FilterBar filters={filters} set={set} books={books} fixedAccount={!!account} payee={filters.payee && !old ? operations[0]?.payee : undefined} />}
+      {!account && <RunningCurve filters={filters} />}
       {!books || !first ? (
         failure ? (
           <Card className="empty">

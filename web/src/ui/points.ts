@@ -1,5 +1,6 @@
 // The points of a curve: civil days, and on each the exact value if one is known.
 import { shiftDate, shiftMonth } from '../lib/dateInput'
+import { D } from '../money/money'
 import { runs } from '../reports/runs'
 
 /** Without a value the line has a gap. known is the day of a price, carried on to a later day. */
@@ -76,4 +77,23 @@ export function drawn(points: Point[], { approximate, level, behind = [] }: {
     low: Math.min(...values),
     high: Math.max(...values),
   }
+}
+
+/** True when each step of a running total lies in one month, so that the differences are those of months. */
+export const exactMonths = (from: string, points: { day: string }[]) =>
+  points.every((p, i) => (i ? shiftDate(points[i - 1].day, 1) : from).slice(0, 7) === p.day.slice(0, 7))
+
+/** What each calendar month added to a running total, from the first point to the last. */
+export function byMonth(points: Point[]): { month: string; value: string }[] {
+  const ends = new Map(points.flatMap((p) => (p.value === undefined ? [] : [[p.day.slice(0, 7), p.value]])))
+  const out: { month: string; value: string }[] = []
+  let before = '0'
+  const last = points[points.length - 1]?.day.slice(0, 7)
+  for (let day = `${points[0]?.day.slice(0, 7)}-01`; last && day.slice(0, 7) <= last; day = shiftMonth(day, 1)) {
+    const month = day.slice(0, 7)
+    const end = ends.get(month) ?? before
+    out.push({ month, value: new D(end).minus(before).toFixed() })
+    before = end
+  }
+  return out
 }

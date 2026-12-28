@@ -3182,3 +3182,14 @@ button.position {
   font-size: clamp(2rem, 11vw, 3.1rem);
   white-space: normal;
 }
+
+/* Bars of the months: the chosen one is filled and outlined, so that it is not told by its shade alone. */
+.line-chart rect {
+  fill: var(--link);
+  opacity: 0.55;
+}
+
+.line-chart rect.chosen {
+  opacity: 1;
+  stroke: var(--text);
+}
