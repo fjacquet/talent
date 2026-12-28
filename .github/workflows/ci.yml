@@ -10,7 +10,39 @@ permissions:
   contents: read
 
 jobs:
+  # After a merge whose content is exactly that of the branch, and whose checks all passed there, the
+  # tests are not run again: only the image is published.
+  tested:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      already: ${{ steps.look.outputs.already }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          already=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && branch=$(git rev-parse -q --verify 'HEAD^2') &&
+            [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$branch^{tree}")" ]; then
+            passed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$branch/check-runs" \
+              --jq '.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success") | .name' | sort -u)
+            already=true
+            for job in go vuln web 'e2e (1)' 'e2e (2)' 'e2e (3)' image backup; do
+              grep -qxF "$job" <<<"$passed" || already=false
+            done
+          fi
+          echo "already=$already" >> "$GITHUB_OUTPUT"
+
   go:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,6 +54,8 @@ jobs:
       - run: make go
 
   vuln:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +70,8 @@ jobs:
       - run: make vuln
 
   web:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,6 +85,12 @@ jobs:
       - run: make web
 
   e2e:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,9 +105,11 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: cd web && npm ci && npx playwright install --with-deps chromium
-      - run: make e2e
+      - run: cd web && npm run e2e -- --shard=${{ matrix.shard }}/3
 
   image:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,6 +118,8 @@ jobs:
       - run: deploy/test-image.sh
 
   backup:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,8 +140,9 @@ jobs:
 
   # Separate from "image", so that only this job, on main, can write packages.
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [go, vuln, web, e2e, image, backup]
+    # A check skipped because it had passed on the branch is no obstacle; one that failed is.
+    if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [tested, go, vuln, web, e2e, image, backup]
     runs-on: ubuntu-latest
     permissions:
       contents: read
