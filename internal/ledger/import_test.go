@@ -680,6 +680,12 @@ func TestImportRowCap(t *testing.T) {
 	if !errors.As(err, &rule) || rule.Code != "too_large" {
 		t.Fatalf("csv: err = %v", err)
 	}
+
+	// Nor is one endless line, before the columns are known.
+	_, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: []byte("a;b\n" + strings.Repeat(";", 70_000))})
+	if !errors.As(err, &rule) || rule.Code != "too_large" {
+		t.Fatalf("line: err = %v", err)
+	}
 }
 
 // A reused reference met out of order: the row held already is found whatever its place in the file.

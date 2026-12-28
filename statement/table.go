@@ -16,17 +16,57 @@ type record struct {
 	raw    string
 }
 
+// maxLine bounds a line, and a record that quotes make of many: encoding/csv builds the cells of
+// one before any row is counted. An honest line is a few hundred bytes.
+const maxLine = 64 << 10
+
+// longLine reports a line beyond maxLine.
+func longLine(data []byte) bool {
+	for len(data) > maxLine {
+		i := bytes.IndexByte(data[:maxLine+1], '\n')
+		if i < 0 {
+			return true
+		}
+		data = data[i+1:]
+	}
+	return false
+}
+
+// metered stops giving once maxLine bytes were taken since left was last set.
+type metered struct {
+	r    io.Reader
+	left int
+}
+
+func (m *metered) Read(p []byte) (int, error) {
+	if m.left <= 0 {
+		return 0, ErrTooLarge
+	}
+	n, err := m.r.Read(p[:min(len(p), m.left)])
+	m.left -= n
+	return n, err
+}
+
 // readCSV calls row for each non-blank record after skip lines. A row that the
 // CSV syntax cannot read is rejected; a quote that swallows several rows fails
 // the file, so that no row is lost silently.
 func readCSV(b *builder, data []byte, comma rune, skip int, row func(record) error) error {
-	lines := strings.Split(string(bytes.TrimPrefix(data, []byte("\ufeff"))), "\n")
-	skip = min(max(skip, 0), len(lines))
-	r := csv.NewReader(strings.NewReader(strings.Join(lines[skip:], "\n")))
+	text := bytes.TrimPrefix(data, []byte("\ufeff"))
+	skip = max(skip, 0)
+	for i := 0; i < skip && len(text) > 0; i++ {
+		_, text, _ = bytes.Cut(text, []byte("\n"))
+	}
+	m := &metered{bytes.NewReader(text), maxLine}
+	r := csv.NewReader(m)
 	r.Comma = comma
 	r.FieldsPerRecord = -1
 	for {
 		fields, err := r.Read()
+		// Spent, it stays so: what was read of the record that spent it is not one.
+		if m.left <= 0 {
+			return ErrTooLarge
+		}
+		m.left = maxLine
 		if err == io.EOF {
 			return nil
 		}
@@ -38,8 +78,10 @@ func readCSV(b *builder, data []byte, comma rune, skip int, row func(record) err
 			if err := b.next(); err != nil {
 				return err
 			}
-			line := skip + pe.StartLine
-			b.reject(line, strings.TrimRight(lines[line-1], "\r"), "row")
+			// The row is the line that the reader has just passed.
+			raw := bytes.TrimSuffix(text[:r.InputOffset()], []byte("\n"))
+			raw = raw[bytes.LastIndexByte(raw, '\n')+1:]
+			b.reject(skip+pe.StartLine, strings.TrimRight(string(raw), "\r"), "row")
 			continue
 		}
 		if strings.TrimSpace(strings.Join(fields, "")) == "" {
