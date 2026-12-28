@@ -5,6 +5,7 @@ import { Card } from '../ui/Card'
 import type { Preview } from './model'
 import type { Books } from './Rows'
 import { Select } from './Select'
+import { CategoryOptions } from '../operations/CategoryOptions'
 
 type Named = NonNullable<Preview['categories']>[number]
 type Said = { name: string; category_id?: string | null }
@@ -36,11 +37,7 @@ export function Categories({ categories, books, choose }: { categories: Named[];
               <option value="new">{t('importCategoryNew', { name: c.name })}</option>
             )}
             <option value="">{t('noCategory')}</option>
-            {existing.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.parent_id ? `\u2003${x.name}` : x.name}
-              </option>
-            ))}
+            <CategoryOptions categories={existing} />
           </Select>
         ))}
       </details>

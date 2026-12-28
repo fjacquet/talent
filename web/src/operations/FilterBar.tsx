@@ -12,6 +12,8 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { tree } from './CategoryPicker'
 import { writtenDate } from './fields'
+import { optionText } from './CategoryOptions'
+import { DateRange } from '../ui/DateRange'
 
 export const names = ['q', 'account', 'among', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
 // And what only goes with one of them: 'subcategories' widens the category, 'line' and 'date' say what of the budget.
@@ -95,7 +97,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
             {!fixedAccount && choice('account', t('account'), [...books.accounts.values()].map((a) => [a.id, a.name]))}
             {choice('category', t('category'), [
               ['none', t('noCategory')],
-              ...tree([...books.categories.values()]).map((c) => [c.id, c.parent_id ? `\u2003${c.name}` : c.name] as const),
+              ...tree([...books.categories.values()]).map((c) => [c.id, optionText(c)] as const),
             ])}
             <PayeeChoice
               value={filters.payee}
@@ -117,14 +119,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
                 )
               })}
             </div>
-            <label className="field">
-              <span>{t('dateFrom')}</span>
-              <input type="date" value={filters.from} onChange={(event) => set({ from: event.target.value })} />
-            </label>
-            <label className="field">
-              <span>{t('dateTo')}</span>
-              <input type="date" value={filters.to} onChange={(event) => set({ to: event.target.value })} />
-            </label>
+            <DateRange from={filters.from} to={filters.to} set={set} />
           </div>
           <Button variant="primary" onPress={() => setOpen(false)}>
             {t('done')}

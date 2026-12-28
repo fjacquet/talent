@@ -16,6 +16,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { ofCurrency, ThatDay } from '../ui/ThatDay'
 import { Segments } from './Segments'
+import { FiguresTable } from '../ui/Figures'
 
 type Line = components['schemas']['ForecastLine']
 type Months = '3' | '6' | '12'
@@ -186,26 +187,17 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
           </>
         )}
       </p>
-      <details>
-        <summary className="button plain">{t('figures')}</summary>
-        <table>
-          <caption className="sr-only">{title}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('date')}</th>
-              <th scope="col">{t('balance')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((p) => (
-              <tr key={p.date}>
-                <th scope="row">{p.date === today ? day(p.date) : t('expectedSpan', { date: day(p.date) })}</th>
-                <td>{p.date === today ? money(p.balance) : estimate(p.balance)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+      <FiguresTable
+        title={title}
+        column={t('balance')}
+        rows={() =>
+          points.map((p) => ({
+            key: p.date,
+            head: p.date === today ? day(p.date) : t('expectedSpan', { date: day(p.date) }),
+            cell: p.date === today ? money(p.balance) : estimate(p.balance),
+          }))
+        }
+      />
     </Card>
   )
 }

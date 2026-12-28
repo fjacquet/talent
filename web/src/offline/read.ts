@@ -3,6 +3,7 @@ import type { Operation } from '../api/client'
 import type { components } from '../api/schema'
 import { add, D, parseMoney, type Money } from '../money/money'
 import { fold } from '../lib/fold'
+import { negate } from '../operations/entry'
 
 export type Books = components['schemas']['Copy']
 type Profile = components['schemas']['Profile']
@@ -97,7 +98,7 @@ function summary(books: Books, query: URLSearchParams) {
   const taken = sums(received)
   return {
     currencies: sums(spent).map((m, i) => ({
-      spent: parseMoney(m.amount.startsWith('-') ? m.amount.slice(1) : /[1-9]/.test(m.amount) ? `-${m.amount}` : m.amount, m.currency),
+      spent: negate(m),
       received: taken[i],
     })),
   }

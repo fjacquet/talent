@@ -25,6 +25,7 @@ import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { belongs, CategoryPicker } from './CategoryPicker'
+import { canEdit } from './actions'
 import { categoryOrder, divide, flags, negate, type Flags, refunds, unfinished, type Line, type Mode, type SplitInput } from './entry'
 import { AccountRow, BudgetFlags, DateRow, Details, typed, writtenDate } from './fields'
 import { PayeeField, usePayees } from './PayeeField'
@@ -123,7 +124,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
 
   const side = initial?.transfer
   const usable = accounts.filter(
-    (a) => a.id === initial?.account_id || (!a.closed && (a.level === 'edit' || a.level === 'holder') && (!initial || a.currency === initial.amount.currency)),
+    (a) => a.id === initial?.account_id || (canEdit(a) && (!initial || a.currency === initial.amount.currency)),
   )
   const [emptied] = useState(() => usable.find((a) => a.id === empty))
   // A debt that no account of its currency can fill: what it is, is what must arrive.

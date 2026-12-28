@@ -25,6 +25,7 @@ import { Sankey } from './Sankey'
 import { NameDialog, SavedReports, useSavedReports, type ReportSettings, type SavedReport } from './Saved'
 import { Segments } from './Segments'
 import { shareText } from '../lib/share'
+import { DateRange } from '../ui/DateRange'
 
 type Row = components['schemas']['ReportRow']
 type Side = 'spent' | 'received'
@@ -168,14 +169,7 @@ export function Reports() {
       />
       {period === 'free' ? (
         <div className="period-free">
-          <label className="field">
-            <span>{t('dateFrom')}</span>
-            <input type="date" value={range.from} onChange={(event) => set({ from: event.target.value })} />
-          </label>
-          <label className="field">
-            <span>{t('dateTo')}</span>
-            <input type="date" value={range.to} onChange={(event) => set({ to: event.target.value })} />
-          </label>
+          <DateRange from={range.from} to={range.to} set={set} />
         </div>
       ) : (
         <div className="period-nav">
