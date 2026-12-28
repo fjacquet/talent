@@ -128,6 +128,7 @@ func answers(t *testing.T, person, hidden int) string {
 	call("DELETE", "/spaces/{space}/schedules/"+series, `{"version":2}`)
 	invest := field(t, call("POST", "/spaces/{space}/accounts",
 		`{"name":"Own broker","type":"invest","currency":"CHF","opening_balance":{"amount":"100","currency":"CHF"},"opening_date":"2026-01-01"}`), "id")
+	call("POST", "/spaces/{space}/accounts/"+invest+"/quote-search", `{"query":"HIDDEN0"}`)
 	holding := uuid.NewV7().String()
 	call("POST", "/spaces/{space}/holdings", `{"id":"`+holding+`","account_id":"`+invest+`","name":"Own","symbol":"HID1","nature":"security","currency":"CHF"}`)
 	call("POST", "/spaces/{space}/trades", `{"id":"`+uuid.NewV7().String()+`","holding_id":"`+holding+`","day":"2026-02-01","kind":"buy","quantity":"1","amount":{"amount":"2","currency":"CHF"}}`)

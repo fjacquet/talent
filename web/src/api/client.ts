@@ -88,8 +88,9 @@ function heard(request: Request, asked: number, response: Response, text: string
 }
 
 const patience = 10_000
-// Reading, writing and taking back a bank file of thousands of rows takes the server tens of seconds.
-const slow = /\/(imports|undo|copy)(\/|\?|$)/
+// Reading, writing and taking back a bank file of thousands of rows takes the server tens of seconds; a
+// search of quotes asks its source one request a second.
+const slow = /\/(imports|undo|copy|quote-search)(\/|\?|$)/
 // The client chooses the id of these, so the server answers a second sending like the first.
 const ownId = /\/spaces\/[^/]+\/(operations|transfers)$/
 

@@ -4,22 +4,20 @@ import { ChevronRight, Plus, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import { useRefresh, type Account } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { newId } from '../lib/newId'
-import { currencies } from '../money/money'
 import { canEdit } from '../operations/actions'
 import { writtenDate } from '../operations/fields'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
-import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
+import { AddHolding } from './AddHolding'
 import { decimalText, firstOf } from './format'
 import { portfolioQuery, type Position } from './queries'
 import { QuoteQueue, QuoteSource, SplitWarning } from './Quotes'
@@ -76,7 +74,7 @@ export function Portfolio({ account }: { account: Account }) {
       )}
       {quoted && <QuoteSource day={quoted} />}
       {queue && <QuoteQueue positions={queue} onClose={() => setQueue(undefined)} />}
-      {dialog === 'holding' && <NewHolding account={account} onClose={() => setDialog(undefined)} />}
+      {dialog === 'holding' && query.data && <AddHolding account={account} positions={query.data} onClose={() => setDialog(undefined)} />}
       {dialog === 'prices' && <ImportPrices onClose={() => setDialog(undefined)} />}
     </section>
   )
@@ -107,63 +105,6 @@ function Row({ position: p }: { position: Position }) {
       )}
       <ChevronRight aria-hidden="true" className="chevron" />
     </Link>
-  )
-}
-
-function NewHolding({ account, onClose }: { account: Account; onClose: () => void }) {
-  const { t } = useTranslation()
-  const { space } = useSession()
-  const refresh = useRefresh()
-  const { busy, error, run } = useAction()
-  const [id] = useState(newId)
-  const [name, setName] = useState('')
-  const [symbol, setSymbol] = useState('')
-  const [isin, setIsin] = useState('')
-  const [nature, setNature] = useState<'security' | 'crypto'>('security')
-  const [currency, setCurrency] = useState(account.currency)
-  const refused = (field: string) => (error instanceof ApiError && error.field === field ? t('error_invalid_request') : undefined)
-  return (
-    <Dialog title={t('newHolding')} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          void run(async () => {
-            await api.POST('/spaces/{space}/holdings', {
-              params: { path: { space: space.id } },
-              body: { id, account_id: account.id, name, symbol, isin, nature, currency },
-            })
-            onClose()
-            await refresh()
-          })
-        }}
-      >
-        <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" error={refused('name')} />
-        <Field label={t('symbol')} value={symbol} onChange={setSymbol} isRequired maxLength={40} autoComplete="off" error={refused('symbol')} inputProps={{ autoCapitalize: 'characters', spellCheck: false }} />
-        <Field label={t('isin')} hint={t('optional')} value={isin} onChange={setIsin} maxLength={14} autoComplete="off" error={refused('isin')} />
-        <label className="field">
-          <span>{t('nature')}</span>
-          <select value={nature} onChange={(event) => setNature(event.target.value as 'security' | 'crypto')}>
-            <option value="security">{t('nature_security')}</option>
-            <option value="crypto">{t('nature_crypto')}</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>{t('currency')}</span>
-          <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
-            {currencies.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <ErrorMessage error={error} />
-        <Button variant="primary" type="submit" isPending={busy}>
-          {t('save')}
-        </Button>
-        <Button variant="link" onPress={onClose}>
-          {t('cancel')}
-        </Button>
-      </form>
-    </Dialog>
   )
 }
 

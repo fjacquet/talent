@@ -3012,6 +3012,31 @@ button.position {
   cursor: pointer;
 }
 
+/* One listing marked among several, before anything is written. */
+label.position.pick {
+  grid-template-columns: 1.25rem 1fr auto;
+  cursor: pointer;
+}
+
+.position.pick input {
+  grid-row: 1 / span 2;
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--green);
+}
+
+.position.pick .name {
+  grid-column: 2;
+}
+
+.position.pick .sub {
+  grid-column: 2 / -1;
+}
+
+.position.pick .value {
+  grid-column: 3;
+}
+
 .hint a {
   color: var(--link);
 }

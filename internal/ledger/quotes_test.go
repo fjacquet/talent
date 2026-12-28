@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -437,7 +438,7 @@ func TestSuggestQuotes(t *testing.T) {
 	out, err = b.SuggestQuotes(ctx, b.Alice, h.ID, "")
 	b.must(err)
 	got := f.take()
-	want := ledger.QuoteCandidate{Symbol: "INV.SW", Name: "Name of INV.SW", Exchange: "Example", Currency: "CHF", Price: "9", Day: "2026-04-14"}
+	want := ledger.QuoteCandidate{Symbol: "INV.SW", Name: "Name of INV.SW", Exchange: "Example", Currency: "CHF", Price: "9", Day: "2026-04-14", Nature: "security"}
 	if len(out.Candidates) != 2 || out.Candidates[0] != want || out.TradePrice != "10.1" || out.TradeDay != "2026-02-02" ||
 		!slices.Contains(got, "search CH0000000001") || slices.Contains(got, "search SMPL") {
 		t.Fatalf("%+v %v", out, got)
@@ -657,5 +658,169 @@ func TestSplitMovementAnswersOneAnnouncementOfItsRatio(t *testing.T) {
 	b.trade(b.Alice, deal(h, "2026-04-14", "split", "2", "", ""))
 	if said := b.detail(h.ID).Announced; said != nil && said.Entered == "" {
 		t.Fatalf("both entered: announced = %+v", said)
+	}
+}
+
+func symbols(list []ledger.QuoteCandidate) (out []string) {
+	for _, c := range list {
+		out = append(out, c.Symbol)
+	}
+	return out
+}
+
+func coin(symbol, currency string, closes ...string) quotes.History {
+	h := listing(symbol, currency, closes...)
+	h.Name, h.Crypto = "Bitcoin "+currency, true
+	return h
+}
+
+func TestFindListings(t *testing.T) {
+	base, _ := investBook(t)
+	f := &fakeSource{found: map[string][]string{"BTC": {"BTC", "BTC-USD"}, "CH0000000001": {"INV.DE", "INV.SW"},
+		"NESN.SW": {"NESN.SW"}, "SHR": {"SHR"}, "MANY": {"M1", "M2", "M3", "M4", "M5", "M6"}},
+		listings: map[string]quotes.History{
+			"BTC":     listing("BTC", "USD", "2026-04-14", "30"),
+			"SHR":     listing("SHR", "USD", "2026-04-14", "5"),
+			"BTC-CHF": coin("BTC-CHF", "CHF", "2026-04-13", "7", "2026-04-14", "8"),
+			"BTC-USD": coin("BTC-USD", "USD", "2026-04-14", "9"),
+			"INV.DE":  listing("INV.DE", "EUR", "2026-04-14", "8"),
+			"INV.SW":  listing("INV.SW", "CHF", "2026-04-14", "9"),
+			"NESN.SW": listing("NESN.SW", "CHF", "2026-04-14", "80"),
+		}}
+	for i := range 6 {
+		s := "M" + strconv.Itoa(i+1)
+		f.listings[s] = listing(s, "CHF")
+	}
+	b := base.quotesFrom(f, today)
+	find := func(query string) []ledger.QuoteCandidate {
+		t.Helper()
+		out, err := b.FindListings(ctx, b.Alice, b.Joint, query, "")
+		b.must(err)
+		return out.Candidates
+	}
+	// A symbol may be a coin and a listed fund: both, each with its nature, the account's currency first.
+	got := find(" btc ")
+	want := ledger.QuoteCandidate{Symbol: "BTC-CHF", Name: "Bitcoin", Exchange: "Example", Currency: "CHF", Price: "8",
+		Day: "2026-04-14", Nature: "crypto"}
+	if !slices.Equal(symbols(got), []string{"BTC-CHF", "BTC-USD", "BTC"}) || got[0] != want || got[1].Nature != "crypto" ||
+		got[2].Nature != "security" || got[2].Name != "Name of BTC" {
+		t.Fatalf("%+v", got)
+	}
+	if asked := f.take(); !slices.Equal(asked, []string{"BTC 2026-04-01", "BTC-CHF 2026-04-01", "BTC-USD 2026-04-01"}) {
+		t.Fatalf("asked %v", asked)
+	}
+	// A plain share has no pair that answers: the search is asked too.
+	got = find("SHR")
+	if asked := f.take(); !slices.Equal(symbols(got), []string{"SHR"}) ||
+		!slices.Equal(asked, []string{"SHR 2026-04-01", "SHR-CHF 2026-04-01", "SHR-USD 2026-04-01", "search SHR"}) {
+		t.Fatalf("%+v, asked %v", got, asked)
+	}
+	// An ISIN goes to the search alone.
+	got = find("ch00 0000 0001")
+	if asked := f.take(); !slices.Equal(symbols(got), []string{"INV.SW", "INV.DE"}) ||
+		!slices.Equal(asked, []string{"INV.DE 2026-04-01", "INV.SW 2026-04-01", "search CH0000000001"}) {
+		t.Fatalf("%+v, asked %v", got, asked)
+	}
+	// A symbol that names its exchange has no pair.
+	got = find("NESN.SW")
+	if asked := f.take(); len(got) != 1 || !slices.Equal(asked, []string{"NESN.SW 2026-04-01", "search NESN.SW"}) {
+		t.Fatalf("%+v, asked %v", got, asked)
+	}
+	// Five at most, and the guesses that find nothing take no place.
+	got = find("MANY")
+	if !slices.Equal(symbols(got), []string{"M1", "M2", "M3", "M4", "M5"}) {
+		t.Fatalf("%+v", got)
+	}
+	f.take()
+
+	// Who may not edit asks nothing outside; who may not know learns nothing.
+	if _, err := b.FindListings(ctx, b.Chloe, b.Joint, "BTC", ""); !errors.Is(err, ledger.ErrForbidden) {
+		t.Fatal(err)
+	}
+	for _, account := range []uuid.UUID{b.Private, uuid.NewV7()} {
+		if _, err := b.FindListings(ctx, b.Bruno, account, "BTC", ""); !errors.Is(err, ledger.ErrNotFound) {
+			t.Fatal(err)
+		}
+	}
+	for _, query := range []string{"", "-", "a b"} {
+		_, err := b.FindListings(ctx, b.Alice, b.Joint, query, "")
+		invalidField(t, err, "symbol")
+	}
+	_, err := b.FindListings(ctx, b.Alice, b.Joint, "BTC", "yesterday")
+	invalidField(t, err, "day")
+	if asked := f.take(); len(asked) != 0 {
+		t.Fatalf("asked %v", asked)
+	}
+	f.refuse = true
+	if _, err := b.FindListings(ctx, b.Alice, b.Joint, "BTC", ""); !errors.Is(err, ledger.ErrQuotesRefused) || len(f.take()) != 1 {
+		t.Fatal(err)
+	}
+	if _, err := b.FindListings(ctx, b.Alice, b.Joint, "BTC", ""); !errors.Is(err, ledger.ErrQuotesRefused) || len(f.take()) != 0 {
+		t.Fatal(err)
+	}
+}
+
+func TestFindListingsOnADay(t *testing.T) {
+	base, _ := investBook(t)
+	split := listing("SPLIT", "CHF", "2026-02-27", "100", "2026-03-10", "25")
+	split.Splits = []quotes.Split{{Day: "2026-03-09", Numerator: "4", Denominator: "1"}}
+	// No close between Friday 2026-03-06 and the split of the Monday after.
+	gap := listing("GAP", "CHF", "2026-03-06", "100")
+	gap.Splits = []quotes.Split{{Day: "2026-03-09", Numerator: "4", Denominator: "1"}}
+	f := &fakeSource{listings: map[string]quotes.History{
+		"GAP": gap,
+		// 2026-03-01 is a Sunday; what comes after is not the price of that day.
+		"AAA":   listing("AAA", "CHF", "2026-02-26", "10", "2026-02-27", "11", "2026-03-02", "12"),
+		"SPLIT": split,
+	}}
+	b := base.quotesFrom(f, today)
+	on := func(symbol string, day ledger.Date) ledger.QuoteCandidate {
+		t.Helper()
+		out, err := b.FindListings(ctx, b.Alice, b.Joint, symbol, day)
+		b.must(err)
+		if len(out.Candidates) != 1 {
+			t.Fatalf("%+v", out)
+		}
+		return out.Candidates[0]
+	}
+	if c := on("aaa", "2026-03-01"); c.Price != "11" || c.Day != "2026-02-27" || c.Split {
+		t.Fatalf("sunday = %+v", c)
+	}
+	// One symbol, one request: no pair, no search.
+	if asked := f.take(); !slices.Equal(asked, []string{"AAA 2026-02-21"}) {
+		t.Fatalf("asked %v", asked)
+	}
+	// Seven days before still counts; eight do not, nor a day before the listing existed.
+	if c := on("AAA", "2026-03-09"); c.Price != "12" || c.Day != "2026-03-02" {
+		t.Fatalf("seven days = %+v", c)
+	}
+	for _, day := range []ledger.Date{"2026-03-10", "2026-02-25"} {
+		if c := on("AAA", day); c.Price != "" || c.Day != "" || c.Split {
+			t.Fatalf("%s = %+v", day, c)
+		}
+	}
+	if c := on("SPLIT", "2026-03-01"); !c.Split || c.Price != "" || c.Day != "" {
+		t.Fatalf("split = %+v", c)
+	}
+	// A split since the close found leaves it in units that are no longer those of the day.
+	if c := on("GAP", "2026-03-09"); !c.Split || c.Price != "" || c.Day != "" {
+		t.Fatalf("split after the close = %+v", c)
+	}
+	if c := on("GAP", "2026-03-08"); !c.Split || c.Price != "" {
+		t.Fatalf("split after the day = %+v", c)
+	}
+	// Tomorrow is a day somewhere; what comes after is none yet.
+	if c := on("AAA", "2026-04-16"); c.Price != "" {
+		t.Fatalf("tomorrow = %+v", c)
+	}
+	f.take()
+	_, err := b.FindListings(ctx, b.Alice, b.Joint, "AAA", "2026-04-17")
+	invalidField(t, err, "day")
+	if asked := f.take(); len(asked) != 0 {
+		t.Fatalf("asked %v", asked)
+	}
+	// A split of that day or before is in the price of a close of that day or after it.
+	if c := on("SPLIT", "2026-03-10"); c.Split || c.Price != "25" {
+		t.Fatalf("after the split = %+v", c)
 	}
 }

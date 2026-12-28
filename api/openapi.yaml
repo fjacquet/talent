@@ -2602,6 +2602,27 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/accounts/{id}/quote-search:
+    post:
+      summary: Ask the source of quotes for the listings of a symbol or an ISIN; for who may edit the account
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [query], properties: { query: { type: string, description: "A symbol or an ISIN; with day, the symbol of one of the listings" }, day: { type: string, format: date, description: "The price is then the last close of that day or of the seven days before, and split says that a split came since" } } }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QuoteSuggestions" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /spaces/{space}/holdings/{id}/quote-search:
     post:
       summary: Ask the source of quotes for the listings of a position; for who may edit its account
@@ -4140,7 +4161,7 @@ components:
         money: { $ref: "#/components/schemas/Money", description: "What the account paid or received, when its currency is not that of the holding" }
         to_holding_id: { type: string, format: uuid }
         to_quantity: { type: string }
-    QuoteSuggestions: { type: object, additionalProperties: false, required: [candidates], properties: { candidates: { type: array, items: { type: object, additionalProperties: false, required: [symbol, name, exchange, currency], properties: { symbol: { type: string }, name: { type: string }, exchange: { type: string }, currency: { type: string }, price: { type: string }, day: { type: string, format: date } } } }, trade_price: { type: string }, trade_day: { type: string, format: date } } }
+    QuoteSuggestions: { type: object, additionalProperties: false, required: [candidates], properties: { candidates: { type: array, items: { type: object, additionalProperties: false, required: [symbol, name, exchange, currency, nature], properties: { symbol: { type: string }, name: { type: string }, exchange: { type: string }, currency: { type: string }, price: { type: string }, day: { type: string, format: date }, nature: { type: string, enum: [security, crypto] }, split: { type: boolean } } } }, trade_price: { type: string }, trade_day: { type: string, format: date } } }
     PriceImport: { type: object, additionalProperties: false, required: [prices, unmatched, rejected], properties: { prices: { type: integer }, unmatched: { type: array, items: { type: integer } }, rejected: { type: array, items: { type: object, additionalProperties: false, required: [line, reason], properties: { line: { type: integer }, reason: { type: string, enum: [columns, holding, day, price, currency] } } } } } }
     AccountType: { type: string, enum: [current, savings, cash, card, asset, invest] }
     Sense: { type: string, enum: [expense, income, both] }

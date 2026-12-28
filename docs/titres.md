@@ -8,10 +8,29 @@ Acheter déplace de l'argent vers une position ; vendre fait l'inverse.
 
 1. **Comptes**, « Nouveau compte », type « Titres et crypto ». Le solde au départ est l'argent
    disponible ce jour-là.
-2. Sur la page du compte, **Nouveau titre** : nom, symbole, ISIN si vous le connaissez, nature et
-   devise de cotation.
-3. **Saisir un mouvement**. Pour ce que vous déteniez déjà, choisissez « Entrée de titres » avec la
-   quantité et son coût total.
+2. Sur la page du compte, **Nouveau titre** : donnez le **symbole ou l'ISIN** (par exemple `BTC` ou
+   `CH0012032048`), puis **Chercher**.
+3. Choisissez la cotation. Chacune montre son nom, sa nature (titre ou crypto), sa place, sa monnaie et
+   son dernier cours ; rien n'est choisi d'avance. Pas la bonne ? Donnez l'ISIN ou le symbole complet,
+   par exemple `NESN.SW`.
+4. Donnez la **quantité** détenue, la date **depuis le**, et le **coût total** dans la monnaie de la
+   cotation. Sous le coût, un bouton reprend la valeur au cours de ce jour (ou du dernier jour coté,
+   sept jours au plus avant). **Enregistrer**.
+
+Le titre, sa cotation et son historique sont créés ensemble. La quantité est enregistrée comme une
+« Entrée de titres » : **l'argent du compte ne bouge pas**. Pour un achat payé avec ce compte, saisissez
+plutôt un mouvement **Achat**. Sans quantité, le titre est ajouté sans mouvement.
+
+- Un titre déjà dans le compte (même cotation, sinon même ISIN) n'est pas créé deux fois : l'entrée s'y
+  ajoute, et l'écran le dit. S'il est tenu dans une autre monnaie que la cotation choisie, sa cotation
+  reste à choisir sur sa page.
+- Après une division entre la date donnée et aujourd'hui, aucun coût n'est proposé : donnez la quantité
+  de ce jour-là.
+- Une date avant le départ du compte est refusée : changez l'une ou l'autre.
+- **Saisir à la main**, sur l'écran de recherche, quand aucune cotation n'est la bonne. Rien trouvé,
+  cours automatiques éteints ou refusés par Yahoo : le même formulaire s'ouvre (nom,
+  symbole, ISIN, nature, devise), avec ce que vous avez tapé. Saisissez ensuite un mouvement « Entrée de
+  titres ».
 
 Les exports de Selma et de Revolut s'[importent](importer.md#titres-et-crypto) au lieu d'être saisis.
 
@@ -80,7 +99,8 @@ choisie, **Voir … sur Yahoo Finance** ouvre sa page dans un autre onglet : rie
 
 Talent demande les cours à **Yahoo Finance** (« Cours fournis par Yahoo Finance »), à l'ouverture, au
 plus une fois par jour et par position, et seulement pour les titres détenus. Il n'y a rien à faire chaque
-jour, mais une fois par position : sur la page du titre, **Choisir la cotation**. Talent cherche par
+jour. Un titre ajouté par son symbole a déjà sa cotation. Pour les autres (saisis à la main ou
+importés), une fois par position : sur la page du titre, **Choisir la cotation**. Talent cherche par
 l'ISIN, sinon par le symbole, et montre pour chaque cotation son nom, sa place, sa monnaie et son
 dernier cours ; celle de la monnaie du compte vient en premier. Comparez avec le prix de votre dernier
 mouvement, puis touchez la bonne. Si rien ne convient, saisissez le symbole tel que Yahoo Finance
@@ -105,7 +125,8 @@ l'autre : un geste par titre, avec **Passer** et **Arrêter**.
   division, la valeur et le patrimoine d'avant cette date comptent les nouvelles unités aux anciens cours.
 - Le service n'est pas officiel et Yahoo n'a aucun lien avec Talent. Il peut changer, refuser ou
   s'arrêter : le dernier cours reste, avec sa date, et après un refus Talent attend le lendemain.
-- **Ce qui part chez Yahoo** : les symboles suivis, et l'ISIN quand vous cherchez une cotation. Voir
+- **Ce qui part chez Yahoo** : les symboles suivis, le symbole ou l'ISIN que vous cherchez, et une date
+  (celle donnée à l'ajout d'un titre, ou du premier mouvement). Voir
   [Vie privée](vie-privee.md#ce-qui-sort-du-serveur). La personne qui héberge peut tout éteindre ; la
   démonstration n'appelle jamais Yahoo.
 
