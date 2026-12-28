@@ -165,6 +165,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/reports/net-worth", a.requireSpace(a.netWorth), []string{"account", "from", "step", "to"}},
 		{"GET /api/v1/spaces/{space}/reports/forecast", a.requireSpace(a.forecast), []string{"months"}},
 		{"GET /api/v1/spaces/{space}/reports/leeway", a.requireSpace(a.leeway), nil},
+		{"GET /api/v1/spaces/{space}/reports/year", a.requireSpace(a.yearReport), []string{"year"}},
 		{"GET /api/v1/spaces/{space}/reports/running", a.requireSpace(a.runningTotal), []string{"among", "budget", "category", "currency", "date", "from", "line", "side", "subcategories", "to"}},
 		{"GET /api/v1/spaces/{space}/reports/situation", a.requireSpace(a.situation), nil},
 		{"GET /api/v1/spaces/{space}/pension", a.requireSpace(a.pension), []string{"year"}},

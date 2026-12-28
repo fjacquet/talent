@@ -4755,6 +4755,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/year": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One year on one page, of the accounts one reads, with the figures of the reports: received and spent, net worth at both ends, pension apart, largest payees, categories against the year before */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: the current year, in January and February the one before */
+                    year?: number;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["YearReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/reports/leeway": {
         parameters: {
             query?: never;
@@ -8592,6 +8637,38 @@ export interface components {
                 received: components["schemas"]["ReportSection"];
             }[];
             out_of_range?: string[];
+        };
+        YearReport: {
+            year: number;
+            /** @description The year is not over, and day is today */
+            provisional: boolean;
+            /** Format: date */
+            day: string;
+            years: number[];
+            flows: components["schemas"]["Summary"];
+            categories: components["schemas"]["SpendingReport"];
+            /** @description The year before by category; absent when the books do not hold the whole of it */
+            before?: components["schemas"]["SpendingReport"];
+            /** @description The five largest spending payees of each currency */
+            payees: components["schemas"]["SpendingReport"];
+            worth_start: components["schemas"]["NetWorthReport"];
+            worth_end: components["schemas"]["NetWorthReport"];
+            /** @description Pension accounts left out of the total */
+            pension: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                start: components["schemas"]["NetWorthReport"];
+                end: components["schemas"]["NetWorthReport"];
+            }[];
+            /** @description Accounts opened during the year */
+            started: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** Format: date */
+                opened_on: string;
+            }[];
         };
         LeewayReport: {
             currencies: components["schemas"]["Leeway"][];

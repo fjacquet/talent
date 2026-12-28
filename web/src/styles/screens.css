@@ -3995,14 +3995,14 @@ label.position.pick {
   overflow-wrap: anywhere;
 }
 
-.tax-lines dl > div {
+.tax-block dl > div {
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0 1rem;
 }
 
-.tax-lines dd {
+.tax-block dd {
   margin: 0 0 0 auto;
   font-variant-numeric: tabular-nums;
 }

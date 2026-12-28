@@ -24,6 +24,7 @@ import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
 import { Reports } from './reports/Reports'
 import { Tax } from './reports/Tax'
+import { Year } from './reports/Year'
 import { Leeway } from './home/Leeway'
 import { UndoProvider } from './operations/UndoDialog'
 import { Categories } from './settings/Categories'
@@ -82,6 +83,7 @@ export function App() {
                           <Route path="/settings/payees" element={online(<Payees />)} />
                           <Route path="/reports" element={online(<Reports />)} />
                           <Route path="/reports/tax" element={online(<Tax />)} />
+                          <Route path="/reports/year" element={online(<Year />)} />
                           <Route path="/reports/leeway" element={online(<Leeway />)} />
                           <Route path="/budgets" element={online(<Budgets />)} />
                           <Route path="/budgets/new" element={online(<BudgetScreen />)} />

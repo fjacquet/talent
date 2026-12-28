@@ -17,7 +17,7 @@ export function SavingsRate({ received, spent, currency }: { received: string; s
           </>
         ) : (
           // A share of nothing saved is 0 %, not « < 1 % ».
-          `${t('savingsRate')} ${rate.share === 0 ? '0 %' : shareText(rate.share, i18n.language)}`
+          `${t('savingsRate')} ${rate.share ? shareText(rate.share, i18n.language) : new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(0)}`
         )}
       </p>
       <p className="hint">{t('savingsNote')}</p>

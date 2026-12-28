@@ -93,6 +93,17 @@ par jour, semaine, mois ou trimestre, le plus fin qui tient en 400 points. Le de
 - D'un compte dont vous ne voyez que le solde, il n'y a pas d'histoire : la page dit combien de
   comptes manquent pour cette raison.
 
+## Bilan annuel
+
+**Bilan annuel**, en haut des rapports : une page par année, à lire ou à imprimer. Reçu, dépensé et taux
+d'épargne ; patrimoine au début et à la fin de l'année, prévoyance à part ; les cinq premiers tiers en
+dépenses ; les catégories face à l'année d'avant. Ce sont les chiffres des rapports : ils ne diffèrent
+pas d'une page à l'autre.
+
+L'année en cours est **provisoire**. Si l'année d'avant n'est pas complète dans Talent (aucun compte
+ouvert à son 1er janvier), il n'y a pas de comparaison, et la page le dit. Un compte ajouté en cours
+d'année est nommé, car il augmente le patrimoine sans que rien n'ait été gagné. Pas de CSV.
+
 ## Prévision
 
 Sous le patrimoine, **Prévision** dit ce que devrait devenir un solde dans 3, 6 ou 12 mois, pour

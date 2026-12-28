@@ -2030,6 +2030,24 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/year:
+    get:
+      summary: >
+        One year on one page, of the accounts one reads, with the figures of the reports: received and
+        spent, net worth at both ends, pension apart, largest payees, categories against the year before
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: year, in: query, schema: { type: integer }, description: "Absent: the current year, in January and February the one before" }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/YearReport" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/reports/leeway:
     get:
       summary: >
@@ -4182,6 +4200,44 @@ components:
               spent: { $ref: "#/components/schemas/ReportSection" }
               received: { $ref: "#/components/schemas/ReportSection" }
         out_of_range: { type: array, items: { type: string } }
+    YearReport:
+      type: object
+      additionalProperties: false
+      required: [year, provisional, day, years, flows, categories, payees, worth_start, worth_end, pension, started]
+      properties:
+        year: { type: integer }
+        provisional: { type: boolean, description: "The year is not over, and day is today" }
+        day: { type: string, format: date }
+        years: { type: array, items: { type: integer } }
+        flows: { $ref: "#/components/schemas/Summary" }
+        categories: { $ref: "#/components/schemas/SpendingReport" }
+        before: { $ref: "#/components/schemas/SpendingReport", description: "The year before by category; absent when the books do not hold the whole of it" }
+        payees: { $ref: "#/components/schemas/SpendingReport", description: "The five largest spending payees of each currency" }
+        worth_start: { $ref: "#/components/schemas/NetWorthReport" }
+        worth_end: { $ref: "#/components/schemas/NetWorthReport" }
+        pension:
+          type: array
+          description: "Pension accounts left out of the total"
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, start, end]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              start: { $ref: "#/components/schemas/NetWorthReport" }
+              end: { $ref: "#/components/schemas/NetWorthReport" }
+        started:
+          type: array
+          description: "Accounts opened during the year"
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, opened_on]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              opened_on: { type: string, format: date }
     LeewayReport:
       type: object
       additionalProperties: false
