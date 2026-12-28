@@ -1868,6 +1868,11 @@ kbd {
   flex: 1 1 8rem;
 }
 
+/* A long word must not reach the edge of its button: the buttons move under the name instead. */
+.member-actions button {
+  white-space: nowrap;
+}
+
 .member-actions {
   flex: 0 0 auto;
   max-width: 100%;
