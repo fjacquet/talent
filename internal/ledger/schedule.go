@@ -472,17 +472,18 @@ func covered(rule Rule, marks []mark, day Date) bool {
 }
 
 // pastDay is the day of cur, just before today, that stands for the occurrence still to come whose removal
-// a new first day has just caused: half a step back at most, after the occurrence of old before it, and
-// not when marks already hold it or, of a single month, its month.
-func pastDay(old, cur Rule, removed Date, marks []mark, today Date) (Date, bool) {
-	from := addDays(today, -cur.interval()/2)
-	if before := old.Days(old.Start, addDays(removed, -1)); len(before) > 0 {
-		from = max(from, addDays(before[len(before)-1], 1))
-	}
-	for _, day := range cur.Days(from, addDays(today, -1)) {
-		paid := cur.Unit == "month" && cur.Every == 1 &&
-			slices.ContainsFunc(marks, func(m mark) bool { return m.Day[:7] == day[:7] })
-		if !paid && !covered(cur, marks, day) {
+// a new first day has just caused: half a step back at most, the same occurrence as that one, and not when
+// marks already hold it or, of a single month, its month.
+func pastDay(cur Rule, removed Date, marks []mark, today Date) (Date, bool) {
+	month := cur.Unit == "month" && cur.Every == 1
+	for _, day := range cur.Days(addDays(today, -cur.interval()/2), addDays(today, -1)) {
+		// Of a single month the calendar says which it is, or a few days across its end.
+		same := daysApart(day, removed)*2 < cur.interval()
+		if month {
+			same = day[:7] == removed[:7] || daysApart(day, removed) <= 7
+		}
+		paid := month && slices.ContainsFunc(marks, func(m mark) bool { return m.Day[:7] == day[:7] })
+		if same && !paid && !covered(cur, marks, day) {
 			return day, true
 		}
 	}
@@ -1024,7 +1025,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 			if err != nil {
 				return err
 			}
-			if day, ok := pastDay(old.Rule, cur.Rule, removed[0].Day, left, today); ok {
+			if day, ok := pastDay(cur.Rule, removed[0].Day, left, today); ok {
 				cur.WriteFrom, cur.AutoFrom = day, today
 			}
 		}

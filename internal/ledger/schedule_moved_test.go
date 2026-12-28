@@ -80,3 +80,16 @@ func TestStoppedSeriesNewPastDay(t *testing.T) {
 		t.Fatalf("made up: %q", got)
 	}
 }
+
+// The day written back is the occurrence still to come, never that of an earlier period: August, missed
+// while the series was stopped, stays missed when the day of September changes.
+func TestSeriesNewDayMakesUpNoEarlierPeriod(t *testing.T) {
+	b, at := clocked(t, "2027-05-04")
+	b.series(b.Bruno, b.rent(b.Joint, "2027-05-05"))
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelNone))
+	at("2027-08-10")
+	s := b.again(b.Alice, b.served(b.Alice), nil)
+	b.run(b.Alice, s.ID)
+	b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-05-08" })
+	b.wantWritten(b.Joint, "2027-05-05 planned -100.00", "2027-06-05 planned -100.00", "2027-09-08 planned -100.00")
+}
