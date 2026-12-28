@@ -3705,10 +3705,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The balance at the end of each step, per currency, of the accounts one reads and counts in the total */
+        /** The balance at the end of each step, per currency, of the accounts one reads and counts in the total, or of one account one reads */
         get: {
             parameters: {
                 query: {
+                    /** @description That account alone, in the total or not; 404 when one does not read it */
+                    account?: string;
                     /** @description auto: the finest of day, week, month and quarter that keeps at most 400 points */
                     step: "day" | "week" | "month" | "quarter" | "year" | "auto";
                     /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks */

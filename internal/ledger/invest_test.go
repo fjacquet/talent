@@ -436,7 +436,7 @@ func TestValueInTotalsAndNetWorth(t *testing.T) {
 	}
 
 	// Change of net worth = category + adjustment + transfer + trade lines + change of the values.
-	report, err := b.NetWorth(ctx, b.Alice, "2026-01-31", "2026-04-15", "month")
+	report, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-01-31", To: "2026-04-15", Step: "month"})
 	b.must(err)
 	var got []string
 	for _, line := range report.Currencies {

@@ -237,7 +237,12 @@ func (a *api) spending(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, ledger.Date(q.Get("from")), ledger.Date(q.Get("to")), q.Get("step"))
+	query := ledger.NetWorthQuery{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), Step: q.Get("step")}
+	var ok bool
+	if query.Account, ok = queryID(w, r, "account"); !ok {
+		return
+	}
+	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, query)
 	a.reply(w, http.StatusOK, report, err)
 }
 

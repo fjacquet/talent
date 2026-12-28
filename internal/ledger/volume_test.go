@@ -180,12 +180,19 @@ func TestVolume(t *testing.T) {
 		return err
 	})
 	measure("net worth by month, six years", func() error {
-		_, err := b.NetWorth(ctx, b.Bruno, "2021-01-01", "", "month")
+		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: "2021-01-01", Step: "month"})
 		return err
 	})
-	measure("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Bruno, "", "", "week"); return err })
-	measure("net worth by day over a year", func() error { _, err := b.NetWorth(ctx, b.Bruno, aYear, "", "day"); return err })
-	measure("net worth, all", func() error { _, err := b.NetWorth(ctx, b.Bruno, "", "", "auto"); return err })
+	measure("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "week"}); return err })
+	measure("net worth by day over a year", func() error {
+		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: aYear, Step: "day"})
+		return err
+	})
+	measure("net worth, all", func() error { _, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "auto"}); return err })
+	measure("one account, all", func() error {
+		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "auto", Account: &accounts[1]})
+		return err
+	})
 	measure("list behind a report row", list(ledger.ListFilter{Category: &b.Food, Subcategories: true, Side: "spent", State: "posted"}))
 	measure("payee suggestions, no prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, ""); return err })
 	measure("payee suggestions, prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, "epi"); return err })
