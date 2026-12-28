@@ -115,6 +115,9 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 			}
 		}
 		out.From, out.To = day2date(first), day2date(last)
+		if first.After(last) {
+			out.To = out.From
+		}
 		out.Points = addedUp(byDay, first, last, q.Currency)
 		return nil
 	})

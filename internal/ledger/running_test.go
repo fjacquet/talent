@@ -197,3 +197,31 @@ func TestRunningTotalHidesWhatOneDoesNotRead(t *testing.T) {
 	_, err := b.RunningTotal(ctx, b.Bruno, budget)
 	code(t, err, "not_found")
 }
+
+func TestRunningTotalBounds(t *testing.T) {
+	b := newBudgetBook(t) // the clock says 2026-04-15
+	b.add(b.Joint, "2026-03-02", "-10.00", &b.Food)
+	b.add(b.Joint, "2026-04-02", "-20.00", &b.Food)
+	q := ledger.RunningQuery{To: "2026-03-31", Category: &b.Food, Side: "spent", Currency: "CHF"}
+	got := b.running(b.Alice, q)
+	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{To: q.To, Category: q.Category, Side: q.Side})
+	b.must(err)
+	if got.To != "2026-03-31" || end(t, got) != page.Totals[0].Neg().String() {
+		t.Errorf("until March = %+v %q, list %s", got, curve(got), page.Totals[0])
+	}
+	for _, q := range []ledger.RunningQuery{
+		{From: "2026-05-01", Category: &b.Food, Side: "spent", Currency: "CHF"},
+		{From: "2026-04-10", To: "2026-04-01", Category: &b.Food, Side: "spent", Currency: "CHF"},
+	} {
+		if got := b.running(b.Alice, q); got.From != q.From || got.To != q.From || len(got.Points) != 0 {
+			t.Errorf("%+v: %+v", q, got)
+		}
+	}
+	b.add(b.Joint, "2026-04-03", "5000.00", &b.salary)
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.salary, "received", "6000.00")}, b.Joint)
+	l := b.seen(b.Alice, "")[0].Lines[0]
+	got = b.running(b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID})
+	if end(t, got) != "5000.00" || l.Spent.String() != "5000.00" || got.Planned.String() != "6000.00" {
+		t.Errorf("received = %+v %q, budget %s", got, curve(got), l.Spent)
+	}
+}
