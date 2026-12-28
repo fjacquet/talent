@@ -126,7 +126,7 @@
   "error_invalid_state": "Cette action n’est plus possible dans la situation actuelle. Rechargez la page et regardez où cela en est.",
   "error_undo_blocked": "Impossible de défaire : des choses ont changé depuis. Corrigez à la main.",
   "error_undo_outdated": "Votre dernière action n’est plus celle affichée. Regardez à nouveau avant de la défaire.",
-  "error_version_conflict": "Modifié entre-temps : rien n’a été écrit. Fermez, puis rouvrez pour voir la nouvelle version.",
+  "error_version_conflict": "Modifié entre-temps : rien n’a été écrit. Rouvrez pour voir la nouvelle version.",
   "error_site_invalid": "Ce nom de site n’est pas valable. Saisissez-le comme « example.org », sans « https:// ».",
   "error_logo_not_found": "Aucun logo n’a été trouvé sur ce site. Essayez un autre nom ou envoyez une image.",
   "error_image_invalid": "Cette image n’est pas acceptée. Envoyez une image PNG, JPEG, GIF ou WebP de 512 Ko et 1024 pixels de côté au plus.",

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
-import { accountsQuery, useRefresh, type Account } from '../api/queries'
+import { accountsQuery, useRefresh, useRenewing, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
 import { today } from '../lib/dateInput'
@@ -65,6 +65,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   const { space } = useSession()
   const navigate = useNavigate()
   const refresh = useRefresh()
+  const renewing = useRenewing()
   const toast = useToast()
   const undo = useUndo()
   const [search] = useSearchParams()
@@ -140,7 +141,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
       ...(kind === 'swap' && { to_holding_id: to || others[0]?.id, to_quantity: parseDecimal(toQuantity) ?? '' }),
     }
     const path = { space: space.id }
-    if (trade) await api.PUT('/spaces/{space}/trades/{id}', { params: { path: { ...path, id: trade.id } }, body: { ...body, id: trade.id, version: trade.version } })
+    if (trade) await renewing(api.PUT('/spaces/{space}/trades/{id}', { params: { path: { ...path, id: trade.id } }, body: { ...body, id: trade.id, version: trade.version } }))
     else await api.POST('/spaces/{space}/trades', { params: { path }, body: { ...body, id } })
     localStorage.setItem(lastHolding(account.id), holding.id)
     navigate(`/holdings/${holding.id}`, { replace: true })
@@ -151,8 +152,11 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   async function change(action: 'cancel' | 'restore' | 'delete') {
     const path = { space: space.id, id: trade!.id }
     const body = { version: trade!.version }
-    if (action === 'delete') await api.DELETE('/spaces/{space}/trades/{id}', { params: { path }, body })
-    else await api.POST('/spaces/{space}/trades/{id}/{action}', { params: { path: { ...path, action } }, body })
+    await renewing<unknown>(
+      action === 'delete'
+        ? api.DELETE('/spaces/{space}/trades/{id}', { params: { path }, body })
+        : api.POST('/spaces/{space}/trades/{id}/{action}', { params: { path: { ...path, action } }, body }),
+    )
     navigate(`/holdings/${holding.id}`, { replace: true })
     toast({ message: t(action === 'delete' ? 'tradeDeleted' : 'saved'), action: { label: t('undo'), run: undo } })
     await refresh()

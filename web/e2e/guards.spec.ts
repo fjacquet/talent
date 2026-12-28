@@ -121,7 +121,10 @@ test('a movement changed meanwhile does not replace what is typed', async ({ pag
   await call(page, 'PUT', `/spaces/${space}/trades/${made.id}`, { ...body, id: made.id, version: made.version, quantity: '5' })
   await refetch(page, `/holdings/${holdings[0]}`)
   await expect(page.getByLabel('Quantité')).toHaveValue('3')
+  // Refused, and read again.
+  const again = page.waitForResponse((r) => r.url().includes(`/holdings/${holdings[0]}`) && r.request().method() === 'GET', { timeout: 5000 })
   await button(page, 'Enregistrer').click()
+  await again
   await expect(page.getByRole('alert')).toContainText('Modifié entre-temps')
   await expect(page.getByLabel('Quantité')).toHaveValue('3')
   // Left and opened again, without a reload: the new one, and it can be saved.
