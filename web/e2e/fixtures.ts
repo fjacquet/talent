@@ -2,6 +2,8 @@
 import { test as base, expect, type BrowserContext, type CDPSession, type Page } from '@playwright/test'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -94,6 +96,8 @@ async function serve(port: number, use: (server: Server) => Promise<void>, setti
       TALENT_AUTH_DATABASE_URL: url('auth'),
       TALENT_MIGRATE_URL: url('owner'),
       TALENT_OPERATOR: 'Camille Exemple',
+      // No test asks outside.
+      TALENT_QUOTES: 'off',
       ...settings,
     }
     const talent = (...args: string[]) => execFileSync(binary, args, { env, encoding: 'utf8' }).trim()
@@ -144,6 +148,31 @@ export const test = base.extend<Fixtures, { server: Server }>({
 /** The same with a demonstration server. */
 export const demo = test.extend<object, { server: Server }>({
   server: [async ({}, use, info) => serve(portOf(info.parallelIndex), use, { TALENT_DEMO: '1' }), { scope: 'worker', timeout: 240_000 }],
+})
+
+/** The same with a false AI service on this machine, which files every merchant under « Loisirs ». */
+export const suggesting = test.extend<object, { asked: string[]; server: Server }>({
+  asked: [async ({}, use) => use([]), { scope: 'worker' }],
+  server: [
+    async ({ asked }, use, info) => {
+      const fake = createServer((request, response) => {
+        let body = ''
+        request.on('data', (chunk) => (body += chunk))
+        request.on('end', () => {
+          const prompt: string = JSON.parse(body).messages[0].content
+          asked.push(prompt)
+          const merchants = JSON.parse(/Merchants by number: (.*)$/m.exec(prompt)![1])
+          const content = JSON.stringify(Object.fromEntries(Object.keys(merchants).map((n) => [n, 'Loisirs'])))
+          response.end(JSON.stringify({ choices: [{ message: { content } }] }))
+        })
+      })
+      await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve))
+      const settings = { TALENT_AI_URL: `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1`, TALENT_AI_MODEL: 'false', TALENT_AI_KEY: 'throwaway' }
+      await serve(portOf(info.parallelIndex), use, settings)
+      fake.close()
+    },
+    { scope: 'worker', timeout: 240_000 },
+  ],
 })
 
 export { expect }

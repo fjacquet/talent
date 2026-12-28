@@ -148,6 +148,16 @@ func TestImportTolerance(t *testing.T) {
 			t.Fatalf("row = %+v", r)
 		}
 	})
+	t.Run("series now in another currency", func(t *testing.T) {
+		b := setup(t)
+		_, err := b.db.Super.Exec(ctx, `UPDATE talent.schedule SET tolerance = 5.505,
+			template = jsonb_set(template, '{amount,currency}', '"TND"')`)
+		b.must(err)
+		// That tolerance says nothing of these francs.
+		if r := rows(b, bankEntry{day: 6, cents: -10400, ref: "a"}).Rows[0]; r.Decision != "new" || len(r.Targets) != 0 {
+			t.Fatalf("row = %+v", r)
+		}
+	})
 	t.Run("two rows", func(t *testing.T) {
 		b := setup(t)
 		for _, r := range rows(b, bankEntry{day: 6, cents: -10400, ref: "a"}, bankEntry{day: 6, cents: -9800, ref: "b"}).Rows {

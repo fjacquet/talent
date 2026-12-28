@@ -1,5 +1,6 @@
 // Package statement reads bank statement files: CAMT.053, Viseca and Revolut
-// exports, and any other CSV through a column mapping. It never guesses a value:
+// exports, the files of securities and crypto of Selma and Revolut, and any other CSV through a column
+// mapping. It never guesses a value:
 // what it cannot read is returned as a Rejection.
 package statement
 
@@ -41,6 +42,9 @@ var ErrTooLarge = errors.New("statement: file too large")
 type Rejection struct {
 	Line        int
 	Raw, Reason string
+	// The money of the row, when a file of securities gives it and its way is known.
+	Amount   *decimal.Decimal
+	Currency string
 }
 
 // Part is one payment of a grouped entry.
@@ -67,9 +71,13 @@ type Row struct {
 	Category                      string           // mapped CSV only
 	Note                          string           // mapped CSV only
 	Kind                          string           // "", "exchange", "transfer"
-	At                            string           // RFC 3339 without zone, when the file gives a time
-	Pending                       string           // not empty: not booked, with why
-	Parts                         []Part           // a grouped entry: at least two, their sum is Amount
+	// Merchant is the name of the shop that a card paid, only where the file itself says so; else "".
+	// It alone may be shown to an AI service.
+	Merchant string    `json:",omitempty"`
+	At       string    // RFC 3339 without zone, when the file gives a time
+	Pending  string    // not empty: not booked, with why
+	Parts    []Part    // a grouped entry: at least two, their sum is Amount
+	Security *Movement `json:",omitempty"` // of a file of securities or crypto
 }
 
 // Statement is the rows of one account.
@@ -117,6 +125,9 @@ func Detect(head []byte) (string, bool) {
 		if revolutColumns(header).has(revolutHeaders...) {
 			return "revolut", true
 		}
+		if format, ok := securitiesFormat(cols); ok {
+			return format, true
+		}
 	}
 	// A mapped CSV may start with title lines.
 	for _, line := range strings.SplitN(text, "\n", 11) {
@@ -144,6 +155,12 @@ func Parse(ctx context.Context, format string, r io.Reader, m *Mapping) (Result,
 		err = parseViseca(b, data)
 	case "revolut":
 		err = parseRevolut(b, data)
+	case "selma":
+		err = parseSelma(b, data)
+	case "revolut-invest":
+		err = parseInvest(b, data)
+	case "revolut-crypto":
+		err = parseCrypto(b, data)
 	case "csv":
 		err = parseMapped(b, data, m)
 	default:
@@ -177,6 +194,12 @@ func (b *builder) next() error {
 
 func (b *builder) reject(line int, raw, reason string) {
 	b.res.Rejected = append(b.res.Rejected, Rejection{Line: line, Raw: raw, Reason: reason})
+}
+
+// money says that of the row just rejected.
+func (b *builder) money(amount decimal.Decimal, cur string) {
+	r := &b.res.Rejected[len(b.res.Rejected)-1]
+	r.Amount, r.Currency = &amount, cur
 }
 
 func (b *builder) add(account, cur string, row Row) {
@@ -274,6 +297,15 @@ var (
 	// a shop or terminal number after a name, with the town that may follow it
 	shopNumber = regexp.MustCompile(`^(.*\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})(?:[\s,]+[\p{L}. -]+)?$`)
 )
+
+// shopName is Merchant of a card payment whose shop the file names apart, as the file gives it: who reads
+// it counts its words before any cleaning. TWINT pays persons as well.
+func shopName(name string, texts ...string) string {
+	if slices.ContainsFunc(append(texts, name), func(t string) bool { return strings.Contains(strings.ToLower(t), "twint") }) {
+		return ""
+	}
+	return strings.TrimSpace(name)
+}
 
 // CleanPayee turns a bank's text into a name to read. When unsure it keeps the text.
 func CleanPayee(text string) string {

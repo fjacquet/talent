@@ -364,6 +364,8 @@ type Space struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
 	Role string    `json:"role"`
+	// LastBackup is for the administrators of the family alone, and absent where no backup was ever made.
+	LastBackup *time.Time `json:"last_backup_at,omitempty"`
 }
 
 // Profile is what a person sees of their own account.
@@ -385,7 +387,8 @@ func (s *Service) Me(ctx context.Context, user uuid.UUID) (p Profile, err error)
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT s.id, s.name, m.role FROM membership m JOIN space s ON s.id = m.space_id
+		rows, err := tx.Query(ctx, `SELECT s.id, s.name, m.role, CASE WHEN m.role = 'admin' THEN (SELECT at FROM last_backup) END
+			FROM membership m JOIN space s ON s.id = m.space_id
 			WHERE m.user_id = $1 AND s.deleted_at IS NULL ORDER BY s.name, s.id`, user)
 		if err != nil {
 			return err

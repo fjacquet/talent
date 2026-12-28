@@ -32,6 +32,13 @@ func (r Rule) interval() int {
 	return r.Every * map[string]int{"day": 1, "week": 7, "month": 30, "year": 365}[r.Unit]
 }
 
+// takesOver reports that what old wrote on day is an occurrence of r too: on a day of r or a few days
+// beside one, less than half a step of old.
+func (r Rule) takesOver(day Date, old Rule) bool {
+	near := min(7, (old.interval()-1)/2)
+	return len(r.Days(addDays(day, -near), addDays(day, near))) > 0
+}
+
 // ended reports that no day of the rule is left on or after day.
 func (r Rule) ended(day Date) bool {
 	if r.Until != nil && *r.Until < day {

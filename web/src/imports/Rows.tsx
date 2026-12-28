@@ -30,13 +30,17 @@ function dayWords(day: string, language: string) {
   return dateText(day, language, { day: 'numeric', month: 'long', year })
 }
 
-const titleOf = (r: Row, t: TFunction) => r.payee || r.text || t(r.decision === 'rejected' ? 'importRejectedRow' : 'importNoLabel')
+const titleOf = (r: Row, t: TFunction) =>
+  r.trade ? `${t(`trade_${r.trade.kind}`)} · ${r.trade.name}` : r.label ? t(`importLabel_${r.label}`) : r.payee || r.text || t(r.decision === 'rejected' ? 'importRejectedRow' : 'importNoLabel')
+
+/** The quantity that a movement moves; a dividend moves none. */
+const quantityOf = (r: Row, t: TFunction) => (r.trade && r.trade.kind !== 'dividend' ? t('importQuantity', { quantity: r.trade.quantity }) : '')
 
 /** One target of a doubt, said as a sentence. */
-function said(target: Target, books: Books, t: TFunction, language: string) {
+function said(target: Target, books: Books, t: TFunction, language: string, held?: string) {
   const values = {
     date: target.date ? dayWords(target.date, language) : '',
-    name: target.payee || books.categories.get(target.category_id ?? '')?.name || t('noCategory'),
+    name: target.payee || held || books.categories.get(target.category_id ?? '')?.name || t('noCategory'),
     amount: signed(target.amount, language),
     account: books.accounts.get(target.account_id ?? '')?.name ?? t('notShared'),
   }
@@ -57,7 +61,7 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
   const transfer = targets.some((target) => target.kind === 'transfer')
   const chosen = choiceValue(row.choice)
   const options = [
-    ...targets.map((target) => [`${target.kind}:${target.operation_id}`, said(target, books, t, i18n.language), target.operation_id!] as const),
+    ...targets.map((target) => [`${target.kind}:${target.operation_id}`, said(target, books, t, i18n.language, row.trade?.name), target.operation_id!] as const),
     [
       'new',
       t(
@@ -91,13 +95,13 @@ export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books;
       <div className="doubt-row">
         <span className="who">
           {t('importInFile', { name: titleOf(row, t) })}
-          <small className="hint">{[rowDay(row) && dayWords(rowDay(row), i18n.language), row.text !== titleOf(row, t) && row.text].filter(Boolean).join(' · ')}</small>
+          <small className="hint">{[rowDay(row) && dayWords(rowDay(row), i18n.language), row.trade ? quantityOf(row, t) : !row.label && row.text !== titleOf(row, t) && row.text].filter(Boolean).join(' · ')}</small>
         </span>
         {row.amount && <Money value={row.amount.amount} currency={row.amount.currency} signed />}
       </div>
       {same.map((target) => (
         <p key={target.operation_id} className="hint">
-          {said(target, books, t, i18n.language)}
+          {said(target, books, t, i18n.language, row.trade?.name)}
           {target.line_date && (
             <>
               <br />
@@ -165,6 +169,8 @@ function RowItem({ row, books, onOpen, onChoice }: { row: Row; books: Books; onO
   else if (decision === 'known') tag = t('importTagKnown')
   else if (decision === 'ignored' || decision === 'rejected') tag = t(row.reason ? reasonKeys[row.reason] : 'importRejected_row')
 
+  // A reward moves no money.
+  const money = row.trade?.kind === 'reward' ? undefined : row.amount
   const content = (
     <>
       {made === 'transfer' ? (
@@ -176,7 +182,7 @@ function RowItem({ row, books, onOpen, onChoice }: { row: Row; books: Books; onO
       )}
       <span className="who">{titleOf(row, t)}</span>
       <span className="amount">
-        {row.amount && (leftOut ? <s><Money value={row.amount.amount} currency={row.amount.currency} signed /></s> : <Money value={row.amount.amount} currency={row.amount.currency} signed />)}
+        {money && (leftOut ? <s><Money value={money.amount} currency={money.currency} signed /></s> : <Money value={money.amount} currency={money.currency} signed />)}
       </span>
       <span className="sub">
         {made === 'category' && (
@@ -185,7 +191,9 @@ function RowItem({ row, books, onOpen, onChoice }: { row: Row; books: Books; onO
         {/* A link keeps what its entry has: nothing is said when that is not one category. */}
         {made === 'link' && category && <span>{category.name}</span>}
         {made === 'parts' && <span>{t('importParts', { count: row.parts })}</span>}
+        {row.trade && <span>{quantityOf(row, t)}</span>}
         {tag && <span className="tag">{tag}</span>}
+        {row.rule && <span className="tag">{t('importTagRule', { text: row.rule })}</span>}
       </span>
       {/* Said with its reason and the line as read, so that it can be found in the file. */}
       {decision === 'rejected' && row.text && <code className="raw">{row.text}</code>}
@@ -273,7 +281,7 @@ function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; 
         {rowDay(row) && `${dayWords(rowDay(row), i18n.language)} · `}
         {row.amount && <Money value={row.amount.amount} currency={row.amount.currency} signed />}
       </p>
-      {row.text && row.text !== titleOf(row, t) && <p className="hint bank-text">{row.text}</p>}
+      {row.text && !row.trade && !row.label && row.text !== titleOf(row, t) && <p className="hint bank-text">{row.text}</p>}
       {(made === 'category' || made === 'parts') && (
         <Select
           label={t('category')}
@@ -298,7 +306,7 @@ function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; 
         <>
           {row.targets?.map((target) => (
             <p key={target.operation_id ?? target.position} className="hint">
-              {said(target, books, t, i18n.language)}
+              {said(target, books, t, i18n.language, row.trade?.name)}
             </p>
           ))}
           {choice?.new ? (

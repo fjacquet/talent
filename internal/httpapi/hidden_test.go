@@ -61,6 +61,8 @@ func answers(t *testing.T, person, hidden int) string {
 			if err := s.ledger.SetPrice(ctx, alice, private, ledger.Date("2026-02-0"+strconv.Itoa(i+1)), "7"); err != nil {
 				t.Fatal(err)
 			}
+			// Its symbol confirmed, and quotes written for it on behalf of nobody.
+			s.quoted(alice, private, "HIDDEN"+strconv.Itoa(i), "2026-02-05")
 			m, err := money.Parse("-"+strconv.Itoa(i+1)+".00", "CHF")
 			if err != nil {
 				t.Fatal(err)
@@ -104,12 +106,18 @@ func answers(t *testing.T, person, hidden int) string {
 	call("PATCH", "/spaces/{space}/operations/"+id, `{"version":1,"note":"n"}`)
 	for _, path := range []string{"/members", "/accounts", "/categories", "/operations", "/operations/" + id, "/operations/" + id + "/history",
 		"/payees?prefix=a", "/summary?from=2026-01-01", "/reports/spending?by=category", "/reports/spending?by=payee",
-		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01",
+		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12",
 		"/operations?category=none&side=spent", "/operations?payee=none&side=received",
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy",
-		"/budgets", "/goals", "/budgets/proposal?currency=CHF&account=" + account} {
+		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
+	made := `{"rule":{"text":"shop","sense":"expense","excluded":true},"apply":true}`
+	call("POST", "/spaces/{space}/import-rules/preview", made)
+	call("POST", "/spaces/{space}/import-rules", made)
+	call("GET", "/spaces/{space}/import-rules", "")
+	call("POST", "/spaces/{space}/reports/saved", `{"name":"Own","period":"month","back":0,"side":"spent","by":"category","account_ids":["`+account+`"]}`)
+	call("GET", "/spaces/{space}/reports/saved", "")
 	series := uuid.NewV7().String()
 	rule := `"amount":{"amount":"-1.00","currency":"CHF"},"every":1,"unit":"month","start":"2100-01-01"`
 	call("POST", "/spaces/{space}/schedules", `{"id":"`+series+`","account_id":"`+account+`",`+rule+`}`)
@@ -125,7 +133,7 @@ func answers(t *testing.T, person, hidden int) string {
 	call("PUT", "/spaces/{space}/holdings/"+holding+"/prices", `{"day":"2026-02-02","price":"3"}`)
 	call("POST", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-03;4;CHF\n"}`)
 	for _, path := range []string{"/accounts", "/accounts/" + invest + "/portfolio", "/holdings/" + holding,
-		"/reports/net-worth?step=month&from=2026-01-01"} {
+		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	preview := call("GET", "/spaces/{space}/undo", "")

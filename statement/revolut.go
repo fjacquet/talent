@@ -124,6 +124,9 @@ func parseRevolut(b *builder, data []byte) error {
 			Amount: amount.Sub(fee), Fee: decimal.Max(fee, decimal.Zero),
 			Currency: cur, Balance: balance, Text: text, Payee: CleanPayee(text),
 		}
+		if kindOf == "CARD_PAYMENT" && amount.IsNegative() {
+			row.Merchant = shopName(text)
+		}
 		switch {
 		case kindOf == "EXCHANGE":
 			row.Kind = "exchange"

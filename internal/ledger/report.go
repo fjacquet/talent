@@ -30,6 +30,8 @@ type SpendingQuery struct {
 	By string
 	// Category takes its subcategories with it.
 	Account, Category *uuid.UUID
+	// Among keeps the lines of these accounts only; empty, all.
+	Among []uuid.UUID
 }
 
 // ReportRow is one category, payee or account; without an id, what has none.
@@ -83,6 +85,9 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 	}
 	if q.Account != nil {
 		w.add("o.account_id = ?", *q.Account)
+	}
+	if len(q.Among) > 0 {
+		w.add("o.account_id = ANY(?)", q.Among)
 	}
 	if q.Category != nil {
 		w.add("(c.id = ? OR c.parent_id = ?)", *q.Category)
@@ -394,10 +399,12 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, from, to Date, st
 					if !known[i] || day < open[account][0] || open[account][1] != "" && open[account][1] <= day {
 						continue
 					}
-					p := at(h.currency, day)
+					// A value is in the currency of its price, which may not be that of the holding.
 					if values[i] == nil {
+						p := at(h.currency, day)
 						p.unpriced = append(p.unpriced, h.name)
 					} else {
+						p := at(values[i].Currency, day)
 						p.sum.add(*values[i])
 						p.known = true
 					}

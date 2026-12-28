@@ -45,6 +45,40 @@ Le site visité, et le service de noms (DNS) du serveur, apprennent quel site ce
 parfois le nom d'un commerçant. La demande ne porte que sur ce site : aucun montant, aucun compte, aucun
 identifiant.
 
+**Pour les catégories proposées**, et seulement si la personne qui héberge a réglé un service d'IA,
+quand vous appuyez sur **Proposer des catégories** dans l'aperçu d'un import. Partent vers ce service,
+dans une seule demande :
+
+- le **nom des commerçants payés par carte** (100 au plus) ;
+- les **noms des catégories de départ** de dépenses qui portent encore ce nom, sauf celles qui désignent
+  des personnes (famille, enfants, cadeaux…). Les noms de catégories que la famille a écrits ne partent
+  jamais.
+
+Talent ne devine pas qu'une ligne est un achat : il faut que **le fichier le dise** (paiement par carte
+d'un relevé bancaire camt, relevé Viseca avec le nom du commerçant, « CARD_PAYMENT » de Revolut). Ne
+partent donc jamais : un virement, un ordre permanent, TWINT, un salaire, un prélèvement, un CSV dont
+vous avez choisi les colonnes, ni une ligne dont le genre n'est pas connu. D'une ligne de carte, seul le
+nom du commerçant part, sans les mots qui contiennent un chiffre ni ce qui suit une virgule : jamais un
+montant, une date, un compte, une note ni le texte entier de la banque. La ville part si le relevé la
+colle au nom.
+
+De plus, un nom d'au moins deux mots sans mot de métier (boulangerie, restaurant, garage…) est pris pour
+celui d'une personne et laissé de côté, sauf s'il est exactement celui d'une marque connue de Talent
+(« Coop Pronto », « Burger King »), tout comme un nom qui contient une civilité ou le prénom d'un
+membre de la famille. **Un commerce qui porte le nom de son propriétaire peut partir : c'est le nom du
+commerce** (« Garage Dupont », ou le nom seul en un mot). Le service apprend ces noms et l'adresse de
+votre serveur ; ses conditions disent ce qu'il en garde.
+
+**Pour les cours des titres et de la crypto**, le serveur interroge **Yahoo Finance**. C'est allumé
+par défaut, mais rien ne part avant qu'une personne ouvre la recherche d'une cotation sur la page d'un
+titre. Partent alors : l'ISIN de ce titre, ou son symbole, ou le symbole saisi. Ensuite, à l'ouverture
+de Talent et au plus une fois par jour pour chaque position détenue : son symbole confirmé, avec la date
+depuis laquelle les cours manquent (la première fois, celle du premier mouvement ; toujours un jour
+plus tôt). Jamais une quantité,
+un montant, un compte, un nom de personne ni de famille. Yahoo voit l'adresse du serveur et peut donc
+savoir quels titres y sont suivis. Le service n'est pas officiel, et Yahoo n'a aucun lien avec Talent.
+La personne qui héberge l'éteint avec le réglage `TALENT_QUOTES=off`.
+
 **Les sauvegardes** partent chiffrées vers un autre espace de stockage, choisi par la personne qui
 héberge.
 

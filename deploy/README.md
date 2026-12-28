@@ -188,6 +188,17 @@ personne. L'ouvrir révoque ses anciennes clés, ses sessions et ses codes.
 docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 ```
 
+## Cours automatiques
+
+Pour les titres et la crypto détenus, et seulement après qu'une personne a confirmé le symbole, le
+serveur demande les cours à **Yahoo Finance** (`query1.finance.yahoo.com`, en HTTPS), à l'ouverture de
+Talent et au plus une fois par jour et par position. Seuls partent un symbole, un ISIN lors d'une
+recherche, et une date : ni quantité, ni montant, ni nom. Yahoo voit l'adresse du serveur. Le service
+n'est pas officiel : il peut refuser ou changer ; un refus arrête les demandes jusqu'au lendemain.
+
+Pour tout éteindre, mettez `TALENT_QUOTES=off` dans `.env`, puis `docker compose up -d --wait`. Les cours
+déjà reçus restent, la saisie et les fichiers CSV aussi.
+
 ## Familles supprimées
 
 Un administrateur supprime sa famille depuis l'application : elle devient aussitôt inaccessible.
@@ -230,6 +241,28 @@ La liste des marques et de leurs sites, qui sert à chercher les logos, se rempl
 un fichier de lignes `nom;site` (voir [`merchants.csv`](../internal/ledger/merchants.csv)) et
 `TALENT_MERCHANTS_FILE`.
 
+## Catégories proposées par une IA (facultatif)
+
+Sans ces réglages, rien n'est proposé et rien ne part. Pour les activer, choisissez un service de la forme
+« OpenAI compatible » (`/chat/completions`), posez sa clé dans `secrets/ai_key` (`chown 65532:65532` et `chmod 400`,
+comme les autres) et ajoutez au service `talent` de `compose.yaml` :
+
+```yaml
+    environment:      # à ajouter aux réglages déjà présents
+      TALENT_AI_URL: https://ai.example.org/v1
+      TALENT_AI_MODEL: nom-du-modele
+      TALENT_AI_KEY_FILE: /run/secrets/ai_key
+    secrets: [app_url, auth_url, ai_key]
+```
+
+et sous la clé `secrets:` du fichier, `ai_key: {file: ./secrets/ai_key}`. Ce qui part vers ce service est
+décrit dans [Vie privée](../docs/vie-privee.md#ce-qui-sort-du-serveur) : prévenez les familles, et lisez ses
+conditions de conservation. Les noms des catégories de départ sont envoyés au service : si vous avez posé votre propre liste avec
+`TALENT_CATEGORIES_FILE`, ce sont les vôtres, n'y mettez donc aucun nom de personne. Chaque famille a au plus 20 demandes par
+jour, comptées en mémoire : un redémarrage les remet à zéro, et il n'y a pas de limite pour tout le
+serveur. `TALENT_AI_URL` est en `https` ; `http` n'est accepté que pour `localhost`, une adresse privée
+ou un nom sans point (un autre service du réseau Docker).
+
 ## Vérifier l'état
 
 ```sh
@@ -248,7 +281,9 @@ Talent. Regardez alors `docker compose ps` et l'état de PostgreSQL.
    installation, étape 1) : `.env` et `secrets/` ne sont pas écrasés. Ajoutez à `.env` les nouveaux
    réglages de `env.example`. Si `systemd/` a changé, recopiez les unités (Sauvegardes, point 5).
 2. Sauvegardez (première installation, étape 3), puis lancez `./backup.sh` : c'est cet instantané
-   qui sert en cas de retour arrière. Notez son identifiant (ligne `snapshot … saved`). Si
+   qui sert en cas de retour arrière. Notez son identifiant (ligne `snapshot … saved`). Un
+   avertissement « n'est pas notée dans la base » est attendu si la version en place ne connaît pas
+   encore la ligne « Dernière sauvegarde ». Si
    `sql/roles.sql` a changé, relancez ensuite la commande de l'étape 5 (sans le `chown`).
 3. Notez la valeur actuelle de `TALENT_IMAGE` (`grep TALENT_IMAGE .env`), puis mettez la nouvelle.
 4. Appliquez (la nouvelle image est téléchargée au passage ; si la migration échoue, l'application
@@ -273,6 +308,11 @@ Seule l'image revient en arrière : les migrations déjà appliquées restent da
 l'ancienne version ne fonctionne pas avec, [restaurez la base `talent`](#restaurer-la-base-talent)
 à partir de l'instantané pris avant la mise à jour. Ne rejouez jamais tout le fichier
 `pg_dumpall` sur l'instance partagée.
+
+Une image d'avant les cours automatiques lit un cours sans sa devise et peut donc fausser des totaux :
+avant d'y revenir, videz-les avec
+`docker exec "$POSTGRES_CONTAINER" psql -U "$POSTGRES_SUPERUSER" -d talent -c 'DELETE FROM talent.quote'`.
+Ils reviennent d'eux-mêmes après la mise à jour suivante.
 
 ## Sauvegardes
 
@@ -358,7 +398,18 @@ Une sauvegarde de plus de 3 heures doit alerter. Créez chez un service de surve
 un contrôle qui attend un signal au moins toutes les 3 heures, et mettez son adresse dans
 `BACKUP_PING_URL` : `backup.sh` l'appelle dès que la sauvegarde a réussi, même si la
 conservation échoue ensuite. Cet échec-là se voit dans le journal et dans
-`systemctl status talent-backup.service`. Âge du dernier instantané, à la main :
+`systemctl status talent-backup.service`.
+
+L'application le dit aussi : `backup.sh` note dans la base l'heure de la dernière sauvegarde
+envoyée, et les Réglages des administrateurs d'une famille affichent « Dernière sauvegarde : il y a 40 min ». Au-delà de 3 heures,
+un avertissement s'y affiche, et sur leur accueil. Rien n'apparaît tant qu'aucune sauvegarde n'a été
+notée. Cela ne remplace pas la surveillance externe : la ligne ne se voit qu'en ouvrant
+l'application, et pas quand le serveur est arrêté. Le délai de 3 heures est fixe et suppose la
+minuterie horaire : avec une sauvegarde par jour, l'avertissement reste affiché la plupart du temps. Une base restaurée donne l'heure de la
+sauvegarde précédant la copie (à la comparaison des lignes, `talent.last_backup` peut donc en
+avoir une de moins après la toute première sauvegarde).
+
+Âge du dernier instantané, à la main :
 
 <!-- test: age -->
 ```sh

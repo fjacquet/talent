@@ -15,11 +15,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ai"
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/config"
 	"github.com/fjacquet/talent/internal/demo"
 	"github.com/fjacquet/talent/internal/httpapi"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/web"
 )
@@ -208,6 +210,14 @@ func importExport(cfg config.Config, command, path string) error {
 	return nil
 }
 
+// suggester asks the AI service about categories; nil without a key, and in the demonstration.
+func suggester(cfg config.Config) func(context.Context, []string, []string) (map[int]string, error) {
+	if cfg.AIKey == "" || cfg.Demo {
+		return nil
+	}
+	return ai.New(cfg.AIURL, cfg.AIModel, cfg.AIKey).Suggest
+}
+
 func serve(cfg config.Config) error {
 	if cfg.DatabaseURL == "" {
 		return errors.New("TALENT_DATABASE_URL must be set")
@@ -249,6 +259,10 @@ func serve(cfg config.Config) error {
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	signer.Log = log
+	suggest := suggester(cfg)
+	if cfg.Quotes {
+		book.Quotes, book.Log = &quotes.Client{}, log
+	}
 	if signer.Demo = cfg.Demo; cfg.Demo {
 		if err := demo.Fill(context.Background(), signer, book, time.Now()); err != nil {
 			return fmt.Errorf("TALENT_DEMO: %w", err)
@@ -257,12 +271,13 @@ func serve(cfg config.Config) error {
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{
-			Ping:   func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
-			Log:    log,
-			Web:    dist,
-			Auth:   signer,
-			App:    app,
-			Ledger: book,
+			Ping:    func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
+			Log:     log,
+			Web:     dist,
+			Auth:    signer,
+			App:     app,
+			Ledger:  book,
+			Suggest: suggest,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

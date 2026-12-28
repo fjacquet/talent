@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -26,6 +27,7 @@ type ImportResult struct {
 	Uncategorised int             `json:"uncategorised"`
 	Awaiting      int             `json:"awaiting"` // halves of transfers
 	Accounts      []ImportBalance `json:"accounts"`
+	Missing       []money.Money   `json:"missing,omitempty"` // of a file of securities
 }
 
 // ImportBalance compares what the bank and the books hold at the end of a statement.
@@ -94,7 +96,7 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 }
 
 func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int64, d *importDraft) (out ImportResult, err error) {
-	out = ImportResult{ID: d.id, Accounts: []ImportBalance{}}
+	out = ImportResult{ID: d.id, Accounts: []ImportBalance{}, Missing: d.missing()}
 	if d.history {
 		if err := d.makeCategories(ctx, tx, seq); err != nil {
 			return out, err
@@ -162,7 +164,15 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		if row.Balance != nil {
 			l.Balance = text(amountOf(row.Balance, r.amount.Currency))
 		}
-		lines = append(lines, l)
+		if len(r.owed) == 0 {
+			lines = append(lines, l)
+			return
+		}
+		// A line for each charge, so that a later file finds every one.
+		for _, c := range r.owed {
+			l.ID, l.Amount, l.Fingerprint = uuid.NewV7(), c.amount.String(), c.print
+			lines = append(lines, l)
+		}
 	}
 
 	// Every account written on, which undoing the import needs the right to.
@@ -238,8 +248,25 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	paired := map[*importRow]uuid.UUID{}
 	var ops []*Operation
 	var entries []entry
+	if err := namePositions(ctx, tx, seq, d, wrote); err != nil {
+		return out, err
+	}
+	var moved []uuid.UUID
+	move := func(r *importRow, o *Operation) error {
+		// Rows of one day keep the order of the file.
+		h, err := s.writeMovement(ctx, tx, seq, r, o, at.Add(time.Duration(r.position)*time.Microsecond))
+		moved = append(moved, h)
+		return err
+	}
 	for _, r := range creating {
 		row := r.data.Row
+		if r.movement() != nil && r.amount.Amount.IsZero() {
+			if err := move(r, nil); err != nil {
+				return out, err
+			}
+			wrote(r.account)
+			continue
+		}
 		o := &Operation{ID: uuid.NewV7(), Account: r.account, Amount: *r.amount, State: "posted", CreatedBy: who.User,
 			Version: 1, ClearedBy: &who.User, ClearedAt: &at, Original: r.original()}
 		for _, x := range []struct {
@@ -255,6 +282,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 			o.BookedOn = o.ValueOn
 		}
 		o.Note = plainText(row.Note, 500)
+		o.Filed = r.choice != nil && (r.choice.Category.Present || r.choice.Payee != nil)
 		if p, ok := payees[r]; ok {
 			o.PayeeID, o.Payee = &p.ID, p.Name
 		}
@@ -285,6 +313,14 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 			out.Awaiting++
 		}
 		o.Splits = d.splits(r, transfer)
+		if r.movement() != nil {
+			if o.Splits, err = s.movementLines(ctx, tx, r); err != nil {
+				return out, err
+			}
+			if err := move(r, o); err != nil {
+				return out, err
+			}
+		}
 		if slices.ContainsFunc(o.Splits, func(l Split) bool { return l.Kind == "category" && l.Category == nil }) {
 			out.Uncategorised++
 		}
@@ -300,6 +336,11 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	}
 
 	if err := insertOperations(ctx, tx, seq, ops); err != nil {
+		return out, err
+	}
+	// Two files read meanwhile say nothing: what was written is checked once more, under the lock.
+	slices.SortFunc(moved, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	if err := s.checkHeld(ctx, tx, slices.Compact(moved)...); err != nil {
 		return out, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO bank_line (space_id, id, account_id, import_id, currency, amount, operated_on,
@@ -363,6 +404,10 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 		out = append(out, Split{ID: uuid.NewV7(), Kind: kind, Category: category, Amount: amount, Note: note,
 			Refund: category != nil && sense == "income" && d.categories[*category].Sense == "expense"})
 	}
+	if r.movement() != nil {
+		add("trade", nil, *r.amount, "")
+		return out
+	}
 	switch {
 	case transfer != nil:
 		add("transfer", nil, *r.moved, "")
@@ -384,6 +429,10 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 		}
 	case !r.moved.Amount.IsZero():
 		add("category", r.category, *r.moved, "")
+	}
+	// Before the fee, which a rule does not file.
+	for i := range out {
+		out[i].Excluded = out[i].Kind == "category" && r.rule != nil && r.rule.Excluded
 	}
 	if r.fee != nil {
 		var fees *uuid.UUID
@@ -488,10 +537,11 @@ func insertOperations(ctx context.Context, tx pgx.Tx, seq int64, ops []*Operatio
 		  (o->>'cleared_at')::timestamptz, (o->>'payee_id')::uuid, o->>'note', 1, (o->>'created_by')::uuid
 		FROM jsonb_array_elements($1) o`,
 		`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id,
-		  refund, position, note)
+		  refund, position, note, excluded)
 		SELECT ` + curSpace + `, (l->>'id')::uuid, (o->>'id')::uuid, (o->>'account_id')::uuid, o->'amount'->>'currency',
 		  (l->'amount'->>'amount')::numeric, l->>'kind', (l->>'category_id')::uuid, (l->>'transfer_id')::uuid,
-		  (l->>'refund')::boolean, n - 1, l->>'note'
+		  (l->>'refund')::boolean, n - 1, l->>'note',
+		  coalesce((l->>'excluded')::boolean, false)
 		FROM jsonb_array_elements($1) o, jsonb_array_elements(o->'splits') WITH ORDINALITY x(l, n)`,
 	} {
 		if _, err := tx.Exec(ctx, sql, ops); err != nil {

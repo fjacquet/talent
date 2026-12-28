@@ -7,6 +7,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,9 +48,13 @@ type Document struct {
 	// Budgets are those the person sees, and Goals their own.
 	Budgets    []ExportBudget     `json:"budgets"`
 	Goals      []ExportGoal       `json:"goals"`
+	Reports    []SavedReport      `json:"saved_reports"`
+	Rules      []ImportRule       `json:"import_rules"`
 	Holdings   []Holding          `json:"holdings,omitempty"`
 	Trades     []Trade            `json:"trades,omitempty"`
 	Prices     []ExportPrice      `json:"prices,omitempty"`
+	Quotes     []ExportQuote      `json:"quotes,omitempty"`
+	Splits     []ExportSplit      `json:"quote_splits,omitempty"`
 	Operations []Operation        `json:"operations,omitempty"`
 	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
 	Links      []ExportAllocation `json:"allocations,omitempty"`
@@ -255,6 +260,25 @@ type ExportPrice struct {
 	Day     Date      `json:"day"`
 	Price   string    `json:"price"`
 	Source  string    `json:"source"`
+}
+
+// ExportQuote is a close of the source of quotes, in the currency of its listing.
+type ExportQuote struct {
+	Holding  uuid.UUID `json:"holding_id"`
+	Account  uuid.UUID `json:"account_id"`
+	Day      Date      `json:"day"`
+	Price    string    `json:"price"`
+	Currency string    `json:"currency"`
+}
+
+// ExportSplit is a split that the source of quotes announced, and whether it was dismissed.
+type ExportSplit struct {
+	Holding     uuid.UUID `json:"holding_id"`
+	Account     uuid.UUID `json:"account_id"`
+	Day         Date      `json:"day"`
+	Numerator   string    `json:"numerator"`
+	Denominator string    `json:"denominator"`
+	Dismissed   bool      `json:"dismissed"`
 }
 
 // ExportChange is one line of the history. The numbers of the space stay out: they count what others do.
@@ -557,6 +581,16 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		return err
 	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.price)::text, p.source FROM price p WHERE p.space_id = "+
 		curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
+	query(func(rows pgx.Rows) (err error) {
+		doc.Splits, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportSplit])
+		return err
+	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.numerator)::text, trim_scale(p.denominator)::text, p.dismissed"+
+		" FROM quote_split p WHERE p.space_id = "+curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
+	query(func(rows pgx.Rows) (err error) {
+		doc.Quotes, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportQuote])
+		return err
+	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.price)::text, p.currency FROM quote p WHERE p.space_id = "+
+		curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
 
 	statementAt := map[uuid.UUID]int{}
 	query(func(rows pgx.Rows) error {
@@ -631,6 +665,17 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		for _, g := range goals {
 			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due})
 		}
+	}
+	if err == nil {
+		doc.Reports, err = s.savedReports(ctx, tx)
+	}
+	if err == nil {
+		doc.Rules, err = rules(ctx, tx)
+		// A rule may name an account that its author reads no longer: it is not in the export, and a
+		// family could not be made again with it.
+		doc.Rules = slices.DeleteFunc(doc.Rules, func(r ImportRule) bool {
+			return r.Account != nil && s.require(ctx, tx, *r.Account, LevelRead) != nil
+		})
 	}
 	return doc, logos, err
 }
@@ -956,7 +1001,7 @@ func readme(language string) string {
 What is here
 - talent.json: everything you see in Talent: the family and its members, accounts (with full IBAN),
   categories, known names, payees, operations, bank lines, your imports, the budgets you see, your
-  savings goals and the history.
+  savings goals, your saved reports, your import rules and the history.
 - comptes/: one CSV file per account, for a spreadsheet. UTF-8, separator ";".
   A text that starts like a formula is preceded by an apostrophe.
 - logos/ and sites/: the pictures of accounts, payees and merchants.
@@ -975,7 +1020,9 @@ The person who runs a Talent server can make your family again from this file.
 Ce qu'il y a ici
 - talent.json : tout ce que vous voyez dans Talent : la famille et ses membres, les comptes (IBAN
   complet), les catégories, les noms connus, les tiers, les opérations, les lignes de banque,
-  vos imports, les budgets que vous voyez, vos objectifs et l'historique.
+  vos imports, les budgets que vous voyez, vos objectifs,
+  vos rapports enregistrés, vos
+  règles d'import et l'historique.
 - comptes/ : un fichier CSV par compte, pour un tableur. UTF-8, séparateur « ; ».
   Un texte qui commence comme une formule est précédé d'une apostrophe.
 - logos/ et sites/ : les images des comptes, des tiers et des commerçants.

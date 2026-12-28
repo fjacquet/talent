@@ -2001,7 +2001,8 @@ details > summary {
   cursor: pointer;
 }
 
-.card > details[open] {
+.card > details[open],
+.dialog form details[open] {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
@@ -2506,17 +2507,64 @@ fieldset.card.doubt.answered {
   stroke-dasharray: 4 4;
 }
 
-.history-card .span {
+/* A forecast never looks like a figure of the books: a dashed line, and figures in italics. */
+.expected-line polyline {
+  stroke-dasharray: 6 5;
+}
+
+.line-chart .floor {
+  stroke: var(--danger);
+  stroke-dasharray: 2 3;
+}
+
+.forecast-figures {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+
+.forecast-figures dt:not(:first-of-type),
+.forecast-figures dd:not(:first-of-type) {
+  font-style: italic;
+}
+
+.forecast-figures dd {
+  margin: 0;
+  text-align: right;
+}
+
+.forecast-figures .expected {
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.left-out {
+  display: inline-block;
+  margin-right: 0.6rem;
+  color: var(--link);
+}
+
+.forecast-below {
+  color: var(--danger);
+}
+
+.history-card .span,
+.forecast-card .span {
   display: flex;
   justify-content: space-between;
 }
 
+.forecast-card table,
 .history-card table {
   width: 100%;
   border-collapse: collapse;
 }
 
+.forecast-card th,
 .history-card th,
+.forecast-card td,
 .history-card td {
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--line);
@@ -2524,7 +2572,9 @@ fieldset.card.doubt.answered {
   font-weight: 500;
 }
 
+.forecast-card td,
 .history-card td,
+.forecast-card thead th:last-child,
 .history-card thead th:last-child {
   text-align: right;
 }
@@ -2769,4 +2819,185 @@ td small.hint {
 
 .hero .unpriced {
   color: var(--on-green-soft);
+}
+
+/* Automatic quotes: a listing to choose is a row that is pressed; the source is a link like the others. */
+button.position {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hint a {
+  color: var(--link);
+}
+
+.split-warning {
+  padding-bottom: 0.5rem;
+}
+
+/* Reports: the choice of accounts, the saved ones, two periods side by side, and the printed page. */
+.report-controls,
+.report-accounts fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.report-accounts fieldset {
+  gap: 0.25rem;
+  padding-top: 0.5rem;
+}
+
+.saved-reports li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.saved-reports .name {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.compare th,
+.compare td {
+  padding: 0.4rem 0 0.4rem 0.5rem;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  vertical-align: top;
+}
+
+.compare th[scope='row'] {
+  padding-left: 0;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.compare thead :is(th, td) {
+  border-top: 0;
+  font-weight: 500;
+}
+
+.compare .money {
+  white-space: nowrap;
+}
+
+.compare a {
+  color: var(--link);
+  font-weight: 600;
+}
+
+/* On a phone the name takes a line of its own, and the three figures the one under it. */
+@media screen and (max-width: 599px) {
+  .compare,
+  .compare thead,
+  .compare tbody {
+    display: block;
+  }
+
+  .compare tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+  }
+
+  .compare thead tr {
+    border-top: 0;
+  }
+
+  .compare thead td {
+    display: none;
+  }
+
+  .compare th,
+  .compare td {
+    border-top: 0;
+  }
+
+  .compare tbody th[scope='row'] {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+}
+
+/* The card says the currency. */
+.compare .cur {
+  display: none;
+}
+
+.compare .sum th,
+.compare .sum td {
+  font-weight: 700;
+}
+
+.compare .child th[scope='row'] {
+  padding-left: 0.75rem;
+  font-weight: 400;
+}
+
+.print-head {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body:has(.print-head) {
+    /* Black on white, whatever the theme. */
+    color-scheme: light;
+    background: #fff;
+  }
+
+  body:has(.print-head) * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body:has(.print-head) :is(.topbar, .hero, .no-print, .segments, .toast, .compared, summary) {
+    display: none !important;
+  }
+
+  .print-head {
+    display: block;
+  }
+
+  body:has(.print-head) rect {
+    fill: #000 !important;
+  }
+
+  body:has(.print-head) .card {
+    border: 0;
+    padding-inline: 0;
+  }
+
+  body:has(.print-head) h2 {
+    break-after: avoid;
+  }
+
+  body:has(.print-head) :is(tr, .report-rows li > a) {
+    break-inside: avoid;
+  }
+}
+
+/* The net worth under the report wraps too: eight digits must not scroll a phone sideways. */
+.history-card .money.big {
+  font-size: clamp(2rem, 11vw, 3.1rem);
+  white-space: normal;
 }

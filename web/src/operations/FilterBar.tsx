@@ -13,7 +13,7 @@ import { Dialog } from '../ui/Dialog'
 import { tree } from './CategoryPicker'
 import { writtenDate } from './fields'
 
-export const names = ['q', 'account', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
+export const names = ['q', 'account', 'among', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
 // And what only goes with one of them: 'subcategories' widens the category, 'line' and 'date' say what of the budget.
 export const companions = ['subcategories', 'line', 'date'] as const
 export type Filtering = Record<(typeof names)[number] | (typeof companions)[number], string>
@@ -37,6 +37,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
   const said: Record<(typeof names)[number], () => string> = {
     q: () => (i18n.language === 'fr' ? `« ${filters.q} »` : `“${filters.q}”`),
     account: () => books.accounts.get(filters.account)?.name ?? '?',
+    among: () => t('chosenAccounts', { count: filters.among.split(',').filter((id) => books.accounts.has(id)).length }),
     category: () => {
       if (filters.category === 'none') return t('noCategory')
       const name = books.categories.get(filters.category)?.name ?? '?'

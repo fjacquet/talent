@@ -12,6 +12,7 @@ func (a *api) portfolio(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
 		out, err := a.ledger.Portfolio(r.Context(), membership(r).who, id)
 		a.reply(w, http.StatusOK, out, err)
+		a.quotesDue(err)
 	}
 }
 
@@ -19,6 +20,7 @@ func (a *api) holding(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
 		out, err := a.ledger.HoldingDetail(r.Context(), membership(r).who, id)
 		a.reply(w, http.StatusOK, out, err)
+		a.quotesDue(err)
 	}
 }
 
@@ -37,7 +39,40 @@ func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
 	if !ok || !decode(w, r, &body) {
 		return
 	}
+	// A listing that is chosen is asked at once.
+	if body.QuoteSymbol != nil && !a.quoting.allow(membership(r).who.User.String()) {
+		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+		return
+	}
 	out, err := a.ledger.UpdateHolding(r.Context(), membership(r).who, id, body)
+	a.reply(w, http.StatusOK, out, err)
+	a.quotesDue(err)
+}
+
+// quotesDue starts the search for the quotes of the day, once a reading of a signed-in person was
+// answered. The answer never waits for it.
+func (a *api) quotesDue(err error) {
+	if err == nil {
+		a.ledger.RefreshQuotes()
+	}
+}
+
+// searchQuotes asks the source for the listings of a holding. The symbol typed is in the body: the
+// address of a request is logged by proxies.
+func (a *api) searchQuotes(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	var body struct {
+		Symbol string `json:"symbol"`
+	}
+	if !ok || !decode(w, r, &body) {
+		return
+	}
+	who := membership(r).who
+	if !a.quoting.allow(who.User.String()) {
+		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+		return
+	}
+	out, err := a.ledger.SuggestQuotes(r.Context(), who, id, body.Symbol)
 	a.reply(w, http.StatusOK, out, err)
 }
 

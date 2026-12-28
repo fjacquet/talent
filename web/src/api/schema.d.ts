@@ -2338,6 +2338,8 @@ export interface paths {
             parameters: {
                 query?: {
                     account?: string;
+                    /** @description These accounts only */
+                    among?: string[];
                     /** @description A category id, or none for the lines without one */
                     category?: string;
                     /** @description With those of the category */
@@ -3511,6 +3513,8 @@ export interface paths {
                     from?: string;
                     to?: string;
                     account?: string;
+                    /** @description These accounts only */
+                    among?: string[];
                     /** @description With its subcategories */
                     category?: string;
                 };
@@ -3545,6 +3549,155 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The saved reports of the caller, by name */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Saved reports */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            reports: components["schemas"]["SavedReport"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Keeps the settings of a report under a name, private to the caller */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReportSettings"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/saved/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: components["parameters"]["Space"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a saved report of the caller */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Renames a saved report of the caller */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Renamed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
     "/spaces/{space}/reports/net-worth": {
         parameters: {
             query?: never;
@@ -3577,6 +3730,51 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["NetWorthReport"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The balances expected over the next months, of the open accounts one reads: what is planned, and the habits of the last six whole months */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Absent: 3 */
+                    months?: 3 | 6 | 12;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Forecast */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ForecastReport"];
                     };
                 };
                 400: components["responses"]["InvalidRequest"];
@@ -4483,6 +4681,279 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/imports/preview/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the AI service for the category of the merchants of one's preview that have none
+         * @description Only the names of merchants and the names of categories leave the server. Nothing is stored. Not found without a service.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Suggestions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            suggestions: components["schemas"]["Suggestion"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+                /** @description `rate_limited`: the questions of the day are spent */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `ai_failed` */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/import-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The import rules of the caller, the one that wins first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rules */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rules: components["schemas"]["ImportRule"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Makes a rule, private to the caller, and with apply changes the operations it matches */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportRuleSave"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedRule"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description `too_many_rules`, `too_large`, or a rule of the books */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/import-rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What saving a rule would change; writes nothing */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportRuleSave"];
+                };
+            };
+            responses: {
+                /** @description The operations that would change, the latest hundred */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RulePreview"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/import-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: components["parameters"]["Space"];
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes a rule of the caller; with apply, what was filed by hand since the rule was made stays */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportRuleSave"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedRule"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description `too_large`, or a rule of the books */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Forgets a rule of the caller; what it filed stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
             };
         };
         options?: never;
@@ -5680,7 +6151,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change the name, symbol or ISIN */
+        /** Change the name, symbol, ISIN or the symbol of the quotes, or dismiss an announced split */
         patch: {
             parameters: {
                 query?: never;
@@ -5697,6 +6168,12 @@ export interface paths {
                         name?: string;
                         symbol?: string;
                         isin?: string;
+                        quote_symbol?: string;
+                        /**
+                         * Format: date
+                         * @description Hides for good the split announced for that day
+                         */
+                        dismiss_split?: string;
                     };
                 };
             };
@@ -5715,8 +6192,61 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
+                429: components["responses"]["RateLimited"];
             };
         };
+        trace?: never;
+    };
+    "/spaces/{space}/holdings/{id}/quote-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the source of quotes for the listings of a position; for who may edit its account */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Typed by hand; else the ISIN or the symbol of the position is searched */
+                        symbol?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QuoteSuggestions"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/spaces/{space}/holdings/{id}/prices": {
@@ -6231,6 +6761,8 @@ export interface components {
             splits: components["schemas"]["Split"][];
             /** @description In a list filtered on a category: what the lines of that category add up to */
             matching_amount?: components["schemas"]["Money"];
+            /** @description In the history of a creation alone: the payee or category was answered in an import preview */
+            filed?: boolean;
             /** @description On a side of a transfer, as the caller sees it now */
             transfer?: components["schemas"]["TransferRef"];
             /** @description On an occurrence of a series that the caller sees; day is that of the rule */
@@ -6603,6 +7135,118 @@ export interface components {
             total: components["schemas"]["Money"];
             rows: components["schemas"]["ReportRow"][];
         };
+        ImportRule: {
+            /** Format: uuid */
+            id?: string;
+            /** @description What the text of the bank or the payee contains, whatever case and accents */
+            text: string;
+            /** @enum {string} */
+            sense: "expense" | "income";
+            min?: components["schemas"]["Money"];
+            max?: components["schemas"]["Money"];
+            /** Format: uuid */
+            account_id?: string;
+            payee?: string;
+            /** Format: uuid */
+            category_id?: string;
+            /** @description Out of reports and budgets */
+            excluded?: boolean;
+        };
+        ImportRuleSave: {
+            rule: components["schemas"]["ImportRule"];
+            /** @description Change the operations it matches too */
+            apply?: boolean;
+            /**
+             * Format: uuid
+             * @description Of a preview: the rule being changed
+             */
+            id?: string;
+        };
+        SavedRule: {
+            rule: components["schemas"]["ImportRule"];
+            changed: number;
+        };
+        Filing: {
+            payee?: string;
+            /** Format: uuid */
+            category_id?: string;
+            excluded?: boolean;
+        };
+        RulePreview: {
+            count: number;
+            /** @description More than one save changes */
+            too_many?: boolean;
+            operations: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                account_id: string;
+                /** Format: date */
+                date: string;
+                amount: components["schemas"]["Money"];
+                before: components["schemas"]["Filing"];
+                after: components["schemas"]["Filing"];
+            }[];
+        };
+        Suggestion: {
+            /** @description The payee as the file writes it */
+            name: string;
+            /** Format: uuid */
+            category_id: string;
+            positions: number[];
+        };
+        ReportSettings: {
+            name: string;
+            /** @enum {string} */
+            period: "month" | "quarter" | "year" | "free";
+            /** @description Relative period: 0 is the one under way, 1 the one before */
+            back?: number;
+            /**
+             * Format: date
+             * @description Without back the first day of the period
+             */
+            from?: string;
+            /**
+             * Format: date
+             * @description The last day of a free period
+             */
+            to?: string;
+            /** @enum {string} */
+            side: "spent" | "received";
+            /** @enum {string} */
+            by: "category" | "payee" | "account";
+            /** @enum {string} */
+            compare?: "previous" | "year";
+            /** @description Absent: all that one reads. Empty in an answer: none of those chosen is read any longer */
+            account_ids?: string[];
+        };
+        SavedReport: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            period: "month" | "quarter" | "year" | "free";
+            /** @description Relative period: 0 is the one under way, 1 the one before */
+            back?: number;
+            /**
+             * Format: date
+             * @description Without back the first day of the period
+             */
+            from?: string;
+            /**
+             * Format: date
+             * @description The last day of a free period
+             */
+            to?: string;
+            /** @enum {string} */
+            side: "spent" | "received";
+            /** @enum {string} */
+            by: "category" | "payee" | "account";
+            /** @enum {string} */
+            compare?: "previous" | "year";
+            /** @description Absent: all that one reads. Empty in an answer: none of those chosen is read any longer */
+            account_ids?: string[];
+        };
         SpendingReport: {
             currencies: {
                 currency: string;
@@ -6610,6 +7254,59 @@ export interface components {
                 received: components["schemas"]["ReportSection"];
             }[];
             out_of_range?: string[];
+        };
+        ForecastReport: {
+            /** Format: date */
+            until: string;
+            /** @description Per currency, the line of the currency when it has several accounts, then one per account */
+            lines: components["schemas"]["ForecastLine"][];
+            out_of_range?: string[];
+        };
+        ForecastLine: {
+            currency: string;
+            /**
+             * Format: uuid
+             * @description Absent: the accounts of the currency counted in the total
+             */
+            account_id?: string;
+            name?: string;
+            today: components["schemas"]["Money"];
+            planned: components["schemas"]["Money"];
+            habits?: {
+                spent: components["schemas"]["Money"];
+                received: components["schemas"]["Money"];
+                months?: number;
+            };
+            end: components["schemas"]["Money"];
+            without_habits?: number;
+            /** @description Habits move the line: they, the end, the lowest point and the points after today are rounded to the ten, to the hundred from 10 000 */
+            estimated?: boolean;
+            points: components["schemas"]["ForecastPoint"][];
+            lowest: components["schemas"]["ForecastPoint"];
+            minimum?: components["schemas"]["Money"];
+            /** Format: date */
+            below?: string;
+            /** @description The habits decide the day of below */
+            below_about?: boolean;
+            /** @description Series that are stopped: their days to come are not counted */
+            stopped?: number;
+            /** @description What the habits leave out as exceptional */
+            left_out?: {
+                spent: components["schemas"]["Money"];
+                received: components["schemas"]["Money"];
+                operations: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: date */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                }[];
+            };
+        };
+        ForecastPoint: {
+            /** Format: date */
+            date: string;
+            balance: components["schemas"]["Money"];
         };
         NetWorthReport: {
             currencies: {
@@ -6691,7 +7388,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other";
+        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind" | "other_amount";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -6724,7 +7421,7 @@ export interface components {
             id?: string;
             file_name?: string;
             /** @enum {string} */
-            format?: "camt053" | "revolut" | "viseca" | "csv";
+            format?: "camt053" | "revolut" | "viseca" | "csv" | "selma" | "revolut-invest" | "revolut-crypto";
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];
@@ -6737,6 +7434,18 @@ export interface components {
             /** @description Known rows that no operation holds */
             unlinked?: number;
             history?: boolean;
+            /** @description Merchants without category that an AI service could be asked about; absent without a service */
+            suggest?: number;
+            /** @description A file of securities or crypto: it goes to an account of securities */
+            securities?: boolean;
+            /** @description Of a file of securities: the money of its refused rows, which the balance lacks, per currency */
+            missing?: components["schemas"]["Money"][];
+            /** @description The positions that the import would create */
+            positions?: {
+                account_key: string;
+                name: string;
+                currency: string;
+            }[];
             /** @description Of a history: rows dated after today, which would be written as done */
             future?: number;
             /** @description Of a history: its categories, and what becomes of each */
@@ -6786,6 +7495,21 @@ export interface components {
             account_id: string | null;
             /** @description Nothing in the file names the account and one may write to several of its currency: several files stop here */
             unsure?: boolean;
+            /** @description The file starts before the account does, and the start may be moved back */
+            earlier?: {
+                /**
+                 * Format: date
+                 * @description The first day of the file
+                 */
+                date: string;
+                /**
+                 * Format: date
+                 * @description Where the account starts now
+                 */
+                opening_date: string;
+                balance: components["schemas"]["Money"];
+                taken: boolean;
+            };
             suggested?: {
                 name: string;
                 type: string;
@@ -6816,12 +7540,26 @@ export interface components {
              * @enum {string}
              */
             kind?: "transfer" | "exchange";
+            /**
+             * @description Money alone of a file of securities
+             * @enum {string}
+             */
+            label?: "transfer" | "fee" | "duty" | "withholding" | "tax_back" | "dividend_back" | "compensation";
+            /** @description The movement of a position that the row makes */
+            trade?: {
+                /** @enum {string} */
+                kind: "buy" | "sell" | "dividend" | "reward";
+                name: string;
+                quantity: string;
+            };
             /** @description Lines of a grouped entry, each with its own category */
             parts?: number;
             /** Format: uuid */
             category_id?: string;
             /** @description Of a category that the commit would make */
             category_name?: string;
+            /** @description The text of the rule of the caller that files the row */
+            rule?: string;
             /** @description A side of a transfer of a history that is asked about: adding it keeps the transfer */
             kept?: boolean;
             targets?: components["schemas"]["ImportTarget"][];
@@ -6866,6 +7604,12 @@ export interface components {
             payee?: string;
         };
         ImportChoices: {
+            /** @description Moves the start of the account of a key back, with its balance at that day; no balance takes the answer back */
+            openings?: {
+                key: string;
+                currency: string;
+                balance: components["schemas"]["Money"] | null;
+            }[];
             categories?: {
                 name: string;
                 /** Format: uuid */
@@ -6900,6 +7644,8 @@ export interface components {
             uncategorised: number;
             /** @description Halves of transfers still awaited */
             awaiting: number;
+            /** @description Of a file of securities, as in the preview */
+            missing?: components["schemas"]["Money"][];
             /** @description What the bank and the books hold at the end of each statement */
             accounts: {
                 /** Format: uuid */
@@ -6936,6 +7682,11 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "admin" | "member";
+            /**
+             * Format: date-time
+             * @description In one's own spaces, to their administrators alone: when the server last sent a backup away; absent where it never did
+             */
+            last_backup_at?: string;
         };
         Profile: {
             /** Format: uuid */
@@ -7054,6 +7805,7 @@ export interface components {
             /** @enum {string} */
             nature: "security" | "crypto";
             currency: string;
+            quote_symbol?: string;
         };
         Position: {
             /** Format: uuid */
@@ -7066,6 +7818,7 @@ export interface components {
             /** @enum {string} */
             nature: "security" | "crypto";
             currency: string;
+            quote_symbol?: string;
             quantity: string;
             average_cost?: string;
             cost?: components["schemas"]["Money"];
@@ -7082,6 +7835,19 @@ export interface components {
             /** Format: date */
             split_day?: string;
             unpriced_reward?: boolean;
+            quoted?: boolean;
+            price_currency?: string;
+            quotes_on?: boolean;
+            announced_split?: {
+                /** Format: date */
+                day: string;
+                numerator: string;
+                denominator: string;
+                /** Format: date */
+                entered_day?: string;
+                /** Format: uuid */
+                trade_id?: string;
+            };
         };
         Portfolio: {
             positions: components["schemas"]["Position"][];
@@ -7097,6 +7863,7 @@ export interface components {
             /** @enum {string} */
             nature: "security" | "crypto";
             currency: string;
+            quote_symbol?: string;
             quantity: string;
             average_cost?: string;
             cost?: components["schemas"]["Money"];
@@ -7113,6 +7880,19 @@ export interface components {
             /** Format: date */
             split_day?: string;
             unpriced_reward?: boolean;
+            quoted?: boolean;
+            price_currency?: string;
+            quotes_on?: boolean;
+            announced_split?: {
+                /** Format: date */
+                day: string;
+                numerator: string;
+                denominator: string;
+                /** Format: date */
+                entered_day?: string;
+                /** Format: uuid */
+                trade_id?: string;
+            };
             trades: components["schemas"]["Trade"][];
             prices: {
                 /** Format: date */
@@ -7197,6 +7977,20 @@ export interface components {
             /** Format: uuid */
             to_holding_id?: string;
             to_quantity?: string;
+        };
+        QuoteSuggestions: {
+            candidates: {
+                symbol: string;
+                name: string;
+                exchange: string;
+                currency: string;
+                price?: string;
+                /** Format: date */
+                day?: string;
+            }[];
+            trade_price?: string;
+            /** Format: date */
+            trade_day?: string;
         };
         PriceImport: {
             prices: number;
@@ -7517,7 +8311,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;

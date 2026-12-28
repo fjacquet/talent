@@ -19,6 +19,35 @@ rien n'est converti ni additionné d'une devise à l'autre.
 Toucher une ligne ouvre la liste des opérations qui la composent. Le total de la liste est celui de
 la ligne.
 
+**Choisir les comptes** : le bouton **Tous les comptes** ouvre la liste de ceux que vous lisez ;
+cochez ceux du rapport. Le patrimoine net, plus bas, ne change pas.
+
+## Comparer deux périodes
+
+**Comparer avec** met à côté de la période choisie **la période précédente**, de même durée, ou la
+même **un an avant**. Chaque catégorie, tiers ou compte montre les deux montants et l'écart, devise
+par devise ; un tiret marque ce qui n'existe que d'un côté. Chacun des deux montants ouvre ses
+opérations.
+
+Une période en cours s'arrête à aujourd'hui, et l'autre après le même nombre de jours (ou à sa fin,
+si elle est plus courte). La page écrit les dates comparées.
+
+## Enregistrer un rapport
+
+**Enregistrer le rapport** garde sous un nom la période, les dépenses ou revenus, le groupement, les
+comptes et la comparaison. Le mois, le trimestre ou l'année en cours, ou le précédent, restent
+relatifs : « le mois dernier » montre toujours le mois dernier. Une période plus ancienne ou libre
+garde ses dates.
+
+Les rapports enregistrés apparaissent en haut de la page : touchez le nom pour l'ouvrir, le crayon
+pour le renommer, la corbeille pour le supprimer. Vous seul les voyez.
+
+## Imprimer
+
+**Imprimer** ouvre l'impression du navigateur, qui sait aussi en faire un PDF : une page A4 en noir
+et blanc, avec la période et la date d'impression.
+Le rapport est imprimé seul : le patrimoine net, qui porte sur tous les comptes, n'y est pas.
+
 ## Patrimoine net
 
 Une courbe par devise donne le solde de vos comptes à la fin de chaque mois, trimestre ou année, le
@@ -28,3 +57,52 @@ dernier point étant aujourd'hui. **Tableau des chiffres** affiche les mêmes va
 - Un compte clôturé compte tant qu'il était ouvert.
 - D'un compte dont vous ne voyez que le solde, il n'y a pas d'histoire : la page dit combien de
   comptes manquent pour cette raison.
+
+## Prévision
+
+Sous le patrimoine, **Prévision** dit ce que devrait devenir un solde dans 3, 6 ou 12 mois, pour
+chaque compte que vous lisez et pour tous ceux d'une devise comptés dans le total (« Comptes du total »). C'est l'argent
+des comptes, sans la valeur des titres.
+
+Seul **Aujourd'hui** est un chiffre réel. Tout ce qui est marqué **Prévu**, en italique, et la courbe
+en tirets sont une estimation. Aujourd'hui et ce qui est à venir restent au centime ; ce qui dépend des
+habitudes est arrondi et précédé d'« environ » : à la dizaine, à la centaine dès 10 000. Chaque
+montant est arrondi pour lui-même : leur somme peut différer du total affiché. Un montant que l'arrondi
+réduirait à zéro reste au centime, et un point le plus bas sous le minimum est arrondi vers le bas. Elle se compose
+de deux parts, montrées à part :
+
+- **Les opérations et séries à venir** : les opérations prévues et les jours suivants de vos
+  [échéances](echeances.md). Une opération en retard est attendue demain.
+- **Les habitudes** : la moyenne par jour des dépenses et des revenus des six derniers mois entiers
+  (le mois en cours n'y est pas).
+
+Les habitudes ne comptent que les lignes classées des opérations comptabilisées. N'y sont pas : les
+virements, les ajustements, les opérations sur titres, les lignes mises hors des rapports, ce qu'une
+échéance a écrit, et ce qui ressemble à une échéance en cours (même tiers, ou sans tiers mêmes
+catégories, et montant à 10 % près ou dans sa tolérance), pour ne pas compter deux fois un loyer. Devant
+une échéance qui n'a pas encore commencé, les paiements faits à la main restent une habitude jusqu'à la
+veille de sa première occurrence.
+
+Une échéance **à l'arrêt** n'ajoute aucun jour à venir ; la page dit combien il y en a.
+
+**Les montants exceptionnels** sont laissés de côté : une opération plus grosse qu'un mois ordinaire
+de toutes les autres (dépenses et revenus à part), sauf s'il y en a au moins trois d'au moins la
+moitié de sa taille en six mois. Une voiture achetée une fois ne devient pas une habitude ; un loyer
+payé chaque mois en reste une. Une opération écartée ne compte plus dans le jugement de la suivante.
+La page donne le total écarté et mène à chacune de ces opérations.
+
+Ces règles ont leurs limites : trois grosses dépenses différentes, la plus petite d'au moins la moitié de
+la plus grande, passent pour des habitudes ; un montant annuel plus petit qu'un mois ordinaire, une
+assurance par exemple, compte dans la moyenne.
+
+**Exemple.** De juillet à décembre (184 jours), 300 CHF de courses par mois et une voiture à
+8000 CHF : la voiture est écartée, les habitudes sont 1800 ÷ 184 = 9,78 CHF par jour, soit 880,43 CHF
+de dépenses sur 90 jours, dit « environ 880 CHF ».
+
+Il faut **trois mois entiers** d'opérations sur un compte : le mois de sa première opération ne compte
+que si elle est du 1er. Sinon, la prévision ne contient que ce qui est à venir, et la page le dit.
+
+La page donne aussi le **point le plus bas** avec son jour et, pour un compte qui a un
+[solde minimal](echeances.md), le premier jour où il passerait dessous : « vers le » quand ce sont les
+habitudes qui le décident. **Tableau des chiffres** donne les points de la courbe. D'un compte dont vous ne voyez
+que le solde, il n'y a pas de prévision. Rien n'est enregistré : tout est calculé à l'ouverture.

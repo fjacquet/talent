@@ -128,6 +128,7 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/reports/spending", "/spaces/{space}/reports/spending?by=payee&account={private}", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/spending", "/spaces/{space}/reports/spending?by=account", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=month&from=2026-01-01", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// Everyone exports what they see, in their own space too.
 	{"POST /api/v1/spaces/{space}/export", "/spaces/{space}/export", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
@@ -211,6 +212,13 @@ var matrix = []row{
 	{"PATCH /api/v1/spaces/{space}/imports/preview", "/spaces/{space}/imports/preview", `{"rows":[{"position":1,"choice":{"ignore":true}}]}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/imports/preview/commit", "/spaces/{space}/imports/preview/commit", `{"digest":"{digest}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/imports/{id}", "/spaces/{space}/imports/{done}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/imports/preview/suggestions", "/spaces/{space}/imports/preview/suggestions", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	// Rules are their author's alone: the one of the stage is Alice's.
+	{"GET /api/v1/spaces/{space}/import-rules", "/spaces/{space}/import-rules", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"POST /api/v1/spaces/{space}/import-rules", "/spaces/{space}/import-rules", `{"rule":{"text":"shop","sense":"expense","category_id":"{food}"},"apply":true}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/import-rules/preview", "/spaces/{space}/import-rules/preview", `{"rule":{"text":"shop","sense":"expense","category_id":"{food}"},"apply":true}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/import-rules/{id}", "/spaces/{space}/import-rules/{rule}", `{"rule":{"text":"shop","sense":"expense","category_id":"{food}"},"apply":true}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/import-rules/{id}", "/spaces/{space}/import-rules/{rule}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 
 	// The shared account has a validated statement {jointDone}, then a draft {jointDraft}; the spare one a
 	// draft {emptyDraft}; Alice's savings, of which Dana sees the balance, a validated one {savingsDone}.
@@ -258,6 +266,11 @@ var matrix = []row{
 	{"DELETE /api/v1/spaces/{space}/budgets/{id}/lines/{line}", "/spaces/{space}/budgets/{budget}/lines/{budgetLine}", ``, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/budgets/{id}/shares", "/spaces/{space}/budgets/{budget}/shares", `{"user_ids":["{chloe}"]}`, [people]int{204, 403, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/operations", "/spaces/{space}/operations?budget={budget}&line={budgetLine}", ``, [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	// Saved reports are their author's alone.
+	{"GET /api/v1/spaces/{space}/reports/saved", "/spaces/{space}/reports/saved", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"POST /api/v1/spaces/{space}/reports/saved", "/spaces/{space}/reports/saved", `{"name":"New","period":"month","back":1,"side":"spent","by":"category","account_ids":["{joint}"]}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/reports/saved/{id}", "/spaces/{space}/reports/saved/{savedReport}", `{"name":"Other"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/reports/saved/{id}", "/spaces/{space}/reports/saved/{savedReport}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"}}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
@@ -272,6 +285,9 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/holdings/{id}", "/spaces/{space}/holdings/{privateHolding}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/holdings/{id}", "/spaces/{space}/holdings/{jointHolding}", `{"name":"Renamed"}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/holdings/{id}", "/spaces/{space}/holdings/{emptyHolding}", "", [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
+	// The source of the stage finds nothing.
+	{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", "/spaces/{space}/holdings/{jointHolding}/quote-search", `{}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", "/spaces/{space}/holdings/{privateHolding}/quote-search", `{}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{jointHolding}/prices", `{"day":"2026-02-02","price":"4.5"}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{privateHolding}/prices", `{"day":"2026-02-02","price":"4.5"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{emptyHolding}/prices", `{"day":"2026-02-02"}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},

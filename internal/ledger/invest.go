@@ -30,6 +30,8 @@ type Holding struct {
 	ISIN     string    `json:"isin,omitempty"`
 	Nature   string    `json:"nature"`
 	Currency string    `json:"currency"`
+	// QuoteSymbol is that of the source of quotes, once confirmed; "-" for no quotes for this one.
+	QuoteSymbol string `json:"quote_symbol,omitempty"`
 }
 
 // HoldingPatch changes what it names; an empty ISIN removes it.
@@ -37,6 +39,10 @@ type HoldingPatch struct {
 	Name   *string `json:"name"`
 	Symbol *string `json:"symbol"`
 	ISIN   *string `json:"isin"`
+	// QuoteSymbol confirms or changes the symbol of the quotes; empty forgets the choice.
+	QuoteSymbol *string `json:"quote_symbol"`
+	// DismissSplit hides for good the split that the source announces for that day.
+	DismissSplit *Date `json:"dismiss_split"`
 }
 
 // Trade is one movement. It is what the history keeps of it.
@@ -96,7 +102,7 @@ func cleanSymbol(s string) (string, error) {
 	return strings.ToUpper(s), err
 }
 
-const holdingColumns = "h.id, h.account_id, h.name, h.symbol, coalesce(h.isin, ''), h.nature, h.currency"
+const holdingColumns = "h.id, h.account_id, h.name, h.symbol, coalesce(h.isin, ''), h.nature, h.currency, coalesce(h.quote_symbol, '')"
 
 // holdings reads those the caller reads that match condition.
 func (s *Service) holdings(ctx context.Context, tx pgx.Tx, condition string, args ...any) ([]Holding, error) {
@@ -801,6 +807,8 @@ func (s *Service) CreateHolding(ctx context.Context, who store.Who, in Holding) 
 	if _, err := money.Parse("0", in.Currency); err != nil {
 		return out, invalid("currency")
 	}
+	// Confirmed afterwards, never at creation.
+	in.QuoteSymbol = ""
 	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		if err := s.require(ctx, tx, in.Account, LevelEdit); err != nil {
 			return err
@@ -824,10 +832,11 @@ func (s *Service) CreateHolding(ctx context.Context, who store.Who, in Holding) 
 			return err
 		}
 		if len(there) > 0 {
+			out = there[0]
+			there[0].QuoteSymbol = ""
 			if there[0] != in {
 				return conflict("id_reused")
 			}
-			out = there[0]
 			return nil
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency)
@@ -841,12 +850,13 @@ func (s *Service) CreateHolding(ctx context.Context, who store.Who, in Holding) 
 	return out, err
 }
 
-// UpdateHolding changes the name, the symbol and the ISIN.
+// UpdateHolding changes the name, the symbol, the ISIN and the symbol of the quotes, whose change drops
+// the quotes of the former one.
 func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID, p HoldingPatch) (out Holding, err error) {
 	for _, x := range []struct {
 		value *string
 		clean func(string) (string, error)
-	}{{p.Name, func(v string) (string, error) { return cleanName(v, "name") }}, {p.Symbol, cleanSymbol}, {p.ISIN, cleanISIN}} {
+	}{{p.Name, func(v string) (string, error) { return cleanName(v, "name") }}, {p.Symbol, cleanSymbol}, {p.ISIN, cleanISIN}, {p.QuoteSymbol, cleanQuoteSymbol}} {
 		if x.value != nil {
 			if *x.value, err = x.clean(*x.value); err != nil {
 				return out, err
@@ -871,17 +881,30 @@ func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID
 		if p.ISIN != nil {
 			next.ISIN = *p.ISIN
 		}
+		if p.QuoteSymbol != nil {
+			next.QuoteSymbol = *p.QuoteSymbol
+		}
 		out = next
+		if p.DismissSplit != nil {
+			if err := dismissSplit(ctx, tx, seq, cur, *p.DismissSplit); err != nil {
+				return err
+			}
+		}
 		if next == cur {
 			return nil
 		}
-		tag, err := tx.Exec(ctx, "UPDATE holding SET name = $2, symbol = $3, isin = nullif($4, '') WHERE space_id = "+curSpace+
-			" AND id = $1", id, next.Name, next.Symbol, next.ISIN)
+		tag, err := tx.Exec(ctx, "UPDATE holding SET name = $2, symbol = $3, isin = nullif($4, ''), quote_symbol = nullif($5, '')"+
+			" WHERE space_id = "+curSpace+" AND id = $1", id, next.Name, next.Symbol, next.ISIN, next.QuoteSymbol)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() != 1 {
 			return ErrNotFound
+		}
+		if next.QuoteSymbol != cur.QuoteSymbol {
+			if err := changeQuotes(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		return record(ctx, tx, seq, Change{Object: "holding", ID: id, Account: cur.Account, Action: "update", Before: cur, After: next})
 	})

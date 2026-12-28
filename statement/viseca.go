@@ -56,6 +56,9 @@ func parseViseca(b *builder, data []byte) error {
 			merchant = details
 		}
 		row.Payee = CleanPayee(merchant)
+		if name := get("MerchantName"); name != "" && issuer.IsPositive() {
+			row.Merchant = shopName(name, details)
+		}
 		row.Key = key(card, operated, at, row.Amount.String(), cur, details)
 
 		if state := get("StateType"); strings.EqualFold(state, "BOOKED") {

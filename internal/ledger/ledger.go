@@ -4,10 +4,14 @@ package ledger
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"sync"
+	"sync/atomic"
 	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/label"
+	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -40,11 +44,20 @@ type Service struct {
 	SkipAccessChecks bool
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
+	// Quotes is where the closes of what is held come from; nil asks nothing outside. Log gets what fails
+	// in the background, never a symbol.
+	Quotes quotes.Source
+	Log    *slog.Logger
+
+	quoting atomic.Bool
+	asking  sync.WaitGroup
 
 	db        *store.Store
 	now       func() time.Time
 	starting  []startingCategory
 	merchants []merchant
+	// Suggests says that an AI service is set: previews then say how many merchants it could be asked about.
+	Suggests bool
 }
 
 // New returns the service on the talent_app pool.

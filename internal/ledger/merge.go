@@ -179,6 +179,12 @@ func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID
 		if err != nil {
 			return err
 		}
+		// Before the merge: the rules would go with the category that it removes.
+		if m.Kind == "category" {
+			if _, err := tx.Exec(ctx, "SELECT move_rules($1, $2, $3)", from, into, seq); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, sql, from, into); err != nil {
 			return err
 		}
@@ -235,6 +241,9 @@ func (s *Service) takeBackMerge(ctx context.Context, tx pgx.Tx, next, seq int64,
 	}
 	if !done {
 		return conflict("undo_blocked")
+	}
+	if _, err := tx.Exec(ctx, "SELECT return_rules($1)", seq); err != nil {
+		return err
 	}
 	return record(ctx, tx, next, Change{Object: m.Kind, ID: m.id, Owner: m.owner, Action: "undo", Undoes: seq})
 }

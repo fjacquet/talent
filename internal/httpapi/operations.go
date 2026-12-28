@@ -23,6 +23,19 @@ func queryID(w http.ResponseWriter, r *http.Request, name string) (*uuid.UUID, b
 	return &id, true
 }
 
+// queryIDs reads a parameter given once per id.
+func queryIDs(w http.ResponseWriter, r *http.Request, name string) (ids []uuid.UUID, ok bool) {
+	for _, text := range r.URL.Query()[name] {
+		id, err := uuid.Parse(text)
+		if err != nil {
+			WriteProblem(w, http.StatusBadRequest, "invalid_request", name)
+			return nil, false
+		}
+		ids = append(ids, id)
+	}
+	return ids, true
+}
+
 // queryIDOrNone is queryID for a filter that can also ask for what has none.
 func queryIDOrNone(w http.ResponseWriter, r *http.Request, name string) (*uuid.UUID, bool, bool) {
 	if r.URL.Query().Get(name) == "none" {
@@ -41,6 +54,9 @@ func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 		OrAmount: q.Get("or_amount"), AmountCurrency: q.Get("amount_currency")}
 	var ok bool
 	if f.Account, ok = queryID(w, r, "account"); !ok {
+		return
+	}
+	if f.Among, ok = queryIDs(w, r, "among"); !ok {
 		return
 	}
 	if f.Budget, ok = queryID(w, r, "budget"); !ok {
@@ -212,6 +228,9 @@ func (a *api) spending(w http.ResponseWriter, r *http.Request) {
 	if query.Category, ok = queryID(w, r, "category"); !ok {
 		return
 	}
+	if query.Among, ok = queryIDs(w, r, "among"); !ok {
+		return
+	}
 	report, err := a.ledger.Spending(r.Context(), membership(r).who, query)
 	a.reply(w, http.StatusOK, report, err)
 }
@@ -219,5 +238,14 @@ func (a *api) spending(w http.ResponseWriter, r *http.Request) {
 func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, ledger.Date(q.Get("from")), ledger.Date(q.Get("to")), q.Get("step"))
+	a.reply(w, http.StatusOK, report, err)
+}
+
+func (a *api) forecast(w http.ResponseWriter, r *http.Request) {
+	months := 3
+	if text := r.URL.Query().Get("months"); text != "" {
+		months, _ = strconv.Atoi(text) // refused below when it is no number
+	}
+	report, err := a.ledger.Forecast(r.Context(), membership(r).who, months)
 	a.reply(w, http.StatusOK, report, err)
 }

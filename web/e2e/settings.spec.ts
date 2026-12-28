@@ -263,3 +263,52 @@ test('what the opening balance means', async ({ page, server, authenticator: _ }
   await page.goto(`/accounts/${id}/edit`)
   await expect(page.getByLabel('Start date')).toHaveAccessibleDescription(/before the operations you will enter/)
 })
+
+test('the last backup', async ({ page, server, context, authenticator: _ }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page, server)
+  await account(page, await spaceId(page), 'Courant')
+  const made = (ago: string) =>
+    server.sql(`INSERT INTO talent.last_backup (at) VALUES (now() - interval '${ago}') ON CONFLICT (one) DO UPDATE SET at = excluded.at`)
+  const line = page.getByText(/sauvegarde|backup/i)
+  const home = async () => {
+    await page.getByRole('navigation').getByRole('link', { name: 'Accueil' }).click()
+    await expect(page.locator('.account')).toBeVisible()
+  }
+
+  // Never made: nothing anywhere.
+  server.sql('DELETE FROM talent.last_backup')
+  await settings(page)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Moi', 'Famille', 'Cet appareil'])
+  await expect(line).toHaveCount(0)
+
+  made('40 minutes')
+  await home()
+  await expect(line).toHaveCount(0)
+  await settings(page)
+  await expect(line).toHaveText(/^Dernière sauvegarde : il y a 40\smin$/)
+
+  made('3 hours')
+  await home()
+  await expect(line).toHaveText(/^Dernière sauvegarde : il y a 3\sh\. À vérifier sur le serveur\.$/)
+  await settings(page)
+  await expect(line).toHaveText(/il y a 3\sh\. À vérifier/)
+
+  made('5 days')
+  await home()
+  await expect(line).toHaveText(/il y a 5\sj\. À vérifier/)
+  await settings(page)
+  await page.getByLabel('Langue').selectOption('en')
+  await expect(line).toHaveText(/^Last backup: 5 days ago\. Check the server\.$/)
+
+  // Without network the age of an old answer says nothing: no line.
+  await context.setOffline(true)
+  await page.getByRole('navigation').getByRole('link', { name: 'Home' }).click()
+  // Said again: an answer that was still on its way says that the server is there.
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+    await expect(page.getByRole('status').filter({ hasText: /offline|network/i })).toBeVisible({ timeout: 500 })
+  }).toPass()
+  await expect(line).toHaveCount(0)
+  server.sql('DELETE FROM talent.last_backup')
+})

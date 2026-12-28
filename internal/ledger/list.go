@@ -52,6 +52,8 @@ func (s *Service) readable(alias string) string {
 // ListFilter selects operations; an empty field selects all.
 type ListFilter struct {
 	Account, Category *uuid.UUID
+	// Among keeps those of these accounts only; empty, all.
+	Among []uuid.UUID
 	// Subcategories takes those of Category with it; Uncategorized selects the lines without one.
 	Subcategories, Uncategorized bool
 	Payee                        *uuid.UUID
@@ -138,6 +140,9 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	}
 	if f.Account != nil {
 		w.add("o.account_id = ?", *f.Account)
+	}
+	if len(f.Among) > 0 {
+		w.add("o.account_id = ANY(?)", f.Among)
 	}
 	if f.Payee != nil {
 		w.add("o.payee_id = ?", *f.Payee)

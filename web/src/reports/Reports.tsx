@@ -1,9 +1,11 @@
 // Spent and received by category, payee or account, and net worth. Every row opens its operations.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Printer, Save } from 'lucide-react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
+import { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, shiftMonth, today } from '../lib/dateInput'
@@ -13,13 +15,20 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
+import { compare } from './compare'
+import { Comparison } from './Comparison'
+import { Forecast } from './Forecast'
 import { NetWorth } from './NetWorth'
-import { periodMonths, periodOf, type Period } from './period'
+import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
+import { NameDialog, SavedReports, useSavedReports, type ReportSettings, type SavedReport } from './Saved'
 import { Segments } from './Segments'
 
 type Row = components['schemas']['ReportRow']
 type Side = 'spent' | 'received'
 type By = 'category' | 'payee' | 'account'
+
+// No account has it: a saved report of which none is read any longer shows nothing, and says no more.
+const noAccount = '00000000-0000-0000-0000-000000000000'
 
 export function Reports() {
   const { t, i18n } = useTranslation()
@@ -40,16 +49,34 @@ export function Reports() {
       ? { from: params.get('from') ?? periodOf('month', date).from, to: params.get('to') ?? periodOf('month', date).to }
       : periodOf(period, date)
 
-  const report = useQuery({
-    queryKey: ['spending', space.id, range, by],
+  // Unticking the last account leaves the parameter empty, which is all of them again.
+  const among = params.get('accounts') ? params.get('accounts')!.split(',') : undefined
+  const comparison = (params.get('compare') ?? '') as Compare | ''
+  // A free period still being typed compares with nothing.
+  const sides = comparison && range.from && range.from <= range.to ? compared(period, range, comparison, today()) : undefined
+
+  const spending = ({ from, to }: Range) => ({
+    queryKey: ['spending', space.id, { from, to }, by, among],
     placeholderData: keepPreviousData,
     queryFn: async () =>
       (
         await api.GET('/spaces/{space}/reports/spending', {
-          params: { path: { space: space.id }, query: { by, ...(range.from && { from: range.from }), ...(range.to && { to: range.to }) } },
+          params: { path: { space: space.id }, query: { by, among, ...(from && { from }), ...(to && { to }) } },
         })
       ).data!,
   })
+  const report = useQuery(spending(sides?.current ?? range))
+  const other = useQuery({ ...spending(sides?.other ?? range), enabled: !!sides })
+
+  const accounts = useQuery(accountsQuery(space.id))
+  const readable = accounts.data?.accounts.filter((a) => a.level !== 'balance') ?? []
+  const chosen = readable.filter((a) => among?.includes(a.id))
+  const choose = (id: string, on: boolean) =>
+    set({ accounts: readable.filter((a) => (a.id === id ? on : among?.includes(a.id))).map((a) => a.id).join(',') })
+
+  const saved = useSavedReports()
+  const [naming, setNaming] = useState(false)
+  const compareField = useId()
 
   const name =
     period === 'month'
@@ -59,11 +86,39 @@ export function Reports() {
         : range.from.slice(0, 4)
   const step = (by: number) => period !== 'free' && set({ date: shiftMonth(range.from, by * periodMonths[period]) })
 
+  const rangeText = ({ from, to }: Range) =>
+    new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).formatRange(
+      new Date(`${from}T00:00:00Z`),
+      new Date(`${to}T00:00:00Z`),
+    )
+  const back = period === 'free' ? undefined : relativeBack(period, range.from, today())
+  const settings = (title: string): ReportSettings => ({
+    name: title,
+    period,
+    side,
+    by,
+    ...(comparison && { compare: comparison }),
+    ...(among && { account_ids: chosen.map((a) => a.id) }),
+    ...(back !== undefined ? { back } : { from: range.from, ...(period === 'free' && { to: range.to }) }),
+  })
+  const open = (r: SavedReport) => {
+    const next = new URLSearchParams({ period: r.period, side: r.side, by: r.by })
+    if (r.period !== 'free') next.set('date', r.back === undefined ? r.from! : backDate(r.period, r.back, today()))
+    else {
+      next.set('from', r.from!)
+      next.set('to', r.to!)
+    }
+    if (r.compare) next.set('compare', r.compare)
+    if (r.account_ids) next.set('accounts', r.account_ids.join(',') || noAccount)
+    setParams(next, { replace: true })
+  }
+
   /** The list of the operations behind a row, with the same filters. */
-  const operations = (row: Row, currency: string) => {
+  const operations = (row: Row, currency: string, of = sides?.current ?? range) => {
     const query = new URLSearchParams({ state: 'posted', side, currency })
-    if (range.from) query.set('from', range.from)
-    if (range.to) query.set('to', range.to)
+    if (of.from) query.set('from', of.from)
+    if (of.to) query.set('to', of.to)
+    if (among) query.set('among', among.join(','))
     if (by === 'account') query.set('account', row.id!)
     else if (by === 'payee') query.set('payee', row.id ?? 'none')
     else {
@@ -79,8 +134,24 @@ export function Reports() {
   }
   const nameOf = (row: Row) => (row.direct ? t('directly') : row.id ? row.name : t(by === 'payee' ? 'noPayee' : 'noCategory'))
 
+  const periodText = period === 'free' ? (range.from && range.to ? rangeText(range) : '') : name
+  const comparedText =
+    sides &&
+    [t('comparedRanges', { current: rangeText(sides.current), other: rangeText(sides.other) }), sides.underWay && sides.sameDays && t('underWay')]
+      .filter(Boolean)
+      .join(' ')
+  const grouping = t(by === 'payee' ? 'byPayee' : by === 'account' ? 'byAccount' : 'byCategory')
+
   return (
     <Page title={t('reports')}>
+      <header className="print-head">
+        <h1>{t('printTitle', { side: t(side === 'spent' ? 'spent' : 'receivedSide'), grouping: grouping.toLocaleLowerCase(i18n.language) })}</h1>
+        <p>{sides ? comparedText : periodText}</p>
+        {chosen.length > 0 && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
+        <p>{t('printedOn', { date: dateText(today(), i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
+      </header>
+      <SavedReports saved={saved} onOpen={open} />
+      <div className="report-controls no-print">
       <Segments
         label={t('period')}
         value={period}
@@ -133,8 +204,48 @@ export function Reports() {
         ]}
         onChange={(chosen) => set({ by: chosen })}
       />
+      <div className="field">
+        <label htmlFor={compareField}>{t('compareWith')}</label>
+        <select id={compareField} value={comparison} onChange={(event) => set({ compare: event.target.value })}>
+          <option value="">{t('compareNothing')}</option>
+          <option value="previous">{t('comparePrevious')}</option>
+          <option value="year">{t('compareYear')}</option>
+        </select>
+      </div>
+      {readable.length > 1 && (
+        <details className="report-accounts">
+          <summary className="button plain">
+            {among ? t('chosenAccounts', { count: chosen.length }) : t('everyAccount')}
+          </summary>
+          <fieldset>
+            <legend className="sr-only">{t('chooseAccounts')}</legend>
+            {readable.map((a) => (
+              <label key={a.id} className="check">
+                <input type="checkbox" checked={!!among?.includes(a.id)} onChange={(event) => choose(a.id, event.target.checked)} />
+                <span>{a.name}</span>
+              </label>
+            ))}
+            <p className="hint">{t('noneMeansAll')}</p>
+          </fieldset>
+        </details>
+      )}
+      </div>
 
-      {!report.data ? (
+      {sides && <p className="hint compared">{comparedText}</p>}
+      {sides ? (
+        // Figures of another period or grouping must not stand under these dates.
+        !report.data || !other.data || report.isPlaceholderData || other.isPlaceholderData ? (
+          <Pending queries={[report, other]} />
+        ) : (
+          <Comparison
+            report={compare(report.data, other.data, side)}
+            total={t(side === 'spent' ? 'totalSpent' : 'totalReceived')}
+            heads={[t('thisPeriod'), t(comparison === 'year' ? 'yearBefore' : 'periodBefore')]}
+            nameOf={nameOf}
+            operations={(row, currency, which) => operations(row, currency, sides[which])}
+          />
+        )
+      ) : !report.data ? (
         <Pending queries={[report]} />
       ) : (
         <div className={report.isPlaceholderData ? 'reports old' : 'reports'} aria-busy={report.isPlaceholderData}>
@@ -183,7 +294,32 @@ export function Reports() {
           )}
         </div>
       )}
+      <div className="actions no-print">
+        {/* A choice of which nothing is read any longer cannot be kept. */}
+        <Button isDisabled={!!among && !chosen.length} onPress={() => setNaming(true)}>
+          <Save aria-hidden="true" />
+          {t('saveReport')}
+        </Button>
+        <Button onPress={() => window.print()}>
+          <Printer aria-hidden="true" />
+          {t('print')}
+        </Button>
+      </div>
+      {naming && (
+        <NameDialog
+          title={t('saveReport')}
+          name=""
+          hint={back === undefined ? t('keptFixed', { period: periodText }) : t(back === 0 ? 'keptCurrent' : 'keptPrevious')}
+          onClose={() => setNaming(false)}
+          onSave={async (title) => {
+            await api.POST('/spaces/{space}/reports/saved', { params: { path: { space: space.id } }, body: settings(title) })
+            await saved.refetch()
+            setNaming(false)
+          }}
+        />
+      )}
       <NetWorth />
+      <Forecast />
     </Page>
   )
 }

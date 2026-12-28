@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/fjacquet/talent/internal/config"
 )
 
 func server(t *testing.T, status int) string {
@@ -55,5 +57,17 @@ func TestCommandsRequireDatabaseURLs(t *testing.T) {
 		if err := run([]string{c.command}); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want mention of %s", c.command, err, c.want)
 		}
+	}
+}
+
+// The demonstration is fictitious and open to all: nothing of it goes to a service that is paid for.
+func TestDemonstrationAsksNoAIService(t *testing.T) {
+	cfg := config.Config{AIURL: "https://ai.example/v1", AIModel: "m", AIKey: "k"}
+	if suggester(cfg) == nil {
+		t.Error("a key sets the service")
+	}
+	cfg.Demo = true
+	if suggester(cfg) != nil {
+		t.Error("asked from the demonstration")
 	}
 }

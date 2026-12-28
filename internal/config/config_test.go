@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,7 +57,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Addr: ":8080", Origin: "https://a.example"}
+	want := Config{Addr: ":8080", Origin: "https://a.example", Quotes: true}
 	if c != want {
 		t.Fatalf("got %+v, want %+v", c, want)
 	}
@@ -106,5 +107,51 @@ func TestDemoStaysOnOneMachine(t *testing.T) {
 	}
 	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "http://localhost:8080", "TALENT_DEMO": "yes"})); err == nil {
 		t.Error("TALENT_DEMO=yes: want an error")
+	}
+}
+
+// A key alone says nothing of where the names would go: refused rather than guessed.
+func TestLoadAI(t *testing.T) {
+	all := map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_AI_KEY": "k", "TALENT_AI_URL": "https://ai.example/v1", "TALENT_AI_MODEL": "m"}
+	if c, err := Load(env(all)); err != nil || c.AIKey != "k" || c.AIURL == "" {
+		t.Fatal(c, err)
+	}
+	for _, missing := range []string{"TALENT_AI_URL", "TALENT_AI_MODEL"} {
+		m := maps.Clone(all)
+		delete(m, missing)
+		if _, err := Load(env(m)); err == nil {
+			t.Error("accepted without " + missing)
+		}
+	}
+}
+
+// The key and the names travel in clear over http: only on a machine or a network of one's own.
+func TestLoadAIOverHTTP(t *testing.T) {
+	for url, accepted := range map[string]bool{
+		"http://localhost:11434/v1": true, "http://127.0.0.1/v1": true, "http://[::1]/v1": true, "http://192.168.1.4/v1": true,
+		"http://10.0.0.2/v1": true, "http://ollama:11434/v1": true, "https://ai.example/v1": true,
+		"http://ai.example/v1": false, "http://8.8.8.8/v1": false, "http://[2001:db8::1]/v1": false,
+	} {
+		_, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_AI_KEY": "k", "TALENT_AI_URL": url, "TALENT_AI_MODEL": "m"}))
+		if (err == nil) != accepted {
+			t.Errorf("%s: %v", url, err)
+		}
+	}
+}
+
+// Automatic quotes are on unless the server says off; the demonstration never asks outside.
+func TestQuotesSetting(t *testing.T) {
+	for value, want := range map[string]bool{"": true, "on": true, "off": false} {
+		c, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_QUOTES": value}))
+		if err != nil || c.Quotes != want {
+			t.Errorf("%q: quotes = %v, %v", value, c.Quotes, err)
+		}
+	}
+	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_QUOTES": "no"})); err == nil {
+		t.Error("TALENT_QUOTES=no: want an error")
+	}
+	c, err := Load(env(map[string]string{"TALENT_ORIGIN": "http://localhost:8080", "TALENT_DEMO": "1"}))
+	if err != nil || c.Quotes {
+		t.Errorf("demonstration: quotes = %v, %v", c.Quotes, err)
 	}
 }

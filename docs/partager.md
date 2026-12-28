@@ -14,7 +14,7 @@ Qui a déjà un compte sur le serveur ouvre le lien, se connecte et touche **Rej
 
 ## Plusieurs familles
 
-Dans **Réglages**, **Famille affichée** passe de l'une à l'autre. Le choix est retenu sur l'appareil.
+Dans **Réglages**, sous **Famille**, **Famille affichée** passe de l'une à l'autre. Le choix est retenu sur l'appareil.
 Aucune donnée ne passe d'une famille à l'autre.
 
 ## Partager un compte

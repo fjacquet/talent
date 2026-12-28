@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -17,8 +18,12 @@ type Config struct {
 	CategoriesFile string
 	// MerchantsFile lists the brands and their sites; empty means those of the program.
 	MerchantsFile string
+	// The AI service that suggests categories, of the OpenAI-compatible form; without a key nothing is sent.
+	AIURL, AIModel, AIKey string
 	// Demo fills the server with a fictitious family that anybody enters without a key.
 	Demo bool
+	// Quotes asks Yahoo Finance for the closes of what is held; off in the demonstration.
+	Quotes bool
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -28,6 +33,8 @@ func Load(getenv func(string) string) (Config, error) {
 		Operator:       strings.TrimSpace(getenv("TALENT_OPERATOR")),
 		CategoriesFile: getenv("TALENT_CATEGORIES_FILE"),
 		MerchantsFile:  getenv("TALENT_MERCHANTS_FILE"),
+		AIURL:          getenv("TALENT_AI_URL"),
+		AIModel:        getenv("TALENT_AI_MODEL"),
 	}
 	if c.Addr == "" {
 		c.Addr = ":8080"
@@ -38,6 +45,13 @@ func Load(getenv func(string) string) (Config, error) {
 		c.Demo = v == "1"
 	default:
 		return Config{}, errors.New("TALENT_DEMO must be 1 or 0")
+	}
+
+	switch v := getenv("TALENT_QUOTES"); v {
+	case "", "on", "off":
+		c.Quotes = v != "off" && !c.Demo
+	default:
+		return Config{}, errors.New("TALENT_QUOTES must be on or off")
 	}
 
 	u, err := url.Parse(c.Origin)
@@ -59,6 +73,7 @@ func Load(getenv func(string) string) (Config, error) {
 		"TALENT_DATABASE_URL":      &c.DatabaseURL,
 		"TALENT_AUTH_DATABASE_URL": &c.AuthDatabaseURL,
 		"TALENT_MIGRATE_URL":       &c.MigrateURL,
+		"TALENT_AI_KEY":            &c.AIKey,
 	} {
 		*dst = getenv(name)
 		if path := getenv(name + "_FILE"); path != "" {
@@ -72,5 +87,19 @@ func Load(getenv func(string) string) (Config, error) {
 			}
 		}
 	}
+	if c.AIKey != "" {
+		if u, err := url.Parse(c.AIURL); err != nil || u.Scheme != "https" && (u.Scheme != "http" || !near(u.Hostname())) || u.Host == "" || c.AIModel == "" {
+			return Config{}, errors.New("with TALENT_AI_KEY_FILE, TALENT_AI_URL and TALENT_AI_MODEL must be set; http is only for this machine or a private network")
+		}
+	}
 	return c, nil
+}
+
+// near reports a host of one's own: a loopback or private address, or a name without a dot, such as
+// localhost or a service of a Docker network.
+func near(host string) bool {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.IsLoopback() || ip.IsPrivate()
+	}
+	return !strings.Contains(host, ".")
 }

@@ -11,12 +11,12 @@ export type Choice = components['schemas']['Choice']
 export type Result = components['schemas']['ImportResult']
 export type Taken = { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number }
 /** What the screen after an import says: of one file, or of several imported in one press. */
-export type Outcome = { result?: Result; taken: Taken; files?: number; gaps?: number; reasons?: Partial<Record<Reason, number>> }
+export type Outcome = { result?: Result; taken: Taken; files?: number; gaps?: number; lacking?: boolean; reasons?: Partial<Record<Reason, number>> }
 export type Reason = components['schemas']['ImportReason']
 
 /** Something to look at before writing: a batch stops there. */
 export const needsLooking = (p: Preview) =>
-  !!(p.accounts?.some((a) => !a.account_id || a.unsure) || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
+  !!(p.accounts?.some((a) => !a.account_id || a.unsure) || p.positions?.length || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
 
 /** Oldest first, by name when two begin the same day. One with no period goes first: it says why at once. */
 export const byPeriod = <T extends { name: string; from?: string }>(files: T[]) =>
@@ -38,10 +38,13 @@ export function together(before: Outcome | undefined, next: Outcome): Outcome {
       uncategorised: (before.result?.uncategorised ?? 0) + next.result.uncategorised,
       awaiting: (before.result?.awaiting ?? 0) + next.result.awaiting,
       accounts: [...accounts.values()],
+      // Files may overlap: a row refused in two of them would count twice.
+      missing: undefined,
     },
     files: (before.files ?? 1) + 1,
     gaps: (before.gaps ?? 0) + gap,
     reasons,
+    lacking: before.lacking || !!before.result?.missing?.length || !!next.result?.missing?.length,
   }
 }
 
@@ -152,10 +155,11 @@ export const mappingReady = (m: Mapping) =>
   !!(m.date && (m.amount || m.debit || m.credit) && m.date_format && m.decimal && (m.currency || m.money))
 
 /** What the commit writes for a row, as far as the preview alone says. */
-export function booked(r: Row): 'none' | 'link' | 'transfer' | 'parts' | 'category' {
+export function booked(r: Row): 'none' | 'link' | 'trade' | 'transfer' | 'parts' | 'category' {
   const c = r.choice
   if (c?.ignore || !['new', 'link', 'check'].includes(r.decision)) return 'none'
   if (c?.link || (r.decision === 'link' && !c?.new)) return 'link'
+  if (r.trade) return 'trade'
   if (c?.transfer || ((!c?.new || r.kept) && (r.kind || (r.decision === 'new' && r.targets?.length)))) return 'transfer'
   return r.parts && c?.category_id === undefined ? 'parts' : 'category'
 }
@@ -187,6 +191,10 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   zero: 'importIgnored_zero',
   user: 'importIgnored_user',
   other: 'importIgnored_other',
+  other_amount: 'importRejected_other_amount',
+  oversold: 'importRejected_oversold',
+  quantity: 'importRejected_quantity',
+  kind: 'importRejected_kind',
 }
 
 /** A row held already that may be another movement. */
@@ -201,3 +209,11 @@ export function patched(rows: Row[], changed: Row[], waiting: Set<number>): Row[
     return waiting.has(r.position) ? { ...now, choice: r.choice, category_id: r.category_id } : now
   })
 }
+
+/** The doubts that are a transfer with one operation each: one press answers them all. */
+export const singleTransfers = (rows: Row[]) =>
+  rows.flatMap((r) => {
+    const [first, ...others] = r.targets?.filter((t) => t.kind === 'transfer') ?? []
+    if (answered(r.choice) || r.reason !== 'same_amount' || !first?.operation_id || others.length) return []
+    return [{ position: r.position, choice: answer(r.choice, { transfer: first.operation_id }) }]
+  })

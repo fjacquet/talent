@@ -5,7 +5,8 @@ compte. Rien n'est écrit avant que vous n'ayez vu l'aperçu.
 
 ## Les fichiers
 
-Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, et les autres fichiers CSV.
+Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, les
+[fichiers de titres et de crypto](#titres-et-crypto) et les autres fichiers CSV.
 Un fichier fait 10 Mo et 5 000 lignes au plus (10 000 pour l'historique d'une autre application). Plusieurs
 fichiers choisis ensemble passent l'un après l'autre, du plus ancien au plus récent. Si vous rechargez la
 page, l'aperçu en cours est gardé sur le serveur ; les fichiers suivants sont à choisir à nouveau. Vous
@@ -29,6 +30,44 @@ Le compte est créé avec ce que dit le fichier, et vous pouvez tout corriger av
 date de départ. Vous pouvez aussi choisir un compte existant de la même devise. Quand le fichier donne
 l'IBAN, Talent propose le nom et le site de la banque ; si le champ du site reste rempli, il y cherche le
 logo.
+
+## Titres et crypto
+
+Talent reconnaît à leurs titres de colonnes les exports de Selma (en anglais ou en français), de Revolut
+pour les actions et de Revolut pour la crypto (l'export en français : en anglais, ses lignes ne sont pas
+reconnues). Ils vont dans un compte **Titres et crypto**, un par
+devise, et suivent les mêmes étapes : aperçu, validation, annulation.
+
+- Un achat, une vente ou un dividende devient un [mouvement](titres.md) et son opération ; une récompense
+  de crypto, un mouvement sans argent. Les versements, retraits et frais sont des opérations ordinaires ;
+  un versement ou un retrait est un virement qui attend son autre côté.
+- Un droit de timbre s'ajoute aux frais de l'achat ou de la vente quand il n'y a qu'un mouvement de ce
+  titre ce jour-là et qu'il ne nomme pas une autre quantité ; avec plusieurs mouvements, seulement si une
+  seule quantité correspond. Il entre ainsi dans le coût
+  moyen. Un impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là. Sinon c'est une
+  opération à part.
+- Un droit de timbre ou un impôt qui manquait à un mouvement déjà importé, qu'un fichier plus complet
+  apporte, est ajouté comme une opération à part. Une ligne dont le montant diffère pour une autre raison
+  est refusée, et la différence est dite.
+- Les titres sont retrouvés par leur ISIN, sinon leur symbole, dans le même compte. Ceux que l'import va
+  créer sont annoncés avant la validation. Un export Selma en anglais ne donne pas de nom : le titre porte
+  son ISIN jusqu'à un export en français, ou jusqu'à ce que vous le nommiez. Un nom que vous avez saisi
+  n'est jamais remplacé.
+- Le même mouvement n'est pas écrit deux fois : même fichier, fichiers qui se recouvrent, export en
+  anglais puis en français, ou saisie à la main. En cas de doute, Talent demande.
+- Une vente de plus que ce que Talent détient à cette date est mise de côté, avec sa raison : le fichier
+  commence au milieu de l'histoire. Son argent n'est pas dans le solde, et l'aperçu le dit. Importez les
+  fichiers plus anciens, ou saisissez une « Entrée de titres », puis redonnez le même fichier.
+- Un fichier qui commence avant le départ du compte propose **Reculer le départ du compte**, avec le solde
+  à ce jour-là : zéro reste zéro, un solde que vous aviez saisi reste vrai à sa date. Annuler l'import remet
+  le départ où il était. La proposition n'est pas faite si un relevé du compte est validé.
+- Si la banque est déjà importée, chaque versement demande s'il est le même virement : **Accepter les
+  virements** répond d'un coup à ceux qui n'ont qu'une opération possible. Pour plusieurs années, importer
+  d'abord les titres est le plus court : les lignes de la banque les rejoignent ensuite.
+- Une ligne d'un type que Talent ne connaît pas, ou un achat sans quantité, est montré et n'est pas écrit.
+
+Annuler l'import retire les mouvements, les opérations et les titres qu'il a créés. Un titre qui a reçu
+depuis un mouvement ou un cours reste. Si une vente saisie depuis repose sur cet import, Talent refuse.
 
 ## Reprendre l'historique d'une autre application
 
@@ -61,6 +100,17 @@ relie.
 **Contrôle de l'historique** montre ensuite, compte par compte et mois par mois, le solde de Talent face à
 celui du relevé, les mois sans relevé et les opérations reprises qui ne sont dans aucun relevé. Les soldes
 des relevés sont ceux de vos propres imports.
+
+## Catégories proposées par une IA
+
+Si la personne qui héberge a [réglé un service d'IA](vie-privee.md#ce-qui-sort-du-serveur), l'aperçu
+montre le bouton **Proposer des catégories** quand des achats par carte n'en ont pas. Seuls partent le
+nom des commerçants payés par carte et la liste des catégories de départ ; le bouton le rappelle. Il faut
+que le relevé dise que la ligne est un paiement par carte : un CSV dont vous avez choisi les colonnes ne
+propose rien. Chaque proposition est marquée comme telle, et vous pouvez changer la catégorie avant de
+l'accepter, une à une ou toutes. Une proposition acceptée devient un
+[nom connu](categories.md#les-noms-connus) de la famille. Si le service ne répond pas, l'import reste
+possible sans lui.
 
 ## Vérifier
 

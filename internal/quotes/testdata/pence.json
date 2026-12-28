@@ -1,0 +1,3 @@
+{"chart":{"result":[{"meta":{"currency":"GBp","symbol":"INVB.L","exchangeName":"LSE","fullExchangeName":"Example LSE","gmtoffset":3600,"shortName":"Invented Pence","priceHint":2},
+"timestamp":[1735804800,1735891200,1735891260],
+"indicators":{"quote":[{"close":[1234.5,1235,1236.25]}]}}],"error":null}}

@@ -302,13 +302,24 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 
+		chosen := 0
 		for _, h := range d.Holdings {
 			name, err := cleanName(h.Name, "name")
 			if err != nil {
 				return err
 			}
-			exec("INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency) VALUES ("+curSpace+
-				", $1, $2, $3, $4, nullif($5, ''), $6, $7)", h.ID, h.Account, name, h.Symbol, h.ISIN, h.Nature, h.Currency)
+			quote, err := cleanQuoteSymbol(h.QuoteSymbol)
+			if err != nil {
+				return err
+			}
+			// The listings beyond the limit are left to choose again.
+			if quote != "" && quote != "-" {
+				if chosen++; chosen > QuoteChoices {
+					quote = ""
+				}
+			}
+			exec("INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency, quote_symbol) VALUES ("+curSpace+
+				", $1, $2, $3, $4, nullif($5, ''), $6, $7, nullif($8, ''))", h.ID, h.Account, name, h.Symbol, h.ISIN, h.Nature, h.Currency, quote)
 		}
 
 		// Merged names after those they lead to.
@@ -383,6 +394,15 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			exec("INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source) SELECT space_id, id, account_id,"+
 				" currency, $3::text::date, $4::text::numeric, $5 FROM holding WHERE space_id = "+curSpace+" AND id = $1 AND account_id = $2",
 				p.Holding, p.Account, string(p.Day), p.Price, p.Source)
+		}
+		for _, x := range d.Splits {
+			exec("INSERT INTO quote_split (space_id, holding_id, account_id, day, numerator, denominator, dismissed) VALUES ("+curSpace+
+				", $1, $2, $3::text::date, $4::text::numeric, $5::text::numeric, $6)", x.Holding, x.Account, string(x.Day), x.Numerator,
+				x.Denominator, x.Dismissed)
+		}
+		for _, q := range d.Quotes {
+			exec("INSERT INTO quote (space_id, holding_id, account_id, currency, day, price) VALUES ("+curSpace+
+				", $1, $2, $3, $4::text::date, $5::text::numeric)", q.Holding, q.Account, q.Currency, string(q.Day), q.Price)
 		}
 
 		// Lines of others' imports hang on one that stands for them, which no list shows.
@@ -552,6 +572,32 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due)
 				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date)`,
 				g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text())
+		}
+
+		for _, x := range d.Reports {
+			if err := x.check(); err != nil {
+				return fmt.Errorf("report %s: %w", x.ID, err)
+			}
+			exec(`INSERT INTO saved_report (space_id, id, owner_id, name, period, back, from_on, to_on, side, grouping, compare, chosen)
+				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, nullif($5, '')::date, nullif($6, '')::date, $7, $8, $9, $10)`,
+				x.ID, x.Name, x.Period, x.Back, string(x.From), string(x.To), x.Side, x.By, x.Compare, x.Accounts != nil)
+			if x.Accounts != nil {
+				for _, account := range *x.Accounts {
+					exec("INSERT INTO saved_report_account (space_id, report_id, account_id) VALUES ("+curSpace+", $1, $2)", x.ID, account)
+				}
+			}
+		}
+
+		// The first wins: the others are written before it, so that it stays the newest. Nothing of what was
+		// filed by hand is known again: since 0 leaves every change by hand as it is.
+		for _, x := range slices.Backward(d.Rules) {
+			if err := x.check(); err != nil {
+				return fmt.Errorf("rule %s: %w", x.ID, err)
+			}
+			low, high, currency := x.bounds()
+			exec(`INSERT INTO import_rule (space_id, id, owner_id, text, sense, min_amount, max_amount, currency, account_id,
+				payee, category_id, excluded, since) VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4::text::numeric,
+				$5::text::numeric, $6, $7, $8, $9, $10, 0)`, x.ID, x.Text, x.Sense, low, high, currency, x.Account, x.Payee, x.Category, x.Excluded)
 		}
 
 		for _, c := range d.History {

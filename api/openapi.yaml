@@ -966,6 +966,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: account, in: query, schema: { type: string, format: uuid } }
+        - { name: among, in: query, schema: { type: array, items: { type: string, format: uuid } }, description: These accounts only }
         - { name: category, in: query, schema: { type: string }, description: "A category id, or none for the lines without one" }
         - { name: subcategories, in: query, schema: { type: boolean }, description: With those of the category }
         - { name: payee, in: query, schema: { type: string }, description: "A payee id, or none" }
@@ -1493,6 +1494,7 @@ paths:
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: account, in: query, schema: { type: string, format: uuid } }
+        - { name: among, in: query, schema: { type: array, items: { type: string, format: uuid } }, description: These accounts only }
         - { name: category, in: query, schema: { type: string, format: uuid }, description: With its subcategories }
       responses:
         "200":
@@ -1501,6 +1503,77 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SpendingReport" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/saved:
+    get:
+      summary: The saved reports of the caller, by name
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+      responses:
+        "200":
+          description: Saved reports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports]
+                additionalProperties: false
+                properties:
+                  reports: { type: array, items: { $ref: "#/components/schemas/SavedReport" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Keeps the settings of a report under a name, private to the caller
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportSettings" }
+      responses:
+        "201":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                additionalProperties: false
+                properties:
+                  id: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/saved/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Space" }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Renames a saved report of the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "204": { description: Renamed }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Deletes a saved report of the caller
+      responses:
+        "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1520,6 +1593,24 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/NetWorthReport" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/forecast:
+    get:
+      summary: >
+        The balances expected over the next months, of the open accounts one reads: what is planned,
+        and the habits of the last six whole months
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: months, in: query, schema: { type: integer, enum: [3, 6, 12] }, description: "Absent: 3" }
+      responses:
+        "200":
+          description: Forecast
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForecastReport" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1932,6 +2023,116 @@ paths:
         "422":
           description: "`undo_changed`, `undo_locked`, `undo_account_closed`, or `undo_blocked` when an account of the import is out of reach: nothing was taken back"
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /spaces/{space}/imports/preview/suggestions:
+    post:
+      summary: Asks the AI service for the category of the merchants of one's preview that have none
+      description: "Only the names of merchants and the names of categories leave the server. Nothing is stored. Not found without a service."
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Suggestions
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [suggestions]
+                additionalProperties: false
+                properties:
+                  suggestions: { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429":
+          description: "`rate_limited`: the questions of the day are spent"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "502":
+          description: "`ai_failed`"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /spaces/{space}/import-rules:
+    get:
+      summary: The import rules of the caller, the one that wins first
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Rules
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [rules]
+                additionalProperties: false
+                properties:
+                  rules: { type: array, items: { $ref: "#/components/schemas/ImportRule" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Makes a rule, private to the caller, and with apply changes the operations it matches
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRuleSave" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedRule" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`too_many_rules`, `too_large`, or a rule of the books"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  /spaces/{space}/import-rules/preview:
+    post:
+      summary: What saving a rule would change; writes nothing
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRuleSave" }
+      responses:
+        "200":
+          description: The operations that would change, the latest hundred
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RulePreview" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/import-rules/{id}:
+    parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+    put:
+      summary: Changes a rule of the caller; with apply, what was filed by hand since the rule was made stays
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRuleSave" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedRule" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`too_large`, or a rule of the books"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    delete:
+      summary: Forgets a rule of the caller; what it filed stays
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/export:
     post:
       summary: Everything one sees, as a ZIP written as it is read, after a recent verification
@@ -2372,13 +2573,13 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
-      summary: Change the name, symbol or ISIN
+      summary: Change the name, symbol, ISIN or the symbol of the quotes, or dismiss an announced split
       parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [], properties: { name: { type: string }, symbol: { type: string }, isin: { type: string } } }
+            schema: { type: object, additionalProperties: false, required: [], properties: { name: { type: string }, symbol: { type: string }, isin: { type: string }, quote_symbol: { type: string }, dismiss_split: { type: string, format: date, description: Hides for good the split announced for that day } } }
       responses:
         "200":
           description: Done
@@ -2389,6 +2590,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         "409": { $ref: "#/components/responses/Conflict" }
     delete:
       summary: Delete a position without movement
@@ -2399,6 +2601,27 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/holdings/{id}/quote-search:
+    post:
+      summary: Ask the source of quotes for the listings of a position; for who may edit its account
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [], properties: { symbol: { type: string, description: Typed by hand; else the ISIN or the symbol of the position is searched } } }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QuoteSuggestions" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /spaces/{space}/holdings/{id}/prices:
     put:
       summary: Give the price of a day, to every position alike that the caller edits
@@ -2677,7 +2900,7 @@ components:
       description: "`invitation_unusable`: used, expired or unknown"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
-      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed` or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
+      description: "`account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Refused:
       description: "`amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest` or `statement_period`"
@@ -2846,6 +3069,7 @@ components:
         version: { type: integer }
         splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
         matching_amount: { $ref: "#/components/schemas/Money", description: "In a list filtered on a category: what the lines of that category add up to" }
+        filed: { type: boolean, description: "In the history of a creation alone: the payee or category was answered in an import preview" }
         transfer: { $ref: "#/components/schemas/TransferRef", description: "On a side of a transfer, as the caller sees it now" }
         schedule:
           description: "On an occurrence of a series that the caller sees; day is that of the rule"
@@ -3195,6 +3419,107 @@ components:
       properties:
         total: { $ref: "#/components/schemas/Money" }
         rows: { type: array, items: { $ref: "#/components/schemas/ReportRow" } }
+    ImportRule:
+      type: object
+      required: [text, sense]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        text: { type: string, maxLength: 200, description: "What the text of the bank or the payee contains, whatever case and accents" }
+        sense: { type: string, enum: [expense, income] }
+        min: { $ref: "#/components/schemas/Money" }
+        max: { $ref: "#/components/schemas/Money" }
+        account_id: { type: string, format: uuid }
+        payee: { type: string, maxLength: 100 }
+        category_id: { type: string, format: uuid }
+        excluded: { type: boolean, description: Out of reports and budgets }
+    ImportRuleSave:
+      type: object
+      required: [rule]
+      additionalProperties: false
+      properties:
+        rule: { $ref: "#/components/schemas/ImportRule" }
+        apply: { type: boolean, description: Change the operations it matches too }
+        id: { type: string, format: uuid, description: "Of a preview: the rule being changed" }
+    SavedRule:
+      type: object
+      required: [rule, changed]
+      additionalProperties: false
+      properties:
+        rule: { $ref: "#/components/schemas/ImportRule" }
+        changed: { type: integer }
+    Filing:
+      type: object
+      additionalProperties: false
+      properties:
+        payee: { type: string }
+        category_id: { type: string, format: uuid }
+        excluded: { type: boolean }
+    RulePreview:
+      type: object
+      required: [count, operations]
+      additionalProperties: false
+      properties:
+        count: { type: integer }
+        too_many: { type: boolean, description: "More than one save changes" }
+        operations:
+          type: array
+          items:
+            type: object
+            required: [id, account_id, date, amount, before, after]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid }
+              account_id: { type: string, format: uuid }
+              date: { type: string, format: date }
+              amount: { $ref: "#/components/schemas/Money" }
+              before: { $ref: "#/components/schemas/Filing" }
+              after: { $ref: "#/components/schemas/Filing" }
+    Suggestion:
+      type: object
+      required: [name, category_id, positions]
+      additionalProperties: false
+      properties:
+        name: { type: string, description: "The payee as the file writes it" }
+        category_id: { type: string, format: uuid }
+        positions: { type: array, items: { type: integer } }
+    ReportSettings:
+      type: object
+      required: [name, period, side, by]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        period: { type: string, enum: [month, quarter, year, free] }
+        back: { type: integer, minimum: 0, maximum: 1, description: "Relative period: 0 is the one under way, 1 the one before" }
+        from: { type: string, format: date, description: Without back the first day of the period }
+        to: { type: string, format: date, description: The last day of a free period }
+        side: { type: string, enum: [spent, received] }
+        by: { type: string, enum: [category, payee, account] }
+        compare: { type: string, enum: [previous, year] }
+        account_ids:
+          type: array
+          maxItems: 500
+          items: { type: string, format: uuid }
+          description: "Absent: all that one reads. Empty in an answer: none of those chosen is read any longer"
+    SavedReport:
+      type: object
+      required: [id, name, period, side, by]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        period: { type: string, enum: [month, quarter, year, free] }
+        back: { type: integer, minimum: 0, maximum: 1, description: "Relative period: 0 is the one under way, 1 the one before" }
+        from: { type: string, format: date, description: Without back the first day of the period }
+        to: { type: string, format: date, description: The last day of a free period }
+        side: { type: string, enum: [spent, received] }
+        by: { type: string, enum: [category, payee, account] }
+        compare: { type: string, enum: [previous, year] }
+        account_ids:
+          type: array
+          maxItems: 500
+          items: { type: string, format: uuid }
+          description: "Absent: all that one reads. Empty in an answer: none of those chosen is read any longer"
     SpendingReport:
       type: object
       additionalProperties: false
@@ -3211,6 +3536,73 @@ components:
               spent: { $ref: "#/components/schemas/ReportSection" }
               received: { $ref: "#/components/schemas/ReportSection" }
         out_of_range: { type: array, items: { type: string } }
+    ForecastReport:
+      type: object
+      additionalProperties: false
+      required: [until, lines]
+      properties:
+        until: { type: string, format: date }
+        lines:
+          type: array
+          description: "Per currency, the line of the currency when it has several accounts, then one per account"
+          items: { $ref: "#/components/schemas/ForecastLine" }
+        out_of_range: { type: array, items: { type: string } }
+    ForecastLine:
+      type: object
+      additionalProperties: false
+      required: [currency, today, planned, end, points, lowest]
+      properties:
+        currency: { type: string }
+        account_id: { type: string, format: uuid, description: "Absent: the accounts of the currency counted in the total" }
+        name: { type: string }
+        today: { $ref: "#/components/schemas/Money" }
+        planned: { $ref: "#/components/schemas/Money" }
+        habits:
+          type: object
+          additionalProperties: false
+          required: [spent, received]
+          properties:
+            spent: { $ref: "#/components/schemas/Money" }
+            received: { $ref: "#/components/schemas/Money" }
+            months: { type: integer }
+        end: { $ref: "#/components/schemas/Money" }
+        without_habits: { type: integer }
+        estimated:
+          type: boolean
+          description: >
+            Habits move the line: they, the end, the lowest point and the points after today are
+            rounded to the ten, to the hundred from 10 000
+        points: { type: array, items: { $ref: "#/components/schemas/ForecastPoint" } }
+        lowest: { $ref: "#/components/schemas/ForecastPoint" }
+        minimum: { $ref: "#/components/schemas/Money" }
+        below: { type: string, format: date }
+        below_about: { type: boolean, description: "The habits decide the day of below" }
+        stopped: { type: integer, description: "Series that are stopped: their days to come are not counted" }
+        left_out:
+          type: object
+          additionalProperties: false
+          required: [spent, received, operations]
+          description: What the habits leave out as exceptional
+          properties:
+            spent: { $ref: "#/components/schemas/Money" }
+            received: { $ref: "#/components/schemas/Money" }
+            operations:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, date, amount]
+                properties:
+                  id: { type: string, format: uuid }
+                  date: { type: string, format: date }
+                  amount: { $ref: "#/components/schemas/Money" }
+    ForecastPoint:
+      type: object
+      additionalProperties: false
+      required: [date, balance]
+      properties:
+        date: { type: string, format: date }
+        balance: { $ref: "#/components/schemas/Money" }
     NetWorthReport:
       type: object
       additionalProperties: false
@@ -3291,7 +3683,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other] }
+    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -3322,13 +3714,30 @@ components:
       properties:
         id: { type: string, format: uuid }
         file_name: { type: string }
-        format: { type: string, enum: [camt053, revolut, viseca, csv] }
+        format: { type: string, enum: [camt053, revolut, viseca, csv, selma, revolut-invest, revolut-crypto] }
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
         history: { type: boolean }
+        suggest: { type: integer, description: "Merchants without category that an AI service could be asked about; absent without a service" }
+        securities: { type: boolean, description: "A file of securities or crypto: it goes to an account of securities" }
+        missing:
+          type: array
+          description: "Of a file of securities: the money of its refused rows, which the balance lacks, per currency"
+          items: { $ref: "#/components/schemas/Money" }
+        positions:
+          type: array
+          description: "The positions that the import would create"
+          items:
+            type: object
+            additionalProperties: false
+            required: [account_key, name, currency]
+            properties:
+              account_key: { type: string }
+              name: { type: string }
+              currency: { type: string }
         future: { type: integer, description: "Of a history: rows dated after today, which would be written as done" }
         categories:
           type: array
@@ -3369,6 +3778,16 @@ components:
         closing: { $ref: "#/components/schemas/Money" }
         account_id: { type: [string, "null"], format: uuid, description: Null while it is to be named or created }
         unsure: { type: boolean, description: "Nothing in the file names the account and one may write to several of its currency: several files stop here" }
+        earlier:
+          type: object
+          description: "The file starts before the account does, and the start may be moved back"
+          additionalProperties: false
+          required: [date, opening_date, balance, taken]
+          properties:
+            date: { type: string, format: date, description: The first day of the file }
+            opening_date: { type: string, format: date, description: Where the account starts now }
+            balance: { $ref: "#/components/schemas/Money" }
+            taken: { type: boolean }
         suggested:
           type: object
           additionalProperties: false
@@ -3395,9 +3814,20 @@ components:
         decision: { $ref: "#/components/schemas/Decision" }
         reason: { $ref: "#/components/schemas/ImportReason" }
         kind: { type: string, enum: [transfer, exchange], description: Booked as one side of a transfer unless an answer says not }
+        label: { type: string, enum: [transfer, fee, duty, withholding, tax_back, dividend_back, compensation], description: "Money alone of a file of securities" }
+        trade:
+          type: object
+          description: "The movement of a position that the row makes"
+          additionalProperties: false
+          required: [kind, name, quantity]
+          properties:
+            kind: { type: string, enum: [buy, sell, dividend, reward] }
+            name: { type: string }
+            quantity: { type: string }
         parts: { type: integer, description: "Lines of a grouped entry, each with its own category" }
         category_id: { type: string, format: uuid }
         category_name: { type: string, description: "Of a category that the commit would make" }
+        rule: { type: string, description: "The text of the rule of the caller that files the row" }
         kept: { type: boolean, description: "A side of a transfer of a history that is asked about: adding it keeps the transfer" }
         targets: { type: array, items: { $ref: "#/components/schemas/ImportTarget" } }
         choice: { $ref: "#/components/schemas/Choice" }
@@ -3432,6 +3862,18 @@ components:
       type: object
       additionalProperties: false
       properties:
+        openings:
+          type: array
+          description: "Moves the start of the account of a key back, with its balance at that day; no balance takes the answer back"
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, currency, balance]
+            properties:
+              key: { type: string }
+              currency: { type: string }
+              balance:
+                oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }]
         categories:
           type: array
           items:
@@ -3484,6 +3926,7 @@ components:
         rejected: { type: integer }
         uncategorised: { type: integer }
         awaiting: { type: integer, description: Halves of transfers still awaited }
+        missing: { type: array, items: { $ref: "#/components/schemas/Money" }, description: "Of a file of securities, as in the preview" }
         accounts:
           description: What the bank and the books hold at the end of each statement
           type: array
@@ -3526,6 +3969,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         role: { type: string, enum: [admin, member] }
+        last_backup_at: { type: string, format: date-time, description: "In one's own spaces, to their administrators alone: when the server last sent a backup away; absent where it never did" }
     Profile:
       type: object
       additionalProperties: false
@@ -3637,10 +4081,10 @@ components:
       properties:
         amount: { type: string, pattern: "^-?[0-9]+(\\.[0-9]+)?$" }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
-    Holding: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string } } }
-    Position: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean } } }
+    Holding: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string } } }
+    Position: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } } } }
     Portfolio: { type: object, additionalProperties: false, required: [positions], properties: { positions: { type: array, items: { $ref: "#/components/schemas/Position" } } } }
-    HoldingDetail: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity, trades, prices], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }, prices: { type: array, items: { type: object, additionalProperties: false, required: [day, price, source], properties: { day: { type: string, format: date }, price: { type: string }, source: { type: string, enum: [manual, file] } } } } } }
+    HoldingDetail: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity, trades, prices], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } }, trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }, prices: { type: array, items: { type: object, additionalProperties: false, required: [day, price, source], properties: { day: { type: string, format: date }, price: { type: string }, source: { type: string, enum: [manual, file] } } } } } }
     Trade:
       type: object
       additionalProperties: false
@@ -3695,6 +4139,7 @@ components:
         money: { $ref: "#/components/schemas/Money", description: "What the account paid or received, when its currency is not that of the holding" }
         to_holding_id: { type: string, format: uuid }
         to_quantity: { type: string }
+    QuoteSuggestions: { type: object, additionalProperties: false, required: [candidates], properties: { candidates: { type: array, items: { type: object, additionalProperties: false, required: [symbol, name, exchange, currency], properties: { symbol: { type: string }, name: { type: string }, exchange: { type: string }, currency: { type: string }, price: { type: string }, day: { type: string, format: date } } } }, trade_price: { type: string }, trade_day: { type: string, format: date } } }
     PriceImport: { type: object, additionalProperties: false, required: [prices, unmatched, rejected], properties: { prices: { type: integer }, unmatched: { type: array, items: { type: integer } }, rejected: { type: array, items: { type: object, additionalProperties: false, required: [line, reason], properties: { line: { type: integer }, reason: { type: string, enum: [columns, holding, day, price, currency] } } } } } }
     AccountType: { type: string, enum: [current, savings, cash, card, asset, invest] }
     Sense: { type: string, enum: [expense, income, both] }

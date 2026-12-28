@@ -49,6 +49,10 @@ type Operation struct {
 	// MatchingAmount is what the lines of the category that a list is filtered on add up to.
 	MatchingAmount *money.Money `json:"matching_amount,omitempty"`
 
+	// Filed marks, in the history of its creation, an entry whose payee or category the person answered in an
+	// import preview: no rule changes it afterwards.
+	Filed bool `json:"filed,omitempty"`
+
 	replayed bool
 }
 

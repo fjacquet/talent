@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/fjacquet/talent/internal/ledger"
 )
 
 const maxBody = 1 << 20
@@ -45,8 +47,10 @@ const (
 	searches     = 20
 	searchWindow = time.Hour
 	// Images a person sends, counted apart: they do not eat into the searches.
-	uploads      = 60
-	uploadWindow = time.Hour
+	uploads = 60
+	// Ten funds take a search and a confirmation each.
+	quoteRequests = ledger.QuoteChoices
+	uploadWindow  = time.Hour
 	// puts bounds the changes of logo the server handles at once: each holds a body and a picture.
 	puts = 8
 )

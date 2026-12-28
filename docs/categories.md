@@ -45,6 +45,38 @@ Pour proposer une catégorie, Talent regarde dans cet ordre :
 Vous pouvez toujours choisir une autre catégorie. Ni une saisie ni un import de relevé n'ajoutent rien à
 cette liste : toute la famille la voit, et un nom pourrait révéler un compte privé.
 
+## Les règles
+
+Pour classer toujours de la même façon un libellé, ouvrez une de ses opérations et choisissez
+**Toujours faire ainsi pour ce libellé**. La règle dit :
+
+- **quand** : le tiers ou le texte de la banque **contient** un mot (majuscules et accents ne comptent
+  pas), pour une dépense ou une recette, et si vous le voulez à partir d'un montant, jusqu'à un montant
+  ou sur un seul compte ;
+- **alors** : un tiers, une catégorie, hors rapports et budgets. Jamais un montant, une devise, un compte
+  ni une date.
+
+Un enregistrement change 1 000 opérations au plus. Avant d'enregistrer, Talent montre les opérations existantes qui changeraient, avant et après. Vous
+pouvez les changer, ou garder la règle pour la suite seulement. Le changement se défait d'un coup avec
+**Défaire**. Les opérations verrouillées par un relevé, les virements et les opérations à plusieurs
+lignes restent telles quelles ; quand vous modifiez une règle, celles que quelqu'un a classées à la main
+depuis sa création aussi, y compris ce qui a été répondu dans l'aperçu d'un import. Une catégorie
+supprimée sans remplacement emporte les règles qui ne disaient qu'elle ; celles qui posent aussi un tiers
+ou « hors rapports » restent.
+
+Les échéances à venir qu'une série a écrites ne sont pas touchées : elles suivent leur série. Il en est de
+même de l'argent venu d'un fichier de titres ou de crypto (frais, taxes), classé avec ses mouvements.
+
+Renommer un tiers par une règle ne change pas celui des séries : la prévision reconnaît un paiement saisi
+à la main au tiers de la série, et compterait deux fois un loyer renommé. Pour renommer un tiers partout,
+[fusionnez-le](#les-tiers).
+
+Une règle passe avant la dernière catégorie du tiers et les noms connus. Si plusieurs conviennent, la
+plus précise gagne (le plus de conditions), puis la plus récente. À l'import, la ligne dit quelle règle
+l'a classée ; ce que vous y choisissez vous-même l'emporte. **Vos règles ne sont visibles que de vous**
+et n'agissent que sur ce que vous pouvez modifier. Elles sont listées, modifiables et supprimables dans
+**Réglages > Catégories > Noms connus**.
+
 ## Importer et exporter
 
 Les fichiers sont ceux de camt-csv. À l'import, choisissez-les ensemble ; leur nom doit rester

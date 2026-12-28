@@ -289,3 +289,106 @@ func TestVolumeBudgets(t *testing.T) {
 		return err
 	})
 }
+
+// Twelve months ahead, habits over the last six of 100 000 operations, with 200 series.
+func TestVolumeForecast(t *testing.T) {
+	b := newBook(t)
+	accounts, _, _ := seedVolume(t, b)
+	// The history ends last month, as the books of somebody who keeps them.
+	for _, sql := range []string{
+		"SET session_replication_role = replica",
+		"UPDATE talent.operation SET operated_on = current_date - 1 - mod(abs(hashtext(id::text)), 365 * 6)",
+		"SET session_replication_role = origin",
+		"VACUUM ANALYZE",
+	} {
+		_, err := b.db.Super.Exec(ctx, sql)
+		b.must(err)
+	}
+	for i := range 200 {
+		b.series(b.Alice, b.rent(accounts[i%10], time.Now().Format(time.DateOnly)))
+	}
+	_, err := b.db.Super.Exec(ctx, "VACUUM ANALYZE")
+	b.must(err)
+	measure := func(name string, f func()) {
+		t.Helper()
+		var worst time.Duration
+		for range 8 {
+			begin := time.Now()
+			f()
+			worst = max(worst, time.Since(begin))
+		}
+		t.Logf("%-36s %4d ms", name, worst.Milliseconds())
+		if worst > budget {
+			t.Errorf("%s takes %v, more than %v", name, worst, budget)
+		}
+	}
+	measure("forecast, twelve months", func() {
+		r, err := b.Forecast(ctx, b.Bruno, 12)
+		b.must(err)
+		if len(r.Lines) != 16 || r.Lines[0].Habits == nil {
+			t.Fatalf("lines = %d", len(r.Lines))
+		}
+	})
+	measure("series, two years ahead", func() {
+		list, err := b.Schedules(ctx, b.Bruno, ledger.Date(time.Now().AddDate(2, 0, 0).Format(time.DateOnly)))
+		b.must(err)
+		if len(list) != 200 {
+			t.Fatalf("series = %d", len(list))
+		}
+	})
+}
+
+// A rule over 100 000 operations: what it would change and the save of it answer under a second.
+func TestVolumeRules(t *testing.T) {
+	b := newBook(t)
+	seedVolume(t, b)
+	measure := func(name string, f func()) {
+		t.Helper()
+		begin := time.Now()
+		f()
+		took := time.Since(begin)
+		t.Logf("%-36s %4d ms", name, took.Milliseconds())
+		if took > time.Second {
+			t.Errorf("%s takes %v, more than a second", name, took)
+		}
+	}
+	for _, c := range []struct {
+		name, text string
+		apply      bool
+		tooMany    bool
+	}{
+		{"nothing matches", "introuvable", true, false},
+		{"a payee seen often", "epicerie 40", true, false},
+		{"more than one save takes", "rie", false, true},
+	} {
+		rule := ledger.ImportRule{Text: c.text, Sense: "expense", Category: &b.Fees}
+		measure("preview, "+c.name, func() {
+			p, err := b.PreviewImportRule(ctx, b.Alice, uuid.Nil(), rule)
+			b.must(err)
+			t.Logf("%d operations", p.Count)
+			if p.TooMany != c.tooMany || len(p.Operations) > 100 {
+				t.Fatalf("too many %v, %d shown", p.TooMany, len(p.Operations))
+			}
+		})
+		var saved ledger.SavedRule
+		measure("save, "+c.name, func() {
+			var err error
+			saved, err = b.SaveImportRule(ctx, b.Alice, uuid.Nil(), rule, c.apply)
+			b.must(err)
+		})
+		// The undo goes one by one: said, not held to the second. It is what limits a save to 1000.
+		if saved.Changed > 0 {
+			begin := time.Now()
+			p, err := b.NextUndo(ctx, b.Alice)
+			b.must(err)
+			looked := time.Since(begin)
+			_, err = b.Undo(ctx, b.Alice, p.ActionRef)
+			b.must(err)
+			t.Logf("undo of %d: preview %v, undo %v", saved.Changed, looked, time.Since(begin)-looked)
+		}
+		measure("save again, "+c.name, func() {
+			_, err := b.SaveImportRule(ctx, b.Alice, saved.Rule.ID, saved.Rule, c.apply)
+			b.must(err)
+		})
+	}
+}

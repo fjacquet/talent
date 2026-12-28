@@ -30,13 +30,15 @@ est absent.
 | `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`, `merged_into` (un ancien nom, fusionné dans ce tiers, qui y mène toujours). |
 | `accounts[]` | Voir ci-dessous. |
 | `imports[]` | Vos imports : `id`, `file_name`, `format`, `file_hash` (SHA-256), `done_at`, `rows` (nombre de lignes par sort : `new`, `link`, `known`, `ignored`, `rejected`, `check`), `action_ref` (son action dans l'historique). |
-| `holdings[]`, `trades[]`, `prices[]` | Titres des comptes que vous lisez : voir ci-dessous. |
+| `holdings[]`, `trades[]`, `prices[]`, `quotes[]`, `quote_splits[]` | Titres des comptes que vous lisez : voir ci-dessous. |
 | `statements[]` | Contrôles avec la banque des comptes que vous lisez : `id`, `account_id`, `state` (`draft`, `done`), `from`, `to`, `opening`, `closing`, `author`, `done_at`, `author_done`, `ticks[]` (`operation_id`, `ticked`). Les opérations d'un relevé validé portent son `statement_id`. |
 | `operations[]` | Voir ci-dessous. |
 | `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois), `source` (le genre de fichier). |
 | `history_entries[]` | Les opérations reprises d'une autre application, sur les comptes que vous lisez : `operation_id`, `account_id`, `import_id` (seulement pour vos imports), `fingerprint` (évite de reprendre deux fois). |
 | `budgets[]` | Budgets que vous voyez : `id`, `owner_id`, `name`, `currency`, `account_ids`, `shared_with` (pour vos budgets), `lines[]` (`id`, `category_id` absent pour les autres catégories, `side` (`spent`, `received`), `every`, `unit` (`week`, `month`, `year`), `starts_on`, `ends_on`, `carry`, `amounts[]` : `from_on`, `amount`). Ce qui est dépensé n'y est pas : il se calcule. |
 | `goals[]` | Vos objectifs d'épargne : `id`, `name`, `account_id`, `target`, `due_on`. |
+| `saved_reports[]` | Vos rapports enregistrés : `id`, `name`, `period` (`month`, `quarter`, `year`, `free`), `back` (période relative : 0 celle en cours, 1 la précédente) ou `from` et `to` (dates fixes), `side`, `by`, `compare`, `account_ids` (absent : tous les comptes). |
+| `import_rules[]` | Vos règles d’import, la première gagne : `id`, `text` (le libellé contient), `sense` (`expense`, `income`), `min`, `max` (montant sans signe), `account_id`, `payee`, `category_id`, `excluded` (hors rapports et budgets). |
 | `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
 | `schedules[]` | Les échéances que vous voyez : compte (et second compte d'un virement), modèle, rythme (`every`, `unit`, `start`, `until`, `count`), tolérance, confirmation automatique, rappel, et `occurrences[]`, les jours déjà écrits avec leur opération. À la reprise, les échéances d'une autre personne sont « à reprendre ». |
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
@@ -61,12 +63,15 @@ rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux d
   L'autre côté n'est dit que si vous lisez son compte.
 
 **Titres** : `holdings[]` donne `id`, `account_id`, `name`, `symbol`, `isin`, `nature` (`security`,
-`crypto`), `currency` (de cotation). `trades[]`, les mouvements : `id`, `holding_id`, `account_id`,
+`crypto`), `currency` (de cotation), `quote_symbol` (le symbole confirmé chez Yahoo Finance ;
+`-` : pas de cours). `trades[]`, les mouvements : `id`, `holding_id`, `account_id`,
 `day`, `kind` (`buy`, `sell`, `dividend`, `split`, `in`, `out`, `reward`, `fee`), `quantity`, `per`
 (division : `per` anciennes unités deviennent `quantity`), `amount` (avant frais), `fee` (pour un
 dividende, l'impôt retenu), `operation_id` (l'opération qui porte l'argent), `swap_id` (commun aux deux
 côtés d'un échange), `cancelled`, `version`, `entered`. `prices[]` : `holding_id`, `account_id`, `day`,
-`price`, `source` (`manual`, `file`). Aucune position n'est écrite : elle se calcule des mouvements.
+`price`, `source` (`manual`, `file`). `quotes[]`, les cours automatiques : `holding_id`, `account_id`,
+`day`, `price`, `currency` (celle de la cotation). `quote_splits[]`, les divisions annoncées :
+`holding_id`, `account_id`, `day`, `numerator`, `denominator`, `dismissed` (masquée). Aucune position n'est écrite : elle se calcule des mouvements.
 
 **Historique** : `at`, `author`, `object` (`operation`, `account`, `category`, `access`, ...),
 `object_id`, `account_id`, `personal` (visible de vous seul), `action`, `action_ref` (commun aux

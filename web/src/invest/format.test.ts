@@ -35,6 +35,8 @@ it('proposes nothing for a day before the split that changed the price', () => {
   expect(proposed('4', held, '2026-03-01')).toBeUndefined()
   expect(proposed(null, held, '2026-03-02')).toBeUndefined()
   expect(proposed('4', { currency: 'CHF' }, '2026-03-02')).toBeUndefined()
+  // A quote in another currency proposes no amount in this one.
+  expect(proposed('4', { currency: 'CHF', price: '25', price_currency: 'EUR' }, '2026-03-02')).toBeUndefined()
 })
 
 it('shows the first lines of a long report and counts the others', () => {

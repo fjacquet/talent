@@ -30,13 +30,18 @@ type api struct {
 	limiter *limiter
 	// searches and uploads count the logo searches and images of each person.
 	searches, uploads *limiter
+	// quoting counts what a person makes the server ask the source of quotes.
+	quoting *limiter
 	// puts holds one place for each change of logo being handled.
 	puts chan struct{}
 	// imports counts the files of each person; reading holds one place for each being read.
 	imports *limiter
-	reading chan struct{}
-	find    func(context.Context, string) ([]byte, error)
-	visit   func(context.Context, string) ([]byte, []string, error)
+	// suggest asks the AI service, nil without one; suggested counts the questions of each family.
+	suggest   func(context.Context, []string, []string) (map[int]string, error)
+	suggested *limiter
+	reading   chan struct{}
+	find      func(context.Context, string) ([]byte, error)
+	visit     func(context.Context, string) ([]byte, []string, error)
 	// runs are the searches for the sites of many names, one per space.
 	runs logoRuns
 	// exporting holds one place for each export being sent, exporters who has one.
@@ -135,6 +140,11 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/summary", a.requireSpace(a.summary)},
 		{"GET /api/v1/spaces/{space}/reports/spending", a.requireSpace(a.spending)},
 		{"GET /api/v1/spaces/{space}/reports/net-worth", a.requireSpace(a.netWorth)},
+		{"GET /api/v1/spaces/{space}/reports/forecast", a.requireSpace(a.forecast)},
+		{"GET /api/v1/spaces/{space}/reports/saved", a.requireSpace(a.savedReports)},
+		{"POST /api/v1/spaces/{space}/reports/saved", a.requireSpace(a.saveReport)},
+		{"PATCH /api/v1/spaces/{space}/reports/saved/{id}", a.requireSpace(a.renameReport)},
+		{"DELETE /api/v1/spaces/{space}/reports/saved/{id}", a.requireSpace(a.deleteReport)},
 		{"GET /api/v1/spaces/{space}/history", a.requireSpace(a.historyCheck)},
 		{"POST /api/v1/spaces/{space}/imports", a.requireSpace(a.previewImport)},
 		{"GET /api/v1/spaces/{space}/imports", a.requireSpace(a.pastImports)},
@@ -144,6 +154,12 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/imports/preview/commit", a.requireSpace(a.commitImport)},
 		{"DELETE /api/v1/spaces/{space}/imports/preview", a.requireSpace(a.dropPreview)},
 		{"DELETE /api/v1/spaces/{space}/imports/{id}", a.requireSpace(a.undoImport)},
+		{"POST /api/v1/spaces/{space}/imports/preview/suggestions", a.requireSpace(a.suggestCategories)},
+		{"GET /api/v1/spaces/{space}/import-rules", a.requireSpace(a.importRules)},
+		{"POST /api/v1/spaces/{space}/import-rules", a.requireSpace(a.createImportRule)},
+		{"POST /api/v1/spaces/{space}/import-rules/preview", a.requireSpace(a.previewImportRule)},
+		{"PUT /api/v1/spaces/{space}/import-rules/{id}", a.requireSpace(a.changeImportRule)},
+		{"DELETE /api/v1/spaces/{space}/import-rules/{id}", a.requireSpace(a.deleteImportRule)},
 		{"GET /api/v1/spaces/{space}/accounts/{id}/statements", a.requireSpace(a.statements)},
 		{"POST /api/v1/spaces/{space}/accounts/{id}/statements", a.requireSpace(a.openStatement)},
 		{"GET /api/v1/spaces/{space}/statements/{id}", a.requireSpace(a.statement)},
@@ -185,6 +201,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.holding)},
 		{"PATCH /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.updateHolding)},
 		{"DELETE /api/v1/spaces/{space}/holdings/{id}", a.requireSpace(a.deleteHolding)},
+		{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", a.requireSpace(a.searchQuotes)},
 		{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", a.requireSpace(a.setPrice)},
 		{"DELETE /api/v1/spaces/{space}/holdings/{id}/prices", a.requireSpace(a.deletePrice)},
 		{"POST /api/v1/spaces/{space}/prices", a.requireSpace(a.importPrices)},
