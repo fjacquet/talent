@@ -1,5 +1,5 @@
 // Repeating operations: from the entry and from an operation, the calendar, the home, the minimum.
-import { accessible, account, call, categories, day, spaceId, start } from './app'
+import { accessible, account, call, categories, day, operation, spaceId, start } from './app'
 import { button, expect, installed, test, title } from './fixtures'
 import type { Locator } from '@playwright/test'
 
@@ -249,4 +249,34 @@ test('an entry that waits on the device says that it will not repeat', async ({ 
   await context.setOffline(true)
   await button(page, 'Enregistrer').click()
   await expect(page.getByText(/Gardé sur cet appareil.*ne se répétera pas/)).toBeVisible()
+})
+
+test('a payment that comes back is proposed as a schedule', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '2000')).id
+  for (const [offset, amount] of [[-65, '-12.90'], [-35, '-12.90'], [-5, '-14.90']] as const) {
+    await operation(page, space, courant, amount, 'CHF', { payee: 'Flux Exemple', date: day(offset) })
+  }
+
+  await page.goto('/schedules')
+  const found = page.getByRole('list', { name: 'Paiements réguliers' })
+  await expect(found).toContainText('Flux Exemple')
+  await expect(found).toContainText('avant 12,90')
+  await expect(page.getByRole('main')).toContainText(/échéances comprises : 178,80/)
+  await accessible(page, 'regular payments')
+
+  // Set aside, then taken back from the message.
+  await button(page, 'Ne plus proposer : Flux Exemple').click()
+  await expect(found).toHaveCount(0)
+  await button(page, 'Défaire').click()
+  await expect(found).toContainText('Flux Exemple')
+
+  await button(page, 'Répéter : Flux Exemple').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('Période')).toHaveValue('month')
+  await dialog.getByRole('button', { name: 'Répéter', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Flux Exemple')
+  await expect(found).toHaveCount(0)
 })

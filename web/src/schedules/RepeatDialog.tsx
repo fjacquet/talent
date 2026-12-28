@@ -10,16 +10,18 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
-import { ruleBody, ruleDraft } from './model'
+import { ruleBody, ruleDraft, type RuleDraft } from './model'
 import { RuleFields } from './RuleFields'
 
-export function RepeatDialog({ operation, onClose }: { operation: Operation; onClose: () => void }) {
+type Props = { operation: Pick<Operation, 'id' | 'amount'>; rhythm?: Pick<RuleDraft, 'every' | 'unit'>; onClose: () => void }
+
+export function RepeatDialog({ operation, rhythm, onClose }: Props) {
   const { t } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
   const toast = useToast()
   const { busy, error, run } = useAction()
-  const [draft, setDraft] = useState(ruleDraft)
+  const [draft, setDraft] = useState(() => ({ ...ruleDraft(), ...rhythm }))
   // The same one if the answer is lost and the button pressed again.
   const [id] = useState(newId)
   const [invalid, setInvalid] = useState<string>()
