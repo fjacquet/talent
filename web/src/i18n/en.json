@@ -1121,6 +1121,8 @@
   "mergeChoose": "Choose…",
   "mergeCount_one": "{{count}} visible transaction, and perhaps others that are not visible.",
   "mergeCount_other": "{{count}} visible transactions, and perhaps others that are not visible.",
+  "mergeLinesAdded": "Budget “{{budget}}”: the amounts of the two lines are added together.",
+  "mergeLinesKept": "Budget “{{budget}}”: the line of “{{into}}” stays as it is, that of “{{from}}” is removed.",
   "mergeShared": "“{{from}}” is yours alone. After the merge this name becomes common: it will mean “{{into}}” for the whole family, and so will its logo if “{{into}}” has none.",
   "mergeText": "“{{from}}” goes away and everything moves to “{{into}}”. “Undo” takes it back.",
   "merge": "Merge",

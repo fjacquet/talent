@@ -7200,6 +7200,14 @@ export interface components {
             /** @description Those one reads; there may always be others */
             operations: number;
             becomes_shared: boolean;
+            /** @description Of categories: budgets seen that have a line for both on one side */
+            budget_lines?: {
+                budget: string;
+                /** @enum {string} */
+                side: "spent" | "received";
+                /** @description The amounts add up; else the line of the target stays as it is */
+                added: boolean;
+            }[];
         };
         PayeeSummary: {
             /** Format: uuid */

@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"slices"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
@@ -18,6 +19,16 @@ import (
 type MergePreview struct {
 	Operations    int  `json:"operations"`
 	BecomesShared bool `json:"becomes_shared"`
+	// BudgetLines: the lines of budgets the caller sees that the merge would not keep as two.
+	BudgetLines []MergedLine `json:"budget_lines,omitempty"`
+}
+
+// MergedLine is a budget that has a line for both categories on one side: that of the merged one goes,
+// and Added says that its amounts go onto the other.
+type MergedLine struct {
+	Budget string `json:"budget"`
+	Side   string `json:"side"`
+	Added  bool   `json:"added"`
 }
 
 // merged is what the history of a merge keeps, for its author: names, and no operation.
@@ -192,9 +203,84 @@ func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID
 	})
 }
 
-// PreviewCategoryMerge says what merging the category from into another would touch.
-func (s *Service) PreviewCategoryMerge(ctx context.Context, who store.Who, from, into uuid.UUID) (MergePreview, error) {
-	return s.previewMerge(ctx, who, from, into, (*Service).categoryMerge)
+// lineInSight is a line that the caller sees, with its amounts as one text to compare.
+type lineInSight struct {
+	ID, Budget uuid.UUID
+	Name, Side string
+	Category   uuid.UUID
+	Amounts    string
+}
+
+func (s *Service) linesInSight(ctx context.Context, tx pgx.Tx, from, into uuid.UUID) ([]lineInSight, error) {
+	rows, err := tx.Query(ctx, `SELECT l.id, b.id, b.name, l.side, l.category_id,
+		coalesce((SELECT string_agg(a.from_on || ' ' || a.amount, ',' ORDER BY a.from_on) FROM budget_amount a
+		  WHERE a.space_id = l.space_id AND a.line_id = l.id), '')
+		FROM budget_line l JOIN budget b ON b.space_id = l.space_id AND b.id = l.budget_id
+		WHERE l.space_id = `+curSpace+` AND l.category_id IN ($1, $2)`+s.seenBudget("b")+`
+		ORDER BY b.name, b.id, l.side`, from, into)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[lineInSight])
+}
+
+// mergedLines compares the lines of before a merge with those after it: it tells what the merge of the
+// database did, and states no rule of its own.
+func mergedLines(before, after []lineInSight, from, into uuid.UUID) (out []MergedLine) {
+	for _, gone := range before {
+		if gone.Category != from || slices.ContainsFunc(after, func(l lineInSight) bool { return l.ID == gone.ID }) {
+			continue
+		}
+		same := func(l lineInSight) bool { return l.Budget == gone.Budget && l.Side == gone.Side && l.Category == into }
+		was, is := slices.IndexFunc(before, same), slices.IndexFunc(after, same)
+		if was >= 0 && is >= 0 {
+			out = append(out, MergedLine{Budget: gone.Name, Side: gone.Side, Added: before[was].Amounts != after[is].Amounts})
+		}
+	}
+	return out
+}
+
+// errTried rolls back a merge that was only tried.
+var errTried = errors.New("tried")
+
+// PreviewCategoryMerge says what merging the category from into another would touch. What becomes of
+// budget lines is read from the merge itself, made and rolled back, as « undo » tries its own.
+func (s *Service) PreviewCategoryMerge(ctx context.Context, who store.Who, from, into uuid.UUID) (p MergePreview, err error) {
+	p, err = s.previewMerge(ctx, who, from, into, (*Service).categoryMerge)
+	if err != nil {
+		return p, err
+	}
+	var before []lineInSight
+	if err := s.read(ctx, who, func(tx pgx.Tx) error {
+		before, err = s.linesInSight(ctx, tx, from, into)
+		return err
+	}); err != nil {
+		return p, err
+	}
+	// No line in sight would go: nothing to say, and nothing to try.
+	if !slices.ContainsFunc(before, func(l lineInSight) bool { return l.Category == from }) {
+		return p, nil
+	}
+	err = s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		// Read again under the lock of the space, so that both sides are of one moment.
+		before, err := s.linesInSight(ctx, tx, from, into)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "SELECT merge_category($1, $2)", from, into); err != nil {
+			return err
+		}
+		after, err := s.linesInSight(ctx, tx, from, into)
+		if err != nil {
+			return err
+		}
+		p.BudgetLines = mergedLines(before, after, from, into)
+		return errTried
+	})
+	if errors.Is(err, errTried) {
+		err = nil
+	}
+	return p, err
 }
 
 // MergeCategory puts what is in the category from, everywhere, into another, and removes it.

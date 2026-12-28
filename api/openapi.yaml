@@ -3414,6 +3414,17 @@ components:
       properties:
         operations: { type: integer, description: "Those one reads; there may always be others" }
         becomes_shared: { type: boolean }
+        budget_lines:
+          type: array
+          description: "Of categories: budgets seen that have a line for both on one side"
+          items:
+            type: object
+            additionalProperties: false
+            required: [budget, side, added]
+            properties:
+              budget: { type: string }
+              side: { type: string, enum: [spent, received] }
+              added: { type: boolean, description: "The amounts add up; else the line of the target stays as it is" }
     PayeeSummary:
       type: object
       additionalProperties: false

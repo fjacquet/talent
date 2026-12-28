@@ -1121,6 +1121,8 @@
   "mergeChoose": "Choisir…",
   "mergeCount_one": "{{count}} opération visible, et peut-être d’autres, non visibles.",
   "mergeCount_other": "{{count}} opérations visibles, et peut-être d’autres, non visibles.",
+  "mergeLinesAdded": "Budget « {{budget}} » : les montants des deux lignes sont additionnés.",
+  "mergeLinesKept": "Budget « {{budget}} » : la ligne « {{into}} » reste telle quelle, celle de « {{from}} » est retirée.",
   "mergeShared": "« {{from}} » est à vous seul. Après la fusion, ce nom devient commun : il désignera « {{into}} » pour toute la famille, et son logo aussi si « {{into}} » n’en a pas.",
   "mergeText": "« {{from}} » disparaît et tout passe dans « {{into}} ». « Défaire » revient en arrière.",
   "merge": "Fusionner",
