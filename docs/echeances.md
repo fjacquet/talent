@@ -13,6 +13,17 @@ comptent pas dans le solde. Les suivantes apparaissent dans le calendrier, sans 
 
 Une échéance du 31 tombe le dernier jour des mois plus courts, puis revient au 31.
 
+## Depuis une facture QR
+
+Sur une nouvelle opération, touchez **Facture QR**, puis choisissez une photo ou une capture d'écran
+de la facture suisse, ou collez le texte de son code QR. Talent remplit la dépense : le montant s'il
+est indiqué, le bénéficiaire, la communication (à défaut, la référence) et un compte dans la devise
+de la facture, francs ou euros. La facture ne porte pas d'échéance : la saisie s'ouvre à aujourd'hui,
+changez la **date** pour le jour du paiement ; une date future en fait une opération prévue.
+
+La lecture se fait sur l'appareil, l'image n'est pas envoyée. Un PDF n'est pas lu : faites-en une
+capture d'écran.
+
 ## La page Échéances
 
 On l'ouvre depuis l'accueil (**Échéances**, « Tout voir »), depuis la liste des opérations, ou par le
