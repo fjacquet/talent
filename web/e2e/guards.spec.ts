@@ -154,7 +154,7 @@ test('a movement opened from its operation is read anew, and a failed reading sa
   // Not the old one as if it were current, and no endless wait.
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByLabel('Quantité')).toHaveCount(0)
-  await button(page, 'Réessayer').click()
+  await page.locator('.card').getByRole('button', { name: 'Réessayer' }).last().click()
   await expect(page.getByLabel('Quantité')).toHaveValue('5')
 })
 
@@ -299,6 +299,7 @@ test('without network, the month of the home page says it when the copy starts i
   await context.setOffline(true)
   await page.reload()
   await expect(page.locator('.home-head .figures-link')).toContainText('Complet depuis')
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
 test('a dialog keeps its scrolling, and forced colours keep the edges', async ({ page, server, authenticator: _ }) => {
