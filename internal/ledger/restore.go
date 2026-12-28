@@ -637,6 +637,15 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			}
 		}
 
+		for _, x := range d.Claims {
+			exec("INSERT INTO claim (space_id, operation_id, account_id, amount, from_payee_id, closed_at) VALUES ("+curSpace+
+				", $1, $2, $3::text::numeric, $4, $5)", x.Operation, x.Account, x.Amount.String(), x.From, x.ClosedAt)
+			for _, p := range x.Parts {
+				exec(`INSERT INTO claim_part (space_id, operation_id, account_id, refund_id, refund_account_id, amount)
+					VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric)`, x.Operation, x.Account, p.Refund, p.Account, p.Amount.String())
+			}
+		}
+
 		for _, x := range d.Reports {
 			if err := x.check(); err != nil {
 				return fmt.Errorf("report %s: %w", x.ID, err)

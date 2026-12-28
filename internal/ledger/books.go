@@ -208,6 +208,11 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 			return err
 		}
 	}
+	if old != nil && next != nil && old.Account != next.Account {
+		if _, err := tx.Exec(ctx, "SELECT follow_claims($1)", next.ID); err != nil {
+			return err
+		}
+	}
 
 	c := Change{Object: "operation", Action: action, Undoes: undoes}
 	switch {

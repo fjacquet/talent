@@ -7,6 +7,7 @@ import { NewAccount } from './accounts/NewAccount'
 import { SharePage } from './accounts/Share'
 import { BudgetScreen } from './budgets/BudgetForm'
 import { Budgets } from './budgets/Budgets'
+import { Claims } from './claims/Claims'
 import { GoalScreen } from './budgets/GoalForm'
 import { DeleteFamily } from './family/DeleteFamily'
 import { Family } from './family/Family'
@@ -61,6 +62,7 @@ export function App() {
                           <Route path="/todo" element={online(<TodoPage />)} />
                           <Route path="/operations" element={<OperationsScreen />} />
                           <Route path="/operations/:id" element={<OperationDetail />} />
+                          <Route path="/claims" element={online(<Claims />)} />
                           <Route path="/schedules" element={<Schedules />} />
                           <Route path="/accounts" element={<Accounts />} />
                           <Route path="/accounts/new" element={online(<NewAccount />)} />

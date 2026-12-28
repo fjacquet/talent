@@ -49,6 +49,7 @@ type Document struct {
 	Budgets    []ExportBudget     `json:"budgets"`
 	Goals      []ExportGoal       `json:"goals"`
 	Loans      []ExportLoan       `json:"loans,omitempty"`
+	Claims     []ExportClaim      `json:"claims,omitempty"`
 	Reports    []SavedReport      `json:"saved_reports"`
 	Rules      []ImportRule       `json:"import_rules"`
 	Holdings   []Holding          `json:"holdings,omitempty"`
@@ -160,6 +161,23 @@ type ExportInstalment struct {
 	Day     Date       `json:"day"`
 	Arrival uuid.UUID  `json:"arrival_id"`
 	Expense *uuid.UUID `json:"expense_id,omitempty"`
+}
+
+// ExportClaim is an expense that somebody is to pay back, with the money entries linked to it.
+type ExportClaim struct {
+	Operation uuid.UUID         `json:"operation_id"`
+	Account   uuid.UUID         `json:"account_id"`
+	Amount    money.Money       `json:"amount"`
+	From      *uuid.UUID        `json:"from_payee_id,omitempty"`
+	ClosedAt  *time.Time        `json:"closed_at,omitempty"`
+	Parts     []ExportClaimPart `json:"parts,omitempty"`
+}
+
+// ExportClaimPart is what one money entry, on its own account, paid back.
+type ExportClaimPart struct {
+	Refund  uuid.UUID   `json:"refund_id"`
+	Account uuid.UUID   `json:"account_id"`
+	Amount  money.Money `json:"amount"`
 }
 
 // ExportTick is what a person said of one operation in a statement.
@@ -697,6 +715,9 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		doc.Loans, err = s.exportLoans(ctx, tx)
 	}
 	if err == nil {
+		doc.Claims, err = s.exportClaims(ctx, tx)
+	}
+	if err == nil {
 		doc.Reports, err = s.savedReports(ctx, tx)
 	}
 	if err == nil {
@@ -741,6 +762,57 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 		}
 	}
 	return list, nil
+}
+
+// exportClaims reads what is stored, not what is computed from it. A payer out of sight is left out.
+func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClaim, err error) {
+	rows, err := tx.Query(ctx, `SELECT c.operation_id, c.account_id, c.amount::text, a.currency, f.id, c.closed_at
+		FROM claim c JOIN account a ON a.space_id = c.space_id AND a.id = c.account_id
+		LEFT JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
+		WHERE c.space_id = `+curSpace+s.readable("c")+" ORDER BY c.operation_id")
+	if err != nil {
+		return nil, err
+	}
+	var x ExportClaim
+	var amount, currency string
+	at := map[uuid.UUID]int{}
+	if _, err := pgx.ForEachRow(rows, []any{&x.Operation, &x.Account, &amount, &currency, &x.From, &x.ClosedAt}, func() (err error) {
+		if x.Amount, err = money.Parse(amount, currency); err != nil {
+			return err
+		}
+		if x.ClosedAt != nil {
+			x.ClosedAt = new(x.ClosedAt.UTC())
+		}
+		at[x.Operation] = len(out)
+		out = append(out, x)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	seen := s.readable("p")
+	if seen != "" {
+		seen += " AND p.refund_account_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
+			" AND user_id = " + curUser + " AND level >= 2)"
+	}
+	rows, err = tx.Query(ctx, `SELECT p.operation_id, p.refund_id, p.refund_account_id, p.amount::text, a.currency
+		FROM claim_part p JOIN account a ON a.space_id = p.space_id AND a.id = p.account_id
+		WHERE p.space_id = `+curSpace+seen+" ORDER BY p.operation_id, p.refund_id")
+	if err != nil {
+		return nil, err
+	}
+	var op uuid.UUID
+	var part ExportClaimPart
+	_, err = pgx.ForEachRow(rows, []any{&op, &part.Refund, &part.Account, &amount, &currency}, func() (err error) {
+		if part.Amount, err = money.Parse(amount, currency); err != nil {
+			return err
+		}
+		// A part of a claim that was cancelled is not told.
+		if i, ok := at[op]; ok {
+			out[i].Parts = append(out[i].Parts, part)
+		}
+		return nil
+	})
+	return out, err
 }
 
 func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) ([]ExportBudget, error) {
