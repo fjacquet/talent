@@ -757,7 +757,7 @@
   "accountCurve": "Balance over time",
   "accountCurvePeriod": "Period of the balance",
   "accountCurveIn": "Balance in {{currency}}",
-  "accountCurveLabel": "Balance curve in {{currency}}, from {{from}} to {{to}}",
+  "accountCurveLabel": "Balance curve in {{currency}}, from {{from}} to {{to}}. The figures are in the table.",
   "noCurve": "No balance in this period.",
   "curveTarget": "Target",
   "netWorth": "Net worth",

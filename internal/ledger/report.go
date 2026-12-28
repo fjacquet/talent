@@ -303,9 +303,10 @@ type NetWorthQuery struct {
 
 // NetWorth gives, per currency, the balance at the end of each step of the accounts the caller reads
 // and counts in the total, a closed one while it was open. The last point is To, at most today; To
-// absent is today, and From absent the twelve steps that end there, a month of days or a year of weeks.
+// absent is today, and the last point then takes what is dated up to latest, as balances do. From absent the twelve steps that end there, a month of days or a year of weeks.
 // The step "auto" is the finest that fits, From absent then being the first day any counted account was open.
-// With an account it is that one alone, in the total or not, and ErrNotFound to who does not read it.
+// With an account it is that one alone, in the total or not, and ErrNotFound to who does not read it;
+// closed, its steps end the day before its closing, and a From after that day finds nothing.
 func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) (out NetWorthReport, err error) {
 	from, to, step := q.From, q.To, q.Step
 	auto := step == "auto"
@@ -348,24 +349,37 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 			level = " AND x.level >= 2"
 		}
 
+		asked, cut := last, false
 		if q.Account != nil {
 			// The opening day answers only to who reads the account, with the Go check or without it.
-			var found bool
-			err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT"+counted+
-				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+level+")", q.Account).Scan(&found)
+			var closed string
+			err := tx.QueryRow(ctx, "SELECT coalesce("+closedOn+"::text, '')"+counted+
+				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+level, q.Account).Scan(&closed)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
 			if err != nil {
 				return err
 			}
-			if !found {
-				return ErrNotFound
+			if closed != "" {
+				day, err := time.Parse(time.DateOnly, closed)
+				if err != nil {
+					return err
+				}
+				if day = day.AddDate(0, 0, -1); day.Before(last) {
+					last, cut = day, true
+				}
 			}
 		}
 
 		var first time.Time
 		if from != "" {
 			first, _ = time.Parse(time.DateOnly, string(from))
-			if first.After(last) {
+			if first.After(asked) {
 				return invalid("from")
+			}
+			if first.After(last) {
+				return nil
 			}
 		} else if auto {
 			err := tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
@@ -401,21 +415,33 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		if err != nil {
 			return err
 		}
+		// Balances and the values of positions count what is dated up to tomorrow: with no day asked for,
+		// the last step, still dated today, does too.
+		upTo := days[len(days)-1].Format(time.DateOnly)
+		if to == "" && !cut {
+			day, err := s.latest(ctx, tx)
+			if err != nil {
+				return err
+			}
+			upTo = string(day)
+		}
 		// Each operation is added once, to the first step that ends on or after its day. The days go as
 		// dates: text would be parsed again for each operation. account_private answers only to who reads
 		// the account.
 		rows, err := tx.Query(ctx, `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, `+closedOn+` AS closed_on`+
 			counted+` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id`+scope(3)+level+`),
-			m AS MATERIALIZED (SELECT o.account_id, width_bucket(o.op_date - 1, $1::date[]) + 1 AS k, sum(o.amount) AS amount
+			m AS MATERIALIZED (SELECT o.account_id,
+			  least(width_bucket(o.op_date - 1, $1::date[]) + 1, cardinality($1::date[])) AS k, sum(o.amount) AS amount
 			  FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.state = 'posted'
 			  AND o.op_date <= $2::date GROUP BY 1, 2),
-			b AS (SELECT a.currency, a.opening_date, a.closed_on, d.day,
+			b AS (SELECT a.currency, a.opening_date, a.closed_on, d.day, d.k,
 			  a.opening_balance + coalesce(sum(m.amount) OVER (PARTITION BY a.id ORDER BY d.k), 0) AS balance
 			  FROM a CROSS JOIN unnest($1::date[]) WITH ORDINALITY d(day, k)
 			  LEFT JOIN m ON m.account_id = a.id AND m.k = d.k)
 			SELECT currency, day::text, sum(balance)::text FROM b
-			WHERE day >= opening_date AND (closed_on IS NULL OR closed_on > day)
-			GROUP BY currency, day ORDER BY currency, day`, days, days[len(days)-1], q.Account)
+			WHERE opening_date <= CASE WHEN k = cardinality($1::date[]) THEN $2::date ELSE day END
+			  AND (closed_on IS NULL OR closed_on > day)
+			GROUP BY currency, day ORDER BY currency, day`, days, upTo, q.Account)
 		if err != nil {
 			return err
 		}
@@ -476,11 +502,14 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		for i, d := range days {
 			texts[i] = d.Format(time.DateOnly)
 		}
+		// The day that each step takes things up to.
+		until := slices.Clone(texts)
+		until[len(until)-1] = upTo
 		for account, holdings := range of {
 			for _, h := range holdings {
-				values, known := h.worth(texts)
+				values, known := h.worth(until)
 				for i, day := range texts {
-					if !known[i] || day < open[account][0] || open[account][1] != "" && open[account][1] <= day {
+					if !known[i] || until[i] < open[account][0] || open[account][1] != "" && open[account][1] <= day {
 						continue
 					}
 					// A value is in the currency of its price, which may not be that of the holding.

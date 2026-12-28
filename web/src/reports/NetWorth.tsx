@@ -1,10 +1,10 @@
-// What the accounts were worth at the end of each step: a line that is read day by day and the same figures
-// in a table, per currency.
+// What the accounts were worth at the end of each step, or one account alone: a line that is read day by day
+// and the same figures in a table, per currency.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import { accountsQuery } from '../api/queries'
+import { accountsQuery, type Account } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, shiftDate, shiftMonth, today } from '../lib/dateInput'
@@ -19,15 +19,21 @@ import { Segments } from './Segments'
 
 type Line = components['schemas']['NetWorthReport']['currencies'][number]
 
-export function NetWorth() {
+type Level = { value: string; label: string }
+
+/** With an account, its line alone; level is then a line to reach, in its currency. */
+export function NetWorth({ account, level }: { account?: Account; level?: Level }) {
   const { t } = useTranslation()
   const { space } = useSession()
   const [period, setPeriod] = useState<Period>('year')
   // A year asks every day of it; all asks the finest step that fits, from the first account on.
-  const query =
-    period === 'month' ? ({ step: 'day' } as const)
+  const query = {
+    ...(account && { account: account.id }),
+    ...(period === 'month' ? ({ step: 'day' } as const)
     : period === 'year' ? ({ step: 'day', from: shiftMonth(today(), -12) } as const)
-    : ({ step: 'auto' } as const)
+    : ({ step: 'auto' } as const)),
+  }
+  const id = account ? 'account-curve' : 'net-worth'
   const report = useQuery({
     queryKey: ['net-worth', space.id, query],
     placeholderData: keepPreviousData,
@@ -35,10 +41,10 @@ export function NetWorth() {
       (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space: space.id }, query } })).data!,
   })
   return (
-    <section aria-labelledby="net-worth" className="no-print">
-      <h2 id="net-worth">{t('netWorth')}</h2>
+    <section aria-labelledby={id} className="no-print">
+      <h2 id={id}>{t(account ? 'accountCurve' : 'netWorth')}</h2>
       <Segments
-        label={t('netWorthStep')}
+        label={t(account ? 'accountCurvePeriod' : 'netWorthStep')}
         value={period}
         options={[
           ['month', t('curveMonth')],
@@ -52,7 +58,7 @@ export function NetWorth() {
       ) : (
         <>
           {report.data.currencies.map((line) => (
-            <History key={line.currency} line={line} period={period} />
+            <History key={line.currency} line={line} period={period} account={account} level={level} />
           ))}
           {report.data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
@@ -60,14 +66,14 @@ export function NetWorth() {
             </p>
           ))}
           {report.data.left_out > 0 && <p className="hint">{t('leftOut', { count: report.data.left_out })}</p>}
-          {!report.data.currencies.length && !report.data.out_of_range && <p>{t('noHistory')}</p>}
+          {!report.data.currencies.length && !report.data.out_of_range && <p>{t(account ? 'noCurve' : 'noHistory')}</p>}
         </>
       )}
     </section>
   )
 }
 
-function History({ line, period }: { line: Line; period: Period }) {
+function History({ line, period, account, level }: { line: Line; period: Period; account?: Account; level?: Level }) {
   const { t, i18n } = useTranslation()
   const [opened, setOpened] = useState(false)
   const { space } = useSession()
@@ -75,7 +81,13 @@ function History({ line, period }: { line: Line; period: Period }) {
   const { currency, points } = line
   // Over steps longer than a day, the first point also stands for all that came before it.
   const long = points.length > 1 && shiftDate(points[0].date, 1) !== points[1].date
-  const filter = accounts && ofCurrency(accounts, currency, (a) => a.in_total)
+  // An account lists its own operations, in the total or not. One of securities has money in its currency alone.
+  const filter: Record<string, string> | undefined = !account
+    ? accounts && ofCurrency(accounts, currency, (a) => a.in_total)
+    : currency === account.currency
+      ? { account: account.id, ...(account.type === 'invest' && { currency }) }
+      : undefined
+  const title = t(account ? 'accountCurveIn' : 'netWorthIn', { currency })
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   // Floats order the figures; those shown are the amounts as they came.
   const known = points.flatMap((p) => (p.balance ? [{ date: p.date, balance: p.balance }] : []))
@@ -85,7 +97,7 @@ function History({ line, period }: { line: Line; period: Period }) {
   if (!known.length) {
     return (
       <Card className="history-card">
-        <h3>{t('netWorthIn', { currency })}</h3>
+        <h3>{title}</h3>
         <p className="now">{t('valueUnknown')}</p>
         {unpriced(last.unpriced)}
       </Card>
@@ -95,13 +107,14 @@ function History({ line, period }: { line: Line; period: Period }) {
   const lowest = known[values.indexOf(Math.min(...values))].balance
   return (
     <Card className="history-card">
-      <h3>{t('netWorthIn', { currency })}</h3>
+      <h3>{title}</h3>
       <Curve
         key={period}
-        label={t('chartLabel', { currency, from: day(points[0].date), to: day(last.date) })}
+        label={t(account ? 'accountCurveLabel' : 'chartLabel', { currency, from: day(points[0].date), to: day(last.date) })}
         points={points.map((p) => ({ day: p.date, value: p.balance?.amount }))}
         say={(value) => <Money value={value} currency={currency} emphasis />}
         text={(value) => formatMoney({ amount: value, currency }, i18n.language)}
+        level={currency === account?.currency ? level : undefined}
       >
         {(from, to) => (
           <>
@@ -120,7 +133,7 @@ function History({ line, period }: { line: Line; period: Period }) {
       <details onToggle={(e) => e.currentTarget.open && setOpened(true)}>
         <summary className="button plain">{t('figures')}</summary>
         <table>
-          <caption className="sr-only">{t('netWorthIn', { currency })}</caption>
+          <caption className="sr-only">{title}</caption>
           <thead>
             <tr>
               <th scope="col">{t('date')}</th>
