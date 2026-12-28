@@ -234,3 +234,32 @@ test('a dialog keeps its scrolling, and forced colours keep the edges', async ({
   await page.goto('/reports')
   await expect(page.locator('.segments input:checked + span').first()).toHaveCSS('outline-style', 'solid')
 })
+
+test('a removed key is said to the device, with those that remain', async ({ page, server, authenticator }) => {
+  await page.addInitScript(() => {
+    const said: unknown[] = ((window as any).said = [])
+    Object.assign(PublicKeyCredential, {
+      signalAllAcceptedCredentials: async (options: unknown) => {
+        said.push(options)
+        throw new DOMException('', 'SecurityError')
+      },
+    })
+  })
+  await start(page, server)
+  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  const keys = page.getByRole('list', { name: 'Clés d’accès' }).getByRole('listitem')
+  await expect(keys).toHaveCount(1)
+  await authenticator.replace()
+  await button(page, 'Ajouter une clé').click()
+  await expect(keys).toHaveCount(2)
+  await keys.first().getByRole('button', { name: /^Retirer/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Retirer la clé' }).click()
+  await expect(keys).toHaveCount(1)
+  // Its failure is never shown.
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  const { id } = await call(page, 'GET', '/me')
+  const { credentials } = await call<{ credentials: { id: string }[] }>(page, 'GET', '/me/credentials')
+  expect(await page.evaluate(() => (window as any).said)).toEqual([
+    { rpId: 'localhost', userId: Buffer.from(id.replaceAll('-', ''), 'hex').toString('base64url'), allAcceptedCredentialIds: credentials.map((c) => c.id) },
+  ])
+})

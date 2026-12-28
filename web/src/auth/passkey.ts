@@ -39,3 +39,32 @@ export async function addPasskey() {
   const credential = await register(data!.publicKey)
   await api.POST('/me/credentials/finish', { body: { credential } })
 }
+
+/** The user handle of the passkeys: the bytes of the person's id, as base64url. */
+const userHandle = (id: string) =>
+  btoa(String.fromCharCode(...id.replaceAll('-', '').match(/../g)!.map((byte) => parseInt(byte, 16))))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '')
+
+// Newer than the types of TypeScript 5.
+type Signals = { signalAllAcceptedCredentials?: (options: { rpId: string; userId: string; allAcceptedCredentialIds: string[] }) => Promise<void> }
+
+/**
+ * Tells the device which keys still open Talent, so that it stops offering a removed one. Where the browser
+ * cannot, or will not, nothing is said: the key is removed all the same.
+ */
+export async function signalKeys(user: string) {
+  const browser = window.PublicKeyCredential as unknown as Signals | undefined
+  if (!browser?.signalAllAcceptedCredentials) return
+  try {
+    const { data } = await api.GET('/me/credentials')
+    await browser.signalAllAcceptedCredentials({
+      rpId: location.hostname,
+      userId: userHandle(user),
+      allAcceptedCredentialIds: data!.credentials.map((key) => key.id),
+    })
+  } catch {
+    // A hint only.
+  }
+}
