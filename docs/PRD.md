@@ -38,7 +38,7 @@ inscription publique.
 
 ## Exigences et état
 
-« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version alpha.
+« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.1.
 
 | Étape | Exigence | État |
 | --- | --- | --- |
@@ -51,22 +51,27 @@ inscription publique.
 | Imports | camt.053, Revolut, Viseca, autres CSV, avec aperçu et annulation | Fait |
 | | Catégories, noms connus, import et export de ces listes | Fait |
 | | Contrôle avec la banque et verrouillage | Fait |
-| | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Pas fait |
+| | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Fait |
 | Historique | Rapports de dépenses, de revenus et de patrimoine ; recherche | Fait |
 | | Export de toutes les données, relu par l'exploitant | Fait |
+| | Courbes des soldes, du patrimoine, des cours, des catégories, des budgets, des objectifs et de la prévision, dont chaque point se lit | Fait |
+| | Sankey des revenus et des dépenses | Fait |
 | | Reprise d'un historique complet (essai sur un vrai export d'iCompta à faire) | Fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
 | | Inviter et retirer un membre, plusieurs familles | Fait |
-| | Consulter et saisir sans réseau, avec l'application installée (essai sur un vrai iPhone à faire) | Fait |
-| Robustesse | Suppression d'une famille depuis l'application | Pas fait |
+| | Consulter et saisir sans réseau, avec l'application installée | Fait |
+| Robustesse | Suppression d'une famille depuis l'application | Fait |
 | | Essai d'un mois réel avant de s'y fier | Pas fait |
 | Pilotage | Échéances : opérations et virements qui se répètent, calendrier, rappel, rapprochement à l'import ; solde minimal | Fait |
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
 | Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |
+| | Ajout d'un titre ou d'une crypto par son symbole ou son ISIN | Fait |
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |
 | | Imports des courtiers | Fait pour Selma, Revolut Invest et Revolut Crypto |
 | | Indices | Pas fait |
 | Plus tard | Dépenses communes, prêts, autres formats | Pas fait |
+| | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
+| | Cinq dernières opérations d'un tiers, imports en attente sur l'accueil | Pas fait |
 
 L'interface est en français et en anglais, avec thèmes clair et sombre et raccourcis clavier. La cible
 d'accessibilité est WCAG 2.2 AA.

@@ -341,3 +341,27 @@ func TestABadLineDoesNotEndTheFile(t *testing.T) {
 		t.Errorf("rows %v, rejected %v", rows, rejected)
 	}
 }
+
+// Each point of the curve says what Latest says at the end of its day, seen from today: the splits
+// since are taken in, a stored price replaces that of a purchase, another currency stays out.
+func TestCurve(t *testing.T) {
+	split := trade("2026-03-01", "split", "4", "0", "0")
+	trades := entered([]Trade{
+		trade("2026-01-10", "buy", "10", "1000", "0"), trade("2026-01-20", "buy", "1", "90", "0"), split,
+		trade("2026-03-01", "buy", "1", "26", "0"), trade("2026-09-01", "split", "2", "0", "0"),
+	})
+	prices := []Price{
+		{Day: "2026-04-02", Price: rat("30")}, {Day: "2026-01-20", Price: rat("120")},
+		{Day: "2026-02-28", Price: rat("7"), Currency: "EUR"}, {Day: "2026-05-01", Price: rat("99")},
+	}
+	var got []string
+	for _, p := range Curve(trades, prices, "2026-04-30") {
+		got = append(got, p.Day+" "+Text(p.Price))
+	}
+	if want := []string{"2026-01-10 25", "2026-01-20 30", "2026-03-01 26", "2026-04-02 30"}; !slices.Equal(got, want) {
+		t.Fatalf("curve = %v, want %v", got, want)
+	}
+	if got := Curve(nil, nil, "2026-04-30"); len(got) != 0 {
+		t.Fatalf("curve of nothing = %v", got)
+	}
+}

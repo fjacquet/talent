@@ -1868,6 +1868,12 @@ kbd {
   flex: 1 1 8rem;
 }
 
+/* Never narrower than its longest word, which the least width of an item would let past the edge. */
+.member > .member-actions {
+  flex-basis: 7rem;
+  min-width: min-content;
+}
+
 .member-actions {
   flex: 0 0 auto;
   max-width: 100%;
@@ -2482,6 +2488,94 @@ fieldset.card.doubt.answered {
   fill: var(--link);
 }
 
+.sankey-card {
+  color: var(--text);
+}
+
+.page-body .sankey-card h2 {
+  padding: 0;
+}
+
+.sankey {
+  display: block;
+  width: 100%;
+  max-width: 34rem;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.sankey text {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text);
+}
+
+.sankey .figure {
+  font-size: 12px;
+  font-weight: 400;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sankey .centre {
+  fill: var(--text);
+}
+
+.sankey [role='button'] {
+  cursor: pointer;
+  outline: none;
+}
+
+/* The name lies over its button, which takes the touch. */
+.sankey text {
+  pointer-events: none;
+}
+
+/* What a finger finds: the name as much as the band. */
+.sankey .band rect {
+  fill: transparent;
+}
+
+.sankey .band path {
+  fill: var(--link);
+  opacity: 0.45;
+}
+
+.sankey .left path {
+  fill: var(--in);
+}
+
+.sankey :is(.others, .refunded) path {
+  fill: var(--border);
+}
+
+.sankey :is(.rest, .reserves) path {
+  fill: var(--gold);
+  opacity: 0.8;
+}
+
+.sankey [aria-pressed='true'] path {
+  opacity: 1;
+}
+
+.sankey [role='button']:focus-visible path {
+  stroke: var(--link);
+  stroke-width: 3;
+  opacity: 1;
+}
+
+.sankey-detail a {
+  color: var(--link);
+}
+
+.sankey-detail .total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .history-card {
   color: var(--text);
 }
@@ -2502,25 +2596,118 @@ fieldset.card.doubt.answered {
   fill: var(--link);
 }
 
+/* Hollow: told from a purchase without its colour. */
+.line-chart .sold {
+  fill: var(--card);
+  stroke: var(--link);
+  stroke-width: 2;
+}
+
+.curve-key,
+.curve-key span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+}
+
+.curve-key span {
+  gap: 0.35rem;
+}
+
+.curve-key svg {
+  width: 0.7rem;
+}
+
+/* A finger that goes up or down scrolls the page; sideways it chooses a day. */
+.curve svg {
+  touch-action: pan-y pinch-zoom;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.curve input:focus-visible + svg {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+.curve p {
+  margin: 0.25rem 0;
+}
+
+.curve .now {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.curve .curve-change .money.big,
+.curve .curve-level .money.big {
+  font: inherit;
+}
+
+.curve .curve-change .money.big .dec,
+.curve .curve-level .money.big .dec {
+  font-size: 0.8em;
+}
+
+.curve .curve-change .money.big .cur,
+.curve .curve-level .money.big .cur {
+  font-size: 0.68em;
+}
+
+.curve .cursor {
+  stroke: var(--border);
+}
+
+.line-chart .chosen {
+  stroke: var(--card);
+  stroke-width: 2;
+}
+
+.line-chart polyline.behind {
+  stroke: var(--muted);
+  stroke-dasharray: 2 4;
+}
+
+.line-chart polyline.expected,
+.line-chart .level {
+  stroke: var(--link);
+  stroke-dasharray: 6 5;
+}
+
 .line-chart .zero {
   stroke: var(--border);
   stroke-dasharray: 4 4;
 }
 
 /* A forecast never looks like a figure of the books: a dashed line, and figures in italics. */
-.expected-line polyline {
+.forecast-card .line-chart polyline {
   stroke-dasharray: 6 5;
 }
 
-.line-chart .floor {
+.forecast-card .line-chart .level {
   stroke: var(--danger);
   stroke-dasharray: 2 3;
+}
+
+/* What happened on the day chosen: inside the card of the curve, without a card of its own. */
+.that-day .card.ops {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.that-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .forecast-figures {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 0.35rem 0.75rem;
+  row-gap: 0.35rem;
   margin: 0;
 }
 
@@ -2531,6 +2718,7 @@ fieldset.card.doubt.answered {
 
 .forecast-figures dd {
   margin: 0;
+  padding-left: 0.75rem;
   text-align: right;
 }
 
@@ -2554,6 +2742,12 @@ fieldset.card.doubt.answered {
 .forecast-card .span {
   display: flex;
   justify-content: space-between;
+  gap: 1.5rem;
+}
+
+/* The month that ends the bars may take two lines: it stays at its end. */
+.history-card .span span:last-child {
+  text-align: end;
 }
 
 .forecast-card table,
@@ -2831,6 +3025,31 @@ button.position {
   cursor: pointer;
 }
 
+/* One listing marked among several, before anything is written. */
+label.position.pick {
+  grid-template-columns: 1.25rem 1fr auto;
+  cursor: pointer;
+}
+
+.position.pick input {
+  grid-row: 1 / span 2;
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--green);
+}
+
+.position.pick .name {
+  grid-column: 2;
+}
+
+.position.pick .sub {
+  grid-column: 2 / -1;
+}
+
+.position.pick .value {
+  grid-column: 3;
+}
+
 .hint a {
   color: var(--link);
 }
@@ -3000,4 +3219,15 @@ button.position {
 .history-card .money.big {
   font-size: clamp(2rem, 11vw, 3.1rem);
   white-space: normal;
+}
+
+/* Bars of the months: the chosen one is filled and outlined, so that it is not told by its shade alone. */
+.line-chart rect {
+  fill: var(--link);
+  opacity: 0.55;
+}
+
+.line-chart rect.chosen {
+  opacity: 1;
+  stroke: var(--text);
 }

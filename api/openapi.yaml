@@ -1506,6 +1506,34 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/running:
+    get:
+      summary: >
+        What a category or a budget line adds up to, at the end of each step: a day, or the finest of week,
+        month and quarter that fits in 400 points. The last point is "to", at most today, and holds what
+        is posted a day ahead. A category without anything to add has no point; a budget line has them at
+        zero once its period has begun
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: category, in: query, schema: { type: string }, description: 'A category id, or "none" for the lines without one; required without budget' }
+        - { name: subcategories, in: query, schema: { type: boolean }, description: 'With those of the category, as in the operation list' }
+        - { name: side, in: query, schema: { type: string, enum: [spent, received] }, description: Required with category }
+        - { name: currency, in: query, schema: { type: string }, description: Required with category }
+        - { name: among, in: query, schema: { type: array, items: { type: string, format: uuid } }, description: These accounts only }
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Absent, the first operation' }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: budget, in: query, schema: { type: string, format: uuid }, description: With line; then only date is read besides }
+        - { name: line, in: query, schema: { type: string, format: uuid } }
+        - { name: date, in: query, schema: { type: string, format: date }, description: The budget period that holds this day; today without one }
+      responses:
+        "200":
+          description: Running total
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Running" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/reports/saved:
     get:
       summary: The saved reports of the caller, by name
@@ -1581,12 +1609,13 @@ paths:
     get:
       summary: >
         The balance at the end of each step, per currency, of the accounts one reads and counts in the
-        total
+        total, or of one account one reads
       parameters:
         - { $ref: "#/components/parameters/Space" }
-        - { name: step, in: query, required: true, schema: { type: string, enum: [month, quarter, year] } }
-        - { name: from, in: query, schema: { type: string, format: date }, description: "Absent: the twelve steps that end at to" }
-        - { name: to, in: query, schema: { type: string, format: date }, description: "Absent or later than today: today" }
+        - { name: account, in: query, schema: { type: string, format: uuid }, description: "That account alone, in the total or not; 404 when one does not read it" }
+        - { name: step, in: query, required: true, schema: { type: string, enum: [day, week, month, quarter, year, auto] }, description: "auto: the finest of day, week, month and quarter that keeps at most 400 points" }
+        - { name: from, in: query, schema: { type: string, format: date }, description: "Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks" }
+        - { name: to, in: query, schema: { type: string, format: date }, description: "Absent or later than today: today. Only when absent does the last point also take in what is dated tomorrow, as balances do" }
       responses:
         "200":
           description: Report
@@ -2601,6 +2630,27 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /spaces/{space}/accounts/{id}/quote-search:
+    post:
+      summary: Ask the source of quotes for the listings of a symbol or an ISIN; for who may edit the account
+      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [query], properties: { query: { type: string, description: "A symbol or an ISIN; with day, the symbol of one of the listings" }, day: { type: string, format: date, description: "The price is then the last close of that day or of the seven days before, and split says that a split came since" } } }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QuoteSuggestions" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /spaces/{space}/holdings/{id}/quote-search:
     post:
       summary: Ask the source of quotes for the listings of a position; for who may edit its account
@@ -3501,6 +3551,33 @@ components:
           maxItems: 500
           items: { type: string, format: uuid }
           description: "Absent: all that one reads. Empty in an answer: none of those chosen is read any longer"
+    Running:
+      type: object
+      additionalProperties: false
+      required: [from, to, points]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        points:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [date]
+            properties:
+              date: { type: string, format: date }
+              balance: { $ref: "#/components/schemas/Money", description: "What was added up from the start to the end of that day; absent when no amount can hold it" }
+        months:
+          type: array
+          description: "Of a category: the total of each calendar month from from to to, both possibly in part; absent beyond 400 months"
+          items:
+            type: object
+            additionalProperties: false
+            required: [month]
+            properties:
+              month: { type: string, description: YYYY-MM }
+              total: { $ref: "#/components/schemas/Money", description: "Absent when no amount can hold it" }
+        planned: { $ref: "#/components/schemas/Money", description: "Of a budget line: its amount in the period and what is carried over" }
     SavedReport:
       type: object
       required: [id, name, period, side, by]
@@ -3624,7 +3701,7 @@ components:
                   required: [date]
                   properties:
                     date: { type: string, format: date }
-                    balance: { $ref: "#/components/schemas/Money", description: "Absent when nothing of the currency is known: positions without any price, and no money" }
+                    balance: { $ref: "#/components/schemas/Money", description: "Absent when nothing of the currency is known: positions without any price and no money, or no account open on that day" }
                     unpriced: { type: array, items: { type: string }, description: "Holdings without a price on that day, not counted" }
         out_of_range: { type: array, items: { type: string } }
         left_out: { type: integer, description: Accounts of which one sees the balance alone }
@@ -4084,7 +4161,7 @@ components:
     Holding: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string } } }
     Position: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } } } }
     Portfolio: { type: object, additionalProperties: false, required: [positions], properties: { positions: { type: array, items: { $ref: "#/components/schemas/Position" } } } }
-    HoldingDetail: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity, trades, prices], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } }, trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }, prices: { type: array, items: { type: object, additionalProperties: false, required: [day, price, source], properties: { day: { type: string, format: date }, price: { type: string }, source: { type: string, enum: [manual, file] } } } } } }
+    HoldingDetail: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity, trades, prices, curve], properties: { curve: { type: array, description: "The price of one unit held today on each day with one, oldest first, in price_currency or else currency", items: { type: object, additionalProperties: false, required: [day, price], properties: { day: { type: string, format: date }, price: { type: string } } } }, id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } }, trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }, prices: { type: array, items: { type: object, additionalProperties: false, required: [day, price, source], properties: { day: { type: string, format: date }, price: { type: string }, source: { type: string, enum: [manual, file] } } } } } }
     Trade:
       type: object
       additionalProperties: false
@@ -4139,7 +4216,7 @@ components:
         money: { $ref: "#/components/schemas/Money", description: "What the account paid or received, when its currency is not that of the holding" }
         to_holding_id: { type: string, format: uuid }
         to_quantity: { type: string }
-    QuoteSuggestions: { type: object, additionalProperties: false, required: [candidates], properties: { candidates: { type: array, items: { type: object, additionalProperties: false, required: [symbol, name, exchange, currency], properties: { symbol: { type: string }, name: { type: string }, exchange: { type: string }, currency: { type: string }, price: { type: string }, day: { type: string, format: date } } } }, trade_price: { type: string }, trade_day: { type: string, format: date } } }
+    QuoteSuggestions: { type: object, additionalProperties: false, required: [candidates], properties: { candidates: { type: array, items: { type: object, additionalProperties: false, required: [symbol, name, exchange, currency, nature], properties: { symbol: { type: string }, name: { type: string }, exchange: { type: string }, currency: { type: string }, price: { type: string }, day: { type: string, format: date }, nature: { type: string, enum: [security, crypto] }, split: { type: boolean } } } }, trade_price: { type: string }, trade_day: { type: string, format: date } } }
     PriceImport: { type: object, additionalProperties: false, required: [prices, unmatched, rejected], properties: { prices: { type: integer }, unmatched: { type: array, items: { type: integer } }, rejected: { type: array, items: { type: object, additionalProperties: false, required: [line, reason], properties: { line: { type: integer }, reason: { type: string, enum: [columns, holding, day, price, currency] } } } } } }
     AccountType: { type: string, enum: [current, savings, cash, card, asset, invest] }
     Sense: { type: string, enum: [expense, income, both] }
@@ -4222,6 +4299,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         role: { type: string, enum: [admin, member] }
+        recovered_at: { type: string, format: date-time, description: The last time a link of the operator gave this person's access back }
     Category:
       type: object
       additionalProperties: false

@@ -98,7 +98,7 @@ export const dayOf = (o: Operation) => (o.operated_on ?? o.booked_on)!
 type DaysProps = Omit<Props, 'operation' | 'position'> & {
   operations: Operation[]
   today: string
-  level?: 'h2' | 'h3'
+  level?: 'h2' | 'h3' | 'h4'
   /** How many come before these in the whole list. */
   before?: number
   /** The first day goes on from above, the last one goes on below: their card is one. */

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"math/big"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -189,55 +188,6 @@ func (m *Money) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Split shares total in proportion to the weights: each part is truncated toward zero,
-// then the remaining units go to the largest remainders, ties in input order.
-func Split(total Money, weights []apd.Decimal) ([]Money, error) {
-	t, err := total.units()
-	if err != nil {
-		return nil, err
-	}
-	low := int32(0)
-	for _, w := range weights {
-		// The bounds keep a weight such as 1e100000 from costing seconds of CPU.
-		if w.Form != apd.Finite || w.Sign() < 0 || w.Exponent < -38 || int64(w.Exponent)+w.NumDigits() > maxDigits {
-			return nil, ErrAmount
-		}
-		low = min(low, w.Exponent)
-	}
-	scaled, sum := make([]*big.Int, len(weights)), new(big.Int)
-	for i, w := range weights {
-		scaled[i] = new(big.Int).Mul(w.Coeff.MathBigInt(), pow10(int(w.Exponent-low)))
-		sum.Add(sum, scaled[i])
-	}
-	if sum.Sign() == 0 {
-		return nil, ErrZero
-	}
-
-	abs := new(big.Int).Abs(t)
-	left := new(big.Int).Set(abs)
-	parts, rest, order := make([]*big.Int, len(weights)), make([]*big.Int, len(weights)), make([]int, len(weights))
-	for i, w := range scaled {
-		parts[i], rest[i] = new(big.Int).QuoRem(new(big.Int).Mul(abs, w), sum, new(big.Int))
-		left.Sub(left, parts[i])
-		order[i] = i
-	}
-	slices.SortStableFunc(order, func(a, b int) int { return rest[b].Cmp(rest[a]) })
-	for _, i := range order[:left.Int64()] {
-		parts[i].Add(parts[i], big.NewInt(1))
-	}
-
-	out := make([]Money, len(parts))
-	for i, p := range parts {
-		if t.Sign() < 0 {
-			p.Neg(p)
-		}
-		if out[i], err = fromUnits(p, total.Currency); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
 // Rate is |in| ÷ |out| to 12 significant digits.
 func Rate(out, in Money) (apd.Decimal, error) {
 	var r apd.Decimal
@@ -277,62 +227,4 @@ func Round(d apd.Decimal, currency string) (Money, error) {
 		u.Neg(u)
 	}
 	return fromUnits(u, currency)
-}
-
-// ExchangeCost compares an exchange with the reference rate ref, in units of the received
-// currency for one unit of the sent one. The signs of the three amounts are ignored.
-// atRef and gap are in the received currency, cost (fee included) in the sent one.
-// gap is received minus the rounded atRef, so that the two add up; atRef and cost are rounded from the exact value.
-func ExchangeCost(sent, fee, received Money, ref apd.Decimal) (atRef, gap, cost Money, err error) {
-	fail := func(e error) (Money, Money, Money, error) { return Money{}, Money{}, Money{}, e }
-	if sent.Currency != fee.Currency {
-		return fail(ErrMismatch)
-	}
-	var u [3]*big.Int
-	for i, m := range []Money{sent, fee, received} {
-		if u[i], err = m.units(); err != nil {
-			return fail(err)
-		}
-		u[i].Abs(u[i])
-	}
-	if u[0].Sign() == 0 || u[2].Sign() == 0 || ref.IsZero() {
-		return fail(ErrZero)
-	}
-	converted := new(big.Int).Sub(u[0], u[1])
-	switch {
-	case ref.Form != apd.Finite || ref.Negative || converted.Sign() < 0:
-		return fail(ErrAmount)
-	case converted.Sign() == 0:
-		return fail(ErrZero)
-	}
-	conv, err := fromUnits(converted, sent.Currency)
-	if err != nil {
-		return fail(err)
-	}
-	var s, r, exact, diff, quo, total apd.Decimal
-	s.Abs(&sent.Amount)
-	r.Abs(&received.Amount)
-	if _, err := calc.Mul(&exact, &conv.Amount, &ref); err != nil {
-		return fail(ErrAmount)
-	}
-	// sent − received ÷ ref: a single division.
-	if _, err := calc.Quo(&quo, &r, &ref); err != nil {
-		return fail(ErrAmount)
-	}
-	if _, err := calc.Sub(&total, &s, &quo); err != nil {
-		return fail(ErrAmount)
-	}
-	if atRef, err = Round(exact, received.Currency); err != nil {
-		return fail(err)
-	}
-	if _, err := calc.Sub(&diff, &r, &atRef.Amount); err != nil {
-		return fail(ErrAmount)
-	}
-	if gap, err = Round(diff, received.Currency); err != nil {
-		return fail(err)
-	}
-	if cost, err = Round(total, sent.Currency); err != nil {
-		return fail(err)
-	}
-	return atRef, gap, cost, nil
 }

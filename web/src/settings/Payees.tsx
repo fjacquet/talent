@@ -19,10 +19,9 @@ import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { MergeDialog } from './Merge'
+import { fold } from '../lib/fold'
 
 type Payee = components['schemas']['PayeeSummary']
-
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export function Payees() {
   const { t } = useTranslation()

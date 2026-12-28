@@ -277,3 +277,51 @@ func TestDetachedLineAndAnotherLayout(t *testing.T) {
 	p := b.onto(b.Alice, b.previewCSV(b.Alice, other), b.Joint)
 	want(t, decisions(p), "check:other_source")
 }
+
+// The mark that came from links that added up goes when they no longer do; a manual one stays.
+func TestCorrectionTakesTheBankMarkAway(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;A;-100.00;CHF", "31.01.2026;B;-30.00;CHF", "31.01.2026;C;-20.00;CHF")
+	op := b.create(b.Alice, b.spend(b.Joint, "-100.00"))
+	op = b.match(lines[0].ID, on(op, "-100.00")).Operations[0]
+	more := func(o ledger.Operation, line int, a, to string) ledger.Operation {
+		l := on(o, a)
+		l.Correct = &ledger.Correction{Amount: amount("CHF", to)}
+		b.match(lines[line].ID, l)
+		return b.get(b.Alice, o.ID)
+	}
+	got := more(op, 1, "-30.00", "-150.00")
+	if got.Status != "entered" || got.ClearedBy != nil || got.ClearedAt != nil || got.Bank.Left.String() != "-20.00" {
+		t.Fatalf("got = %+v %+v", got, got.Bank)
+	}
+	b.undo(b.Alice)
+	if back := b.get(b.Alice, op.ID); back.Status != "cleared" || back.Amount.String() != "-100.00" {
+		t.Fatalf("back = %+v", back)
+	}
+	manual := b.move(b.Alice, b.create(b.Alice, b.spend(b.Joint, "-20.00")), "clear")
+	if got := more(manual, 2, "-20.00", "-50.00"); got.Status != "cleared" || got.Bank.Left.String() != "-30.00" {
+		t.Fatalf("manual = %+v %+v", got, got.Bank)
+	}
+}
+
+// A correction through the bank may change a side that waits for its other half.
+func TestMatchCorrectsAwaitingSide(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-310.00;CHF")
+	move := chf(b.Joint, b.Savings, "300.00")
+	b.transfer(b.Alice, move)
+	out := b.get(b.Alice, move.OutID)
+	correction := func() ledger.LineLink {
+		l := on(out, "-310.00")
+		l.Correct = &ledger.Correction{Amount: amount("CHF", "-310.00")}
+		return l
+	}
+	_, err := b.Match(ctx, b.Alice, lines[0].ID, []ledger.LineLink{correction()})
+	code(t, err, "transfer_other_side")
+	out, err = b.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
+	b.must(err)
+	got := b.match(lines[0].ID, correction()).Operations[0]
+	if b.shape(got) != "transfer -310.00" || got.Status != "cleared" || got.Transfer.State != "awaiting" {
+		t.Fatalf("got = %+v %q", got, b.shape(got))
+	}
+}

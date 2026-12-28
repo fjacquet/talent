@@ -11,6 +11,7 @@ import { add, formatMoney } from '../money/money'
 import { Page } from '../shell/Page'
 import { Pending } from '../ui/Pending'
 import { historyQuery } from './queries'
+import { negate } from '../operations/entry'
 
 /** The first and last day of "2026-02". */
 export function monthDays(month: string): [string, string] {
@@ -41,7 +42,7 @@ export function History() {
               {a.months.map((m) => {
                 const [from, to] = monthDays(m.month)
                 const list = `/operations?account=${a.account_id}&from=${from}&to=${to}`
-                const gap = m.bank && m.talent && add(m.talent, { ...m.bank, amount: m.bank.amount.startsWith('-') ? m.bank.amount.slice(1) : `-${m.bank.amount}` })
+                const gap = m.bank && m.talent && add(m.talent, negate(m.bank))
                 const wrong = m.missing || (!!gap && /[1-9]/.test(gap.amount))
                 return (
                   <li key={m.month} data-month={m.month}>

@@ -128,7 +128,16 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/reports/spending", "/spaces/{space}/reports/spending?by=payee&account={private}", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/spending", "/spaces/{space}/reports/spending?by=account", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=month&from=2026-01-01", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	// One account: its balance level misses it like an account out of sight or one that does not exist.
+	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={joint}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={private}", "", [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/net-worth", "/spaces/{space}/reports/net-worth?step=auto&account={newOp}", "", [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	// A category is the family's, so anybody of it asks; the amounts are of what one reads. A budget line is
+	// for who sees the budget, and a line that is not of it is missing.
+	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?category={fees}&side=spent&currency=CHF", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?budget={budget}&line={budgetLine}", "", [people]int{200, 200, 200, 404, 404, 404, 404, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?budget={budget}&line={newOp}", "", [people]int{404, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// Everyone exports what they see, in their own space too.
 	{"POST /api/v1/spaces/{space}/export", "/spaces/{space}/export", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/undo", "/spaces/{space}/undo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
@@ -288,6 +297,8 @@ var matrix = []row{
 	// The source of the stage finds nothing.
 	{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", "/spaces/{space}/holdings/{jointHolding}/quote-search", `{}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/holdings/{id}/quote-search", "/spaces/{space}/holdings/{privateHolding}/quote-search", `{}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/accounts/{id}/quote-search", "/spaces/{space}/accounts/{joint}/quote-search", `{"query":"BTC"}`, [people]int{200, 200, 403, 403, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/accounts/{id}/quote-search", "/spaces/{space}/accounts/{private}/quote-search", `{"query":"BTC"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{jointHolding}/prices", `{"day":"2026-02-02","price":"4.5"}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{privateHolding}/prices", `{"day":"2026-02-02","price":"4.5"}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/holdings/{id}/prices", "/spaces/{space}/holdings/{emptyHolding}/prices", `{"day":"2026-02-02"}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},

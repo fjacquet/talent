@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
 import { expect, test, title, type Server } from './fixtures'
+import { shiftMonth } from '../src/lib/dateInput'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -91,9 +92,19 @@ test('figures, and the operations behind each', async ({ page, server, authentic
   await expect(chf.getByRole('img', { name: /Courbe du patrimoine en CHF/ })).toBeVisible()
   await expect(chf.locator('.now')).toContainText(amount('2’900,00 CHF'))
   await chf.getByText('Tableau des chiffres').click()
-  await expect(chf.getByRole('row')).toHaveCount(13)
+  // A year day by day, both ends of it.
+  const since = (from: string) => (Date.parse(day()) - Date.parse(from)) / 86_400_000
+  await expect(chf.getByRole('row')).toHaveCount(since(shiftMonth(day(), -12)) + 2)
   await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))
-  await choose(page, 'Par an')
+  // Dots only where there are few.
+  await expect(chf.locator('.line-chart circle:not(.chosen)')).toHaveCount(0)
+  await choose(page, '1 mois')
+  await expect(chf.getByRole('row')).toHaveCount(32)
+  await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))
+  // Since the first account, by week while that fits in 400 points, then by month.
+  await choose(page, 'Tout')
+  const [days, months] = [since('2020-01-01'), 12 * (Number(day().slice(0, 4)) - 2020) + Number(day().slice(5, 7))]
+  await expect(chf.getByRole('row')).toHaveCount(1 + (days < 2800 ? Math.floor(days / 7) + 1 : months))
   await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))
 })
 

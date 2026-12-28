@@ -547,11 +547,8 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 	}
 	var holdings []uuid.UUID
 	for _, t := range u.trades {
-		if t.Version != versions[t.ID] {
-			now, err := effectiveVersion(ctx, tx, "trade", t.ID, t.Version)
-			if err != nil || now != versions[t.ID] {
-				return u, false, err
-			}
+		if same, err := unchangedSince(ctx, tx, "trade", t.ID, t.Version, versions[t.ID]); err != nil || !same {
+			return u, false, err
 		}
 		var closed bool
 		if err := notClosed(ctx, tx, t.Account); errors.As(err, new(*ErrConflict)) {

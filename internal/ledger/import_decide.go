@@ -196,7 +196,6 @@ type importDraft struct {
 	format, fileName string
 	source           string // what its bank lines keep of where they come from
 	loose            []looseLine
-	mapping          any
 	accounts         []*importAccount
 	rows             []*importRow
 	editable         map[uuid.UUID]editableAccount
@@ -586,41 +585,56 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 			}
 		}
 		var fresh []*importRow
+		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
 		if strings.HasPrefix(b, "ref:") {
-			n := 0
-			for _, r := range list {
-				// A reference held with another amount or day names another movement: it is not lost.
-				for {
-					n++
-					held, ok := amounts[print{k.account, ranked(n)}]
-					if !ok {
-						r.fingerprint = ranked(n)
-					} else if sameMoney(&held, r.amount) && dates[print{k.account, ranked(n)}] == bookDate(r.data.Row) {
-						mark(r, ranked(n))
-					} else {
-						continue
-					}
-					break
+			// A reference may hold colons, so a fingerprint does not say whether its end is a rank, and no
+			// line keeps its reference: the ranks of this one are read up from the first, past as many
+			// free ones as the file has rows, for an undo leaves gaps.
+			// shortcut: a rank beyond that many free ones is not found and its row is written twice, and
+			// with two rows of "A" a held "A:2" of their amount and day passes for one of them; to end
+			// both, bank lines need their reference in a column.
+			have = nil
+			for n, free := 1, 0; free < len(list); n++ {
+				if _, ok := linked[print{k.account, ranked(n)}]; ok {
+					have = append(have, ranked(n))
+				} else {
+					free++
 				}
 			}
-			spares()
-			continue
-		}
-		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
-		if securitiesFormats[d.format] != "" {
-			// Rows that only their fee tells apart pair with the line of their own amount first.
-			have = pairByAmount(list, have, func(f string) money.Money { return amounts[print{k.account, f}] })
-		}
-		for i, r := range list {
-			if i < len(have) {
+			// The rows held already first, each under a rank of its own amount and day: a reference
+			// held with another amount or day names another movement, which is not lost.
+			for _, r := range list {
+				i := slices.IndexFunc(have, func(f string) bool {
+					amount := amounts[print{k.account, f}]
+					return sameMoney(&amount, r.amount) && dates[print{k.account, f}] == bookDate(r.data.Row)
+				})
+				if i < 0 {
+					fresh = append(fresh, r)
+					continue
+				}
 				mark(r, have[i])
-			} else {
-				fresh = append(fresh, r)
+				have = slices.Delete(have, i, i+1)
+			}
+		} else {
+			if securitiesFormats[d.format] != "" {
+				// Rows that only their fee tells apart pair with the line of their own amount first.
+				have = pairByAmount(list, have, func(f string) money.Money { return amounts[print{k.account, f}] })
+			}
+			for i, r := range list {
+				if i < len(have) {
+					mark(r, have[i])
+				} else {
+					fresh = append(fresh, r)
+				}
 			}
 		}
+		// The others take the next ranks that nothing holds.
 		n := 1
 		for _, r := range fresh {
-			for slices.Contains(have, ranked(n)) {
+			for {
+				if _, ok := linked[print{k.account, ranked(n)}]; !ok {
+					break
+				}
 				n++
 			}
 			r.fingerprint = ranked(n)
@@ -732,13 +746,19 @@ func (d *importDraft) validated() {
 // refuse rejects a row that its account does not take. The other half it had in the file awaits it
 // again.
 func (r *importRow) refuse(reason string) {
-	if p := r.pair; p != nil {
-		p.pair, p.targets, p.reason = nil, nil, ""
-	}
-	r.decision, r.reason, r.targets, r.pair, r.category = "rejected", reason, nil, nil, nil
+	unpair(r)
+	r.decision, r.reason, r.targets, r.category = "rejected", reason, nil, nil
 	r.choice, r.refused = nil, false
 	if r.given != nil && r.given.Ignore {
 		r.choice = r.given
+	}
+}
+
+// unpair takes apart the two halves of the file that r is one of, if it is.
+func unpair(r *importRow) {
+	if p := r.pair; p != nil {
+		r.pair, r.targets, r.reason = nil, nil, ""
+		p.pair, p.targets, p.reason = nil, nil, ""
 	}
 }
 
@@ -1368,8 +1388,7 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	// Halves of the file, one of which is said to be no transfer, are not a pair.
 	for _, r := range d.rows {
 		if p := r.pair; p != nil && (r.refuses() || p.refuses()) {
-			r.pair, r.targets, r.reason = nil, nil, ""
-			p.pair, p.targets, p.reason = nil, nil, ""
+			unpair(r)
 		}
 	}
 	d.validated()

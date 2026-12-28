@@ -88,8 +88,9 @@ function heard(request: Request, asked: number, response: Response, text: string
 }
 
 const patience = 10_000
-// Reading, writing and taking back a bank file of thousands of rows takes the server tens of seconds.
-const slow = /\/(imports|undo|copy)(\/|\?|$)/
+// Reading, writing and taking back a bank file of thousands of rows takes the server tens of seconds; a
+// search of quotes asks its source one request a second.
+const slow = /\/(imports|undo|copy|quote-search)(\/|\?|$)/
 // The client chooses the id of these, so the server answers a second sending like the first.
 const ownId = /\/spaces\/[^/]+\/(operations|transfers)$/
 
@@ -148,7 +149,7 @@ export function check({ status, ok, headers }: Pick<Response, 'status' | 'ok' | 
   if (ok && type === 'application/json' && isObject(body)) return new Response(text, { status, headers })
   if (!ok && type === 'application/problem+json' && isObject(body)) {
     const { code, field, current } = body
-    if (typeof code === 'string' && (code !== 'version_conflict' || isObject(current))) {
+    if (typeof code === 'string' && (code !== 'version_conflict' || current === undefined || isObject(current))) {
       if (code === 'unauthenticated') lost.forEach((listener) => listener())
       if (code === 'space_deleted') deleted.forEach((listener) => listener())
       throw new ApiError(status, code, typeof field === 'string' ? field : undefined, current as Operation | undefined)

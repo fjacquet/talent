@@ -25,6 +25,7 @@ import { useAction } from '../ui/useAction'
 import type { components } from '../api/schema'
 import { ibanIn, type Preview, type PreviewAccount } from './model'
 import { Select } from './Select'
+import { canEdit } from '../operations/actions'
 
 type Choices = NonNullable<components['schemas']['ImportChoices']['accounts']>
 /** `name` and `site` are only what was typed: else they follow the bank. */
@@ -85,7 +86,7 @@ export function AccountStep({
       const next = { ...all }
       for (const a of shown) {
         const same = query.data.accounts.filter(
-          (x) => x.currency === a.currency && !x.closed && (x.level === 'edit' || x.level === 'holder') && x.name.localeCompare(a.key, undefined, { sensitivity: 'base' }) === 0,
+          (x) => x.currency === a.currency && canEdit(x) && x.name.localeCompare(a.key, undefined, { sensitivity: 'base' }) === 0,
         )
         if (same.length === 1) next[idOf(a)] = { ...next[idOf(a)], create: false, existing: same[0].id }
       }
@@ -162,7 +163,7 @@ export function AccountStep({
           {shown.map((a) => {
             const d = drafts[idOf(a)]
             const set = (part: Partial<Draft>) => setDrafts((all) => ({ ...all, [idOf(a)]: { ...all[idOf(a)], ...part } }))
-            const others = query.data.accounts.filter((x) => x.currency === a.currency && !x.closed && (x.level === 'edit' || x.level === 'holder') && (!securities || x.type === 'invest'))
+            const others = query.data.accounts.filter((x) => x.currency === a.currency && canEdit(x) && (!securities || x.type === 'invest'))
             return (
               <Card key={idOf(a)}>
                 <p className="facts-line">

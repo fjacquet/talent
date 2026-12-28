@@ -27,6 +27,15 @@ func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]O
 	return s.operations(ctx, tx, ids)
 }
 
+// canEdit reports that the caller may edit account: out of sight and read only answer alike.
+func (s *Service) canEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
+	err := s.require(ctx, tx, account, LevelEdit)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // editsBoth reports that the caller may edit another side of the transfer of o, cancelled or not. It
 // answers no alike when that side is out of sight and when there is none.
 func (s *Service) editsBoth(ctx context.Context, tx pgx.Tx, o *Operation) (bool, error) {
@@ -38,9 +47,8 @@ func (s *Service) editsBoth(ctx context.Context, tx pgx.Tx, o *Operation) (bool,
 		if x.ID == o.ID {
 			continue
 		}
-		err := s.require(ctx, tx, x.Account, LevelEdit)
-		if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrForbidden) {
-			return err == nil, err
+		if ok, err := s.canEdit(ctx, tx, x.Account); ok || err != nil {
+			return ok, err
 		}
 	}
 	return false, nil
@@ -61,12 +69,10 @@ func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operat
 		if x.ID == o.ID || x.State == "cancelled" || x.StatementID != nil || x.ClearedBy != nil {
 			continue
 		}
-		err := s.require(ctx, tx, x.Account, LevelEdit)
-		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-			continue
-		}
-		if err != nil {
+		if ok, err := s.canEdit(ctx, tx, x.Account); err != nil {
 			return nil, err
+		} else if !ok {
+			continue
 		}
 		var closed bool
 		if err := tx.QueryRow(ctx, "SELECT closed_at IS NOT NULL FROM account WHERE space_id = "+curSpace+" AND id = $1",
@@ -97,6 +103,10 @@ func (s *Service) removal(ctx context.Context, tx pgx.Tx, cur *Operation) ([]*Op
 		return []*Operation{cur}, err
 	}
 	if locked, err := bookingLocked(ctx, tx, nil, other); err != nil || locked {
+		return []*Operation{cur}, err
+	}
+	// Partly linked to the bank, it stays too.
+	if links, err := linksOf(ctx, tx, other.ID); err != nil || len(links) > 0 {
 		return []*Operation{cur}, err
 	}
 	return []*Operation{cur, other}, nil
@@ -280,12 +290,10 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		var live []*Operation
 		var reach bool
 		for i := range list {
-			err := s.require(ctx, tx, list[i].Account, LevelEdit)
-			if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-				continue
-			}
-			if err != nil {
+			if ok, err := s.canEdit(ctx, tx, list[i].Account); err != nil {
 				return err
+			} else if !ok {
+				continue
 			}
 			reach = true
 			if list[i].State != "cancelled" {
@@ -302,9 +310,12 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		if !departs(live[0]) {
 			live[0], live[1] = live[1], live[0]
 		}
-		for _, o := range live {
-			if o.StatementID != nil || o.ClearedBy != nil {
-				return conflict("transfer_side_locked")
+		// Checked or locked, a side still takes a note.
+		if p.Sent != nil || p.Received != nil || p.Fee.Present || p.Date != nil {
+			for _, o := range live {
+				if o.StatementID != nil || o.ClearedBy != nil {
+					return conflict("transfer_side_locked")
+				}
 			}
 		}
 		for i, o := range live {

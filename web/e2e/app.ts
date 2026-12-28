@@ -177,3 +177,21 @@ export async function tour(page: Page, server: Server, authenticator: Authentica
   await expect(title(page, t('Ce lien ne peut plus être utilisé', 'This link can no longer be used'))).toBeVisible()
   await visit('dead-link')
 }
+
+/** What the device keeps, as it is. */
+export const stored = (page: Page, store: 'copy' | 'queue') =>
+  page.evaluate(
+    (store) =>
+      new Promise<Record<string, unknown>[]>((resolve, reject) => {
+        const open = indexedDB.open('talent', 1)
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const all = open.result.transaction(store).objectStore(store).getAll()
+          all.onsuccess = () => {
+            open.result.close()
+            resolve(all.result.filter((e) => e.key !== 'erased'))
+          }
+        }
+      }),
+    store,
+  )

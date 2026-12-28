@@ -3549,6 +3549,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reports/running": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a category or a budget line adds up to, at the end of each step: a day, or the finest of week, month and quarter that fits in 400 points. The last point is "to", at most today, and holds what is posted a day ahead. A category without anything to add has no point; a budget line has them at zero once its period has begun */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A category id, or "none" for the lines without one; required without budget */
+                    category?: string;
+                    /** @description With those of the category, as in the operation list */
+                    subcategories?: boolean;
+                    /** @description Required with category */
+                    side?: "spent" | "received";
+                    /** @description Required with category */
+                    currency?: string;
+                    /** @description These accounts only */
+                    among?: string[];
+                    /** @description Absent, the first operation */
+                    from?: string;
+                    to?: string;
+                    /** @description With line; then only date is read besides */
+                    budget?: string;
+                    line?: string;
+                    /** @description The budget period that holds this day; today without one */
+                    date?: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Running total */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Running"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/reports/saved": {
         parameters: {
             query?: never;
@@ -3705,14 +3765,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The balance at the end of each step, per currency, of the accounts one reads and counts in the total */
+        /** The balance at the end of each step, per currency, of the accounts one reads and counts in the total, or of one account one reads */
         get: {
             parameters: {
                 query: {
-                    step: "month" | "quarter" | "year";
-                    /** @description Absent: the twelve steps that end at to */
+                    /** @description That account alone, in the total or not; 404 when one does not read it */
+                    account?: string;
+                    /** @description auto: the finest of day, week, month and quarter that keeps at most 400 points */
+                    step: "day" | "week" | "month" | "quarter" | "year" | "auto";
+                    /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks */
                     from?: string;
-                    /** @description Absent or later than today: today */
+                    /** @description Absent or later than today: today. Only when absent does the last point also take in what is dated tomorrow, as balances do */
                     to?: string;
                 };
                 header?: never;
@@ -6197,6 +6260,63 @@ export interface paths {
         };
         trace?: never;
     };
+    "/spaces/{space}/accounts/{id}/quote-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the source of quotes for the listings of a symbol or an ISIN; for who may edit the account */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description A symbol or an ISIN; with day, the symbol of one of the listings */
+                        query: string;
+                        /**
+                         * Format: date
+                         * @description The price is then the last close of that day or of the seven days before, and split says that a split came since
+                         */
+                        day?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QuoteSuggestions"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/holdings/{id}/quote-search": {
         parameters: {
             query?: never;
@@ -7220,6 +7340,27 @@ export interface components {
             /** @description Absent: all that one reads. Empty in an answer: none of those chosen is read any longer */
             account_ids?: string[];
         };
+        Running: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            points: {
+                /** Format: date */
+                date: string;
+                /** @description What was added up from the start to the end of that day; absent when no amount can hold it */
+                balance?: components["schemas"]["Money"];
+            }[];
+            /** @description Of a category: the total of each calendar month from from to to, both possibly in part; absent beyond 400 months */
+            months?: {
+                /** @description YYYY-MM */
+                month: string;
+                /** @description Absent when no amount can hold it */
+                total?: components["schemas"]["Money"];
+            }[];
+            /** @description Of a budget line: its amount in the period and what is carried over */
+            planned?: components["schemas"]["Money"];
+        };
         SavedReport: {
             /** Format: uuid */
             id: string;
@@ -7314,7 +7455,7 @@ export interface components {
                 points: {
                     /** Format: date */
                     date: string;
-                    /** @description Absent when nothing of the currency is known: positions without any price, and no money */
+                    /** @description Absent when nothing of the currency is known: positions without any price and no money, or no account open on that day */
                     balance?: components["schemas"]["Money"];
                     /** @description Holdings without a price on that day, not counted */
                     unpriced?: string[];
@@ -7853,6 +7994,12 @@ export interface components {
             positions: components["schemas"]["Position"][];
         };
         HoldingDetail: {
+            /** @description The price of one unit held today on each day with one, oldest first, in price_currency or else currency */
+            curve: {
+                /** Format: date */
+                day: string;
+                price: string;
+            }[];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -7987,6 +8134,9 @@ export interface components {
                 price?: string;
                 /** Format: date */
                 day?: string;
+                /** @enum {string} */
+                nature: "security" | "crypto";
+                split?: boolean;
             }[];
             trade_price?: string;
             /** Format: date */
@@ -8101,6 +8251,11 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "admin" | "member";
+            /**
+             * Format: date-time
+             * @description The last time a link of the operator gave this person's access back
+             */
+            recovered_at?: string;
         };
         Category: {
             /** Format: uuid */

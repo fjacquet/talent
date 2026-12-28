@@ -111,6 +111,15 @@ function useWaiting() {
   return mine.filter((e) => !!e.refused || !(seenByServer(e.id) || books.has(e.id)))
 }
 
+/** Without network, figures over days that the copy does not all hold say from which day they are whole. */
+export function CompleteFrom({ from, className = 'hint' }: { from: string; className?: string }) {
+  const { t } = useTranslation()
+  const offline = useOffline()
+  const copy = useCopy(offline)
+  if (!offline || !copy || from >= copy.data.from) return null
+  return <p className={className}>{t('completeFrom', { date: writtenDate(copy.data.from) })}</p>
+}
+
 /** Over the bottom of the screen, so that nothing moves when it comes and goes. */
 export function Network() {
   const { t, i18n } = useTranslation()

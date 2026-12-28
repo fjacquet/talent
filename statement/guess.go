@@ -1,6 +1,7 @@
 package statement
 
 import (
+	"bytes"
 	"encoding/csv"
 	"errors"
 	"regexp"
@@ -20,7 +21,7 @@ var (
 // decoded. It never guesses Money: a file without a currency column needs it
 // from the user.
 func Guess(data []byte) (m Mapping, head []string, sample [][]string, err error) {
-	if len(data) > maxBytes {
+	if len(data) > maxBytes || longLine(data) {
 		return m, nil, nil, ErrTooLarge
 	}
 	m = Mapping{Encoding: "utf-8", Decimal: "."}
@@ -30,6 +31,11 @@ func Guess(data []byte) (m Mapping, head []string, sample [][]string, err error)
 	decoded, err := decode(data, m.Encoding)
 	if err != nil {
 		return m, nil, nil, err
+	}
+	// Only a head is read, cut at the end of a line: the cells of many long lines would cost gigabytes,
+	// and guessRows honest lines are far shorter.
+	if len(decoded) > 4*maxLine {
+		decoded = decoded[:bytes.LastIndexByte(decoded[:4*maxLine], '\n')+1]
 	}
 	lines := strings.SplitN(strings.TrimPrefix(string(decoded), "\ufeff"), "\n", guessRows+1)
 	lines = lines[:min(len(lines), guessRows)]

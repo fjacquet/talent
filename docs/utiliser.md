@@ -18,6 +18,35 @@ devises, créez trois comptes. Un nouveau compte n'est visible que de vous.
 du total. **Clôturer** garde l'historique ; il faut un solde à zéro et aucune opération prévue. Seul un compte
 sans opération peut être supprimé.
 
+## Suivre le solde d'un compte
+
+La page d'un compte que vous lisez montre la [courbe](#lire-une-courbe) de son solde, comme celle du
+[patrimoine net](rapports.md#patrimoine-net). Un compte de titres a une courbe par devise, argent et valeur ensemble ; un compte clôturé s'arrête à
+sa clôture. Avec le seul droit « Solde », il n'y a pas de courbe.
+
+## Lire une courbe
+
+Les courbes d'un compte, du [patrimoine](rapports.md#patrimoine-net), d'une
+[catégorie](rapports.md#cumul-dune-categorie), d'un [cours](titres.md#les-cours), d'un
+[budget ou d'un objectif](budgets.md) et de la [prévision](rapports.md#prevision) se lisent de la même
+façon.
+
+- **Périodes** : **1 mois**, **1 an** (au départ) ou **Tout**. La prévision va sur 3, 6 ou 12 mois ;
+  un budget et un rapport gardent leurs dates.
+- **Choisir une date** : au départ, c'est le dernier jour. Touchez la courbe ou glissez à l'horizontale ;
+  glisser à la verticale fait défiler la page, et la date choisie reste. À la souris, cliquez ou glissez.
+  Au clavier : flèches (un point), Page haut et Page bas (dix), Début et Fin. Un lecteur d'écran annonce la
+  date et la valeur.
+- **Au-dessus** : la date choisie, sa valeur et, le plus souvent, l'écart depuis le début de la période.
+- **Dessous, ce jour-là** : trois opérations au plus et **Voir les … opérations** (sous un cours, ce sont
+  les mouvements du titre). Quand un point couvre
+  plusieurs jours, la période est dite, par exemple « du 3 au 9 mars ».
+- **Tableau des chiffres** reprend les valeurs de la courbe (un cours donne son plus haut et son plus bas).
+
+Il faut deux jours connus pour tracer une ligne. Sans réseau, il n'y a pas de courbe. Là où l'on peut
+choisir le type de graphique (**Sankey** ou **Barres**, **Cumul** ou **Par mois**), l'appareil retient
+le choix.
+
 ## Saisir une dépense ou un revenu
 
 Touchez **+**, tapez le montant, puis le commerçant. La catégorie se propose seule quand le nom est
@@ -48,7 +77,9 @@ Une opération venue d'un import ou reliée à une ligne de la banque garde son 
 supprime pas : voir [Importer un relevé](importer.md#revenir-en-arriere).
 
 Si deux personnes modifient la même opération, rien n'est écrasé : Talent montre chaque différence et
-demande laquelle garder.
+demande laquelle garder. Pour une [série](echeances.md) ou un [mouvement de titres](titres.md), rien n'est
+écrit non plus : le message « Modifié entre-temps » s'affiche, votre saisie reste à l'écran, et la
+nouvelle version se voit en rouvrant.
 
 ## Retrouver une opération
 

@@ -90,6 +90,22 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 }
 
+// The domain is shared: the header covers this host alone, and only a server reached over TLS sends it.
+func TestHSTSOverHTTPSOnly(t *testing.T) {
+	for origin, want := range map[string]string{
+		"https://talent.example.org": "max-age=31536000",
+		"http://localhost":           "",
+		"http://localhost:8080":      "",
+		"":                           "",
+	} {
+		w := httptest.NewRecorder()
+		New(Deps{Ping: ok, Origin: origin, Log: slog.New(slog.DiscardHandler)}).ServeHTTP(w, get("/healthz"))
+		if got := w.Header().Get("Strict-Transport-Security"); got != want {
+			t.Errorf("origin %q: Strict-Transport-Security = %q, want %q", origin, got, want)
+		}
+	}
+}
+
 func TestCrossOriginPostRejected(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/api/v1/nope", nil)
 	r.Header.Set("Sec-Fetch-Site", "same-site")

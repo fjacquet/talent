@@ -17,7 +17,8 @@ ligne porte une catégorie, un montant et une période : semaine, mois, trimestr
 - Ce qui n'entre dans aucune ligne apparaît sous **Hors budget**, pour le mois affiché.
 
 Chaque ligne montre le dépensé, le montant, une barre et le repère du temps écoulé. Toucher une ligne
-ouvre la liste de ses opérations. L'accueil signale les lignes à 80 % et à 100 %.
+ouvre la liste de ses opérations, avec au-dessus la [courbe](utiliser.md#lire-une-courbe) du dépensé (ou
+du reçu) additionné dans la période de la ligne, et un trait au montant prévu, report compris. L'accueil signale les lignes à 80 % et à 100 %.
 
 ## Changer un budget
 
@@ -50,3 +51,7 @@ titulaire de tous les comptes, l'écran dit aussi qui ne le voit pas.
 Un objectif a un nom, un montant, un compte qui l'alimente et, si l'on veut, une date. Ce qui est
 atteint est le solde du compte. Avec une date, Talent donne l'effort par mois, arrondi vers le haut ;
 sans date, le mois d'arrivée au rythme des trois derniers mois. Un objectif n'est visible que de vous.
+
+La page d'un objectif montre la [courbe](utiliser.md#lire-une-courbe) du solde de ce compte, avec un trait à la cible. Un objectif
+alimenté par un compte de titres n'en a pas : la courbe du compte y ajoute la valeur des titres, que
+l'objectif ne compte pas.

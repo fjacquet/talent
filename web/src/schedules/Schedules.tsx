@@ -13,6 +13,7 @@ import { OperationDays } from '../operations/OperationRow'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
+import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
@@ -35,7 +36,16 @@ export function Schedules() {
   })
   const refresh = useRefresh()
   const { busy, error, run } = useAction()
-  const [open, setOpen] = useState<string>()
+  const [open, setOpen] = useState<Schedule>()
+  // As first read for this visit, and kept: what is typed is not taken away by a later reading.
+  const [opened, setOpened] = useState<Schedule>()
+  const fresh = series.isFetchedAfterMount && !series.error
+  const current = fresh ? series.data?.find((s) => s.id === open?.id && !s.ended) : undefined
+  if (current && !opened) setOpened(current)
+  const close = () => {
+    setOpen(undefined)
+    setOpened(undefined)
+  }
 
   if (!books || !planned.data) {
     return (
@@ -56,7 +66,6 @@ export function Schedules() {
   const repeating = series.data?.filter((s) => !s.ended) ?? []
   const monthName = (month: string) => dateText(`${month}-01`, i18n.language, { month: 'long', year: 'numeric' })
   const rows = { today: now, space: space.id, accounts: books.accounts, categories: books.categories }
-  const shown = series.data?.find((s) => s.id === open)
 
   return (
     <Page title={t('schedules')}>
@@ -100,7 +109,7 @@ export function Schedules() {
               <li key={s.id}>
                 <span>
                   {editable ? (
-                    <Button variant="link" className="series-name" isDisabled={offline} onPress={() => setOpen(s.id)}>
+                    <Button variant="link" className="series-name" isDisabled={offline} onPress={() => setOpen(s)}>
                       {title(s)}
                     </Button>
                   ) : (
@@ -159,7 +168,23 @@ export function Schedules() {
           ))}
         </details>
       )}
-      {shown && <SeriesDialog series={shown} title={title(shown)} categories={[...books.categories.values()]} onClose={() => setOpen(undefined)} />}
+      {open &&
+        (opened ? (
+          <SeriesDialog series={opened} title={title(opened)} categories={[...books.categories.values()]} onClose={close} />
+        ) : (
+          <Dialog title={title(open)} onClose={close}>
+            {fresh ? (
+              // Stopped or deleted by somebody else since the list was read.
+              <>
+                <p>{t('error_gone')}</p>
+                <Button onPress={close}>{t('close')}</Button>
+              </>
+            ) : (
+              // A failed reading says so, and is tried again.
+              <Pending queries={[{ ...series, data: undefined }]} />
+            )}
+          </Dialog>
+        ))}
     </Page>
   )
 }

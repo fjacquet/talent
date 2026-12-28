@@ -264,6 +264,20 @@ func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last 
 			if opening == nil {
 				return unreadable("account %s has no balance", x.ID)
 			}
+			// Nor the positions of which the balance level knows the worth alone: what is in the currency
+			// of the account comes back as money. The rest stays in the export: nothing is converted.
+			if x.Level == levelNames[LevelBalance] {
+				for _, v := range x.Values {
+					if v.Currency != x.Currency {
+						continue
+					}
+					sum, err := opening.Add(v)
+					if err != nil {
+						return unreadable("account %s: %w", x.ID, err)
+					}
+					opening = &sum
+				}
+			}
 			in := AccountInput{Name: x.Name, Type: x.Type, Currency: x.Currency, IBAN: x.IBAN, Note: x.Note,
 				OpeningBalance: *opening, OpeningDate: date}
 			if err := in.check(); err != nil {

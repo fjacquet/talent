@@ -105,22 +105,20 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 	if len(current) != len(ids) {
 		return block("changed")
 	}
-	var accounts, restored []uuid.UUID
+	var accounts []uuid.UUID
 	var restoredTo []*Operation
 	for i := range current {
 		c := &current[i]
-		if c.Version != versions[c.ID] {
-			// Changed and changed back counts as not changed.
-			now, err := effectiveVersion(ctx, tx, "operation", c.ID, c.Version)
-			if err != nil {
-				return p, nil, err
-			}
-			if now != versions[c.ID] {
-				return block("changed")
-			}
+		if same, err := unchangedSince(ctx, tx, "operation", c.ID, c.Version, versions[c.ID]); err != nil {
+			return p, nil, err
+		} else if !same {
+			return block("changed")
 		}
 		if c.StatementID != nil {
 			return block("locked")
+		}
+		if clearedSince(c, after[c.ID]) {
+			return block("changed")
 		}
 		accounts = append(accounts, c.Account)
 		step := reversal{current: c}
@@ -129,7 +127,7 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 			o.Version = c.Version + 1
 			o.Status = o.label()
 			step.target = &o
-			restored, restoredTo = append(restored, o.ID), append(restoredTo, &o)
+			restoredTo = append(restoredTo, &o)
 		}
 		steps = append(steps, step)
 	}
@@ -254,6 +252,12 @@ func (s *Service) nextImport(ctx context.Context, who store.Who) (out *UndoPrevi
 			return err
 		}
 		p, _, err := s.checkImport(ctx, tx, *seq, *id)
+		if err == nil && !p.Possible && p.Reason == "changed" {
+			// One that nothing brings back is passed over, which is for plan to do.
+			if stuck, err := clearedForGood(ctx, tx, *seq); err != nil || stuck {
+				return err
+			}
+		}
 		out = &p
 		return err
 	})

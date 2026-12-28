@@ -84,7 +84,8 @@ opération que Talent a déjà au même montant et au même jour est demandée, 
 quand un relevé la tient.
 
 Importez ensuite les relevés, tous à la fois si vous voulez : ils sont triés par période, et **Importer
-les fichiers sans doute** les écrit l'un après l'autre jusqu'au premier qui demande une réponse ou un
+les fichiers sans doute** les écrit l'un après l'autre (quitter l'import arrête après le fichier en cours
+d'écriture) jusqu'au premier qui demande une réponse ou un
 coup d'œil : par exemple un fichier qui ne nomme pas son compte, quand vous en avez plusieurs dans sa
 devise.
 

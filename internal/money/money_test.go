@@ -6,7 +6,6 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"math/rand/v2"
 	"os"
 	"slices"
 	"strconv"
@@ -19,12 +18,11 @@ import (
 )
 
 type testCase struct {
-	Fn, Amount, Currency, Value, Ref, Expr, Error, FourDecimals string
+	Fn, Amount, Currency, Value, Error, FourDecimals string
 
-	A, B, Total, Out, In, Sent, Fee, Received [2]string
+	A, B, Out, In [2]string
 
-	Weights []string
-	Want    json.RawMessage
+	Want json.RawMessage
 }
 
 func load(t *testing.T) (file struct {
@@ -63,28 +61,11 @@ func mon(t *testing.T, v [2]string) money.Money {
 	return m
 }
 
-func strs(ms []money.Money) []string {
-	out := make([]string, len(ms))
-	for i, m := range ms {
-		out[i] = m.String()
-	}
-	return out
-}
-
 // plain writes a decimal as decimal.js toFixed() does: no exponent, no trailing zeros.
 func plain(d apd.Decimal) string {
 	var r apd.Decimal
 	r.Reduce(&d)
 	return r.Text('f')
-}
-
-func weights(t *testing.T, s []string) []apd.Decimal {
-	t.Helper()
-	out := make([]apd.Decimal, len(s))
-	for i, w := range s {
-		out[i] = dec(t, w)
-	}
-	return out
 }
 
 // run returns the result of a case in the shape of its "want".
@@ -97,9 +78,6 @@ func run(t *testing.T, c testCase) (any, error) {
 	case "add":
 		m, err := mon(t, c.A).Add(mon(t, c.B))
 		return m.String(), err
-	case "split":
-		parts, err := money.Split(mon(t, c.Total), weights(t, c.Weights))
-		return strs(parts), err
 	case "rate":
 		r, err := money.Rate(mon(t, c.Out), mon(t, c.In))
 		if err != nil {
@@ -116,13 +94,6 @@ func run(t *testing.T, c testCase) (any, error) {
 	case "round":
 		m, err := money.Round(dec(t, c.Value), c.Currency)
 		return m.String(), err
-	case "exchangeCost":
-		atRef, gap, cost, err := money.ExchangeCost(mon(t, c.Sent), mon(t, c.Fee), mon(t, c.Received), dec(t, c.Ref))
-		return map[string][2]string{
-			"atRef": {atRef.String(), atRef.Currency},
-			"gap":   {gap.String(), gap.Currency},
-			"cost":  {cost.String(), cost.Currency},
-		}, err
 	}
 	t.Fatalf("unknown function %q", c.Fn)
 	return nil, nil
@@ -130,7 +101,7 @@ func run(t *testing.T, c testCase) (any, error) {
 
 func TestSharedCases(t *testing.T) {
 	for i, c := range load(t).Cases {
-		if c.Fn == "evaluate" { // browser only
+		if c.Fn == "evaluate" || c.Fn == "split" { // browser only
 			continue
 		}
 		t.Run(fmt.Sprintf("%d_%s", i, c.Fn), func(t *testing.T) {
@@ -183,23 +154,6 @@ func TestRandomAgreesWithBrowser(t *testing.T) {
 	for range random.Count {
 		i := next() % 3
 		cur, d := []string{"CHF", "JPY", "KWD"}[i], []int{2, 0, 3}[i]
-		total := next() * (next()%1000 + 1)
-		if next()%2 == 1 {
-			total = -total
-		}
-		w := make([]int, next()%6+1)
-		for j := range w {
-			w[j] = next() % 1000
-		}
-		w[0]++
-		ws := make([]apd.Decimal, len(w))
-		for j := range w {
-			ws[j] = *apd.New(int64(w[j]), 0)
-		}
-		parts, err := money.Split(mon(t, [2]string{format(total, d), cur}), ws)
-		if err != nil {
-			t.Fatal(err)
-		}
 		out, in := next(), next()%100000+1
 		rate, err := money.Rate(mon(t, [2]string{format(out, d), cur}), mon(t, [2]string{format(in, d), cur}))
 		if err != nil {
@@ -219,38 +173,10 @@ func TestRandomAgreesWithBrowser(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lines = append(lines, strings.Join([]string{cur, strings.Join(strs(parts), ","), plain(rate), rounded.String()}, ";"))
+		lines = append(lines, strings.Join([]string{cur, plain(rate), rounded.String()}, ";"))
 	}
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(lines, "\n")))); got != random.SHA256 {
 		t.Errorf("digest %s, want %s; first line %s", got, random.SHA256, lines[0])
-	}
-}
-
-func TestSplitSumsToTotal(t *testing.T) {
-	r := rand.New(rand.NewPCG(1, 2))
-	for range 1000 {
-		total, err := money.Round(*apd.New(r.Int64N(2e12)-1e12, -2), "CHF")
-		if err != nil {
-			t.Fatal(err)
-		}
-		ws := make([]apd.Decimal, r.IntN(8)+1)
-		for i := range ws {
-			ws[i] = *apd.New(r.Int64N(10000), int32(r.IntN(3))-2)
-		}
-		ws[0] = *apd.New(r.Int64N(100)+1, 0)
-		parts, err := money.Split(total, ws)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sum, _ := money.Parse("0", "CHF")
-		for _, p := range parts {
-			if sum, err = sum.Add(p); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if sum.String() != total.String() {
-			t.Fatalf("split %s by %v: parts %v sum to %s", total, ws, strs(parts), sum)
-		}
 	}
 }
 

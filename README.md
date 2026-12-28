@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/fjacquet/talent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fjacquet/talent/actions/workflows/ci.yml)
 [![Documentation](https://github.com/fjacquet/talent/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/fjacquet/talent/actions/workflows/docs.yml)
-[![Version : alpha](https://img.shields.io/badge/version-alpha-orange)](#talent)
+[![Version](https://img.shields.io/github/v/release/fjacquet/talent?label=version&color=0f5c4b)](https://github.com/fjacquet/talent/releases/latest)
 [![Guide en ligne](https://img.shields.io/badge/guide-en%20ligne-0f5c4b)](https://fjacquet.github.io/talent/)
 [![Licence : MIT](https://img.shields.io/badge/licence-MIT-yellow)](LICENSE)
 
@@ -18,17 +18,18 @@ navigateur, sur téléphone comme sur ordinateur.
 *Talent is a self-hosted, multi-currency family budget app. The documentation is in French; the
 interface is in French and English.*
 
-> **Version alpha.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
+> **Version 0.1.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
 > d'accès et tenir ses comptes à l'écran : comptes en plusieurs devises avec leur logo, saisie,
 > virements et changes, liste des opérations, gestion des conflits et « Défaire », import des relevés
 > bancaires avec aperçu, contrôle avec la banque, rapports, export, invitation des membres de la famille et
 > partage des comptes, avec l'application installée la lecture et la saisie sans réseau, et la
 > reprise de l'historique d'une autre application, comptes de titres et de crypto avec
-> positions, cours saisis ou automatiques.
+> positions, cours saisis ou automatiques, échéances, budgets, prévision, courbes et Sankey.
+> C'est une première version : gardez vos relevés de banque et vérifiez vos sauvegardes.
 
 > **Cours automatiques.** « Cours fournis par [Yahoo Finance](https://finance.yahoo.com/) » : le serveur
-> lui envoie les symboles (ou l'ISIN lors d'une recherche) des titres que quelqu'un a choisi de suivre,
-> jamais une quantité, un montant ni un nom. Le service n'est pas officiel et Yahoo n'a aucun lien avec
+> lui envoie le texte cherché (symbole ou ISIN) et les symboles des titres que quelqu'un a choisi de suivre,
+> avec une date, jamais une quantité, un montant ni un nom. Le service n'est pas officiel et Yahoo n'a aucun lien avec
 > Talent. `TALENT_QUOTES=off` l'éteint.
 
 > **Catégories proposées (facultatif).** Si la personne qui héberge règle un service d'IA, il reçoit sur
@@ -52,13 +53,15 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 
 | Étape | Contenu | État |
 | --- | --- | --- |
-| Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Presque terminé |
+| Fondations | Serveur, base, interface installable, déploiement, sauvegarde | Terminé |
 | Comptes | Connexion par clé d'accès, comptes, opérations, virements et changes | À l'écran |
 | Imports | Relevés bancaires, rapprochement, catégories | À l’écran |
 | Historique | Reprise des anciennes données, rapports, export | À l’écran |
 | Partage | Invitations, partage et usage hors ligne | À l'écran |
 | Échéances | Ce qui se répète, calendrier, solde minimal ([guide](docs/echeances.md)) | À l'écran |
 | Budgets | Budgets et [objectifs d'épargne](docs/budgets.md) | À l'écran |
+| Titres | Titres et crypto, cours automatiques, imports ([guide](docs/titres.md)) | À l'écran |
+| Courbes | Patrimoine, comptes, catégories, budgets, cours, et Sankey ([guide](docs/rapports.md)) | À l'écran |
 
 ## Confidentialité
 

@@ -39,6 +39,7 @@ var (
 // Listing is one quotation of a security: the same one may have several, in several currencies.
 type Listing struct {
 	Symbol, Name, Exchange, Currency string
+	Crypto                           bool
 }
 
 // Close is the price of one unit at the end of a day, as it was that day.
@@ -178,6 +179,7 @@ func (c *Client) History(ctx context.Context, symbol string, from time.Time) (Hi
 			Result []struct {
 				Meta struct {
 					Currency, Symbol, ExchangeName, FullExchangeName, LongName, ShortName string
+					InstrumentType                                                        string
 					GMTOffset                                                             int64
 					PriceHint                                                             int
 				}
@@ -208,7 +210,8 @@ func (c *Client) History(ctx context.Context, symbol string, from time.Time) (Hi
 		return History{}, ErrFailed
 	}
 	out := History{Listing: Listing{Symbol: symbol, Name: cmp.Or(m.LongName, m.ShortName),
-		Exchange: cmp.Or(m.FullExchangeName, m.ExchangeName), Currency: m.Currency}}
+		Exchange: cmp.Or(m.FullExchangeName, m.ExchangeName), Currency: m.Currency,
+		Crypto: m.InstrumentType == "CRYPTOCURRENCY"}}
 	decimals, hundredths := min(max(m.PriceHint, 4), invest.PriceDecimals-2), false
 	if currency, ok := minor[m.Currency]; ok {
 		out.Currency, hundredths, decimals = currency, true, decimals+2

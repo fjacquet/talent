@@ -21,7 +21,7 @@ import (
 // fakeVisit stands for the web: a site that starts with "found", a brand of the tests or "zorblat"
 // answers, and its page calls itself after its name.
 func fakeVisit(_ context.Context, site string) ([]byte, []string, error) {
-	name := strings.TrimPrefix(site, "www.")
+	name := strings.TrimPrefix(strings.TrimPrefix(site, "www."), "digital.")
 	name, _, _ = strings.Cut(name, ".")
 	switch {
 	case strings.HasPrefix(name, "found"), name == "migros", name == "sbb", name == "zorblat":
@@ -261,7 +261,7 @@ func TestSearchProposesAndApplies(t *testing.T) {
 
 	// The fourth file: out, and in again.
 	out := s.ann.do("GET", s.base+"/known-labels/sites.yaml", nil)
-	for _, line := range []string{"migros lausanne: www.migros.ch", "sbb exemple: www.sbb.ch", "zorblat quimper sa: found.example.org"} {
+	for _, line := range []string{"migros lausanne: www.migros.ch", "sbb exemple: digital.sbb.ch", "zorblat quimper sa: found.example.org"} {
 		if !strings.Contains(out.Body.String(), line) {
 			t.Errorf("sites.yaml lacks %q: %s", line, out.Body)
 		}

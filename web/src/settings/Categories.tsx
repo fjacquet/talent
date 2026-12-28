@@ -32,7 +32,7 @@ export function Categories() {
   const { space } = useSession()
   const query = useQuery(categoriesQuery(space.id))
   const [target, setTarget] = useState<Target>()
-  const list = [...(query.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  const list = (query.data ?? []).toSorted((a, b) => a.name.localeCompare(b.name))
   const row = (c: Category) => (
     <button type="button" className="link-row" onClick={() => setTarget({ category: c })}>
       <Disc name={c.name} icon={c.icon} color={c.color} />

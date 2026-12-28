@@ -155,6 +155,7 @@ func TestVolume(t *testing.T) {
 	first, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{})
 	b.must(err)
 	t.Logf("Bruno reads %d operations", first.Count)
+	aYear := ledger.Date(time.Now().AddDate(-1, 0, 0).Format(time.DateOnly))
 	measure("list, first page", list(ledger.ListFilter{}))
 	measure("list, next page", list(ledger.ListFilter{Cursor: first.NextCursor}))
 	measure("list of one account", list(ledger.ListFilter{Account: &accounts[1]}))
@@ -179,7 +180,25 @@ func TestVolume(t *testing.T) {
 		return err
 	})
 	measure("net worth by month, six years", func() error {
-		_, err := b.NetWorth(ctx, b.Bruno, "2021-01-01", "", "month")
+		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: "2021-01-01", Step: "month"})
+		return err
+	})
+	measure("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "week"}); return err })
+	measure("net worth by day over a year", func() error {
+		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: aYear, Step: "day"})
+		return err
+	})
+	measure("net worth, all", func() error { _, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "auto"}); return err })
+	measure("one account, all", func() error {
+		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "auto", Account: &accounts[1]})
+		return err
+	})
+	measure("running total of a category, a year", func() error {
+		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{From: aYear, Category: &b.Food, Side: "spent", Currency: "CHF"})
+		return err
+	})
+	measure("running total of a category, all", func() error {
+		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{Category: &b.Food, Side: "spent", Currency: "CHF"})
 		return err
 	})
 	measure("list behind a report row", list(ledger.ListFilter{Category: &b.Food, Subcategories: true, Side: "spent", State: "posted"}))
@@ -282,6 +301,10 @@ func TestVolumeBudgets(t *testing.T) {
 		if err == nil {
 			line = list[0].Lines[0].ID
 		}
+		return err
+	})
+	measure("running total of a budget line", func() error {
+		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{Budget: &id, Line: &line, Date: day})
 		return err
 	})
 	measure("list of a budget line", func() error {
@@ -390,5 +413,22 @@ func TestVolumeRules(t *testing.T) {
 			_, err := b.SaveImportRule(ctx, b.Alice, saved.Rule.ID, saved.Rule, c.apply)
 			b.must(err)
 		})
+	}
+}
+
+// Reading by id sorts in the order asked: the offline copy asks for 20 000 at once.
+func TestVolumeByID(t *testing.T) {
+	b := newBook(t)
+	ids := make([]uuid.UUID, 20_000)
+	for i := range ids {
+		ids[i] = uuid.NewV7()
+	}
+	begin := time.Now()
+	var n int
+	b.must(b.db.App.Read(ctx, b.Alice, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT id FROM "+ledger.IDsInOrder+" ORDER BY n) q", ids).Scan(&n)
+	}))
+	if took := time.Since(begin); n != len(ids) || took > 300*time.Millisecond {
+		t.Errorf("%d ids in order in %v", n, took)
 	}
 }

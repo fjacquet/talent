@@ -89,3 +89,27 @@ func TestImportAnswerVolume(t *testing.T) {
 		})
 	}
 }
+
+// Books of many payees do not stop the preview of a file of as many new names: the names are looked
+// up together, within the statement timeout.
+func TestImportManyPayeesVolume(t *testing.T) {
+	b := newBook(t)
+	file := func(prefix string) []byte {
+		list := make([]bankEntry, 5000)
+		for i := range list {
+			list[i] = bankEntry{1 + i%28, -100 - i%700, fmt.Sprintf("%s%d", prefix, i),
+				fmt.Sprintf("PMT CARTE %s %c%c%c", prefix, 'A'+i%26, 'A'+i/26%26, 'A'+i/676%26)}
+		}
+		return camt(ibanJoint, 100_000_000, 1, 31, list)
+	}
+	b.load(b.Alice, file("OLD"))
+	start := time.Now()
+	p := b.preview(b.Alice, file("NEW"))
+	t.Logf("preview: %v", time.Since(start).Round(time.Millisecond))
+	if p.Counts["new"] != 5000 {
+		t.Fatalf("counts = %v", p.Counts)
+	}
+	start = time.Now()
+	b.commit(b.Alice, p)
+	t.Logf("commit: %v", time.Since(start).Round(time.Millisecond))
+}

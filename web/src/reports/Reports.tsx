@@ -1,11 +1,11 @@
 // Spent and received by category, payee or account, and net worth. Every row opens its operations.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Printer, Save } from 'lucide-react'
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { accountsQuery } from '../api/queries'
+import { accountsQuery, categoriesQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, shiftMonth, today } from '../lib/dateInput'
@@ -15,17 +15,25 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
+import { useChart } from '../ui/useChart'
 import { compare } from './compare'
 import { Comparison } from './Comparison'
 import { Forecast } from './Forecast'
 import { NetWorth } from './NetWorth'
 import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
+import { Sankey } from './Sankey'
 import { NameDialog, SavedReports, useSavedReports, type ReportSettings, type SavedReport } from './Saved'
 import { Segments } from './Segments'
+import { shareText } from '../lib/share'
+import { DateRange } from '../ui/DateRange'
 
 type Row = components['schemas']['ReportRow']
 type Side = 'spent' | 'received'
 type By = 'category' | 'payee' | 'account'
+
+/** The server answers the names as they are kept: a starting category has one per language. */
+const renamed = (rows: Row[], names: Map<string | null | undefined, string>): Row[] =>
+  rows.map((r) => ({ ...r, name: names.get(r.id) ?? r.name, ...(r.children && { children: renamed(r.children, names) }) }))
 
 // No account has it: a saved report of which none is read any longer shows nothing, and says no more.
 const noAccount = '00000000-0000-0000-0000-000000000000'
@@ -55,15 +63,30 @@ export function Reports() {
   // A free period still being typed compares with nothing.
   const sides = comparison && range.from && range.from <= range.to ? compared(period, range, comparison, today()) : undefined
 
+  const categories = useQuery(categoriesQuery(space.id))
+  const names = new Map<string | null | undefined, string>(categories.data?.map((c) => [c.id, c.name]))
+
   const spending = ({ from, to }: Range) => ({
     queryKey: ['spending', space.id, { from, to }, by, among],
     placeholderData: keepPreviousData,
-    queryFn: async () =>
-      (
+    // With the grouping it answers: while another loads, the data shown is still that of the last one.
+    queryFn: async () => ({
+      ...(
         await api.GET('/spaces/{space}/reports/spending', {
           params: { path: { space: space.id }, query: { by, among, ...(from && { from }), ...(to && { to }) } },
         })
       ).data!,
+      by,
+    }),
+    select: (data: components['schemas']['SpendingReport'] & { by: By }) =>
+      data.by !== 'category' ? data : {
+        ...data,
+        currencies: data.currencies.map((c) => ({
+          ...c,
+          spent: { ...c.spent, rows: renamed(c.spent.rows, names) },
+          received: { ...c.received, rows: renamed(c.received.rows, names) },
+        })),
+      },
   })
   const report = useQuery(spending(sides?.current ?? range))
   const other = useQuery({ ...spending(sides?.other ?? range), enabled: !!sides })
@@ -74,6 +97,7 @@ export function Reports() {
   const choose = (id: string, on: boolean) =>
     set({ accounts: readable.filter((a) => (a.id === id ? on : among?.includes(a.id))).map((a) => a.id).join(',') })
 
+  const [chart, setChart] = useChart('report', ['sankey', 'bars'])
   const saved = useSavedReports()
   const [naming, setNaming] = useState(false)
   const compareField = useId()
@@ -114,8 +138,8 @@ export function Reports() {
   }
 
   /** The list of the operations behind a row, with the same filters. */
-  const operations = (row: Row, currency: string, of = sides?.current ?? range) => {
-    const query = new URLSearchParams({ state: 'posted', side, currency })
+  const operations = (row: Row, currency: string, of = sides?.current ?? range, on = side) => {
+    const query = new URLSearchParams({ state: 'posted', side: on, currency })
     if (of.from) query.set('from', of.from)
     if (of.to) query.set('to', of.to)
     if (among) query.set('among', among.join(','))
@@ -127,11 +151,7 @@ export function Reports() {
     }
     return `/operations?${query}`
   }
-  // What is there, however little, is not "0 %".
-  const percent = (share: number) => {
-    const format = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 })
-    return share < 0.005 ? `< ${format.format(0.01)}` : format.format(share)
-  }
+  const percent = (share: number) => shareText(share, i18n.language)
   const nameOf = (row: Row) => (row.direct ? t('directly') : row.id ? row.name : t(by === 'payee' ? 'noPayee' : 'noCategory'))
 
   const periodText = period === 'free' ? (range.from && range.to ? rangeText(range) : '') : name
@@ -165,14 +185,7 @@ export function Reports() {
       />
       {period === 'free' ? (
         <div className="period-free">
-          <label className="field">
-            <span>{t('dateFrom')}</span>
-            <input type="date" value={range.from} onChange={(event) => set({ from: event.target.value })} />
-          </label>
-          <label className="field">
-            <span>{t('dateTo')}</span>
-            <input type="date" value={range.to} onChange={(event) => set({ to: event.target.value })} />
-          </label>
+          <DateRange from={range.from} to={range.to} set={set} />
         </div>
       ) : (
         <div className="period-nav">
@@ -232,6 +245,19 @@ export function Reports() {
       </div>
 
       {sides && <p className="hint compared">{comparedText}</p>}
+      {!sides && by === 'category' && (
+        <div className="no-print">
+          <Segments
+            label={t('chartKind')}
+            value={chart}
+            options={[
+              ['sankey', 'Sankey'],
+              ['bars', t('chartBars')],
+            ]}
+            onChange={setChart}
+          />
+        </div>
+      )}
       {sides ? (
         // Figures of another period or grouping must not stand under these dates.
         !report.data || !other.data || report.isPlaceholderData || other.isPlaceholderData ? (
@@ -249,8 +275,9 @@ export function Reports() {
         <Pending queries={[report]} />
       ) : (
         <div className={report.isPlaceholderData ? 'reports old' : 'reports'} aria-busy={report.isPlaceholderData}>
-          {report.data.currencies.map(({ currency, ...sections }) => {
-            const section = sections[side]
+          {report.data.currencies.map((figures) => {
+            const { currency } = figures
+            const section = figures[side]
             const row = (r: Row) => {
               // A share of the total; a row or a total that refunds turned around has none.
               const total = new D(section.total.amount)
@@ -272,14 +299,20 @@ export function Reports() {
               )
             }
             return (
-              <Card key={currency} className="report">
-                <h2>{currency}</h2>
-                <p className="total">
-                  <span>{t(side === 'spent' ? 'totalSpent' : 'totalReceived')}</span>
-                  <Money value={section.total.amount} currency={currency} emphasis />
-                </p>
-                {section.rows.length ? <ul className="report-rows">{section.rows.map(row)}</ul> : <p className="hint">{t('nothingInPeriod')}</p>}
-              </Card>
+              <Fragment key={currency}>
+                {/* The rows of another grouping, still shown while this one loads, are not drawn as categories. */}
+                {chart === 'sankey' && by === 'category' && report.data.by === 'category' && (
+                  <Sankey key={`${range.from} ${range.to} ${among}`} report={figures} link={(r, on) => operations(r, currency, range, on)} />
+                )}
+                <Card className="report">
+                  <h2>{currency}</h2>
+                  <p className="total">
+                    <span>{t(side === 'spent' ? 'totalSpent' : 'totalReceived')}</span>
+                    <Money value={section.total.amount} currency={currency} emphasis />
+                  </p>
+                  {section.rows.length ? <ul className="report-rows">{section.rows.map(row)}</ul> : <p className="hint">{t('nothingInPeriod')}</p>}
+                </Card>
+              </Fragment>
             )
           })}
           {report.data.out_of_range?.map((currency) => (

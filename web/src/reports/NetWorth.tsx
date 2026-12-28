@@ -1,49 +1,69 @@
-// What the accounts were worth at the end of each step: a line and the same figures in a table, per currency.
+// What the accounts were worth at the end of each step, or one account alone: a line that is read day by day
+// and the same figures in a table, per currency.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
+import { accountsQuery, type Account } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { dateText } from '../lib/dateInput'
+import { dateText, shiftDate, shiftMonth, today } from '../lib/dateInput'
+import { formatMoney } from '../money/money'
 import { Card } from '../ui/Card'
+import { Curve } from '../ui/Curve'
+import { Figures } from '../ui/Figures'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
-import { runs } from './runs'
+import type { Period } from '../ui/points'
+import { ofCurrency, ThatDay } from '../ui/ThatDay'
 import { Segments } from './Segments'
 
 type Line = components['schemas']['NetWorthReport']['currencies'][number]
-type Step = 'month' | 'quarter' | 'year'
 
-export function NetWorth() {
+type Level = { value: string; label: string }
+
+/** With an account, its line alone; level is then a line to reach, in its currency. */
+export function NetWorth({ account, level }: { account?: Account; level?: Level }) {
   const { t } = useTranslation()
   const { space } = useSession()
-  const [step, setStep] = useState<Step>('month')
-  const report = useQuery({
-    queryKey: ['net-worth', space.id, step],
-    placeholderData: keepPreviousData,
+  const [period, setPeriod] = useState<Period>('year')
+  const month = { ...(account && { account: account.id }), step: 'day' } as const
+  const netWorth = <Q extends typeof month | { account?: string; step: 'day' | 'auto'; from?: string }>(query: Q) => ({
+    queryKey: ['net-worth', space.id, query],
     queryFn: async () =>
-      (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space: space.id }, query: { step } } })).data!,
+      (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space: space.id }, query } })).data!,
   })
+  // An account says that it is closed, not when: the last month of its line gives the day that its year
+  // is counted back from.
+  const back = period === 'year' && !!account?.closed
+  const closing = useQuery({ ...netWorth(month), enabled: back })
+  const end = closing.data?.currencies.map((line) => line.points[line.points.length - 1].date).sort().pop()
+  // A year asks every day of it; all asks the finest step that fits, from the first account on.
+  const query =
+    period === 'month' ? month
+    : period === 'year' ? { ...month, from: shiftMonth((back && end) || today(), -12) }
+    : { ...month, step: 'auto' as const }
+  const id = account ? 'account-curve' : 'net-worth'
+  const report = useQuery({ ...netWorth(query), enabled: !back || !!closing.data, placeholderData: keepPreviousData })
   return (
-    <section aria-labelledby="net-worth" className="no-print">
-      <h2 id="net-worth">{t('netWorth')}</h2>
+    <section aria-labelledby={id} className="no-print">
+      <h2 id={id}>{t(account ? 'accountCurve' : 'netWorth')}</h2>
       <Segments
-        label={t('netWorthStep')}
-        value={step}
+        label={t(account ? 'accountCurvePeriod' : 'netWorthStep')}
+        value={period}
         options={[
-          ['month', t('byMonth')],
-          ['quarter', t('byQuarter')],
-          ['year', t('byYear')],
+          ['month', t('curveMonth')],
+          ['year', t('curveYear')],
+          ['all', t('curveAll')],
         ]}
-        onChange={setStep}
+        onChange={setPeriod}
       />
       {!report.data ? (
-        <Pending queries={[report]} />
+        <Pending queries={[closing, report]} />
       ) : (
         <>
           {report.data.currencies.map((line) => (
-            <History key={line.currency} line={line} />
+            <History key={line.currency} line={line} period={period} stale={report.isPlaceholderData} account={account} level={level} />
           ))}
           {report.data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
@@ -51,99 +71,74 @@ export function NetWorth() {
             </p>
           ))}
           {report.data.left_out > 0 && <p className="hint">{t('leftOut', { count: report.data.left_out })}</p>}
-          {!report.data.currencies.length && !report.data.out_of_range && <p>{t('noHistory')}</p>}
+          {!report.data.currencies.length && !report.data.out_of_range && <p>{t(account ? 'noCurve' : 'noHistory')}</p>}
         </>
       )}
     </section>
   )
 }
 
-const width = 320
-const height = 120
-const margin = 6
-
-function History({ line }: { line: Line }) {
+function History({ line, period, stale, account, level }: {
+  line: Line
+  period: Period
+  /** The figures are still those of the period before. */
+  stale: boolean
+  account?: Account
+  level?: Level
+}) {
   const { t, i18n } = useTranslation()
+  const { space } = useSession()
+  const accounts = useQuery(accountsQuery(space.id)).data?.accounts
   const { currency, points } = line
+  // Over steps longer than a day, the first point also stands for all that came before it.
+  const long = points.length > 1 && shiftDate(points[0].date, 1) !== points[1].date
+  // An account lists its own operations, in the total or not. One of securities has money in its currency alone.
+  const filter: Record<string, string> | undefined = !account
+    ? accounts && ofCurrency(accounts, currency, (a) => a.in_total)
+    : currency === account.currency
+      ? { account: account.id, ...(account.type === 'invest' && { currency }) }
+      : undefined
+  const title = t(account ? 'accountCurveIn' : 'netWorthIn', { currency })
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
-  // Floats place the dots; the figures shown are the amounts as they came.
-  // A day on which nothing of the currency is known has no dot.
-  const known = points.flatMap((p) => (p.balance ? [{ date: p.date, balance: p.balance }] : []))
-  const values = known.map((p) => Number(p.balance.amount))
-  const low = Math.min(...values)
-  const high = Math.max(...values)
-  const x = (i: number) => (points.length < 2 ? width / 2 : margin + (i * (width - 2 * margin)) / (points.length - 1))
-  const y = (v: number) => (high === low ? height / 2 : margin + ((high - v) * (height - 2 * margin)) / (high - low))
   const last = points[points.length - 1]
-  const unpriced = last.unpriced && <p className="hint">{t('unpriced', { what: last.unpriced.join(', ') })}</p>
-  if (!known.length) {
+  const unpriced = (names?: string[]) => names && <p className="hint">{t('unpriced', { what: names.join(', ') })}</p>
+  if (!points.some((p) => p.balance)) {
     return (
       <Card className="history-card">
-        <h3>{t('netWorthIn', { currency })}</h3>
+        <h3>{title}</h3>
         <p className="now">{t('valueUnknown')}</p>
-        {unpriced}
+        {unpriced(last.unpriced)}
       </Card>
     )
   }
-  const highest = known[values.indexOf(high)].balance
-  const lowest = known[values.indexOf(low)].balance
   return (
     <Card className="history-card">
-      <h3>{t('netWorthIn', { currency })}</h3>
-      <p className="now">
-        {last.balance ? <Money value={last.balance.amount} currency={currency} emphasis /> : t('valueUnknown')}
-      </p>
-      {unpriced}
-      <p className="hint">
-        {t('highest')} <Money value={highest.amount} currency={currency} />
-      </p>
-      <svg
-        className="line-chart"
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={t('chartLabel', { currency, from: day(points[0].date), to: day(last.date) })}
+      <h3>{title}</h3>
+      <Curve
+        key={period}
+        stale={stale}
+        label={t(account ? 'accountCurveLabel' : 'chartLabel', { currency, from: day(points[0].date), to: day(last.date) })}
+        points={points.map((p) => ({ day: p.date, value: p.balance?.amount }))}
+        say={(value) => <Money value={value} currency={currency} emphasis />}
+        text={(value) => formatMoney({ amount: value, currency }, i18n.language)}
+        level={currency === account?.currency ? level : undefined}
       >
-        {low < 0 && high > 0 && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
-        {/* A day without a figure leaves a gap. */}
-        {runs(points.map((p) => (p.balance ? Number(p.balance.amount) : undefined))).map((run) => (
-          <g key={run[0][0]}>
-            <polyline points={run.map(([i, v]) => `${x(i)},${y(v)}`).join(' ')} />
-            {run.map(([i, v]) => (
-              <circle key={points[i].date} cx={x(i)} cy={y(v)} r={3} />
-            ))}
-          </g>
-        ))}
-      </svg>
-      <p className="hint">
-        {t('lowest')} <Money value={lowest.amount} currency={currency} />
-      </p>
-      <p className="hint span">
-        <span>{day(points[0].date)}</span>
-        <span>{day(last.date)}</span>
-      </p>
-      <details>
-        <summary className="button plain">{t('figures')}</summary>
-        <table>
-          <caption className="sr-only">{t('netWorthIn', { currency })}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('date')}</th>
-              <th scope="col">{t('balance')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((p) => (
-              <tr key={p.date}>
-                <th scope="row">{day(p.date)}</th>
-                <td>
-                  {p.balance ? <Money value={p.balance.amount} currency={currency} /> : t('valueUnknown')}
-                  {p.unpriced && <small className="hint">{t('unpriced', { what: p.unpriced.join(', ') })}</small>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+        {(from, to) => (
+          <>
+            {unpriced(points.find((p) => p.date === to)?.unpriced)}
+            {filter && (
+              <ThatDay
+                from={long && to === points[0].date ? '' : from}
+                to={to}
+                // The last figure counts what is dated tomorrow; a closed account ends before.
+                until={to === last.date && !account?.closed ? shiftDate(to, 1) : to}
+                filter={filter}
+              />
+            )}
+          </>
+        )}
+      </Curve>
+      <Figures title={title} column={t('balance')} currency={currency} rows={points} day={day} />
     </Card>
   )
 }

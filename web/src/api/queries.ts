@@ -45,6 +45,16 @@ export function useBooks(space: string) {
   }
 }
 
+/** A write that is refused, perhaps as changed meanwhile: what is shown is read again. */
+export function useRenewing() {
+  const refresh = useRefresh()
+  return <T>(asked: Promise<T>) =>
+    asked.catch((error: unknown) => {
+      void refresh()
+      throw error
+    })
+}
+
 /** After a change: a change to one thing shows in many figures, so all are asked for again. */
 export const useRefresh = () => {
   const queries = useQueryClient()

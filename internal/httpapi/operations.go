@@ -235,9 +235,35 @@ func (a *api) spending(w http.ResponseWriter, r *http.Request) {
 	a.reply(w, http.StatusOK, report, err)
 }
 
+func (a *api) runningTotal(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	query := ledger.RunningQuery{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), Date: ledger.Date(q.Get("date")),
+		Side: q.Get("side"), Currency: q.Get("currency"), Subcategories: q.Get("subcategories") == "true"}
+	var ok bool
+	if query.Category, query.Uncategorized, ok = queryIDOrNone(w, r, "category"); !ok {
+		return
+	}
+	if query.Among, ok = queryIDs(w, r, "among"); !ok {
+		return
+	}
+	if query.Budget, ok = queryID(w, r, "budget"); !ok {
+		return
+	}
+	if query.Line, ok = queryID(w, r, "line"); !ok {
+		return
+	}
+	report, err := a.ledger.RunningTotal(r.Context(), membership(r).who, query)
+	a.reply(w, http.StatusOK, report, err)
+}
+
 func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, ledger.Date(q.Get("from")), ledger.Date(q.Get("to")), q.Get("step"))
+	query := ledger.NetWorthQuery{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), Step: q.Get("step")}
+	var ok bool
+	if query.Account, ok = queryID(w, r, "account"); !ok {
+		return
+	}
+	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, query)
 	a.reply(w, http.StatusOK, report, err)
 }
 

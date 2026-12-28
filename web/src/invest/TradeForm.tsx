@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
-import { accountsQuery, useRefresh, type Account } from '../api/queries'
+import { accountsQuery, useRefresh, useRenewing, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
 import { today } from '../lib/dateInput'
@@ -38,17 +38,24 @@ export function TradeScreen() {
   // Only an edit needs the movement as it is.
   const holding = useQuery({ ...holdingQuery(space.id, search.get('holding') ?? ''), enabled: !!trade })
   const account = accounts.data?.accounts.find((a) => a.id === id)
-  const current = trade ? holding.data?.trades.find((x) => x.id === trade) : undefined
+  // As first read for this visit, never as it was left: the form keeps it, whatever is read later.
+  const fresh = holding.isFetchedAfterMount && !holding.error
+  const current = fresh ? holding.data?.trades.find((x) => x.id === trade) : undefined
+  const [opened, setOpened] = useState<Trade>()
+  if (current && opened?.id !== current.id) setOpened(current)
+  const shown = opened?.id === trade ? opened : undefined
   if (accounts.data && !canEdit(account)) return <Navigate to="/accounts" replace />
   if (positions.data && !positions.data.length) return <Navigate to={`/accounts/${id}`} replace />
-  if (trade && holding.data && !current) return <Navigate to={`/accounts/${id}`} replace />
-  const ready = account && positions.data && (!trade || current)
+  // Deleted while it was being edited: the form stays, and the refused save says why.
+  if (trade && fresh && !current && !shown) return <Navigate to={`/accounts/${id}`} replace />
+  const ready = account && positions.data && (!trade || shown)
   return (
     <Page title={t(trade ? 'editTrade' : 'newTrade')}>
       {ready ? (
-        <Form key={current?.version ?? 'new'} account={account} positions={positions.data!} trade={current} />
+        <Form key={shown?.id ?? 'new'} account={account} positions={positions.data!} trade={shown} />
       ) : (
-        <Pending queries={trade ? [accounts, positions, holding] : [accounts, positions]} />
+        // What was read before this visit is not shown: a failed reading says so instead.
+        <Pending queries={trade ? [accounts, positions, fresh ? holding : { ...holding, data: undefined }] : [accounts, positions]} />
       )}
     </Page>
   )
@@ -59,6 +66,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   const { space } = useSession()
   const navigate = useNavigate()
   const refresh = useRefresh()
+  const renewing = useRenewing()
   const toast = useToast()
   const undo = useUndo()
   const [search] = useSearchParams()
@@ -134,7 +142,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
       ...(kind === 'swap' && { to_holding_id: to || others[0]?.id, to_quantity: parseDecimal(toQuantity) ?? '' }),
     }
     const path = { space: space.id }
-    if (trade) await api.PUT('/spaces/{space}/trades/{id}', { params: { path: { ...path, id: trade.id } }, body: { ...body, id: trade.id, version: trade.version } })
+    if (trade) await renewing(api.PUT('/spaces/{space}/trades/{id}', { params: { path: { ...path, id: trade.id } }, body: { ...body, id: trade.id, version: trade.version } }))
     else await api.POST('/spaces/{space}/trades', { params: { path }, body: { ...body, id } })
     localStorage.setItem(lastHolding(account.id), holding.id)
     navigate(`/holdings/${holding.id}`, { replace: true })
@@ -145,8 +153,11 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
   async function change(action: 'cancel' | 'restore' | 'delete') {
     const path = { space: space.id, id: trade!.id }
     const body = { version: trade!.version }
-    if (action === 'delete') await api.DELETE('/spaces/{space}/trades/{id}', { params: { path }, body })
-    else await api.POST('/spaces/{space}/trades/{id}/{action}', { params: { path: { ...path, action } }, body })
+    await renewing<unknown>(
+      action === 'delete'
+        ? api.DELETE('/spaces/{space}/trades/{id}', { params: { path }, body })
+        : api.POST('/spaces/{space}/trades/{id}/{action}', { params: { path: { ...path, action } }, body }),
+    )
     navigate(`/holdings/${holding.id}`, { replace: true })
     toast({ message: t(action === 'delete' ? 'tradeDeleted' : 'saved'), action: { label: t('undo'), run: undo } })
     await refresh()
@@ -172,7 +183,7 @@ function Form({ account, positions, trade }: { account: Account; positions: Posi
           <Card>
             <label className="field">
               <span>{t('holding')}</span>
-              <select value={holding.id} disabled={!!trade} onChange={(event) => (setHolding(event.target.value), setKind('buy'))}>
+              <select value={holding.id} disabled={!!trade} onChange={(event) => (setHolding(event.target.value), setKind('buy'), setTo(''))}>
                 {positions.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.currency})

@@ -16,6 +16,7 @@ import { logoUrl } from '../ui/LogoPicker'
 import { Money } from '../ui/Money'
 import { answer, answered, booked, choiceValue, doubtful, fromValue, reasonKeys, type Choice, type Row, type Target } from './model'
 import { Select } from './Select'
+import { CategoryOptions } from '../operations/CategoryOptions'
 
 export type Books = { accounts: Map<string, Account>; categories: Map<string, Category> }
 export type Pages = { data?: { pages: { rows: Row[] }[] }; hasNextPage: boolean; isFetchingNextPage: boolean; error: unknown; fetchNextPage: () => unknown }
@@ -295,11 +296,7 @@ function RowDialog({ row, books, onChoice, onClose }: { row: Row; books: Books; 
           >
             {!!row.parts && <option value="each">{t('importEachLine')}</option>}
             <option value="">{t('noCategory')}</option>
-            {tree([...books.categories.values()]).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.parent_id ? `\u2003${c.name}` : c.name}
-              </option>
-            ))}
+            <CategoryOptions categories={tree([...books.categories.values()])} />
         </Select>
       )}
       {(linking || moves) && !leftOut && (

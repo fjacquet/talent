@@ -541,7 +541,8 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 	skip := -1
 	if format == "csv" {
 		guessed, header, sample, err := statement.Guess(file.Data)
-		if err != nil && mapping == nil {
+		// Too large is so with the columns given too: the check of DataLines needs what was guessed.
+		if err != nil && (mapping == nil || errors.Is(err, statement.ErrTooLarge)) {
 			return out, importError(err)
 		}
 		saved.Header = header

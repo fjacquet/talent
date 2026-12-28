@@ -36,8 +36,10 @@ test('securities: a purchase in fractions, a taxed dividend, a price and the und
   await check(page, 'account-empty')
 
   await button(page, 'Nouveau titre').click()
+  // The server of the test has no quotes: the search leads to the form by hand, with what was typed.
+  await page.getByLabel('Symbole ou ISIN').fill('sexa')
+  await page.getByLabel('Symbole ou ISIN').press('Enter')
   await page.getByLabel('Nom', { exact: true }).fill('Société Exemple')
-  await page.getByLabel('Symbole').fill('sexa')
   await expect(page.getByLabel('Devise')).toHaveValue('USD')
   await check(page, 'new-holding')
   await button(page, 'Enregistrer').click()

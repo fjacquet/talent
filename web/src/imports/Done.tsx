@@ -17,6 +17,7 @@ import { reasonKeys, type Outcome, type Reason } from './model'
 import { historyQuery } from './queries'
 import { StatementLink } from '../statements/StatementLink'
 import { UndoImport } from './UndoImport'
+import { negate } from '../operations/entry'
 
 export function Done({ next, which }: { next?: () => void; which: Queue }) {
   const { t, i18n } = useTranslation()
@@ -52,7 +53,7 @@ export function Done({ next, which }: { next?: () => void; which: Queue }) {
         <p className="hint">{files ? t('importManyFiles', { count: files }) : taken.file_name}</p>
       </div>
       {result?.accounts.map((a) => {
-        const gap = add(a.talent, { ...a.bank, amount: a.bank.amount.startsWith('-') ? a.bank.amount.slice(1) : `-${a.bank.amount}` })
+        const gap = add(a.talent, negate(a.bank))
         const same = !/[1-9]/.test(gap.amount)
         const name = books?.accounts.get(a.account_id)?.name
         return (

@@ -5,9 +5,9 @@ navigateur, sur téléphone comme sur ordinateur.
 
 *This documentation is in French. The application itself is in French and English.*
 
-!!! warning "Version alpha"
-    Talent est en construction : tout peut encore changer. Gardez vos relevés de banque et n'en
-    faites pas votre seul suivi.
+!!! warning "Version 0.1"
+    C'est une première version : des écrans peuvent encore changer. Gardez vos relevés de banque et
+    vérifiez vos sauvegardes.
 
 ## Ce que l'on peut faire aujourd'hui
 
@@ -15,7 +15,11 @@ navigateur, sur téléphone comme sur ordinateur.
 - [Tenir ses comptes](utiliser.md) en plusieurs devises : dépenses, revenus, virements et changes.
 - [Importer ses relevés](importer.md) de banque, avec un aperçu avant toute écriture.
 - [Contrôler un mois](controler.md) avec la banque, puis le verrouiller.
-- [Lire ses rapports](rapports.md) : dépenses et revenus par catégorie, tiers ou compte, patrimoine net et prévision des soldes.
+- [Lire ses rapports](rapports.md) : dépenses et revenus par catégorie, tiers ou compte, d'où vient l'argent et
+  où il va (Sankey), courbe du patrimoine net et prévision des soldes.
+- [Suivre ses échéances](echeances.md) : loyer, salaire, virements qui se répètent, et un solde minimal par compte.
+- [Tenir un budget](budgets.md) et des objectifs d'épargne.
+- [Suivre ses titres et sa crypto](titres.md) : positions, coût, valeur et cours automatiques.
 - [Exporter toutes ses données](export.md) en JSON et CSV.
 - [Classer ses dépenses](categories.md) et importer les noms déjà connus de
   [camt-csv](https://fjacquet.github.io/camt-csv/).

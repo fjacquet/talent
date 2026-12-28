@@ -103,7 +103,8 @@ export function NameDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void run(() => onSave(name))
+          // A one-field form is sent by Enter even while its button waits.
+          if (!busy) void run(() => onSave(name))
         }}
       >
         <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} hint={hint} />

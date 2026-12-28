@@ -259,6 +259,10 @@ type QuoteCandidate struct {
 	Currency string `json:"currency"`
 	Price    string `json:"price,omitempty"`
 	Day      string `json:"day,omitempty"`
+	Nature   string `json:"nature"`
+	// Split says that a split came since the day asked, or between the last close and that day: the price
+	// is then not that of the units of that day, and none is given.
+	Split bool `json:"split,omitempty"`
 }
 
 // QuoteSuggestions are the listings found, that of the account's currency first, and the price of the
@@ -269,7 +273,7 @@ type QuoteSuggestions struct {
 	TradeDay   Date             `json:"trade_day,omitempty"`
 }
 
-// maxCandidates bounds the requests that one search makes.
+// maxCandidates bounds what one search shows, and the requests for each list of symbols.
 const maxCandidates = 5
 
 // SuggestQuotes asks the source for the listings of a holding, for who may edit it: by the symbol typed,
@@ -286,13 +290,8 @@ func (s *Service) SuggestQuotes(ctx context.Context, who store.Who, id uuid.UUID
 		if h, err = s.holding(ctx, tx, id, LevelEdit); err != nil {
 			return err
 		}
-		// Asked of the database too: a search writes nothing that a policy would refuse.
-		var edits bool
-		if err := tx.QueryRow(ctx, "SELECT $1 IN (SELECT accounts_at(3::smallint))", h.Account).Scan(&edits); err != nil {
+		if err := mayEdit(ctx, tx, h.Account); err != nil {
 			return err
-		}
-		if !edits {
-			return ErrForbidden
 		}
 		if currency, err = accountCurrency(ctx, tx, h.Account); err != nil {
 			return err
@@ -311,70 +310,191 @@ func (s *Service) SuggestQuotes(ctx context.Context, who store.Who, id uuid.UUID
 		}
 		return tx.QueryRow(ctx, "SELECT quote_stopped($1::text::date)", s.quoteDay()).Scan(&stopped)
 	})
-	switch {
-	case err != nil:
+	if err = s.mayAsk(err, stopped); err != nil {
 		return out, err
-	case s.Quotes == nil:
-		return out, ErrNotFound
-	case stopped:
-		return out, ErrQuotesRefused
 	}
-	// What the source answers to one that fails is no candidate; a refusal stops everything.
-	refused := func(err error) error {
-		if !errors.Is(err, quotes.ErrRefused) {
-			return nil
-		}
-		return cmp.Or(s.quotesRefused(ctx), ErrQuotesRefused)
-	}
-	listings := func(symbols []string) error {
-		seen := map[string]bool{}
-		for _, symbol := range symbols {
-			if seen[symbol] || !quoteSymbol.MatchString(symbol) || len(seen) == maxCandidates {
-				continue
-			}
-			seen[symbol] = true
-			history, err := s.Quotes.History(ctx, symbol, s.now().AddDate(0, 0, -14))
-			if err != nil {
-				if err := refused(err); err != nil {
-					return err
-				}
-				continue
-			}
-			if _, err := money.Parse("0", history.Currency); err != nil {
-				continue
-			}
-			c := QuoteCandidate{Symbol: symbol, Name: history.Name, Exchange: history.Exchange, Currency: history.Currency}
-			if n := len(history.Closes); n > 0 {
-				c.Price, c.Day = history.Closes[n-1].Price, history.Closes[n-1].Day
-			}
-			out.Candidates = append(out.Candidates, c)
-		}
-		return nil
-	}
+	a := s.asker(ctx, &out, "")
 	search := func(query string) error {
 		if query == "" || len(out.Candidates) > 0 {
 			return nil
 		}
-		symbols, err := s.Quotes.Search(ctx, query)
-		if err != nil {
-			return refused(err)
-		}
-		return listings(symbols)
+		return a.search(query)
 	}
 	if typed != "" {
-		if err = listings([]string{typed}); err == nil {
+		if err = a.listings(typed); err == nil {
 			err = search(typed)
 		}
 	} else if err = search(h.ISIN); err == nil {
 		err = search(h.Symbol)
 	}
-	// The currency of the account first; otherwise the order of the source.
+	currencyFirst(out.Candidates, currency)
+	return out, err
+}
+
+// FindListings asks the source for the listings of a symbol or an ISIN typed in an account that holds
+// nothing of it yet, for who may edit it. With a day, query is one of those listings, and its price is
+// that of the day.
+func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.UUID, query string, day Date) (out QuoteSuggestions, err error) {
+	out.Candidates = []QuoteCandidate{}
+	// "" for what is no ISIN, refused or not: it is then read as a symbol.
+	isin, _ := cleanISIN(query)
+	if isin == "" {
+		if query, err = cleanQuoteSymbol(query); err != nil || query == "" || query == "-" {
+			return out, invalid("symbol")
+		}
+	}
+	if day != "" {
+		if err := checkDate(string(day), "day"); err != nil {
+			return out, err
+		}
+		if string(day) > s.now().UTC().AddDate(0, 0, 1).Format(time.DateOnly) {
+			return out, invalid("day")
+		}
+	}
+	var currency string
+	var stopped bool
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.require(ctx, tx, account, LevelEdit); err != nil {
+			return err
+		}
+		if currency, err = accountCurrency(ctx, tx, account); err != nil {
+			return err
+		}
+		if err := mayEdit(ctx, tx, account); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "SELECT quote_stopped($1::text::date)", s.quoteDay()).Scan(&stopped)
+	})
+	if err = s.mayAsk(err, stopped); err != nil {
+		return out, err
+	}
+	a := s.asker(ctx, &out, day)
+	switch {
+	case day != "":
+		err = a.listings(query)
+	case isin != "":
+		err = a.search(isin)
+	default:
+		// A coin is quoted as a pair: BTC is also the symbol of a listed fund.
+		if !strings.ContainsAny(query, ".-") {
+			err = a.listings(query+"-"+currency, query+"-USD")
+		}
+		if err == nil {
+			err = a.listings(query)
+		}
+		// A pair that answered as a coin says what was typed: no search, a coin is three requests.
+		if err == nil && !slices.ContainsFunc(out.Candidates, func(c QuoteCandidate) bool { return c.Nature == "crypto" && c.Symbol != query }) {
+			err = a.search(query)
+		}
+	}
+	currencyFirst(out.Candidates, currency)
+	return out, err
+}
+
+// mayEdit asks the database too: a search writes nothing that a policy would refuse.
+func mayEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) error {
+	var edits bool
+	if err := tx.QueryRow(ctx, "SELECT $1 IN (SELECT accounts_at(3::smallint))", account).Scan(&edits); err != nil {
+		return err
+	}
+	if !edits {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// mayAsk is what the reading of the books before a search leaves to say.
+func (s *Service) mayAsk(err error, stopped bool) error {
+	switch {
+	case err != nil:
+		return err
+	case s.Quotes == nil:
+		return ErrNotFound
+	case stopped:
+		return ErrQuotesRefused
+	}
+	return nil
+}
+
+// currencyFirst puts the listings in the currency of the account first; otherwise the order of asking.
+func currencyFirst(list []QuoteCandidate, currency string) {
 	other := func(c QuoteCandidate) int {
 		if c.Currency == currency {
 			return 0
 		}
 		return 1
 	}
-	slices.SortStableFunc(out.Candidates, func(a, b QuoteCandidate) int { return other(a) - other(b) })
-	return out, err
+	slices.SortStableFunc(list, func(a, b QuoteCandidate) int { return other(a) - other(b) })
+}
+
+// asker gathers the candidates of one search.
+type asker struct {
+	s    *Service
+	ctx  context.Context
+	out  *QuoteSuggestions
+	day  Date
+	seen map[string]bool
+}
+
+func (s *Service) asker(ctx context.Context, out *QuoteSuggestions, day Date) asker {
+	return asker{s, ctx, out, day, map[string]bool{}}
+}
+
+// What the source answers to one that fails is no candidate; a refusal stops everything.
+func (a asker) refused(err error) error {
+	if !errors.Is(err, quotes.ErrRefused) {
+		return nil
+	}
+	return cmp.Or(a.s.quotesRefused(a.ctx), ErrQuotesRefused)
+}
+
+func (a asker) search(query string) error {
+	symbols, err := a.s.Quotes.Search(a.ctx, query)
+	if err != nil {
+		return a.refused(err)
+	}
+	return a.listings(symbols...)
+}
+
+// listings asks for each symbol not asked yet: its last close, or that of the day of the search.
+func (a asker) listings(symbols ...string) error {
+	from, first := a.s.now().AddDate(0, 0, -14), ""
+	if day, err := time.Parse(time.DateOnly, string(a.day)); err == nil {
+		// The close may be seven days old; a day more for the exchanges ahead of UTC.
+		from, first = day.AddDate(0, 0, -8), day.AddDate(0, 0, -7).Format(time.DateOnly)
+	}
+	asked := 0
+	for _, symbol := range symbols {
+		if a.seen[symbol] || !quoteSymbol.MatchString(symbol) || asked == maxCandidates || len(a.out.Candidates) == maxCandidates {
+			continue
+		}
+		a.seen[symbol] = true
+		asked++
+		history, err := a.s.Quotes.History(a.ctx, symbol, from)
+		if err != nil {
+			if err := a.refused(err); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := money.Parse("0", history.Currency); err != nil {
+			continue
+		}
+		c := QuoteCandidate{Symbol: symbol, Name: history.Name, Exchange: history.Exchange, Currency: history.Currency, Nature: "security"}
+		if history.Crypto {
+			c.Name, c.Nature = strings.TrimSuffix(c.Name, " "+c.Currency), "crypto"
+		}
+		for _, x := range history.Closes {
+			if a.day == "" || x.Day >= first && x.Day <= string(a.day) {
+				c.Price, c.Day = x.Price, x.Day
+			}
+		}
+		// A split since the close, or since the day when there is none: its units are not those of today.
+		since := cmp.Or(c.Day, string(a.day))
+		if a.day != "" && slices.ContainsFunc(history.Splits, func(x quotes.Split) bool { return x.Day > since }) {
+			c.Price, c.Day, c.Split = "", "", true
+		}
+		a.out.Candidates = append(a.out.Candidates, c)
+	}
+	return nil
 }

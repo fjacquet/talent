@@ -1,6 +1,6 @@
 // One position: its figures, its movements and its prices.
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { ChevronLeft, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
@@ -19,9 +19,11 @@ import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { decimalText, parseDecimal, readAs } from './format'
+import { averageText, decimalText, parseDecimal, readAs } from './format'
+import { PriceCurve } from './PriceCurve'
 import { QuoteCard, QuoteSource, SplitWarning } from './Quotes'
 import { holdingQuery, type Holding } from './queries'
+import { some, TradeRow } from './TradeRow'
 
 export function HoldingPage() {
   const { t } = useTranslation()
@@ -51,10 +53,9 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
   const price = (value: string, currency = h.currency) => `${decimalText(value, i18n.language, 2)} ${currency}`
   const money = (m?: { amount: string; currency: string }, signed?: boolean) =>
     m ? <Money value={m.amount} currency={m.currency} signed={signed} /> : '—'
-  const some = (m?: { amount: string }) => !!m && /[1-9]/.test(m.amount)
   const facts: [string, React.ReactNode][] = [
     ['quantity', decimalText(h.quantity, i18n.language)],
-    ['averageCost', h.average_cost ? price(h.average_cost) : '—'],
+    ['averageCost', h.average_cost ? `${averageText(h.average_cost, i18n.language)} ${h.currency}` : '—'],
     ['cost', money(h.cost)],
     ['lastPrice', h.price ? [price(h.price, h.price_currency), writtenDate(h.price_day!), h.old_price && t('oldPrice')].filter(Boolean).join(' · ') : t('noPrice')],
     ['unrealised', money(h.unrealised, true)],
@@ -112,47 +113,16 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
         {h.price_currency && h.cost && <p className="hint">{t('twoCurrencies', { cost: h.cost.currency, price: h.price_currency })}</p>}
         {h.quoted && <QuoteSource symbol={h.quote_symbol!} day={h.price_day!} />}
       </Card>
+      <PriceCurve holding={h} />
       {h.quotes_on && editable && <QuoteCard holding={h} />}
       <h2>{t('trades')}</h2>
       {h.trades.length === 0 ? (
         <p className="card">{t('noTrade')}</p>
       ) : (
         <ul className="card list">
-          {h.trades.map((trade) => {
-            const sign = ['sell', 'out', 'fee'].includes(trade.kind) ? '−' : '+'
-            const quantity =
-              trade.kind === 'split'
-                ? `${decimalText(trade.quantity, i18n.language)} : ${decimalText(trade.per ?? '1', i18n.language)}`
-                : trade.kind !== 'dividend' && `${sign}${decimalText(trade.quantity, i18n.language)} ${h.symbol}`
-            const row = (
-              <>
-                <span className="name">{t(`trade_${trade.swap_id ? 'swap' : trade.kind}`)}</span>
-                <span className="value">{['buy', 'sell', 'dividend', 'in'].includes(trade.kind) && money(trade.amount)}</span>
-                <span className="sub">
-                  {[
-                    writtenDate(trade.day),
-                    quantity,
-                    some(trade.fee) && `${t(trade.kind === 'dividend' ? 'withheld' : 'fees')} ${decimalText(trade.fee.amount, i18n.language, 2)}`,
-                    trade.cancelled && t('cancelled'),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                {editable && <ChevronRight aria-hidden="true" className="chevron" />}
-              </>
-            )
-            return (
-              <li key={trade.id} className={trade.cancelled ? 'cancelled' : undefined}>
-                {editable ? (
-                  <Link to={`/accounts/${h.account_id}/trade/${trade.id}?holding=${h.id}`} className="position">
-                    {row}
-                  </Link>
-                ) : (
-                  <span className="position">{row}</span>
-                )}
-              </li>
-            )
-          })}
+          {h.trades.map((trade) => (
+            <TradeRow key={trade.id} holding={h} trade={trade} editable={editable} />
+          ))}
         </ul>
       )}
       <h2>{t('prices')}</h2>

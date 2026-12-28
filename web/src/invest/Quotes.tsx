@@ -1,4 +1,5 @@
 // The automatic quotes of a position: their source, always named, and the listing that they follow.
+import { ExternalLink } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -17,16 +18,29 @@ import { useAction } from '../ui/useAction'
 import { decimalText } from './format'
 import type { Holding, Position } from './queries'
 
+const yahoo = (symbol = '') => `https://finance.yahoo.com/${symbol && `quote/${encodeURIComponent(symbol)}`}`
+
 /** Said under every price that comes from there, with the day of the price. */
 export function QuoteSource({ symbol, day }: { symbol?: string; day: string }) {
   const { t } = useTranslation()
   return (
     <p className="hint">
-      <a href={`https://finance.yahoo.com/${symbol ? `quote/${encodeURIComponent(symbol)}` : ''}`} target="_blank" rel="noreferrer">
+      <a href={yahoo(symbol)} target="_blank" rel="noreferrer">
         {t('quotesSource')}
       </a>
       {` · ${t('quotesDay', { day: writtenDate(day) })}`}
     </p>
+  )
+}
+
+/** The page of the listing: nothing leaves until it is touched. */
+export function SeeOnYahoo({ symbol }: { symbol: string }) {
+  const { t } = useTranslation()
+  return (
+    <a href={yahoo(symbol)} target="_blank" rel="noreferrer" className="button plain">
+      <ExternalLink aria-hidden="true" />
+      {t('seeOnYahoo', { symbol })}
+    </a>
   )
 }
 
@@ -94,6 +108,53 @@ export function SplitWarning({ position: p, editable }: { position: Position; ed
   )
 }
 
+export type Candidate = components['schemas']['QuoteSuggestions']['candidates'][number]
+
+/** The listings found. With `chosen`, one is marked and nothing happens yet; else a tap takes it. */
+export function Listings({ candidates, chosen, disabled, onChoose }: { candidates: Candidate[]; chosen?: string; disabled: boolean; onChoose: (c: Candidate) => void }) {
+  const { t, i18n } = useTranslation()
+  const list = (
+    <ul className="card list">
+      {candidates.map((c) => {
+        const text = (
+          <>
+            <span className="name">{c.name || c.symbol}</span>
+            <span className="value">{c.price && `${decimalText(c.price, i18n.language, 2)} ${c.currency}`}</span>
+            <span className="sub">{[c.symbol, c.nature && t(`nature_${c.nature}`), c.exchange, c.currency, c.day && writtenDate(c.day)].filter(Boolean).join(' · ')}</span>
+          </>
+        )
+        return (
+          <li key={c.symbol}>
+            {chosen === undefined ? (
+              <button type="button" className="position" disabled={disabled} onClick={() => onChoose(c)}>
+                {text}
+              </button>
+            ) : (
+              <label className="position pick">
+                <input type="radio" name="listing" checked={chosen === c.symbol} disabled={disabled} onChange={() => onChoose(c)} />
+                {text}
+              </label>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+  return chosen === undefined ? (
+    list
+  ) : (
+    <div role="radiogroup" aria-label={t('addListings')}>
+      {list}
+    </div>
+  )
+}
+
+/** Reads again at once, then twice more: the server asks for the closes on its own, after it has answered. */
+export async function refreshWithCloses(refresh: () => Promise<unknown>) {
+  await refresh()
+  for (const wait of [2000, 6000]) setTimeout(() => void refresh(), wait)
+}
+
 type Listed = Pick<Position, 'id' | 'name' | 'currency' | 'quote_symbol'>
 
 /** The choice for each of several positions in turn: one tap each, skipped or stopped at will. */
@@ -136,9 +197,7 @@ function QuoteDialog({ holding: h, onClose, onDone, onSkip }: { holding: Listed;
     void run(async () => {
       await api.PATCH('/spaces/{space}/holdings/{id}', { params: { path: { space: space.id, id: h.id } }, body: { quote_symbol } })
       onDone()
-      await refresh()
-      // The server asks for the closes on its own, after it has answered.
-      if (quote_symbol !== '-') for (const wait of [2000, 6000]) setTimeout(() => void refresh(), wait)
+      await (quote_symbol === '-' ? refresh() : refreshWithCloses(refresh))
     })
   const price = (value: string, currency: string) => `${decimalText(value, i18n.language, 2)} ${currency}`
   return (
@@ -152,19 +211,7 @@ function QuoteDialog({ holding: h, onClose, onDone, onSkip }: { holding: Listed;
         {search.busy && <p className="hint">{t('quoteSearching')}</p>}
         {found && !found.candidates.length && <p>{t('quoteNotFound')}</p>}
       </div>
-      {!!found?.candidates.length && (
-        <ul className="card list">
-          {found.candidates.map((c) => (
-            <li key={c.symbol}>
-              <button type="button" className="position" disabled={busy} onClick={() => choose(c.symbol)}>
-                <span className="name">{c.name || c.symbol}</span>
-                <span className="value">{c.price && price(c.price, c.currency)}</span>
-                <span className="sub">{[c.symbol, c.exchange, c.currency, c.day && writtenDate(c.day)].filter(Boolean).join(' · ')}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {!!found?.candidates.length && <Listings candidates={found.candidates} disabled={busy} onChoose={(c) => void choose(c.symbol)} />}
       <ErrorMessage error={error ?? search.error} />
       <form
         onSubmit={(event) => {

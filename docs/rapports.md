@@ -22,6 +22,34 @@ la ligne.
 **Choisir les comptes** : le bouton **Tous les comptes** ouvre la liste de ceux que vous lisez ;
 cochez ceux du rapport. Le patrimoine net, plus bas, ne change pas.
 
+## Cumul d'une catégorie
+
+Ouverte depuis un rapport par catégorie, ou depuis le Sankey, la liste commence par une
+[courbe](utiliser.md#lire-une-courbe) : le **dépensé** (ou le **reçu**) additionné depuis le début de la
+période. En pointillé, la période d'avant ; au-dessus, l'écart avec elle au même jour (rien si elle n'a
+aucune opération). **Par mois**,
+proposé dès deux mois, montre une barre par mois. Sans les filtres de dates, vous choisissez 1 mois, 1 an
+ou Tout ; Tout n'a pas de période d'avant. Un autre filtre (compte, tiers, recherche) retire la courbe.
+
+## D'où vient l'argent, où il va
+
+Groupé par **catégorie** et sans comparaison, le rapport commence par un **Sankey** pour chaque devise :
+à gauche les catégories de revenus, à droite celles de dépenses, pour la période et les comptes choisis,
+quel que soit le choix entre dépenses et revenus. La largeur d'une bande au centre est proportionnelle à
+son montant ; la plus petite garde une taille qu'un doigt trouve.
+
+- **Reste** : ce qui a été reçu et pas dépensé. **Pris sur les réserves** : ce qui a été dépensé en plus.
+  Les virements n'y sont pas : l'argent mis de côté est dans « Reste ».
+- Une catégorie dont les remboursements dépassent les dépenses passe de l'autre côté, marquée
+  **Remboursé**.
+- Sept bandes au plus par côté avant de déplier, les plus petites réunies dans **Autres**.
+- Touchez une bande (ou Tab puis Entrée) pour lire son montant, sa part (de l'argent entré, ou de l'argent
+  sorti quand il a fallu prendre sur les réserves) et ouvrir ses opérations. Un
+  second toucher la déplie en sous-catégories ; **Tout replier** revient.
+
+La liste des chiffres reste sous le dessin. **Barres**, au-dessus, ne garde que la liste ; le choix est
+retenu sur l'appareil. Le Sankey ne s'imprime pas.
+
 ## Comparer deux périodes
 
 **Comparer avec** met à côté de la période choisie **la période précédente**, de même durée, ou la
@@ -50,8 +78,9 @@ Le rapport est imprimé seul : le patrimoine net, qui porte sur tous les comptes
 
 ## Patrimoine net
 
-Une courbe par devise donne le solde de vos comptes à la fin de chaque mois, trimestre ou année, le
-dernier point étant aujourd'hui. **Tableau des chiffres** affiche les mêmes valeurs.
+Une [courbe](utiliser.md#lire-une-courbe) par devise donne le solde de vos comptes, valeur des titres
+comprise : un point par jour sur **1 mois** et sur **1 an** ; **Tout** part du premier compte, avec un point
+par jour, semaine, mois ou trimestre, le plus fin qui tient en 400 points. Le dernier point est aujourd'hui.
 
 - Les comptes que vous avez retirés du total n'y sont pas.
 - Un compte clôturé compte tant qu'il était ouvert.
@@ -104,5 +133,8 @@ que si elle est du 1er. Sinon, la prévision ne contient que ce qui est à venir
 
 La page donne aussi le **point le plus bas** avec son jour et, pour un compte qui a un
 [solde minimal](echeances.md), le premier jour où il passerait dessous : « vers le » quand ce sont les
-habitudes qui le décident. **Tableau des chiffres** donne les points de la courbe. D'un compte dont vous ne voyez
-que le solde, il n'y a pas de prévision. Rien n'est enregistré : tout est calculé à l'ouverture.
+habitudes qui le décident. D'un compte dont vous ne voyez que le solde, il n'y a pas de prévision.
+
+Sous la [courbe](utiliser.md#lire-une-courbe) viennent les opérations prévues du jour choisi ou de la
+période. Les habitudes, et les échéances à plus de 45 jours, ne sont pas encore des
+opérations : elles comptent dans la courbe sans y être listées. Rien n'est enregistré : tout est calculé à l'ouverture.

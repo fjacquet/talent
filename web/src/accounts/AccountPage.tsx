@@ -24,6 +24,7 @@ import { LogoPicker } from '../ui/LogoPicker'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
+import { AccountCurve } from './AccountCurve'
 import { arrangement } from './arrange'
 import { AccountTotal, Balance, Positions } from './Balance'
 import { Below, MinimumForm } from './Minimum'
@@ -134,9 +135,10 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
             {account.level !== 'balance' && <StatementLink accountId={account.id} />}
             {account.level !== 'balance' && <LinesLink accountId={account.id} />}
           </div>
-          {account.level !== 'balance' && account.type === 'invest' && (
+          {account.level !== 'balance' && (
             <NeedsNetwork>
-              <Portfolio account={account} />
+              {account.type === 'invest' && <Portfolio account={account} />}
+              <AccountCurve account={account} />
             </NeedsNetwork>
           )}
           {account.level === 'balance' ? <p className="card">{t('balanceOnly')}</p> : <Operations account={account} />}

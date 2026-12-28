@@ -204,9 +204,13 @@ func places(r *big.Rat) *big.Rat {
 // it changes what it says of one unit held. A price of nothing is none.
 func Latest(trades []Trade, prices []Price, day string) (best Price, ok bool) {
 	sorted := order(trades)
-	for _, t := range sorted {
-		if price, says := unit(t); says && t.Day <= day && t.Day >= best.Day {
+	for _, t := range slices.Backward(sorted) {
+		if t.Day > day {
+			continue
+		}
+		if price, says := unit(t); says {
 			best, ok = Price{Day: t.Day, Price: price}, true
+			break
 		}
 	}
 	for _, p := range prices {
@@ -220,6 +224,43 @@ func Latest(trades []Trade, prices []Price, day string) (best Price, ok bool) {
 		}
 	}
 	return best, ok && best.Price.Sign() > 0
+}
+
+// Curve is what one unit held today was worth on each day with a price up to day, oldest first, in the
+// currency of the last price: the same prices as Latest, day by day, the splits since taken in.
+func Curve(trades []Trade, prices []Price, day string) (out []Price) {
+	last, ok := Latest(trades, prices, day)
+	if !ok {
+		return nil
+	}
+	sorted := order(trades)
+	of := map[string]Price{}
+	for _, t := range sorted {
+		if price, says := unit(t); says {
+			of[t.Day] = Price{Day: t.Day, Price: price}
+		}
+	}
+	for _, p := range prices {
+		of[p.Day] = p
+	}
+	for _, p := range of {
+		if p.Day <= day && p.Currency == last.Currency && p.Price.Sign() > 0 {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b Price) int { return cmp.Compare(b.Day, a.Day) })
+	// From the last day back, each split met changes all that came before it.
+	factor, next := big.NewRat(1, 1), len(sorted)-1
+	for i := range out {
+		for ; next >= 0 && sorted[next].Day > out[i].Day; next-- {
+			if t := sorted[next]; t.Kind == "split" && t.Day <= day {
+				factor = new(big.Rat).Quo(new(big.Rat).Mul(factor, t.Per), t.Quantity)
+			}
+		}
+		out[i].Price = places(new(big.Rat).Mul(out[i].Price, factor))
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // Old says that a price is to be flagged: more than five working days for a security, three days for

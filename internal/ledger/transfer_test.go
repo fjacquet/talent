@@ -466,3 +466,129 @@ func TestTransferIDTaken(t *testing.T) {
 	_, err = b.CreateTransfer(ctx, b.Alice, other)
 	code(t, err, "id_reused")
 }
+
+// A side that the bank holds a part of stays, and the link is broken.
+func TestDeleteWithPartlyLinkedSide(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-100.00;CHF")
+	move := chf(b.Joint, b.Savings, "300.00")
+	move.Date = "2026-01-30"
+	b.transfer(b.Alice, move)
+	b.match(lines[0].ID, on(b.get(b.Alice, move.OutID), "-100.00"))
+	out, in := b.get(b.Alice, move.OutID), b.get(b.Alice, move.InID)
+	ids, err := b.Deletion(ctx, b.Alice, in.ID)
+	b.must(err)
+	deleted, err := b.DeleteOperation(ctx, b.Alice, in.ID, in.Version)
+	b.must(err)
+	if !slices.Equal(ids, []uuid.UUID{in.ID}) || !slices.Equal(deleted, ids) {
+		t.Fatalf("ids = %v, deleted = %v", ids, deleted)
+	}
+	if got := b.get(b.Alice, out.ID); got.Transfer.State != "awaiting" || got.Version != out.Version ||
+		got.Bank == nil || got.Bank.Left.String() != "-200.00" {
+		t.Fatalf("other = %+v", got)
+	}
+	b.undo(b.Alice)
+	if b.ref(b.Alice, in.ID).State != "complete" || facts(t, b.get(b.Alice, in.ID)) != facts(t, in) ||
+		facts(t, b.get(b.Alice, out.ID)) != facts(t, out) {
+		t.Fatal("not back as it was")
+	}
+}
+
+// The same when the partly linked side is out of sight: the answer is that of any hidden side.
+func TestDeleteWithHiddenPartlyLinkedSide(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-100.00;CHF")
+	move := chf(b.Joint, b.Savings, "300.00")
+	move.Date = "2026-01-30"
+	b.transfer(b.Alice, move)
+	b.match(lines[0].ID, on(b.get(b.Alice, move.OutID), "-100.00"))
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, 3))
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 0))
+	ids, err := b.Deletion(ctx, b.Bruno, move.InID)
+	b.must(err)
+	deleted, err := b.DeleteOperation(ctx, b.Bruno, move.InID, b.get(b.Bruno, move.InID).Version)
+	b.must(err)
+	if !slices.Equal(ids, []uuid.UUID{move.InID}) || !slices.Equal(deleted, ids) {
+		t.Fatalf("ids = %v, deleted = %v", ids, deleted)
+	}
+}
+
+// The note and nothing else is free on a side that is checked or locked (transitions.md).
+func TestNoteOfTransferWithCheckedSide(t *testing.T) {
+	for _, locked := range []bool{false, true} {
+		b := newBook(t)
+		move := chf(b.Private, b.Joint, "30.00")
+		b.transfer(b.Alice, move)
+		out := b.move(b.Alice, b.get(b.Alice, move.OutID), "clear")
+		if locked {
+			b.db.Lock(t, out.ID)
+		}
+		note := "x"
+		got, err := b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, 1}, ledger.TransferPatch{ReceivedNote: &note})
+		b.must(err)
+		if got.Operations[1].Note != "x" || got.Operations[0].Version != out.Version {
+			t.Fatalf("locked %v: %+v", locked, got.Operations)
+		}
+		got, err = b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, 2}, ledger.TransferPatch{Note: &note})
+		b.must(err)
+		if got.Operations[0].Note != "x" {
+			t.Fatalf("locked %v: %+v", locked, got.Operations[0])
+		}
+		day := ledger.Date("2026-02-02")
+		for _, p := range []ledger.TransferPatch{{Sent: money2("CHF", "31.00")}, {Received: money2("CHF", "31.00")},
+			{Fee: ledger.Set(money2("CHF", "1.00"))}, {Date: &day}} {
+			_, err = b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version + 1, 2}, p)
+			code(t, err, "transfer_side_locked")
+		}
+		// Bruno does not see the checked side: the answer of any side out of his reach.
+		_, err = b.UpdateTransfer(ctx, b.Bruno, move.ID, [2]int{out.Version + 1, 2}, ledger.TransferPatch{ReceivedNote: &note})
+		code(t, err, "transfer_other_side")
+	}
+}
+
+// A side cleared by its bank link takes a note too.
+func TestNoteOfTransferWithLinkedSide(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-30.00;CHF")
+	move := chf(b.Joint, b.Savings, "30.00")
+	move.Date = "2026-01-30"
+	b.transfer(b.Alice, move)
+	b.match(lines[0].ID, on(b.get(b.Alice, move.OutID), "-30.00"))
+	out, in := b.get(b.Alice, move.OutID), b.get(b.Alice, move.InID)
+	note := "x"
+	_, err := b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, in.Version}, ledger.TransferPatch{Note: &note})
+	b.must(err)
+	if got := b.get(b.Alice, out.ID); got.Note != "x" || got.Status != "cleared" || got.Bank == nil {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
+// What was really paid may differ on a side that waits for its other half, as with any change.
+func TestConfirmAwaitingSideWithAmount(t *testing.T) {
+	b := newBook(t)
+	move := chf(b.Joint, b.Savings, "300.00")
+	move.Date = "2150-01-01"
+	b.transfer(b.Alice, move)
+	out := b.get(b.Alice, move.OutID)
+	out, err := b.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
+	b.must(err)
+	day := ledger.Date("2026-02-01")
+	out = b.patch(b.Alice, out.ID, out.Version, ledger.OperationPatch{OperatedOn: ledger.Set(&day)})
+	got, err := b.Confirm(ctx, b.Alice, out.ID, out.Version, money2("CHF", "-310.00"))
+	b.must(err)
+	if got.State != "posted" || b.shape(got) != "transfer -310.00" || got.Transfer.State != "awaiting" {
+		t.Fatalf("got = %+v %q", got, b.shape(got))
+	}
+}
+
+// A complete transfer whose other side is out of sight keeps its amount.
+func TestConfirmWithAmountAndHiddenSide(t *testing.T) {
+	b := newBook(t)
+	move := chf(b.Private, b.Joint, "300.00")
+	move.Date = "2150-01-01"
+	b.transfer(b.Alice, move)
+	day := ledger.Date("2026-02-01")
+	in := b.patch(b.Bruno, move.InID, 1, ledger.OperationPatch{OperatedOn: ledger.Set(&day)})
+	_, err := b.Confirm(ctx, b.Bruno, in.ID, in.Version, money2("CHF", "310.00"))
+	code(t, err, "transfer_other_side")
+}
