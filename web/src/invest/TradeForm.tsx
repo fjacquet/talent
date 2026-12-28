@@ -174,7 +174,7 @@ function Form({ account, positions, trade: latest }: { account: Account; positio
           <Card>
             <label className="field">
               <span>{t('holding')}</span>
-              <select value={holding.id} disabled={!!trade} onChange={(event) => (setHolding(event.target.value), setKind('buy'))}>
+              <select value={holding.id} disabled={!!trade} onChange={(event) => (setHolding(event.target.value), setKind('buy'), setTo(''))}>
                 {positions.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.currency})

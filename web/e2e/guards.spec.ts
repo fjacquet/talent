@@ -98,3 +98,23 @@ test('a movement changed meanwhile does not replace what is typed', async ({ pag
   await button(page, 'Enregistrer').click()
   await expect(page).toHaveURL(/\/holdings\//)
 })
+
+test('the target of a swap is reset with the holding', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const { space, id, holdings } = await securities(page, ['JAA', 'JBB'], 'crypto')
+  // Something to give.
+  await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holdings[1], day: day(), kind: 'in', quantity: '2', amount: money('10', 'USD') })
+  await page.goto(`/accounts/${id}/trade?holding=${holdings[0]}`)
+  await page.getByLabel('Mouvement').selectOption('swap')
+  await page.getByLabel('Contre').selectOption(holdings[1])
+  await page.locator('form select').first().selectOption(holdings[1])
+  await page.getByLabel('Mouvement').selectOption('swap')
+  await expect(page.getByLabel('Contre')).toHaveValue(holdings[0])
+  await page.getByLabel('Quantité cédée').fill('1')
+  await page.getByLabel('Quantité reçue').fill('1')
+  await page.getByLabel(/^Valeur/).fill('10')
+  const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/trades'))
+  await button(page, 'Enregistrer').click()
+  // Entered: B for B is refused.
+  expect((await answered).status()).toBe(201)
+})
