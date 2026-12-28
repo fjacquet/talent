@@ -11,8 +11,8 @@ main est long et source d'erreurs. Safari, sur iPhone, n'offre pas de lecteur de
 
 ## Décision
 
-Le navigateur lit l'image avec la bibliothèque `qr`, en JavaScript pur, chargée au moment où une image est
-choisie. Le texte du code est lu par une fonction de Talent, selon la norme SIX 0200. La facture remplit une
+Le navigateur lit l'image avec la bibliothèque `jsqr`, en JavaScript pur, chargée au moment où une image
+est choisie. Le texte du code est lu par une fonction de Talent, selon la norme SIX 0200. La facture remplit une
 saisie que la personne vérifie et enregistre.
 
 ## Conséquences
@@ -22,11 +22,13 @@ saisie que la personne vérifie et enregistre.
 - Bien : rien n'est deviné. Un code illisible, un autre code ou une autre monnaie est refusé avec sa raison ;
   un montant absent reste vide.
 - La facture ne porte pas d'échéance : la personne choisit la date.
-- Moins bien : un PDF n'est pas lu, il faut une capture d'écran ; une dépendance de plus.
+- Moins bien : un PDF n'est pas lu, il faut une capture d'écran. `jsqr` n'a pas eu de version depuis 2021 :
+  elle ne reçoit que des pixels, et ce qu'elle rend est contrôlé comme tout texte venu de dehors.
 
 ## Alternatives écartées
 
 - Lecteurs en WebAssembly : il faudrait ouvrir la politique CSP.
-- `jsqr` : sa dernière version date de 2021.
+- `qr` : entretenue, mais elle bute sur la croix suisse au milieu du code. Sur 24 codes dessinés avec la
+  croix, elle en lit 1 et `jsqr` 23. Elle reste dans les tests, pour dessiner des codes.
 - `parse-spc`, pour le texte : peu utilisée, inchangée depuis 2023.
 - Lire l'image sur le serveur : une facture y serait envoyée sans besoin.
