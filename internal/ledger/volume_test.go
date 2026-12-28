@@ -415,3 +415,20 @@ func TestVolumeRules(t *testing.T) {
 		})
 	}
 }
+
+// Reading by id sorts in the order asked: the offline copy asks for 20 000 at once.
+func TestVolumeByID(t *testing.T) {
+	b := newBook(t)
+	ids := make([]uuid.UUID, 20_000)
+	for i := range ids {
+		ids[i] = uuid.NewV7()
+	}
+	begin := time.Now()
+	var n int
+	b.must(b.db.App.Read(ctx, b.Alice, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT id FROM "+ledger.IDsInOrder+" ORDER BY n) q", ids).Scan(&n)
+	}))
+	if took := time.Since(begin); n != len(ids) || took > 300*time.Millisecond {
+		t.Errorf("%d ids in order in %v", n, took)
+	}
+}
