@@ -138,6 +138,23 @@ test('a movement changed meanwhile does not replace what is typed', async ({ pag
   await expect(page).toHaveURL(/\/holdings\//)
 })
 
+test('a movement deleted meanwhile keeps what was typed, and says why it is not saved', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const { space, id, holdings } = await securities(page, ['SEXA'])
+  const body = { id: crypto.randomUUID(), holding_id: holdings[0], day: day(), kind: 'in', quantity: '2', amount: money('100', 'USD') }
+  const made = (await call<{ trades: { id: string; version: number }[] }>(page, 'POST', `/spaces/${space}/trades`, body)).trades[0]
+  await page.goto(`/accounts/${id}/trade/${made.id}?holding=${holdings[0]}`)
+  await page.getByLabel('Quantité').fill('3')
+
+  await call(page, 'DELETE', `/spaces/${space}/trades/${made.id}`, { version: made.version })
+  const again = page.waitForResponse((r) => r.url().includes(`/holdings/${holdings[0]}`) && r.request().method() === 'GET')
+  await button(page, 'Enregistrer').click()
+  await again
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByLabel('Quantité')).toHaveValue('3')
+  await expect(page).toHaveURL(new RegExp(`/trade/${made.id}`))
+})
+
 test('a movement opened from its operation is read anew, and a failed reading says so', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const { space, holdings } = await securities(page, ['SEXA'])
