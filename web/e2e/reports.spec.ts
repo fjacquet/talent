@@ -97,7 +97,7 @@ test('figures, and the operations behind each', async ({ page, server, authentic
   await expect(chf.getByRole('row')).toHaveCount(since(shiftMonth(day(), -12)) + 2)
   await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))
   // Dots only where there are few.
-  await expect(chf.locator('circle:not(.chosen)')).toHaveCount(0)
+  await expect(chf.locator('.line-chart circle:not(.chosen)')).toHaveCount(0)
   await choose(page, '1 mois')
   await expect(chf.getByRole('row')).toHaveCount(32)
   await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))

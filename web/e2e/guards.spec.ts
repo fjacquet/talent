@@ -1,7 +1,7 @@
 // What a screen must not do on its own: overwrite what another wrote, go on after being left, send twice,
 // or show a part of a figure as the whole.
 import type { Page } from '@playwright/test'
-import { account, call, categories, day, operation, spaceId, start } from './app'
+import { account, call, categories, day, operation, spaceId, start, stored } from './app'
 import { camt, iban } from './bank-files'
 import { button, expect, installed, register, openApp, test, title } from './fixtures'
 
@@ -357,7 +357,8 @@ test('without network, a total that the copy cannot make whole says from which d
   await operation(page, space, courant, '-20', 'CHF', { payee: 'Boulangerie' })
   await page.goto('/')
   await page.evaluate(() => navigator.serviceWorker.ready)
-  await expect.poll(() => page.evaluate(() => indexedDB.databases().then((d) => d.length))).toBeGreaterThan(0)
+  // The copy is there, not only its place.
+  await expect.poll(async () => JSON.stringify(await stored(page, 'copy'))).toContain('Boulangerie')
   await page.goto('/operations')
   const total = page.getByRole('region', { name: 'Total de la sélection' })
   await expect(total).toContainText('20,00')
@@ -390,7 +391,7 @@ test('without network, the month of the home page says it when the copy starts i
   await page.goto('/')
   await read
   await page.evaluate(() => navigator.serviceWorker.ready)
-  await page.waitForTimeout(500)
+  await expect.poll(async () => (await stored(page, 'copy')).length).toBe(1)
   await context.setOffline(true)
   await page.reload()
   await expect(page.locator('.home-month')).toContainText('Complet depuis')
