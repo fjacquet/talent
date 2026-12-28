@@ -128,6 +128,47 @@ test('the table: figures, amounts by the keyboard alone, a change from elsewhere
   await expect(page.locator('.summary').first()).toContainText(amount('−420,00 CHF'))
 })
 
+test('a later amount is said before it is replaced, and « Annuler » gives every amount back', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  const { space, c, read } = await books(page, server)
+  const seen = await read()
+  const line = seen.lines.find((l) => l.category_id === c['Alimentation'])!
+  const inTwoMonths = `${monthsAgo(-2).slice(0, 8)}01`
+  const set = (value: string, date: string) =>
+    call(page, 'PATCH', `/spaces/${space}/budgets/${seen.id}/lines/${line.id}`, { amount: { amount: value, currency: 'CHF' }, date })
+  await set('750', inTwoMonths)
+  /** What the line allows today and in two months. */
+  const amounts = async () =>
+    Promise.all(
+      [day(), inTwoMonths].map(async (date) => {
+        const { budgets } = await call<{ budgets: Seen[] }>(page, 'GET', `/spaces/${space}/budgets?date=${date}`)
+        return budgets[0].lines.find((l) => l.id === line.id)!.amount.amount
+      }),
+    )
+
+  await page.goto('/budgets')
+  const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^Alimentation/ }) })
+  const cell = page.getByRole('textbox', { name: 'Montant, Alimentation' })
+  await expect(row).not.toContainText('remplace')
+  await cell.fill('800')
+  await expect(row).toContainText(/remplace aussi 750,00 dès \p{L}+/u)
+  await cell.press('Enter')
+  await expect(page.getByRole('status').filter({ hasText: 'Enregistré.' })).toBeVisible()
+  expect(await amounts()).toEqual(['800.00', '800.00'])
+  await button(page, 'Annuler').click()
+  await expect(cell).toHaveValue('700,00')
+  expect(await amounts()).toEqual(['700.00', '750.00'])
+
+  // Somebody else moves a later amount between the change and « Annuler »: nothing is written.
+  await cell.fill('800')
+  await cell.press('Enter')
+  await expect(page.getByRole('status').filter({ hasText: 'Enregistré.' })).toBeVisible()
+  await set('900', inTwoMonths)
+  await button(page, 'Annuler').click()
+  await expect(row).toContainText('Modifié entre-temps')
+  expect(await amounts()).toEqual(['800.00', '900.00'])
+})
+
 test('a budget shared by somebody else is read, its cells do not open', async ({ page, server, browser, authenticator: _ }) => {
   test.slow()
   const { space, courant, read } = await books(page, server)

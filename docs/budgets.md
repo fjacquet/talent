@@ -42,9 +42,9 @@ opérations.
 La personne qui a créé le budget tape le montant directement dans sa case. **Entrée** enregistre et
 descend, **Maj + Entrée** monte, les flèches haut et bas changent de ligne, **Tab** continue, **Échap**
 abandonne. Le nouveau montant vaut pour cette période et les suivantes, et il est enregistré aussitôt ;
-**Annuler**, dans le message, remet l'ancien montant à partir de cette période (un changement prévu plus
-tard n'est pas rétabli). Si le montant a changé entre-temps, rien n'est écrit et la case montre le montant
-actuel. On ajoute une ligne au mois sous le tableau et on en retire une au bout de sa rangée.
+Si un autre montant était prévu pour plus tard, la case le dit avant d'enregistrer (« remplace aussi 750
+dès mars »). **Annuler**, dans le message, remet tous les montants comme ils étaient, ceux prévus plus tard
+compris. Si le montant a changé entre-temps, rien n'est écrit et la case montre le montant actuel. On ajoute une ligne au mois sous le tableau et on en retire une au bout de sa rangée.
 
 ## Changer un budget
 

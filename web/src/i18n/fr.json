@@ -1633,5 +1633,7 @@
   "tableOthers": "Autres périodes et revenus",
   "tableRest": "Reste = montant + report − dépensé − prévu",
   "cellChanged": "Modifié entre-temps : rien n’a été écrit, voici le montant actuel.",
-  "removeLineText": "Ses montants, passés compris, sont effacés. Les opérations ne changent pas."
+  "removeLineText": "Ses montants, passés compris, sont effacés. Les opérations ne changent pas.",
+  "cellReplaces": "remplace aussi",
+  "cellFrom": "dès {{month}}"
 }

@@ -3696,6 +3696,14 @@ label.position.pick {
   border-color: var(--danger);
 }
 
+.budget-table .cell-later {
+  display: block;
+  max-width: 11rem;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .budget-table .cell-said:not(:empty) {
   display: block;
   max-width: 11rem;

@@ -1,11 +1,12 @@
 // A budget on a computer: a table, the three periods before beside this one, and the amounts typed in it.
 import { useQueries } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { useRefresh, type Category } from '../api/queries'
+import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, shiftMonth } from '../lib/dateInput'
 import { D } from '../money/money'
@@ -240,34 +241,48 @@ function AmountCell({ budget, line, name, date }: { budget: Budget; line: Budget
     return 'error' in parsed ? undefined : parsed.amount.amount
   }
 
-  async function write(amount: string, was: string, undoable: boolean) {
+  const path = { space: space.id, id: budget.id, line: line.id }
+  const change = (body: components['schemas']['LinePatch']) =>
+    api.PATCH('/spaces/{space}/budgets/{id}/lines/{line}', { params: { path }, body })
+
+  /** Nothing was written: the line moved meanwhile, or the server said no. */
+  async function refused(error: unknown) {
+    written.current = undefined
+    if (!(error instanceof ApiError && error.status === 409)) return setSaid(errorText(t, error))
+    await refresh()
+    setDraft(undefined)
+    setSaid(t('cellChanged'))
+  }
+
+  async function write(amount: string, was: string) {
     const money = (value: string) => ({ amount: value, currency: budget.currency })
+    let done
     try {
-      await api.PATCH('/spaces/{space}/budgets/{id}/lines/{line}', {
-        params: { path: { space: space.id, id: budget.id, line: line.id } },
-        body: { amount: money(amount), was: money(was), scope: 'from', date },
-      })
+      done = (await change({ amount: money(amount), was: money(was), scope: 'from', date })).data!
     } catch (error) {
-      written.current = undefined
-      if (!(error instanceof ApiError && error.status === 409)) return setSaid(errorText(t, error))
-      await refresh()
-      setDraft(undefined)
-      return setSaid(t('cellChanged'))
+      return refused(error)
     }
     await refresh()
     // The figures on screen say it now. What was typed meanwhile starts from it.
     if (written.current === amount) written.current = undefined
     setDraft((now) => (now && amountOf(now.text) !== amount ? { ...now, was: amount } : undefined))
-    toast({
-      message: t('saved'),
-      ...(undoable && { action: { label: t('cancel'), run: () => queue(was, amount, false) } }),
-    })
+    toast({ message: t('saved'), action: { label: t('cancel'), run: () => queue(() => giveBack(done)) } })
   }
 
-  function queue(amount: string, was: string, undoable: boolean) {
+  /** Every amount as it was, those dated later that the change replaced included. */
+  async function giveBack({ previous, amounts }: components['schemas']['LineAmounts']) {
+    try {
+      await change({ amounts: previous, replacing: amounts })
+    } catch (error) {
+      return refused(error)
+    }
+    await refresh()
+    setDraft(undefined)
+  }
+
+  function queue(job: () => Promise<unknown>) {
     setSaid('')
-    written.current = amount
-    writing.current = writing.current.then(() => write(amount, was, undoable))
+    writing.current = writing.current.then(job).then(() => {})
   }
 
   function commit() {
@@ -281,7 +296,8 @@ function AmountCell({ budget, line, name, date }: { budget: Budget; line: Budget
       if (written.current === undefined) setDraft(undefined)
       return
     }
-    queue(amount, was, true)
+    written.current = amount
+    queue(() => write(amount, was))
   }
 
   function key(event: KeyboardEvent<HTMLInputElement>) {
@@ -300,6 +316,11 @@ function AmountCell({ budget, line, name, date }: { budget: Budget; line: Budget
     else commit()
   }
 
+  const typedAmount = draft && amountOf(draft.text)
+  const replaces = !!line.later?.length && typedAmount !== undefined && !new D(typedAmount).eq(draft!.was)
+  const month = (from: string) =>
+    dateText(from, i18n.language, { month: 'long', year: from.slice(0, 4) === date.slice(0, 4) ? undefined : 'numeric' })
+
   return (
     <>
       <input
@@ -308,7 +329,7 @@ function AmountCell({ budget, line, name, date }: { budget: Budget; line: Budget
         autoComplete="off"
         aria-label={`${t('columnAmount')}, ${name}`}
         aria-invalid={!!draft && !!amountProblem(t, draft.text, budget.currency) && !!said}
-        aria-describedby={said ? id : undefined}
+        aria-describedby={[said && id, replaces && `${id}-later`].filter(Boolean).join(' ') || undefined}
         value={draft?.text ?? shown}
         onChange={(event) => {
           setSaid('')
@@ -318,6 +339,18 @@ function AmountCell({ budget, line, name, date }: { budget: Budget; line: Budget
         onBlur={commit}
         onKeyDown={key}
       />
+      {/* Said before it is saved: the change also takes the place of what was dated later. */}
+      {replaces && (
+        <span id={`${id}-later`} className="cell-later">
+          {t('cellReplaces')}{' '}
+          {line.later!.map((later, i) => (
+            <Fragment key={later.from}>
+              {i > 0 && ', '}
+              <Money value={later.amount.amount} currency={budget.currency} bare /> {t('cellFrom', { month: month(later.from) })}
+            </Fragment>
+          ))}
+        </span>
+      )}
       <span id={id} role="status" className="cell-said">
         {said}
       </span>

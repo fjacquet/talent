@@ -1633,5 +1633,7 @@
   "tableOthers": "Other periods and income",
   "tableRest": "Left = amount + carried over − spent − planned",
   "cellChanged": "Changed meanwhile: nothing was written, this is the current amount.",
-  "removeLineText": "Its amounts, past ones included, are erased. The operations do not change."
+  "removeLineText": "Its amounts, past ones included, are erased. The operations do not change.",
+  "cellReplaces": "also replaces",
+  "cellFrom": "from {{month}}"
 }

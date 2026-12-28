@@ -146,7 +146,8 @@ func TestBudgetCarryAndAmounts(t *testing.T) {
 	change := func(a, scope, day string) {
 		t.Helper()
 		m := amount("CHF", a)
-		b.must(b.UpdateBudgetLine(ctx, b.Alice, id, lineID, ledger.LinePatch{Amount: &m, Scope: scope, Date: ledger.Date(day)}))
+		_, err := b.UpdateBudgetLine(ctx, b.Alice, id, lineID, ledger.LinePatch{Amount: &m, Scope: scope, Date: ledger.Date(day)})
+		b.must(err)
 	}
 	change("200.00", "", "2026-03-20") // from now on
 	check("2026-02-15", "100.00 30.00 150.00 -20.00")
@@ -422,7 +423,8 @@ func TestBudgetAmountBeforeTheStart(t *testing.T) {
 	line.Starts = "2026-07-01"
 	id := b.budget(b.Alice, []ledger.LineInput{line}, b.Joint)
 	m := amount("CHF", "70.00")
-	b.must(b.UpdateBudgetLine(ctx, b.Alice, id, b.seen(b.Alice, "")[0].Lines[0].ID, ledger.LinePatch{Amount: &m, Scope: "period"}))
+	_, err := b.UpdateBudgetLine(ctx, b.Alice, id, b.seen(b.Alice, "")[0].Lines[0].ID, ledger.LinePatch{Amount: &m, Scope: "period"})
+	b.must(err)
 	for day, want := range map[string]string{"2026-07-15": "70.00", "2026-08-15": "100.00"} {
 		if got := b.seen(b.Alice, day)[0].Lines[0].Amount.String(); got != want {
 			t.Errorf("%s: %s, want %s", day, got, want)
@@ -716,11 +718,74 @@ func TestBudgetLineAmountWas(t *testing.T) {
 	line := b.seen(b.Alice, "")[0].Lines[0].ID
 	change := func(to, was string) error {
 		m, w := amount("CHF", to), amount("CHF", was)
-		return b.UpdateBudgetLine(ctx, b.Alice, id, line, ledger.LinePatch{Amount: &m, Was: &w, Date: "2026-04-15"})
+		_, err := b.UpdateBudgetLine(ctx, b.Alice, id, line, ledger.LinePatch{Amount: &m, Was: &w, Date: "2026-04-15"})
+		return err
 	}
 	b.must(change("500.00", "400.00"))
 	code(t, change("600.00", "400.00"), "version_conflict")
 	if got := b.seen(b.Alice, "")[0].Lines[0].Amount.String(); got != "500.00" {
 		t.Errorf("amount = %s, want 500.00", got)
+	}
+}
+
+// A change says what the amounts were, so that they can be given back exactly, those dated later included,
+// and only while nothing else has moved them.
+func TestBudgetLineAmountsGivenBack(t *testing.T) {
+	b := newBudgetBook(t)
+	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00")}, b.Joint)
+	b.must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
+	line := b.seen(b.Alice, "")[0].Lines[0].ID
+	change := func(who store.Who, p ledger.LinePatch) (*ledger.LineAmounts, error) {
+		return b.UpdateBudgetLine(ctx, who, id, line, p)
+	}
+	set := func(day, to, was string) (*ledger.LineAmounts, error) {
+		m, w := amount("CHF", to), amount("CHF", was)
+		return change(b.Alice, ledger.LinePatch{Amount: &m, Was: &w, Date: ledger.Date(day)})
+	}
+	figures := func() (out string) {
+		for _, day := range []string{"2026-04-15", "2026-07-15"} {
+			out += b.seen(b.Alice, day)[0].Lines[0].Amount.String() + " "
+		}
+		for _, a := range b.seen(b.Alice, "2026-04-15")[0].Lines[0].Later {
+			out += string(a.From) + "=" + a.Amount.String()
+		}
+		return out
+	}
+	_, err := set("2026-06-15", "750.00", "400.00")
+	b.must(err)
+	if got := figures(); got != "400.00 750.00 2026-06-01=750.00" {
+		t.Fatalf("before: %s", got)
+	}
+
+	done, err := set("2026-04-15", "500.00", "400.00")
+	b.must(err)
+	if got := figures(); got != "500.00 500.00 " {
+		t.Fatalf("changed: %s", got)
+	}
+	back := ledger.LinePatch{Amounts: done.Previous, Replacing: done.Amounts}
+	_, err = change(b.Bruno, back)
+	code(t, err, "forbidden")
+	_, err = change(b.Alice, ledger.LinePatch{Amounts: []ledger.LineAmount{{From: "2026-01-01", Amount: amount("EUR", "1.00")}}, Replacing: done.Amounts})
+	code(t, err, "currency_mismatch")
+	_, err = change(b.Alice, ledger.LinePatch{Amounts: []ledger.LineAmount{{From: "2026-01-15", Amount: amount("CHF", "1.00")}}, Replacing: done.Amounts})
+	code(t, err, "invalid_request")
+	_, err = change(b.Alice, ledger.LinePatch{Amounts: done.Previous})
+	code(t, err, "invalid_request")
+	_, err = change(b.Alice, back)
+	b.must(err)
+	if got := figures(); got != "400.00 750.00 2026-06-01=750.00" {
+		t.Fatalf("given back: %s", got)
+	}
+
+	// Somebody changes a later period between the change and its undo: nothing is written.
+	done, err = set("2026-04-15", "500.00", "400.00")
+	b.must(err)
+	_, err = set("2026-07-15", "900.00", "500.00")
+	b.must(err)
+	_, err = change(b.Alice, ledger.LinePatch{Amounts: done.Previous, Replacing: done.Amounts})
+	code(t, err, "version_conflict")
+	if got := figures(); got != "500.00 900.00 2026-07-01=900.00" {
+		t.Errorf("after the refusal: %s", got)
 	}
 }

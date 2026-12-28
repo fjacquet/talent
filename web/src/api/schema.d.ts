@@ -4242,6 +4242,15 @@ export interface paths {
                 };
             };
             responses: {
+                /** @description Done, for a change with was: the amounts of the line before and after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LineAmounts"];
+                    };
+                };
                 /** @description Done */
                 204: {
                     headers: {
@@ -7070,6 +7079,22 @@ export interface components {
             carry?: boolean;
             /** Format: date */
             ends_on?: string | null;
+            /** @description The whole list to put back, as an earlier change answered it, in place of replacing; without amount */
+            amounts?: components["schemas"]["LineAmount"][];
+            /** @description What the line must still hold for amounts to be written; else 409 `version_conflict` */
+            replacing?: components["schemas"]["LineAmount"][];
+        };
+        LineAmounts: {
+            previous: components["schemas"]["LineAmount"][];
+            amounts: components["schemas"]["LineAmount"][];
+        };
+        LineAmount: {
+            /**
+             * Format: date
+             * @description The first day of the first period it applies to
+             */
+            from: string;
+            amount: components["schemas"]["Money"];
         };
         BudgetLine: {
             /** Format: uuid */
@@ -7096,6 +7121,8 @@ export interface components {
             carried?: components["schemas"]["Money"];
             spent?: components["schemas"]["Money"];
             left?: components["schemas"]["Money"];
+            /** @description Amounts dated after the period shown: a change from this one replaces them */
+            later?: components["schemas"]["LineAmount"][];
             /** @description Still planned and falling in the period, what is late counting today; left does not count it */
             planned?: components["schemas"]["Money"];
         };
