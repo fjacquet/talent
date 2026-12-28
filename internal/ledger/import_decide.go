@@ -196,7 +196,6 @@ type importDraft struct {
 	format, fileName string
 	source           string // what its bank lines keep of where they come from
 	loose            []looseLine
-	mapping          any
 	accounts         []*importAccount
 	rows             []*importRow
 	editable         map[uuid.UUID]editableAccount

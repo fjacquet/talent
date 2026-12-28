@@ -363,10 +363,10 @@ func frenchMoney(s string) (decimal.Decimal, string, bool) {
 
 func parseCrypto(b *builder, data []byte) error {
 	type reward struct {
-		rec      record
-		day, cur string
-		m        Movement
-		at       string
+		rec record
+		day string
+		m   Movement
+		at  string
 	}
 	var rewards []reward
 	var currencies []string
