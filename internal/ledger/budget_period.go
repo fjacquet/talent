@@ -158,7 +158,12 @@ func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) 
 			if l.Side != side || !same(l.Category, category) {
 				continue
 			}
-			if k := max(l.periodAt(e.day)+e.shift, l.periodAt(e.floor)); l.activeAt(k) {
+			k := l.periodAt(e.day) + e.shift
+			// The zero floor of a posted entry is not one: periodAt would walk back to it period by period.
+			if !e.floor.IsZero() {
+				k = max(k, l.periodAt(e.floor))
+			}
+			if l.activeAt(k) {
 				return i, k
 			}
 		}

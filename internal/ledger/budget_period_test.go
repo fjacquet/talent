@@ -222,3 +222,18 @@ func TestMonthly(t *testing.T) {
 		}
 	}
 }
+
+// A posted entry has no floor: the zero date is not a period to walk back to, week by week.
+func TestAssignPostedIsQuick(t *testing.T) {
+	lines := []budgetLine{{Side: "spent", Every: 1, Unit: "week", starts: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)}}
+	e := budgetEntry{spent: true, day: time.Date(2026, 4, 10, 0, 0, 0, 0, time.UTC)}
+	start := time.Now()
+	for range 1000 {
+		if i, k := assign(lines, nil, e); i != 0 || k != 13 {
+			t.Fatal(i, k)
+		}
+	}
+	if d := time.Since(start); d > 50*time.Millisecond {
+		t.Fatalf("1000 entries take %v", d)
+	}
+}
