@@ -724,7 +724,7 @@
   "bandReserves": "Taken from reserves",
   "refundedOf": "Refunded: {{name}}",
   "shareOfTotal": "{{share}} of the total",
-  "seeOperations": "See the operations",
+  "seeOperations": "See the transactions",
   "touchToUnfold": "Touch the band again to unfold it.",
   "foldAll": "Fold all",
   "noTransfers": "Transfers are not in it: money set aside is in “Left over”.",
