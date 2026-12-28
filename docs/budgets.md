@@ -51,13 +51,28 @@ titulaire de tous les comptes, l'écran dit aussi qui ne le voit pas.
 
 ## Objectifs d'épargne
 
-Un objectif a un nom, un montant, un compte qui l'alimente et, si l'on veut, une date. Ce qui est
-atteint est le solde du compte. Avec une date, Talent donne l'effort par mois, arrondi vers le haut, sur
+Un objectif a un nom, un montant, un compte qui l'alimente et, si l'on veut, une date. Seul sur son
+compte, ce qui est atteint est le solde du compte, ou le montant **mis de côté pour cet objectif** si
+vous en avez saisi un. Avec une date, Talent donne l'effort par mois, arrondi vers le haut, sur
 le nombre d'échéances mensuelles qui restent jusqu'à elle (aujourd'hui non compris, une au moins) : du
 1er janvier au 28 février, une ; du 1er janvier au 1er mars, deux. L'écran dit sur combien de mois.
 Choisir un compte d'une autre devise vide de même le montant à atteindre.
 Sans date, le mois d'arrivée au rythme des trois derniers mois. Un objectif n'est visible que de vous.
 
-La page d'un objectif montre la [courbe](utiliser.md#lire-une-courbe) du solde de ce compte, avec un trait à la cible. Un objectif
+### Plusieurs objectifs sur un compte
+
+Un même franc ne compte jamais deux fois. Dès qu'un compte porte plusieurs de vos objectifs, chacun
+compte le seul montant que vous avez mis de côté pour lui ; sans montant, il est **à répartir**. Rien ne
+bouge sur le compte. La page des objectifs dit ce qui reste (« Livret : 10 000, réparti 7 000, reste
+3 000 »), et le formulaire propose de prendre ce reste. Si vous avez réparti plus que le solde, elle dit
+ce qui manque, et aucun de ces objectifs n'est atteint. L'effort par mois porte sur ce qui manque à la
+cible ; l'arrivée estimée n'est donnée qu'à un objectif seul sur son compte. Choisir un autre compte
+vide le montant mis de côté.
+
+La limite : les objectifs d'une autre personne sur le même compte ne sont ni comptés ni signalés. Deux
+personnes peuvent donc compter le même argent.
+
+La page d'un objectif montre la [courbe](utiliser.md#lire-une-courbe) du solde de ce compte, avec un trait à la cible (seulement si l'objectif
+compte tout le solde). Un objectif
 alimenté par un compte de titres n'en a pas : la courbe du compte y ajoute la valeur des titres, que
 l'objectif ne compte pas.

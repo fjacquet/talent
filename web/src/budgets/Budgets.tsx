@@ -69,10 +69,33 @@ export function Budgets() {
       </Link>
 
       <h2>{t('goals')}</h2>
-      {goals.data.length > 0 && (
+      {/* What each shared account has left to give, or lacks. */}
+      {goals.data.accounts.map(({ account_id, balance, set_aside, left }) => (
+        <p key={account_id}>
+          {t('goalAccount', { account: books.accounts.get(account_id)?.name })} <Money value={balance.amount} currency={balance.currency} />
+          {', '}
+          {t('goalDivided')} <Money value={set_aside.amount} currency={set_aside.currency} />
+          {', '}
+          {new D(left.amount).isNegative() ? (
+            <span className="goal-short">
+              {t('goalMissing')} <Money value={new D(left.amount).abs().toString()} currency={left.currency} /> {t('goalMissingOn')}
+            </span>
+          ) : (
+            <>
+              {t('goalRest')} <Money value={left.amount} currency={left.currency} />
+            </>
+          )}
+        </p>
+      ))}
+      {goals.data.goals.length > 0 && (
         <ul className="card list budget-lines">
-          {goals.data.map((goal) => (
-            <GoalRow key={goal.id} goal={goal} account={books.accounts.get(goal.account_id)} />
+          {goals.data.goals.map((goal) => (
+            <GoalRow
+              key={goal.id}
+              goal={goal}
+              account={books.accounts.get(goal.account_id)}
+              shared={goals.data.accounts.some((a) => a.account_id === goal.account_id)}
+            />
           ))}
         </ul>
       )}
@@ -159,7 +182,8 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
   )
 }
 
-function GoalRow({ goal, account }: { goal: Goal; account?: Account }) {
+// shared: the account is divided or short, so its pace says nothing of this goal.
+function GoalRow({ goal, account, shared }: { goal: Goal; account?: Account; shared: boolean }) {
   const { t, i18n } = useTranslation()
   const share = goal.saved ? new D(goal.saved.amount).div(goal.target.amount).toNumber() : 0
   const month = (date: string) => dateText(date, i18n.language, { month: 'long', year: 'numeric' })
@@ -172,10 +196,12 @@ function GoalRow({ goal, account }: { goal: Goal; account?: Account }) {
           <span className="hint"> / </span>
           <Money value={goal.target.amount} currency={goal.target.currency} />
         </span>
-        <Bar share={Math.max(share, 0)} />
+        {!goal.undivided && <Bar share={Math.max(share, 0)} />}
         <span className="left">
           {account && account.currency !== goal.target.currency ? (
             t('goalCurrency')
+          ) : goal.undivided ? (
+            t('goalUndivided')
           ) : goal.reached ? (
             t('goalReached')
           ) : goal.late ? (
@@ -187,7 +213,7 @@ function GoalRow({ goal, account }: { goal: Goal; account?: Account }) {
           ) : goal.arrival_on ? (
             t('arrivalAbout', { month: month(goal.arrival_on) })
           ) : (
-            t('noArrival')
+            !shared && t('noArrival')
           )}
         </span>
         <span className="hint">{account?.name}</span>
