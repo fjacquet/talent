@@ -31,10 +31,12 @@ type SituationLine struct {
 	Currency string `json:"currency"`
 	// Change is absent when nothing of the currency was there on both days, or no amount can hold it.
 	Change *money.Money `json:"change,omitempty"`
-	// Added counts the accounts and the holdings that came in since; Unpriced the holdings without a
-	// price on one of the two days, which are in neither side.
-	Added    int `json:"added"`
-	Unpriced int `json:"unpriced"`
+	// AddedAccounts counts the accounts opened since, AddedHoldings the holdings of the others that came
+	// in by an entry of securities, Unpriced the holdings without a price on one of the two days. A
+	// holding counted in one of the last two is on neither side.
+	AddedAccounts int `json:"added_accounts"`
+	AddedHoldings int `json:"added_holdings"`
+	Unpriced      int `json:"unpriced"`
 }
 
 // partKey is the money of an account, holding 0, or one of its holdings.
@@ -61,10 +63,16 @@ func changes(then, now []part) []SituationLine {
 	for _, p := range then {
 		before[p.of] = p
 	}
+	opened := map[uuid.UUID]bool{}
+	for _, p := range now {
+		if _, there := before[p.of]; !there && p.opening != nil {
+			opened[p.of.account] = true
+		}
+	}
 	// total is nil while nothing of the currency was compared.
 	type line struct {
-		added, unpriced int
-		total           *apd.Decimal
+		accounts, holdings, unpriced int
+		total                        *apd.Decimal
 	}
 	lines := map[string]*line{}
 	of := func(currency string) *line {
@@ -86,7 +94,10 @@ func changes(then, now []part) []SituationLine {
 		old, there := before[p.of]
 		switch {
 		case p.added:
-			of(p.currency).added++
+			// A holding of an account opened since counts as that account only.
+			if l := of(p.currency); !opened[p.of.account] {
+				l.holdings++
+			}
 		case p.amount == nil || there && old.amount == nil:
 			of(p.currency).unpriced++
 		default:
@@ -96,14 +107,14 @@ func changes(then, now []part) []SituationLine {
 			} else if p.opening != nil {
 				// An account opened since: its opening balance is no gain.
 				add(p.currency, p.opening, exact.Sub)
-				of(p.currency).added++
+				of(p.currency).accounts++
 			}
 		}
 	}
 	var out []SituationLine
 	for _, currency := range slices.Sorted(maps.Keys(lines)) {
 		l := lines[currency]
-		row := SituationLine{Currency: currency, Added: l.added, Unpriced: l.unpriced}
+		row := SituationLine{Currency: currency, AddedAccounts: l.accounts, AddedHoldings: l.holdings, Unpriced: l.unpriced}
 		if l.total != nil {
 			if m, err := money.Parse(l.total.Text('f'), currency); err == nil {
 				row.Change = &m

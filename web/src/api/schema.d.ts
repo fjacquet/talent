@@ -8084,8 +8084,10 @@ export interface components {
                 currency: string;
                 /** @description Absent when nothing of the currency was there on both days */
                 change?: components["schemas"]["Money"];
-                /** @description Accounts and holdings that came in since */
-                added: number;
+                /** @description Accounts opened since */
+                added_accounts: number;
+                /** @description Holdings of the other accounts with an entry of securities since, on neither side */
+                added_holdings: number;
                 /** @description Holdings without a price on one of the two days */
                 unpriced: number;
             }[];

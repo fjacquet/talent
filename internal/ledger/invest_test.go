@@ -468,7 +468,7 @@ func changed(out ledger.Situation) (s []string) {
 		if l.Change != nil {
 			change = l.Change.String()
 		}
-		s = append(s, l.Currency+" "+change+" "+strconv.Itoa(l.Added)+" "+strconv.Itoa(l.Unpriced))
+		s = append(s, l.Currency+" "+change+" "+strconv.Itoa(l.AddedAccounts)+" "+strconv.Itoa(l.AddedHoldings)+" "+strconv.Itoa(l.Unpriced))
 	}
 	return s
 }
@@ -488,7 +488,7 @@ func (b book) sinceThen(who store.Who, since ledger.Date) (s []string) {
 	for _, line := range out.Currencies {
 		d, err := line.Points[len(line.Points)-1].Balance.Add(line.Points[0].Balance.Neg())
 		b.must(err)
-		s = append(s, line.Currency+" "+d.String()+" 0 0")
+		s = append(s, line.Currency+" "+d.String()+" 0 0 0")
 	}
 	return s
 }
@@ -526,7 +526,7 @@ func TestSituation(t *testing.T) {
 	after := b.situation(b.Alice)
 	lines := changed(after)
 	// 120 - 100 of value, 70 and 80 spent; the buy is before.
-	if !slices.Contains(lines, "CHF -130.00 1 0") || !slices.Contains(lines, "USD 0.00 1 0") || !slices.Contains(lines, "GBP - 0 1") {
+	if !slices.Contains(lines, "CHF -130.00 1 0 0") || !slices.Contains(lines, "USD 0.00 0 1 0") || !slices.Contains(lines, "GBP - 0 0 1") {
 		t.Fatalf("%v (before %v)", lines, changed(got))
 	}
 
