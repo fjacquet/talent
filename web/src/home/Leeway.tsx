@@ -53,14 +53,16 @@ function Left({ figure }: { figure: Figure }) {
       </p>
     )
   return (
-    <p>
-      <Money value={figure.left.amount} currency={figure.currency} emphasis />{' '}
+    <>
+      <p>
+        <Money value={figure.left.amount} currency={figure.currency} emphasis />
+      </p>
       {figure.per_day && (
-        <span className="hint">
+        <p>
           {money(figure.per_day)} {t('leewayPerDay')}
-        </span>
+        </p>
       )}
-    </p>
+    </>
   )
 }
 

@@ -4055,6 +4055,13 @@ label.position.pick {
   overflow-wrap: anywhere;
 }
 
+.tax-block .total {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-weight: 700;
+}
+
 .tax-block dl > div {
   display: flex;
   justify-content: space-between;
