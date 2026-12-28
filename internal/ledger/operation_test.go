@@ -659,3 +659,44 @@ func TestSearchInput(t *testing.T) {
 	_, err = b.SuggestPayees(ctx, b.Bruno, long)
 	b.must(err)
 }
+
+// The usual amount of a payee comes from what the caller reads alone: neither its value nor the count of
+// five moves with an account of another, with the Go checks or without them.
+func TestUsualAmountOfAPayee(t *testing.T) {
+	b := newBook(t)
+	add := func(account uuid.UUID, a string) {
+		in := b.spend(account, a)
+		in.Payee = "Café"
+		b.create(b.Alice, in)
+	}
+	usual := func(who store.Who) []money.Money {
+		t.Helper()
+		got, err := b.SuggestPayees(ctx, who, "Café")
+		b.must(err)
+		return got[0].Usual
+	}
+	for _, a := range []string{"-10.00", "-20.00", "-30.00", "-41.00"} {
+		add(b.Joint, a)
+	}
+	add(b.Private, "-500.00")
+	for _, skip := range []bool{false, true} {
+		b.SkipAccessChecks = skip
+		if got := usual(b.Bruno); got != nil {
+			t.Fatalf("four read and one unread (skip %v) = %v", skip, got)
+		}
+	}
+	b.SkipAccessChecks = false
+	for _, a := range []string{"-50.00", "-60.00"} {
+		add(b.Joint, a)
+	}
+	// Six read: the mean of the two middle ones.
+	for _, skip := range []bool{false, true} {
+		b.SkipAccessChecks = skip
+		if got := usual(b.Bruno); !slices.Equal(got, []money.Money{amount("CHF", "35.50")}) {
+			t.Fatalf("Bruno (skip %v) = %v", skip, got)
+		}
+		if got := usual(b.Alice); !slices.Equal(got, []money.Money{amount("CHF", "41.00")}) {
+			t.Fatalf("Alice (skip %v) = %v", skip, got)
+		}
+	}
+}
