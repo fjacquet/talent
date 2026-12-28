@@ -6,10 +6,12 @@ import { dateText, today } from '../lib/dateInput'
 import { Segments } from '../reports/Segments'
 import { Card } from '../ui/Card'
 import { Curve } from '../ui/Curve'
+import { Block, useDays } from '../ui/ThatDay'
 import { carried, during, knownDays, pointOn, thinned, type Period } from '../ui/points'
 import { decimalText } from './format'
 import type { Holding } from './queries'
 import { SeeOnYahoo } from './Quotes'
+import { TradeRow } from './TradeRow'
 
 const into = ['buy', 'in']
 const out = ['sell', 'out']
@@ -74,7 +76,9 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
             text={price}
             percent
             marks={marks}
-          />
+          >
+            {(from, to) => <Moved holding={h} from={from} to={to} />}
+          </Curve>
           <p className="hint">
             {t('highest')} {price(high)}
           </p>
@@ -97,5 +101,27 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
       )}
       {symbol && <SeeOnYahoo symbol={symbol} />}
     </Card>
+  )
+}
+
+/** The movements of the position on the days that the chosen point covers: all are already here. */
+function Moved({ holding: h, from, to }: { holding: Holding; from: string; to: string }) {
+  const { t } = useTranslation()
+  const words = useDays(from, to)
+  const moved = h.trades.filter((trade) => !trade.cancelled && trade.day >= from && trade.day <= to)
+  if (!moved.length) return <Block title={words('nothingThatDay', 'nothingSpan')} />
+  return (
+    <Block title={words('thatDay', 'thatSpan')}>
+      <ul className="list">
+        {moved.slice(0, 3).map((trade) => (
+          <TradeRow key={trade.id} holding={h} trade={trade} editable={false} />
+        ))}
+      </ul>
+      {moved.length > 3 && (
+        <a className="button plain" href="#trades">
+          {t('seeNTrades', { count: moved.length })}
+        </a>
+      )}
+    </Block>
   )
 }

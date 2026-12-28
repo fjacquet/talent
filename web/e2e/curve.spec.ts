@@ -1,19 +1,19 @@
 // Reading a curve: any day of it by mouse, finger or keyboard, without getting in the way of the page.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, operation, spaceId, start } from './app'
+import { accessible, account, call, day, operation, spaceId, start } from './app'
 import { expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
 
 // Set to a folder to keep pictures of the curves at both widths, light and dark.
 const shots = process.env.TALENT_SHOTS
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, card = '.history-card') {
   if (!shots) return
   for (const colorScheme of ['light', 'dark'] as const) {
     for (const width of [390, 1280]) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
       await page.setViewportSize({ width, height: 844 })
-      await page.locator('.history-card').first().screenshot({ path: `${shots}/${name}-${width}-${colorScheme}.png` })
+      await page.locator(card).first().screenshot({ path: `${shots}/${name}-${width}-${colorScheme}.png` })
     }
   }
   await page.emulateMedia({ colorScheme: 'light' })
@@ -160,4 +160,121 @@ test('days on which no account was open have no row in the table', async ({ page
   await page.getByText('Tableau des chiffres').click()
   await expect(page.locator('.history-card tbody tr')).toHaveCount(2)
   await expect(page.locator('.history-card tbody')).not.toContainText('Valeur inconnue')
+})
+
+test('the net worth says what happened on the day chosen, and asks once the choice stops', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courant', 'CHF', '5000')).id
+  const aside = (await account(page, space, 'Hors total', 'CHF', '100')).id
+  for (const [amount, payee] of [['-10', 'Kiosque'], ['-20', 'Boulangerie'], ['-30', 'Librairie'], ['-40', 'Primeur']]) {
+    await operation(page, space, id, amount, 'CHF', { payee, date: ago(3) })
+  }
+  await operation(page, space, aside, '-99', 'CHF', { payee: 'Ailleurs', date: ago(3) })
+  const { accounts } = await call<{ accounts: { id: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)
+  await call(page, 'PUT', `/spaces/${space}/accounts/view`, {
+    accounts: accounts.map((a, position) => ({ account_id: a.id, group: '', position, hidden: false, in_total: a.id !== aside })),
+  })
+  let asked = 0
+  page.on('request', (r) => {
+    if (/\/operations\?.*limit=3\b/.test(r.url())) asked++
+  })
+  await page.goto('/reports')
+  const card = page.locator('.history-card')
+  const range = card.getByRole('slider')
+  await expect(card).toContainText('Rien ce jour-là')
+
+  await range.focus()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft')
+  await expect(card.locator('.op')).toHaveCount(3)
+  await expect(card.locator('.op').first()).toContainText(/Kiosque|Boulangerie|Librairie|Primeur/)
+  await expect(card.locator('.op').first()).toContainText(/−\d0,00\sCHF/)
+  await expect(card).not.toContainText('Ailleurs')
+  await shot(page, 'net-worth-that-day')
+  await accessible(page, 'net worth with the operations of a day')
+  const all = card.getByRole('link', { name: 'Voir les 4 opérations' })
+  await expect(all).toHaveAttribute('href', new RegExp(`from=${ago(3)}&to=${ago(3)}`))
+
+  await range.focus()
+  await page.keyboard.press('End')
+  await expect(card).toContainText('Rien ce jour-là')
+  await page.waitForTimeout(400)
+  asked = 0
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => asked).toBe(1)
+  await page.waitForTimeout(600)
+  expect(asked).toBe(1)
+
+  await range.focus()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft')
+  await card.getByRole('link', { name: 'Voir les 4 opérations' }).click()
+  await expect(page.locator('.summary .count')).toHaveText('4 opérations')
+})
+
+test('a point that covers several days says which', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  const year = new Date().getFullYear() - 1
+  await operation(page, space, id, '-12', 'CHF', { payee: 'Kiosque', date: `${year}-03-05` })
+  const points = ['03-02', '03-09', '03-16'].map((d) => ({ date: `${year}-${d}`, balance: { amount: '1.00', currency: 'CHF' } }))
+  await page.route(/\/reports\/net-worth/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
+  await page.goto('/reports')
+  const card = page.locator('.history-card')
+  await expect(card).toContainText(`Rien du 10 au 16 mars ${year}`)
+  await card.getByRole('slider').focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(card).toContainText(`Ce qui s’est passé du 3 au 9 mars ${year}`)
+  await expect(card.locator('.that-day .op')).toContainText('Kiosque')
+  await shot(page, 'net-worth-several-days')
+  await accessible(page, 'net worth over several days')
+})
+
+test('the forecast says what is planned on the day chosen, and the price what moved', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '3000')).id
+  await call(page, 'POST', `/spaces/${space}/schedules`, {
+    id: crypto.randomUUID(), account_id: courant, amount: { amount: '-500', currency: 'CHF' }, payee: 'Régie', every: 1, unit: 'month', start: day(5),
+  })
+  await call(page, 'PUT', `/spaces/${space}/accounts/${courant}/minimum`, { minimum: { amount: '2500', currency: 'CHF' } })
+  await page.goto('/reports')
+  const card = page.locator('.forecast-card')
+  const range = card.getByRole('slider')
+  await expect(card.locator('.curve-level')).toContainText(/Solde minimal 2.500,00\sCHF/)
+  await expect(card.locator('.curve-day')).toContainText('Prévu :')
+  await range.focus()
+  await page.keyboard.press('Home')
+  await expect(card.locator('.curve-day')).not.toContainText('Prévu')
+  await expect(card.locator('.that-day')).toHaveCount(0)
+  // The day before the payment covers the quiet days since today: named, and nothing said of them.
+  await page.keyboard.press('ArrowRight')
+  await expect(card.locator('.that-day')).toHaveText(/^Du .+ au .+$/)
+  await page.keyboard.press('ArrowRight')
+  await expect(card.locator('.that-day')).toContainText('Prévu ce jour-là')
+  await expect(card.locator('.that-day')).toContainText('Régie')
+  await expect(card.getByRole('link', { name: 'Voir l’opération' })).toHaveAttribute('href', /state=planned/)
+  await expect(card.locator('polyline')).toHaveCSS('stroke-dasharray', '6px, 5px')
+  await shot(page, 'forecast', '.forecast-card')
+  await accessible(page, 'forecast with what is planned')
+
+  const invest = (await account(page, space, 'Crypto', 'CHF', '50000', 'invest')).id
+  const holding = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: invest, name: 'Bitcoin', symbol: 'BTC', nature: 'crypto', currency: 'CHF' })
+  await call(page, 'POST', `/spaces/${space}/trades`, {
+    id: crypto.randomUUID(), holding_id: holding, day: ago(200), kind: 'buy', quantity: '0.1', amount: { amount: '4000', currency: 'CHF' },
+  })
+  await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: ago(100), price: '50000' })
+  await page.goto(`/holdings/${holding}`)
+  const curve = page.locator('.price-curve')
+  await expect(curve).toContainText('Rien ce jour-là')
+  await curve.getByRole('slider').focus()
+  await page.keyboard.press('Home')
+  await expect(curve.locator('.that-day')).toContainText('Achat')
+  await expect(curve.locator('.that-day')).toContainText('+0,1 BTC')
+  await shot(page, 'price-that-day', '.price-curve')
+  await accessible(page, 'position with the trades of a day')
 })

@@ -2675,13 +2675,27 @@ fieldset.card.doubt.answered {
 }
 
 /* A forecast never looks like a figure of the books: a dashed line, and figures in italics. */
-.expected-line polyline {
+.forecast-card .line-chart polyline {
   stroke-dasharray: 6 5;
 }
 
-.line-chart .floor {
+.forecast-card .line-chart .level {
   stroke: var(--danger);
   stroke-dasharray: 2 3;
+}
+
+/* What happened on the day chosen: inside the card of the curve, without a card of its own. */
+.that-day .card.ops {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.that-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .forecast-figures {

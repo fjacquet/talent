@@ -77,6 +77,9 @@ Au-dessus de la courbe : la date choisie, sa valeur et l'écart depuis le début
 à l'horizontale pour choisir une autre date ; glisser à la verticale fait défiler la page. Au clavier :
 flèches (un point), Page haut et Page bas (dix), Début et Fin.
 
+Sous la courbe, **ce jour-là** : trois opérations au plus et **Voir les … opérations**, qui les liste toutes.
+Quand un point couvre plusieurs jours, la période est dite, par exemple « du 3 au 9 mars ».
+
 - Les comptes que vous avez retirés du total n'y sont pas.
 - Un compte clôturé compte tant qu'il était ouvert.
 - D'un compte dont vous ne voyez que le solde, il n'y a pas d'histoire : la page dit combien de
@@ -129,4 +132,8 @@ que si elle est du 1er. Sinon, la prévision ne contient que ce qui est à venir
 La page donne aussi le **point le plus bas** avec son jour et, pour un compte qui a un
 [solde minimal](echeances.md), le premier jour où il passerait dessous : « vers le » quand ce sont les
 habitudes qui le décident. **Tableau des chiffres** donne les points de la courbe. D'un compte dont vous ne voyez
-que le solde, il n'y a pas de prévision. Rien n'est enregistré : tout est calculé à l'ouverture.
+que le solde, il n'y a pas de prévision.
+
+Choisissez une date sur la courbe comme sur celle du patrimoine : dessous viennent les opérations prévues
+de ce jour ou de la période. Les habitudes, et les échéances à plus de 45 jours, ne sont pas encore des
+opérations : elles comptent dans la courbe sans y être listées. Rien n'est enregistré : tout est calculé à l'ouverture.

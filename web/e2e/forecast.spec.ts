@@ -107,6 +107,10 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
   await expect(forecast(page).getByRole('row').nth(1)).toContainText(/2.900,00/)
   await expect(forecast(page).getByRole('row').last()).toContainText('environ')
   await expect(forecast(page).getByRole('img', { name: /Courbe prévue de Courant/ })).toBeVisible()
+  // Any day to come is said as the estimate it is, on the line too; today is exact.
+  await expect(forecast(page).locator('.curve .now')).toContainText(/^environ\s/)
+  await expect(forecast(page).locator('.curve-change')).toContainText(/^environ\s/)
+  await expect(forecast(page).getByRole('slider')).toHaveAttribute('aria-valuetext', /^Prévu : .+, environ /)
   await capture(page, 'with-history')
 
   await page.getByRole('radio', { name: '3 mois', exact: true }).focus()
