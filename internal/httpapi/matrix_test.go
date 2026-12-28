@@ -285,7 +285,7 @@ var matrix = []row{
 	{"DELETE /api/v1/spaces/{space}/reports/saved/{id}", "/spaces/{space}/reports/saved/{savedReport}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", ``, [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/goals", "/spaces/{space}/goals", `{"name":"New","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":{"amount":"10.00","currency":"CHF"}}`, [people]int{201, 201, 201, 403, 404, 404, 404, 404, 404, 401}},
-	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":null}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", `{"name":"Other","account_id":"{joint}","target":{"amount":"100.00","currency":"CHF"},"set_aside":null,"every_months":null}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/goals/{id}", "/spaces/{space}/goals/{goal}", ``, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/goals/{id}/set-aside", "/spaces/{space}/goals/{goal}/set-aside", `{"version":2}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/goals/{id}/paid", "/spaces/{space}/goals/{goal}/paid", `{"version":2,"amount":{"amount":"10.00","currency":"CHF"}}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
