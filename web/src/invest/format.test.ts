@@ -6,8 +6,11 @@ describe('parseDecimal', () => {
     expect(parseDecimal('0,00012345')).toBe('0.00012345')
     expect(parseDecimal(" 1'234.5 ")).toBe('1234.5')
     expect(parseDecimal('1 234')).toBe('1234')
+    expect(parseDecimal('12\u202f345 678,5')).toBe('12345678.5')
   })
   it('refuses what it would have to guess', () => {
+    // "1 5" is a typing mistake, not 15.
+    for (const text of ['1 5', '1 23', "0 500", "1'23", '1 2345']) expect(parseDecimal(text)).toBeNull()
     for (const text of ['', '1,234.5', '-1', '1e3', 'abc', '0.0000000000000000001']) expect(parseDecimal(text)).toBeNull()
     expect(parseDecimal('1.0000000000001', 12)).toBeNull()
   })

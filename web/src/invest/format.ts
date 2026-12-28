@@ -3,7 +3,10 @@ import { D, round } from '../money/money'
 
 /** What was typed as a plain decimal, with a point; null when it cannot be read without guessing. */
 export function parseDecimal(text: string, places = 18): string | null {
-  const plain = text.replace(/[\s’']/g, '').replace(',', '.')
+  const typed = text.trim()
+  // "1 5" is a typing mistake, not 15: a space or an apostrophe stands between groups of three only.
+  if (/[\s’']/.test(typed) && !/^[1-9][0-9]{0,2}([\s’'][0-9]{3})+([.,][0-9]+)?$/.test(typed)) return null
+  const plain = typed.replace(/[\s’']/g, '').replace(',', '.')
   const m = /^[0-9]+(?:\.([0-9]+))?$/.exec(plain)
   return m && (m[1]?.length ?? 0) <= places ? plain : null
 }
