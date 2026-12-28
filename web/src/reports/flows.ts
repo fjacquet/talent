@@ -44,14 +44,23 @@ export function flows(report: Report, most = 7): { left: Band[]; right: Band[]; 
   return { left: side(left, balance('reserves', b.minus(a))), right: side(right, balance('rest', a.minus(b))), total: text(D.max(a, b)) }
 }
 
-/** Where each band goes: `least` for every one, the height left in proportion. Floats only place things on screen. */
-export function place(bands: Band[], height: number, gap: number, least: number): { band: Band; y: number; size: number }[] {
+/** A name on two lines at most, broken at a word; only what still does not fit is cut. */
+export function wrap(name: string, width = 15): string[] {
+  if (name.length <= width) return [name]
+  const space = name.lastIndexOf(' ', width)
+  const [first, rest] = space > 0 ? [name.slice(0, space), name.slice(space + 1)] : [name.slice(0, width), name.slice(width).trimStart()]
+  return [first, rest.length > width ? `${rest.slice(0, width - 1).trimEnd()}…` : rest]
+}
+
+/** Where each band goes: its `least` size, then the height left in proportion. Floats only place things on screen. */
+export function place(bands: Band[], height: number, gap: number, least: number | ((band: Band) => number)): { band: Band; y: number; size: number }[] {
   const total = bands.reduce((s, band) => s + Number(band.amount), 0)
-  const free = Math.max(0, height - least * bands.length - gap * (bands.length - 1))
+  const need = typeof least === 'number' ? () => least : least
+  const free = Math.max(0, height - bands.reduce((s, band) => s + need(band), 0) - gap * (bands.length - 1))
   let y = 0
   return bands.map((band) => {
     // Down to the hundredth, so that rounding never passes the height.
-    const size = least + Math.floor((Number(band.amount) / total) * free * 100) / 100
+    const size = need(band) + Math.floor((Number(band.amount) / total) * free * 100) / 100
     const placed = { band, y, size }
     y += size + gap
     return placed

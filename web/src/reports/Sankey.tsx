@@ -3,19 +3,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { components } from '../api/schema'
-import { D, formatMoney, scaleOf } from '../money/money'
+import { D, formatMoney } from '../money/money'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
-import { bandOf, flows, place, type Band } from './flows'
+import { bandOf, flows, place, wrap, type Band } from './flows'
 
 type Report = components['schemas']['SpendingReport']['currencies'][number]
 type Side = 'left' | 'right'
 
 const gap = 6
-const least = 34 // two lines of text, and room for a finger
-// A name of the drawing has a little over 100 units; the whole of it is read by a touch.
-const short = (name: string) => (name.length > 15 ? `${name.slice(0, 14)}…` : name)
+const line = 15
 
 export function Sankey({ report, link }: { report: Report; link: (row: components['schemas']['ReportRow'], side: 'spent' | 'received') => string }) {
   const { t, i18n } = useTranslation()
@@ -24,9 +22,10 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
   const [opened, setOpened] = useState<string[]>([])
   const focus = useRef<string>(undefined)
   const svg = useRef<SVGSVGElement>(null)
-  // The band that was unfolded is gone: the keyboard goes on from the first of its parts.
+  // The pressed band or button is gone: the keyboard goes on from the band it leads to, or the first one.
   useEffect(() => {
-    if (focus.current) svg.current?.querySelector<SVGElement>(`[data-band="${focus.current}"]`)?.focus()
+    if (focus.current)
+      (svg.current?.querySelector<SVGElement>(`[data-band="${focus.current}"]`) ?? svg.current?.querySelector<SVGElement>('[data-band]'))?.focus()
     focus.current = undefined
   })
 
@@ -36,19 +35,20 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
   const unfold = (bands: Band[], side: Side): Band[] =>
     bands.flatMap((band) => (band.within && opened.includes(`${side}:${band.key}`) ? unfold(band.within.map(bandOf), side) : [band]))
   const shown = { left: unfold(left, 'left'), right: unfold(right, 'right') }
-  const height = Math.max(360, Math.max(shown.left.length, shown.right.length) * (least + gap))
 
   const nameOf = ({ kind, row }: Band) => {
     if (!row) return t(kind === 'others' ? 'bandOthers' : kind === 'rest' ? 'bandRest' : 'bandReserves')
     return row.direct ? t('directly') : row.id ? row.name : t('noCategory')
   }
   const money = (amount: string) => formatMoney({ amount, currency }, i18n.language)
-  // The heading says the currency, and a refunded band needs the room of it.
-  const figure = ({ kind, amount }: Band) =>
-    kind === 'refunded'
-      ? `${t('refunded')} ${new Intl.NumberFormat(i18n.language, { minimumFractionDigits: scaleOf(currency) }).format(amount as `${number}`)}`
-      : money(amount)
-  const fullName = (band: Band) => (band.kind === 'refunded' ? t('refundedOf', { name: nameOf(band) }) : nameOf(band))
+  const refunded = (band: Band, name: string) => (band.kind === 'refunded' ? t('refundedOf', { name }) : name)
+  // A row of a category's own lines carries the name of that category: two unfolded ones are told apart by it.
+  const fullName = (band: Band) => refunded(band, band.row?.direct ? `${nameOf(band)} (${band.row.name})` : nameOf(band))
+  // The name, then the amount, each on lines of their own; a finger finds even a band of one line.
+  const lines = (band: Band) => wrap(refunded(band, nameOf(band)))
+  const least = (band: Band) => 4 + line * (lines(band).length + 1)
+  const needed = (bands: Band[]) => bands.reduce((s, band) => s + least(band) + gap, 0)
+  const height = Math.max(360, needed(shown.left), needed(shown.right))
   const percent = (amount: string) => {
     const format = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 })
     const share = new D(amount).div(total).toNumber()
@@ -71,9 +71,11 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
       const wide = (Number(band.amount) / Number(total)) * height
       centre += wide
       const [outer, inner, text] = side === 'left' ? [112, 175, 0] : [246, 183, 252]
+      const name = lines(band)
+      const first = y + size / 2 - 3 - ((name.length - 1) * line) / 2
       const middle = (outer + inner) / 2
       return (
-        // The name is written beside the button, not in it: cut short, it is not the name that is read out.
+        // The name is written beside the button, not in it: wrapped or cut, it is not the name that is read out.
         <g key={id} className={`band ${side} ${band.kind}`}>
           <g
             data-band={id}
@@ -94,11 +96,13 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
             />
           </g>
           <g aria-hidden="true">
-            <text x={text} y={y + size / 2 - 3}>
-              {short(nameOf(band))}
-            </text>
-            <text className="figure" x={text} y={y + size / 2 + 12}>
-              {figure(band)}
+            {name.map((part, i) => (
+              <text key={i} x={text} y={first + i * line}>
+                {part}
+              </text>
+            ))}
+            <text className="figure" x={text} y={first + name.length * line}>
+              {money(band.amount)}
             </text>
           </g>
         </g>
@@ -117,8 +121,12 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
       <h2>{t('sankeyIn', { currency })}</h2>
       <svg ref={svg} className="sankey" viewBox={`0 0 358 ${height}`} role="group" aria-label={t('sankeyIn', { currency })}>
         <rect className="centre" x="175" width="8" height={height} />
-        {draw('left')}
-        {draw('right')}
+        <g role="group" aria-label={t('sankeyFrom')}>
+          {draw('left')}
+        </g>
+        <g role="group" aria-label={t('sankeyTo')}>
+          {draw('right')}
+        </g>
       </svg>
       <div className="sankey-detail" aria-live="polite">
         {band && (
@@ -136,6 +144,7 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
       {opened.length > 0 && (
         <Button
           onPress={() => {
+            focus.current = opened[0]
             setOpened([])
             setPicked(undefined)
           }}

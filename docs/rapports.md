@@ -33,7 +33,7 @@ son montant ; la plus petite garde une taille qu'un doigt trouve.
   Les virements n'y sont pas : l'argent mis de côté est dans « Reste ».
 - Une catégorie dont les remboursements dépassent les dépenses passe de l'autre côté, marquée
   **Remboursé**.
-- Sept bandes au plus par côté, les plus petites réunies dans **Autres**.
+- Sept bandes au plus par côté avant de déplier, les plus petites réunies dans **Autres**.
 - Touchez une bande (ou Tab puis Entrée) pour lire son montant, sa part et ouvrir ses opérations. Un
   second toucher la déplie en sous-catégories ; **Tout replier** revient.
 

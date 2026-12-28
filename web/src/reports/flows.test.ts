@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { components } from '../api/schema'
 import { D } from '../money/money'
-import { flows, place, type Band } from './flows'
+import { flows, place, wrap, type Band } from './flows'
 
 type Row = components['schemas']['ReportRow']
 
@@ -64,4 +64,19 @@ test('gives the smallest band a size that a finger finds, inside the height', ()
   const placed = place(flows(report({}, { A: '99999', B: '1' })).right, 300, 4, 24)
   expect(placed.at(-1)!.size).toBe(24)
   expect(placed.at(-1)!.y + placed.at(-1)!.size).toBeLessThanOrEqual(300)
+})
+
+test('writes a name on two lines at a word, and cuts only what still does not fit', () => {
+  expect(wrap('Logement')).toEqual(['Logement'])
+  expect(wrap('Pris sur les réserves')).toEqual(['Pris sur les', 'réserves'])
+  expect(wrap('Sans sous-catégorie')).toEqual(['Sans', 'sous-catégorie'])
+  expect(wrap('Taken from reserves')).toEqual(['Taken from', 'reserves'])
+  expect(wrap('Without subcategory')).toEqual(['Without', 'subcategory'])
+  expect(wrap('Charges de copropriété et conciergerie')).toEqual(['Charges de', 'copropriété et…'])
+  expect(wrap('Anticonstitutionnellement')).toEqual(['Anticonstitutio', 'nnellement'])
+})
+
+test('gives each band the size that its own lines need', () => {
+  const [a, b] = place(flows(report({}, { A: '99999', B: '1' })).right, 300, 4, (band) => (band.row!.name === 'B' ? 49 : 34))
+  expect([b.size, a.size + 4 + b.size <= 300]).toEqual([49, true])
 })

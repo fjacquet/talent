@@ -45,11 +45,18 @@ test('a band by the finger and by the keyboard, or the bars', async ({ page, ser
   await band(page, 'Logement').click()
   await band(page, 'Logement').click()
   await expect(band(page, 'Charges')).toBeVisible()
-  await expect(band(page, 'Sans sous-catégorie')).toBeVisible()
+  await expect(band(page, 'Sans sous-catégorie')).toHaveAccessibleName(/^Sans sous-catégorie \(Logement\), /)
+  // The fixed names read whole beside their band.
+  await expect(drawing(page).locator('svg.sankey')).toContainText(/Sans\s*sous-catégorie/)
+  await band(page, 'Sans sous-catégorie').click()
+  await expect(detail(page)).toContainText('Sans sous-catégorie (Logement)')
   await expect(band(page, 'Logement')).toHaveCount(0)
+  await expect(drawing(page).getByRole('group', { name: 'D’où vient l’argent', exact: true }).getByRole('button')).toHaveCount(1)
+  await expect(drawing(page).getByRole('group', { name: 'Où il va', exact: true }).getByRole('button', { name: /^Reste/ })).toHaveCount(1)
   await accessible(page, 'sankey')
   await drawing(page).getByRole('button', { name: 'Tout replier' }).click()
   await expect(band(page, 'Charges')).toHaveCount(0)
+  await expect(band(page, 'Logement')).toBeFocused()
 
   // The same by the keyboard.
   await band(page, 'Alimentation').focus()
@@ -78,4 +85,48 @@ test('a band by the finger and by the keyboard, or the bars', async ({ page, ser
   await page.goto('/reports?by=payee')
   await expect(page.locator('.report-rows')).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Sankey' })).toHaveCount(0)
+})
+
+test('a refunded band, the middle of a slanted one, and no drawing of another grouping', async ({ page, server, authenticator: _ }) => {
+  await books(page, server)
+  const space = await spaceId(page)
+  const [{ id: courant }] = (await call<{ accounts: { id: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)).accounts
+  await operation(page, space, courant, '50', 'CHF', { category: (await categories(page, space))['Santé'] })
+  await page.goto('/reports')
+
+  await expect(band(page, 'Remboursé : Santé')).toBeVisible()
+  await expect(drawing(page).locator('.figure', { hasText: 'Remboursé' })).toHaveCount(0)
+  await band(page, 'Remboursé : Santé').press('Enter')
+  await detail(page).getByRole('link', { name: 'Voir les opérations' }).click()
+  await expect(page.locator('.summary')).toContainText('1 opération')
+  await expect(page.locator('.summary')).toContainText(amount('+50,00 CHF'))
+  await page.goBack()
+
+  // Halfway between the name and the bar, where a slanted band is far from both ends.
+  const middle = await band(page, 'Alimentation').locator('path').evaluate((path: SVGPathElement) => {
+    path.scrollIntoView({ block: 'center' })
+    const box = path.getBBox()
+    const x = box.x + box.width / 2
+    const inside: number[] = []
+    for (let y = box.y; y <= box.y + box.height; y += 0.5) if (path.isPointInFill(new DOMPoint(x, y))) inside.push(y)
+    const at = new DOMPoint(x, inside[Math.floor(inside.length / 2)]).matrixTransform(path.getScreenCTM()!)
+    return { x: at.x, y: at.y }
+  })
+  await page.mouse.click(middle.x, middle.y)
+  await expect(band(page, 'Alimentation')).toHaveAttribute('aria-pressed', 'true')
+
+  // Held back, the answer by category leaves nothing drawn of the payees.
+  await page.goto('/reports?by=payee')
+  await expect(page.locator('.report-rows')).toBeVisible()
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/reports/spending?*by=category*', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByRole('radio', { name: 'Catégorie' }).click({ force: true })
+  await expect(page.locator('.reports.old')).toBeVisible()
+  await expect(drawing(page)).toHaveCount(0)
+  answer()
+  await expect(band(page, 'Logement')).toBeVisible()
 })

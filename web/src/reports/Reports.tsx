@@ -290,7 +290,8 @@ export function Reports() {
             }
             return (
               <Fragment key={currency}>
-                {chart === 'sankey' && by === 'category' && (
+                {/* Until the answer by category is there, the rows of another grouping are not drawn as categories. */}
+                {chart === 'sankey' && by === 'category' && !report.isPlaceholderData && (
                   <Sankey key={`${range.from} ${range.to} ${among}`} report={figures} link={(r, on) => operations(r, currency, range, on)} />
                 )}
                 <Card className="report">
