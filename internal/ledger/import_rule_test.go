@@ -360,3 +360,13 @@ func TestImportRuleLeavesFilesOfSecurities(t *testing.T) {
 		t.Fatalf("%+v", preview.Operations)
 	}
 }
+
+// An excluded line needs no category: the list that the count opens hides it.
+func TestImportDoesNotCountAnExcludedLineAsUncategorised(t *testing.T) {
+	b := newBook(t)
+	b.rule(b.Alice, ledger.ImportRule{Text: "SHOP", Sense: "expense", Excluded: true}, false)
+	_, r := b.load(b.Alice, camt(ibanJoint, 100_000, 1, 31, []bankEntry{{5, -1200, "R1", "PMT CARTE SHOP"}}))
+	if r.Added != 1 || r.Uncategorised != 0 {
+		t.Fatalf("result = %+v", r)
+	}
+}

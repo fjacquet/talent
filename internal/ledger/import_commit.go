@@ -321,7 +321,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 				return out, err
 			}
 		}
-		if slices.ContainsFunc(o.Splits, func(l Split) bool { return l.Kind == "category" && l.Category == nil }) {
+		if slices.ContainsFunc(o.Splits, func(l Split) bool { return l.Kind == "category" && l.Category == nil && !l.Excluded }) {
 			out.Uncategorised++
 		}
 		o.Status = o.label()
