@@ -15,7 +15,7 @@ import { Pending } from '../ui/Pending'
 import { D } from '../money/money'
 import { Bar } from './Bar'
 import { lineName } from './lineName'
-import { elapsed, progress, warning } from './model'
+import { elapsed, otherDays, progress, some, warning } from './model'
 import { budgetsQuery, goalsQuery, type Budget, type BudgetLine, type Goal } from './queries'
 
 /** The day looked at: today in this month, else the last day of the month. */
@@ -87,7 +87,10 @@ export function Budgets() {
 function BudgetCard({ budget, date, categories }: { budget: Budget; date: string; categories: Map<string, Category> }) {
   const { t } = useTranslation()
   const list = (line: string) => `/operations?${new URLSearchParams({ budget: budget.id, line, date })}`
-  const outside = budget.outside && !new D(budget.outside.amount).isZero() ? budget.outside : undefined
+  const coming = some(budget.outside_planned)
+  const outside = some(budget.outside) || coming ? budget.outside : undefined
+  // Over the period of the monthly lines, which the server counts this over.
+  const days = otherDays(budget.month, monthOf(date))
   return (
     <section className="budget" aria-label={budget.name}>
       <div className="section-head">
@@ -111,6 +114,8 @@ function BudgetCard({ budget, date, categories }: { budget: Budget; date: string
             <Link to={list('none')}>
               <span className="name">{t('outsideBudget')}</span>
               <Money value={outside.amount} currency={outside.currency} />
+              {coming && <StillPlanned value={coming} />}
+              {days && <span className="hint">{periodText(days)}</span>}
             </Link>
           </li>
         )}
@@ -123,6 +128,8 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
   const { t } = useTranslation()
   const state = warning(line)
   const left = line.left && new D(line.left.amount)
+  const coming = line.active && some(line.planned)
+  const days = otherDays(line, monthOf(date))
   return (
     <>
       <span className="name">{name}</span>
@@ -145,9 +152,10 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
           </>
         )}
       </span>
+      {coming && <StillPlanned value={coming} />}
       {/* A period that is not the month shown is said. */}
       <span className="hint">
-        {line.from !== monthOf(date).from || line.to !== monthOf(date).to ? `${writtenDate(line.from)} – ${writtenDate(line.to)}` : ''}
+        {days && periodText(days)}
         {line.carried && !new D(line.carried.amount).isZero() && (
           <>
             {' '}
@@ -156,6 +164,17 @@ function LineStatus({ line, name, date }: { line: BudgetLine; name: string; date
         )}
       </span>
     </>
+  )
+}
+
+const periodText = ({ from, to }: { from: string; to: string }) => `${writtenDate(from)} – ${writtenDate(to)}`
+
+function StillPlanned({ value }: { value: { amount: string; currency: string } }) {
+  const { t } = useTranslation()
+  return (
+    <span className="left">
+      {t('stillPlannedLine')} <Money value={value.amount} currency={value.currency} />
+    </span>
   )
 }
 

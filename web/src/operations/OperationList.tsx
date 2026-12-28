@@ -1,11 +1,12 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Search, Undo2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { api, type Operation } from '../api/client'
 import { useBooks, useRefresh, type Account } from '../api/queries'
+import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { today } from '../lib/dateInput'
 import { useKeys } from '../lib/shortcuts'
@@ -38,6 +39,26 @@ export function OperationsScreen() {
       <Operations />
     </Page>
   )
+}
+
+/** The filters of the address as the list is asked for. */
+function queryOf(filters: Filtering) {
+  const { q, account, among, category, subcategories, payee, side, currency, state, only, from, to, budget, line, date } = filters
+  return {
+    ...parseSearch(q),
+    ...(account && { account }),
+    ...(among && { among: among.split(',') }),
+    ...(category && { category }),
+    ...(subcategories && { subcategories: true }),
+    ...(payee && { payee }),
+    ...(side && { side: side as 'spent' | 'received' }),
+    ...(currency && { currency }),
+    ...(state && { state: state as Operation['state'] }),
+    ...(only && { only: only as 'uncategorised' | 'awaiting' | 'unmatched' }),
+    ...(from && { from }),
+    ...(to && { to }),
+    ...(budget && { budget, line, date }),
+  }
 }
 
 /** Rows rendered together: with the margin below, fewer than 200 are ever in the page. */
@@ -78,29 +99,23 @@ export function Operations({ account }: { account?: Account }) {
     queryKey: ['operations', space.id, 'list', filters],
     initialPageParam: '',
     queryFn: async ({ pageParam }) => {
-      const { q, account, among, category, subcategories, payee, side, currency, state, only, from, to, budget, line, date } = filters
-      const query = {
-        ...parseSearch(q),
-        ...(account && { account }),
-        ...(among && { among: among.split(',') }),
-        ...(category && { category }),
-        ...(subcategories && { subcategories: true }),
-        ...(payee && { payee }),
-        ...(side && { side: side as 'spent' | 'received' }),
-        ...(currency && { currency }),
-        ...(state && { state: state as Operation['state'] }),
-        ...(only && { only: only as 'uncategorised' | 'awaiting' | 'unmatched' }),
-        ...(from && { from }),
-        ...(to && { to }),
-        ...(budget && { budget, line, date }),
-        ...(pageParam && { cursor: pageParam }),
-        limit: 500,
-      }
+      const query = { ...queryOf(filters), ...(pageParam && { cursor: pageParam }), limit: 500 }
       return (await api.GET('/spaces/{space}/operations', { params: { path: { space: space.id }, query } })).data!
     },
     getNextPageParam: (last) => last.next_cursor,
     placeholderData: keepPreviousData,
   })
+  // What a budget line, or the rest of a budget, still has to come: apart, the list being of what is spent.
+  const planned = useQuery({
+    queryKey: ['operations', space.id, 'planned', filters],
+    enabled: !!filters.budget && !filters.state && !offline,
+    // shortcut: one page; what is planned reaches 45 days ahead, page it if a line ever holds 500.
+    queryFn: async () => {
+      const query = { ...queryOf(filters), state: 'planned' as const, limit: 500 }
+      return (await api.GET('/spaces/{space}/operations', { params: { path: { space: space.id }, query } })).data!
+    },
+  })
+  const coming = planned.data?.count ? planned.data : undefined
   // Pages shift when something is entered between two of them: each operation once.
   const operations = [...new Map(list.data?.pages.flatMap((p) => p.operations).map((o) => [o.id, o])).values()]
   // Still the answer to the filters before: its figures are not those of these.
@@ -145,7 +160,7 @@ export function Operations({ account }: { account?: Account }) {
 
   const focused = () => {
     const id = document.activeElement?.closest<HTMLElement>('a[data-id]')?.dataset.id
-    return operations.find((o) => o.id === id)
+    return [...operations, ...(coming?.operations ?? [])].find((o) => o.id === id)
   }
   const editable = (o: Operation) => canEdit(books?.accounts.get(o.account_id))
   useKeys({
@@ -178,6 +193,12 @@ export function Operations({ account }: { account?: Account }) {
     event.preventDefault()
     next?.focus({ preventScroll: true })
     next?.scrollIntoView({ block: 'nearest' })
+  }
+
+  /** Before a row of either list is left for its operation. */
+  const leaving = (event: { target: EventTarget }) => {
+    const row = (event.target as Element).closest<HTMLElement>('a[data-id]')
+    if (row) remember(row.dataset.id!)
   }
 
   const filtered = names.some((n) => filters[n] && !(n === 'account' && account))
@@ -224,7 +245,7 @@ export function Operations({ account }: { account?: Account }) {
           </div>
         )
       ) : operations.length === 0 ? (
-        <Card className="empty">
+        coming ? null : <Card className="empty">
           {filtered ? (
             <>
               <h2>{t('noMatch')}</h2>
@@ -248,10 +269,7 @@ export function Operations({ account }: { account?: Account }) {
             className={old ? 'old' : undefined}
             aria-busy={old}
             onKeyDown={arrows}
-            onClickCapture={(event) => {
-              const row = (event.target as Element).closest<HTMLElement>('a[data-id]')
-              if (row) remember(row.dataset.id!)
-            }}
+            onClickCapture={leaving}
           >
             {Array.from({ length: Math.ceil(operations.length / chunkSize) }, (_, n) => {
               const start = n * chunkSize
@@ -282,27 +300,47 @@ export function Operations({ account }: { account?: Account }) {
           {!old && <section className="card summary" aria-label={t('selection')}>
             <p className="count">{t('nOperations', { count: first.count, formatted: new Intl.NumberFormat(i18n.language).format(first.count) })}</p>
             <p className="hint">
-              {books.categories.get(filters.category)
+              {filters.budget && filters.state === 'planned'
+                ? t('totalPlanned')
+                : books.categories.get(filters.category)
                 ? t('totalOfLines', { category: books.categories.get(filters.category)!.name })
                 : filters.category || filters.side || filters.budget
                   ? t('totalOfMatching')
                   : t('totalPosted')}
             </p>
-            <p className="values">
-              {first.totals.map((m) => (
-                <Money key={m.currency} value={m.amount} currency={m.currency} signed />
-              ))}
-              {first.totals_out_of_range?.map((currency) => (
-                <span key={currency} className="out-of-range">
-                  {t('outOfRange', { currency })}
-                </span>
-              ))}
-            </p>
+            <Totals page={first} />
             <CompleteFrom from={filters.from} />
           </section>}
         </>
       )}
+      {planned.error && <ErrorMessage error={planned.error} />}
+      {books && coming && (
+        <section aria-label={t('stillPlanned')} onKeyDown={arrows} onClickCapture={leaving}>
+          <h2>{t('stillPlanned')}</h2>
+          <OperationDays operations={coming.operations} today={today()} total={coming.count} space={space.id} {...books} />
+          <div className="card summary">
+            <p className="hint">{t('totalPlanned')}</p>
+            <Totals page={coming} />
+          </div>
+        </section>
+      )}
     </div>
+  )
+}
+
+function Totals({ page }: { page: Pick<components['schemas']['Page'], 'totals' | 'totals_out_of_range'> }) {
+  const { t } = useTranslation()
+  return (
+    <p className="values">
+      {page.totals.map((m) => (
+        <Money key={m.currency} value={m.amount} currency={m.currency} signed />
+      ))}
+      {page.totals_out_of_range?.map((currency) => (
+        <span key={currency} className="out-of-range">
+          {t('outOfRange', { currency })}
+        </span>
+      ))}
+    </p>
   )
 }
 

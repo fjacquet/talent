@@ -26,3 +26,11 @@ const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) /
 export function elapsed(from: string, to: string, today: string) {
   return today < from || today > to ? undefined : days(from, today) / days(from, to)
 }
+
+/** The amount when there is something to say: neither absent nor zero. */
+export const some = <T extends Amount>(value: T | undefined) => (value && !new D(value.amount).isZero() ? value : undefined)
+
+/** The dates of a period that is not the calendar month of the day shown, which is then said. */
+export function otherDays(period: { from: string; to: string } | undefined, month: { from: string; to: string }) {
+  return period && (period.from !== month.from || period.to !== month.to) ? period : undefined
+}

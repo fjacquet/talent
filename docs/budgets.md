@@ -13,12 +13,21 @@ ligne porte une catégorie, un montant et une période : semaine, mois, trimestr
 - Une ligne sur une catégorie comprend ses sous-catégories, sauf celles qui ont leur propre ligne.
 - **Autres catégories** prend tout ce que les autres lignes ne prennent pas.
 - Chaque dépense compte une fois et une seule. Un remboursement diminue la dépense. Les virements, les
-  ajustements et les opérations prévues ou annulées ne comptent pas.
-- Ce qui n'entre dans aucune ligne apparaît sous **Hors budget**, pour le mois affiché.
+  ajustements et les opérations annulées ne comptent pas. Les opérations prévues ne sont pas du
+  dépensé : elles sont montrées à part.
+- Ce qui n'entre dans aucune ligne apparaît sous **Hors budget**. C'est compté sur la période des
+  lignes au mois, par exemple du 25 au 24, dont les dates sont alors écrites ; sans ligne au mois, sur
+  le mois affiché.
 
-Chaque ligne montre le dépensé, le montant, une barre et le repère du temps écoulé. Toucher une ligne
-ouvre la liste de ses opérations, avec au-dessus la [courbe](utiliser.md#lire-une-courbe) du dépensé (ou
-du reçu) additionné dans la période de la ligne, et un trait au montant prévu, report compris. L'accueil signale les lignes à 80 % et à 100 %.
+Chaque ligne montre le dépensé, le montant, une barre et le repère du temps écoulé. Elle dit aussi ce
+qui est **encore prévu** dans la période : les opérations prévues, saisies à la main ou écrites par une
+échéance. Une échéance en retard, pas encore confirmée, compte dans la période d'aujourd'hui. Le reste
+affiché est le montant moins le dépensé ; il ne retire pas ce qui est prévu.
+
+Toucher une ligne ouvre la liste de ses opérations, les prévues à part sous **Encore prévu** avec leur
+total. Au-dessus, la [courbe](utiliser.md#lire-une-courbe) du dépensé (ou du reçu) additionné dans la
+période de la ligne, et un trait au montant de la ligne, report compris. L'accueil signale les lignes à
+80 % et à 100 %.
 
 ## Changer un budget
 
