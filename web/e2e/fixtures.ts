@@ -150,6 +150,11 @@ export const demo = test.extend<object, { server: Server }>({
   server: [async ({}, use, info) => serve(portOf(info.parallelIndex), use, { TALENT_DEMO: '1' }), { scope: 'worker', timeout: 240_000 }],
 })
 
+/** The same with /mcp on. */
+export const withMCP = test.extend<object, { server: Server }>({
+  server: [async ({}, use, info) => serve(portOf(info.parallelIndex), use, { TALENT_MCP: 'on' }), { scope: 'worker', timeout: 240_000 }],
+})
+
 /** The same with a false AI service on this machine, which files every merchant under « Loisirs ». */
 export const suggesting = test.extend<object, { asked: string[]; server: Server }>({
   asked: [async ({}, use) => use([]), { scope: 'worker' }],
