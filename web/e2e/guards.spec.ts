@@ -387,11 +387,10 @@ test('without network, the month of the home page says it when the copy starts i
   await start(page, server)
   const space = await spaceId(page)
   await account(page, space, 'Courant', 'CHF', '1000')
-  const read = page.waitForResponse((r) => r.url().endsWith('/copy'))
   await page.goto('/')
-  await read
   await page.evaluate(() => navigator.serviceWorker.ready)
-  await expect.poll(async () => (await stored(page, 'copy')).length).toBe(1)
+  // The copy that has the account, not the one of before.
+  await expect.poll(async () => JSON.stringify(await stored(page, 'copy'))).toContain('Courant')
   await context.setOffline(true)
   await page.reload()
   await expect(page.locator('.home-month')).toContainText('Complet depuis')
