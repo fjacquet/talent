@@ -212,6 +212,8 @@ type AccountChoice struct {
 
 // NewAccount creates an account from a file; what it leaves out the file says.
 type NewAccount struct {
+	// Chosen by the client, so that a creation sent again makes no second account. None from an older one.
+	ID             uuid.UUID    `json:"id"`
 	Name           string       `json:"name"`
 	Type           string       `json:"type"`
 	OpeningBalance *money.Money `json:"opening_balance"`
@@ -836,7 +838,7 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 // accountFor makes the account of a key of the file, with what the file says of it.
 func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *importDraft, a *importAccount, n NewAccount) (uuid.UUID, error) {
 	suggested := d.suggest(a)
-	in := AccountInput{Name: n.Name, Type: n.Type, Currency: a.currency, OpeningBalance: suggested.OpeningBalance,
+	in := AccountInput{ID: n.ID, Name: n.Name, Type: n.Type, Currency: a.currency, OpeningBalance: suggested.OpeningBalance,
 		OpeningDate: suggested.OpeningDate}
 	if in.OpeningDate == "" {
 		in.OpeningDate = s.now().Format(time.DateOnly)

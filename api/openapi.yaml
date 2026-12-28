@@ -4365,6 +4365,10 @@ components:
                 additionalProperties: false
                 required: [name, type]
                 properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: "Chosen by the client: the same creation sent again makes no second account. Refused like the id of a new account when it is taken."
                   name: { type: string }
                   type: { type: string }
                   opening_balance: { $ref: "#/components/schemas/Money" }

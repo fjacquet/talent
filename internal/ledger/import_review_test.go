@@ -351,3 +351,37 @@ func TestNextUndoOfAnImportHoldsNoLock(t *testing.T) {
 		t.Fatal("no reference")
 	}
 }
+
+// The answer is lost, the person presses again: one account.
+func TestACreationSentAgainMakesOneAccount(t *testing.T) {
+	b := newBook(t)
+	p := b.previewCSV(b.Alice, bankCSV("02.01.2026;Shop;-5.00;CHF"))
+	choice := createFor(p)
+	choice.Create.ID = uuid.NewV7()
+	for range 2 {
+		got, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{choice}})
+		b.must(err)
+		if made := got.Accounts[0].Account; made == nil || *made != choice.Create.ID {
+			t.Fatalf("account = %+v", got.Accounts[0])
+		}
+	}
+	var n int
+	list, err := b.ListAccounts(ctx, b.Alice)
+	b.must(err)
+	for _, a := range list.Accounts {
+		if a.Name == "B" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d accounts", n)
+	}
+	// Another person's id answers as at the creation of an account.
+	_, err = b.CreateAccount(ctx, b.Bruno, ledger.AccountInput{ID: choice.Create.ID, Name: "B", Type: "current", Currency: "CHF",
+		OpeningBalance: amount("CHF", "0"), OpeningDate: "2026-01-01"})
+	q := b.previewCSV(b.Bruno, bankCSV("03.01.2026;Shop;-6.00;CHF"))
+	_, got := b.ChooseImport(ctx, b.Bruno, ledger.ImportChoices{Accounts: []ledger.AccountChoice{choice}})
+	if q.ID == uuid.Nil() || err == nil || got == nil || got.Error() != err.Error() {
+		t.Fatalf("got %v, at creation %v", got, err)
+	}
+}

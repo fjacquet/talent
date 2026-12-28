@@ -8495,6 +8495,11 @@ export interface components {
                 /** Format: uuid */
                 account_id?: string;
                 create?: {
+                    /**
+                     * Format: uuid
+                     * @description Chosen by the client: the same creation sent again makes no second account. Refused like the id of a new account when it is taken.
+                     */
+                    id?: string;
                     name: string;
                     type: string;
                     opening_balance?: components["schemas"]["Money"];
