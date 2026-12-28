@@ -81,7 +81,8 @@ test('the five steps, each button opening its screen and coming back with what i
     await page.keyboard.press('Enter')
   }
   await press('Importer', /^Importer/)
-  await expect(page).toHaveURL(/\/import$/)
+  await expect(page).toHaveURL(new RegExp(`/import\\?account=${courant}$`))
+  await expect(page.locator('.hero .eyebrow')).toHaveText('Courant')
   await back()
   await press('Classer', /^Classer/)
   await expect(page).toHaveURL(/only=uncategorised/)

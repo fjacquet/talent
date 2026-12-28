@@ -8232,7 +8232,7 @@ export interface components {
             }[];
         };
         Todo: {
-            /** @description Accounts that have had a file and no bank line for 31 days */
+            /** @description Accounts that have had a file and neither a bank line nor an imported movement for 31 days */
             imports: {
                 /** Format: uuid */
                 account_id: string;
@@ -8258,7 +8258,7 @@ export interface components {
                 account_id: string;
                 count: number;
             }[];
-            /** @description Planned operations whose day is past, oldest first */
+            /** @description Planned operations whose day is past, oldest first, a transfer once, by the side that leaves */
             late: components["schemas"]["Operation"][];
         };
         Trade: {

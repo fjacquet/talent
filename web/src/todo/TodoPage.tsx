@@ -54,7 +54,7 @@ export function TodoPage() {
         <ol className="todo-steps">
           {imports.length > 0 && (
             <Step title={t('import')}>
-              {imports.map((x) => row(x.account_id, t('todoStale', { count: daysSince(x.last) }), t('import'), '/import'))}
+              {imports.map((x) => row(x.account_id, t('todoStale', { count: daysSince(x.last) }), t('import'), `/import?account=${x.account_id}`))}
             </Step>
           )}
           {uncategorised.count > 0 && (
