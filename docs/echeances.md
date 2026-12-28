@@ -33,7 +33,9 @@ une échéance déjà passée au moment de la créer reste à confirmer.
   changée par la série, et une échéance supprimée ne revient pas.
 - **Celle-ci et les suivantes** : bouton sur l'opération. Ce qui est confirmé reste.
 - **Toute la série** : page Échéances, sous « Ce qui se répète ». Les échéances encore prévues
-  suivent, sauf celles modifiées à part.
+  suivent, sauf celles modifiées à part. Si le nouveau jour d'une échéance encore à venir est déjà
+  passé, depuis moins d'un demi-rythme et sans paiement pour elle, elle est écrite en retard, à
+  confirmer vous-même.
 
 **Défaire** reprend la dernière création, modification ou suppression.
 

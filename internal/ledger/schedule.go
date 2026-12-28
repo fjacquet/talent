@@ -451,6 +451,24 @@ func covered(rule Rule, marks []mark, day Date) bool {
 	})
 }
 
+// pastDay is the day of cur, just before today, that stands for the occurrence still to come whose removal
+// a new first day has just caused: half a step back at most, after the occurrence of old before it, and
+// not when marks already hold it or, of a single month, its month.
+func pastDay(old, cur Rule, removed Date, marks []mark, today Date) (Date, bool) {
+	from := addDays(today, -cur.interval()/2)
+	if before := old.Days(old.Start, addDays(removed, -1)); len(before) > 0 {
+		from = max(from, addDays(before[len(before)-1], 1))
+	}
+	for _, day := range cur.Days(from, addDays(today, -1)) {
+		paid := cur.Unit == "month" && cur.Every == 1 &&
+			slices.ContainsFunc(marks, func(m mark) bool { return m.Day[:7] == day[:7] })
+		if !paid && !covered(cur, marks, day) {
+			return day, true
+		}
+	}
+	return "", false
+}
+
 // writeDue writes the occurrences of se that are due within the horizon and not yet written.
 func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.UUID, se *series, today Date) (added []mark, err error) {
 	if se.Stopped != nil {
@@ -977,6 +995,18 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		removed, err := s.revise(ctx, tx, seq, "update", 0, who.User, old, &cur, today)
 		if err != nil {
 			return err
+		}
+		// A new first day may put what was still to come in the past: it is written then, to be seen and
+		// confirmed by a person. What was missed while stopped is not.
+		if len(removed) > 0 && old.Stopped == nil && cur.Rule.Start != old.Rule.Start &&
+			cur.Rule.Every == old.Rule.Every && cur.Rule.Unit == old.Rule.Unit {
+			left, err := marksOf(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if day, ok := pastDay(old.Rule, cur.Rule, removed[0].Day, left, today); ok {
+				cur.WriteFrom, cur.AutoFrom = day, today
+			}
 		}
 		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit {
 			// What is left was written under the old step, the occurrences ahead too, skipped or changed
