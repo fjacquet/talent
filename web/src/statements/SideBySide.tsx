@@ -82,8 +82,9 @@ export function SideBySide({ view, books, editable, queryKey, children }: { view
       toast({ message: t('lineDone'), action: { label: t('undo'), run: undo } })
       // On to the next one to link, or to what is left to do.
       requestAnimationFrame(() => {
-        // Someone who has gone elsewhere stays there; a pressed button that left the page leaves the focus on the body.
-        if (document.activeElement !== from && document.activeElement !== document.body) return
+        // Someone who has gone elsewhere stays there; a pressed button that left the page leaves the focus on
+        // the body, or on the title where `useRefresh` puts it.
+        if (![from, document.body, document.querySelector('main h1')].includes(document.activeElement)) return
         ;(document.getElementById(`line-${next}`) ?? document.querySelector<HTMLElement>('.bench-actions button'))?.focus()
       })
     })
