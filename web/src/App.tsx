@@ -12,6 +12,7 @@ import { DeleteFamily } from './family/DeleteFamily'
 import { Family } from './family/Family'
 import { NeedsNetwork } from './offline/Offline'
 import { Home } from './home/Home'
+import { AllPositions } from './invest/AllPositions'
 import { HoldingPage } from './invest/HoldingPage'
 import { TradeScreen } from './invest/TradeForm'
 import { ImportFlow } from './imports/ImportFlow'
@@ -71,6 +72,7 @@ export function App() {
                           <Route path="/accounts/:id/trade" element={online(<TradeScreen />)} />
                           <Route path="/accounts/:id/trade/:trade" element={online(<TradeScreen />)} />
                           <Route path="/holdings/:id" element={online(<HoldingPage />)} />
+                          <Route path="/portfolio" element={online(<AllPositions />)} />
                           <Route path="/settings/payees" element={online(<Payees />)} />
                           <Route path="/reports" element={online(<Reports />)} />
                           <Route path="/budgets" element={online(<Budgets />)} />

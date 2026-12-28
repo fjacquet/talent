@@ -1591,5 +1591,16 @@
   "beforePeriod": "Dashed, the period before: from {{from}} to {{to}}",
   "monthUnderWay": "under way",
   "monthUntil": "to the {{day}}",
-  "monthSince": "since the {{day}}"
+  "monthSince": "since the {{day}}",
+  "marketTitle": "My investments",
+  "marketValue": "Value",
+  "marketGain": "Gain",
+  "marketShare": "Gain %",
+  "marketUnpriced_one": "{{count}} holding without a price",
+  "marketUnpriced_other": "{{count}} holdings without a price",
+  "marketWithoutGain_one": "gain without {{count}} holding",
+  "marketWithoutGain_other": "gain without {{count}} holdings",
+  "marketLeftOut_one": "Without {{count}} account of which you see the balance alone.",
+  "marketLeftOut_other": "Without {{count}} accounts of which you see the balance alone.",
+  "noMarket": "No position in your securities and crypto accounts."
 }

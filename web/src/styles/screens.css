@@ -3232,3 +3232,72 @@ label.position.pick {
   opacity: 1;
   stroke: var(--text);
 }
+
+/* Ma bourse: the totals of a currency, and the table of a computer. */
+.market p {
+  margin: 0;
+}
+
+.positions-table {
+  overflow-x: auto;
+}
+
+.positions-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.positions-table th,
+.positions-table td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.positions-table tbody th {
+  min-width: 12rem;
+  white-space: normal;
+}
+
+.positions-table .number {
+  text-align: right;
+}
+
+.positions-table th a {
+  color: var(--link);
+}
+
+.positions-table td .hint {
+  display: block;
+}
+
+.positions-table thead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.positions-table thead svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (min-width: 900px) {
+  .page-body:has(.positions-table) {
+    max-width: 80rem;
+  }
+
+  .shell .hero:has(+ .page-body .positions-table) {
+    max-width: 78rem;
+  }
+}
