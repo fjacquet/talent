@@ -112,6 +112,40 @@ test('a picture larger than the reading size is reduced, then read', async ({ pa
   await expect(amountField(page)).toHaveValue('1949,75')
 })
 
+/** The code as a bill prints it, with the Swiss cross in its middle, `scale` pixels a module. */
+async function crossed(page: Page, text: string, scale: number) {
+  const url = await page.evaluate(
+    ({ modules, scale }) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = modules.length * scale
+      const context = canvas.getContext('2d')!
+      const fill = (x: number, y: number, w: number, h: number, colour: string) => {
+        context.fillStyle = colour
+        context.fillRect(Math.round(x), Math.round(y), Math.round(x + w) - Math.round(x), Math.round(y + h) - Math.round(y))
+      }
+      fill(0, 0, canvas.width, canvas.height, 'white')
+      modules.forEach((row, y) => row.forEach((dark, x) => dark && fill(x * scale, y * scale, scale, scale, 'black')))
+      // The code, without its margin of four modules, is 46 mm wide and the cross 7 mm.
+      const mm = ((modules.length - 8) * scale) / 46
+      const centred = (w: number, h: number, colour: string) => fill((canvas.width - w * mm) / 2, (canvas.height - h * mm) / 2, w * mm, h * mm, colour)
+      centred(7, 7, 'white')
+      centred(6.2, 6.2, 'black')
+      centred(1.3, 4.2, 'white')
+      centred(4.2, 1.3, 'white')
+      return canvas.toDataURL()
+    },
+    { modules: encodeQR(text, 'raw', { ecc: 'medium', border: 4 }), scale },
+  )
+  return image(Buffer.from(url.split(',')[1], 'base64'), 'png')
+}
+
+test('a sharp picture that the decoder misses at its own size is read at a smaller one', async ({ page, server, authenticator: _ }) => {
+  await books(page, server)
+  await open(page)
+  await picture(page).setInputFiles(await crossed(page, bill('1949.75'), 22))
+  await expect(amountField(page)).toHaveValue('1949,75')
+})
+
 test('an unreadable picture says so', async ({ page, server, authenticator: _ }) => {
   await books(page, server)
   await page.goto('/operations/new')
