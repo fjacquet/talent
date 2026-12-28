@@ -686,6 +686,15 @@ func TestImportRowCap(t *testing.T) {
 	if !errors.As(err, &rule) || rule.Code != "too_large" {
 		t.Fatalf("line: err = %v", err)
 	}
+
+	// With the columns given too: a file that cannot be guessed is one whose lines are not counted.
+	_, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv",
+		Data: []byte(strings.Repeat("x", 70_000) + "\nD;A;T\n01.01.2026;1;a\n"),
+		Mapping: &statement.Mapping{Encoding: "utf-8", Separator: ";", Skip: 1, Header: true, Date: 1, Amount: 2, Text: 3,
+			DateFormat: "02.01.2006", Decimal: ".", Money: "CHF"}})
+	if !errors.As(err, &rule) || rule.Code != "too_large" {
+		t.Fatalf("above the header: err = %v", err)
+	}
 }
 
 // A reused reference met out of order: the row held already is found whatever its place in the file.
