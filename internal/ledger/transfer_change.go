@@ -27,6 +27,15 @@ func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]O
 	return s.operations(ctx, tx, ids)
 }
 
+// mayEdit reports that the caller may edit account: out of sight and read only answer alike.
+func (s *Service) mayEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
+	err := s.require(ctx, tx, account, LevelEdit)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // editsBoth reports that the caller may edit another side of the transfer of o, cancelled or not. It
 // answers no alike when that side is out of sight and when there is none.
 func (s *Service) editsBoth(ctx context.Context, tx pgx.Tx, o *Operation) (bool, error) {
@@ -38,9 +47,8 @@ func (s *Service) editsBoth(ctx context.Context, tx pgx.Tx, o *Operation) (bool,
 		if x.ID == o.ID {
 			continue
 		}
-		err := s.require(ctx, tx, x.Account, LevelEdit)
-		if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrForbidden) {
-			return err == nil, err
+		if ok, err := s.mayEdit(ctx, tx, x.Account); ok || err != nil {
+			return ok, err
 		}
 	}
 	return false, nil
@@ -61,12 +69,10 @@ func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operat
 		if x.ID == o.ID || x.State == "cancelled" || x.StatementID != nil || x.ClearedBy != nil {
 			continue
 		}
-		err := s.require(ctx, tx, x.Account, LevelEdit)
-		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-			continue
-		}
-		if err != nil {
+		if ok, err := s.mayEdit(ctx, tx, x.Account); err != nil {
 			return nil, err
+		} else if !ok {
+			continue
 		}
 		var closed bool
 		if err := tx.QueryRow(ctx, "SELECT closed_at IS NOT NULL FROM account WHERE space_id = "+curSpace+" AND id = $1",
@@ -284,12 +290,10 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		var live []*Operation
 		var reach bool
 		for i := range list {
-			err := s.require(ctx, tx, list[i].Account, LevelEdit)
-			if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-				continue
-			}
-			if err != nil {
+			if ok, err := s.mayEdit(ctx, tx, list[i].Account); err != nil {
 				return err
+			} else if !ok {
+				continue
 			}
 			reach = true
 			if list[i].State != "cancelled" {
