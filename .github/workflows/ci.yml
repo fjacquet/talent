@@ -10,35 +10,18 @@ permissions:
   contents: read
 
 jobs:
-  # After a merge whose content is exactly that of the branch, and whose checks all passed there, the
-  # tests are not run again: only the image is published.
+  # After a merge whose content already passed in its pull request, the tests are not run again: the
+  # image is published, and vulnerabilities, which appear in unchanged code, are looked for.
   tested:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: read
     outputs:
       already: ${{ steps.look.outputs.already }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
       - id: look
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          already=false
-          if [ "$GITHUB_EVENT_NAME" = push ] && branch=$(git rev-parse -q --verify 'HEAD^2') &&
-            [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$branch^{tree}")" ]; then
-            passed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$branch/check-runs" \
-              --jq '.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success") | .name' | sort -u)
-            already=true
-            for job in go vuln web 'e2e (1)' 'e2e (2)' 'e2e (3)' image backup; do
-              grep -qxF "$job" <<<"$passed" || already=false
-            done
-          fi
-          echo "already=$already" >> "$GITHUB_OUTPUT"
+        uses: fjacquet/ci/actions/already-checked@101145c5b993e21a8c42aa53b71b95134936595b # main, 2026-12-28
 
   go:
     needs: tested
@@ -54,8 +37,6 @@ jobs:
       - run: make go
 
   vuln:
-    needs: tested
-    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
