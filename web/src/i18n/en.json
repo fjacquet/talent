@@ -698,6 +698,7 @@
   "error_own_accounts": "Not possible: you are the only holder of one or more open accounts. Give the Holder right to someone else first, or close them.",
   "error_last_admin": "A family always keeps at least one administrator. Name another one first.",
   "error_busy": "A large import is running in the family. Try again in a minute.",
+  "error_unavailable": "Talent cannot reach its database. Try again in a moment.",
   "ibanHint": "Optional. Read on this device, sent to no outside service.",
   "bankProposed": "Name, logo and currency proposed",
   "bankUnknown": "Bank not recognised: fill in the fields.",

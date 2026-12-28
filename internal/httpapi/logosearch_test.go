@@ -219,7 +219,7 @@ func TestSearchProposesAndApplies(t *testing.T) {
 	if log := s.log.String(); strings.Contains(log, "igros") || strings.Contains(log, "orblat") {
 		t.Errorf("the log says what: %s", log)
 	}
-	res := s.ann.do("GET", s.base+"/logos/search/"+got.Items[0].ID+"/image", nil)
+	res := s.ann.do("GET", s.base+"/logos/search/"+got.Items[0].ID+"/image?site=example.org", nil)
 	if res.Code != 200 || res.Header().Get("Content-Type") != "image/png" {
 		t.Fatalf("%d %v", res.Code, res.Header())
 	}

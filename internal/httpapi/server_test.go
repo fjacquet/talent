@@ -134,3 +134,52 @@ func TestTimeoutInTheDatabaseIsBusy(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }
+
+func TestDatabaseOutOfReachIsUnavailable(t *testing.T) {
+	// Nothing listens on port 1. The password must reach neither the answer nor the log.
+	_, refused := pgconn.Connect(t.Context(), "postgres://talent:hunter2@127.0.0.1:1/talent?sslmode=disable")
+	var connect *pgconn.ConnectError
+	if !errors.As(refused, &connect) {
+		t.Fatalf("no connection error: %v", refused)
+	}
+	for _, c := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{refused, 503, "unavailable"},
+		{&pgconn.PgError{Code: "53300"}, 503, "unavailable"},
+		{&pgconn.PgError{Code: "08006"}, 503, "unavailable"},
+		{&pgconn.PgError{Code: "57P01"}, 503, "unavailable"},
+		{&pgconn.PgError{Code: "57P02"}, 503, "unavailable"},
+		{&pgconn.PgError{Code: "57P03"}, 503, "unavailable"},
+		{&pgconn.PgError{Code: "23505"}, 500, "internal"},
+	} {
+		var log bytes.Buffer
+		a := &api{log: slog.New(slog.NewTextHandler(&log, nil))}
+		w := httptest.NewRecorder()
+		a.fail(w, fmt.Errorf("begin: %w", c.err))
+		assertProblem(t, w, c.status, c.code)
+		if strings.Contains(log.String()+w.Body.String(), "hunter2") {
+			t.Fatalf("password written: %s %s", log.String(), w.Body)
+		}
+	}
+}
+
+// The refusal comes before the session: a parameter nobody reads gets the same answer from everyone.
+func TestUnknownQueryParameterIsRefused(t *testing.T) {
+	s := newStage(t, false)
+	list := s.fill("/spaces/{space}/operations", holder)
+	joint := s.fill("{joint}", holder)
+	for person, client := range s.clients {
+		for _, path := range []string{list + "?account_id=" + joint, "/me?x=1"} {
+			res := client.do("GET", path, nil)
+			if res.Code != 400 || !strings.Contains(res.Body.String(), `"code":"invalid_request","field":"query"`) {
+				t.Errorf("%s, %s: %d %s", personNames[person], path, res.Code, res.Body)
+			}
+		}
+	}
+	if res := s.clients[holder].do("GET", list+"?account="+joint, nil); res.Code != 200 {
+		t.Errorf("declared parameter: %d %s", res.Code, res.Body)
+	}
+}

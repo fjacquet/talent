@@ -10,6 +10,8 @@ dans le PostgreSQL existant. Tout se fait à la main, en `root`, sur le serveur.
   certificats. Si le proxy tient un journal d'accès : le texte cherché et les noms de tiers passent
   dans l'adresse (paramètres de requête), le journal ne doit donc pas les garder.
 - Un conteneur PostgreSQL 18 ou plus récent, sur le même réseau Docker que Traefik.
+- Talent joignable **seulement à travers le proxy** : la limite d'essais se fie à l'adresse que le
+  proxy ajoute, un port publié la contourne.
 - Un nom DNS qui pointe vers le serveur.
 - Un accès en lecture à `ghcr.io` si l'image est privée : `docker login ghcr.io -u VOTRE_COMPTE`,
   avec un jeton `read:packages` comme mot de passe (saisi à l'invite, pas sur la ligne de commande).
