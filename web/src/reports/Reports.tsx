@@ -32,7 +32,7 @@ type Side = 'spent' | 'received'
 type By = 'category' | 'payee' | 'account'
 
 /** The server answers the names as they are kept: a starting category has one per language. */
-const renamed = (rows: Row[], names: Map<string | undefined, string>): Row[] =>
+const renamed = (rows: Row[], names: Map<string | null | undefined, string>): Row[] =>
   rows.map((r) => ({ ...r, name: names.get(r.id) ?? r.name, ...(r.children && { children: renamed(r.children, names) }) }))
 
 // No account has it: a saved report of which none is read any longer shows nothing, and says no more.
@@ -64,7 +64,7 @@ export function Reports() {
   const sides = comparison && range.from && range.from <= range.to ? compared(period, range, comparison, today()) : undefined
 
   const categories = useQuery(categoriesQuery(space.id))
-  const names = new Map<string | undefined, string>(categories.data?.map((c) => [c.id, c.name]))
+  const names = new Map<string | null | undefined, string>(categories.data?.map((c) => [c.id, c.name]))
 
   const spending = ({ from, to }: Range) => ({
     queryKey: ['spending', space.id, { from, to }, by, among],
