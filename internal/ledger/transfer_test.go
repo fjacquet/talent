@@ -546,6 +546,23 @@ func TestNoteOfTransferWithCheckedSide(t *testing.T) {
 	}
 }
 
+// A side cleared by its bank link takes a note too.
+func TestNoteOfTransferWithLinkedSide(t *testing.T) {
+	b := newBook(t)
+	lines := b.imported("30.01.2026;Wire;-30.00;CHF")
+	move := chf(b.Joint, b.Savings, "30.00")
+	move.Date = "2026-01-30"
+	b.transfer(b.Alice, move)
+	b.match(lines[0].ID, on(b.get(b.Alice, move.OutID), "-30.00"))
+	out, in := b.get(b.Alice, move.OutID), b.get(b.Alice, move.InID)
+	note := "x"
+	_, err := b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, in.Version}, ledger.TransferPatch{Note: &note})
+	b.must(err)
+	if got := b.get(b.Alice, out.ID); got.Note != "x" || got.Status != "cleared" || got.Bank == nil {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
 // What was really paid may differ on a side that waits for its other half, as with any change.
 func TestConfirmAwaitingSideWithAmount(t *testing.T) {
 	b := newBook(t)
