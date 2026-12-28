@@ -103,3 +103,20 @@ func TestStrayQuoteInALargeFileIsUnreadable(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// What is under the limit is read: a long line, a long quoted field, wherever the reader's chunks fall.
+func TestLongHonestLinesAreRead(t *testing.T) {
+	m := &Mapping{Encoding: "utf-8", Separator: ";", Date: 1, Amount: 2, Text: 3, DateFormat: "02.01.2006", Decimal: ".", Money: "CHF"}
+	for name, text := range map[string]string{
+		"line":   strings.Repeat("x", 60_000),
+		"quoted": "\"" + strings.Repeat("x\n", 30_000) + "\"",
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := strings.Repeat("01.01.2026;1;"+text+"\n", 3)
+			res, err := Parse(context.Background(), "csv", strings.NewReader(data), m)
+			if err != nil || len(res.Statements) != 1 || len(res.Statements[0].Rows) != 3 {
+				t.Fatalf("err = %v, rejected %d", err, len(res.Rejected))
+			}
+		})
+	}
+}
