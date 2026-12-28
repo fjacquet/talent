@@ -92,7 +92,19 @@ export function divide(lines: Line[], mode: Mode, total: Money | undefined, dire
     else amounts[i] = parsed.amount
   }
   if (!total) return result()
-  const rest = amounts.reduce<Money>((left, m) => (m ? add(left, negate(m)) : left), total)
+  let rest = total
+  for (const i of used) {
+    const m = amounts[i]
+    if (!m) continue
+    try {
+      rest = add(rest, negate(m))
+    } catch (error) {
+      if (!(error instanceof MoneyError)) throw error
+      // Past what an amount holds: said on the line, and no rest that would look complete.
+      errors[i] = 'range'
+      return result()
+    }
+  }
   if (errors.some(Boolean) || !isZero(rest) || used.length === 0) return { ...result(), rest }
   return { ...result(), rest, splits: splits() }
 }
