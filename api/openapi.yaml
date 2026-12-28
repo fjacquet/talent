@@ -2215,7 +2215,7 @@ paths:
         The file in base64, 10 MB and 5,000 rows at most, 10,000 for a CSV mapped as a history (422
         `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a
         peek included, and the server reads two at a time (429). The
-        formats are camt.053, the exports of Revolut and Viseca, and any other CSV; anything else, a PDF
+        formats are camt.053, the exports of Revolut and Viseca, the standard CSV of camt-csv, and any other CSV; anything else, a PDF
         too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose
         columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the
         file again with the mapping.
@@ -4129,7 +4129,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount] }
+    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount, investment] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -4160,7 +4160,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         file_name: { type: string }
-        format: { type: string, enum: [camt053, revolut, viseca, csv, selma, revolut-invest, revolut-crypto] }
+        format: { type: string, enum: [camt053, camt-csv, revolut, viseca, csv, selma, revolut-invest, revolut-crypto] }
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }

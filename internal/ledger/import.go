@@ -903,7 +903,7 @@ func (s *Service) Imports(ctx context.Context, who store.Who) (list []ImportSumm
 // maskKey shows the last four characters of what names an account; a Revolut pocket is no secret.
 func maskKey(format, key string, used map[string]bool, currency string) string {
 	shown := key
-	if format != "revolut" && len([]rune(key)) > 4 {
+	if format != "revolut" && !strings.HasPrefix(key, "revolut:") && len([]rune(key)) > 4 {
 		shown = "•••• " + last4(key)
 	}
 	out := shown

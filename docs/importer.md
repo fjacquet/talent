@@ -8,13 +8,36 @@ titres importé, a plus de 31 jours.
 
 ## Les fichiers
 
-Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, les
+Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, le
+[CSV de camt-csv](#fichiers-de-camt-csv), les
 [fichiers de titres et de crypto](#titres-et-crypto) et les autres fichiers CSV.
 Un fichier fait 10 Mo et 5 000 lignes au plus (10 000 pour l'historique d'une autre application). Plusieurs
 fichiers choisis ensemble passent l'un après l'autre, du plus ancien au plus récent. Si vous rechargez la
 page, l'aperçu en cours est gardé sur le serveur ; les fichiers suivants sont à choisir à nouveau. Vous
 n'avez qu'un aperçu à la fois : un nouveau fichier remplace le précédent. Le fichier lui-même n'est pas
 gardé, seulement les lignes lues.
+
+## Fichiers de camt-csv
+
+Le CSV standard de camt-csv (29 colonnes, séparées par des virgules) est reconnu à ses titres : aucune
+colonne à indiquer. Un relevé en PDF passe par là : convertissez-le avec camt-csv, puis importez le CSV.
+
+Demandez le format standard, car camt-csv écrit celui d'iCompta par défaut :
+
+```bash
+camt-csv convert -f standard -i releve.pdf -o releve.csv
+```
+
+
+- La catégorie du fichier est gardée quand une catégorie du même nom existe ; sinon vos règles, le tiers
+  et les noms connus décident comme d'habitude. « Uncategorized » et « Non classé » ne sont pas des
+  catégories.
+- Un fichier qui vient d'un camt.053 garde la référence de la banque : la même opération, importée des
+  deux côtés, n'entre qu'une fois. Pour Viseca, Revolut ou un PDF, rien ne permet d'en être sûr : Talent
+  demande. Si le fichier ne nomme pas le compte, choisissez le compte existant plutôt que d'en créer un.
+- Les lignes de titres et de crypto sont refusées, car ce format n'en dit pas assez : importez le
+  [fichier du courtier](#titres-et-crypto).
+- Le taux de change, arrondi dans ce format, n'est pas repris.
 
 ## Un CSV inconnu
 

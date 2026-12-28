@@ -48,7 +48,7 @@ inscription publique.
 | | Comptes en plusieurs devises, groupes, clôture, logos | Fait |
 | | Dépenses, revenus, répartition, remboursements, opérations prévues | Fait |
 | | Virements et changes, historique, « Défaire », conflits entre deux saisies | Fait |
-| Imports | camt.053, Revolut, Viseca, autres CSV, avec aperçu et annulation | Fait |
+| Imports | camt.053, Revolut, Viseca, CSV de camt-csv, autres CSV, avec aperçu et annulation | Fait |
 | | Catégories, noms connus, import et export de ces listes | Fait |
 | | Contrôle avec la banque et verrouillage | Fait |
 | | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Fait |

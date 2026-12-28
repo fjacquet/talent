@@ -165,7 +165,7 @@ func TestEveryReasonIsInTheContract(t *testing.T) {
 	line := regexp.MustCompile(`(?m)^.*(\breason\b|\.reason\b|refuse\(|reject\().*$`)
 	word := regexp.MustCompile(`"([a-z_]+)"`)
 	for _, file := range []string{"import_decide.go", "import_commit.go", "history.go", "../../statement/camt.go", "../../statement/revolut.go",
-		"../../statement/viseca.go", "../../statement/mapped.go", "../../statement/table.go", "../../statement/securities.go", "import_securities.go"} {
+		"../../statement/viseca.go", "../../statement/mapped.go", "../../statement/table.go", "../../statement/securities.go", "import_securities.go", "../../statement/camtcsv.go"} {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
