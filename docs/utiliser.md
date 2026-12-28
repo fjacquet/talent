@@ -17,6 +17,23 @@ opérations. Sur un ordinateur, les mêmes blocs disent plus : une grande courbe
 jour, chaque ligne de budget avec le dépensé, le prévu et le montant, les cinq plus grosses positions de
 chaque devise et ce qui vient dans les quinze jours. Sans réseau, seul le total s'affiche, sans évolution.
 
+## Ce qu'il reste à faire
+
+La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore à régler :
+
+1. **Importer** : un compte alimenté par des fichiers dont la dernière ligne de banque a plus de 31 jours.
+2. **Classer** : les opérations sans catégorie des douze derniers mois, hors virements, ajustements et
+   lignes exclues.
+3. **Vérifier** : le dernier mois entier qui n'est pas [contrôlé](controler.md) et les lignes de banque à
+   relier. Un compte jamais contrôlé ni importé n'y est pas.
+4. **Confirmer** : les opérations prévues dont le jour est passé.
+5. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
+
+Le bouton ouvre l'écran qui règle la chose, le nom du compte sa page ; revenez en arrière pour voir ce qui
+reste. Une étape sans rien n'apparaît pas, et quand tout est fait la page dit **Vous êtes à jour**. Vous n'y
+voyez que les comptes que vous pouvez modifier. Sur téléphone, on y va par le lien de l'accueil, « 5 choses
+à faire » par exemple. La page demande le réseau.
+
 ## Créer un compte
 
 Dans **Comptes**, touchez **Nouveau compte** : donnez un nom, un type, une devise et le solde de départ. Le **solde de départ** est
