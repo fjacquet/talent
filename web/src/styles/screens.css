@@ -4329,3 +4329,37 @@ label.position.pick {
   height: 1.25rem;
   accent-color: var(--green);
 }
+
+.position-beside {
+  display: none;
+}
+
+/* « + » on an account of securities from 900 px: the entry at the left, the position beside it. */
+@media (min-width: 900px) {
+  .entry:has(.position-beside) {
+    max-width: 56rem;
+    margin: 0;
+    padding-inline: clamp(24px, 2vw, 32px);
+  }
+
+  .entry:has(.position-beside) :is(.entry-top, .entry-hero) {
+    max-width: 30rem;
+  }
+
+  .entry:has(.position-beside) .entry-body {
+    display: grid;
+    grid-template-columns: minmax(0, 30rem) minmax(0, 20rem);
+    align-items: start;
+    column-gap: 2rem;
+    padding-inline: 0;
+  }
+
+  .entry-body > * {
+    grid-column: 1;
+  }
+
+  .entry-body > .position-beside {
+    display: flex;
+    grid-area: 1 / 2 / span 3;
+  }
+}

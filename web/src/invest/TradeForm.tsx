@@ -24,6 +24,7 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { decimalText, parseDecimal, proposed, readAs } from './format'
 import { holdingQuery, portfolioQuery, type Kind, type Position, type Trade } from './queries'
+import { Money } from '../ui/Money'
 
 const securityKinds: Kind[] = ['buy', 'sell', 'dividend', 'split', 'in', 'out']
 const cryptoKinds: Kind[] = ['buy', 'sell', 'swap', 'reward', 'fee', 'dividend', 'split', 'in', 'out']
@@ -204,6 +205,42 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
           <ChevronLeft aria-hidden="true" />
           {t('cancel')}
         </Link>
+      )}
+      {/* Where the chosen security stands, beside the entry on a computer. */}
+      {embedded && (
+        <aside className="card position-beside" aria-label={holding.name}>
+          <h2>{holding.name}</h2>
+          <dl className="facts">
+            <div>
+              <dt>{t('quantity')}</dt>
+              <dd>{decimalText(holding.quantity, i18n.language)}</dd>
+            </div>
+            {holding.value && (
+              <div>
+                <dt>{t('marketValue')}</dt>
+                <dd>
+                  <Money value={holding.value.amount} currency={holding.value.currency} />
+                </dd>
+              </div>
+            )}
+            {holding.cost && (
+              <div>
+                <dt>{t('cost')}</dt>
+                <dd>
+                  <Money value={holding.cost.amount} currency={holding.cost.currency} />
+                </dd>
+              </div>
+            )}
+            {holding.unrealised && (
+              <div>
+                <dt>{t('unrealised')}</dt>
+                <dd>
+                  <Money value={holding.unrealised.amount} currency={holding.unrealised.currency} signed />
+                </dd>
+              </div>
+            )}
+          </dl>
+        </aside>
       )}
       {!swapped && !trade?.cancelled && (
         <form
