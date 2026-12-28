@@ -54,7 +54,7 @@ inscription publique.
 | | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Fait |
 | Historique | Rapports de dépenses, de revenus et de patrimoine ; recherche | Fait |
 | | Export de toutes les données, relu par l'exploitant | Fait |
-| | Courbes des soldes, du patrimoine, des cours, des catégories, des budgets, des objectifs et de la prévision, lisibles jour par jour | Fait |
+| | Courbes des soldes, du patrimoine, des cours, des catégories, des budgets, des objectifs et de la prévision, dont chaque point se lit | Fait |
 | | Sankey des revenus et des dépenses | Fait |
 | | Reprise d'un historique complet (essai sur un vrai export d'iCompta à faire) | Fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
