@@ -1,6 +1,6 @@
 # Budgets et objectifs
 
-On ouvre les budgets depuis l'accueil (**Budgets**, puis **Tout voir**), ou par le menu sur un grand
+On ouvre les budgets depuis l'accueil (**Mon budget**), ou par le menu sur un grand
 écran. Ils demandent le réseau.
 
 ## Un budget
@@ -29,8 +29,8 @@ affiché est le montant moins le dépensé ; il ne retire pas ce qui est prévu.
 
 Toucher une ligne ouvre la liste de ses opérations, les prévues à part sous **Encore prévu** avec leur
 total. Au-dessus, la [courbe](utiliser.md#lire-une-courbe) du dépensé (ou du reçu) additionné dans la
-période de la ligne, et un trait au montant de la ligne, report compris. L'accueil signale les lignes à
-80 % et à 100 %.
+période de la ligne, et un trait au montant de la ligne, report compris. L'[accueil](utiliser.md#laccueil)
+dit si vous êtes dans le budget et nomme les lignes qui dépassent.
 
 ## Changer un budget
 

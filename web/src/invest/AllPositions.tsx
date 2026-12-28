@@ -2,7 +2,6 @@
 // table to work with from 900 px.
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { accountsQuery } from '../api/queries'
@@ -14,6 +13,7 @@ import { Page } from '../shell/Page'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending, Stale } from '../ui/Pending'
+import { useWide } from '../ui/useWide'
 import { averageText, decimalText } from './format'
 import { Row } from './Portfolio'
 import { allPositionsQuery, type Position } from './queries'
@@ -26,7 +26,7 @@ function Share({ of }: { of: number }) {
 }
 
 /** The value of a currency, its gain and what either lacks. */
-export function MarketFigures({ market: m }: { market: Market }) {
+export function MarketFigures({ market: m, notes = true }: { market: Market; notes?: boolean }) {
   const { t } = useTranslation()
   return (
     <div className="market">
@@ -43,8 +43,8 @@ export function MarketFigures({ market: m }: { market: Market }) {
           )}
         </p>
       )}
-      {m.unpriced > 0 && <p className="hint">{t('marketUnpriced', { count: m.unpriced })}</p>}
-      {m.withoutGain > 0 && <p className="hint">{t('marketWithoutGain', { count: m.withoutGain })}</p>}
+      {notes && m.unpriced > 0 && <p className="hint">{t('marketUnpriced', { count: m.unpriced })}</p>}
+      {notes && m.withoutGain > 0 && <p className="hint">{t('marketWithoutGain', { count: m.withoutGain })}</p>}
     </div>
   )
 }
@@ -127,17 +127,6 @@ function sorted(list: Position[], { column, descending }: Order, currency: strin
     )
     .map((x) => x.p)
 }
-
-const wide = '(min-width: 900px)'
-const useWide = () =>
-  useSyncExternalStore(
-    (changed) => {
-      const media = matchMedia(wide)
-      media.addEventListener('change', changed)
-      return () => media.removeEventListener('change', changed)
-    },
-    () => matchMedia(wide).matches,
-  )
 
 export function AllPositions() {
   const { t, i18n } = useTranslation()

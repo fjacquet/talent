@@ -144,7 +144,8 @@ test('a rent that comes back, and a floor under the account', async ({ page, ser
   expect((await set).status()).toBe(204)
   await page.goto('/')
   await expect(page.getByText('Sous le minimum')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Échéances' })).toBeVisible()
+  // Wide as the checks left it: what is planned in the next days.
+  await expect(page.getByRole('heading', { name: 'À venir', exact: true })).toBeVisible()
   await shot('home')
   await accessible(page, 'home with what is due')
 })
@@ -154,15 +155,13 @@ test('nothing to come is said, and the screen stands without network', async ({ 
   await start(page, server)
   const space = await spaceId(page)
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
-  // Nothing to show takes no room: one line with both ways, under the last operations.
+  // Nothing to show takes no room: the way there on one line, under the last operations.
   await page.goto('/')
   const main = page.getByRole('main')
   await expect(main.getByRole('link', { name: 'Échéances' })).toBeVisible()
   await expect(main.getByRole('heading', { name: 'Échéances' })).toHaveCount(0)
-  await expect(main.getByRole('heading', { name: 'Budgets' })).toHaveCount(0)
   const box = async (name: string) => (await main.getByRole('link', { name, exact: true }).boundingBox())!
-  const [schedules, budgets] = [await box('Échéances'), await box('Budgets')]
-  expect(budgets.y).toBeCloseTo(schedules.y, 0)
+  const schedules = await box('Échéances')
   expect(schedules.y).toBeGreaterThan((await main.getByRole('heading', { name: 'Dernières opérations' }).boundingBox())!.y)
   if (shots) await page.screenshot({ path: `${shots}/home-nothing.png`, fullPage: true })
 

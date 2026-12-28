@@ -1,5 +1,22 @@
 # Utiliser
 
+## L'accueil
+
+L'accueil répond d'abord à trois questions. Chaque bloc s'ouvre en le touchant.
+
+- **Ma situation** : le total de chaque devise, comme sur la page Comptes, ce qu'il a fait **depuis un
+  mois** et la courbe de l'année. L'écart ne compare que ce qui existait aux deux dates : un compte ou un
+  titre ajouté depuis n'est pas un gain, et une ligne sous les chiffres dit ce qui est laissé de côté.
+- **Mon budget** : **Dans le budget**, **sauf** certaines lignes, ou **Au-dessus de** tant, en comptant ce
+  qui est dépensé et ce qui est [encore prévu](budgets.md). Une ligne dépasse quand les deux ensemble
+  passent son montant, report compris.
+- **Ma bourse** : la valeur et le gain de vos [titres](titres.md), par devise. Sans titre, le bloc n'y est pas.
+
+Viennent ensuite les dépenses et les revenus du mois, vos comptes, les échéances et les dernières
+opérations. Sur un ordinateur, les mêmes blocs disent plus : une grande courbe où lire n'importe quel
+jour, chaque ligne de budget avec le dépensé, le prévu et le montant, les cinq plus grosses positions de
+chaque devise et ce qui vient dans les quinze jours. Sans réseau, seul le total s'affiche, sans évolution.
+
 ## Créer un compte
 
 Dans **Comptes**, touchez **Nouveau compte** : donnez un nom, un type, une devise et le solde de départ. Le **solde de départ** est

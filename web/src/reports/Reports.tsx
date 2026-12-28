@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Printer, Save } from 'lucide-react'
 import { Fragment, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import type { components } from '../api/schema'
@@ -43,6 +43,8 @@ export function Reports() {
   const { space } = useSession()
   // In the address, so that coming back from the operations finds the same report.
   const [params, setParams] = useSearchParams()
+  // The home page leads to the net worth: it then comes first, rather than under a report still loading.
+  const worthFirst = useLocation().hash === '#net-worth'
   const set = (values: Record<string, string>) => {
     const next = new URLSearchParams(window.location.search)
     for (const [name, value] of Object.entries(values)) next.set(name, value)
@@ -170,6 +172,7 @@ export function Reports() {
         {chosen.length > 0 && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
         <p>{t('printedOn', { date: dateText(today(), i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
       </header>
+      {worthFirst && <NetWorth />}
       <SavedReports saved={saved} onOpen={open} />
       <div className="report-controls no-print">
       <Segments
@@ -351,7 +354,7 @@ export function Reports() {
           }}
         />
       )}
-      <NetWorth />
+      {!worthFirst && <NetWorth />}
       <Forecast />
     </Page>
   )

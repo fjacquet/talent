@@ -76,6 +76,11 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await expect(title(page, 'Famille Exemple')).toBeVisible()
   await expect(banner(page)).toContainText(/Sans réseau · copie du \d+ \S+ à \d\d/)
   await expect(page.getByRole('main')).toContainText('Boulangerie')
+  // The home page: the total from the copy, and nothing that only the server computes.
+  await expect(page.locator('.situation')).toContainText(/980,00\sCHF/)
+  await expect(page.locator('.situation')).not.toContainText('depuis')
+  await expect(page.locator('.spark')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Mon budget' })).toHaveCount(0)
 
   await enter(page, '12,50', 'Kiosque')
   await expect(page.getByText('Gardé sur cet appareil.')).toBeVisible()

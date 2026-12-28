@@ -63,7 +63,7 @@ test('month summary', async ({ page, server, authenticator: _ }) => {
   await page.reload()
 
   const month = new Intl.DateTimeFormat('fr', { month: 'long' }).format(new Date())
-  const hero = page.locator('.home-head')
+  const hero = page.locator('.home-month')
   await expect(hero).toContainText(`Dépensé en ${month}`)
   await expect(hero.locator('.spent .money')).toHaveText([amount('42,00 CHF'), amount('9,60 EUR')])
   await expect(hero.locator('.recv .money')).toHaveText([amount('6 200,00 CHF')])

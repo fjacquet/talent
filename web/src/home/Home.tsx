@@ -4,25 +4,32 @@ import { ArrowDownLeft, ChevronRight, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
-import { BudgetWarnings, useWarnings } from '../budgets/Warnings'
 import { Balance, Positions, Totals } from '../accounts/Balance'
 import { Below } from '../accounts/Minimum'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, today } from '../lib/dateInput'
-import { CompleteFrom, Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
+import { CompleteFrom, Estimate, ImportLink, NetworkLink, useOffline, Waiting } from '../offline/Offline'
 import { OperationDays } from '../operations/OperationRow'
 import { Due, useDue } from '../schedules/Due'
+import { within } from '../schedules/model'
+import { usePlanned } from '../schedules/queries'
 import { LastBackup } from '../settings/LastBackup'
 import { Page } from '../shell/Page'
 import { useScreenTitle } from '../shell/useScreenTitle'
 import { Card } from '../ui/Card'
 import { Disc } from '../ui/Disc'
 import { Pending } from '../ui/Pending'
+import { useWide } from '../ui/useWide'
+import { BudgetBlock } from './BudgetBlock'
+import { MarketBlock } from './MarketBlock'
 import { monthFigures } from './month'
+import { Situation } from './Situation'
 
 const lastOperations = 8
+/** How far ahead a computer shows what is planned. */
+const ahead = 15
 
 export function Home() {
   const { t, i18n } = useTranslation()
@@ -45,8 +52,11 @@ export function Home() {
     queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path, query: { to: now, limit: lastOperations } } })).data!,
   })
 
-  const due = useDue(space.id, now)
-  const warnings = useWarnings(now)
+  const offline = useOffline()
+  const wide = useWide()
+  const reminded = useDue(space.id, now)
+  const planned = usePlanned(space.id).data?.operations
+  const due = wide ? within(planned ?? [], now, ahead) : reminded
 
   if (accounts.data?.accounts.length === 0) {
     return (
@@ -81,64 +91,68 @@ export function Home() {
   const shown = accounts.data.accounts.filter((a) => !a.hidden && !a.closed)
   return (
     <div className="home">
-      <div className="home-side">
-        <div className="hero home-head">
-          <HiddenTitle title={space.name} />
-          <Link to="/reports" className="figures-link">
-            <p className="eyebrow">{t('spentIn', { month: name })}</p>
-            {spent.map((figure, i) => (
-              <p key={figure.currency} className={i ? 'spent second' : 'spent'}>
-                {i > 0 && `${t('and')} `}
-                <Balance {...figure} emphasis={!i} />
-              </p>
-            ))}
-            <p className="recv">
-              <ArrowDownLeft aria-hidden="true" />
-              {t('receivedLabel')}
-              {received.map((figure) => (
-                <Balance key={figure.currency} {...figure} />
-              ))}
-            </p>
-            {/* With the figures of the month it speaks of. */}
-            <CompleteFrom from={month.from} className="eyebrow" />
-            <p className="eyebrow">
-              {t('seeReports')}
-              <ChevronRight aria-hidden="true" />
-            </p>
-          </Link>
-        </div>
-        <div className="home-body">
-          <div className="section-head">
-            <h2>{t('navAccounts')}</h2>
-            <Link to="/accounts" aria-label={t('allAccounts')}>
-              {t('seeAll')}
-            </Link>
-          </div>
-          <ul className="account-grid">
-            {shown.map((account) => (
-              <li key={account.id} className="account">
-                <Link to={`/accounts/${account.id}`} className="card">
-                  <span className="head">
-                    <AccountMark account={account} space={space.id} />
-                    <span className="name">{account.name}</span>
-                  </span>
-                  <Balance currency={account.currency} amount={account.balance?.amount} />
-                  <Estimate account={account} />
-                  <Positions account={account} />
-                  <Below account={account} />
-                  {!account.in_total && <span className="hint">{t('excluded')}</span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />
-        </div>
-      </div>
-      <div className="home-main">
+      <div className="home-alerts">
         <Waiting />
         <LastBackup lateOnly />
+      </div>
+      <div className="hero home-head situation">
+        <HiddenTitle title={space.name} />
+        <Situation today={now} accounts={accounts.data} />
+      </div>
+      <div className="home-col">
+        {!offline && <BudgetBlock today={now} categories={categories.data} />}
+        {!offline && <MarketBlock accounts={accounts.data.accounts} />}
+        <Link to="/reports" className="card figures-link home-month">
+          <p className="hint">{t('spentIn', { month: name })}</p>
+          {spent.map((figure, i) => (
+            <p key={figure.currency} className="spent">
+              {i > 0 && `${t('and')} `}
+              <Balance {...figure} emphasis />
+            </p>
+          ))}
+          <p className="recv">
+            <ArrowDownLeft aria-hidden="true" />
+            {t('receivedLabel')}
+            {received.map((figure) => (
+              <Balance key={figure.currency} {...figure} />
+            ))}
+          </p>
+          {/* With the figures of the month it speaks of. */}
+          <CompleteFrom from={month.from} />
+          <p className="more">
+            {t('seeReports')}
+            <ChevronRight aria-hidden="true" />
+          </p>
+        </Link>
+        <div className="section-head">
+          <h2>{t('navAccounts')}</h2>
+          <Link to="/accounts" aria-label={t('allAccounts')}>
+            {t('seeAll')}
+          </Link>
+        </div>
+        <ul className="account-grid">
+          {shown.map((account) => (
+            <li key={account.id} className="account">
+              <Link to={`/accounts/${account.id}`} className="card">
+                <span className="head">
+                  <AccountMark account={account} space={space.id} />
+                  <span className="name">{account.name}</span>
+                </span>
+                <Balance currency={account.currency} amount={account.balance?.amount} />
+                <Estimate account={account} />
+                <Positions account={account} />
+                <Below account={account} />
+                {!account.in_total && <span className="hint">{t('excluded')}</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />
+      </div>
+      <div className="home-col">
         {due.length > 0 && (
           <Due
+            title={wide ? t('comingUp') : undefined}
             list={due}
             space={space.id}
             today={now}
@@ -146,7 +160,6 @@ export function Home() {
             categories={new Map(categories.data.map((c) => [c.id, c]))}
           />
         )}
-        {warnings.length > 0 && <BudgetWarnings warnings={warnings} today={now} categories={categories.data} />}
         <div className="section-head">
           <h2>{t('lastOperations')}</h2>
           <Link to="/operations" aria-label={t('allOperations')}>
@@ -167,11 +180,10 @@ export function Home() {
             categories={new Map(categories.data.map((c) => [c.id, c]))}
           />
         )}
-        {/* Nothing to show takes no room: the ways there, on one line. */}
-        {(due.length === 0 || warnings.length === 0) && (
+        {/* Nothing to show takes no room: the way there, on one line. */}
+        {due.length === 0 && (
           <p className="home-links">
-            {due.length === 0 && <Link to="/schedules">{t('schedules')}</Link>}
-            {warnings.length === 0 && <Link to="/budgets">{t('budgets')}</Link>}
+            <Link to="/schedules">{t('schedules')}</Link>
           </p>
         )}
       </div>
