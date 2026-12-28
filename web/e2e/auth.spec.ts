@@ -102,6 +102,8 @@ test('recovery link', async ({ page, server, authenticator }) => {
   await signOut(page)
   await signIn(page)
   await expect(title(page, 'Famille Exemple')).toBeVisible()
+  await page.goto('/settings/family')
+  await expect(page.getByText(/^Accès rétabli par un lien de l’opérateur le /)).toBeVisible()
 })
 
 test('dead link', async ({ page, server, authenticator }) => {

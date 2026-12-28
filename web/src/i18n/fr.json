@@ -625,6 +625,7 @@
   "you": "{{name}} (vous)",
   "role_admin": "Administrateur",
   "role_member": "Membre",
+  "accessRecovered": "Accès rétabli par un lien de l’opérateur le {{date}}.",
   "makeAdmin": "Nommer administrateur",
   "stopAdmin": "Ne plus être administrateur",
   "leaveFamily": "Quitter la famille",

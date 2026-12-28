@@ -9,7 +9,8 @@ Ensuite, dans **Réglages**, retirez la clé du téléphone perdu et **déconnec
 met aussi fin aux connexions qu'elle a ouvertes. S'il vous reste peu de codes, créez-en de nouveaux.
 
 Sans clé ni code, demandez un lien à la personne qui héberge le serveur. L'ouvrir retire vos anciennes
-clés, vos appareils connectés et vos anciens codes.
+clés, vos appareils connectés et vos anciens codes. La page de chacune de vos familles dit ensuite à ses
+membres que votre accès a été rétabli par un lien de l'opérateur, et quand.
 
 ## J'ai importé le mauvais fichier
 

@@ -64,3 +64,23 @@ func TestFirstDayMovedByAFewDays(t *testing.T) {
 		}
 	}
 }
+
+// C3: a daily series of six years is walked day by day each hour, under the family's lock.
+func TestCoversALongDailySeries(t *testing.T) {
+	step := Date("2027-01-02")
+	se := &series{Rule: Rule{Every: 1, Unit: "day", Start: "2027-01-01"}, StepFrom: &step}
+	days := se.Rule.Days(se.Rule.Start, addDays(se.Rule.Start, 6*365))
+	marks := make([]mark, len(days))
+	for i, d := range days {
+		marks[i] = mark{Day: d}
+	}
+	began := time.Now()
+	for _, d := range days {
+		if !se.covers(marks, d) {
+			t.Fatalf("%s is written and not covered", d)
+		}
+	}
+	if took := time.Since(began); took > 200*time.Millisecond {
+		t.Errorf("%d days took %s", len(days), took)
+	}
+}

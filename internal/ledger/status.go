@@ -53,15 +53,11 @@ func (o *Operation) label() string {
 // latest is the last day a posted operation may have: tomorrow in the time zone of the space, one
 // day of margin for a phone that is wrong or abroad.
 func (s *Service) latest(ctx context.Context, tx pgx.Tx) (Date, error) {
-	var zone string
-	if err := tx.QueryRow(ctx, "SELECT timezone FROM space WHERE id = "+curSpace).Scan(&zone); err != nil {
-		return "", err
-	}
-	loc, err := time.LoadLocation(zone)
+	today, err := s.today(ctx, tx)
 	if err != nil {
 		return "", err
 	}
-	return Date(s.now().In(loc).AddDate(0, 0, 1).Format(time.DateOnly)), nil
+	return Date(today.AddDate(0, 0, 1).Format(time.DateOnly)), nil
 }
 
 var actions = map[string]bool{"confirm": true, "clear": true, "unclear": true, "cancel": true, "restore": true}

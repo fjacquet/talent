@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/money"
@@ -189,12 +190,16 @@ type Member struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
 	Role string    `json:"role"`
+	// RecoveredAt is the last time a link of the operator gave this person's access back.
+	RecoveredAt *time.Time `json:"recovered_at,omitempty"`
 }
 
 // Members lists the people of the space of who.
 func (s *Service) Members(ctx context.Context, who store.Who) (list []Member, err error) {
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT u.id, u.name, m.role FROM membership m JOIN app_user u ON u.id = m.user_id
+		rows, err := tx.Query(ctx, `SELECT u.id, u.name, m.role, (SELECT max(c.at) FROM change_log c
+			WHERE c.space_id = m.space_id AND c.object = 'recovery' AND c.object_id = m.user_id)
+			FROM membership m JOIN app_user u ON u.id = m.user_id
 			WHERE m.space_id = `+curSpace+` ORDER BY u.name, u.id`)
 		if err != nil {
 			return err

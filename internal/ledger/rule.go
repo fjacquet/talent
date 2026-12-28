@@ -23,8 +23,7 @@ func (r Rule) nth(start time.Time, k int) time.Time {
 	case "year":
 		months *= 12
 	}
-	first := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, months, 0)
-	return first.AddDate(0, 0, min(start.Day(), first.AddDate(0, 1, -1).Day())-1)
+	return addMonths(start, months)
 }
 
 // interval is the length of one step, in days, roughly.

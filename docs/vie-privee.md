@@ -30,7 +30,8 @@ Talent ne demande aucun identifiant de banque.
 - **Une autre famille** du même serveur ne voit rien de la vôtre.
 - **La personne qui héberge le serveur peut techniquement tout lire**, comptes privés compris : la base
   et ses sauvegardes sont entre ses mains. Elle peut aussi créer un lien de secours, et qui ouvre ce
-  lien entre à votre place. N'utilisez que le serveur de quelqu'un en qui vous avez confiance.
+  lien entre à votre place. N'utilisez que le serveur de quelqu'un en qui vous avez confiance. Quand un
+  lien de secours est utilisé, la page de la famille le dit à tous ses membres, et l'historique le garde.
 
 ## Ce qui sort du serveur
 

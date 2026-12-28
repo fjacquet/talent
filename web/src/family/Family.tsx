@@ -18,7 +18,7 @@ import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 
-type Member = { id: string; name: string; role: 'admin' | 'member' }
+type Member = { id: string; name: string; role: 'admin' | 'member'; recovered_at?: string }
 type Asking = { what: 'remove' | 'leave' | 'promote' | 'demote'; member: Member }
 
 export function Family() {
@@ -45,10 +45,11 @@ export function Family() {
 }
 
 function Members({ members, admin, self, space }: { members: Member[]; admin: boolean; self: string; space: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const reauth = useReauth()
   const refresh = useRefresh()
   const [asking, setAsking] = useState<Asking>()
+  const day = (moment: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long' }).format(new Date(moment))
   const otherAdmin = members.some((m) => m.role === 'admin' && m.id !== self)
 
   async function act({ what, member }: Asking) {
@@ -86,6 +87,7 @@ function Members({ members, admin, self, space }: { members: Member[]; admin: bo
               <div>
                 <h3>{mine ? t('you', { name: member.name }) : member.name}</h3>
                 <p className="hint">{t(`role_${member.role}`)}</p>
+                {member.recovered_at && <p className="hint">{t('accessRecovered', { date: day(member.recovered_at) })}</p>}
               </div>
               <div className="member-actions">
                 {admin && !mine && member.role === 'member' && (

@@ -4,6 +4,7 @@ package ledger
 // planned operations; schedule_occurrence keeps which day of which series each one is.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -423,12 +424,31 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date)
 }
 
 // covers is covered for the series: what was written before its step last changed was so under
-// another one, and stands for its own day alone.
+// another one, and stands for its own day alone. marks are ordered by day, and those near day alone are
+// looked at: a daily series has thousands.
 func (se *series) covers(marks []mark, day Date) bool {
+	// As far as covered can reach: 23 days within a month, else half a step.
+	reach := max(23, se.Rule.interval()/2)
+	from := addDays(day, -reach)
 	if se.StepFrom != nil {
-		marks = slices.DeleteFunc(slices.Clone(marks), func(m mark) bool { return m.Day < *se.StepFrom && m.Day != day })
+		if len(between(marks, day, day)) > 0 {
+			return true
+		}
+		from = max(from, *se.StepFrom)
 	}
-	return covered(se.Rule, marks, day)
+	return covered(se.Rule, between(marks, from, addDays(day, reach)), day)
+}
+
+// between are the marks of the days from from to to, both included, of marks ordered by day.
+func between(marks []mark, from, to Date) []mark {
+	i, _ := slices.BinarySearchFunc(marks, from, func(m mark, d Date) int { return cmp.Compare(m.Day, d) })
+	n, _ := slices.BinarySearchFunc(marks[i:], to, func(m mark, d Date) int {
+		if m.Day <= d {
+			return -1
+		}
+		return 1
+	})
+	return marks[i : i+n]
 }
 
 // covered reports that day needs nothing: the series wrote it, or an earlier rule wrote the same
@@ -449,6 +469,33 @@ func covered(rule Rule, marks []mark, day Date) bool {
 		}
 		return same && len(rule.Days(m.Day, m.Day)) == 0
 	})
+}
+
+// pastDay is the day of cur, just before today, that stands for the next occurrence of old, written or
+// beyond the horizon: half a step back at most, and the same occurrence as that one. None when marks hold
+// that one (paid, or changed or removed by hand), hold the day or, of a single month, its month.
+// It asks covered of every mark, not covers as writeDue does: a day already past is written back only when
+// no payment of any step stands for it. Stricter, so writeDue still writes what is answered here.
+func pastDay(old, cur Rule, marks []mark, today Date) (Date, bool) {
+	// Further than this it is not the same occurrence as a day already past.
+	ahead := old.Days(today, addDays(today, max(31, cur.interval()/2)))
+	if len(ahead) == 0 || len(between(marks, ahead[0], ahead[0])) > 0 {
+		return "", false
+	}
+	next := ahead[0]
+	month := cur.Unit == "month" && cur.Every == 1
+	for _, day := range cur.Days(addDays(today, -cur.interval()/2), addDays(today, -1)) {
+		// Of a single month the calendar says which it is, or a few days across its end.
+		same := daysApart(day, next)*2 < cur.interval()
+		if month {
+			same = day[:7] == next[:7] || daysApart(day, next) <= 7
+		}
+		paid := month && slices.ContainsFunc(marks, func(m mark) bool { return m.Day[:7] == day[:7] })
+		if same && !paid && !covered(cur, marks, day) {
+			return day, true
+		}
+	}
+	return "", false
 }
 
 // writeDue writes the occurrences of se that are due within the horizon and not yet written.
@@ -977,6 +1024,18 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		removed, err := s.revise(ctx, tx, seq, "update", 0, who.User, old, &cur, today)
 		if err != nil {
 			return err
+		}
+		// A new first day may put what was still to come in the past: it is written then, to be seen and
+		// confirmed by a person. What was missed while stopped is not.
+		if old.Stopped == nil && cur.Rule.Start != old.Rule.Start &&
+			cur.Rule.Every == old.Rule.Every && cur.Rule.Unit == old.Rule.Unit {
+			left, err := marksOf(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if day, ok := pastDay(old.Rule, cur.Rule, left, today); ok {
+				cur.WriteFrom, cur.AutoFrom = day, today
+			}
 		}
 		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit {
 			// What is left was written under the old step, the occurrences ahead too, skipped or changed

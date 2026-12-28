@@ -234,8 +234,7 @@ func build(in TradeInput, h Holding, to *Holding, accountCurrency string) (d dra
 		return d, err
 	}
 	d.account = h.Account
-	zero := money.Money{Currency: h.Currency}
-	zero, err = money.Parse("0", h.Currency)
+	zero, err := money.Parse("0", h.Currency)
 	if err != nil {
 		return d, err
 	}
@@ -343,7 +342,7 @@ func build(in TradeInput, h Holding, to *Holding, accountCurrency string) (d dra
 	return d, nil
 }
 
-// given reads the holdings of in and builds it. The caller edits the account.
+// draft reads the holdings of in and builds it. The caller edits the account.
 func (s *Service) draft(ctx context.Context, tx pgx.Tx, in TradeInput) (d draftTrade, err error) {
 	h, err := s.holding(ctx, tx, in.Holding, LevelEdit)
 	if err != nil {
