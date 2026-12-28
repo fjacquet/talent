@@ -1,0 +1,12 @@
+[Unit]
+Description=Vérification de la restauration de la base Talent, une fois par mois
+
+[Timer]
+# La nuit. Si la sauvegarde horaire tombe en même temps, l'une attend l'autre.
+OnCalendar=*-*-01 03:30
+RandomizedDelaySec=1h
+FixedRandomDelay=true
+Persistent=true
+
+[Install]
+WantedBy=timers.target

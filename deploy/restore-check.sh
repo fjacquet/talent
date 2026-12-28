@@ -11,7 +11,8 @@ set +a
 
 fail() { echo "ÉCHEC de la vérification : $*" >&2; exit 1; }
 
-json=$(restic snapshots --tag talent latest --json)
+# --retry-lock: this may run while the hourly backup applies retention, which locks the repository.
+json=$(restic snapshots --retry-lock 30m --tag talent latest --json)
 id=$(sed -n 's/.*"short_id":"\([0-9a-f]*\)".*/\1/p' <<<"$json")
 [ -n "$id" ] || fail "aucun instantané avec l'étiquette talent"
 time=$(sed -n 's/.*"time":"\([^"]*\)".*/\1/p' <<<"$json")
@@ -27,7 +28,8 @@ name=talent-restore-check-$$-$RANDOM
 trap 'docker rm -f -v "$name" >/dev/null 2>&1 || true' EXIT
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 export POSTGRES_PASSWORD
-docker run -d --name "$name" --network none --memory 512m --memory-swap 512m \
+# It runs unattended on a shared server: one core at most, and the first process killed if memory runs out.
+docker run -d --name "$name" --network none --memory 512m --memory-swap 512m --cpus 1 --oom-score-adj 1000 \
   -e POSTGRES_PASSWORD -e POSTGRES_USER="$superuser" "$image" >/dev/null
 # Over TCP: the temporary server that initialises the cluster only listens on its socket.
 for _ in $(seq 60); do
@@ -53,7 +55,7 @@ done
 } | docker exec -i -e OWNER_PASSWORD -e APP_PASSWORD -e AUTH_PASSWORD -e BACKUP_PASSWORD \
   "$name" psql -q -U "$superuser" -d postgres
 
-restic dump "$id" talent.dump |
+restic dump --retry-lock 30m "$id" talent.dump |
   docker exec -i "$name" pg_restore --exit-on-error -U "$superuser" -d talent ||
   fail "l'instantané $id ne se restaure pas"
 

@@ -221,6 +221,17 @@ run ./backup.sh
 [ "$status" = 0 ] || fail "backup after a move"
 ! moved snapshots --json | grep -q '"hostname":"old-server"' ||
   fail "a snapshot taken before a move is kept for ever"
+# Nobody watches the monthly check: meeting the hourly backup, either one waits for the other's lock.
+(sleep 10; echo old) | moved backup -q --tag talent --stdin --stdin-filename talent.dump &
+holder=$!
+for _ in $(seq 50); do
+  [ -n "$(moved list locks --no-lock -q)" ] && break
+  sleep 0.2
+done
+[ -n "$(moved list locks --no-lock -q)" ] || fail "no lock to meet"
+run ./backup.sh
+[ "$status" = 0 ] || fail "retention does not wait for the lock of a reader"
+wait "$holder"
 set_env RESTIC_REPOSITORY "$work/repo" backup.env
 
 # The backup holds talent, and nothing of the other database.
@@ -233,13 +244,16 @@ grep -qx 'talent.sealed 3' <<<"$live" && grep -qx 'talent.note 2' <<<"$live" || 
 hashes=$(sql 'SELECT rolname, rolpassword FROM pg_authid ORDER BY 1' postgres)
 left=$(restore_containers)
 : >docker.log
+: >restic.log
 run step restore-check
 [ "$status" = 0 ] || fail "restore check"
+[ "$(grep -cE '^(snapshots|dump) --retry-lock ' restic.log)" = 2 ] || fail "the restore check does not wait for a lock"
 # Read before the test's own queries are logged.
 ! grep "^exec .*$pg" docker.log | grep -v 'sh -c echo "${POSTGRES_USER:-postgres}"$' || fail "restore-check ran something on the live instance"
 [ "$(grep -E '^(talent|public)\.' <<<"$out")" = "$live" ] || fail "restored counts differ from: $live"
 grep -q "Instantané $(latest) du 2" <<<"$out" || fail "the snapshot and its time are not printed"
 grep -q '^run .*--network none .*--memory 512m' docker.log || fail "the throwaway container is not isolated"
+grep -q '^run .*--cpus 1 --oom-score-adj 1000 ' docker.log || fail "the throwaway container can starve its neighbours"
 [ "$(restore_containers)" = "$left" ] || fail "the throwaway container is still there"
 [ "$(sql 'SELECT rolname, rolpassword FROM pg_authid ORDER BY 1' postgres)" = "$hashes" ] || fail "the live roles changed"
 

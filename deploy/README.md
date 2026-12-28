@@ -381,15 +381,18 @@ sans mot de passe, ce que permet l'image officielle.
 Vérifiez tout de suite que cet instantané se restaure, sans attendre la
 [vérification mensuelle](#vérification-mensuelle) : `./restore-check.sh`.
 
-### 5. Activer la minuterie
+### 5. Activer les minuteries
+
+Une pour la sauvegarde, toutes les heures, une pour la
+[vérification mensuelle](#vérification-mensuelle).
 
 ```sh
-cp systemd/talent-backup.service systemd/talent-backup.timer /etc/systemd/system/
+cp systemd/talent-*.service systemd/talent-*.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now talent-backup.timer
+systemctl enable --now talent-backup.timer talent-restore-check.timer
 systemctl start talent-backup.service          # un essai dans les conditions de la minuterie
 journalctl -u talent-backup -n 30 --no-pager
-systemctl list-timers talent-backup.timer      # prochaine exécution, dans l'heure
+systemctl list-timers 'talent-*'               # sauvegarde dans l'heure, vérification le 1er du mois
 ```
 
 ### Alerte
@@ -422,8 +425,18 @@ qu'aucune sauvegarde ne tourne, puis lancez `restic unlock` avec les mêmes rég
 
 ### Vérification mensuelle
 
-Une fois par mois, restaurez le dernier instantané dans un PostgreSQL jetable (sans réseau, 512 Mo
-au plus, supprimé ensuite). L'instance réelle n'est pas modifiée.
+Le 1er de chaque mois, dans la nuit, `talent-restore-check.timer` restaure le dernier instantané dans un
+PostgreSQL jetable (sans réseau, 512 Mo et un processeur au plus, supprimé ensuite) : il faut cette
+mémoire de libre, et l'instantané est téléchargé. L'instance réelle n'est pas modifiée. Un échec
+n'envoie aucun signal : il se voit, comme pour la sauvegarde, dans le journal et l'état du service.
+Regardez-les après le 1er du mois :
+
+```sh
+systemctl status talent-restore-check.service   # « failed » si la dernière vérification a échoué
+journalctl -u talent-restore-check -n 40 --no-pager
+```
+
+Pour la lancer maintenant :
 
 <!-- test: restore-check -->
 ```sh
@@ -431,7 +444,8 @@ au plus, supprimé ensuite). L'instance réelle n'est pas modifiée.
 ```
 
 Le script vérifie l'espace disque, affiche la date de l'instantané et le nombre de lignes de chaque
-table. Vérifiez que la date est celle de la dernière heure et que les nombres sont plausibles.
+table (avec la minuterie, dans le journal). Vérifiez que la date est celle de l'heure précédant la
+vérification et que les nombres sont plausibles.
 
 ## Restaurer la base `talent`
 
