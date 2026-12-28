@@ -20,7 +20,7 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { arrangement } from './arrange'
 import { BankPicker } from './BankPicker'
-import { AccountFields, opening, type Draft } from './fields'
+import { AccountFields, markOf, opening, type Draft } from './fields'
 import { currencyOf, loadBanks, readIban, type Bank } from './iban'
 
 export function NewAccount() {
@@ -61,6 +61,7 @@ function Form({ accounts }: { accounts: Account[] }) {
     date: typed.date ?? today(),
     iban: typed.iban ?? '',
     note: typed.note ?? '',
+    pension: typed.pension ?? '',
   }
   const site = typed.site ?? bank?.site ?? ''
   const change = (part: Partial<Draft> & { site?: string }) => {
@@ -70,7 +71,9 @@ function Form({ accounts }: { accounts: Account[] }) {
   const [group, setGroup] = useState('')
   // One id for this form: pressed again after a lost answer, it makes no second account.
   const [id] = useState(newId)
-  const [counted, setCounted] = useState(true)
+  // Until the box is touched it follows the mark, as the server does.
+  const [choice, setCounted] = useState<boolean>()
+  const counted = choice ?? !markOf(draft)
   const field = error instanceof ApiError ? error.field : undefined
 
   async function create() {
@@ -89,6 +92,7 @@ function Form({ accounts }: { accounts: Account[] }) {
           note: draft.note,
           opening_balance: opening(draft.type, parsed.amount),
           opening_date: draft.date,
+          pension: markOf(draft),
         },
       })
     } catch (failure) {
@@ -99,7 +103,7 @@ function Form({ accounts }: { accounts: Account[] }) {
       return navigate('/accounts')
     }
     const { data } = answer
-    if (group.trim() || !counted) {
+    if (group.trim() || counted === Boolean(markOf(draft))) {
       // The account is there: staying on the form would create it twice.
       await api
         .PUT('/spaces/{space}/accounts/view', {
