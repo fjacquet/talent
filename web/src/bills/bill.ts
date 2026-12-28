@@ -1,6 +1,9 @@
 // A Swiss QR-bill (SIX, version 0200): the text of its code, read into what an entry needs. That text
 // comes from outside: it is data, and nothing in it is guessed.
+import type { Account } from '../api/queries'
 import { parseMoney } from '../money/money'
+import type { Input } from '../offline/queue'
+import { canEdit } from '../operations/actions'
 
 export type Bill = { iban: string; creditor: string; amount?: string; currency: 'CHF' | 'EUR'; reference: string; message: string }
 
@@ -25,5 +28,21 @@ export function parseBill(text: string): Bill | undefined {
     currency,
     reference: field(reference, 2000),
     message: field(message, 2000),
+  }
+}
+
+export type BillStart = Pick<Input, 'account_id' | 'payee' | 'note' | 'splits'> & { amount?: Input['amount'] }
+
+/** The start of an expense from a bill: on the preferred account, else as the form chooses; none in another currency. */
+export function billInput(bill: Bill, accounts: Account[], preferred: string | null): BillStart | undefined {
+  const usable = accounts.filter((a) => canEdit(a) && a.currency === bill.currency)
+  const account = usable.find((a) => a.id === preferred) ?? usable.find((a) => a.type !== 'loan') ?? usable[0]
+  if (!account) return undefined
+  return {
+    account_id: account.id,
+    ...(bill.amount && { amount: parseMoney(`-${bill.amount}`, bill.currency) }),
+    payee: bill.creditor,
+    note: bill.message || bill.reference,
+    splits: [],
   }
 }

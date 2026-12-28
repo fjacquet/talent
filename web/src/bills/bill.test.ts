@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseBill } from './bill'
+import type { Account } from '../api/queries'
+import { billInput, parseBill } from './bill'
 
 // SIX, version 0200: one field a line, the first line is 1.
 const text = (set: Record<number, string> = {}, end = '\n') => {
@@ -44,5 +45,35 @@ describe('parseBill', () => {
     const bill = parseBill(text({ 6: ` Ex\u0000emple\t${'é'.repeat(200)} `, 30: 'a\rb\u007f' }))!
     expect(bill.creditor).toBe(`Exemple${'é'.repeat(93)}`)
     expect(bill.message).toBe('ab')
+  })
+})
+
+describe('billInput', () => {
+  const account = (id: string, more: Partial<Account> = {}) => ({ id, currency: 'CHF', type: 'current', level: 'holder', closed: false, ...more }) as Account
+  const bill = parseBill(text())!
+
+  it('starts an expense on an account of its currency', () => {
+    expect(billInput(bill, [account('euro', { currency: 'EUR' }), account('seen', { level: 'read' }), account('debt', { type: 'loan' }), account('main')], null)).toStrictEqual({
+      account_id: 'main',
+      amount: { amount: '-1949.75', currency: 'CHF' },
+      payee: 'Exemple SA',
+      note: 'Facture 1024',
+      splits: [],
+    })
+  })
+  it('prefers the account asked for, when it can take it', () => {
+    const accounts = [account('a'), account('b'), account('closed', { closed: true }), account('euro', { currency: 'EUR' })]
+    expect(billInput(bill, accounts, 'b')?.account_id).toBe('b')
+    expect(billInput(bill, accounts, 'closed')?.account_id).toBe('a')
+    expect(billInput(bill, accounts, 'euro')?.account_id).toBe('a')
+  })
+  it('takes the reference for a note when there is no message', () => {
+    expect(billInput(parseBill(text({ 30: '' }))!, [account('a')], null)?.note).toBe('210000000003139471430009017')
+  })
+  it('has no amount when the bill has none', () => {
+    expect(billInput(parseBill(text({ 19: '' }))!, [account('a')], null)).not.toHaveProperty('amount')
+  })
+  it('has no account for another currency', () => {
+    expect(billInput(parseBill(text({ 20: 'EUR' }))!, [account('a')], null)).toBeUndefined()
   })
 })
