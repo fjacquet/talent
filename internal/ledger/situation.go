@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -59,6 +60,8 @@ type part struct {
 	// of its account.
 	money  *apd.Decimal
 	paidIn string
+	// swaps are those made since with this holding on one side.
+	swaps []string
 }
 
 // changes compares what there was with what there is now, per currency. What there was has its own
@@ -101,16 +104,45 @@ func changes(then, now []part) []SituationLine {
 			add(p.paidIn, p.money, exact.Sub)
 		}
 	}
+	// why says what left a holding aside: an entry by hand, or the want of a price. A swap passes value
+	// from one holding to another, so the other side goes with it.
+	const entered, unpriced = 1, 2
+	why, swapped := map[partKey]int{}, map[string]int{}
+	for again := true; again; {
+		again = false
+		for _, p := range now {
+			if why[p.of] != 0 {
+				continue
+			}
+			old, there := before[p.of]
+			reason := 0
+			switch {
+			case p.entered:
+				reason = entered
+			case p.amount == nil || there && old.amount == nil:
+				reason = unpriced
+			}
+			for _, swap := range p.swaps {
+				reason = cmp.Or(reason, swapped[swap])
+			}
+			if reason != 0 {
+				why[p.of], again = reason, true
+				for _, swap := range p.swaps {
+					swapped[swap] = reason
+				}
+			}
+		}
+	}
 	for _, p := range now {
 		old, there := before[p.of]
-		switch {
-		case p.entered:
+		switch why[p.of] {
+		case entered:
 			leave(p)
 			// A holding of an account opened since counts as that account only.
 			if l := of(p.currency); !opened[p.of.account] {
 				l.holdings++
 			}
-		case p.amount == nil || there && old.amount == nil:
+		case unpriced:
 			leave(p)
 			of(p.currency).unpriced++
 		default:
@@ -146,10 +178,16 @@ func (h *held) entered(since, upTo string) bool {
 	})
 }
 
+// movement is what one movement did beside its holding: the money it moved, and the swap it is a side of.
+type movement struct {
+	money *apd.Decimal
+	swap  string
+}
+
 // paid reads, by movement, the money that the buys and sales of these accounts moved within what the
-// change compares: after since, or all of it in an account opened since. Dividends and the tax withheld
-// stay: they are money whatever the price.
-func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]string, since, upTo string) (map[string]*apd.Decimal, error) {
+// change compares, after since or all of it in an account opened since, and the swaps. Dividends and the
+// tax withheld stay: they are money whatever the price.
+func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]string, since, upTo string) (map[string]movement, error) {
 	var all, added []uuid.UUID
 	for account, days := range open {
 		all = append(all, account)
@@ -157,18 +195,23 @@ func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]str
 			added = append(added, account)
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT t.id::text, o.amount::text FROM trade t
-		JOIN operation o ON o.space_id = t.space_id AND o.id = t.operation_id
+	rows, err := tx.Query(ctx, `SELECT t.id::text, coalesce(t.swap_id::text, ''), o.amount::text FROM trade t
+		LEFT JOIN operation o ON o.space_id = t.space_id AND o.id = t.operation_id AND t.kind IN ('buy', 'sell')
+		  AND o.state = 'posted' AND o.op_date <= $2::date AND (o.op_date > $3::date OR t.account_id = ANY($4))
 		WHERE t.space_id = `+curSpace+s.readable("t")+` AND t.account_id = ANY($1) AND NOT t.cancelled
-		AND t.kind IN ('buy', 'sell') AND o.state = 'posted' AND o.op_date <= $2::date
-		AND (o.op_date > $3::date OR t.account_id = ANY($4))`, all, upTo, since, added)
+		AND (o.id IS NOT NULL OR t.swap_id IS NOT NULL)`, all, upTo, since, added)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]*apd.Decimal{}
-	var id, amount string
-	_, err = pgx.ForEachRow(rows, []any{&id, &amount}, func() error {
-		m, _, err := apd.NewFromString(amount)
+	out := map[string]movement{}
+	var id, swap string
+	var amount *string
+	_, err = pgx.ForEachRow(rows, []any{&id, &swap, &amount}, func() error {
+		m := movement{swap: swap}
+		var err error
+		if amount != nil {
+			m.money, _, err = apd.NewFromString(*amount)
+		}
 		out[id] = m
 		return err
 	})
@@ -270,12 +313,16 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 				p.entered = h.entered(days[0], upTo)
 				p.paidIn = currencies[account]
 				for _, t := range h.trades {
-					if m := paid[t.ID]; m != nil {
+					m := paid[t.ID]
+					if m.swap != "" && t.Day > days[0] && t.Day <= upTo {
+						p.swaps = append(p.swaps, m.swap)
+					}
+					if m.money != nil {
 						if p.money == nil {
 							p.money = new(apd.Decimal)
 						}
 						// Sums of bounded amounts stay far within the precision.
-						_, _ = apd.BaseContext.WithPrecision(38).Add(p.money, p.money, m)
+						_, _ = apd.BaseContext.WithPrecision(38).Add(p.money, p.money, m.money)
 					}
 				}
 				now = append(now, p)

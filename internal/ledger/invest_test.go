@@ -673,6 +673,31 @@ func TestSituationOfClosedAccounts(t *testing.T) {
 	}
 }
 
+// A swap passes value from one holding to the other: with one side left aside, both are.
+func TestSituationLeavesBothSidesOfASwap(t *testing.T) {
+	b, _ := investBook(t)
+	held := func(name, symbol string) ledger.Holding {
+		h, err := b.CreateHolding(ctx, b.Alice, ledger.Holding{ID: uuid.NewV7(), Account: b.Joint, Name: name, Symbol: symbol, Nature: "crypto", Currency: "CHF"})
+		b.must(err)
+		return h
+	}
+	one, two, three := held("One", "ONE"), held("Two", "TWO"), held("Three", "THR")
+	b.trade(b.Alice, deal(one, "2026-02-02", "buy", "10", "1000.00", ""))
+	swap := func(from, to ledger.Holding, day, quantity, got string) {
+		in := deal(from, day, "swap", quantity, "1000.00", "")
+		in.To, in.ToQuantity = &to.ID, got
+		b.trade(b.Alice, in)
+	}
+	swap(one, two, "2026-04-01", "10", "5")
+	swap(two, three, "2026-04-02", "5", "2")
+	b.trade(b.Alice, deal(three, "2026-04-03", "in", "1", "500.00", ""))
+	for _, l := range changed(b.situation(b.Alice)) {
+		if strings.HasPrefix(l, "CHF") && l != "CHF 0.00 0 3 0" {
+			t.Fatal(l)
+		}
+	}
+}
+
 func TestPortfolioOfAll(t *testing.T) {
 	b, h := investBook(t)
 	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
