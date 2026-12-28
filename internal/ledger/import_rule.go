@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -263,12 +264,18 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 		JOIN (SELECT operation_id, (array_agg(category_id))[1] AS category, bool_or(excluded) AS excluded, bool_or(refund) AS refund
 		  FROM split WHERE space_id = `+curSpace+` AND account_id = ANY($1)
 		  GROUP BY operation_id HAVING count(*) = 1 AND bool_and(kind = 'category')) s ON s.operation_id = o.id
-		LEFT JOIN (SELECT a.operation_id, array_agg(l.text) || array_agg(coalesce(l.payee, '')) AS texts
+		LEFT JOIN (SELECT a.operation_id, array_agg(l.text) || array_agg(coalesce(l.payee, '')) AS texts,
+		    bool_or(l.source = ANY($3)) AS securities
 		  FROM allocation a JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)
 		  WHERE a.space_id = `+curSpace+` AND a.account_id = ANY($1) GROUP BY a.operation_id) b ON b.operation_id = o.id
 		LEFT JOIN trade t ON t.space_id = o.space_id AND t.operation_id = o.id
 		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled' AND o.statement_id IS NULL
-		  AND sign(o.amount) = $2 AND t.operation_id IS NULL`, accounts, sign)
+		  AND sign(o.amount) = $2 AND t.operation_id IS NULL
+		  -- The money of a file of securities is filed by its movements.
+		  AND b.securities IS NOT TRUE
+		  -- What a series wrote ahead follows it: a change would detach it.
+		  AND NOT (o.state = 'planned' AND EXISTS (SELECT FROM schedule_occurrence m
+		    WHERE m.space_id = o.space_id AND m.operation_id = o.id))`, accounts, sign, slices.Collect(maps.Keys(securitiesFormats)))
 	if err != nil {
 		return nil, err
 	}

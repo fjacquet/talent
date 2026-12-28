@@ -309,6 +309,11 @@ l'ancienne version ne fonctionne pas avec, [restaurez la base `talent`](#restaur
 à partir de l'instantané pris avant la mise à jour. Ne rejouez jamais tout le fichier
 `pg_dumpall` sur l'instance partagée.
 
+Une image d'avant les cours automatiques lit un cours sans sa devise et peut donc fausser des totaux :
+avant d'y revenir, videz-les avec
+`docker exec "$POSTGRES_CONTAINER" psql -U "$POSTGRES_SUPERUSER" -d talent -c 'DELETE FROM talent.quote'`.
+Ils reviennent d'eux-mêmes après la mise à jour suivante.
+
 ## Sauvegardes
 
 Toutes les heures, `backup.sh` envoie la seule base `talent`, chiffrée par restic, hors du serveur. Il

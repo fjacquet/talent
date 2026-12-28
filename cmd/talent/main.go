@@ -210,6 +210,14 @@ func importExport(cfg config.Config, command, path string) error {
 	return nil
 }
 
+// suggester asks the AI service about categories; nil without a key, and in the demonstration.
+func suggester(cfg config.Config) func(context.Context, []string, []string) (map[int]string, error) {
+	if cfg.AIKey == "" || cfg.Demo {
+		return nil
+	}
+	return ai.New(cfg.AIURL, cfg.AIModel, cfg.AIKey).Suggest
+}
+
 func serve(cfg config.Config) error {
 	if cfg.DatabaseURL == "" {
 		return errors.New("TALENT_DATABASE_URL must be set")
@@ -251,10 +259,7 @@ func serve(cfg config.Config) error {
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	signer.Log = log
-	var suggest func(context.Context, []string, []string) (map[int]string, error)
-	if cfg.AIKey != "" {
-		suggest = ai.New(cfg.AIURL, cfg.AIModel, cfg.AIKey).Suggest
-	}
+	suggest := suggester(cfg)
 	if cfg.Quotes {
 		book.Quotes, book.Log = &quotes.Client{}, log
 	}

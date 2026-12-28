@@ -294,6 +294,9 @@ func TestImportRuleHistoryKeepsNoView(t *testing.T) {
 	series := b.series(b.Alice, b.rent(b.Joint, "2026-02-01"))
 	_, _, err := b.RunSchedule(ctx, b.Alice, series.ID)
 	b.must(err)
+	written, _ := b.occurrences(b.Alice, b.Joint)
+	_, err = b.Confirm(ctx, b.Alice, written[0].ID, written[0].Version, nil)
+	b.must(err)
 	_, changed := b.rule(b.Alice, ledger.ImportRule{Text: "landlord", Sense: "expense", Category: &b.Fees}, true)
 	var seen int
 	b.must(b.db.Super.QueryRow(ctx, `SELECT count(*) FROM talent.change_log WHERE action = 'update' AND object = 'operation'
@@ -328,5 +331,32 @@ func TestImportRuleChangesAThousandAtMost(t *testing.T) {
 	var rule *ledger.ErrRule
 	if _, err := b.SaveImportRule(ctx, b.Alice, uuid.Nil(), in, true); !errors.As(err, &rule) || rule.Code != "too_large" {
 		t.Fatal(err)
+	}
+}
+
+// An occurrence still to come follows its series: a rule that changed it would detach it.
+func TestImportRuleLeavesWhatASeriesWroteAhead(t *testing.T) {
+	b := newBook(t)
+	series := b.series(b.Alice, b.rent(b.Joint, "2026-02-01"))
+	_, _, err := b.RunSchedule(ctx, b.Alice, series.ID)
+	b.must(err)
+	written, _ := b.occurrences(b.Alice, b.Joint)
+	done, err := b.Confirm(ctx, b.Alice, written[0].ID, written[0].Version, nil)
+	b.must(err)
+	_, changed := b.rule(b.Alice, ledger.ImportRule{Text: "landlord", Sense: "expense", Category: &b.Fees}, true)
+	if len(written) < 2 || changed != 1 || *line(b.get(b.Alice, done.ID)).Category != b.Fees ||
+		b.get(b.Alice, written[1].ID).Version != written[1].Version {
+		t.Fatal(len(written), changed)
+	}
+}
+
+// The money of a file of securities is filed by its movements, not by rules.
+func TestImportRuleLeavesFilesOfSecurities(t *testing.T) {
+	b := newBook(t).at("2026-04-15T10:00:00Z")
+	b.load(b.Alice, selma(quarter...))
+	preview, err := b.PreviewImportRule(ctx, b.Alice, uuid.Nil(), ledger.ImportRule{Text: "selma", Sense: "expense", Category: &b.Fees})
+	b.must(err)
+	if preview.Count != 0 {
+		t.Fatalf("%+v", preview.Operations)
 	}
 }

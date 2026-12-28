@@ -64,7 +64,8 @@ inscription publique.
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
 | Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |
-| | Imports des courtiers, indices | Pas fait |
+| | Imports des courtiers | Fait pour Selma, Revolut Invest et Revolut Crypto |
+| | Indices | Pas fait |
 | Plus tard | Dépenses communes, prêts, autres formats | Pas fait |
 
 L'interface est en français et en anglais, avec thèmes clair et sombre et raccourcis clavier. La cible

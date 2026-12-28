@@ -31,6 +31,10 @@ interface is in French and English.*
 > jamais une quantité, un montant ni un nom. Le service n'est pas officiel et Yahoo n'a aucun lien avec
 > Talent. `TALENT_QUOTES=off` l'éteint.
 
+> **Catégories proposées (facultatif).** Si la personne qui héberge règle un service d'IA, il reçoit sur
+> demande le nom de commerçants payés par carte et les catégories de départ : voir
+> [Vie privée](docs/vie-privee.md). Sans réglage, rien ne lui est envoyé.
+
 ## Ce que Talent veut faire
 
 - **Plusieurs devises, sans faux chiffres.** 48 EUR restent 48 EUR. Un total par devise, jamais de

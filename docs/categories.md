@@ -64,6 +64,13 @@ depuis sa création aussi, y compris ce qui a été répondu dans l'aperçu d'un
 supprimée sans remplacement emporte les règles qui ne disaient qu'elle ; celles qui posent aussi un tiers
 ou « hors rapports » restent.
 
+Les échéances à venir qu'une série a écrites ne sont pas touchées : elles suivent leur série. Il en est de
+même de l'argent venu d'un fichier de titres ou de crypto (frais, taxes), classé avec ses mouvements.
+
+Renommer un tiers par une règle ne change pas celui des séries : la prévision reconnaît un paiement saisi
+à la main au tiers de la série, et compterait deux fois un loyer renommé. Pour renommer un tiers partout,
+[fusionnez-le](#les-tiers).
+
 Une règle passe avant la dernière catégorie du tiers et les noms connus. Si plusieurs conviennent, la
 plus précise gagne (le plus de conditions), puis la plus récente. À l'import, la ligne dit quelle règle
 l'a classée ; ce que vous y choisissez vous-même l'emporte. **Vos règles ne sont visibles que de vous**
