@@ -493,7 +493,7 @@ func TestAnnouncedSplit(t *testing.T) {
 	if d.Announced == nil || *d.Announced != want || d.Value.Amount.Text('f') != "1000.00" {
 		t.Fatalf("announced = %+v %+v", d.Announced, d.Position)
 	}
-	list, err := b.Portfolio(ctx, b.Alice, b.Joint)
+	list, err := b.Portfolio(ctx, b.Alice, &b.Joint)
 	b.must(err)
 	if list.Positions[0].Announced == nil {
 		t.Fatal("not on the account")

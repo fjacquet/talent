@@ -111,7 +111,8 @@ func answers(t *testing.T, person, hidden int) string {
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy",
 		"/reports/net-worth?step=auto&account=" + account,
 		"/reports/running?category=none&side=spent&currency=CHF",
-		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account} {
+		"/budgets", "/goals", "/reports/saved", "/budgets/proposal?currency=CHF&account=" + account,
+		"/reports/situation", "/portfolio"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	made := `{"rule":{"text":"shop","sense":"expense","excluded":true},"apply":true}`
@@ -136,7 +137,8 @@ func answers(t *testing.T, person, hidden int) string {
 	call("PUT", "/spaces/{space}/holdings/"+holding+"/prices", `{"day":"2026-02-02","price":"3"}`)
 	call("POST", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-03;4;CHF\n"}`)
 	for _, path := range []string{"/accounts", "/accounts/" + invest + "/portfolio", "/holdings/" + holding,
-		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12", "/reports/net-worth?step=auto&account=" + invest} {
+		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12", "/reports/net-worth?step=auto&account=" + invest,
+		"/reports/situation", "/portfolio"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}
 	preview := call("GET", "/spaces/{space}/undo", "")

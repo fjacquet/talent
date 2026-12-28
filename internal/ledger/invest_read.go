@@ -47,9 +47,11 @@ type Position struct {
 	Announced *AnnouncedSplit `json:"announced_split,omitempty"`
 }
 
-// Portfolio is the positions of one account.
+// Portfolio is the positions of one account, or of all.
 type Portfolio struct {
 	Positions []Position `json:"positions"`
+	// LeftOut counts the accounts of securities seen at the balance level only; 0 for one account.
+	LeftOut int `json:"left_out"`
 }
 
 // StoredPrice is one given by hand or by a file.
@@ -94,12 +96,12 @@ func rounded(r *big.Rat, currency string) *money.Money {
 
 // storedPrices reads those the caller reads that match condition, per holding, newest first: those given
 // by hand or by a file, and the quotes of the other days.
-func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string, id uuid.UUID) (map[uuid.UUID][]priced, error) {
+func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]priced, error) {
 	where := " p WHERE p.space_id = " + curSpace + s.readable("p") + " AND " + condition
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text AS day, trim_scale(p.price)::text, p.source, p.currency FROM price"+where+
 		" UNION ALL SELECT p.holding_id, p.day::text, trim_scale(p.price)::text, 'quote', p.currency FROM quote"+where+
 		" AND NOT EXISTS (SELECT FROM price x WHERE x.space_id = p.space_id AND x.holding_id = p.holding_id AND x.day = p.day)"+
-		" ORDER BY day DESC", id)
+		" ORDER BY day DESC", of)
 	if err != nil {
 		return nil, err
 	}
@@ -188,27 +190,51 @@ func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today Date, er
 	return day, Date(now.Format(time.DateOnly)), err
 }
 
-// Portfolio is for who reads the account.
-func (s *Service) Portfolio(ctx context.Context, who store.Who, account uuid.UUID) (out Portfolio, err error) {
+// Portfolio is for who reads the account; without one, the positions still held in every open account
+// that the caller reads, in the total or not.
+func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UUID) (out Portfolio, err error) {
 	out.Positions = []Position{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if err := s.require(ctx, tx, account, LevelRead); err != nil {
-			return err
-		}
-		// The database answers whether the account is there at all.
-		if _, err := accountCurrency(ctx, tx, account); err != nil {
-			return err
+		var accounts []uuid.UUID
+		if account != nil {
+			if err := s.require(ctx, tx, *account, LevelRead); err != nil {
+				return err
+			}
+			// The database answers whether the account is there at all.
+			if _, err := accountCurrency(ctx, tx, *account); err != nil {
+				return err
+			}
+			accounts = []uuid.UUID{*account}
 		}
 		day, today, err := s.valueDays(ctx, tx)
 		if err != nil {
 			return err
 		}
-		list, err := s.holdings(ctx, tx, "h.account_id = $1", account)
+		if account == nil {
+			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+counted+" WHERE a.space_id = "+curSpace+
+				" AND a.type = 'invest' AND a.closed_at IS NULL")
+			if err != nil {
+				return err
+			}
+			var id uuid.UUID
+			var level int
+			if _, err := pgx.ForEachRow(rows, []any{&id, &level}, func() error {
+				if level == LevelBalance && !s.SkipAccessChecks {
+					out.LeftOut++
+				} else {
+					accounts = append(accounts, id)
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		list, err := s.holdings(ctx, tx, "h.account_id = ANY($1)", accounts)
 		if err != nil {
 			return err
 		}
 		// All at once: a query per holding would not stay quick.
-		trades, err := s.trades(ctx, tx, "t.account_id = $1", account)
+		trades, err := s.trades(ctx, tx, "t.account_id = ANY($1)", accounts)
 		if err != nil {
 			return err
 		}
@@ -216,11 +242,11 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account uuid.UUI
 		for _, t := range trades {
 			of[t.Holding] = append(of[t.Holding], t)
 		}
-		prices, err := s.storedPrices(ctx, tx, "p.account_id = $1", account)
+		prices, err := s.storedPrices(ctx, tx, "p.account_id = ANY($1)", accounts)
 		if err != nil {
 			return err
 		}
-		splits, err := s.splitFacts(ctx, tx, "p.account_id = $1", account)
+		splits, err := s.splitFacts(ctx, tx, "p.account_id = ANY($1)", accounts)
 		if err != nil {
 			return err
 		}
@@ -228,6 +254,9 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account uuid.UUI
 			p, err := position(h, of[h.ID], prices[h.ID], splits[h.ID], day, today)
 			if err != nil {
 				return err
+			}
+			if account == nil && p.Quantity == "0" {
+				continue
 			}
 			p.QuotesOn = s.Quotes != nil
 			out.Positions = append(out.Positions, p.Position)

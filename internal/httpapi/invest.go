@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
 )
@@ -10,10 +11,16 @@ import (
 
 func (a *api) portfolio(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		out, err := a.ledger.Portfolio(r.Context(), membership(r).who, id)
-		a.reply(w, http.StatusOK, out, err)
-		a.quotesDue(err)
+		a.positions(w, r, &id)
 	}
+}
+
+func (a *api) allPositions(w http.ResponseWriter, r *http.Request) { a.positions(w, r, nil) }
+
+func (a *api) positions(w http.ResponseWriter, r *http.Request, account *uuid.UUID) {
+	out, err := a.ledger.Portfolio(r.Context(), membership(r).who, account)
+	a.reply(w, http.StatusOK, out, err)
+	a.quotesDue(err)
 }
 
 func (a *api) holding(w http.ResponseWriter, r *http.Request) {

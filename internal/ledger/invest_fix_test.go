@@ -18,7 +18,7 @@ import (
 
 func (b book) position(who store.Who, account, holding uuid.UUID) ledger.Position {
 	b.t.Helper()
-	p, err := b.Portfolio(ctx, who, account)
+	p, err := b.Portfolio(ctx, who, &account)
 	b.must(err)
 	i := slices.IndexFunc(p.Positions, func(x ledger.Position) bool { return x.ID == holding })
 	if i < 0 {
@@ -244,7 +244,7 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 			return strings.Join(s, ", ") + " without " + strings.Join(lacks(a), ",")
 		}
 		// The pages of the positions add up to the total of the account, and the net worth to both.
-		list, err := b.Portfolio(ctx, b.Alice, b.Joint)
+		list, err := b.Portfolio(ctx, b.Alice, &b.Joint)
 		b.must(err)
 		pages, totals := map[string]*apd.Decimal{}, map[string]*apd.Decimal{}
 		add := func(into map[string]*apd.Decimal, currency string, v *apd.Decimal) {

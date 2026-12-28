@@ -6,6 +6,11 @@ import (
 	"github.com/fjacquet/talent/internal/ledger"
 )
 
+func (a *api) situation(w http.ResponseWriter, r *http.Request) {
+	out, err := a.ledger.Situation(r.Context(), membership(r).who)
+	a.reply(w, http.StatusOK, out, err)
+}
+
 func (a *api) savedReports(w http.ResponseWriter, r *http.Request) {
 	list, err := a.ledger.SavedReports(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"reports": list}, err)

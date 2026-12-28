@@ -104,7 +104,7 @@ func TestRealSecuritiesImport(t *testing.T) {
 		if account.Type != "invest" {
 			continue
 		}
-		p, err := b.Portfolio(ctx, b.David, account.ID)
+		p, err := b.Portfolio(ctx, b.David, &account.ID)
 		b.must(err)
 		var held, sold, negative, securities int
 		for _, x := range p.Positions {
