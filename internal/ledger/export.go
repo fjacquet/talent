@@ -207,6 +207,7 @@ type ExportAccount struct {
 	Type     string    `json:"type"`
 	Currency string    `json:"currency"`
 	Closed   bool      `json:"closed"`
+	Pension  string    `json:"pension,omitempty"`
 	// ClosedAt is for who reads the account, as the rest of what is private to it.
 	ClosedAt       *time.Time   `json:"closed_at,omitempty"`
 	Level          string       `json:"level"`
@@ -562,7 +563,7 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 	}, "SELECT account_id, user_id, level FROM account_access WHERE space_id = "+curSpace+mine+" ORDER BY account_id, level DESC, user_id")
 	doc.Accounts = []ExportAccount{}
 	for _, a := range accounts {
-		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, Closed: a.Closed, Level: a.Level,
+		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, Closed: a.Closed, Level: a.Level, Pension: a.Pension,
 			Balance: a.Balance, Note: a.Note, OpeningBalance: a.OpeningBalance, OpeningDate: a.OpeningDate, Group: a.Group,
 			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID], Minimum: a.Minimum,
 			Values: a.Values, Unpriced: a.Unpriced}

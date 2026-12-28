@@ -114,8 +114,8 @@ export function answer(copy: Stored, path: string, query: URLSearchParams): unkn
   if (space !== copy.space) return undefined
   const books = copy.data
   if (rest === '/accounts') {
-    const { accounts, totals, totals_out_of_range, unpriced } = books
-    return { accounts, totals, totals_out_of_range, unpriced }
+    const { accounts, totals, totals_out_of_range, unpriced, pension, pension_unpriced } = books
+    return { accounts, totals, totals_out_of_range, unpriced, pension, pension_unpriced }
   }
   if (rest === '/categories') return { categories: books.categories }
   if (rest === '/payees') {

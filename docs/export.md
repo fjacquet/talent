@@ -45,7 +45,7 @@ est absent.
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
 
 **Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`, `invest`), `currency`,
-`closed`, `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
+`closed`, `pension` (`2` ou `3a`, sur un compte de prévoyance), `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
 `note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total`, `minimum` (votre
 rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux des comptes dont vous
 êtes titulaire), et pour un compte de titres `values[]` (la valeur des positions, par devise de cotation)

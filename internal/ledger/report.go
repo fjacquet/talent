@@ -313,7 +313,7 @@ const counted = ` FROM account a
 // parameter n, else those in the total.
 func scope(n int) string {
 	id := "$" + strconv.Itoa(n) + "::uuid"
-	return " WHERE a.space_id = " + curSpace + " AND CASE WHEN " + id + " IS NULL THEN coalesce(v.in_total, true) ELSE a.id = " + id + " END"
+	return " WHERE a.space_id = " + curSpace + " AND CASE WHEN " + id + " IS NULL THEN " + inTotal + " ELSE a.id = " + id + " END"
 }
 
 // atRead keeps those of counted that the caller reads.
