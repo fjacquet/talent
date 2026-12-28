@@ -65,7 +65,7 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source string) (map[[2]string]uuid.UUID, error) {
 	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping
 		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
-		WHERE a.space_id = `+curSpace+` AND i.author = `+curUser+` AND a.account_id IS NOT NULL
+		WHERE a.space_id = `+curSpace+` AND i.author = `+curUser+` AND a.account_id IS NOT NULL AND i.state <> 'undone'
 		  -- A Revolut pocket has the same name in its own export and through camt-csv.
 		  AND (i.format = $1 OR a.key LIKE 'revolut:%' AND i.format IN ('revolut', 'camt-csv') AND $1 IN ('revolut', 'camt-csv'))
 		ORDER BY i.created_at DESC, i.id DESC`, format)

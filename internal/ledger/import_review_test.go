@@ -249,6 +249,24 @@ func TestAccountMadeForAPocketIsFoundAgain(t *testing.T) {
 	}
 }
 
+func TestUndoneImportDoesNotNameTheAccount(t *testing.T) {
+	b := newBook(t)
+	a := b.newAccount(b.Alice, "A", "", "0")
+	file := bankCSV("02.01.2026;Shop;-5.00;CHF")
+	b.commit(b.Alice, b.onto(b.Alice, b.previewCSV(b.Alice, file), a))
+	p := b.previewCSV(b.Alice, file)
+	if p.Accounts[0].Account == nil || *p.Accounts[0].Account != a {
+		t.Fatalf("not undone: %+v", p.Accounts[0])
+	}
+	b.must(b.DropPreview(ctx, b.Alice))
+	list, err := b.Imports(ctx, b.Alice)
+	b.must(err)
+	b.must(b.UndoImport(ctx, b.Alice, list[0].ID))
+	if p := b.previewCSV(b.Alice, file); p.Accounts[0].Account != nil {
+		t.Fatalf("undone: %+v", p.Accounts[0])
+	}
+}
+
 func TestACategoryDeletedSinceTheChoiceIsNoChoice(t *testing.T) {
 	b := newBook(t)
 	data, err := os.ReadFile("../../statement/testdata/camt053.xml")
