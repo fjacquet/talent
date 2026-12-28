@@ -1486,9 +1486,9 @@ func (d *importDraft) preview() Preview {
 	for _, a := range d.accounts {
 		out := PreviewAccount{Key: a.masked, Currency: a.currency, Name: a.name, From: a.from, To: a.to, Opening: a.opening,
 			Closing: a.closing, Account: a.account, Earlier: a.earlier}
-		if a.account == nil {
-			out.Suggested = d.suggest(a)
-		} else if a.key == "" {
+		// Also of a known account: the screen can replace it with a new one.
+		out.Suggested = d.suggest(a)
+		if a.account != nil && a.key == "" {
 			// Only the account used last for these titles says which it is.
 			open := 0
 			for _, e := range d.editable {

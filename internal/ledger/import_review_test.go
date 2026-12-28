@@ -277,6 +277,10 @@ func TestAChosenAccountCanBeReplacedByANewOne(t *testing.T) {
 	b := newBook(t)
 	a := b.newAccount(b.Alice, "A", "", "0")
 	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("02.01.2026;Shop;-5.00;CHF")), a)
+	// The screen fills the form of a new account from it.
+	if p.Accounts[0].Suggested == nil {
+		t.Fatalf("nothing suggested: %+v", p.Accounts[0])
+	}
 	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p)}})
 	b.must(err)
 	made := p.Accounts[0].Account
