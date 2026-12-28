@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 	"uuid"
@@ -21,6 +22,8 @@ type Deps struct {
 	Ping func(context.Context) error
 	Log  *slog.Logger
 	Web  fs.FS
+	// Origin is where browsers reach the server.
+	Origin string
 	// Auth, App and Ledger serve the API; without Auth there is none.
 	Auth   *auth.Service
 	App    *store.Store
@@ -88,15 +91,20 @@ func New(d Deps) http.Handler {
 		WriteProblem(w, http.StatusForbidden, "cross_origin", "")
 	}))
 
-	return logRequests(d.Log, securityHeaders(csrf.Handler(mux)))
+	return logRequests(d.Log, securityHeaders(d.Origin, csrf.Handler(mux)))
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+func securityHeaders(origin string, next http.Handler) http.Handler {
+	// Only over TLS, and for this host alone: neither includeSubDomains nor preload, the domain is shared.
+	secure := strings.HasPrefix(origin, "https://")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
+		if secure {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

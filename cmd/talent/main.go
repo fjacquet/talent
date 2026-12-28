@@ -274,6 +274,7 @@ func serve(cfg config.Config) error {
 			Ping:    func(ctx context.Context) error { return errors.Join(app.Ping(ctx), authDB.Ping(ctx)) },
 			Log:     log,
 			Web:     dist,
+			Origin:  cfg.Origin,
 			Auth:    signer,
 			App:     app,
 			Ledger:  book,
