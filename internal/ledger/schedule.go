@@ -471,16 +471,22 @@ func covered(rule Rule, marks []mark, day Date) bool {
 	})
 }
 
-// pastDay is the day of cur, just before today, that stands for the occurrence still to come whose removal
-// a new first day has just caused: half a step back at most, the same occurrence as that one, and not when
-// marks already hold it or, of a single month, its month.
-func pastDay(cur Rule, removed Date, marks []mark, today Date) (Date, bool) {
+// pastDay is the day of cur, just before today, that stands for the next occurrence of old, written or
+// beyond the horizon: half a step back at most, and the same occurrence as that one. None when marks hold
+// that one (paid, or changed or removed by hand), hold the day or, of a single month, its month.
+func pastDay(old, cur Rule, marks []mark, today Date) (Date, bool) {
+	// Further than this it is not the same occurrence as a day already past.
+	ahead := old.Days(today, addDays(today, max(31, cur.interval()/2)))
+	if len(ahead) == 0 || len(between(marks, ahead[0], ahead[0])) > 0 {
+		return "", false
+	}
+	next := ahead[0]
 	month := cur.Unit == "month" && cur.Every == 1
 	for _, day := range cur.Days(addDays(today, -cur.interval()/2), addDays(today, -1)) {
 		// Of a single month the calendar says which it is, or a few days across its end.
-		same := daysApart(day, removed)*2 < cur.interval()
+		same := daysApart(day, next)*2 < cur.interval()
 		if month {
-			same = day[:7] == removed[:7] || daysApart(day, removed) <= 7
+			same = day[:7] == next[:7] || daysApart(day, next) <= 7
 		}
 		paid := month && slices.ContainsFunc(marks, func(m mark) bool { return m.Day[:7] == day[:7] })
 		if same && !paid && !covered(cur, marks, day) {
@@ -1019,13 +1025,13 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		}
 		// A new first day may put what was still to come in the past: it is written then, to be seen and
 		// confirmed by a person. What was missed while stopped is not.
-		if len(removed) > 0 && old.Stopped == nil && cur.Rule.Start != old.Rule.Start &&
+		if old.Stopped == nil && cur.Rule.Start != old.Rule.Start &&
 			cur.Rule.Every == old.Rule.Every && cur.Rule.Unit == old.Rule.Unit {
 			left, err := marksOf(ctx, tx, id)
 			if err != nil {
 				return err
 			}
-			if day, ok := pastDay(cur.Rule, removed[0].Day, left, today); ok {
+			if day, ok := pastDay(old.Rule, cur.Rule, left, today); ok {
 				cur.WriteFrom, cur.AutoFrom = day, today
 			}
 		}

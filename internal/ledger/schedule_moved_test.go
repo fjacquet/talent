@@ -93,3 +93,44 @@ func TestSeriesNewDayMakesUpNoEarlierPeriod(t *testing.T) {
 	b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-05-08" })
 	b.wantWritten(b.Joint, "2027-05-05 planned -100.00", "2027-06-05 planned -100.00", "2027-09-08 planned -100.00")
 }
+
+// The occurrence still to come need not be written yet: a yearly one lies far beyond the horizon. One
+// already paid, or removed by hand, is not asked for again.
+func TestSeriesNewDayOfAnOccurrenceAhead(t *testing.T) {
+	for _, c := range []struct {
+		name, made, first string
+		every             int
+		unit, at, to      string
+		then              string // what a person did of the first one
+		want              []string
+	}{
+		{"yearly, beyond the horizon", "2027-05-24", "2027-09-01", 1, "year", "2027-06-10", "2027-06-05", "",
+			[]string{"2027-06-05 planned -100.00"}},
+		{"quarterly", "2027-05-24", "2027-07-01", 3, "month", "2027-06-10", "2027-06-05", "",
+			[]string{"2027-06-05 planned -100.00"}},
+		{"year already paid", "2027-06-01", "2027-06-01", 1, "year", "2027-06-10", "2027-06-05", "confirm", nil},
+		{"next removed by hand", "2027-05-24", "2027-06-25", 1, "month", "2027-06-10", "2027-06-05", "delete", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b, at := clocked(t, c.made)
+			in := b.rent(b.Joint, c.first)
+			in.Every, in.Unit = c.every, c.unit
+			b.series(b.Alice, in)
+			list, _ := b.occurrences(b.Alice, b.Joint)
+			switch c.then {
+			case "confirm":
+				b.move(b.Alice, list[0], "confirm")
+			case "delete":
+				_, err := b.DeleteOperation(ctx, b.Alice, list[0].ID, list[0].Version)
+				b.must(err)
+			}
+			at(c.at)
+			b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = ledger.Date(c.to) })
+			_, got := b.occurrences(b.Alice, b.Joint)
+			past := slices.DeleteFunc(got, func(x string) bool { return x < c.to || x >= c.at })
+			if !slices.Equal(past, c.want) {
+				t.Fatalf("written back = %q, want %q", past, c.want)
+			}
+		})
+	}
+}
