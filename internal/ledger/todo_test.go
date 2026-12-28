@@ -135,3 +135,46 @@ func TestTodo(t *testing.T) {
 		}
 	}
 }
+
+// A file of securities may hold movements without money, which no bank line says: their day counts
+// like that of a line. What is entered by hand does not.
+func TestTodoImportedMovements(t *testing.T) {
+	b := newBook(t).at("2026-04-15T10:00:00Z")
+	first, _ := b.load(b.Alice, []byte(coinHead+
+		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+
+		`BTC,Récompense de staking,"0,000000000000000001",,,,"20 janv. 2026, 10:00:00"`+"\n"))
+	account := *first.Accounts[0].Account
+	last := func(want ledger.Date) {
+		t.Helper()
+		out, err := b.Todo(ctx, b.Alice)
+		b.must(err)
+		if len(out.Imports) != 1 || out.Imports[0].Account != account || out.Imports[0].Last != want {
+			t.Errorf("imports = %+v, want %s", out.Imports, want)
+		}
+	}
+	last("2026-01-20")
+	// Another member who may write it is told the same, from a file that also wrote operations.
+	b.must(b.SetAccess(ctx, b.Alice, account, b.Bruno.User, ledger.LevelEdit))
+	theirs, err := b.Todo(ctx, b.Bruno)
+	b.must(err)
+	if len(theirs.Imports) != 1 || theirs.Imports[0].Last != "2026-01-20" {
+		t.Errorf("another member: %+v", theirs.Imports)
+	}
+	// A later export of the same history: only a reward is new in it.
+	p := b.preview(b.Alice, []byte(coinHead+
+		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+
+		`BTC,Récompense de staking,"0,000000000000000002",,,,"10 févr. 2026, 10:00:00"`+"\n"))
+	if p.Accounts[0].Account == nil {
+		p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+			{Key: p.Accounts[0].Key, Currency: p.Accounts[0].Currency, Account: &account}}})
+		b.must(err)
+	}
+	b.commit(b.Alice, p)
+	last("2026-02-10")
+	var holding uuid.UUID
+	b.must(b.db.Super.QueryRow(ctx, "SELECT id FROM talent.holding WHERE account_id = $1", account).Scan(&holding))
+	_, err = b.CreateTrade(ctx, b.Alice, ledger.TradeInput{ID: uuid.NewV7(), Holding: holding, Day: "2026-03-01",
+		Kind: "reward", Quantity: "1"})
+	b.must(err)
+	last("2026-02-10")
+}

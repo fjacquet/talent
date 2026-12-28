@@ -21,7 +21,8 @@ chaque devise et ce qui vient dans les quinze jours. Sans réseau, seul le total
 
 La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore à régler :
 
-1. **Importer** : un compte alimenté par des fichiers dont la dernière ligne de banque a plus de 31 jours.
+1. **Importer** : un compte alimenté par des fichiers dont la dernière ligne de banque, ou le dernier mouvement de
+   titres importé, a plus de 31 jours.
 2. **Classer** : les opérations sans catégorie des douze derniers mois, hors virements, ajustements et
    lignes exclues.
 3. **Vérifier** : le dernier mois entier qui n'est pas [contrôlé](controler.md) et les lignes de banque à

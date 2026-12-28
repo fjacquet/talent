@@ -25,7 +25,7 @@ type Todo struct {
 	Late []Operation `json:"late"`
 }
 
-// ImportDue is an account whose latest bank line, of the day Last, is old.
+// ImportDue is an account whose latest bank line or imported movement, of the day Last, is old.
 type ImportDue struct {
 	Account uuid.UUID `json:"account_id"`
 	Last    Date      `json:"last"`
@@ -52,7 +52,8 @@ type LinesDue struct {
 
 // todoAccount is what the rules read of one account; a day is "" when there is none.
 type todoAccount struct {
-	id                          uuid.UUID
+	id uuid.UUID
+	// lastLine is the day of the latest thing that a file brought.
 	lastLine, validated, opened Date
 	open                        int
 }
@@ -99,7 +100,11 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 			return err
 		}
 		// The level is what is asked for, not a check: it stands without the Go checks too.
-		rows, err := tx.Query(ctx, `SELECT a.id, coalesce(l.last::text, ''), coalesce(st.to_on::text, ''),
+		// A movement of securities without money has no bank line. Its action tells that a file wrote
+		// it: an import of one's own, or one that also wrote an operation linked by the import.
+		// shortcut: a file of such movements alone, imported by another member, is not told apart from
+		// an entry by hand; a column on trade would tell, when a migration is at hand.
+		rows, err := tx.Query(ctx, `SELECT a.id, coalesce(greatest(l.last, m.day)::text, ''), coalesce(st.to_on::text, ''),
 			p.opening_date::text, coalesce(l.open, 0)
 			FROM account a
 			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+` AND x.level >= $1
@@ -108,6 +113,14 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 			LEFT JOIN (SELECT b.account_id, max(coalesce(b.booked_on, b.operated_on, b.value_on)) AS last,
 				count(*) FILTER (WHERE true`+openOnly+`) AS open
 				FROM bank_line b WHERE b.space_id = `+curSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
+			LEFT JOIN (SELECT t.account_id, max(t.day) AS day FROM trade t
+				JOIN change_log c ON c.space_id = t.space_id AND c.object_id = t.id AND c.object = 'trade' AND c.action = 'create'
+				WHERE t.space_id = `+curSpace+` AND NOT t.cancelled AND c.seq IN (
+					SELECT seq FROM import WHERE space_id = `+curSpace+` AND state = 'done'
+					UNION SELECT o.seq FROM change_log o JOIN allocation x ON x.space_id = o.space_id
+						AND x.operation_id = o.object_id AND x.method = 'import'
+					WHERE o.space_id = `+curSpace+` AND o.object = 'operation' AND o.action = 'create')
+				GROUP BY t.account_id) m ON m.account_id = a.id
 			LEFT JOIN (SELECT account_id, max(to_on) AS to_on FROM statement WHERE space_id = `+curSpace+`
 				AND state = 'done' GROUP BY account_id) st ON st.account_id = a.id
 			WHERE a.space_id = `+curSpace+` AND a.closed_at IS NULL

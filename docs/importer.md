@@ -3,8 +3,8 @@
 **Importer** se trouve dans **Opérations**, dans **Comptes** et sur l'accueil tant qu'il n'y a aucun
 compte. Rien n'est écrit avant que vous n'ayez vu l'aperçu.
 
-La page [À faire](utiliser.md) rappelle d'importer un compte dont la dernière ligne de banque a plus de
-31 jours.
+La page [À faire](utiliser.md) rappelle d'importer un compte dont la dernière ligne de banque, ou le dernier mouvement de
+titres importé, a plus de 31 jours.
 
 ## Les fichiers
 
