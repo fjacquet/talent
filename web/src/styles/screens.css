@@ -2482,6 +2482,94 @@ fieldset.card.doubt.answered {
   fill: var(--link);
 }
 
+.sankey-card {
+  color: var(--text);
+}
+
+.page-body .sankey-card h2 {
+  padding: 0;
+}
+
+.sankey {
+  display: block;
+  width: 100%;
+  max-width: 34rem;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.sankey text {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text);
+}
+
+.sankey .figure {
+  font-size: 12px;
+  font-weight: 400;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sankey .centre {
+  fill: var(--text);
+}
+
+.sankey [role='button'] {
+  cursor: pointer;
+  outline: none;
+}
+
+/* The name lies over its button, which takes the touch. */
+.sankey text {
+  pointer-events: none;
+}
+
+/* What a finger finds: the name as much as the band. */
+.sankey .band rect {
+  fill: transparent;
+}
+
+.sankey .band path {
+  fill: var(--link);
+  opacity: 0.45;
+}
+
+.sankey .left path {
+  fill: var(--in);
+}
+
+.sankey :is(.others, .refunded) path {
+  fill: var(--border);
+}
+
+.sankey :is(.rest, .reserves) path {
+  fill: var(--gold);
+  opacity: 0.8;
+}
+
+.sankey [aria-pressed='true'] path {
+  opacity: 1;
+}
+
+.sankey [role='button']:focus-visible path {
+  stroke: var(--link);
+  stroke-width: 3;
+  opacity: 1;
+}
+
+.sankey-detail a {
+  color: var(--link);
+}
+
+.sankey-detail .total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .history-card {
   color: var(--text);
 }
