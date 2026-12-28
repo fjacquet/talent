@@ -31,7 +31,7 @@ export function ClaimPart({ operation: o, editable }: { operation: Operation; ed
   const { claim, candidates, parts } = query.data
   if (o.amount.amount.startsWith('-')) return <Expected operation={o} claim={claim} editable={editable} />
   const linked = parts.filter((p) => p.refund_id === o.id)
-  if (!candidates.length) return null
+  if (!candidates.length && !linked.length) return null
   // A new answer starts the ticks again.
   return <Links key={JSON.stringify(linked)} operation={o} candidates={candidates} linked={linked} editable={editable} />
 }
@@ -178,7 +178,7 @@ function AskDialog({ spent, onClose, onAsk }: { spent: Amount; onClose: () => vo
 
 type Part = { operation_id: string; amount: Amount }
 
-function Links({ operation: o, candidates, linked, editable }: { operation: Operation; candidates: Claim[]; linked: Part[]; editable: boolean }) {
+function Links({ operation: o, candidates, linked: all, editable }: { operation: Operation; candidates: Claim[]; linked: Part[]; editable: boolean }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -186,14 +186,20 @@ function Links({ operation: o, candidates, linked, editable }: { operation: Oper
   const { busy, error, run } = useAction()
   const typed = (amount: string) => (i18n.language === 'fr' ? amount.replace('.', ',') : amount)
   const { currency } = o.amount
+  // A link to an expense that one may not change stays as it is: it counts, and is never sent.
+  const mine = (p: Part) => candidates.some((c) => c.operation_id === p.operation_id)
+  const linked = all.filter(mine)
+  const kept = all.filter((p) => !mine(p)).map((p) => p.amount)
   const parsed = (text: string) => parseAmountInput(text, currency, 'income')
   // The text of the amount of each ticked claim; nothing is ticked but what is linked.
   const [ticked, setTicked] = useState<Record<string, string>>(() => Object.fromEntries(linked.map((p) => [p.operation_id, typed(p.amount.amount)])))
-  const amounts = (without?: string) =>
-    Object.entries(ticked).flatMap(([id, text]) => {
+  const amounts = (without?: string) => [
+    ...kept,
+    ...Object.entries(ticked).flatMap(([id, text]) => {
       const read = parsed(text)
       return id === without || 'error' in read ? [] : [read.amount]
-    })
+    }),
+  ]
   const total = sumOf(currency, amounts())
 
   const put = async (links: Part[]) => {
@@ -250,7 +256,7 @@ function Links({ operation: o, candidates, linked, editable }: { operation: Oper
                   <Field
                     label={t('claimAmountFor', { name })}
                     value={ticked[id]}
-                    onChange={(value) => setTicked((all) => ({ ...all, [id]: value }))}
+                    onChange={(value) => setTicked((before) => ({ ...before, [id]: value }))}
                     isRequired
                     validate={(text) => {
                       const read = parsed(text)
@@ -267,7 +273,7 @@ function Links({ operation: o, candidates, linked, editable }: { operation: Oper
           {t('claimSum')} <Money value={total.amount} currency={currency} />
         </p>
         <ErrorMessage error={error} />
-        {editable && (
+        {editable && candidates.length > 0 && (
           <Button type="submit" isPending={busy}>
             {t('claimSaveLinks')}
           </Button>

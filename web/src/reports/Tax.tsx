@@ -9,6 +9,7 @@ import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import type { Language } from '../i18n'
+import { decimalText } from '../invest/format'
 import { dateText } from '../lib/dateInput'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
@@ -153,7 +154,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
         <Figure label={t('taxQuantity')}>{h.quantity}</Figure>
         {h.value && h.price && h.price_day && (
           <Figure label={t('taxPrice', { date: day(h.price_day) })}>
-            <Money value={h.price} currency={h.value.currency} />
+            {`${decimalText(h.price, language, 2)} ${h.value.currency}`}
           </Figure>
         )}
         <Figure label={t('taxValue')}>{h.value ? money(h.value) : t('taxUnknown')}</Figure>

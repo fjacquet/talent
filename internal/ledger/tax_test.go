@@ -298,3 +298,39 @@ func TestTaxPensionAndExpectedRefunds(t *testing.T) {
 		t.Errorf("Bruno: %+v %+v", other.Pension, other.Contributions)
 	}
 }
+
+// Rewards of the year before are not of this one, and a loan repaid in the year says that its interest is missing.
+func TestTaxRewardsAndRepaidLoan(t *testing.T) {
+	b := newBook(t).at("2027-02-10T10:00:00Z")
+	open := func(name, kind, opening string) uuid.UUID {
+		a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: name, Type: kind, Currency: "CHF",
+			OpeningBalance: amount("CHF", opening), OpeningDate: "2025-01-01"})
+		b.must(err)
+		return a.ID
+	}
+	coin, err := b.CreateHolding(ctx, b.Alice, ledger.Holding{ID: uuid.NewV7(), Account: open("Coins", "invest", "0.00"),
+		Name: "Sample Coin", Symbol: "COIN", Nature: "crypto", Currency: "CHF"})
+	b.must(err)
+	b.trade(b.Alice, deal(coin, "2025-06-01", "reward", "2", "", ""))
+	b.must(b.SetPrice(ctx, b.Alice, coin.ID, "2025-06-01", "50"))
+	b.trade(b.Alice, deal(coin, "2026-06-01", "reward", "1", "", ""))
+	b.must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-06-01", "60"))
+	loan := open("Loan", "loan", "-300.00")
+	in := chf(b.Private, loan, "300.00")
+	in.Date = "2026-09-01"
+	b.transfer(b.Alice, in)
+
+	for year, want := range map[int]struct {
+		rewards string
+		unknown int
+	}{2025: {"100.00", 1}, 2026: {"60.00", 1}, 2027: {"", 0}} {
+		got := b.tax(b.Alice, year)
+		rewards := ""
+		if r := got.Holdings[0].Rewards; r != nil {
+			rewards = r.String()
+		}
+		if rewards != want.rewards || len(got.Missing.InterestUnknown) != want.unknown {
+			t.Errorf("%d: rewards %q, interest unknown of %+v", year, rewards, got.Missing.InterestUnknown)
+		}
+	}
+}

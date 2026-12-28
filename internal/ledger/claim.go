@@ -239,8 +239,22 @@ func moneyEntry(o *Operation) bool {
 	return o.State == "posted" && o.Amount.Amount.Sign() > 0 && o.transferLine() == nil
 }
 
+// mayChange says of which accounts the caller may change the operations.
+func (s *Service) mayChange(ctx context.Context, tx pgx.Tx) (func(uuid.UUID) bool, error) {
+	if s.SkipAccessChecks {
+		return func(uuid.UUID) bool { return true }, nil
+	}
+	rows, err := tx.Query(ctx, "SELECT account_id FROM account_access WHERE space_id = "+curSpace+
+		" AND user_id = "+curUser+" AND level >= $1", LevelEdit)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	return func(id uuid.UUID) bool { return slices.Contains(ids, id) }, err
+}
+
 // OperationClaims reads the claim of an expense, or for a money entry what it paid and what it could:
-// the open claims in its currency, those of the same payee first, then the oldest.
+// the open claims in its currency that the caller may change, those of the same payee first, then the oldest.
 func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UUID) (out OperationClaims, err error) {
 	out = OperationClaims{Candidates: []Claim{}, Parts: []ClaimPart{}}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
@@ -272,8 +286,12 @@ func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UU
 		if err != nil {
 			return err
 		}
+		mine, err := s.mayChange(ctx, tx)
+		if err != nil {
+			return err
+		}
 		for _, c := range others {
-			if c.Amount.Currency == o.Amount.Currency && (c.open() || linked[c.Operation]) {
+			if c.Amount.Currency == o.Amount.Currency && mine(c.Account) && (c.open() || linked[c.Operation]) {
 				out.Candidates = append(out.Candidates, c)
 			}
 		}

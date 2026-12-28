@@ -1,5 +1,5 @@
 // The tax file: what is missing first, the figures under their codes, the CSV.
-import { accessible, account, categories, operation, spaceId, start } from './app'
+import { accessible, account, call, categories, operation, spaceId, start } from './app'
 import { expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
@@ -11,6 +11,13 @@ test('the tax file says what is missing, then the figures under their codes', as
   const c = await categories(page, space)
   await operation(page, space, courant, '-120', 'CHF', { payee: 'Cabinet', category: c['Santé'] })
   await operation(page, space, courant, '-10', 'CHF')
+  // A price has more decimals than its currency.
+  const titres = (await account(page, space, 'Titres', 'CHF', '0', 'invest')).id
+  const holding = crypto.randomUUID()
+  const day = `${new Date().getFullYear()}-01-01`
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: titres, name: 'Alpha', symbol: 'ALPHA', nature: 'security', currency: 'CHF' })
+  await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day, kind: 'in', quantity: '2', amount: { amount: '100', currency: 'CHF' } })
+  await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day, price: '50.125' })
 
   await page.goto('/reports')
   await page.getByRole('link', { name: 'Dossier impôts' }).click()
@@ -21,6 +28,7 @@ test('the tax file says what is missing, then the figures under their codes', as
   await expect(headings).toHaveText(['Il manque', /^410 · Titres/, /^710 · Frais médicaux/])
   const block = (code: string) => page.locator('.tax-block').filter({ has: page.getByRole('heading', { name: new RegExp(`^${code} `) }) })
   await expect(block('410')).toContainText(/870,00\sCHF/)
+  await expect(block('410')).toContainText(/50,125\sCHF/)
   await expect(block('710')).toContainText(/120,00\sCHF/)
 
   const href = await page.getByRole('link', { name: 'Télécharger en CSV' }).getAttribute('href')

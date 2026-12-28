@@ -529,6 +529,9 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 		  UNION
 		  SELECT (s.template ->> 'payee_id')::uuid FROM schedule s WHERE s.space_id = `+curSpace+s.readableSeries("s")+`
 		  UNION
+		  SELECT coalesce(f.merged_into, f.id) FROM claim c JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
+		  WHERE c.space_id = `+curSpace+s.readable("c")+`
+		  UNION
 		  SELECT c.object_id FROM change_log c
 		  WHERE c.space_id = `+curSpace+` AND c.object = 'payee' AND c.action = 'merge' AND c.owner_id = `+curUser+`),
 		chosen AS (
@@ -764,11 +767,17 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 	return list, nil
 }
 
-// exportClaims reads what is stored, not what is computed from it. A payer out of sight is left out.
+// exportClaims reads what is stored, not what is computed from it. A payer out of sight is left out, and
+// a merged one is told as what it became: the file names no payee that it does not hold.
 func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClaim, err error) {
-	rows, err := tx.Query(ctx, `SELECT c.operation_id, c.account_id, c.amount::text, a.currency, f.id, c.closed_at
+	seen := ""
+	if !s.SkipAccessChecks {
+		seen = " AND (t.shared OR t.owner_id = " + curUser + ")"
+	}
+	rows, err := tx.Query(ctx, `SELECT c.operation_id, c.account_id, c.amount::text, a.currency, t.id, c.closed_at
 		FROM claim c JOIN account a ON a.space_id = c.space_id AND a.id = c.account_id
 		LEFT JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
+		LEFT JOIN payee t ON t.space_id = f.space_id AND t.id = coalesce(f.merged_into, f.id)`+seen+`
 		WHERE c.space_id = `+curSpace+s.readable("c")+" ORDER BY c.operation_id")
 	if err != nil {
 		return nil, err
@@ -789,7 +798,7 @@ func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClai
 	}); err != nil {
 		return nil, err
 	}
-	seen := s.readable("p")
+	seen = s.readable("p")
 	if seen != "" {
 		seen += " AND p.refund_account_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
 			" AND user_id = " + curUser + " AND level >= 2)"
@@ -803,13 +812,15 @@ func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClai
 	var op uuid.UUID
 	var part ExportClaimPart
 	_, err = pgx.ForEachRow(rows, []any{&op, &part.Refund, &part.Account, &amount, &currency}, func() (err error) {
+		// A part of a claim that was cancelled is not told.
+		i, ok := at[op]
+		if !ok {
+			return nil
+		}
 		if part.Amount, err = money.Parse(amount, currency); err != nil {
 			return err
 		}
-		// A part of a claim that was cancelled is not told.
-		if i, ok := at[op]; ok {
-			out[i].Parts = append(out[i].Parts, part)
-		}
+		out[i].Parts = append(out[i].Parts, part)
 		return nil
 	})
 	return out, err

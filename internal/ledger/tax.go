@@ -621,7 +621,7 @@ func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, out *TaxReport, op
 			return nil, err
 		}
 		// Dividends add up from the first movement: those of the year are what they grew by.
-		past, err := position(h, before[h.ID], nil, nil, start, start)
+		past, err := position(h, before[h.ID], prices[h.ID], nil, start, start)
 		if err != nil {
 			return nil, err
 		}
@@ -712,7 +712,13 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, out *TaxReport, a taxA
 	}
 	if interest == nil {
 		if due.IsZero() {
-			return nil
+			// Repaid before the year, it has nothing to say; repaid during it, its interest is missing.
+			var moved bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM operation WHERE space_id = `+curSpace+` AND account_id = $1
+				AND state = 'posted' AND op_date BETWEEN $2::text::date AND $3::text::date)`, a.ID, string(start), string(upTo)).
+				Scan(&moved); err != nil || !moved {
+				return err
+			}
 		}
 		out.Missing.InterestUnknown = append(out.Missing.InterestUnknown, TaxNamed{ID: a.ID, Name: a.Name})
 	}

@@ -229,3 +229,77 @@ func TestLinkedEntryTakesTheCategoryOfItsExpense(t *testing.T) {
 		t.Fatalf("entry = %+v", got)
 	}
 }
+
+// The file names no payee that it does not hold: a payer known by its claims alone, or merged, is in it.
+func TestExportHoldsWhoPaysBack(t *testing.T) {
+	b := newBook(t)
+	b.claim("80.00", "80.00") // from Insurer, private to Alice
+	from := func(who store.Who) *ledger.ExportPayee {
+		t.Helper()
+		doc := b.claimExport(who)
+		if len(doc.Claims) != 1 {
+			t.Fatalf("claims = %+v", doc.Claims)
+		}
+		if doc.Claims[0].From == nil {
+			return nil
+		}
+		for _, p := range doc.Payees {
+			if p.ID == *doc.Claims[0].From {
+				return &p
+			}
+		}
+		t.Fatalf("payer %s is not in %+v", doc.Claims[0].From, doc.Payees)
+		return nil
+	}
+	if p := from(b.Alice); p == nil || p.Name != "Insurer" {
+		t.Fatalf("payer for Alice = %+v", p)
+	}
+	if p := from(b.Bruno); p != nil {
+		t.Fatalf("payer for Bruno = %+v", p)
+	}
+	in := b.spend(b.Joint, "-1.00")
+	in.Payee = "Common Insurer"
+	common := b.create(b.Bruno, in)
+	mine := b.claimExport(b.Alice).Claims[0].From
+	b.must(b.MergePayee(ctx, b.Alice, *mine, *common.PayeeID))
+	for _, who := range []store.Who{b.Alice, b.Bruno} {
+		if p := from(who); p == nil || p.Name != "Common Insurer" {
+			t.Fatalf("payer after the merge = %+v", p)
+		}
+	}
+}
+
+// An entry that already pays an expense out of the caller's reach to change can still be linked to theirs.
+func TestLinksThatTheCallerMayNotChangeStay(t *testing.T) {
+	b := newBook(t)
+	b.must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelRead))
+	saved := b.create(b.Alice, b.spend(b.Savings, "-60.00"))
+	b.must(b.SetClaim(ctx, b.Alice, saved.ID, ledger.ClaimInput{Amount: amount("CHF", "60.00")}))
+	entry := b.repaid(b.Joint, "100.00")
+	b.must(b.SetRefund(ctx, b.Alice, entry.ID, []ledger.ClaimLink{link(saved, "60.00")}))
+	bill := b.claim("50.00", "50.00")
+
+	got, err := b.OperationClaims(ctx, b.Bruno, entry.ID)
+	b.must(err)
+	if len(got.Candidates) != 1 || got.Candidates[0].Operation != bill.ID || len(got.Parts) != 1 {
+		t.Fatalf("offered to Bruno = %+v", got)
+	}
+	code(t, b.SetRefund(ctx, b.Bruno, entry.ID, []ledger.ClaimLink{link(bill, "50.00")}), "claim_over_refund")
+	b.must(b.SetRefund(ctx, b.Bruno, entry.ID, []ledger.ClaimLink{link(bill, "40.00")}))
+	b.wants(b.Alice, "60.00 60.00 0.00", "50.00 40.00 10.00")
+}
+
+func TestClaimOfADeletedExpenseDoesNotOutliveTheCurrency(t *testing.T) {
+	b := newBook(t)
+	a, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))
+	b.must(err)
+	bill := b.create(b.Alice, b.spend(a.ID, "-80.50"))
+	b.must(b.SetClaim(ctx, b.Alice, bill.ID, ledger.ClaimInput{Amount: amount("CHF", "80.50")}))
+	_, err = b.DeleteOperation(ctx, b.Alice, bill.ID, bill.Version)
+	b.must(err)
+	_, err = b.UpdateAccount(ctx, b.Alice, a.ID, ledger.AccountPatch{Currency: new("JPY")})
+	b.must(err)
+	if doc := b.claimExport(b.Alice); len(doc.Claims) != 0 {
+		t.Fatalf("claims = %+v", doc.Claims)
+	}
+}

@@ -4763,7 +4763,7 @@ components:
       required: [candidates, parts]
       properties:
         claim: { $ref: "#/components/schemas/Claim" }
-        candidates: { type: array, description: "For money received: open claims in its currency and those it paid, what is left being told without it; the same payee first, then the oldest, 50 at most", items: { $ref: "#/components/schemas/Claim" } }
+        candidates: { type: array, description: "For money received: open claims in its currency and those it paid, on accounts whose operations the caller may change, what is left being told without it; the same payee first, then the oldest, 50 at most", items: { $ref: "#/components/schemas/Claim" } }
         parts: { type: array, items: { $ref: "#/components/schemas/ClaimPart" } }
     Money:
       type: object

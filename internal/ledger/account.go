@@ -492,6 +492,10 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		if _, err := tx.Exec(ctx, "DELETE FROM loan WHERE space_id = "+curSpace+" AND account_id = $1", id); err != nil {
 			return out, err
 		}
+		// The claims left by deleted expenses neither.
+		if _, err := tx.Exec(ctx, "DELETE FROM claim WHERE space_id = "+curSpace+" AND account_id = $1", id); err != nil {
+			return out, err
+		}
 		// The amount trigger checks the opening balance against each currency in turn.
 		_, err = tx.Exec(ctx, `UPDATE account_private SET opening_balance = CASE WHEN $2 THEN 0 ELSE trim_scale(opening_balance) END
 			WHERE space_id = `+curSpace+` AND account_id = $1`, id, opening != nil)

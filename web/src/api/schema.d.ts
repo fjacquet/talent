@@ -9155,7 +9155,7 @@ export interface components {
         };
         OperationClaims: {
             claim?: components["schemas"]["Claim"];
-            /** @description For money received: open claims in its currency and those it paid, what is left being told without it; the same payee first, then the oldest, 50 at most */
+            /** @description For money received: open claims in its currency and those it paid, on accounts whose operations the caller may change, what is left being told without it; the same payee first, then the oldest, 50 at most */
             candidates: components["schemas"]["Claim"][];
             parts: components["schemas"]["ClaimPart"][];
         };
