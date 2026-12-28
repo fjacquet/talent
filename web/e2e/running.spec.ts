@@ -160,10 +160,13 @@ test('nothing is compared with a period before that has no operation, and a zero
   const food = c['Alimentation']
   await operation(page, space, courant, '-30', 'CHF', { category: food, payee: 'Marché' })
   await page.goto(of(food))
+  // The one reading with an end is that of the period before.
+  const before = page.waitForResponse((r) => r.url().includes('/reports/running?') && new URL(r.url()).searchParams.has('to'))
   await choose(page, '1 mois')
   await expect(card(page).locator('.now')).toContainText(amount('30,00 CHF'))
-  // The period before has answered, with no point.
-  await page.waitForLoadState('networkidle')
+  // The period before has answered, with no point, and the page has drawn what follows from it.
+  await (await before).finished()
+  await page.evaluate(() => new Promise((drawn) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(drawn)), 100)))
   await expect(card(page).locator('.curve-change')).toHaveCount(0)
   await expect(card(page)).not.toContainText('En pointillé')
   await expect(card(page).locator('polyline.behind')).toHaveCount(0)
