@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import { useRefresh, type Category } from '../api/queries'
+import { useRefresh, useRenewing, type Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput } from '../lib/amountInput'
 import { CategoryPicker } from '../operations/CategoryPicker'
@@ -22,10 +22,13 @@ export function said(s: Schedule) {
   return rest
 }
 
-export function SeriesDialog({ series: s, title, categories, onClose }: { series: Schedule; title: string; categories: Category[]; onClose: () => void }) {
+export function SeriesDialog({ series, title, categories, onClose }: { series: Schedule; title: string; categories: Category[]; onClose: () => void }) {
+  // As the person saw it: a later reading would pass their change for one made on it, and overwrite the other.
+  const [s] = useState(series)
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
+  const renewing = useRenewing()
   const toast = useToast()
   const { busy, error, run } = useAction()
   const params = { path: { space: space.id, id: s.id } }
@@ -48,7 +51,7 @@ export function SeriesDialog({ series: s, title, categories, onClose }: { series
     if (typeof rule === 'string' || 'error' in parsed || !start) return
     const { until, count, tolerance, ...kept } = said(s)
     const line = s.splits?.[0]
-    await api.PATCH('/spaces/{space}/schedules/{id}', {
+    await renewing(api.PATCH('/spaces/{space}/schedules/{id}', {
       params,
       body: {
         ...kept,
@@ -61,7 +64,7 @@ export function SeriesDialog({ series: s, title, categories, onClose }: { series
           ...(!transfer && { splits: [{ ...line, category_id: category, amount: parsed.amount, refund: line?.refund ?? false }] }),
         }),
       },
-    })
+    }))
     onClose()
     toast({ message: t('saved') })
     await refresh()
@@ -112,7 +115,7 @@ export function SeriesDialog({ series: s, title, categories, onClose }: { series
           isDisabled={busy}
           onPress={() =>
             void run(async () => {
-              await api.DELETE('/spaces/{space}/schedules/{id}', { params, body: { version: s.version } })
+              await renewing(api.DELETE('/spaces/{space}/schedules/{id}', { params, body: { version: s.version } }))
               onClose()
               toast({ message: t('repeatStopped') })
               await refresh()

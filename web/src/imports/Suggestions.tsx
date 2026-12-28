@@ -13,6 +13,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { useAction } from '../ui/useAction'
 import type { Books } from './Rows'
 import { tree } from '../operations/CategoryPicker'
+import { CategoryOptions } from '../operations/CategoryOptions'
 
 type Suggestion = components['schemas']['Suggestion']
 
@@ -71,13 +72,7 @@ export function Suggestions({ count, books }: { count: number; books: Books }) {
                   <label className="field">
                     <span>{t('suggested', { name: s.name })}</span>
                     <select value={categoryOf(s)} onChange={(event) => setChosen({ ...chosen, [s.name]: event.target.value })}>
-                      {tree([...books.categories.values()])
-                        .filter((c) => c.sense !== 'income')
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.parent_id ? `\u2003${c.name}` : c.name}
-                          </option>
-                        ))}
+                      <CategoryOptions categories={tree([...books.categories.values()]).filter((c) => c.sense !== 'income')} />
                     </select>
                   </label>
                   <Button variant="link" isDisabled={busy} aria-label={t('suggestAcceptOne', { name: s.name })} onPress={() => void accept([s])}>

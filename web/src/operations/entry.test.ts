@@ -26,6 +26,15 @@ describe('divide in amounts', () => {
   })
 })
 
+describe('divide, lines past what an amount holds', () => {
+  test('says which line, and gives no rest', () => {
+    const d = divide([line('999999999999999'), line('999999999999999')], 'amounts', chf('-10.00'), 'expense')
+    expect(d.errors).toEqual([undefined, 'range'])
+    expect(d.rest).toBeUndefined()
+    expect(d.splits).toBeUndefined()
+  })
+})
+
 describe('divide in percentages', () => {
   test('shares a third to the cent', () => {
     const third = '100/3'

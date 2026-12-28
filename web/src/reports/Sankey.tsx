@@ -8,6 +8,7 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { bandOf, flows, place, wrap, type Band } from './flows'
+import { shareText } from '../lib/share'
 
 type Report = components['schemas']['SpendingReport']['currencies'][number]
 type Side = 'left' | 'right'
@@ -49,11 +50,7 @@ export function Sankey({ report, link }: { report: Report; link: (row: component
   const least = (band: Band) => 4 + line * (lines(band).length + 1)
   const needed = (bands: Band[]) => bands.reduce((s, band) => s + least(band) + gap, 0)
   const height = Math.max(360, needed(shown.left), needed(shown.right))
-  const percent = (amount: string) => {
-    const format = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 })
-    const share = new D(amount).div(total).toNumber()
-    return share < 0.005 ? `< ${format.format(0.01)}` : format.format(share)
-  }
+  const percent = (amount: string) => shareText(new D(amount).div(total).toNumber(), i18n.language)
 
   const touch = (id: string, band: Band, side: Side) => {
     if (picked !== id || !band.within) return setPicked(id)

@@ -18,6 +18,7 @@ import { byPeriod, inOrder, maxBytes, needsLooking, together, type Mapping, type
 import { commitImport, previewQuery } from './queries'
 import { Review } from './Review'
 import { upload } from './upload'
+import { useGone } from '../lib/useGone'
 
 export type Queue = { files: File[]; index: number }
 export type Unknown = { file: File; needs: NonNullable<Preview['needs_mapping']> }
@@ -34,6 +35,7 @@ export function ImportFlow() {
   const [sending, setSending] = useState<Sending>()
   const [failed, setFailed] = useState<{ name: string; error: unknown }>()
   const current = useRef<AbortController>(undefined)
+  const gone = useGone()
   // Leaving the import gives up what is on its way.
   useEffect(() => () => current.current?.abort(), [])
   // A batch: what its files did so far, and whether to go on. What was answered for one file is never
@@ -63,7 +65,7 @@ export function ImportFlow() {
         queries.removeQueries({ queryKey: ['import', space.id] })
         queries.setQueryData(previewQuery(space.id).queryKey, preview)
       }
-      navigate('/import/preview')
+      if (!gone.current) navigate('/import/preview')
       return preview
     } catch (error) {
       if (!abort.signal.aborted) setFailed({ name: file.name, error })
@@ -116,9 +118,12 @@ export function ImportFlow() {
         setAuto(index)
         tally.current = together(tally.current, await commitImport(queries, space.id, preview))
         queries.setQueryData(previewQuery(space.id).queryKey, null)
+        // Left meanwhile: nothing more is written, and nothing takes the person back.
+        if (gone.current) return
         if (index + 1 >= queue.files.length || stopped.current) break
         setQueue({ files: queue.files, index: ++index })
         const read = await send(queue.files[index])
+        if (gone.current) return
         if (!read || read.needs_mapping || needsLooking(read)) return setAuto(undefined)
         preview = read
       }

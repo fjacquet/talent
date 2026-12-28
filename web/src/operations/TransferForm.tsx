@@ -15,6 +15,7 @@ import { useConflict, type Saved } from './ConflictDialog'
 import { negate, transferParts, unfinished } from './entry'
 import { AccountRow, DateRow, Details, typed } from './fields'
 import { feeOf, groupsOf, transferValues, useTransferTarget, type Sides, type TransferValues } from './transferSides'
+import { CategoryOptions } from './CategoryOptions'
 
 /** `empty` is the account that is being emptied: the transfer takes all it holds, or fills its debt. */
 export function useTransfer({
@@ -219,13 +220,7 @@ export function useTransfer({
             <span>{t('feeCategory')}</span>
             <select value={feeCategory} onChange={(event) => setFeeCategory(event.target.value)}>
               <option value="">{t('noCategory')}</option>
-              {tree(categories)
-                .filter((c) => c.sense !== 'income')
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.parent_id ? `\u2003${c.name}` : c.name}
-                  </option>
-                ))}
+              <CategoryOptions categories={tree(categories).filter((c) => c.sense !== 'income')} />
             </select>
           </label>
         )}

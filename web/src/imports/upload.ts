@@ -2,6 +2,12 @@
 import { ApiError, check } from '../api/client'
 import type { Mapping, Preview } from './model'
 
+/** The text of a chosen file: moved, or not yet fetched from the cloud, it is said unreadable. */
+export const readText = (file: File) =>
+  file.text().catch(() => {
+    throw new ApiError(422, 'unreadable_file')
+  })
+
 async function base64(file: File): Promise<string> {
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()

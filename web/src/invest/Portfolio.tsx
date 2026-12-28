@@ -21,6 +21,7 @@ import { AddHolding } from './AddHolding'
 import { decimalText, firstOf } from './format'
 import { portfolioQuery, type Position } from './queries'
 import { QuoteQueue, QuoteSource, SplitWarning } from './Quotes'
+import { readText } from '../imports/upload'
 
 export function Portfolio({ account }: { account: Account }) {
   const { t } = useTranslation()
@@ -115,7 +116,7 @@ function ImportPrices({ onClose }: { onClose: () => void }) {
   const { busy, error, run } = useAction()
   const [done, setDone] = useState<components['schemas']['PriceImport']>()
   async function read(file: File) {
-    const { data } = await api.POST('/spaces/{space}/prices', { params: { path: { space: space.id } }, body: { data: await file.text() } })
+    const { data } = await api.POST('/spaces/{space}/prices', { params: { path: { space: space.id } }, body: { data: await readText(file) } })
     setDone(data)
     await refresh()
   }

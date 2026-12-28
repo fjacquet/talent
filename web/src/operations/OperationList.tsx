@@ -9,7 +9,7 @@ import { useBooks, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { today } from '../lib/dateInput'
 import { useKeys } from '../lib/shortcuts'
-import { ImportLink, useCopy, useOffline, Waiting } from '../offline/Offline'
+import { CompleteFrom, ImportLink, useCopy, useOffline, Waiting } from '../offline/Offline'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -298,6 +298,7 @@ export function Operations({ account }: { account?: Account }) {
                 </span>
               ))}
             </p>
+            <CompleteFrom from={filters.from} />
           </section>}
         </>
       )}

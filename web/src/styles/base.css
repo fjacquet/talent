@@ -438,6 +438,26 @@ legend {
   background: #0b1512b3;
 }
 
+/* The page behind stays where it is. */
+.dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  overscroll-behavior: contain;
+}
+
+/* Forced colours drop the backgrounds and shadows by which alone a button and a chosen segment are seen. */
+@media (forced-colors: active) {
+  .button:not(.link, .chip, :focus-visible) {
+    outline: 1px solid;
+  }
+  .segments input:checked:not(:focus-visible) + span {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 /* Toasts and the update prompt, above the bottom bar */
 .toasts,
 .update {

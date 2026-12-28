@@ -11,6 +11,7 @@ import { Money } from '../ui/Money'
 import { belongs, tree } from './CategoryPicker'
 import { convert, isZero, negate, unfinished, type Division, type Line, type Mode } from './entry'
 import { typed } from './fields'
+import { CategoryOptions } from './CategoryOptions'
 
 export function SplitEditor({
   lines,
@@ -100,13 +101,7 @@ export function SplitEditor({
               <span>{t('categoryN', { n: i + 1 })}</span>
               <select value={line.category ?? ''} disabled={line.kind === 'adjustment'} onChange={(event) => change(i, { category: event.target.value || null, refund: undefined })}>
                 <option value="">{t('noCategory')}</option>
-                {options
-                  .filter((c) => belongs(c, direction) || (direction === 'income' && c.sense === 'expense') || c.id === line.category)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.parent_id ? `\u2003${c.name}` : c.name}
-                    </option>
-                  ))}
+                <CategoryOptions categories={options.filter((c) => belongs(c, direction) || (direction === 'income' && c.sense === 'expense') || c.id === line.category)} />
               </select>
             </label>
             <label className="field">

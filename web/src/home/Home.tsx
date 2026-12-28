@@ -11,7 +11,7 @@ import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, monthOf, today } from '../lib/dateInput'
-import { Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
+import { CompleteFrom, Estimate, ImportLink, NetworkLink, Waiting } from '../offline/Offline'
 import { OperationDays } from '../operations/OperationRow'
 import { Due, useDue } from '../schedules/Due'
 import { LastBackup } from '../settings/LastBackup'
@@ -99,6 +99,8 @@ export function Home() {
                 <Balance key={figure.currency} {...figure} />
               ))}
             </p>
+            {/* With the figures of the month it speaks of. */}
+            <CompleteFrom from={month.from} className="eyebrow" />
             <p className="eyebrow">
               {t('seeReports')}
               <ChevronRight aria-hidden="true" />

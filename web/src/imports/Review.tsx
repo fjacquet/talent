@@ -26,6 +26,7 @@ import { answered, patched, singleTransfers, toImport, type Choice, type Preview
 import { commitImport, previewQuery, useRows } from './queries'
 import { Doubts, Rows, type Books } from './Rows'
 import { Suggestions } from './Suggestions'
+import { useGone } from '../lib/useGone'
 
 type Choices = components['schemas']['ImportChoices']
 type RowsPage = { rows: Row[]; next_cursor?: string }
@@ -60,6 +61,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
   const [changing, setChanging] = useState(false)
   const [changed, setChanged] = useState(false)
   const { busy, error, run } = useAction()
+  const gone = useGone()
   const rowsKey = ['import', space.id, 'rows']
   const params = { path: { space: space.id } }
 
@@ -160,7 +162,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
     await queries.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'import' })
     // Gone: a later visit must not offer it for a moment.
     queries.setQueryData(previewQuery(space.id).queryKey, null)
-    navigate('/import/done', { replace: true, state })
+    if (!gone.current) navigate('/import/done', { replace: true, state })
   }
 
   return (

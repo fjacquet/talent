@@ -24,6 +24,8 @@ import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare,
 import { Sankey } from './Sankey'
 import { NameDialog, SavedReports, useSavedReports, type ReportSettings, type SavedReport } from './Saved'
 import { Segments } from './Segments'
+import { shareText } from '../lib/share'
+import { DateRange } from '../ui/DateRange'
 
 type Row = components['schemas']['ReportRow']
 type Side = 'spent' | 'received'
@@ -133,11 +135,7 @@ export function Reports() {
     }
     return `/operations?${query}`
   }
-  // What is there, however little, is not "0 %".
-  const percent = (share: number) => {
-    const format = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 })
-    return share < 0.005 ? `< ${format.format(0.01)}` : format.format(share)
-  }
+  const percent = (share: number) => shareText(share, i18n.language)
   const nameOf = (row: Row) => (row.direct ? t('directly') : row.id ? row.name : t(by === 'payee' ? 'noPayee' : 'noCategory'))
 
   const periodText = period === 'free' ? (range.from && range.to ? rangeText(range) : '') : name
@@ -171,14 +169,7 @@ export function Reports() {
       />
       {period === 'free' ? (
         <div className="period-free">
-          <label className="field">
-            <span>{t('dateFrom')}</span>
-            <input type="date" value={range.from} onChange={(event) => set({ from: event.target.value })} />
-          </label>
-          <label className="field">
-            <span>{t('dateTo')}</span>
-            <input type="date" value={range.to} onChange={(event) => set({ to: event.target.value })} />
-          </label>
+          <DateRange from={range.from} to={range.to} set={set} />
         </div>
       ) : (
         <div className="period-nav">

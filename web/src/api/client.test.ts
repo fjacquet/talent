@@ -56,6 +56,12 @@ test('a refusal keeps status, code, field and the current operation', async () =
   expect(await failure(enter())).toEqual({ status: 409, code: 'version_conflict', current: { version: 3 } })
 })
 
+// A series or a budget sends no current state with it: only an operation is compared field by field.
+test('a version conflict without a current state is still said as one', async () => {
+  server(() => problem(409, 'version_conflict'))
+  expect(await failure(me())).toMatchObject({ code: 'version_conflict' })
+})
+
 test.each([
   ['a page from a proxy', () => json(502, '<html>', 'text/html')],
   ['a portal that answers 200', () => json(200, '<html>', 'text/html')],
@@ -63,7 +69,6 @@ test.each([
   ['a success without body', () => new Response(null, { status: 200 })],
   ['a success that is no object', () => json(200, 'null')],
   ['a problem without code', () => json(500, { title: 'x' }, 'application/problem+json')],
-  ['a version conflict without the operation', () => problem(409, 'version_conflict')],
 ])('%s is bad_answer', async (_, answer) => {
   server(answer)
   expect(await failure(me())).toMatchObject({ code: 'bad_answer' })

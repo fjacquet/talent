@@ -11,6 +11,7 @@ dernière fois que le serveur a répondu. Un bandeau dit de quand elle date :
 ## Ce qui marche
 
 - Voir l'accueil, les comptes, les opérations des treize derniers mois et leur détail.
+  Un total qui remonte plus loin que la copie dit depuis quel jour il est complet.
 - Ajouter une **dépense** ou un **revenu**. L'ajout est gardé sur l'appareil, marqué « À envoyer », et part
   dès que le réseau revient. Le solde du compte montre aussi un montant « estimé », avec ces ajouts.
 - Modifier ou effacer un ajout tant qu'il n'est pas parti. Pendant l'envoi, il est marqué « Envoi en

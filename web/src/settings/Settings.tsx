@@ -7,7 +7,7 @@ import { Link } from 'react-router'
 import iconLicence from '../../node_modules/lucide-react/LICENSE?raw'
 import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
-import { addPasskey } from '../auth/passkey'
+import { addPasskey, signalKeys } from '../auth/passkey'
 import { useReauth } from '../auth/reauth'
 import { privacyPage, unanswered } from '../auth/Invitation'
 import { chooseSpace, useSession } from '../auth/session'
@@ -225,6 +225,7 @@ function Sessions() {
 
 function Passkeys() {
   const { t } = useTranslation()
+  const { me } = useSession()
   const day = useDay()
   const reauth = useReauth()
   const refresh = useRefresh()
@@ -281,6 +282,7 @@ function Passkeys() {
           onClose={() => setRemoving(undefined)}
           onConfirm={async () => {
             await reauth(() => api.DELETE('/me/credentials/{id}', { params: { path: { id: removing.id } } }))
+            void signalKeys(me.id)
             setRemoving(undefined)
             await refresh()
           }}

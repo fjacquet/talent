@@ -159,7 +159,8 @@ export function Schedules() {
           ))}
         </details>
       )}
-      {shown && <SeriesDialog series={shown} title={title(shown)} categories={[...books.categories.values()]} onClose={() => setOpen(undefined)} />}
+      {/* Once read for this visit: the dialog keeps what it first gets. */}
+      {shown && series.isFetchedAfterMount && <SeriesDialog series={shown} title={title(shown)} categories={[...books.categories.values()]} onClose={() => setOpen(undefined)} />}
     </Page>
   )
 }

@@ -56,7 +56,7 @@ export const maxBytes = 10 << 20
 
 /** Files are read one after the other in the order of their names, numbers as numbers. */
 export const inOrder = <T extends { name: string }>(files: T[]) =>
-  [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+  files.toSorted((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
 
 export const answered = (c?: Choice) => !!c && !!(c.new || c.ignore || c.link || c.transfer)
 

@@ -23,6 +23,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
+import { CategoryOptions } from '../operations/CategoryOptions'
 
 export type Rule = components['schemas']['ImportRule']
 type Changes = components['schemas']['RulePreview']
@@ -158,13 +159,7 @@ export function RuleDialog({ start, onClose }: { start: Rule; onClose: () => voi
           <span>{t('category')}</span>
           <select value={category} onChange={(event) => setCategory(event.target.value)}>
             <option value="">{t('ruleKeepCategory')}</option>
-            {tree([...books.categories.values()])
-              .filter((c) => sense === 'income' || c.sense !== 'income')
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.parent_id ? `\u2003${c.name}` : c.name}
-                </option>
-              ))}
+            <CategoryOptions categories={tree([...books.categories.values()]).filter((c) => sense === 'income' || c.sense !== 'income')} />
           </select>
         </label>
         <label className="check">

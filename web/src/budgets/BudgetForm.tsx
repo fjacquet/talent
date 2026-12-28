@@ -25,6 +25,7 @@ import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { lineName } from './lineName'
 import { budgetsQuery, type Budget, type BudgetLine } from './queries'
+import { CategoryOptions } from '../operations/CategoryOptions'
 
 type LineInput = components['schemas']['LineInput']
 type Money = components['schemas']['Money']
@@ -95,11 +96,7 @@ function LineFields({ line, change, currency, categories }: { line: Draft; chang
           }}
         >
           <option value="">{t('otherCategories')}</option>
-          {tree(categories).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.parent_id ? `\u2003${c.name}` : c.name}
-            </option>
-          ))}
+          <CategoryOptions categories={tree(categories)} />
         </select>
       </label>
       {(!sense || sense === 'both') && (
