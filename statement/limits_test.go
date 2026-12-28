@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func allocated(f func()) uint64 {
@@ -48,5 +50,20 @@ func TestEmptyLinesCostLittle(t *testing.T) {
 	m := &Mapping{Encoding: "utf-8", Separator: ";", Date: 1, Amount: 2, DateFormat: "02.01.2006", Decimal: ".", Money: "CHF"}
 	if n := allocated(func() { _, _ = Parse(context.Background(), "csv", bytes.NewReader(data), m) }); n > 64<<20 {
 		t.Errorf("allocated %d MB", n>>20)
+	}
+}
+
+// The texts of an entry are compared once each, however many its details bring.
+func TestManyTextsOfAnEntryJoinFast(t *testing.T) {
+	texts := make([]string, 200_000)
+	for i := range texts {
+		texts[i] = strconv.Itoa(i)
+	}
+	start := time.Now()
+	if got := joinTexts(append(texts, " 0 ", "")...); !strings.HasSuffix(got, " 199999") || !strings.HasPrefix(got, "0 1 ") {
+		t.Errorf("joined %d bytes", len(got))
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %v", d)
 	}
 }
