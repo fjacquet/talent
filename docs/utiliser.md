@@ -123,6 +123,11 @@ Sur un compte de titres et crypto, **+** propose d'abord les [mouvements de titr
 
 Une opération datée du futur est **prévue** : elle ne compte pas dans le solde avant d'être confirmée.
 
+Sous le montant, une ligne peut signaler une saisie qui existe déjà sur le même compte, avec le même
+montant à trois jours près (« Déjà saisi le… », ou « Prévue le… » : la toucher ouvre l'opération, pour
+la confirmer), ou une dépense de plus de trois fois le montant habituel chez ce tiers, à partir de cinq
+dépenses. Elle n'empêche jamais d'enregistrer, et ne s'affiche ni pour un virement ni hors ligne.
+
 ## Virements et changes
 
 Un virement entre deux de vos comptes n'est ni une dépense ni un revenu. Entre deux devises, donnez le
