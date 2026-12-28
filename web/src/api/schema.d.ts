@@ -3048,7 +3048,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Ask for an expense to be paid back, or change what is asked: at most the expense; `from` is the name of who pays back, absent or empty for nobody */
+        /** Ask for an expense to be paid back, or change what is asked: at most the expense; from is the name of who pays back, absent or empty for nobody */
         put: {
             parameters: {
                 query?: never;
@@ -9646,7 +9646,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer` */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer`, `claim_over_left` or `claim_over_refund` */
         Refused: {
             headers: {
                 [name: string]: unknown;

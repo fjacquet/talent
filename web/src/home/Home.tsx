@@ -28,6 +28,7 @@ import { ProvisionLine } from './ProvisionLine'
 import { MarketBlock } from './MarketBlock'
 import { monthFigures } from './month'
 import { Situation } from './Situation'
+import { Expected } from './Expected'
 
 const lastOperations = 8
 /** How far ahead a computer shows what is planned. */
@@ -134,6 +135,7 @@ export function Home() {
       <div className="home-col">
         {!offline && <BudgetBlock today={now} categories={categories.data} />}
         {!offline && <ProvisionLine />}
+        {!offline && <Expected />}
         {!offline && !wide && <MarketBlock accounts={accounts.data.accounts} />}
         {!wide && monthCard}
         {shown.length > 0 && (

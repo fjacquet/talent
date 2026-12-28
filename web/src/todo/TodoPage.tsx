@@ -27,7 +27,7 @@ export function TodoPage() {
       </Page>
     )
   }
-  const { imports, uncategorised, statements, lines, late, loans } = todo.data
+  const { imports, uncategorised, statements, lines, late, loans, claims } = todo.data
   const over = overLines(budgets.data)
   const now = today()
   // The year is said when it is not this one.
@@ -98,6 +98,21 @@ export function TodoPage() {
           {loans.length > 0 && (
             <Step title={t('loanStep')}>
               {loans.map((x) => row(x.account_id, t('loanLate', { date: day(x.day) }), t('loanRecord'), `/accounts/${x.account_id}`))}
+            </Step>
+          )}
+          {claims.length > 0 && (
+            <Step title={t('claimStep')}>
+              {claims.map((c) => {
+                const about = [c.from_name || c.payee || name(c.account_id), day(c.on)].join(', ')
+                return (
+                  <Row key={c.operation_id} button={t('todoSee')} to={`/operations/${c.operation_id}`} about={about}>
+                    <span className="name">{about}</span>
+                    <span>
+                      <Money value={c.left.amount} currency={c.left.currency} /> · {t('claimAge', { count: daysSince(c.on) })}
+                    </span>
+                  </Row>
+                )
+              })}
             </Step>
           )}
           {over.length > 0 && (

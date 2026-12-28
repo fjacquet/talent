@@ -136,6 +136,21 @@ demande laquelle garder. Pour une [série](echeances.md) ou un [mouvement de tit
 écrit non plus : le message « Modifié entre-temps » s'affiche, votre saisie reste à l'écran, et la
 nouvelle version se voit en rouvrant.
 
+## Se faire rembourser
+
+Sur une dépense faite, touchez **À me faire rembourser** : le montant attendu (toute la dépense au plus) et,
+si vous voulez, de qui. La dépense compte entière dans vos chiffres ; le remboursement la diminue quand il
+arrive.
+
+Quand l'argent est là, ouvrez l'entrée et, sous **Relier à ce qui est attendu**, cochez les dépenses qu'elle
+paie, avec un montant pour chacune. Une entrée sans catégorie prend celle de la dépense, s'il n'y en a qu'une.
+
+La page **Remboursements attendus** les range par qui rembourse, les plus anciennes d'abord ; l'accueil dit la
+somme attendue, et **À faire** rappelle ce qui attend depuis plus de 60 jours. **N'attend plus rien** clôt le
+reste (franchise, quote-part).
+
+Un remboursement arrivé sur un compte que vous ne lisez pas ne se voit pas : l'attente vous paraît ouverte.
+
 ## Retrouver une opération
 
 Dans **Opérations**, un seul champ cherche dans les tiers et les notes, sans tenir compte des accents

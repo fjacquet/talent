@@ -9,6 +9,7 @@ import { membersQuery, useBooks, useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { dateText, shiftDate, today } from '../lib/dateInput'
+import { ClaimPart } from '../claims/ClaimPart'
 import { BankActions } from '../linking/BankActions'
 import { isZero } from '../linking/queries'
 import { formatMoney, type Money as Amount } from '../money/money'
@@ -106,6 +107,7 @@ function Detail({ id }: { id: string }) {
       <Content operation={o} books={books} />
       {canEdit(account) && <LineOptions operation={o} books={books} />}
       <Actions operation={o} editable={canEdit(account)} />
+      <ClaimPart operation={o} editable={canEdit(account)} />
       {canEdit(account) && <Always operation={o} />}
       {canEdit(account) && <Schedule operation={o} />}
       <History id={id} books={books} />
