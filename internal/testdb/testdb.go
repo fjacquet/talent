@@ -134,7 +134,9 @@ func run() (*server, error) {
 		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": password}),
 		// Nothing here outlives the tests: no safety on disk, and no vacuum of so many short-lived databases.
 		testcontainers.WithCmd("postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off",
-			"-c", "autovacuum=off", "-c", "max_wal_size=256MB"),
+			"-c", "autovacuum=off", "-c", "max_wal_size=256MB",
+			// Thousands of connections: the cost of a password is not what is tested.
+			"-c", "scram_iterations=1"),
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithFiles(testcontainers.ContainerFile{
 			HostFilePath:      filepath.Join(filepath.Dir(file), "..", "..", "deploy", "sql", "roles.sql"),
@@ -196,7 +198,9 @@ func (s *server) create(t *testing.T, template string) string {
 	}
 	defer conn.Close(ctx)
 	name := fmt.Sprintf("test_%d", count.Add(1))
-	if _, err := conn.Exec(ctx, "CREATE DATABASE "+name+" OWNER talent_owner TEMPLATE "+template); err != nil {
+	// Names made here.
+	// nosemgrep: go.lang.security.audit.sqli.pgx-sqli.pgx-sqli
+	if _, err := conn.Exec(ctx, "CREATE DATABASE "+name+" OWNER talent_owner STRATEGY file_copy TEMPLATE "+template); err != nil {
 		t.Fatal(err)
 	}
 	// Runs after the connections of the test are closed. Without it a run leaves hundreds of databases.
@@ -207,6 +211,8 @@ func (s *server) create(t *testing.T, template string) string {
 			return
 		}
 		defer conn.Close(ctx)
+		// Names made here.
+		// nosemgrep: go.lang.security.audit.sqli.pgx-sqli.pgx-sqli
 		if _, err := conn.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)"); err != nil {
 			t.Error(err)
 		}
