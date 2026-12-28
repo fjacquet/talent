@@ -544,7 +544,6 @@ h4 {
 }
 
 /* A large figure shrinks on a narrow phone and wraps rather than scrolls the page. */
-.home-head .money.big,
 .hero-figure .money.big {
   font-size: clamp(2rem, 12.5vw, 3.1rem);
 }
@@ -554,37 +553,318 @@ h4 {
   white-space: normal;
 }
 
-.spent.second {
-  font-size: 1.15rem;
-  margin-top: 2px;
-}
-
 .recv {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.6rem;
-  margin-top: 0.9rem;
-  padding: 0.4rem 0.9rem 0.4rem 0.65rem;
-  border-radius: 1.4rem;
-  /* No lighter: the soft decimals on it must keep their contrast. */
-  background: #ffffff14;
+  color: var(--muted);
 }
 
 .recv svg {
-  color: var(--gold);
+  color: var(--link);
 }
 
-.home-body,
-.home-main {
+.home-col {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+  min-width: 0;
   padding: 1.1rem calc(1rem + var(--safe-right)) 0 calc(1rem + var(--safe-left));
 }
 
-.home-main {
-  padding-top: 1.4rem;
+.home-col + .home-col {
+  padding-top: 0.6rem;
+}
+
+/* Where one stands: the totals on the green of the head, the year drawn in gold under each. */
+.home-alerts:empty {
+  display: none;
+}
+
+.home-alerts {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+}
+
+.home-head {
+  padding-bottom: 1rem;
+}
+
+.sit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sit-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sit-head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--on-green);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sit-rows {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.situation .figures-link {
+  display: block;
+}
+
+.sit-rows li > p {
+  margin: 0;
+}
+
+/* The total, and what it did beside it, on two short lines that stand in one column down the block. */
+.sit-figures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0 0.75rem;
+}
+
+.sit-figures .money.big {
+  font-size: clamp(1.6rem, 7.5vw, 2.4rem);
+}
+
+.sit-change {
+  display: grid;
+  justify-items: end;
+  min-height: 2.4rem;
+  margin-left: auto;
+  color: var(--on-green-soft);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.sit-change .money {
+  color: var(--on-green);
+}
+
+.spark {
+  display: block;
+  width: 100%;
+  height: 2rem;
+  margin-top: 0.2rem;
+}
+
+.spark polyline {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.sit-notes {
+  margin: 0.4rem 0 0;
+  color: var(--on-green-soft);
+  font-size: 0.85rem;
+}
+
+.sit-notes button {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  border: 1px solid #ffffff66;
+  border-radius: 12px;
+  background: none;
+  color: var(--on-green);
+  font: inherit;
+}
+
+/* The large curve of a computer, on the green: figures of the day above, small. */
+.year:empty {
+  aspect-ratio: 320 / 185;
+}
+
+/* The day read and its value on one line, over the drawing. */
+.situation .curve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+}
+
+.situation .curve svg,
+.situation .curve .span {
+  flex-basis: 100%;
+}
+
+.situation .curve .span {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.situation .curve p {
+  margin: 0;
+}
+
+.situation .curve .hint {
+  color: var(--on-green-soft);
+}
+
+.situation .curve .now {
+  font-size: 1rem;
+}
+
+.situation .curve-change {
+  display: none;
+}
+
+.situation .line-chart polyline {
+  stroke: var(--gold);
+}
+
+.situation .line-chart circle {
+  fill: var(--gold);
+}
+
+.situation .line-chart .cursor {
+  stroke: var(--on-green-soft);
+}
+
+.situation .line-chart .chosen {
+  stroke: var(--green);
+}
+
+/* The budget: a verdict, a sentence, and on a computer the lines in a table. */
+.budget-summary {
+  gap: 0.35rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.budget-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.75rem;
+}
+
+.budget-head .name {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.budget-head svg {
+  margin-left: auto;
+}
+
+.verdict {
+  font-size: 1.2rem;
+}
+
+.budget-summary .over,
+.verdict.over {
+  color: var(--danger);
+}
+
+.budget-pair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.1rem 1rem;
+  color: var(--muted);
+}
+
+.budget-pair .money {
+  color: var(--text);
+}
+
+.budget-summary table {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+}
+
+.budget-summary th,
+.budget-summary td {
+  padding: 0.45rem 0 0.45rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.budget-summary thead th {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.budget-summary th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.budget-summary tbody th a {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.budget-summary tbody th .sub,
+.budget-summary tbody th .hint {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+/* The securities: the value of each currency, its gain beside it. */
+.market-link {
+  gap: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.home .market {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 1rem;
+}
+
+.home .market .money.big {
+  font-size: 1.6rem;
+}
+
+.home-month {
+  gap: 0.3rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-month p {
+  margin: 0;
+}
+
+.home-month .money.big {
+  font-size: 1.6rem;
+}
+
+.home-month .more {
+  display: flex;
+  align-items: center;
+  color: var(--link);
+  font-weight: 600;
 }
 
 .section-head {
@@ -1172,23 +1452,40 @@ h4 {
 @media (min-width: 900px) {
   .home {
     display: grid;
-    grid-template-columns: minmax(0, min(400px, 42%)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     align-items: start;
-    gap: 1.75rem;
-    max-width: 68rem;
+    gap: 1.5rem;
+    max-width: 72rem;
     margin: 0 auto;
     padding: 1.5rem 1.5rem 0;
   }
 
+  .home-alerts,
+  .home > .situation {
+    grid-column: 1 / -1;
+  }
+
+  .home-alerts {
+    padding: 0;
+  }
+
   .shell .home-head {
+    max-width: none;
+    width: 100%;
     margin: 0;
   }
 
-  .home-body {
-    padding: 1.4rem 0 0;
+  .sit-rows {
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 2rem;
   }
 
-  .home-main {
+  /* One currency alone does not stretch its year over the whole screen. */
+  .sit-rows li:only-child {
+    max-width: 40rem;
+  }
+
+  .home .home-col {
     padding: 0;
   }
 }
@@ -3321,4 +3618,73 @@ label.position.pick {
 .line-chart rect.chosen {
   opacity: 1;
   stroke: var(--text);
+}
+
+/* Ma bourse: the totals of a currency, and the table of a computer. */
+.market p {
+  margin: 0;
+}
+
+.positions-table {
+  overflow-x: auto;
+}
+
+.positions-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.positions-table th,
+.positions-table td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.positions-table tbody th {
+  min-width: 12rem;
+  white-space: normal;
+}
+
+.positions-table .number {
+  text-align: right;
+}
+
+.positions-table th a {
+  color: var(--link);
+}
+
+.positions-table td .hint {
+  display: block;
+}
+
+.positions-table thead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.positions-table thead svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (min-width: 900px) {
+  .page-body:has(.positions-table) {
+    max-width: 80rem;
+  }
+
+  .shell .hero:has(+ .page-body .positions-table) {
+    max-width: 78rem;
+  }
 }

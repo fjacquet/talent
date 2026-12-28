@@ -1,4 +1,4 @@
-// A budget made from past months, what its lines count, an excluded line, the warning on the home,
+// A budget made from past months, what its lines count, an excluded line, what the home says of it,
 // sharing, and a savings goal.
 import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
@@ -35,9 +35,7 @@ test('budget and goal, from the past months to the operations of a line', async 
 
   // From the home screen's link, beside the tab of the menu.
   await page.goto('/')
-  await page.getByRole('main').getByRole('link', { name: 'Budgets' }).click()
-  await expect(title(page, 'Budgets')).toBeVisible()
-  await page.getByRole('link', { name: 'Nouveau budget' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Créer un budget' }).click()
   await page.getByLabel('Nom').fill('Ménage')
   await page.getByRole('checkbox', { name: 'Épargne' }).uncheck()
   await button(page, 'Proposer d’après les mois passés').click()
@@ -80,10 +78,10 @@ test('budget and goal, from the past months to the operations of a line', async 
   await expect(page.getByRole('link', { name: /^Vacances/ })).toContainText(amount('300,00 CHF par mois, sur 6 mois'))
   await shot('budgets')
 
-  // The warning of the home screen.
+  // The home screen says it too.
   await page.goto('/')
-  await expect(page.getByRole('link', { name: /Restaurants : dépassé/ })).toBeVisible()
-  await accessible(page, 'home with a warning')
+  await expect(page.getByRole('region', { name: 'Mon budget' })).toContainText(/Restaurants : au-dessus de/)
+  await accessible(page, 'home with a line over')
   await shot('home')
 
   // Shared with who reads the account, and gone with the right.
