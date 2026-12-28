@@ -93,3 +93,13 @@ func TestManyCellsCostLittle(t *testing.T) {
 		t.Errorf("Parse allocated %d MB", n>>20)
 	}
 }
+
+// A quote that nothing closes is a broken file, however large.
+func TestStrayQuoteInALargeFileIsUnreadable(t *testing.T) {
+	data := []byte("a;b\n\"oops;1\n" + strings.Repeat("x;1\n", 40_000))
+	m := &Mapping{Encoding: "utf-8", Separator: ";", Date: 1, Amount: 2, DateFormat: "02.01.2006", Decimal: ".", Money: "CHF", Header: true}
+	_, err := Parse(context.Background(), "csv", bytes.NewReader(data), m)
+	if err == nil || errors.Is(err, ErrTooLarge) {
+		t.Errorf("err = %v", err)
+	}
+}

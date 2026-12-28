@@ -64,9 +64,14 @@ func readCSV(b *builder, data []byte, comma rune, skip int, row func(record) err
 	r.Comma = comma
 	r.FieldsPerRecord = -1
 	for {
+		start := r.InputOffset()
 		fields, err := r.Read()
 		// Spent, it stays so: what was read of the record that spent it is not one.
 		if m.left <= 0 {
+			// One quote alone in all that is left: nothing closes it, which no size explains.
+			if bytes.Count(text[start:], []byte(`"`)) == 1 {
+				return errors.New("statement: unreadable CSV: a quote is never closed")
+			}
 			return ErrTooLarge
 		}
 		m.left = maxLine
