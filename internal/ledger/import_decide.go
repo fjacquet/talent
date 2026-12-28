@@ -740,13 +740,19 @@ func (d *importDraft) validated() {
 // refuse rejects a row that its account does not take. The other half it had in the file awaits it
 // again.
 func (r *importRow) refuse(reason string) {
-	if p := r.pair; p != nil {
-		p.pair, p.targets, p.reason = nil, nil, ""
-	}
-	r.decision, r.reason, r.targets, r.pair, r.category = "rejected", reason, nil, nil, nil
+	unpair(r)
+	r.decision, r.reason, r.targets, r.category = "rejected", reason, nil, nil
 	r.choice, r.refused = nil, false
 	if r.given != nil && r.given.Ignore {
 		r.choice = r.given
+	}
+}
+
+// unpair takes apart the two halves of the file that r is one of, if it is.
+func unpair(r *importRow) {
+	if p := r.pair; p != nil {
+		r.pair, r.targets, r.reason = nil, nil, ""
+		p.pair, p.targets, p.reason = nil, nil, ""
 	}
 }
 
@@ -1376,8 +1382,7 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	// Halves of the file, one of which is said to be no transfer, are not a pair.
 	for _, r := range d.rows {
 		if p := r.pair; p != nil && (r.refuses() || p.refuses()) {
-			r.pair, r.targets, r.reason = nil, nil, ""
-			p.pair, p.targets, p.reason = nil, nil, ""
+			unpair(r)
 		}
 	}
 	d.validated()
