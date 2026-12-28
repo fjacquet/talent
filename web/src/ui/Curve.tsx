@@ -12,12 +12,14 @@ const margin = 6
 /** The pixels within which a finger counts as still. */
 const still = 8
 
-export function Curve({ label, points, say, text, percent, approximate, marks, level, behind, children }: {
+export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, stale, children }: {
   label: string
   points: Point[]
-  /** Draws a value, and says it aloud. */
-  say: (value: string) => ReactNode
-  text: (value: string) => string
+  /** Draws a value, and says it aloud; about is true of an approximate one. */
+  say: (value: string, about?: boolean) => ReactNode
+  text: (value: string, about?: boolean) => string
+  /** Names a day of the line, where its date alone would not say enough. */
+  when?: (day: string) => string
   /** The difference since the first point also as a percentage. */
   percent?: boolean
   /** True of the last points alone, those still to come: said "about" and drawn dashed. */
@@ -26,6 +28,8 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
   level?: { value: string; label: string }
   /** Another line to compare with, its days being those of this one. */
   behind?: Point[]
+  /** The line is still that of another period: a day chosen on it would be forgotten, so none is. */
+  stale?: boolean
   /** Said under the line about the days that the chosen point covers, both included. */
   children?: (from: string, to: string) => ReactNode
 }) {
@@ -46,7 +50,9 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
     new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })
       .format(difference.div(new D(first.value!).abs()).toNumber())
   const carriedOn = (p: Point) => (p.known && p.known !== p.day ? t('quotesDay', { day: day(p.known) }) : undefined)
-  const about = approximate?.(chosen) ? t('about') : undefined
+  const rough = !!approximate?.(chosen)
+  const about = rough ? t('about') : undefined
+  const on = when ?? day
 
   // Floats place the line; the figures shown are the values as they came.
   const from = Date.parse(points[0].day)
@@ -61,7 +67,10 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
   // Dots while they can be told apart, and where there is no line to see.
   const dots = known.filter((i) => points.length <= 13 || (points[i - 1]?.value === undefined && points[i + 1]?.value === undefined))
 
-  const to = (rank: number) => setChoice(points[known[Math.max(0, Math.min(known.length - 1, rank))]].day)
+  const pick = (i: number) => {
+    if (!stale) setChoice(points[i].day)
+  }
+  const to = (rank: number) => pick(known[Math.max(0, Math.min(known.length - 1, rank))])
   const key = (e: KeyboardEvent) => {
     const rank = known.indexOf(found)
     const next = { ArrowLeft: rank - 1, ArrowDown: rank - 1, ArrowRight: rank + 1, ArrowUp: rank + 1,
@@ -73,7 +82,7 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
   const choose = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     const at = (((e.clientX - box.left) / box.width) * width - margin) / (width - 2 * margin)
-    setChoice(points[nearest(points, Math.max(0, Math.min(1, at)))].day)
+    pick(nearest(points, Math.max(0, Math.min(1, at))))
   }
   // A finger chooses once it goes sideways or lifts where it came down: one that scrolls the page chooses nothing.
   const down = (e: PointerEvent<SVGSVGElement>) => {
@@ -102,18 +111,19 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
 
   return (
     <div className="curve">
-      <p className="hint curve-day">{day(chosen.day)}</p>
+      <p className="hint curve-day">{on(chosen.day)}</p>
       {/* Held open while another day may have something to say, so that the line does not move under a finger. */}
       {points.some(carriedOn) && <p className="hint curve-known">{carriedOn(chosen) ?? '\u00a0'}</p>}
       <p className="now">
         {about && `${about} `}
-        {say(chosen.value!)}
+        {say(chosen.value!, rough)}
       </p>
       {knownDays(points) > 1 && (
         <>
           <p className="hint curve-change">
+            {about && `${about} `}
             {difference.gt(0) && '+'}
-            {say(difference.toFixed())}
+            {say(difference.toFixed(), rough)}
             {share && ` (${share})`} {t('curveSince', { day: day(first.day) })}
             {carriedOn(first) && ` (${carriedOn(first)})`}
           </p>
@@ -124,7 +134,7 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
             min={0}
             max={known.length - 1}
             value={known.indexOf(found)}
-            aria-valuetext={[day(chosen.day), [about, text(chosen.value!)].filter(Boolean).join(' '), carriedOn(chosen)].filter(Boolean).join(', ')}
+            aria-valuetext={[on(chosen.day), [about, text(chosen.value!, rough)].filter(Boolean).join(' '), carriedOn(chosen)].filter(Boolean).join(', ')}
             onChange={(e) => to(Number(e.target.value))}
             onKeyDown={key}
           />
@@ -163,8 +173,8 @@ export function Curve({ label, points, say, text, percent, approximate, marks, l
             </p>
           )}
           <p className="hint span">
-            <span>{day(points[0].day)}</span>
-            <span>{day(points[points.length - 1].day)}</span>
+            <span>{on(points[0].day)}</span>
+            <span>{on(points[points.length - 1].day)}</span>
           </p>
         </>
       )}

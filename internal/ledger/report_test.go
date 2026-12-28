@@ -423,3 +423,94 @@ func TestNetWorthOfOneAccount(t *testing.T) {
 		}
 	}
 }
+
+// A posted operation may be dated tomorrow, a price too: the account and the net worth count them on
+// their last point, dated today, as the accounts page does. A day asked for stays that day.
+func TestNetWorthTakesTomorrowAsTheAccountsPageDoes(t *testing.T) {
+	b, h := investBook(t) // the clock says 2026-04-15
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
+	ahead := b.spend(b.Joint, "-20.00")
+	ahead.OperatedOn = date("2026-04-16")
+	b.create(b.Alice, ahead)
+	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-16", "13"))
+	opening := cash("CHF", "7.00")
+	opening.OpeningDate = "2026-04-16"
+	next, err := b.CreateAccount(ctx, b.Alice, opening)
+	b.must(err)
+
+	list := b.accounts(b.Alice)
+	joint := find(t, list, b.Joint)
+	if joint.Balance.String() != "375.00" || joint.Values[0].String() != "130.00" {
+		t.Fatalf("joint = %+v", joint)
+	}
+	ends := func(q ledger.NetWorthQuery) (s []string) {
+		out, err := b.NetWorth(ctx, b.Alice, q)
+		b.must(err)
+		for _, c := range out.Currencies {
+			p := c.Points[len(c.Points)-1]
+			if p.Date != "2026-04-15" {
+				t.Fatalf("%+v: last point of %s on %s", q, c.Currency, p.Date)
+			}
+			s = append(s, p.Balance.String()+" "+c.Currency)
+		}
+		return s
+	}
+	for _, step := range []string{"day", "month", "auto"} {
+		if got := ends(ledger.NetWorthQuery{Step: step, Account: &b.Joint}); !slices.Equal(got, []string{"505.00 CHF"}) {
+			t.Fatalf("%s, joint = %v", step, got)
+		}
+		if got := ends(ledger.NetWorthQuery{Step: step, Account: &next.ID}); !slices.Equal(got, []string{"7.00 CHF"}) {
+			t.Fatalf("%s, opening tomorrow = %v", step, got)
+		}
+		if got, want := ends(ledger.NetWorthQuery{Step: step}), totals(list); !slices.Equal(got, want) {
+			t.Fatalf("%s, whole = %v, the accounts page says %v", step, got, want)
+		}
+	}
+	// 395 and ten units at the price of the buy.
+	if got := ends(ledger.NetWorthQuery{Step: "day", To: "2026-04-15", Account: &b.Joint}); !slices.Equal(got, []string{"495.00 CHF"}) {
+		t.Fatalf("to today = %v", got)
+	}
+}
+
+// A closed account ends the day before its closing, whatever the step, and the steps are counted from there.
+func TestNetWorthOfAClosedAccount(t *testing.T) {
+	b, _, _ := report(t) // the clock says 2026-04-15
+	in := cash("CHF", "40.00")
+	in.OpeningDate = "2024-01-01"
+	old, err := b.CreateAccount(ctx, b.Alice, in)
+	b.must(err)
+	spend := b.spend(old.ID, "-15.00")
+	spend.OperatedOn = date("2026-04-06")
+	b.create(b.Alice, spend)
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-08T10:00:00Z' WHERE id = $1", old.ID)
+	b.must(err)
+	line := func(q ledger.NetWorthQuery) (s []string) {
+		q.Account = &old.ID
+		out, err := b.NetWorth(ctx, b.Alice, q)
+		b.must(err)
+		for _, c := range out.Currencies {
+			for _, p := range c.Points {
+				s = append(s, string(p.Date)+" "+p.Balance.String())
+			}
+		}
+		return s
+	}
+	for _, test := range []struct{ step, before string }{
+		{"day", "2026-04-06 25.00"}, {"week", "2026-03-31 40.00"}, {"month", "2026-03-31 40.00"},
+		{"quarter", "2026-03-31 40.00"}, {"auto", "2026-03-31 40.00"},
+	} {
+		got := line(ledger.NetWorthQuery{Step: test.step})
+		if len(got) < 2 || got[len(got)-1] != "2026-04-07 25.00" || got[len(got)-2] != test.before {
+			t.Fatalf("%s = %v", test.step, got)
+		}
+	}
+	for _, from := range []ledger.Date{"2026-04-08", "2026-04-15"} {
+		if got := line(ledger.NetWorthQuery{Step: "day", From: from}); got != nil {
+			t.Fatalf("from %s = %v", from, got)
+		}
+	}
+	// A day asked for before the closing stays the last.
+	if got := line(ledger.NetWorthQuery{Step: "day", From: "2026-04-01", To: "2026-04-02"}); !slices.Equal(got, []string{"2026-04-01 40.00", "2026-04-02 40.00"}) {
+		t.Fatalf("to = %v", got)
+	}
+}

@@ -3775,7 +3775,7 @@ export interface paths {
                     step: "day" | "week" | "month" | "quarter" | "year" | "auto";
                     /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks */
                     from?: string;
-                    /** @description Absent or later than today: today */
+                    /** @description Absent or later than today: today. Only when absent does the last point also take in what is dated tomorrow, as balances do */
                     to?: string;
                 };
                 header?: never;

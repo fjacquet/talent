@@ -5,12 +5,16 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api } from '../api/client'
+import { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { dateText } from '../lib/dateInput'
+import { dateText, shiftDate } from '../lib/dateInput'
+import { formatMoney } from '../money/money'
 import { Card } from '../ui/Card'
+import { Curve } from '../ui/Curve'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
+import { ofCurrency, ThatDay } from '../ui/ThatDay'
 import { Segments } from './Segments'
 
 type Line = components['schemas']['ForecastLine']
@@ -66,7 +70,7 @@ export function Forecast() {
               </select>
             </div>
           )}
-          {line && <Ahead line={line} title={nameOf(line)} until={report.data.until} />}
+          {line && <Ahead key={`${key(line)} ${months}`} line={line} title={nameOf(line)} until={report.data.until} />}
           {report.data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
               {t('outOfRange', { currency })}
@@ -78,10 +82,6 @@ export function Forecast() {
     </section>
   )
 }
-
-const width = 320
-const height = 120
-const margin = 6
 
 function Ahead({ line, title, until }: { line: Line; title: string; until: string }) {
   const { t, i18n } = useTranslation()
@@ -99,16 +99,17 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
     ) : (
       money(value, signed)
     )
-  // Floats place the line; the figures shown are the amounts as they came.
-  const time = (date: string) => Date.parse(date)
-  const values = points.map((p) => Number(p.balance.amount))
-  const floor = minimum && Number(minimum.amount)
-  const low = Math.min(...values, floor ?? Infinity)
-  const high = Math.max(...values, floor ?? -Infinity)
-  const first = time(points[0].date)
-  const x = (date: string) => margin + ((time(date) - first) * (width - 2 * margin)) / (time(until) - first || 1)
-  const y = (v: number) => (high === low ? height / 2 : margin + ((high - v) * (height - 2 * margin)) / (high - low))
   const today = points[0].date
+  const { space } = useSession()
+  const accounts = useQuery(accountsQuery(space.id)).data?.accounts
+  const of: Record<string, string> | undefined = line.account_id
+    ? { account: line.account_id }
+    : accounts && ofCurrency(accounts, currency, (a) => a.in_total && !a.closed)
+  const planned: Record<string, string> | undefined = of && { ...of, state: 'planned' }
+  // What is late is expected tomorrow: the list of that day reaches back to it.
+  const tomorrow = shiftDate(today, 1)
+  // A large estimate is written without cents, as everywhere on this card.
+  const rounded = (value: string, about?: boolean) => !!about && Math.abs(Number(value)) > 5
   return (
     <Card className="forecast-card">
       <h3>{title}</h3>
@@ -156,21 +157,26 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
           {below === today ? t('belowAlready') : t(line.below_about ? 'belowAround' : 'belowFrom', { date: day(below) })} {money(minimum)}
         </p>
       )}
-      <svg
-        className="line-chart expected-line"
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={t('forecastChart', { name: title, from: day(today), to: day(until) })}
+      <Curve
+        label={t('forecastChart', { name: title, from: day(today), to: day(until) })}
+        points={points.map((p) => ({ day: p.date, value: p.balance.amount }))}
+        when={(date) => (date === today ? day(date) : t('expectedSpan', { date: day(date) }))}
+        approximate={line.estimated ? (p) => p.day > today : undefined}
+        say={(value, about) => <Money value={value} currency={currency} round={rounded(value, about)} />}
+        text={(value, about) =>
+          rounded(value, about)
+            ? `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value as `${number}`)}\u00a0${currency}`
+            : formatMoney({ amount: value, currency }, i18n.language)
+        }
+        level={minimum && { value: minimum.amount, label: t('minimum') }}
       >
-        {low < 0 && high > 0 && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
-        {floor !== undefined && <line className="floor" x1={0} x2={width} y1={y(floor)} y2={y(floor)} />}
-        <polyline points={points.map((p, i) => `${x(p.date)},${y(values[i])}`).join(' ')} />
-        <circle cx={x(today)} cy={y(values[0])} r={3} />
-      </svg>
-      <p className="hint span">
-        <span>{day(today)}</span>
-        <span>{t('expectedSpan', { date: day(until) })}</span>
-      </p>
+        {(from, to) =>
+          // Nothing is planned on today: what is due today is expected tomorrow.
+          to > today && planned && (
+            <ThatDay from={from} to={to} filter={from > tomorrow ? planned : { ...planned, from: '' }} />
+          )
+        }
+      </Curve>
       <p className="hint">
         {lowest.date === today ? (
           t('lowestToday')
