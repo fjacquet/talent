@@ -118,7 +118,7 @@ func TestSite(t *testing.T) {
 func TestPrivateAddressesAreRefused(t *testing.T) {
 	for _, a := range []string{"0.0.0.0", "0.1.2.3", "10.0.0.1", "100.64.0.1", "100.127.255.254", "127.0.0.1", "127.9.9.9",
 		"169.254.169.254", "172.16.0.1", "172.31.255.255", "192.0.0.1", "192.0.2.1", "192.88.99.1", "192.168.1.1", "198.18.0.1",
-		"198.19.255.255", "198.51.100.1", "203.0.113.1", "224.0.0.1", "239.255.255.250", "240.0.0.1", "255.255.255.255",
+		"198.19.255.255", "168.63.129.16", "198.51.100.1", "203.0.113.1", "224.0.0.1", "239.255.255.250", "240.0.0.1", "255.255.255.255",
 		"::", "::1", "fe80::1", "fe80::1%en0", "fc00::1", "fd7a:115c:a1e0::1", "fec0::1", "ff02::1", "64:ff9b::a00:1",
 		"64:ff9b:1::1", "2002:a00:1::1", "2001::1", "2001:db8::1", "3fff::1", "100::1", "5f00::1", "::ffff:8.8.8.8",
 		"::ffff:127.0.0.1", "::8.8.8.8"} {
@@ -134,6 +134,13 @@ func TestPrivateAddressesAreRefused(t *testing.T) {
 		if Public(netip.AddrPortFrom(addr, 8443)) {
 			t.Errorf("%s is accepted on another port than 443", a)
 		}
+	}
+}
+
+// A proxy named in the environment would connect in our place, unjudged.
+func TestNoProxy(t *testing.T) {
+	if Transport(nil, nil, nil, nil).Proxy != nil {
+		t.Fatal("a proxy is used")
 	}
 }
 

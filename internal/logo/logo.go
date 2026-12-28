@@ -88,7 +88,8 @@ func prefixes(list ...string) (out []netip.Prefix) {
 
 // Besides loopback, private, link-local and multicast, which netip knows.
 var reserved4 = prefixes("0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24",
-	"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4")
+	"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
+	"168.63.129.16/32") // Azure reaches its host platform by this public address
 
 // IPv6 is public in 2000::/3 only, which leaves out NAT64 and the mapped and compatible IPv4.
 var global6, reserved6 = netip.MustParsePrefix("2000::/3"), prefixes("2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20")
@@ -119,32 +120,37 @@ type Finder struct {
 	timeout  time.Duration
 }
 
-func (f *Finder) client() *http.Client {
-	allow := f.allow
+// Transport connects only to the addresses that allow accepts, Public when nil: no proxy from the
+// environment. route, roots and resolver are seams for tests, nil on the server.
+func Transport(allow func(netip.AddrPort) bool, route func(string) string, roots *x509.CertPool, resolver *net.Resolver) *http.Transport {
 	if allow == nil {
 		allow = Public
 	}
 	// Control sees the address that is about to be connected to: no second DNS answer gets past it.
-	dialer := &net.Dialer{Resolver: f.resolver, Control: func(_, address string, _ syscall.RawConn) error {
+	dialer := &net.Dialer{Resolver: resolver, Control: func(_, address string, _ syscall.RawConn) error {
 		if a, err := netip.ParseAddrPort(address); err != nil || !allow(a) {
 			return ErrNotFound
 		}
 		return nil
 	}}
-	return &http.Client{
-		// No proxy from the environment, no cookie jar.
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-				if f.route != nil {
-					address = f.route(address)
-				}
-				return dialer.DialContext(ctx, network, address)
-			},
-			TLSClientConfig:        &tls.Config{RootCAs: f.roots, MinVersion: tls.VersionTLS12},
-			DisableKeepAlives:      true,
-			ForceAttemptHTTP2:      true, // lost with a DialContext of one's own; some sites leave HTTP/1.1 waiting
-			MaxResponseHeaderBytes: 32 << 10,
+	return &http.Transport{
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			if route != nil {
+				address = route(address)
+			}
+			return dialer.DialContext(ctx, network, address)
 		},
+		TLSClientConfig:        &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+		DisableKeepAlives:      true,
+		ForceAttemptHTTP2:      true, // lost with a DialContext of one's own; some sites leave HTTP/1.1 waiting
+		MaxResponseHeaderBytes: 32 << 10,
+	}
+}
+
+func (f *Finder) client() *http.Client {
+	return &http.Client{
+		// No cookie jar.
+		Transport: Transport(f.allow, f.route, f.roots, f.resolver),
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			r.Header.Del("Referer")
 			if len(via) > maxRedirects || !followable(r.URL) {

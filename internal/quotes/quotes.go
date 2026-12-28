@@ -7,13 +7,11 @@ package quotes
 import (
 	"cmp"
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
 	"math/big"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -21,7 +19,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/fjacquet/talent/internal/invest"
@@ -93,31 +90,9 @@ type Client struct {
 }
 
 func (c *Client) client() *http.Client {
-	allow := c.allow
-	if allow == nil {
-		allow = logo.Public
-	}
-	// Control sees the address that is about to be connected to, as for the logos.
-	dialer := &net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
-		if a, err := netip.ParseAddrPort(address); err != nil || !allow(a) {
-			return ErrFailed
-		}
-		return nil
-	}}
 	return &http.Client{
-		// No proxy from the environment, no cookie jar, no redirect.
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-				if c.route != nil {
-					address = c.route(address)
-				}
-				return dialer.DialContext(ctx, network, address)
-			},
-			TLSClientConfig:        &tls.Config{RootCAs: c.roots, MinVersion: tls.VersionTLS12},
-			DisableKeepAlives:      true,
-			ForceAttemptHTTP2:      true,
-			MaxResponseHeaderBytes: 32 << 10,
-		},
+		// The guard of the logos, no cookie jar, no redirect.
+		Transport:     logo.Transport(c.allow, c.route, c.roots, nil),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrFailed },
 	}
 }
