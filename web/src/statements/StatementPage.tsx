@@ -20,6 +20,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
+import { fold } from '../lib/fold'
 
 type View = components['schemas']['StatementView']
 
@@ -127,7 +128,6 @@ function Items({
     },
   })
 
-  const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(i18n.language)
   const rows = view.items.map((item) => {
     const o = item.operation
     const title = operationTitle(o, books.accounts, books.categories, t)

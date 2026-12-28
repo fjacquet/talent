@@ -8,12 +8,11 @@ import type { Direction } from '../lib/amountInput'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Disc } from '../ui/Disc'
+import { fold } from '../lib/fold'
 
 const atHand = 7
 
 export const belongs = (category: Category, direction: Direction) => category.sense === 'both' || category.sense === direction
-
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 /** `ordered` puts the most used first. */
 export function CategoryPicker({
@@ -91,7 +90,7 @@ function AllCategories({
 }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
-  const found = tree(ordered).filter((c) => plain(c.name).includes(plain(search.trim())))
+  const found = tree(ordered).filter((c) => fold(c.name).includes(fold(search.trim())))
   const own = found.filter((c) => belongs(c, direction))
   const refundable = direction === 'income' ? found.filter((c) => c.sense === 'expense') : []
   const list = (categories: Category[]) => (

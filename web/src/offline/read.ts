@@ -2,6 +2,7 @@
 import type { Operation } from '../api/client'
 import type { components } from '../api/schema'
 import { add, D, parseMoney, type Money } from '../money/money'
+import { fold } from '../lib/fold'
 
 export type Books = components['schemas']['Copy']
 type Profile = components['schemas']['Profile']
@@ -23,8 +24,6 @@ const thirtyDays = 30 * 24 * 60 * 60 * 1000
 export const fresh = (copy: Pick<Stored, 'at'>, now = Date.now()) => now - copy.at <= thirtyDays
 
 const day = (o: Operation) => (o.operated_on ?? o.booked_on)!
-const fold = (text: string) =>
-  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('œ', 'oe').replaceAll('æ', 'ae')
 
 function sums(amounts: Money[]): Money[] {
   const total = new Map<string, Money>()

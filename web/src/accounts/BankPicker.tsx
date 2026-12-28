@@ -5,15 +5,15 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import type { Bank } from './iban'
+import { fold } from '../lib/fold'
 
 const shown = 50
 // Without case or accents: "societe" finds "Société".
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export function BankPicker({ banks, onPick, onClose }: { banks: Bank[]; onPick: (bank: Bank) => void; onClose: () => void }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
-  const found = banks.filter((bank) => plain(bank.name).includes(plain(search.trim())))
+  const found = banks.filter((bank) => fold(bank.name).includes(fold(search.trim())))
   return (
     <Dialog title={t('chooseBankTitle')} onClose={onClose}>
       <Field label={t('searchBank')} type="search" value={search} onChange={setSearch} autoComplete="off" autoFocus />
