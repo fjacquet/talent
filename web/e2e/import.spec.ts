@@ -157,6 +157,46 @@ test('the columns of a CSV are asked once', async ({ page, server, authenticator
   expect(await operations(page, space)).toHaveLength(2)
 })
 
+test('changing the account of a file can create one', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  const { space, courant } = await books(page, server)
+  await page.goto('/import')
+  await choose(page, csv('a.csv', [[6, '-48.20', 'Boulangerie']]))
+  await page.getByLabel('Date', { exact: true }).selectOption({ label: 'Jour' })
+  await page.getByLabel('Écriture de la date').selectOption('02.01.2006')
+  await page.getByLabel('Montant', { exact: true }).selectOption({ label: 'Somme' })
+  await page.getByLabel('Libellé', { exact: true }).selectOption({ label: 'Motif' })
+  await page.getByLabel('Devise du fichier').selectOption('CHF')
+  await button(page, 'C’est juste, continuer').click()
+  // The wrong choice.
+  await button(page, 'Ce compte existe déjà : le choisir').click()
+  await page.getByLabel('Compte', { exact: true }).selectOption(courant)
+  await button(page, 'Continuer').click()
+
+  await button(page, 'Changer le compte Courant').click()
+  await button(page, 'Créer un nouveau compte').click()
+  // Filled from the file, as on the first visit.
+  await expect(page.getByLabel('Date de départ')).toHaveValue(day(-6))
+  await page.getByLabel('Nom').fill('Joint')
+  await button(page, 'Créer et continuer').click()
+  await expect(page.getByRole('heading', { name: 'Joint' })).toBeVisible()
+  await commit(page).click()
+  await expect(title(page, 'Importé')).toBeVisible()
+  const list = await call<{ operations: { account_id: string }[] }>(page, 'GET', `/spaces/${space}/operations`)
+  expect(list.operations).toHaveLength(1)
+  expect(list.operations[0].account_id).not.toBe(courant)
+})
+
+test('changing the account a file names offers no new one', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await books(page, server)
+  await page.goto('/import')
+  await choose(page, camt('mois.xml', iban, [[3, '-10.00', 'Kiosque']]))
+  await button(page, 'Changer le compte Courant').click()
+  await expect(page.getByLabel('Compte', { exact: true })).toBeVisible()
+  await expect(button(page, 'Créer un nouveau compte')).toHaveCount(0)
+})
+
 test('an answer on one row is seen on the others', async ({ page, server, authenticator: _ }) => {
   test.slow()
   await start(page, server)

@@ -65,7 +65,7 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source string) (map[[2]string]uuid.UUID, error) {
 	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping
 		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
-		WHERE a.space_id = `+curSpace+` AND i.author = `+curUser+` AND a.account_id IS NOT NULL
+		WHERE a.space_id = `+curSpace+` AND i.author = `+curUser+` AND a.account_id IS NOT NULL AND i.state <> 'undone'
 		  -- A Revolut pocket has the same name in its own export and through camt-csv.
 		  AND (i.format = $1 OR a.key LIKE 'revolut:%' AND i.format IN ('revolut', 'camt-csv') AND $1 IN ('revolut', 'camt-csv'))
 		ORDER BY i.created_at DESC, i.id DESC`, format)
@@ -1419,6 +1419,11 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	return d, nil
 }
 
+// namedByFile says that the file itself names an account the caller edits: none is made in its place.
+func (d *importDraft) namedByFile(a *importAccount) bool {
+	return matchAccount(d.editable, d.format, a.key, a.currency, uuid.Nil()) != nil
+}
+
 // suggest is the account to create for a key that nothing matches.
 func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 	out := &AccountSuggestion{Name: a.name, Type: "current", OpeningDate: a.from}
@@ -1486,9 +1491,11 @@ func (d *importDraft) preview() Preview {
 	for _, a := range d.accounts {
 		out := PreviewAccount{Key: a.masked, Currency: a.currency, Name: a.name, From: a.from, To: a.to, Opening: a.opening,
 			Closing: a.closing, Account: a.account, Earlier: a.earlier}
-		if a.account == nil {
+		// Also of a chosen account: the screen can replace it with a new one.
+		if !d.namedByFile(a) {
 			out.Suggested = d.suggest(a)
-		} else if a.key == "" {
+		}
+		if a.account != nil && a.key == "" {
 			// Only the account used last for these titles says which it is.
 			open := 0
 			for _, e := range d.editable {

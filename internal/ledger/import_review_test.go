@@ -249,6 +249,70 @@ func TestAccountMadeForAPocketIsFoundAgain(t *testing.T) {
 	}
 }
 
+func TestUndoneImportDoesNotNameTheAccount(t *testing.T) {
+	b := newBook(t)
+	a := b.newAccount(b.Alice, "A", "", "0")
+	file := bankCSV("02.01.2026;Shop;-5.00;CHF")
+	b.commit(b.Alice, b.onto(b.Alice, b.previewCSV(b.Alice, file), a))
+	p := b.previewCSV(b.Alice, file)
+	if p.Accounts[0].Account == nil || *p.Accounts[0].Account != a {
+		t.Fatalf("not undone: %+v", p.Accounts[0])
+	}
+	b.must(b.DropPreview(ctx, b.Alice))
+	list, err := b.Imports(ctx, b.Alice)
+	b.must(err)
+	b.must(b.UndoImport(ctx, b.Alice, list[0].ID))
+	if p := b.previewCSV(b.Alice, file); p.Accounts[0].Account != nil {
+		t.Fatalf("undone: %+v", p.Accounts[0])
+	}
+}
+
+// createFor is the choice of a new account for the first key of a preview.
+func createFor(p ledger.Preview) ledger.AccountChoice {
+	return ledger.AccountChoice{Key: p.Accounts[0].Key, Currency: p.Accounts[0].Currency,
+		Create: &ledger.NewAccount{Name: "B", Type: "current"}}
+}
+
+func TestAChosenAccountCanBeReplacedByANewOne(t *testing.T) {
+	b := newBook(t)
+	a := b.newAccount(b.Alice, "A", "", "0")
+	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("02.01.2026;Shop;-5.00;CHF")), a)
+	// The screen fills the form of a new account from it.
+	if p.Accounts[0].Suggested == nil {
+		t.Fatalf("nothing suggested: %+v", p.Accounts[0])
+	}
+	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p)}})
+	b.must(err)
+	made := p.Accounts[0].Account
+	if made == nil || *made == a {
+		t.Fatalf("account = %+v", p.Accounts[0])
+	}
+	b.commit(b.Alice, p)
+	if b.count(b.Alice, a) != 0 || b.count(b.Alice, *made) != 1 {
+		t.Fatalf("A holds %d, B %d", b.count(b.Alice, a), b.count(b.Alice, *made))
+	}
+}
+
+func TestNothingIsSuggestedForAnAccountTheFileNames(t *testing.T) {
+	b := newBook(t)
+	b.newAccount(b.Alice, "A", ibanJoint, "0")
+	if p := b.preview(b.Alice, camt(ibanJoint, 100000, 1, 31, january)); p.Accounts[0].Suggested != nil {
+		t.Fatalf("named by the file: %+v", p.Accounts[0].Suggested)
+	}
+}
+
+func TestAnAccountTheFileNamesIsNotMadeAgain(t *testing.T) {
+	b := newBook(t)
+	b.newAccount(b.Alice, "A", ibanJoint, "0")
+	p := b.preview(b.Alice, camt(ibanJoint, 100000, 1, 31, january))
+	_, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p)}})
+	invalidField(t, err, "accounts")
+
+	p = b.previewCSV(b.Alice, bankCSV("02.01.2026;Shop;-5.00;CHF"))
+	_, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p), createFor(p)}})
+	invalidField(t, err, "accounts")
+}
+
 func TestACategoryDeletedSinceTheChoiceIsNoChoice(t *testing.T) {
 	b := newBook(t)
 	data, err := os.ReadFile("../../statement/testdata/camt053.xml")

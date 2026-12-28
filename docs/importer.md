@@ -56,6 +56,10 @@ date de départ. Vous pouvez aussi choisir un compte existant de la même devise
 l'IBAN, Talent propose le nom et le site de la banque ; si le champ du site reste rempli, il y cherche le
 logo.
 
+Dans l'aperçu, **Changer** permet de prendre un autre compte, ou d'en créer un si le fichier ne nomme pas
+lui-même le compte. Après l'annulation d'un import, un tel fichier redemande son compte : vérifiez s'il
+existe déjà avant d'en créer un.
+
 ## Titres et crypto
 
 Talent reconnaît à leurs titres de colonnes les exports de Selma (en anglais ou en français), de Revolut

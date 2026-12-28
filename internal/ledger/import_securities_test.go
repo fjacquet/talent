@@ -179,8 +179,14 @@ func TestImportSecuritiesUndone(t *testing.T) {
 		t.Fatalf("left: %v, %d operations", b.held(account), b.count(b.Alice, account))
 	}
 
+	// An import taken back no longer says which account the file is of: it is chosen again.
+	again := func() (ledger.Preview, ledger.ImportResult) {
+		p := b.onto(b.Alice, b.preview(b.Alice, selma(quarter...)), account)
+		return p, b.commit(b.Alice, p)
+	}
+
 	// « Défaire » takes back the import too.
-	p, _ = b.load(b.Alice, selma(quarter...))
+	p, _ = again()
 	want(t, decisions(p), "new", "new", "new", "new", "new", "new")
 	if u := b.takeBack(b.Alice); u.Import == nil {
 		t.Fatalf("undo = %+v", u)
@@ -190,7 +196,7 @@ func TestImportSecuritiesUndone(t *testing.T) {
 	}
 
 	// A position that a later movement uses stays; a sale that rests on the import keeps it whole.
-	p, r = b.load(b.Alice, selma(quarter...))
+	_, r = again()
 	portfolio, err := b.Portfolio(ctx, b.Alice, &account)
 	b.must(err)
 	var a ledger.Holding
