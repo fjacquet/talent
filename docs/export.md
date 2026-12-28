@@ -43,6 +43,7 @@ est absent.
 | `import_rules[]` | Vos règles d’import, la première gagne : `id`, `text` (le libellé contient), `sense` (`expense`, `income`), `min`, `max` (montant sans signe), `account_id`, `payee`, `category_id`, `excluded` (hors rapports et budgets). |
 | `allocations[]` | Liens entre lignes de banque et opérations : `line_id`, `operation_id`, `account_id`, `amount`, `method` (`import`, `manual`), `author`, `at`. |
 | `schedules[]` | Les échéances que vous voyez : compte (et second compte d'un virement), modèle, rythme (`every`, `unit`, `start`, `until`, `count`), tolérance, confirmation automatique, rappel, et `occurrences[]`, les jours déjà écrits avec leur opération. À la reprise, les échéances d'une autre personne sont « à reprendre ». |
+| `ignored_regulars[]` | Les paiements réguliers que vous ne voulez plus voir proposés : `account_id`, `payee_id`. |
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
 
 **Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`, `invest`), `currency`,

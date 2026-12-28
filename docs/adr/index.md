@@ -28,3 +28,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [022](ADR-022-prevoyance.md) | La prévoyance est une marque sur le compte, hors du total |
 | [023](ADR-023-remboursements-attendus.md) | Une attente n'est pas une créance, et n'est pas une opération |
 | [024](ADR-024-dossier-impots.md) | Le dossier impôts donne des chiffres sous les codes vaudois, et ne calcule pas l'impôt |
+| [025](ADR-025-paiements-reguliers.md) | Les paiements réguliers sont trouvés dans l'historique, par une règle simple |
