@@ -50,11 +50,13 @@ type BudgetPatch struct {
 // LinePatch changes a line. Amount applies to the period that holds Date and, by Scope, to those that
 // follow ("from", the default), to it alone ("period") or to every one ("all").
 type LinePatch struct {
-	Amount *money.Money   `json:"amount"`
-	Scope  string         `json:"scope"`
-	Date   Date           `json:"date"`
-	Carry  *bool          `json:"carry"`
-	Ends   Nullable[Date] `json:"ends_on"`
+	Amount *money.Money `json:"amount"`
+	// Was, when given, is what the caller saw allowed in the period of Date: another amount refuses all.
+	Was   *money.Money   `json:"was,omitempty"`
+	Scope string         `json:"scope"`
+	Date  Date           `json:"date"`
+	Carry *bool          `json:"carry"`
+	Ends  Nullable[Date] `json:"ends_on"`
 }
 
 // BudgetShare is one person a budget is shared with. Has is told to an owner who holds every account,
@@ -740,6 +742,16 @@ func (s *Service) UpdateBudgetLine(ctx context.Context, who store.Who, id, line 
 		if err != nil {
 			return err
 		}
+		asOf, err := s.asOf(ctx, tx, p.Date)
+		if err != nil {
+			return err
+		}
+		// Before the start, the first period.
+		k := max(l.periodAt(asOf), 0)
+		// Writings are one at a time in a space, so nothing comes between this look and the change.
+		if held := l.amountAt(k); p.Was != nil && held.Cmp(&p.Was.Amount) != 0 {
+			return conflict("version_conflict")
+		}
 		ends := l.ends
 		if p.Ends.Present {
 			if ends, err = checkEnds(p.Ends.Value, l.starts); err != nil {
@@ -756,13 +768,6 @@ func (s *Service) UpdateBudgetLine(ctx context.Context, who store.Who, id, line 
 		if err := checkAmount(*p.Amount, b.Currency); err != nil {
 			return err
 		}
-		asOf, err := s.asOf(ctx, tx, p.Date)
-		if err != nil {
-			return err
-		}
-		k := l.periodAt(asOf)
-		// Before the start, the first period.
-		k = max(k, 0)
 		if _, err := tx.Exec(ctx, "DELETE FROM budget_amount WHERE space_id = "+curSpace+" AND line_id = $1", line); err != nil {
 			return err
 		}

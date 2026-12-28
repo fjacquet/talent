@@ -52,6 +52,8 @@ test('budget and goal, from the past months to the operations of a line', async 
   await expect(line('Restaurants')).toContainText('Dépassé de')
   await expect(line('Hors budget')).toContainText(amount('15,00 CHF'))
   await accessible(page, 'budgets')
+  // The list of the phone: a computer has a table, in budget-table.spec.ts.
+  await page.setViewportSize({ width: 390, height: 844 })
 
   // A line opens what it counts.
   await line('Alimentation').click()
@@ -66,6 +68,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   await page.getByLabel('Période de budget').selectOption({ label: 'Hors des rapports et des budgets' })
   await expect(page.getByRole('list', { name: 'Catégorie' })).toContainText('Hors rapports et budgets')
   await accessible(page, 'operation options')
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/budgets')
   await expect(line('Alimentation')).toContainText(amount('0,00 CHF / 100,00 CHF'))
 
@@ -136,6 +139,7 @@ test('a budget says what is still planned, on its lines and in their lists', asy
   // Its dates, unless the period is the month.
   if (!day().endsWith('-01')) await expect(outside).toContainText(/\d{2}\.\d{2}\.\d{4} – \d{2}\.\d{2}\.\d{4}/)
   await accessible(page, 'budgets with planned')
+  await page.setViewportSize({ width: 390, height: 844 })
   if (shots) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.screenshot({ path: `${shots}/budgets-planned.png`, fullPage: true })
@@ -150,6 +154,7 @@ test('a budget says what is still planned, on its lines and in their lists', asy
   await expect(spent).toContainText('1 opération')
   await expect(spent).toContainText(amount('−90,00 CHF'))
   await accessible(page, 'planned of a line')
+  await page.setViewportSize({ width: 390, height: 844 })
   if (shots) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.screenshot({ path: `${shots}/planned-list.png`, fullPage: true })

@@ -12,8 +12,10 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
+import { useWide } from '../ui/useWide'
 import { D } from '../money/money'
 import { Bar } from './Bar'
+import { BudgetTables } from './BudgetTable'
 import { lineName } from './lineName'
 import { elapsed, otherDays, progress, some, warning } from './model'
 import { budgetsQuery, goalsQuery, type Budget, type BudgetLine, type Goal } from './queries'
@@ -34,6 +36,7 @@ export function Budgets() {
   const { books, queries } = useBooks(space.id)
   const budgets = useQuery({ ...budgetsQuery(space.id, date), placeholderData: keepPreviousData })
   const goals = useQuery(goalsQuery(space.id))
+  const wide = useWide()
 
   if (!books || !budgets.data || !goals.data) {
     return (
@@ -59,9 +62,12 @@ export function Budgets() {
             <p>{t('noBudget')}</p>
           </Card>
         )}
-        {budgets.data.map((budget) => (
-          <BudgetCard key={budget.id} budget={budget} date={date} categories={books.categories} />
-        ))}
+        {/* A table to work with on a computer, once the month asked for is there; a list to read on a phone. */}
+        {wide && !budgets.isPlaceholderData ? (
+          <BudgetTables budgets={budgets.data} date={date} categories={books.categories} />
+        ) : (
+          budgets.data.map((budget) => <BudgetCard key={budget.id} budget={budget} date={date} categories={books.categories} />)
+        )}
       </div>
       <Link to="/budgets/new" className="button plain">
         <Plus aria-hidden="true" />

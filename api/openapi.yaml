@@ -3245,6 +3245,7 @@ components:
         amount: { $ref: "#/components/schemas/Money" }
         scope: { type: string, enum: [period, from, all], description: "The period that holds date, it and those after (the default), or all" }
         date: { type: string, format: date }
+        was: { $ref: "#/components/schemas/Money", description: "What the caller saw allowed in the period of date: with another amount there, 409 `version_conflict` and nothing is written" }
         carry: { type: boolean }
         ends_on: { type: [string, "null"], format: date }
     BudgetLine:

@@ -708,3 +708,19 @@ func TestBudgetOutsideFollowsThePeriod(t *testing.T) {
 		}
 	}
 }
+
+// Who says what the amount was writes nothing over a change made since.
+func TestBudgetLineAmountWas(t *testing.T) {
+	b := newBudgetBook(t)
+	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00")}, b.Joint)
+	line := b.seen(b.Alice, "")[0].Lines[0].ID
+	change := func(to, was string) error {
+		m, w := amount("CHF", to), amount("CHF", was)
+		return b.UpdateBudgetLine(ctx, b.Alice, id, line, ledger.LinePatch{Amount: &m, Was: &w, Date: "2026-04-15"})
+	}
+	b.must(change("500.00", "400.00"))
+	code(t, change("600.00", "400.00"), "version_conflict")
+	if got := b.seen(b.Alice, "")[0].Lines[0].Amount.String(); got != "500.00" {
+		t.Errorf("amount = %s, want 500.00", got)
+	}
+}

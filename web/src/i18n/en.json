@@ -1627,5 +1627,11 @@
   "columnSpent": "Spent",
   "columnPlanned": "Planned",
   "columnAmount": "Amount",
-  "comingUp": "Coming up"
+  "comingUp": "Coming up",
+  "columnRest": "Left",
+  "tableTotal": "Total",
+  "tableOthers": "Other periods and income",
+  "tableRest": "Left = amount + carried over − spent − planned",
+  "cellChanged": "Changed meanwhile: nothing was written, this is the current amount.",
+  "removeLineText": "Its amounts, past ones included, are erased. The operations do not change."
 }

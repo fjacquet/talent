@@ -7065,6 +7065,8 @@ export interface components {
             scope?: "period" | "from" | "all";
             /** Format: date */
             date?: string;
+            /** @description What the caller saw allowed in the period of date: with another amount there, 409 `version_conflict` and nothing is written */
+            was?: components["schemas"]["Money"];
             carry?: boolean;
             /** Format: date */
             ends_on?: string | null;

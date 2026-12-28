@@ -3598,3 +3598,131 @@ label.position.pick {
     max-width: 78rem;
   }
 }
+
+/* The budget as a table, from 900 px: see useWide. */
+.budget-table {
+  padding: 0.6rem 0.75rem;
+  overflow-x: auto;
+}
+
+.budget-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.budget-table caption {
+  padding-bottom: 0.4rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.budget-table caption .hint,
+.budget-table th .hint,
+.budget-table td .hint {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.budget-table th,
+.budget-table td {
+  height: 44px;
+  padding: 0.25rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.budget-table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.budget-table thead th {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.budget-table .past {
+  color: var(--muted);
+}
+
+.budget-table .past .money {
+  font-weight: 450;
+}
+
+.budget-table a {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.budget-table a:hover {
+  text-decoration: underline;
+}
+
+.budget-table .total th,
+.budget-table .total td {
+  border-top: 2px solid var(--border);
+}
+
+.budget-table .group {
+  padding-top: 0.9rem;
+  color: var(--muted);
+  text-align: left;
+}
+
+.budget-table .over,
+.budget-table .over .dec,
+.budget-table .over .cur {
+  color: var(--danger);
+}
+
+.budget-table input {
+  width: 6.5rem;
+  min-height: 40px;
+  padding: 0 0.5rem;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.budget-table input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.budget-table .cell-said:not(:empty) {
+  display: block;
+  max-width: 11rem;
+  margin-left: auto;
+  color: var(--danger);
+  font-size: 0.8rem;
+}
+
+.budget-table td .button,
+.budget-table td button {
+  min-width: 36px;
+  min-height: 40px;
+  padding: 0;
+}
+
+.add-line {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+@media (min-width: 900px) {
+  .page-body:has(.budget-table) {
+    max-width: 72rem;
+  }
+
+  .shell .hero:has(+ .page-body .budget-table) {
+    max-width: 70rem;
+  }
+}
