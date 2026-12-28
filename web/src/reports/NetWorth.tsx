@@ -7,7 +7,7 @@ import { api } from '../api/client'
 import { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { dateText, shiftMonth, today } from '../lib/dateInput'
+import { dateText, shiftDate, shiftMonth, today } from '../lib/dateInput'
 import { formatMoney } from '../money/money'
 import { Card } from '../ui/Card'
 import { Curve } from '../ui/Curve'
@@ -73,6 +73,9 @@ function History({ line, period }: { line: Line; period: Period }) {
   const { space } = useSession()
   const accounts = useQuery(accountsQuery(space.id)).data?.accounts
   const { currency, points } = line
+  // Over steps longer than a day, the first point also stands for all that came before it.
+  const long = points.length > 1 && shiftDate(points[0].date, 1) !== points[1].date
+  const filter = accounts && ofCurrency(accounts, currency, (a) => a.in_total)
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   // Floats order the figures; those shown are the amounts as they came.
   const known = points.flatMap((p) => (p.balance ? [{ date: p.date, balance: p.balance }] : []))
@@ -103,7 +106,7 @@ function History({ line, period }: { line: Line; period: Period }) {
         {(from, to) => (
           <>
             {unpriced(points.find((p) => p.date === to)?.unpriced)}
-            {accounts && <ThatDay from={from} to={to} filter={ofCurrency(accounts, currency, (a) => a.in_total)} />}
+            {filter && <ThatDay from={long && to === points[0].date ? '' : from} to={to} filter={filter} />}
           </>
         )}
       </Curve>

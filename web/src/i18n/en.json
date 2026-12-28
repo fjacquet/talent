@@ -1429,6 +1429,8 @@
   "seeNOperations_other": "See the {{count}} transactions",
   "seeNTrades_one": "See the trade",
   "seeNTrades_other": "See the {{count}} trades",
+  "thatSpanUpTo": "What happened up to {{to}}",
+  "nothingSpanUpTo": "Nothing up to {{to}}",
   "curveSince": "since {{day}}",
   "curveShort": "Not enough prices over this period for a chart.",
   "curveIn": "Purchase or transfer in",

@@ -1429,6 +1429,8 @@
   "seeNOperations_other": "Voir les {{count}} opérations",
   "seeNTrades_one": "Voir le mouvement",
   "seeNTrades_other": "Voir les {{count}} mouvements",
+  "thatSpanUpTo": "Ce qui s’est passé jusqu’au {{to}}",
+  "nothingSpanUpTo": "Rien jusqu’au {{to}}",
   "curveSince": "depuis le {{day}}",
   "curveShort": "Pas assez de cours sur cette période pour une courbe.",
   "curveIn": "Achat ou entrée",

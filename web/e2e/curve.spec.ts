@@ -219,6 +219,7 @@ test('a point that covers several days says which', async ({ page, server, authe
   const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
   const year = new Date().getFullYear() - 1
   await operation(page, space, id, '-12', 'CHF', { payee: 'Kiosque', date: `${year}-03-05` })
+  await operation(page, space, id, '-7', 'CHF', { payee: 'Marché', date: `${year}-02-20` })
   const points = ['03-02', '03-09', '03-16'].map((d) => ({ date: `${year}-${d}`, balance: { amount: '1.00', currency: 'CHF' } }))
   await page.route(/\/reports\/net-worth/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
   await page.goto('/reports')
@@ -230,6 +231,12 @@ test('a point that covers several days says which', async ({ page, server, authe
   await expect(card.locator('.that-day .op')).toContainText('Kiosque')
   await shot(page, 'net-worth-several-days')
   await accessible(page, 'net worth over several days')
+  // The first point of a longer step covers all that came before it.
+  await card.getByRole('slider').focus()
+  await page.keyboard.press('Home')
+  await expect(card).toContainText(`Ce qui s’est passé jusqu’au 2 mars ${year}`)
+  await expect(card.locator('.that-day .op')).toContainText('Marché')
+  await expect(card.getByRole('link', { name: 'Voir l’opération' })).toHaveAttribute('href', new RegExp(`state=posted&to=${year}-03-02`))
 })
 
 test('the forecast says what is planned on the day chosen, and the price what moved', async ({ page, server, authenticator: _ }) => {
@@ -277,4 +284,114 @@ test('the forecast says what is planned on the day chosen, and the price what mo
   await expect(curve.locator('.that-day')).toContainText('+0,1 BTC')
   await shot(page, 'price-that-day', '.price-curve')
   await accessible(page, 'position with the trades of a day')
+})
+
+test('a currency whose accounts are all out of the total lists none of their operations', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const counted = (await account(page, space, 'Titres', 'CHF', '1000', 'invest')).id
+  const aside = (await account(page, space, 'Dollars', 'USD', '500')).id
+  const holding = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: counted, name: 'Fonds', symbol: 'FDS', nature: 'security', currency: 'USD' })
+  await call(page, 'POST', `/spaces/${space}/trades`, {
+    id: crypto.randomUUID(), holding_id: holding, day: ago(30), kind: 'in', quantity: '2', amount: { amount: '100', currency: 'USD' },
+  })
+  await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: ago(20), price: '60' })
+  await operation(page, space, aside, '-99', 'USD', { payee: 'Ailleurs' })
+  const { accounts } = await call<{ accounts: { id: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)
+  await call(page, 'PUT', `/spaces/${space}/accounts/view`, {
+    accounts: accounts.map((a, position) => ({ account_id: a.id, group: '', position, hidden: false, in_total: a.id !== aside })),
+  })
+  let dollars = 0
+  page.on('request', (r) => {
+    if (/\/operations\?.*limit=3\b/.test(r.url()) && r.url().includes('currency=USD')) dollars++
+  })
+  await page.goto('/reports')
+  const card = page.locator('.history-card').filter({ hasText: 'Patrimoine en USD' })
+  await expect(card.locator('.now')).toContainText(/120,00\sUSD/)
+  await expect(page.locator('.history-card').filter({ hasText: 'Patrimoine en CHF' })).toContainText('Rien ce jour-là')
+  await page.waitForTimeout(600)
+  expect(dollars).toBe(0)
+  await expect(card.locator('.that-day')).toHaveCount(0)
+  await expect(card).not.toContainText('Ailleurs')
+})
+
+test('beyond three, the movements of a day unfold in place', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const invest = (await account(page, space, 'Crypto', 'CHF', '50000', 'invest')).id
+  const holding = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: invest, name: 'Bitcoin', symbol: 'BTC', nature: 'crypto', currency: 'CHF' })
+  for (const quantity of ['0.1', '0.2', '0.3', '0.4']) {
+    await call(page, 'POST', `/spaces/${space}/trades`, {
+      id: crypto.randomUUID(), holding_id: holding, day: ago(200), kind: 'buy', quantity, amount: { amount: '100', currency: 'CHF' },
+    })
+  }
+  await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: ago(100), price: '50000' })
+  await page.goto(`/holdings/${holding}`)
+  const curve = page.locator('.price-curve')
+  await curve.getByRole('slider').focus()
+  await page.keyboard.press('Home')
+  const block = curve.locator('.that-day')
+  await expect(block.locator('li:visible')).toHaveCount(3)
+  await block.getByText('Voir les 4 mouvements').click()
+  await expect(block.locator('li:visible')).toHaveCount(4)
+  await accessible(page, 'movements unfolded')
+})
+
+test('the forecast of a currency lists what is late with its own day, and the curve holds still while it waits', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '3000')).id
+  const second = (await account(page, space, 'Second', 'CHF', '100')).id
+  const aside = (await account(page, space, 'Hors total', 'CHF', '100')).id
+  const { accounts } = await call<{ accounts: { id: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)
+  await call(page, 'PUT', `/spaces/${space}/accounts/view`, {
+    accounts: accounts.map((a, position) => ({ account_id: a.id, group: '', position, hidden: false, in_total: a.id !== aside })),
+  })
+  await operation(page, space, courant, '-40', 'CHF', { payee: 'En retard', date: ago(3) })
+  server.sql("UPDATE talent.operation SET state = 'planned'")
+  for (const [account_id, payee] of [[courant, 'Régie'], [second, 'Club'], [aside, 'Ailleurs']]) {
+    await call(page, 'POST', `/spaces/${space}/schedules`, {
+      id: crypto.randomUUID(), account_id, amount: { amount: '-500', currency: 'CHF' }, payee, every: 1, unit: 'month', start: day(5),
+    })
+  }
+  await page.goto('/reports')
+  const card = page.locator('.forecast-card')
+  await expect(card.getByRole('heading', { name: 'Comptes du total en CHF' })).toBeVisible()
+  const range = card.getByRole('slider')
+  const block = card.locator('.that-day')
+  await range.focus()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  // Listed with tomorrow's, under the day it was due.
+  await expect(block).toContainText('En retard')
+  await expect(block.locator('h4')).toContainText(
+    new Date(Date.now() - 3 * 86_400_000).toLocaleDateString('fr-CH', { day: 'numeric', month: 'long' }),
+  )
+  await expect(card.getByRole('link', { name: 'Voir l’opération' })).not.toHaveAttribute('href', /from=/)
+  // The day before the payments, then theirs.
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(block).toContainText('Régie')
+  await expect(block).toContainText('Club')
+  await expect(block).not.toContainText('Ailleurs')
+  await expect(card.getByRole('link', { name: 'Voir les 2 opérations' })).toHaveAttribute('href', /among=/)
+
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/operations\?.*limit=3/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const curve = card.getByRole('img')
+  const top = (await curve.boundingBox())!.y
+  const asked = page.waitForRequest(/\/operations\?.*limit=3/)
+  await page.keyboard.press('ArrowRight')
+  await expect(block).not.toContainText('Régie')
+  await asked
+  expect((await curve.boundingBox())!.y).toBe(top)
+  release()
 })

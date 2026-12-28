@@ -102,10 +102,10 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
   const today = points[0].date
   const { space } = useSession()
   const accounts = useQuery(accountsQuery(space.id)).data?.accounts
-  const planned: Record<string, string> = {
-    state: 'planned',
-    ...(line.account_id ? { account: line.account_id } : accounts && ofCurrency(accounts, currency, (a) => a.in_total && !a.closed)),
-  }
+  const of: Record<string, string> | undefined = line.account_id
+    ? { account: line.account_id }
+    : accounts && ofCurrency(accounts, currency, (a) => a.in_total && !a.closed)
+  const planned: Record<string, string> | undefined = of && { ...of, state: 'planned' }
   // What is late is expected tomorrow: the list of that day reaches back to it.
   const tomorrow = shiftDate(today, 1)
   // A large estimate is written without cents, as everywhere on this card.
@@ -172,7 +172,7 @@ function Ahead({ line, title, until }: { line: Line; title: string; until: strin
       >
         {(from, to) =>
           // Nothing is planned on today: what is due today is expected tomorrow.
-          to > today && (line.account_id || accounts) && (
+          to > today && planned && (
             <ThatDay from={from} to={to} filter={from > tomorrow ? planned : { ...planned, from: '' }} />
           )
         }

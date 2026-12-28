@@ -110,17 +110,16 @@ function Moved({ holding: h, from, to }: { holding: Holding; from: string; to: s
   const words = useDays(from, to)
   const moved = h.trades.filter((trade) => !trade.cancelled && trade.day >= from && trade.day <= to)
   if (!moved.length) return <Block title={words('nothingThatDay', 'nothingSpan')} />
+  const rows = (list: Holding['trades']) => list.map((trade) => <TradeRow key={trade.id} holding={h} trade={trade} editable={false} />)
   return (
     <Block title={words('thatDay', 'thatSpan')}>
-      <ul className="list">
-        {moved.slice(0, 3).map((trade) => (
-          <TradeRow key={trade.id} holding={h} trade={trade} editable={false} />
-        ))}
-      </ul>
+      <ul className="list">{rows(moved.slice(0, 3))}</ul>
       {moved.length > 3 && (
-        <a className="button plain" href="#trades">
-          {t('seeNTrades', { count: moved.length })}
-        </a>
+        // Closed again when the choice moves.
+        <details key={`${from} ${to}`}>
+          <summary className="button plain">{t('seeNTrades', { count: moved.length })}</summary>
+          <ul className="list">{rows(moved.slice(3))}</ul>
+        </details>
       )}
     </Block>
   )

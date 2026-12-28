@@ -1,6 +1,6 @@
 // Under a curve: what happened on the day chosen, or over the days that its point covers.
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api, type Operation } from '../api/client'
@@ -10,27 +10,33 @@ import { dateText, today } from '../lib/dateInput'
 import { OperationDays, OperationRow } from '../operations/OperationRow'
 import { ErrorMessage } from './ErrorMessage'
 
-/** The words for the days from to to, both included: one of three texts, for one day or for several. */
+/** The words for the days from from to to, both included, or for all up to to when from is empty. */
 export function useDays(from: string, to: string) {
   const { t, i18n } = useTranslation()
-  const year = from.slice(0, 4) === today().slice(0, 4) && to.startsWith(from.slice(0, 4)) ? undefined : ('numeric' as const)
+  const year = (from || to).slice(0, 4) === today().slice(0, 4) && to.startsWith((from || to).slice(0, 4)) ? undefined : ('numeric' as const)
   const full = { day: 'numeric', month: 'long', year } as const
   // French says the month once: du 3 au 9 mars.
   const once = i18n.language === 'fr' && from.slice(0, 7) === to.slice(0, 7)
-  const span = { from: dateText(from, i18n.language, once ? { day: 'numeric' } : full), to: dateText(to, i18n.language, full) }
-  return (one: string, several: string) => t(from === to ? one : several, span)
+  const span = { from: from && dateText(from, i18n.language, once ? { day: 'numeric' } : full), to: dateText(to, i18n.language, full) }
+  return (one: string, several: string) => t(!from ? `${several}UpTo` : from === to ? one : several, span)
 }
 
-/** The accounts of a currency as a filter of the operations: named one by one only when some do not count. */
-export function ofCurrency(accounts: Account[], currency: string, counts: (a: Account) => boolean): Record<string, string> {
+/**
+ * The accounts of a currency as a filter of the operations: named one by one only when some do not count,
+ * and no filter at all when none does, for there is nothing to list.
+ */
+export function ofCurrency(accounts: Account[], currency: string, counts: (a: Account) => boolean) {
   const all = accounts.filter((a) => a.currency === currency)
   const counted = all.filter(counts)
-  return counted.length < all.length ? { currency, among: counted.map((a) => a.id).join() } : { currency }
+  if (!counted.length) return undefined
+  const filter: Record<string, string> = { currency }
+  if (counted.length < all.length) filter.among = counted.map((a) => a.id).join()
+  return filter
 }
 
-export function Block({ title, children }: { title?: string; children?: ReactNode }) {
+export function Block({ title, children, ref, height }: { title?: string; children?: ReactNode; ref?: Ref<HTMLDivElement>; height?: number }) {
   return (
-    <div className="that-day">
+    <div className="that-day" ref={ref} style={{ minHeight: height }}>
       {title && <p className="hint">{title}</p>}
       {children}
     </div>
@@ -70,29 +76,38 @@ export function ThatDay({ from, to, filter }: { from: string; to: string; filter
   const planned = filter.state === 'planned'
   // Nothing of the days before is left under the words of these.
   const page = asked?.from === from && asked.to === to ? found.data : undefined
+  // While the next answer is awaited the block stays as tall as it was: a page that shrinks under a
+  // finger would move the curve.
+  const block = useRef<HTMLDivElement>(null)
+  const height = useRef(0)
+  const waiting = !page || !books
+  useLayoutEffect(() => {
+    if (!waiting) height.current = block.current?.getBoundingClientRect().height ?? 0
+  })
   const title = planned ? words('plannedDay', 'plannedSpan') : words('thatDay', 'thatSpan')
   if (!page || !books) {
     return (
-      <Block title={planned ? undefined : title}>
+      <Block ref={block} height={height.current} title={planned ? undefined : title}>
         <ErrorMessage error={found.error} />
       </Block>
     )
   }
   if (!page.count) {
-    if (!planned) return <Block title={words('nothingThatDay', 'nothingSpan')} />
-    return from === to ? null : <Block title={words('thatDay', 'thatRange')} />
+    if (!planned) return <Block ref={block} title={words('nothingThatDay', 'nothingSpan')} />
+    return from === to ? null : <Block ref={block} title={words('thatDay', 'thatRange')} />
   }
   const rows = { space: space.id, ...books }
+  // What reaches back to what is late says the day of each.
   return (
-    <Block title={title}>
-      {from === to ? (
+    <Block ref={block} title={title}>
+      {from === to && filter.from !== '' ? (
         <ul className="ops">
           {page.operations.map((o) => (
             <OperationRow key={o.id} operation={o} {...rows} />
           ))}
         </ul>
       ) : (
-        <OperationDays operations={page.operations} today={today()} level="h3" {...rows} />
+        <OperationDays operations={page.operations} today={today()} level="h4" {...rows} />
       )}
       <Link className="button plain" to={`/operations?${new URLSearchParams(selection({ from, to }))}`}>
         {t('seeNOperations', { count: page.count })}

@@ -7,7 +7,7 @@ import { Money } from '../ui/Money'
 import { decimalText } from './format'
 import type { Holding, Trade } from './queries'
 
-const some = (m?: { amount: string }) => !!m && /[1-9]/.test(m.amount)
+export const some = (m?: { amount: string }) => !!m && /[1-9]/.test(m.amount)
 
 export function TradeRow({ holding: h, trade, editable }: { holding: Holding; trade: Trade; editable: boolean }) {
   const { t, i18n } = useTranslation()

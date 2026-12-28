@@ -23,7 +23,7 @@ import { decimalText, parseDecimal, readAs } from './format'
 import { PriceCurve } from './PriceCurve'
 import { QuoteCard, QuoteSource, SplitWarning } from './Quotes'
 import { holdingQuery, type Holding } from './queries'
-import { TradeRow } from './TradeRow'
+import { some, TradeRow } from './TradeRow'
 
 export function HoldingPage() {
   const { t } = useTranslation()
@@ -53,7 +53,6 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
   const price = (value: string, currency = h.currency) => `${decimalText(value, i18n.language, 2)} ${currency}`
   const money = (m?: { amount: string; currency: string }, signed?: boolean) =>
     m ? <Money value={m.amount} currency={m.currency} signed={signed} /> : '—'
-  const some = (m?: { amount: string }) => !!m && /[1-9]/.test(m.amount)
   const facts: [string, React.ReactNode][] = [
     ['quantity', decimalText(h.quantity, i18n.language)],
     ['averageCost', h.average_cost ? price(h.average_cost) : '—'],
@@ -116,7 +115,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
       </Card>
       <PriceCurve holding={h} />
       {h.quotes_on && editable && <QuoteCard holding={h} />}
-      <h2 id="trades">{t('trades')}</h2>
+      <h2>{t('trades')}</h2>
       {h.trades.length === 0 ? (
         <p className="card">{t('noTrade')}</p>
       ) : (
