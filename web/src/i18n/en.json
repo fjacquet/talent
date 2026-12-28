@@ -1561,6 +1561,7 @@
   "runningSpent": "Spent in {{currency}}",
   "runningReceived": "Received in {{currency}}",
   "runningLine": "Budget line in {{currency}}",
+  "runningNamed": "{{line}} ({{budget}} budget), in {{currency}}",
   "runningLabel": "{{title}}, from {{from}} to {{to}}. The figures are in the table.",
   "runningMonthsLabel": "{{title}} by month, from {{from}} to {{to}}. The figures are in the table.",
   "runningPlanned": "Planned",

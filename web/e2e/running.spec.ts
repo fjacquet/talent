@@ -190,7 +190,7 @@ test('a budget line shows its planned amount', async ({ page, server, authentica
   await expect(card(page).locator('.now')).toContainText(amount('90,00 CHF'))
   // The month before, whole: the same address with another day.
   await page.goto(page.url().replace(/date=[0-9-]+/, `date=${monthsAgo(1)}`))
-  await expect(card(page).getByRole('heading', { name: 'Ligne de budget en CHF' })).toBeVisible()
+  await expect(card(page).getByRole('heading', { name: 'Alimentation (budget Ménage), en CHF' })).toBeVisible()
   await expect(card(page).locator('.now')).toContainText(amount('60,00 CHF'))
   await expect(card(page).locator('.curve-level')).toContainText(amount('Prévu 400,00 CHF'))
   await expect(card(page).locator('line.level')).toHaveCount(1)
