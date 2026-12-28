@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atPrice, decimalText, firstOf, parseDecimal, proposed, readAs } from './format'
+import { atPrice, averageText, decimalText, firstOf, parseDecimal, proposed, readAs } from './format'
 
 describe('parseDecimal', () => {
   it('reads what is typed, with a comma or a point', () => {
@@ -46,4 +46,15 @@ it('shows the first lines of a long report and counts the others', () => {
   const lines = Array.from({ length: 53 }, (_, i) => i)
   expect([firstOf(lines).shown.length, firstOf(lines).others]).toEqual([50, 3])
   expect(firstOf([1])).toEqual({ shown: [1], others: 0 })
+})
+
+it('shows an average cost with the decimals of a price, and the digits that a small one needs', () => {
+  expect(averageText('103.514285714286', 'en')).toBe('103.5143')
+  expect(averageText('22542.056074766355', 'en')).toBe('22,542.0561')
+  expect(averageText('1', 'en')).toBe('1.00')
+  expect(averageText('98.5', 'en')).toBe('98.50')
+  expect(averageText('0.000012345678912', 'en')).toBe('0.0000123457')
+  expect(averageText('0.5', 'fr')).toBe('0,50')
+  expect(averageText('0.999999999999', 'en')).toBe('1.00')
+  expect(averageText('0', 'en')).toBe('0.00')
 })

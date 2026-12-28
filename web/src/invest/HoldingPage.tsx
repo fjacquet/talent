@@ -19,7 +19,7 @@ import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { decimalText, parseDecimal, readAs } from './format'
+import { averageText, decimalText, parseDecimal, readAs } from './format'
 import { PriceCurve } from './PriceCurve'
 import { QuoteCard, QuoteSource, SplitWarning } from './Quotes'
 import { holdingQuery, type Holding } from './queries'
@@ -55,7 +55,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
     m ? <Money value={m.amount} currency={m.currency} signed={signed} /> : '—'
   const facts: [string, React.ReactNode][] = [
     ['quantity', decimalText(h.quantity, i18n.language)],
-    ['averageCost', h.average_cost ? price(h.average_cost) : '—'],
+    ['averageCost', h.average_cost ? `${averageText(h.average_cost, i18n.language)} ${h.currency}` : '—'],
     ['cost', money(h.cost)],
     ['lastPrice', h.price ? [price(h.price, h.price_currency), writtenDate(h.price_day!), h.old_price && t('oldPrice')].filter(Boolean).join(' · ') : t('noPrice')],
     ['unrealised', money(h.unrealised, true)],
