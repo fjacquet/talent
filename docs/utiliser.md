@@ -71,6 +71,17 @@ devises, créez trois comptes. Un nouveau compte n'est visible que de vous.
 du total. **Clôturer** garde l'historique ; il faut un solde à zéro et aucune opération prévue. Seul un compte
 sans opération peut être supprimé.
 
+## La prévoyance
+
+Un compte épargne, actif ou titres peut porter la marque **2e pilier** ou **3a**, dans **Prévoyance**. Cet
+argent n'est pas disponible : le compte sort alors du total, et une ligne **Prévoyance**, sur la page Comptes
+et sur l'accueil, donne sa somme à part. Chacun peut le remettre dans son total, avec **Compter dans le
+total**.
+
+La page d'un compte 3a dit ce qui a été **versé cette année** : les virements arrivés sur les comptes 3a,
+moins ceux qui en repartent vers un autre compte. Saisissez donc un versement comme un virement, pas comme un
+revenu. Le titulaire du compte voit aussi le plafond des salariés affiliés à une caisse de pension.
+
 ## Suivre le solde d'un compte
 
 La page d'un compte que vous lisez montre la [courbe](#lire-une-courbe) de son solde, comme celle du
