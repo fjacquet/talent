@@ -1,4 +1,4 @@
-# ADR-017 : garde réseau, limite d'essais et sessions restent les nôtres
+# ADR-017 : des bibliothèques pour la sécurité
 
 ## Statut
 
@@ -6,34 +6,31 @@ Acceptée.
 
 ## Contexte
 
-Nous préférons une bibliothèque spécialisée et entretenue à du code de sécurité écrit par nous. La règle
-pour remplacer : entretenue, de licence compatible, réussit tous nos tests d'attaque sans en retirer un,
-et le code diminue. Trois bibliothèques ont été lues en source le 28 décembre 2026.
+Du code de sécurité écrit par nous est du code dont nous cherchons seuls les trous. Nous préférons des
+bibliothèques entretenues, et n'écrivons que ce qui les relie à Talent.
 
 ## Décision
 
-Aucun remplacement, aucune dépendance ajoutée.
-
-- Accès au réseau interne : `doyensec/safeurl` 0.2.6 (Apache-2.0, entretenue). Elle accepte une adresse
-  publique écrite au format IPv6 « mappé » (`::ffff:8.8.8.8`), que nous refusons ; elle ne vérifie ni le
-  protocole ni les identifiants après une redirection ; elle ne borne pas la taille des réponses ; elle
-  n'a pas les points d'entrée dont nos tests d'attaque ont besoin. Nous reprenons de sa liste l'adresse
-  `168.63.129.16` d'Azure. Les logos et les cours partagent désormais la même garde.
-- Limite d'essais : `go-chi/httprate` 0.16.1 (MIT) compte sans borne du nombre de clients, avec l'horloge
-  du système. `golang.org/x/time/rate` ne compte que pour un client : la table, sa borne et son ménage
-  resteraient à écrire, soit presque tout notre code.
-- Sessions : `alexedwards/scs` 2.9.0 (MIT) ne sait pas lister ni retirer les sessions d'une personne, ni
-  celles d'une clé. Avec les jetons hachés, son parcours de toutes les sessions suivi de leur
-  destruction ne supprime rien (essayé) : le jeton est haché deux fois. Son magasin PostgreSQL demande sa
-  propre table et l'horloge de la base.
+- Accès au réseau interne : `code.dny.dev/ssrf` juge chaque adresse au moment de la connexion, pour les
+  logos et les cours. Ses listes viennent de l'IANA. Nous fixons le port 443 et ajoutons
+  `168.63.129.16`, par où Azure joint sa plateforme.
+- Limites d'essais : `go-chi/httprate`, fenêtre glissante, en mémoire. Nous donnons la clé : l'adresse
+  derrière le reverse proxy, le compte ou la famille.
+- Sessions : `alexedwards/scs` fait le jeton, son empreinte, la durée et le cookie. Le magasin est le
+  nôtre, sur notre table : qui, quelle clé et quel appareil restent des colonnes.
 
 ## Conséquences
 
-- Mal : les plages d'adresses réservées sont à notre charge. Les relire quand `safeurl` change sa liste.
-- Bien : les tests d'attaque restent entiers, et la base ne garde que l'empreinte d'un jeton.
-- À revoir si une de ces bibliothèques comble ces manques.
+- Bien : les listes d'adresses, les compteurs et les jetons ne sont plus notre code.
+- Bien : les sessions ouvertes le restent, la table ne change pas.
+- Une limite n'a plus de nombre maximal de clients : ses comptes disparaissent après deux fenêtres. Un
+  million d'adresses dans la même minute occupent environ 36 Mo, au plus le double.
+- `httprate` et `scs` comptent le temps sur l'horloge du système. Le magasin de sessions reporte la durée
+  sur celle du service.
+- Le magasin n'insère qu'une session neuve : une session retirée pendant une requête ne revient pas.
 
 ## Alternatives écartées
 
-- Envelopper `safeurl` en gardant notre filtre d'adresses : elle n'accepte pas de filtre.
-- Donner à `httprate` un compteur borné à nous : c'est écrire le compteur que nous avons déjà.
+- `doyensec/safeurl` : elle apporte son propre client, alors que `ssrf` se place dans le nôtre.
+- `sethvargo/go-limiter`, `ulule/limiter` : rien de plus pour nous, et `ulule` avance peu.
+- `scs/pgxstore` : sa table ne sait pas de qui est une session.

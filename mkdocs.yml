@@ -67,3 +67,4 @@ nav:
           - "ADR-014 : logos sans service tiers": adr/ADR-014-logos.md
           - "ADR-015 : hors ligne, une copie entière": adr/ADR-015-copie-hors-ligne.md
           - "ADR-016 : une migration appliquée ne change plus": adr/ADR-016-migrations.md
+          - "ADR-017 : des bibliothèques pour la sécurité": adr/ADR-017-bibliotheques-de-securite.md
