@@ -21,7 +21,7 @@ type Todo struct {
 	Uncategorised Uncategorised  `json:"uncategorised"`
 	Statements    []StatementDue `json:"statements"`
 	Lines         []LinesDue     `json:"lines"`
-	// Late are the planned operations whose day is past, oldest first.
+	// Late are the planned operations whose day is past, oldest first; a transfer once.
 	Late []Operation `json:"late"`
 }
 
@@ -75,6 +75,19 @@ func accountTasks(today Date, accounts []todoAccount) (imports []ImportDue, stat
 		}
 	}
 	return imports, statements, lines
+}
+
+// oneByTransfer leaves of a transfer late on both sides the one that leaves: confirming it confirms both.
+func oneByTransfer(late []Operation) []Operation {
+	leaving := map[uuid.UUID]bool{}
+	for _, o := range late {
+		if o.Transfer != nil && o.Amount.Amount.Sign() < 0 {
+			leaving[o.Transfer.ID] = true
+		}
+	}
+	return slices.DeleteFunc(late, func(o Operation) bool {
+		return o.Transfer != nil && o.Amount.Amount.Sign() > 0 && leaving[o.Transfer.ID]
+	})
 }
 
 // Todo reads what is left to do on the open accounts that who may write.
@@ -138,7 +151,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 	if err != nil {
 		return out, err
 	}
-	out.Late = late.Operations
+	out.Late = oneByTransfer(late.Operations)
 	slices.Reverse(out.Late)
 	return out, nil
 }

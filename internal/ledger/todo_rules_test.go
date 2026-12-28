@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/money"
 )
 
 func TestAccountTasks(t *testing.T) {
@@ -27,5 +29,26 @@ func TestAccountTasks(t *testing.T) {
 	}
 	if want := []LinesDue{{recent, 3}}; !slices.Equal(lines, want) {
 		t.Errorf("lines = %v", lines)
+	}
+}
+
+// A transfer late on both sides is one thing to do, said by the side that leaves.
+func TestOneByTransfer(t *testing.T) {
+	op := func(amount string, transfer *TransferRef) Operation {
+		m, err := money.Parse(amount, "CHF")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Operation{ID: uuid.NewV7(), Amount: m, Transfer: transfer}
+	}
+	both, alone := &TransferRef{ID: uuid.NewV7()}, &TransferRef{ID: uuid.NewV7()}
+	in, rent, out, arriving := op("5", both), op("-1", nil), op("-5", both), op("7", alone)
+	got := oneByTransfer([]Operation{in, rent, out, arriving})
+	ids := []uuid.UUID{}
+	for _, o := range got {
+		ids = append(ids, o.ID)
+	}
+	if want := []uuid.UUID{rent.ID, out.ID, arriving.ID}; !slices.Equal(ids, want) {
+		t.Errorf("got %v", got)
 	}
 }

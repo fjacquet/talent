@@ -1642,6 +1642,7 @@
   "todoLines_one": "{{count}} ligne de banque à relier",
   "todoLines_other": "{{count}} lignes de banque à relier",
   "todoConfirm": "Confirmer",
+  "todoTransfer": "de {{from}} vers {{to}}",
   "todoLate": "en retard depuis le {{date}}",
   "todoSee": "Voir",
   "todoBudget": "Budget",

@@ -1642,6 +1642,7 @@
   "todoLines_one": "{{count}} bank line to link",
   "todoLines_other": "{{count}} bank lines to link",
   "todoConfirm": "Confirm",
+  "todoTransfer": "from {{from}} to {{to}}",
   "todoLate": "late since {{date}}",
   "todoSee": "See",
   "todoBudget": "Budget",

@@ -26,7 +26,8 @@ La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore 
    lignes exclues.
 3. **Vérifier** : le dernier mois entier qui n'est pas [contrôlé](controler.md) et les lignes de banque à
    relier. Un compte jamais contrôlé ni importé n'y est pas.
-4. **Confirmer** : les opérations prévues dont le jour est passé.
+4. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
+   compte une fois.
 5. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
 
 Le bouton ouvre l'écran qui règle la chose, le nom du compte sa page ; revenez en arrière pour voir ce qui

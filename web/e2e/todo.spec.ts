@@ -40,8 +40,14 @@ test('the five steps, each button opening its screen and coming back with what i
     lines: [{ category_id: c['Restaurants'], side: 'spent', amount: { amount: '160', currency: 'CHF' }, every: 1, unit: 'month', starts_on: day(), ends_on: null, carry: false }],
   })
 
+  // A transfer planned and never confirmed: two sides, one thing to do.
+  const epargne = (await account(page, space, 'Épargne', 'CHF', '0')).id
+  await call(page, 'POST', `/spaces/${space}/schedules`, {
+    id: crypto.randomUUID(), account_id: courant, to_account_id: epargne, amount: { amount: '100', currency: 'CHF' }, received: { amount: '100', currency: 'CHF' }, every: 1, unit: 'year', start: day(-10),
+  })
+
   await page.goto('/')
-  const way = page.getByRole('link', { name: '6 choses à faire' })
+  const way = page.getByRole('link', { name: '7 choses à faire' })
   await way.click()
   await expect(title(page, 'À faire')).toBeVisible()
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Importer', 'Classer', 'Vérifier', 'Confirmer', 'Budget'])
@@ -50,7 +56,9 @@ test('the five steps, each button opening its screen and coming back with what i
   await expect(step('Classer')).toContainText('2 opérations sans catégorie')
   await expect(step('Vérifier')).toContainText('n’est pas contrôlé')
   await expect(step('Vérifier')).toContainText('1 ligne de banque à relier')
+  await expect(step('Confirmer').getByRole('listitem')).toHaveCount(2)
   await expect(step('Confirmer')).toContainText('Loyer · en retard depuis le')
+  await expect(step('Confirmer')).toContainText('de Courant vers Épargne · en retard depuis le')
   await expect(step('Budget')).toContainText(/au-dessus de\s40,00\sCHF/)
   await accessible(page, 'todo')
   await page.setViewportSize({ width: 390, height: 844 })
@@ -92,10 +100,12 @@ test('the five steps, each button opening its screen and coming back with what i
   await expect(page).toHaveURL(new RegExp(`/accounts/${courant}$`))
   await back()
 
-  // What is done leaves the page.
-  await press('Confirmer', /^Voir/)
-  await page.getByRole('button', { name: 'Confirmer', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Confirmer', exact: true })).toHaveCount(0)
-  await back()
+  // What is done leaves the page: the transfer confirmed by one side is confirmed for both.
+  for (const name of [/^Voir : Loyer/, /^Voir : de Courant/]) {
+    await press('Confirmer', name)
+    await page.getByRole('button', { name: 'Confirmer', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Confirmer', exact: true })).toHaveCount(0)
+    await back()
+  }
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Importer', 'Classer', 'Vérifier', 'Budget'])
 })

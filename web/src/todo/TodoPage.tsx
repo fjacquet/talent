@@ -80,7 +80,10 @@ export function TodoPage() {
           {late.length > 0 && (
             <Step title={t('todoConfirm')}>
               {late.map((o) => {
-                const title = operationTitle(o, books.accounts, books.categories, t)
+                // A transfer between two accounts that one reads is said as such, whatever its payee.
+                const other = o.transfer && books.accounts.get(o.transfer.counterpart)?.name
+                const [from, to] = o.amount.amount.startsWith('-') ? [name(o.account_id), other] : [other, name(o.account_id)]
+                const title = other ? t('todoTransfer', { from, to }) : operationTitle(o, books.accounts, books.categories, t)
                 return row(
                   o.account_id,
                   `${title} · ${t('todoLate', { date: day(dayOf(o)) })}`,
