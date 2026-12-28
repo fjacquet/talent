@@ -27,8 +27,8 @@ func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]O
 	return s.operations(ctx, tx, ids)
 }
 
-// mayEdit reports that the caller may edit account: out of sight and read only answer alike.
-func (s *Service) mayEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
+// canEdit reports that the caller may edit account: out of sight and read only answer alike.
+func (s *Service) canEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
 	err := s.require(ctx, tx, account, LevelEdit)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
 		return false, nil
@@ -47,7 +47,7 @@ func (s *Service) editsBoth(ctx context.Context, tx pgx.Tx, o *Operation) (bool,
 		if x.ID == o.ID {
 			continue
 		}
-		if ok, err := s.mayEdit(ctx, tx, x.Account); ok || err != nil {
+		if ok, err := s.canEdit(ctx, tx, x.Account); ok || err != nil {
 			return ok, err
 		}
 	}
@@ -69,7 +69,7 @@ func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operat
 		if x.ID == o.ID || x.State == "cancelled" || x.StatementID != nil || x.ClearedBy != nil {
 			continue
 		}
-		if ok, err := s.mayEdit(ctx, tx, x.Account); err != nil {
+		if ok, err := s.canEdit(ctx, tx, x.Account); err != nil {
 			return nil, err
 		} else if !ok {
 			continue
@@ -290,7 +290,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		var live []*Operation
 		var reach bool
 		for i := range list {
-			if ok, err := s.mayEdit(ctx, tx, list[i].Account); err != nil {
+			if ok, err := s.canEdit(ctx, tx, list[i].Account); err != nil {
 				return err
 			} else if !ok {
 				continue
