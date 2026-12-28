@@ -9261,6 +9261,7 @@ export interface components {
             /** @description Still expected of the open ones, by currency */
             totals: components["schemas"]["Money"][];
         };
+        /** @description before is the amount before, when the last one is more */
         Regular: {
             /** Format: uuid */
             payee_id: string;
@@ -9277,7 +9278,6 @@ export interface components {
             last: components["schemas"]["Money"];
             /** Format: date */
             last_on: string;
-            /** @description The amount before, when the last one is more */
             before?: components["schemas"]["Money"];
             /** Format: date */
             next_on: string;
