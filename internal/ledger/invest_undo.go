@@ -176,11 +176,10 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 			return block("changed")
 		}
 		if step.current != nil {
+			// now has refused an operation that is there although the action left none.
 			left := &Operation{}
-			if raw := after[id]; raw != nil {
-				if err := json.Unmarshal(raw, left); err != nil {
-					return p, u, err
-				}
+			if err := json.Unmarshal(after[id], left); err != nil {
+				return p, u, err
 			}
 			if clearedSince(step.current, left) {
 				return block("changed")
