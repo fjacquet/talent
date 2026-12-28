@@ -116,7 +116,7 @@ func TestMCPToolsByPerson(t *testing.T) {
 				t.Errorf("no answer to the holder holds %q", want)
 			}
 		}
-		for _, secret := range []string{tokens[holder], "Hidden-", "17.31", "70958.56"} {
+		for _, secret := range []string{tokens[holder], "Hidden-", "-17.31", "70958.56"} {
 			if strings.Contains(s.log.String(), secret) {
 				t.Errorf("the log holds %q", secret)
 			}

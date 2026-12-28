@@ -145,7 +145,8 @@ func TestPrivateToShared(t *testing.T) {
 	}
 	raw, err := json.Marshal([]any{b.get(b.Bruno, in.InID), page, history, b.accounts(b.Bruno), b.next(b.Bruno)})
 	b.must(err)
-	for _, hidden := range []string{b.Euros.String(), in.OutID.String(), "Euros", "EUR", "61.77", "60.44", "1.33", "0.9627", "secret"} {
+	// As amounts are written, after a quote or a sign: the seconds of a time may read 11.33.
+	for _, hidden := range []string{b.Euros.String(), in.OutID.String(), "Euros", "EUR", "61.77", "60.44", `"1.33`, "-1.33", `"0.9627`, "secret"} {
 		if strings.Contains(string(raw), hidden) {
 			t.Errorf("Bruno reads %q: %s", hidden, raw)
 		}
