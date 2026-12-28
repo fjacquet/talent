@@ -1,7 +1,7 @@
 // Reading and adding without network (tests 9, 27 and 30): nothing entered is lost or counted twice, and
 // what a device keeps is shown to nobody else.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, member, operation, share, spaceId, start } from './app'
+import { accessible, account, call, member, operation, share, spaceId, start, stored } from './app'
 import { button, expect, installed, keepNothing, openApp, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
@@ -13,24 +13,6 @@ const shot = async (page: Page, name: string) => shots && (await page.screenshot
 
 type Op = { id: string; amount: { amount: string }; payee?: string }
 const entered = async (page: Page, space: string) => (await call<{ operations: Op[] }>(page, 'GET', `/spaces/${space}/operations`)).operations
-
-/** What the device keeps, as it is. */
-const stored = (page: Page, store: 'copy' | 'queue') =>
-  page.evaluate(
-    (store) =>
-      new Promise<Record<string, unknown>[]>((resolve, reject) => {
-        const open = indexedDB.open('talent', 1)
-        open.onerror = () => reject(open.error)
-        open.onsuccess = () => {
-          const all = open.result.transaction(store).objectStore(store).getAll()
-          all.onsuccess = () => {
-            open.result.close()
-            resolve(all.result.filter((e) => e.key !== 'erased'))
-          }
-        }
-      }),
-    store,
-  )
 
 /** All the operations of the family, whoever may see them. */
 const written = (server: Parameters<typeof start>[1], space: string) =>
