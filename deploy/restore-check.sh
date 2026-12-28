@@ -24,6 +24,12 @@ image=$(docker inspect -f '{{.Image}}' "$PG_CONTAINER")
 # The default is applied inside the container, so that a docker error still stops the script.
 superuser=$(docker exec "$PG_CONTAINER" sh -c 'echo "${POSTGRES_USER:-postgres}"')
 
+# A power loss or a kill leaves a stopped instance holding a copy of the database. Anchored: only names
+# that start as ours do, on a server that others share. A check under way is running, and is left alone.
+for old in $(docker ps -aq --filter 'name=^/?talent-restore-check-' --filter status=exited); do
+  docker rm -f -v "$old" >/dev/null || true
+done
+
 name=talent-restore-check-$$-$RANDOM
 trap 'docker rm -f -v "$name" >/dev/null 2>&1 || true' EXIT
 POSTGRES_PASSWORD=$(openssl rand -hex 32)

@@ -15,7 +15,7 @@ export COMPOSE_PROJECT_NAME=$id
 export RESTIC_CACHE_DIR=$work/cache
 
 cleanup() {
-  docker rm -f -v "$pg" >/dev/null 2>&1 || true
+  docker rm -f -v "$pg" "talent-restore-check-$$-leftover" "$id-talent-restore-check-other" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -258,6 +258,21 @@ grep -q '^run .*--cpus 1 --oom-score-adj 1000 ' docker.log || fail "the throwawa
 [ "$(sql 'SELECT rolname, rolpassword FROM pg_authid ORDER BY 1' postgres)" = "$hashes" ] || fail "the live roles changed"
 
 good=$(latest)
+
+# A power loss or a kill leaves a stopped throwaway instance holding a copy of the database: the next
+# check removes it with its volume, and nothing that another application runs on the server.
+leftover=talent-restore-check-$$-leftover
+other=$id-talent-restore-check-other
+docker run --name "$leftover" pgvector/pgvector:pg18 true >/dev/null
+docker run --name "$other" pgvector/pgvector:pg18 true >/dev/null
+volume=$(docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' "$leftover")
+[ -n "$volume" ] || fail "the leftover has no volume"
+run ./restore-check.sh
+[ "$status" = 0 ] || fail "restore check with a leftover"
+! docker inspect "$leftover" >/dev/null 2>&1 || fail "the leftover of an earlier check is kept"
+! docker volume inspect "$volume" >/dev/null 2>&1 || fail "the leftover's copy of the database is kept"
+docker inspect "$other" >/dev/null 2>&1 || fail "a container of another name was removed"
+docker rm -f -v "$other" >/dev/null
 
 # A docker error is not "POSTGRES_USER is unset", and a database without Talent's tables is not a success.
 FAIL_USER_PROBE=1 run ./restore-check.sh
