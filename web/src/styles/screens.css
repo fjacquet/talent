@@ -463,8 +463,11 @@
     font-size: 0.9rem;
   }
 
-  .shortcuts .mark {
+  /* `.mark` comes later in this sheet: more precise than it. */
+  .sidebar .shortcuts .mark {
     grid-row: span 2;
+    align-self: center;
+    color: var(--on-green-soft);
   }
 
   .shortcuts .name {
