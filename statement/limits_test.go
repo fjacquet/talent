@@ -67,3 +67,13 @@ func TestManyTextsOfAnEntryJoinFast(t *testing.T) {
 		t.Errorf("took %v", d)
 	}
 }
+
+// Figures and currency may be kept apart by spaces that a line break does not cut.
+func TestMoneyWithNoBreakSpaces(t *testing.T) {
+	for _, s := range []string{"69 924,87 CHF", "69\u202f924,87\u00a0CHF", "69\u00a0924,87\u202fCHF"} {
+		amount, cur, ok := frenchMoney(s)
+		if !ok || cur != "CHF" || amount.String() != "69924.87" {
+			t.Errorf("%q = %s %q %v", s, amount, cur, ok)
+		}
+	}
+}
