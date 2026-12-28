@@ -102,3 +102,15 @@ test('an amount of fifteen digits breaks no screen', async ({ page, server, auth
   expect(await row.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
   expect((await row.locator('.name').boundingBox())!.width).toBeGreaterThanOrEqual(48)
 })
+
+test('the menu shows an ordinary large balance whole, with its currency', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '0')).id
+  await operation(page, space, courant, '-1234567', 'CHF')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  const balance = page.locator('.sidebar .shortcuts a', { hasText: 'Courant' }).locator('.name + *')
+  await expect(balance).toContainText(amount('−1 234 567 CHF'))
+  expect(await balance.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+})

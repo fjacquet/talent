@@ -457,7 +457,7 @@
   /* One line each: the mark, the name cut short, the balance. */
   .sidebar nav .shortcuts a {
     display: grid;
-    grid-template-columns: auto minmax(4rem, 1fr) minmax(0, auto);
+    grid-template-columns: auto minmax(3rem, 1fr) minmax(0, auto);
     column-gap: 0.4rem;
     min-height: 32px;
     padding-inline: 0.75rem 0.4rem;
@@ -582,7 +582,7 @@
 
   .menubar .shortcuts a {
     display: grid;
-    grid-template-columns: auto minmax(4rem, 1fr) minmax(0, auto);
+    grid-template-columns: auto minmax(3rem, 1fr) minmax(0, auto);
     align-items: center;
     column-gap: 0.5rem;
     min-height: 44px;
