@@ -326,6 +326,11 @@ func TestExportReadBack(t *testing.T) {
 	sent = c.want(c.do("GET", s.fill("/spaces/{space}/imports/preview", holder), ""), http.StatusOK)
 	c.want(c.do("POST", s.fill("/spaces/{space}/imports/preview/commit", holder), `{"digest":"`+sent["digest"].(string)+`"}`), http.StatusOK)
 
+	// An earlier recovery, whose line has to come back with the history.
+	trace := "SELECT talent.trace_recovery((SELECT user_id FROM talent.membership WHERE space_id = $1 AND role = 'admin' LIMIT 1))"
+	if _, err := s.db.Super.Exec(ctx, trace, s.spaces[holder]); err != nil {
+		t.Fatal(err)
+	}
 	first := s.export(t, holder, "fr")
 	other := newWorld(t)
 	// A try that fails in the middle writes nothing of the books, and can be run again.
@@ -390,7 +395,7 @@ func TestExportReadBack(t *testing.T) {
 			t.Errorf("%s differs:\n%s\n%s", path, was, is)
 		}
 	}
-	if n := other.count("SELECT count(*) FROM talent.change_log WHERE object = 'recovery'"); n != 1 {
+	if n := other.count("SELECT count(*) FROM talent.change_log WHERE object = 'recovery'"); n != 2 {
 		t.Errorf("%d lines of recovery", n)
 	}
 	// No key for the others, the space closed to restoring, and the family not there twice.
