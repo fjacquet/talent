@@ -1033,6 +1033,7 @@
   "sidesToLink_one": "{{count}} ligne à relier",
   "sidesToLink_other": "{{count}} lignes à relier",
   "sidesLinked": "reliée",
+  "sidesHere": "reliée : {{amount}} ici",
   "sidesOpen": "à relier",
   "sidesFor": "À relier : {{line}}, {{amount}}",
   "sidesNoLikely": "Aucune opération du même montant à une date proche.",

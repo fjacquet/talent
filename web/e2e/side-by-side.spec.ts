@@ -49,6 +49,10 @@ test('a whole session by keyboard ends with no gap and a validated statement', a
   await expect(bank.getByRole('status')).toHaveText('2 lignes à relier')
   await expect(bank.locator('li')).toHaveCount(3)
   await expect(button(page, 'Valider le relevé')).toBeDisabled()
+  // Both sides begin above the fold of a laptop.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(bank.locator('li').nth(2)).toBeInViewport({ ratio: 1 })
+  await expect(talent.getByRole('checkbox').nth(2)).toBeInViewport({ ratio: 1 })
 
   // The first line to link is the latest; pointing at it shows the likely operation, first at the right.
   const cafe = bank.getByRole('button', { name: /Cafe/ })
@@ -71,7 +75,7 @@ test('a whole session by keyboard ends with no gap and a validated statement', a
     await page.getByRole('button', { name: 'Fermer' }).click()
     await bread.focus()
     await page.evaluate(() => {
-      scrollTo(0, 180)
+      scrollTo(0, 0)
       document.querySelectorAll('.bench ul, .bench-scroll').forEach((e) => (e.scrollTop = 0))
     })
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -81,6 +85,17 @@ test('a whole session by keyboard ends with no gap and a validated statement', a
   }
   await accessible(page, 'in the middle')
   await page.setViewportSize({ width: 1280, height: 844 })
+
+  // Enter on an operation that is not proposed for the line links nothing: the page of the line, both chosen.
+  await bread.focus()
+  await expect(talent.getByRole('button', { name: /^Relier : Boulangerie/ })).toBeVisible()
+  await talent.getByRole('checkbox', { name: /Marché/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(title(page, 'Relier la ligne')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: /Marché/ })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: /Dubois/ })).not.toBeChecked()
+  await page.goBack()
+  await expect(bank.getByRole('status')).toHaveText('1 ligne à relier')
 
   // From the right side, on the operation itself.
   await bread.focus()

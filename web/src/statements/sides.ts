@@ -3,21 +3,32 @@ import { sum } from '../linking/queries'
 import { D, type Money } from '../money/money'
 
 type Line = { id: string; date: string; amount: Money; text: string }
-type Seen = { items: { operation: { id: string }; lines?: Line[] }[]; unlinked: (Line & { left: Money })[] }
+type Linked = Line & { total: Money }
+type Seen = { items: { operation: { id: string }; lines?: Linked[] }[]; unlinked: (Line & { left: Money })[] }
 
-export type BankRow = Line & { left?: Money; operations: string[] }
+/** `here`: what the operations of this statement hold of a linked line, when that is not all of it. */
+export type BankRow = Line & { left?: Money; here?: Money; operations: string[] }
 
 /** One row for a line, whatever it is on: those still to link first, each the latest first. */
 export function bankRows(view: Seen): BankRow[] {
-  const on = view.items.flatMap((item) => (item.lines ?? []).map((line) => ({ ...line, operation: item.operation.id })))
+  const parts = new Map<string, (Linked & { operation: string })[]>()
+  for (const item of view.items) {
+    for (const line of item.lines ?? []) {
+      const on = parts.get(line.id)
+      const part = { ...line, operation: item.operation.id }
+      if (on) on.push(part)
+      else parts.set(line.id, [part])
+    }
+  }
   const open = new Map(view.unlinked.map((line) => [line.id, line]))
-  const ids = new Set([...open.keys(), ...on.map((l) => l.id)])
-  const rows = [...ids].map((id) => {
-    const parts = on.filter((l) => l.id === id)
-    // An open line says its whole amount; a linked one is the sum of its parts.
-    const line = open.get(id) ?? { ...parts[0], amount: sum(parts[0].amount.currency, ...parts.map((p) => p.amount)) }
-    const { date, amount, text } = line
-    return { id, date, amount, text, left: open.get(id)?.left, operations: parts.map((p) => p.operation) }
+  const rows = [...new Set([...open.keys(), ...parts.keys()])].map((id): BankRow => {
+    const on = parts.get(id) ?? []
+    const operations = on.map((p) => p.operation)
+    const unlinked = open.get(id)
+    if (unlinked) return { id, date: unlinked.date, amount: unlinked.amount, text: unlinked.text, left: unlinked.left, operations }
+    const { date, total, text } = on[0]
+    const here = sum(total.currency, ...on.map((p) => p.amount))
+    return { id, date, amount: total, text, here: new D(here.amount).eq(total.amount) ? undefined : here, operations }
   })
   return rows.sort((a, b) => Number(!a.left) - Number(!b.left) || b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
 }

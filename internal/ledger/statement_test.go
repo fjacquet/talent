@@ -285,7 +285,8 @@ func TestStatementAndBank(t *testing.T) {
 	}
 	// Each operation comes with the lines of the bank on it, for the two to be shown side by side.
 	for _, i := range v.Lines {
-		if len(i.Lines) != 1 || i.Lines[0].Amount.String() != i.Operation.Amount.String() {
+		if len(i.Lines) != 1 || i.Lines[0].Amount.String() != i.Operation.Amount.String() ||
+			i.Lines[0].Total.String() != i.Operation.Amount.String() {
 			t.Fatalf("lines of the bank = %+v", i)
 		}
 	}

@@ -3190,11 +3190,12 @@ components:
               items:
                 type: object
                 additionalProperties: false
-                required: [id, date, amount, text]
+                required: [id, date, amount, total, text]
                 properties:
                   id: { type: string, format: uuid }
                   date: { type: string, format: date }
                   amount: { $ref: "#/components/schemas/Money" }
+                  total: { $ref: "#/components/schemas/Money", description: "What the whole line says" }
                   text: { type: string }
     TransferState: { type: string, enum: [complete, awaiting] }
     TransferRef:
@@ -4206,11 +4207,12 @@ components:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [id, date, amount, text]
+                  required: [id, date, amount, total, text]
                   properties:
                     id: { type: string, format: uuid }
                     date: { type: string, format: date }
                     amount: { $ref: "#/components/schemas/Money" }
+                    total: { $ref: "#/components/schemas/Money", description: "What the whole line says" }
                     text: { type: string }
         unlinked:
           type: array

@@ -2,9 +2,9 @@ import { describe, expect, test } from 'vitest'
 import { bankRows, likely, nextToLink } from './sides'
 
 const chf = (amount: string) => ({ amount, currency: 'CHF' })
-const on = (op: string, lines: [string, string, string][]) => ({
+const on = (op: string, lines: [string, string, string, string?][]) => ({
   operation: { id: op },
-  lines: lines.map(([id, date, amount]) => ({ id, date, amount: chf(amount), text: id })),
+  lines: lines.map(([id, date, amount, total = amount]) => ({ id, date, amount: chf(amount), total: chf(total), text: id })),
 })
 
 describe('the lines of the bank of a statement', () => {
@@ -12,8 +12,10 @@ describe('the lines of the bank of a statement', () => {
     items: [
       on('a', [['whole', '2026-01-05', '-20.00']]),
       // One line on two operations, and part of an open one.
-      on('b', [['shared', '2026-01-09', '-100.00'], ['open', '2026-01-02', '-10.00']]),
-      on('c', [['shared', '2026-01-09', '-50.00']]),
+      on('b', [['shared', '2026-01-09', '-100.00', '-150.00'], ['open', '2026-01-02', '-10.00', '-30.00']]),
+      on('c', [['shared', '2026-01-09', '-50.00', '-150.00']]),
+      // The other 40 are on an operation that this statement does not hold.
+      on('d', [['split', '2026-01-03', '-60.00', '-100.00']]),
     ],
     unlinked: [
       { id: 'open', date: '2026-01-02', amount: chf('-30.00'), left: chf('-20.00'), text: 'open' },
@@ -23,11 +25,12 @@ describe('the lines of the bank of a statement', () => {
   const rows = bankRows(view)
 
   test('one row for a line, those to link first, each latest first', () => {
-    expect(rows.map((r) => [r.id, r.amount.amount, r.left?.amount, r.operations.join()])).toEqual([
-      ['alone', '-7.00', '-7.00', ''],
-      ['open', '-30.00', '-20.00', 'b'],
-      ['shared', '-150', undefined, 'b,c'],
-      ['whole', '-20', undefined, 'a'],
+    expect(rows.map((r) => [r.id, r.amount.amount, r.here?.amount, r.left?.amount, r.operations.join()])).toEqual([
+      ['alone', '-7.00', undefined, '-7.00', ''],
+      ['open', '-30.00', undefined, '-20.00', 'b'],
+      ['shared', '-150.00', undefined, undefined, 'b,c'],
+      ['whole', '-20.00', undefined, undefined, 'a'],
+      ['split', '-100.00', '-60', undefined, 'd'],
     ])
   })
 

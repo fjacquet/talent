@@ -32,7 +32,8 @@ initial, le total coché, le solde final, l'écart et **Valider le relevé** res
   prévues aussi) s'affichent en tête à droite, avec **Relier**. **Relier autrement** ouvre
   la page de la ligne, pour plusieurs opérations ou un montant différent.
 - Au clavier : haut et bas parcourent un côté, gauche et droite en changent, **Espace** coche une
-  opération, **Entrée** relie la ligne et l'opération choisie, puis passe à la ligne suivante.
+  opération, **Entrée** relie la ligne à une opération probable, puis passe à la ligne suivante. Sur une autre
+  opération, elle ouvre **Relier autrement** avec les deux choisies : rien n'est relié sans que vous l'ayez vu.
 
 ## Les lignes à traiter
 

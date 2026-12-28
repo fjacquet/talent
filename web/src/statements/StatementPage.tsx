@@ -92,8 +92,8 @@ function Screen({ id }: { id: string }) {
   const question = { asking, setAsking }
   const actions = done ? <Locked view={view} {...question} /> : canEdit(account) && <Actions view={view} none={none} short={wide} {...question} />
   return (
-    <Page title={t(done ? 'statementValidated' : 'statement', { date: writtenDate(view.to) })} eyebrow={account?.name} head={wide ? undefined : said}>
-      {back}
+    <Page title={t(done ? 'statementValidated' : 'statement', { date: writtenDate(view.to) })} eyebrow={account?.name} head={wide ? back : said}>
+      {!wide && back}
       {wide ? (
         <SideBySide view={view} books={books} editable={editable} queryKey={key}>
           {facts}

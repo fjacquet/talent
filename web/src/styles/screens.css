@@ -2716,8 +2716,33 @@ fieldset.card.doubt.answered {
   max-width: 80rem;
 }
 
+/* A compact head: whose account, the title and the way back on one line. */
 .shell .hero:has(+ .page-body .bench) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
   max-width: 78rem;
+  margin-top: 0.75rem;
+  padding-block: 0.25rem;
+}
+
+.hero:has(+ .page-body .bench) .eyebrow,
+.hero:has(+ .page-body .bench) h1 {
+  margin: 0;
+}
+
+.hero:has(+ .page-body .bench) h1 {
+  font-size: 1.25rem;
+}
+
+.hero:has(+ .page-body .bench) .back {
+  margin-inline-start: auto;
+  color: var(--on-green);
+}
+
+.page-body:has(.bench) {
+  padding-top: 0.75rem;
 }
 
 .bench {
@@ -2740,7 +2765,8 @@ fieldset.card.doubt.answered {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 2rem;
+  gap: 0.25rem 2rem;
+  padding-block: 0.6rem;
 }
 
 .bench-bar .facts {
@@ -2753,9 +2779,16 @@ fieldset.card.doubt.answered {
   display: block;
 }
 
+/* The gap on one line, as high as the figures beside it. */
 .bench-bar .statement-gap {
-  align-items: flex-end;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.75rem;
   margin-inline-start: auto;
+}
+
+.bench-bar .hero-figure {
+  font-size: 1.6rem;
 }
 
 .bench-actions {
@@ -2766,7 +2799,6 @@ fieldset.card.doubt.answered {
   gap: 0.5rem 1rem;
 }
 
-.bench-actions .hint,
 .bench-actions .error {
   flex-basis: 100%;
 }
@@ -2776,7 +2808,27 @@ fieldset.card.doubt.answered {
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
-  height: max(28rem, 100dvh - 14rem);
+  height: max(24rem, 100dvh - 11rem);
+}
+
+/* The name of a side and what it says of itself on one line, and the search on one too. */
+.bench-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+
+.bench label.field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bench label.field input {
+  flex: 1;
+  width: auto;
+  min-height: 44px;
 }
 
 .bench .bench-scroll,

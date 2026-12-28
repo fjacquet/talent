@@ -20,11 +20,13 @@ type BankText struct {
 	Lines []LinkedLine `json:"lines"`
 }
 
-// LinkedLine is a bank line on an operation, with the part of it that is on that operation.
+// LinkedLine is a bank line on an operation: Amount is the part of it that is on that operation,
+// Total what the whole line says.
 type LinkedLine struct {
 	ID     uuid.UUID   `json:"id"`
 	Date   Date        `json:"date"`
 	Amount money.Money `json:"amount"`
+	Total  money.Money `json:"total"`
 	Text   string      `json:"text"`
 }
 
@@ -59,7 +61,7 @@ func bankText(ctx context.Context, tx pgx.Tx, o Operation) (*BankText, error) {
 
 // linkedLines are the bank lines on each of the operations, which all hold the currency, oldest first.
 func linkedLines(ctx context.Context, tx pgx.Tx, operations []uuid.UUID, currency string) (map[uuid.UUID][]LinkedLine, error) {
-	rows, err := tx.Query(ctx, `SELECT a.operation_id, l.id, coalesce(l.booked_on, l.operated_on, l.value_on)::text, a.amount::text, l.text
+	rows, err := tx.Query(ctx, `SELECT a.operation_id, l.id, coalesce(l.booked_on, l.operated_on, l.value_on)::text, a.amount::text, l.amount::text, l.text
 		FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
 		WHERE a.space_id = `+curSpace+` AND a.operation_id = ANY($1) ORDER BY 3, l.id`, operations)
 	if err != nil {
@@ -68,11 +70,13 @@ func linkedLines(ctx context.Context, tx pgx.Tx, operations []uuid.UUID, currenc
 	out := map[uuid.UUID][]LinkedLine{}
 	var operation uuid.UUID
 	var line LinkedLine
-	var amount string
-	_, err = pgx.ForEachRow(rows, []any{&operation, &line.ID, &line.Date, &amount, &line.Text}, func() (err error) {
-		line.Amount, err = money.Parse(amount, currency)
+	var amount, total string
+	_, err = pgx.ForEachRow(rows, []any{&operation, &line.ID, &line.Date, &amount, &total, &line.Text}, func() error {
+		var err1, err2 error
+		line.Amount, err1 = money.Parse(amount, currency)
+		line.Total, err2 = money.Parse(total, currency)
 		out[operation] = append(out[operation], line)
-		return err
+		return errors.Join(err1, err2)
 	})
 	return out, err
 }

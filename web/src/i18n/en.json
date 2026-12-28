@@ -1033,6 +1033,7 @@
   "sidesToLink_one": "{{count}} line to link",
   "sidesToLink_other": "{{count}} lines to link",
   "sidesLinked": "linked",
+  "sidesHere": "linked: {{amount}} here",
   "sidesOpen": "to link",
   "sidesFor": "To link: {{line}}, {{amount}}",
   "sidesNoLikely": "No transaction of the same amount on a near date.",

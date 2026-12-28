@@ -7005,6 +7005,8 @@ export interface components {
                     /** Format: date */
                     date: string;
                     amount: components["schemas"]["Money"];
+                    /** @description What the whole line says */
+                    total: components["schemas"]["Money"];
                     text: string;
                 }[];
             };
@@ -8040,6 +8042,8 @@ export interface components {
                     /** Format: date */
                     date: string;
                     amount: components["schemas"]["Money"];
+                    /** @description What the whole line says */
+                    total: components["schemas"]["Money"];
                     text: string;
                 }[];
             }[];

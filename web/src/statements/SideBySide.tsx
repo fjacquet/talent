@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Lock } from 'lucide-react'
 import { memo, useMemo, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
@@ -37,6 +37,7 @@ export function SideBySide({ view, books, editable, queryKey, children }: { view
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
+  const navigate = useNavigate()
   const toast = useToast()
   const undo = useUndo()
   const { busy, error, run } = useAction()
@@ -65,10 +66,10 @@ export function SideBySide({ view, books, editable, queryKey, children }: { view
       : lines.filter((l) => l.operations.includes(pointed?.id ?? '')).map((l) => l.id),
   )
 
-  /** Puts what is left of the picked line on an operation of that very amount; anything else is for the page of the line. */
+  /** Puts what is left of the picked line on an operation that the likely list proposes for it, and on no other. */
   function link(operation: string) {
-    const c = candidates.find((x) => x.operation.id === operation)
-    if (busy || !toLink || !c || c.left.amount !== toLink.left.amount) return
+    const c = probable.find((x) => x.operation.id === operation)
+    if (busy || !toLink || !c) return
     const next = nextToLink(lines, toLink.id)
     void run(async () => {
       try {
@@ -114,7 +115,10 @@ export function SideBySide({ view, books, editable, queryKey, children }: { view
       else to = all('.bench-likely [data-row]')[0]
       if (!to) return event.preventDefault()
     } else if (event.key === 'Enter' && target instanceof HTMLInputElement) {
-      link(at(target)!.id)
+      const { id } = at(target)!
+      if (probable.some((c) => c.operation.id === id)) link(id)
+      // Any other is chosen on the page of the line, where it is seen before it is linked.
+      else if (toLink && candidates.some((c) => c.operation.id === id)) navigate(`/accounts/${view.account_id}/lines/${toLink.id}?operation=${id}`)
     } else return
     event.preventDefault()
     to?.focus()
@@ -133,10 +137,12 @@ export function SideBySide({ view, books, editable, queryKey, children }: { view
       <div className="card bench-bar">{children}</div>
       {editable && <p className="hint bench-keys">{t('sidesKeys')}</p>}
       <section aria-labelledby="sides-bank">
-        <h2 id="sides-bank">{t('sidesBank')}</h2>
-        <p className="hint" role="status">
-          {lines.length === 0 ? t('sidesNoLine') : view.unlinked.length === 0 ? t('sidesAllLinked') : t('sidesToLink', { count: view.unlinked.length })}
-        </p>
+        <div className="bench-head">
+          <h2 id="sides-bank">{t('sidesBank')}</h2>
+          <p className="hint" role="status">
+            {lines.length === 0 ? t('sidesNoLine') : view.unlinked.length === 0 ? t('sidesAllLinked') : t('sidesToLink', { count: view.unlinked.length })}
+          </p>
+        </div>
         <ul className="card list">
           {lines.map((l) => (
             <Line key={l.id} line={l} picked={l.id === picked} pointed={marked.has(l.id)} />
@@ -144,10 +150,12 @@ export function SideBySide({ view, books, editable, queryKey, children }: { view
         </ul>
       </section>
       <section aria-labelledby="sides-talent">
-        <h2 id="sides-talent">{t('sidesTalent')}</h2>
-        <p className="hint" role="status">
-          {t('statementCount', { ticked, others: items.length - ticked })}
-        </p>
+        <div className="bench-head">
+          <h2 id="sides-talent">{t('sidesTalent')}</h2>
+          <p className="hint" role="status">
+            {t('statementCount', { ticked, others: items.length - ticked })}
+          </p>
+        </div>
         <label className="field">
           <span>{t('statementSearch')}</span>
           <input type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
@@ -205,7 +213,9 @@ const said = (m: Amount) => <Money value={m.amount} currency={m.currency} signed
 const Line = memo(function Line({ line, picked, pointed }: { line: BankRow; picked: boolean; pointed: boolean }) {
   const { t, i18n } = useTranslation()
   const state = !line.left
-    ? t('sidesLinked')
+    ? line.here
+      ? t('sidesHere', { amount: formatMoney(line.here, i18n.language).replace('-', '−') })
+      : t('sidesLinked')
     : line.left.amount === line.amount.amount
       ? t('sidesOpen')
       : t('lineLeft', { amount: formatMoney(line.left, i18n.language).replace('-', '−') })
