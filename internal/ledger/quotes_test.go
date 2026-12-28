@@ -677,9 +677,10 @@ func coin(symbol, currency string, closes ...string) quotes.History {
 func TestFindListings(t *testing.T) {
 	base, _ := investBook(t)
 	f := &fakeSource{found: map[string][]string{"BTC": {"BTC", "BTC-USD"}, "CH0000000001": {"INV.DE", "INV.SW"},
-		"NESN.SW": {"NESN.SW"}, "MANY": {"M1", "M2", "M3", "M4", "M5", "M6"}},
+		"NESN.SW": {"NESN.SW"}, "SHR": {"SHR"}, "MANY": {"M1", "M2", "M3", "M4", "M5", "M6"}},
 		listings: map[string]quotes.History{
 			"BTC":     listing("BTC", "USD", "2026-04-14", "30"),
+			"SHR":     listing("SHR", "USD", "2026-04-14", "5"),
 			"BTC-CHF": coin("BTC-CHF", "CHF", "2026-04-13", "7", "2026-04-14", "8"),
 			"BTC-USD": coin("BTC-USD", "USD", "2026-04-14", "9"),
 			"INV.DE":  listing("INV.DE", "EUR", "2026-04-14", "8"),
@@ -705,8 +706,14 @@ func TestFindListings(t *testing.T) {
 		got[2].Nature != "security" || got[2].Name != "Name of BTC" {
 		t.Fatalf("%+v", got)
 	}
-	if asked := f.take(); !slices.Equal(asked, []string{"BTC 2026-04-01", "BTC-CHF 2026-04-01", "BTC-USD 2026-04-01", "search BTC"}) {
+	if asked := f.take(); !slices.Equal(asked, []string{"BTC 2026-04-01", "BTC-CHF 2026-04-01", "BTC-USD 2026-04-01"}) {
 		t.Fatalf("asked %v", asked)
+	}
+	// A plain share has no pair that answers: the search is asked too.
+	got = find("SHR")
+	if asked := f.take(); !slices.Equal(symbols(got), []string{"SHR"}) ||
+		!slices.Equal(asked, []string{"SHR 2026-04-01", "SHR-CHF 2026-04-01", "SHR-USD 2026-04-01", "search SHR"}) {
+		t.Fatalf("%+v, asked %v", got, asked)
 	}
 	// An ISIN goes to the search alone.
 	got = find("ch00 0000 0001")
@@ -757,7 +764,11 @@ func TestFindListingsOnADay(t *testing.T) {
 	base, _ := investBook(t)
 	split := listing("SPLIT", "CHF", "2026-02-27", "100", "2026-03-10", "25")
 	split.Splits = []quotes.Split{{Day: "2026-03-09", Numerator: "4", Denominator: "1"}}
+	// No close between Friday 2026-03-06 and the split of the Monday after.
+	gap := listing("GAP", "CHF", "2026-03-06", "100")
+	gap.Splits = []quotes.Split{{Day: "2026-03-09", Numerator: "4", Denominator: "1"}}
 	f := &fakeSource{listings: map[string]quotes.History{
+		"GAP": gap,
 		// 2026-03-01 is a Sunday; what comes after is not the price of that day.
 		"AAA":   listing("AAA", "CHF", "2026-02-26", "10", "2026-02-27", "11", "2026-03-02", "12"),
 		"SPLIT": split,
@@ -791,7 +802,24 @@ func TestFindListingsOnADay(t *testing.T) {
 	if c := on("SPLIT", "2026-03-01"); !c.Split || c.Price != "" || c.Day != "" {
 		t.Fatalf("split = %+v", c)
 	}
-	// A split of that day or before is in the price.
+	// A split since the close found leaves it in units that are no longer those of the day.
+	if c := on("GAP", "2026-03-09"); !c.Split || c.Price != "" || c.Day != "" {
+		t.Fatalf("split after the close = %+v", c)
+	}
+	if c := on("GAP", "2026-03-08"); !c.Split || c.Price != "" {
+		t.Fatalf("split after the day = %+v", c)
+	}
+	// Tomorrow is a day somewhere; what comes after is none yet.
+	if c := on("AAA", "2026-04-16"); c.Price != "" {
+		t.Fatalf("tomorrow = %+v", c)
+	}
+	f.take()
+	_, err := b.FindListings(ctx, b.Alice, b.Joint, "AAA", "2026-04-17")
+	invalidField(t, err, "day")
+	if asked := f.take(); len(asked) != 0 {
+		t.Fatalf("asked %v", asked)
+	}
+	// A split of that day or before is in the price of a close of that day or after it.
 	if c := on("SPLIT", "2026-03-10"); c.Split || c.Price != "25" {
 		t.Fatalf("after the split = %+v", c)
 	}

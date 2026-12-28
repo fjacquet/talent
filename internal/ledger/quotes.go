@@ -346,6 +346,9 @@ func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.
 		if err := checkDate(string(day), "day"); err != nil {
 			return out, err
 		}
+		if string(day) > s.now().UTC().AddDate(0, 0, 1).Format(time.DateOnly) {
+			return out, invalid("day")
+		}
 	}
 	var currency string
 	var stopped bool
@@ -378,7 +381,8 @@ func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.
 		if err == nil {
 			err = a.listings(query)
 		}
-		if err == nil {
+		// A pair that answered as a coin says what was typed: no search, a coin is three requests.
+		if err == nil && !slices.ContainsFunc(out.Candidates, func(c QuoteCandidate) bool { return c.Nature == "crypto" && c.Symbol != query }) {
 			err = a.search(query)
 		}
 	}
@@ -479,11 +483,15 @@ func (a asker) listings(symbols ...string) error {
 		if history.Crypto {
 			c.Name, c.Nature = strings.TrimSuffix(c.Name, " "+c.Currency), "crypto"
 		}
-		c.Split = a.day != "" && slices.ContainsFunc(history.Splits, func(x quotes.Split) bool { return x.Day > string(a.day) })
 		for _, x := range history.Closes {
-			if !c.Split && (a.day == "" || x.Day >= first && x.Day <= string(a.day)) {
+			if a.day == "" || x.Day >= first && x.Day <= string(a.day) {
 				c.Price, c.Day = x.Price, x.Day
 			}
+		}
+		// A split since the close, or since the day when there is none: its units are not those of today.
+		since := cmp.Or(c.Day, string(a.day))
+		if a.day != "" && slices.ContainsFunc(history.Splits, func(x quotes.Split) bool { return x.Day > since }) {
+			c.Price, c.Day, c.Split = "", "", true
 		}
 		a.out.Candidates = append(a.out.Candidates, c)
 	}
