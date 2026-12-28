@@ -505,6 +505,13 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 		}
 		k := print{p.account, base(p.text)}
 		ranks[k] = append(ranks[k], p.text)
+		// A reference may hold colons: one that ends like a rank is also a rank of what precedes it.
+		if i := strings.LastIndexByte(p.text, ':'); strings.HasPrefix(p.text, "ref:") && i > len("ref:1") {
+			if n, err := strconv.Atoi(p.text[i+1:]); err == nil && n > 1 {
+				k.text = p.text[:i]
+				ranks[k] = append(ranks[k], p.text)
+			}
+		}
 		return nil
 	}); err != nil {
 		return nil, err
@@ -586,41 +593,42 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 			}
 		}
 		var fresh []*importRow
+		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
 		if strings.HasPrefix(b, "ref:") {
-			n := 0
+			// The rows held already first, each under a rank of its own amount and day: a reference
+			// held with another amount or day names another movement, which is not lost.
 			for _, r := range list {
-				// A reference held with another amount or day names another movement: it is not lost.
-				for {
-					n++
-					held, ok := amounts[print{k.account, ranked(n)}]
-					if !ok {
-						r.fingerprint = ranked(n)
-					} else if sameMoney(&held, r.amount) && dates[print{k.account, ranked(n)}] == bookDate(r.data.Row) {
-						mark(r, ranked(n))
-					} else {
-						continue
-					}
-					break
+				i := slices.IndexFunc(have, func(f string) bool {
+					amount := amounts[print{k.account, f}]
+					return sameMoney(&amount, r.amount) && dates[print{k.account, f}] == bookDate(r.data.Row)
+				})
+				if i < 0 {
+					fresh = append(fresh, r)
+					continue
+				}
+				mark(r, have[i])
+				have = slices.Delete(have, i, i+1)
+			}
+		} else {
+			if securitiesFormats[d.format] != "" {
+				// Rows that only their fee tells apart pair with the line of their own amount first.
+				have = pairByAmount(list, have, func(f string) money.Money { return amounts[print{k.account, f}] })
+			}
+			for i, r := range list {
+				if i < len(have) {
+					mark(r, have[i])
+				} else {
+					fresh = append(fresh, r)
 				}
 			}
-			spares()
-			continue
 		}
-		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
-		if securitiesFormats[d.format] != "" {
-			// Rows that only their fee tells apart pair with the line of their own amount first.
-			have = pairByAmount(list, have, func(f string) money.Money { return amounts[print{k.account, f}] })
-		}
-		for i, r := range list {
-			if i < len(have) {
-				mark(r, have[i])
-			} else {
-				fresh = append(fresh, r)
-			}
-		}
+		// The others take the next ranks that nothing holds.
 		n := 1
 		for _, r := range fresh {
-			for slices.Contains(have, ranked(n)) {
+			for {
+				if _, ok := linked[print{k.account, ranked(n)}]; !ok {
+					break
+				}
 				n++
 			}
 			r.fingerprint = ranked(n)

@@ -681,3 +681,30 @@ func TestImportRowCap(t *testing.T) {
 		t.Fatalf("csv: err = %v", err)
 	}
 }
+
+// A reused reference met out of order: the row held already is found whatever its place in the file.
+func TestReusedReferenceOutOfOrderIsWrittenOnce(t *testing.T) {
+	b := newBook(t)
+	old := bankEntry{5, -2000, "X", "shop"}
+	all := []bankEntry{{1, -1000, "X", "fee"}, old}
+	b.load(b.Alice, camt(ibanJoint, 100000, 5, 5, all)) // the 5th alone
+	p, r := b.load(b.Alice, camt(ibanJoint, 100000, 1, 5, all))
+	want(t, decisions(p), "new", "known")
+	golden(t, r)
+	want(t, decisions(b.preview(b.Alice, camt(ibanJoint, 100000, 1, 5, all))), "known", "known")
+}
+
+// Three rows of one reference, two of them equal in amount and day, then read again in another order.
+func TestOneReferenceForThreeRowsIsHeldInAnyOrder(t *testing.T) {
+	b := newBook(t)
+	twin, other := bankEntry{5, -2000, "X", "shop"}, bankEntry{1, -1000, "X", "fee"}
+	p, r := b.load(b.Alice, camt(ibanJoint, 100000, 1, 5, []bankEntry{twin, other, twin}))
+	want(t, decisions(p), "new", "new", "new")
+	golden(t, r)
+	for _, order := range [][]bankEntry{{twin, other, twin}, {other, twin, twin}, {twin, twin, other}} {
+		want(t, decisions(b.preview(b.Alice, camt(ibanJoint, 100000, 1, 5, order))), "known", "known", "known")
+	}
+	// A row held without a bank link still says so.
+	b.exec(b.Alice, "DELETE FROM allocation WHERE line_id IN (SELECT id FROM bank_line WHERE amount = -10)")
+	want(t, decisions(b.preview(b.Alice, camt(ibanJoint, 100000, 1, 5, []bankEntry{twin, other, twin}))), "known", "known:unlinked", "known")
+}
