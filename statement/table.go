@@ -20,6 +20,9 @@ type record struct {
 // one before any row is counted. An honest line is a few hundred bytes.
 const maxLine = 64 << 10
 
+// maxCells bounds the cells of a record, which cost far more than their bytes. A bank writes tens.
+const maxCells = 1000
+
 // longLine reports a line beyond maxLine.
 func longLine(data []byte) bool {
 	for len(data) > maxLine {
@@ -83,6 +86,9 @@ func readCSV(b *builder, data []byte, comma rune, skip int, row func(record) err
 			raw = raw[bytes.LastIndexByte(raw, '\n')+1:]
 			b.reject(skip+pe.StartLine, strings.TrimRight(string(raw), "\r"), "row")
 			continue
+		}
+		if len(fields) > maxCells {
+			return ErrTooLarge
 		}
 		if strings.TrimSpace(strings.Join(fields, "")) == "" {
 			continue

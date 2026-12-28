@@ -77,3 +77,19 @@ func TestMoneyWithNoBreakSpaces(t *testing.T) {
 		}
 	}
 }
+
+// Lines just under the limit, all of cells: neither reading may build them all.
+func TestManyCellsCostLittle(t *testing.T) {
+	data := []byte(strings.Repeat(strings.Repeat(";", 60_000)+"\n", 174))
+	m := &Mapping{Encoding: "utf-8", Separator: ";", Date: 1, Amount: 2, DateFormat: "02.01.2006", Decimal: ".", Money: "CHF"}
+	if n := allocated(func() { _, _, _, _ = Guess(data) }); n > 128<<20 {
+		t.Errorf("Guess allocated %d MB", n>>20)
+	}
+	if n := allocated(func() {
+		if _, err := Parse(context.Background(), "csv", bytes.NewReader(data), m); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("Parse: %v", err)
+		}
+	}); n > 64<<20 {
+		t.Errorf("Parse allocated %d MB", n>>20)
+	}
+}
