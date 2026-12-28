@@ -138,7 +138,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 			}
 		}
 		var entries []budgetEntry
-		total := map[string]*apd.Decimal{}
+		total, counted := map[string]*apd.Decimal{}, map[string]*apd.Decimal{}
 		for range 200 {
 			e := budgetEntry{category: pick(), spent: r.IntN(2) == 0, day: day("2025-06-01").AddDate(0, 0, r.IntN(1200)),
 				shift: r.IntN(3) - 1, value: dec("0")}
@@ -166,20 +166,17 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 					best, rank = i, n
 				}
 			}
-			if got, _ := assign(lines, parents, e); got != best {
+			got, _ := assign(lines, parents, e)
+			if got < 0 {
+				addTo(counted, sideName(e.spent), &e.value)
+			}
+			if got != best {
 				t.Fatalf("seed %d: assigned to %d, want %d", seed, got, best)
 			}
 		}
-		spent := spread(lines, parents, entries)
-		counted := map[string]*apd.Decimal{}
-		for i, periods := range spent.lines {
+		for i, periods := range spread(lines, parents, entries) {
 			for _, v := range periods {
 				addTo(counted, lines[i].Side, v)
-			}
-		}
-		for side, months := range spent.outside {
-			for _, v := range months {
-				addTo(counted, side, v)
 			}
 		}
 		for side, want := range total {

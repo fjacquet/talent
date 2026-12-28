@@ -88,17 +88,15 @@ type LineStatus struct {
 }
 
 // BudgetMonth adds up the monthly spending lines of one period. Amount holds what is carried, and Left is
-// what remains once the planned is paid too. Outside is over the same days.
+// what remains once the planned is paid too.
 type BudgetMonth struct {
-	From           Date        `json:"from"`
-	To             Date        `json:"to"`
-	Lines          []uuid.UUID `json:"lines"`
-	Amount         money.Money `json:"amount"`
-	Spent          money.Money `json:"spent"`
-	Planned        money.Money `json:"planned"`
-	Left           money.Money `json:"left"`
-	Outside        money.Money `json:"outside"`
-	OutsidePlanned money.Money `json:"outside_planned"`
+	From    Date        `json:"from"`
+	To      Date        `json:"to"`
+	Lines   []uuid.UUID `json:"lines"`
+	Amount  money.Money `json:"amount"`
+	Spent   money.Money `json:"spent"`
+	Planned money.Money `json:"planned"`
+	Left    money.Money `json:"left"`
 }
 
 // Budget is a budget with what its lines have on one day.
@@ -111,9 +109,10 @@ type Budget struct {
 	Accounts []uuid.UUID   `json:"account_ids"`
 	Shares   []BudgetShare `json:"shares,omitempty"`
 	Lines    []LineStatus  `json:"lines"`
-	// Outside is what was spent in the month of the day and that no line takes.
+	// Outside is what was spent that no line takes, over the period of Month, else the calendar month of
+	// the day.
 	Outside *money.Money `json:"outside,omitempty"`
-	// OutsidePlanned is what is planned in that month and that no line takes.
+	// OutsidePlanned is what is planned over the same days and that no line takes.
 	OutsidePlanned *money.Money `json:"outside_planned,omitempty"`
 	// Month is absent without an active monthly spending line.
 	Month *BudgetMonth `json:"month,omitempty"`
@@ -328,7 +327,7 @@ func (l budgetLine) shown(asOf time.Time) int {
 }
 
 // countedSplits are the splits that the line of a budget counts in the period of the day; without a
-// line, those spent in the month that no line takes. It is what status adds up as spent, or as planned.
+// line, those spent that no line takes, over the days of outsideDays. It is what status adds up as spent, or as planned.
 func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID, line *uuid.UUID, date Date, state string) ([]uuid.UUID, error) {
 	b, err := s.budget(ctx, tx, budget)
 	if err != nil {
@@ -356,11 +355,15 @@ func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID
 	if err != nil {
 		return nil, err
 	}
+	shown := make([]LineStatus, len(b.lines))
+	for i, l := range b.lines {
+		shown[i] = l.status(asOf)
+	}
+	first, last := outsideDays(shown, asOf)
 	out := []uuid.UUID{}
 	for n, e := range entries {
 		i, k := assign(b.lines, parents, e)
-		if want >= 0 && i == want && k == b.lines[want].shown(asOf) ||
-			want < 0 && i < 0 && e.spent && monthNumber(e.day)+e.shift == monthNumber(asOf) {
+		if want >= 0 && i == want && k == b.lines[want].shown(asOf) || want < 0 && isOutside(b.lines, parents, e, first, last) {
 			out = append(out, splits[n])
 		}
 	}
@@ -383,20 +386,16 @@ func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents m
 	}
 	spent, planned := spread(b.lines, parents, entries), spread(b.lines, parents, coming)
 	for i, l := range b.lines {
-		active, k := l.activeAt(l.periodAt(asOf)), l.shown(asOf)
+		k := l.shown(asOf)
 		amount := l.amountAt(k)
 		m := asMoney(&amount, b.Currency)
 		if m == nil {
 			return out, errors.New("budget amount out of range")
 		}
-		v := LineStatus{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit, Starts: day2date(l.starts),
-			Carry: l.Carry, Active: active, From: day2date(l.periodStart(k)), To: day2date(l.periodStart(k+1).AddDate(0, 0, -1)), Amount: *m}
-		if l.ends != nil {
-			end := day2date(*l.ends)
-			v.Ends = &end
-		}
-		carried := l.carried(k, spent.lines[i])
-		used, toCome := valueOf(spent.lines[i], k), valueOf(planned.lines[i], k)
+		v := l.status(asOf)
+		v.Amount = *m
+		carried := l.carried(k, spent[i])
+		used, toCome := valueOf(spent[i], k), valueOf(planned[i], k)
 		var left apd.Decimal
 		if _, err := sum.Add(&left, &amount, &carried); err != nil {
 			return out, err
@@ -408,9 +407,10 @@ func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents m
 		v.Planned = asMoney(&toCome, b.Currency)
 		out.Lines = append(out.Lines, v)
 	}
-	outside, outsidePlanned := valueOf(spent.outside["spent"], monthNumber(asOf)), valueOf(planned.outside["spent"], monthNumber(asOf))
+	first, last := outsideDays(out.Lines, asOf)
+	outside, outsidePlanned := outsideBetween(b.lines, parents, entries, first, last), outsideBetween(b.lines, parents, coming, first, last)
 	out.Outside, out.OutsidePlanned = asMoney(&outside, b.Currency), asMoney(&outsidePlanned, b.Currency)
-	out.Month = budgetMonth(b.Currency, out.Lines, b.lines, parents, entries, coming)
+	out.Month = budgetMonth(b.Currency, out.Lines)
 	return out, nil
 }
 

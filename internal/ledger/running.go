@@ -177,7 +177,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 		}
 	}
 	amount := l.amountAt(k)
-	carried := l.carried(k, spread(b.lines, parents, entries).lines[want])
+	carried := l.carried(k, spread(b.lines, parents, entries)[want])
 	if _, err := sum.Add(&amount, &amount, &carried); err != nil {
 		return err
 	}

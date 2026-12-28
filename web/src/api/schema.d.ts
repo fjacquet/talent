@@ -2351,7 +2351,7 @@ export interface paths {
                     side?: "spent" | "received";
                     /** @description With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs */
                     budget?: string;
-                    /** @description A line of the budget, or none for what was spent in the month and no line takes */
+                    /** @description A line of the budget, or none for what was spent and no line takes, over the days that outside of the budget covers */
                     line?: string;
                     /** @description The day of the budget period; absent: today */
                     date?: string;
@@ -7022,9 +7022,6 @@ export interface components {
             planned: components["schemas"]["Money"];
             /** @description amount less spent and planned */
             left: components["schemas"]["Money"];
-            /** @description Spent from "from" to "to" and taken by no line */
-            outside: components["schemas"]["Money"];
-            outside_planned: components["schemas"]["Money"];
         };
         Budget: {
             /** Format: uuid */
@@ -7042,9 +7039,9 @@ export interface components {
                 has?: boolean;
             }[];
             lines: components["schemas"]["BudgetLine"][];
-            /** @description Spent in the month of the day and taken by no line */
+            /** @description Spent and taken by no line, over the days of month, else the calendar month of the day */
             outside?: components["schemas"]["Money"];
-            /** @description Planned in that month and taken by no line */
+            /** @description Planned over the same days and taken by no line */
             outside_planned?: components["schemas"]["Money"];
             /** @description Absent without an active monthly spending line */
             month?: components["schemas"]["BudgetMonth"];
