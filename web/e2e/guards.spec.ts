@@ -92,11 +92,13 @@ test('a series opened before it is read again shows what it is now', async ({ pa
   await expect(title(page, 'Comptes')).toBeVisible()
   await changeSeries(page, space, '-80.00')
   await page.route('**/schedules?*', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await new Promise((resolve) => setTimeout(resolve, 3000))
     await route.continue()
   })
   await page.goBack()
   await page.getByRole('button', { name: 'Loyer' }).click()
+  // The press is answered at once, before the series is read.
+  await expect(page.getByRole('dialog').getByRole('status')).toBeVisible({ timeout: 1500 })
   await expect(page.getByRole('dialog').getByLabel('Montant')).toHaveValue('80,00')
 })
 

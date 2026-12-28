@@ -13,6 +13,7 @@ import { OperationDays } from '../operations/OperationRow'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
+import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
@@ -160,7 +161,14 @@ export function Schedules() {
         </details>
       )}
       {/* Once read for this visit: the dialog keeps what it first gets. */}
-      {shown && series.isFetchedAfterMount && <SeriesDialog series={shown} title={title(shown)} categories={[...books.categories.values()]} onClose={() => setOpen(undefined)} />}
+      {shown &&
+        (series.isFetchedAfterMount ? (
+          <SeriesDialog series={shown} title={title(shown)} categories={[...books.categories.values()]} onClose={() => setOpen(undefined)} />
+        ) : (
+          <Dialog title={title(shown)} onClose={() => setOpen(undefined)}>
+            <Pending queries={[{ ...series, data: undefined }]} />
+          </Dialog>
+        ))}
     </Page>
   )
 }
