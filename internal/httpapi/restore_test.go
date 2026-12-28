@@ -466,7 +466,7 @@ func TestRestoreBudgets(t *testing.T) {
 		"SELECT count(*) FROM talent.saved_report WHERE name = 'Hidden-report' AND back = 0 AND chosen": 1,
 		"SELECT count(*) FROM talent.saved_report_account":                                              2,
 		"SELECT count(*) FROM talent.budget":                                                            3, "SELECT count(*) FROM talent.budget_line": 3,
-		"SELECT count(*) FROM talent.budget_amount": 3, "SELECT count(*) FROM talent.goal": 1,
+		"SELECT count(*) FROM talent.budget_amount": 3, "SELECT count(*) FROM talent.goal WHERE set_aside = 321.09": 1,
 		"SELECT count(*) FROM talent.budget_share":                                                           3,
 		"SELECT count(*) FROM talent.budget WHERE name = 'His' AND owner_id = '" + bruno.User.String() + "'": 1,
 	} {

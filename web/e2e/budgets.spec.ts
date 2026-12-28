@@ -75,10 +75,10 @@ test('budget and goal, from the past months to the operations of a line', async 
   await page.getByLabel('Nom').fill('Vacances')
   await page.getByLabel(/^Montant à atteindre/).fill('3000')
   const due = new Date()
-  await page.getByLabel('Pour le').fill(new Date(due.getFullYear(), due.getMonth() + 6, 15).toLocaleDateString('sv'))
+  await page.getByLabel('Pour le').fill(new Date(due.getFullYear(), due.getMonth() + 6, due.getDate()).toLocaleDateString('sv'))
   await accessible(page, 'new goal')
   await button(page, 'Enregistrer').click()
-  await expect(page.getByRole('link', { name: /^Vacances/ })).toContainText(amount('300,00 CHF par mois'))
+  await expect(page.getByRole('link', { name: /^Vacances/ })).toContainText(amount('300,00 CHF par mois, sur 6 mois'))
   await shot('budgets')
 
   // The warning of the home screen.

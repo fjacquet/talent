@@ -12,7 +12,8 @@ import (
 )
 
 // Savings goals: a target that the balance of an account fills. Each is its owner's alone, and needs
-// the account to be read.
+// the account to be read. Several on one account divide it by what is set aside for each: one franc
+// never counts twice.
 
 // GoalInput says what a goal is.
 type GoalInput struct {
@@ -20,100 +21,182 @@ type GoalInput struct {
 	Account uuid.UUID   `json:"account_id"`
 	Target  money.Money `json:"target"`
 	Due     *Date       `json:"due_on"`
+	// SetAside is left as it is when absent, and emptied by null or by another account.
+	SetAside Nullable[money.Money] `json:"set_aside,omitzero"`
 }
 
-// Goal is a goal and where it stands. Monthly is what is needed each month to be there by Due;
+// Goal is a goal and where it stands. Monthly is what is needed each month to be there by Due, over Months;
 // Arrival is the day expected at the pace of the last three months, for a goal without a date.
 type Goal struct {
-	ID      uuid.UUID    `json:"id"`
-	Name    string       `json:"name"`
-	Account uuid.UUID    `json:"account_id"`
-	Target  money.Money  `json:"target"`
-	Due     *Date        `json:"due_on,omitempty"`
-	Saved   *money.Money `json:"saved,omitempty"`
-	Monthly *money.Money `json:"monthly,omitempty"`
-	Arrival *Date        `json:"arrival_on,omitempty"`
-	Reached bool         `json:"reached"`
+	ID      uuid.UUID   `json:"id"`
+	Name    string      `json:"name"`
+	Account uuid.UUID   `json:"account_id"`
+	Target  money.Money `json:"target"`
+	Due     *Date       `json:"due_on,omitempty"`
+	// SetAside is the part of the account that the person gave this goal.
+	SetAside *money.Money `json:"set_aside,omitempty"`
+	// Undivided: the account carries several goals and nothing is set aside for this one.
+	Undivided bool         `json:"undivided,omitempty"`
+	Saved     *money.Money `json:"saved,omitempty"`
+	Monthly   *money.Money `json:"monthly,omitempty"`
+	Months    int          `json:"months,omitempty"`
+	Arrival   *Date        `json:"arrival_on,omitempty"`
+	Reached   bool         `json:"reached"`
 	// Late: the date has passed and the target is not reached.
 	Late bool `json:"late"`
 }
 
-// pace fills what follows from the balance, the target and the dates. past is the balance three months
-// before today, nil when the account had not opened.
-func (g *Goal) pace(saved apd.Decimal, past *apd.Decimal, today time.Time) error {
+// monthsLeft counts the monthly dates that remain until due, today excluded; one at least.
+func monthsLeft(today, due time.Time) int {
+	n := monthNumber(due) - monthNumber(today)
+	if addMonths(today, n).After(due) {
+		n--
+	}
+	return max(n, 1)
+}
+
+// GoalAccount is how the balance of an account is divided among the goals that share it. Left is
+// negative when more is set aside than the account holds.
+type GoalAccount struct {
+	Account  uuid.UUID   `json:"account_id"`
+	Balance  money.Money `json:"balance"`
+	SetAside money.Money `json:"set_aside"`
+	Left     money.Money `json:"left"`
+}
+
+// GoalBook is the goals of the caller, and the accounts that several of them share or that are short.
+type GoalBook struct {
+	Goals    []Goal        `json:"goals"`
+	Accounts []GoalAccount `json:"accounts"`
+}
+
+// shareOut says where the goals of one account stand, all in its currency. past is the balance three
+// months before today, nil when the account had not opened. The account is nil when a single goal
+// takes no more than it holds.
+func shareOut(goals []Goal, balance apd.Decimal, past *apd.Decimal, today time.Time) ([]Goal, *GoalAccount, error) {
+	var aside apd.Decimal
+	for _, g := range goals {
+		if g.SetAside != nil {
+			if _, err := sum.Add(&aside, &aside, &g.SetAside.Amount); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	var left apd.Decimal
+	if _, err := sum.Sub(&left, &balance, &aside); err != nil {
+		return nil, nil, err
+	}
+	// Alone without an amount, a goal is the whole account: nothing is divided, so nothing is short.
+	whole := len(goals) == 1 && goals[0].SetAside == nil
+	short := !whole && left.Sign() < 0
+	// The pace of the account says nothing of one goal among several.
+	var gained *apd.Decimal
+	if len(goals) == 1 && past != nil {
+		gained = new(apd.Decimal)
+		if _, err := sum.Sub(gained, &balance, past); err != nil {
+			return nil, nil, err
+		}
+	}
+	out := make([]Goal, len(goals))
+	for i, g := range goals {
+		saved := balance
+		switch {
+		case g.SetAside != nil:
+			saved = g.SetAside.Amount
+		case !whole:
+			g.Undivided = true
+			out[i] = g
+			continue
+		}
+		var err error
+		if out[i], err = g.pace(saved, short, gained, today); err != nil {
+			return nil, nil, err
+		}
+	}
+	if len(goals) < 2 && !short {
+		return out, nil, nil
+	}
+	currency := goals[0].Target.Currency
+	held, set, rest := asMoney(&balance, currency), asMoney(&aside, currency), asMoney(&left, currency)
+	if held == nil || set == nil || rest == nil {
+		return nil, nil, invalid("set_aside")
+	}
+	return out, &GoalAccount{Account: goals[0].Account, Balance: *held, SetAside: *set, Left: *rest}, nil
+}
+
+// pace gives the goal with what follows from what is saved, the target and the dates. gained is what
+// the account took in over three months, nil when it says nothing of this goal; short, that the
+// account holds less than was set aside.
+func (g Goal) pace(saved apd.Decimal, short bool, gained *apd.Decimal, today time.Time) (Goal, error) {
 	currency := g.Target.Currency
 	g.Saved = asMoney(&saved, currency)
 	var left apd.Decimal
 	if _, err := sum.Sub(&left, &g.Target.Amount, &saved); err != nil {
-		return err
+		return g, err
 	}
 	if left.Sign() <= 0 {
-		g.Reached = true
-		return nil
+		g.Reached = !short
+		g.Late = short && g.Due != nil && string(*g.Due) < today.Format(time.DateOnly)
+		return g, nil
 	}
 	if g.Due != nil {
 		due, err := time.Parse(time.DateOnly, string(*g.Due))
 		if err != nil {
-			return err
+			return g, err
 		}
 		if due.Before(today) {
 			g.Late = true
-			return nil
+			return g, nil
 		}
-		months := max(monthNumber(due)-monthNumber(today), 1)
+		g.Months = monthsLeft(today, due)
 		// Rounded up: a little more each month rather than a last one that is short.
 		zero, err := money.Parse("0", currency)
 		if err != nil {
-			return err
+			return g, err
 		}
 		up := apd.BaseContext.WithPrecision(38)
 		up.Rounding = apd.RoundCeiling
 		var each apd.Decimal
-		if _, err := up.Quo(&each, &left, apd.New(int64(months), 0)); err != nil {
-			return err
+		if _, err := up.Quo(&each, &left, apd.New(int64(g.Months), 0)); err != nil {
+			return g, err
 		}
 		if _, err := up.Quantize(&each, &each, zero.Amount.Exponent); err != nil {
-			return err
+			return g, err
 		}
 		g.Monthly = asMoney(&each, currency)
-		return nil
+		return g, nil
 	}
-	if past == nil {
-		return nil
+	if gained == nil || gained.Sign() <= 0 {
+		return g, nil
 	}
-	var gained, months apd.Decimal
-	if _, err := sum.Sub(&gained, &saved, past); err != nil {
-		return err
-	}
-	if gained.Sign() <= 0 {
-		return nil
-	}
+	var months apd.Decimal
 	up := apd.BaseContext.WithPrecision(38)
 	up.Rounding = apd.RoundCeiling
 	if _, err := sum.Mul(&months, &left, apd.New(3, 0)); err != nil {
-		return err
+		return g, err
 	}
-	if _, err := up.Quo(&months, &months, &gained); err != nil {
-		return err
+	if _, err := up.Quo(&months, &months, gained); err != nil {
+		return g, err
 	}
 	if _, err := up.Ceil(&months, &months); err != nil {
-		return err
+		return g, err
 	}
 	// Beyond a century it is no estimate.
 	n, err := months.Int64()
 	if err != nil || n > 1200 {
-		return nil
+		return g, nil
 	}
 	day := day2date(addMonths(today, int(n)))
 	g.Arrival = &day
-	return nil
+	return g, nil
 }
 
 // goals reads the goals of the caller, on the accounts they read.
-func (s *Service) goals(ctx context.Context, tx pgx.Tx) (list []Goal, err error) {
+func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err error) {
+	book = GoalBook{Goals: []Goal{}, Accounts: []GoalAccount{}}
 	today, err := s.today(ctx, tx)
 	if err != nil {
-		return nil, err
+		return book, err
 	}
 	mine := ""
 	if !s.SkipAccessChecks {
@@ -121,20 +204,28 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (list []Goal, err error)
 	}
 	// An account that changed currency keeps its goal, without figures.
 	rows, err := tx.Query(ctx, `SELECT g.id, g.name, g.account_id, g.currency, a.currency, g.target::text, g.due::text,
-		balance_today(g.account_id)::text,
+		g.set_aside::text, balance_today(g.account_id)::text,
 		(SELECT p.opening_balance + coalesce((SELECT sum(o.amount) FROM operation o WHERE o.space_id = g.space_id
 		  AND o.account_id = g.account_id AND o.state = 'posted' AND o.op_date <= $1::date), 0)
 		  FROM account_private p WHERE p.space_id = g.space_id AND p.account_id = g.account_id AND p.opening_date <= $1::date)::text
 		FROM goal g JOIN account a ON a.space_id = g.space_id AND a.id = g.account_id
 		WHERE g.space_id = `+curSpace+mine+s.readable("g")+` ORDER BY g.due NULLS LAST, g.name, g.id`, addMonths(today, -3))
 	if err != nil {
-		return nil, err
+		return book, err
 	}
-	list = []Goal{}
+	// The goals of one account that have figures, with their places in the list.
+	type shared struct {
+		account       uuid.UUID
+		goals         []Goal
+		at            []int
+		balance, past *string
+	}
+	var accounts []*shared
+	byAccount := map[uuid.UUID]*shared{}
 	var g Goal
 	var currency, of, target, balance string
-	var due, past *string
-	_, err = pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &g.Account, &currency, &of, &target, &due, &balance, &past}, func() (err error) {
+	var due, aside, past *string
+	_, err = pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &g.Account, &currency, &of, &target, &due, &aside, &balance, &past}, func() (err error) {
 		row := Goal{ID: g.ID, Name: g.Name, Account: g.Account}
 		if row.Target, err = money.Parse(target, currency); err != nil {
 			return err
@@ -143,36 +234,66 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (list []Goal, err error)
 			d := Date(*due)
 			row.Due = &d
 		}
-		if of != currency {
-			list = append(list, row)
-			return nil
-		}
-		saved, _, err := apd.NewFromString(balance)
-		if err != nil {
-			return err
-		}
-		var before *apd.Decimal
-		if past != nil {
-			if before, _, err = apd.NewFromString(*past); err != nil {
+		if aside != nil {
+			m, err := money.Parse(*aside, currency)
+			if err != nil {
 				return err
 			}
+			row.SetAside = &m
 		}
-		if err := row.pace(*saved, before, today); err != nil {
-			return err
+		book.Goals = append(book.Goals, row)
+		if of != currency {
+			return nil
 		}
-		list = append(list, row)
+		a := byAccount[row.Account]
+		if a == nil {
+			a = &shared{account: row.Account, balance: new(balance), past: past}
+			byAccount[row.Account], accounts = a, append(accounts, a)
+		}
+		a.goals, a.at = append(a.goals, row), append(a.at, len(book.Goals)-1)
 		return nil
 	})
-	return list, err
+	if err != nil {
+		return book, err
+	}
+	for _, a := range accounts {
+		balance, _, err := apd.NewFromString(*a.balance)
+		if err != nil {
+			return book, err
+		}
+		var before *apd.Decimal
+		if a.past != nil {
+			if before, _, err = apd.NewFromString(*a.past); err != nil {
+				return book, err
+			}
+		}
+		goals, account, err := shareOut(a.goals, *balance, before, today)
+		if err != nil {
+			return book, err
+		}
+		for i, g := range goals {
+			book.Goals[a.at[i]] = g
+		}
+		if account != nil {
+			book.Accounts = append(book.Accounts, *account)
+		}
+	}
+	return book, nil
 }
 
 // Goals gives the goals of the caller.
-func (s *Service) Goals(ctx context.Context, who store.Who) (list []Goal, err error) {
+func (s *Service) Goals(ctx context.Context, who store.Who) ([]Goal, error) {
+	book, err := s.GoalBook(ctx, who)
+	return book.Goals, err
+}
+
+// GoalBook gives the goals of the caller and how their accounts are divided.
+func (s *Service) GoalBook(ctx context.Context, who store.Who) (book GoalBook, err error) {
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		list, err = s.goals(ctx, tx)
+		book, err = s.goals(ctx, tx)
 		return err
 	})
-	return list, err
+	return book, err
 }
 
 // SetGoal makes a goal, or changes the one of id when it is not nil.
@@ -206,14 +327,23 @@ func (s *Service) SetGoal(ctx context.Context, who store.Who, id uuid.UUID, in G
 		if currency != in.Target.Currency {
 			return &ErrRule{Code: "currency_mismatch"}
 		}
+		var aside *string
+		if m := in.SetAside.Value; m != nil {
+			if err := checkAmount(*m, currency); err != nil {
+				return err
+			}
+			aside = new(m.String())
+		}
 		if id == uuid.Nil() {
 			id, action = uuid.NewV7(), "create"
-			_, err = tx.Exec(ctx, `INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due)
-				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date)`,
-				id, in.Account, currency, name, in.Target.String(), in.Due.text())
+			_, err = tx.Exec(ctx, `INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside)
+				VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, $7::text::numeric)`,
+				id, in.Account, currency, name, in.Target.String(), in.Due.text(), aside)
 		} else {
 			err = one(ctx, tx, `UPDATE goal SET account_id = $2, currency = $3, name = $4, target = $5::text::numeric,
-				due = nullif($6, '')::date WHERE space_id = `+curSpace+` AND id = $1`, id, in.Account, currency, name, in.Target.String(), in.Due.text())
+				due = nullif($6, '')::date, set_aside = CASE WHEN $8 THEN $7::text::numeric
+				WHEN account_id = $2 AND currency = $3 THEN set_aside END
+				WHERE space_id = `+curSpace+` AND id = $1`, id, in.Account, currency, name, in.Target.String(), in.Due.text(), aside, in.SetAside.Present)
 		}
 		if err != nil {
 			return err

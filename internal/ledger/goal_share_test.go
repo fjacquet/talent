@@ -1,0 +1,79 @@
+package ledger_test
+
+import (
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+// Goals that share an account are divided by their owner, and by nobody else's.
+func TestGoalsSharingAnAccount(t *testing.T) {
+	b := newBudgetBook(t)
+	aside := func(a string) ledger.Nullable[money.Money] { m := amount("CHF", a); return ledger.Set(&m) }
+	set := func(who store.Who, id uuid.UUID, in ledger.GoalInput) uuid.UUID {
+		t.Helper()
+		out, err := b.SetGoal(ctx, who, id, in)
+		b.must(err)
+		return out
+	}
+	book := func() ledger.GoalBook {
+		t.Helper()
+		out, err := b.GoalBook(ctx, b.Alice)
+		b.must(err)
+		return out
+	}
+	trip := ledger.GoalInput{Name: "Trip", Account: b.Joint, Target: amount("CHF", "1800.00")}
+	id := set(b.Alice, uuid.Nil(), trip)
+	// Another person's goal on the account is neither counted nor said.
+	set(b.Bruno, uuid.Nil(), ledger.GoalInput{Name: "His", Account: b.Joint, Target: amount("CHF", "50.00"), SetAside: aside("400.00")})
+	if got := book(); len(got.Accounts) != 0 || got.Goals[0].Undivided || got.Goals[0].Saved.String() != "500.00" {
+		t.Fatalf("alone: %+v", got)
+	}
+	car := ledger.GoalInput{Name: "Van", Account: b.Joint, Target: amount("CHF", "900.00"), SetAside: aside("200.00")}
+	other := set(b.Alice, uuid.Nil(), car)
+	got := book()
+	if len(got.Accounts) != 1 || got.Accounts[0].Balance.String() != "500.00" || got.Accounts[0].Left.String() != "300.00" ||
+		!got.Goals[0].Undivided || got.Goals[0].Saved != nil || got.Goals[1].Saved.String() != "200.00" {
+		t.Fatalf("shared: %+v", got)
+	}
+	of := func(goal uuid.UUID) string {
+		t.Helper()
+		for _, g := range book().Goals {
+			if g.ID == goal && g.SetAside != nil {
+				return g.SetAside.String() + " " + g.SetAside.Currency
+			}
+		}
+		return ""
+	}
+	// Absent keeps.
+	car.SetAside = ledger.Nullable[money.Money]{}
+	set(b.Alice, other, car)
+	if of(other) != "200.00 CHF" {
+		t.Fatalf("kept: %q", of(other))
+	}
+	// Null empties.
+	car.SetAside = ledger.Set[money.Money](nil)
+	set(b.Alice, other, car)
+	if of(other) != "" {
+		t.Fatalf("emptied: %q", of(other))
+	}
+	trip.SetAside = aside("100.00")
+	set(b.Alice, id, trip)
+	// Another account empties it, unless an amount comes with it.
+	trip.Account, trip.SetAside = b.Savings, ledger.Nullable[money.Money]{}
+	set(b.Alice, id, trip)
+	if of(id) != "" {
+		t.Fatalf("other account: %q", of(id))
+	}
+	for _, bad := range []struct {
+		m    money.Money
+		code string
+	}{{amount("EUR", "1.00"), "currency_mismatch"}, {amount("CHF", "-1.00"), "invalid_request"}} {
+		trip.SetAside = ledger.Set(&bad.m)
+		_, err := b.SetGoal(ctx, b.Alice, id, trip)
+		code(t, err, bad.code)
+	}
+}

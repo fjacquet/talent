@@ -273,3 +273,46 @@ func TestRefusedLogoStaysRefused(t *testing.T) {
 		t.Fatalf("a refused logo came back: %+v", got)
 	}
 }
+
+// The preview of a merge says what becomes of the lines of the budgets one sees, and of those only.
+func TestPreviewOfACategoryMergeSaysWhatBecomesOfBudgetLines(t *testing.T) {
+	b := newBudgetBook(t)
+	other := b.category("Groceries", "expense", nil)
+	yearly := envelope(&other, "spent", "900.00")
+	yearly.Every, yearly.Unit = 1, "year"
+	b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "100.00"), envelope(&other, "spent", "50.00")}, b.Joint)
+	_, err := b.CreateBudget(ctx, b.Alice, ledger.BudgetInput{Name: "Mine", Currency: "CHF", Accounts: []uuid.UUID{b.Private},
+		Lines: []ledger.LineInput{envelope(&b.Food, "spent", "100.00"), yearly}})
+	b.must(err)
+	budgetBooks := func() (state string) {
+		for _, table := range []string{"category", "budget_line", "budget_amount", "merge", "change_log", "space"} {
+			var rows string
+			b.must(b.db.Super.QueryRow(ctx, "SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows))
+			state += table + ":" + rows + "\n"
+		}
+		return state
+	}
+	bakery := b.category("Bakery", "expense", nil)
+	before := budgetBooks()
+
+	p, err := b.PreviewCategoryMerge(ctx, b.Alice, b.Food, other)
+	b.must(err)
+	want := []ledger.MergedLine{{Budget: "Home", Side: "spent", Added: true}, {Budget: "Mine", Side: "spent"}}
+	if !slices.Equal(p.BudgetLines, want) {
+		t.Fatalf("lines = %+v", p.BudgetLines)
+	}
+	p, err = b.PreviewCategoryMerge(ctx, b.Bruno, b.Food, other)
+	b.must(err)
+	if p.BudgetLines != nil {
+		t.Fatalf("Bruno is told of %+v", p.BudgetLines)
+	}
+	// A line that only changes category is not spoken of.
+	p, err = b.PreviewCategoryMerge(ctx, b.Alice, b.Food, bakery)
+	b.must(err)
+	if p.BudgetLines != nil {
+		t.Fatalf("a moved line: %+v", p.BudgetLines)
+	}
+	if now := budgetBooks(); now != before {
+		t.Fatalf("a preview wrote:\n%s\n%s", before, now)
+	}
+}

@@ -2905,7 +2905,8 @@ h2.late {
 }
 
 .budget-lines .over,
-.warnings .over {
+.warnings .over,
+.goal-short {
   color: var(--danger);
   font-weight: 600;
 }
