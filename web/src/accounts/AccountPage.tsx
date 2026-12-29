@@ -7,7 +7,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
-import { parseBalanceInput } from '../lib/amountInput'
+import { parseBalanceInput, typedAmount } from '../lib/amountInput'
 import { LoanPanel } from '../loans/LoanPanel'
 import { negated } from '../loans/model'
 import { Portfolio } from '../invest/Portfolio'
@@ -240,7 +240,7 @@ function draftOf(account: Account, language: string): Draft {
     name: account.name,
     type: account.type,
     currency: account.currency,
-    balance: language === 'fr' ? amount.replace('.', ',') : amount,
+    balance: typedAmount(amount, language),
     date: account.opening_date ?? '',
     iban: '',
     note: account.note ?? '',

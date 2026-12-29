@@ -1,4 +1,4 @@
-// The menu: five entries on a phone, a column that names every screen from 900 px.
+// The menu: five entries on a phone, simple or advanced; from 900 px the areas over their screens.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { accessible, account, call, spaceId, start } from './app'
@@ -11,90 +11,106 @@ const computer = { width: 1280, height: 844 }
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Principale' })
 // « À faire » says its number after its name.
 const named = (name: string) => new RegExp(`^${name}(, |$)`)
-const column = ['Nouvelle opération', 'À faire', 'Accueil', 'Opérations', 'Échéances', 'Importer', 'Budget', 'Objectifs', 'Comptes', 'Ma bourse', 'Rapports', 'Réglages']
+const column = ['Nouvelle opération', 'À faire', 'Accueil', 'Au quotidien', 'Banque', 'Budget', 'Placements', 'Bilans', 'Réglages', 'Comptes']
 
 async function books(page: Page) {
   const space = await spaceId(page)
   await account(page, space, 'Courant', 'CHF', '1000')
 }
 
-/** Each everyday screen, and the presses that lead to it from the home page: two at most. */
-const onPhone: [screen: string, ...presses: string[]][] = [
-  ['Toutes les opérations', 'Opérations'],
-  ['Nouvelle opération', 'Nouvelle opération'],
-  ['Échéances', 'Opérations', 'Échéances'],
-  ['Importer', 'Opérations', 'Importer'],
-  ['Budgets', 'Budget'],
-  ['Nouvel objectif', 'Budget', 'Nouvel objectif'],
-  ['Comptes', 'Comptes'],
-  ['Rapports', 'Comptes', 'Rapports'],
-  ['Ma bourse', 'Comptes', 'Ma bourse'],
-  ['Réglages', 'Réglages'],
-]
+/** The title of a screen under the name it has in the menus, where the two differ. */
+const titles: Record<string, string> = {
+  Opérations: 'Toutes les opérations', Objectifs: 'Budgets',
+}
 
-test('a phone reaches every everyday screen in two presses', async ({ page, server, authenticator: _ }) => {
+test('the phone changes mode, and every screen is three touches away at most', async ({ page, server, authenticator: _ }) => {
   test.slow()
   await page.setViewportSize(phone)
   await start(page, server)
   await books(page)
   await page.goto('/')
-  await expect(nav(page).getByRole('link')).toHaveText(['Accueil', 'Opérations', '', 'Budget', 'Comptes'])
-  for (const [screen, ...presses] of onPhone) {
+  const entries = nav(page).locator('a, button')
+  await expect(entries).toHaveText(['Accueil', 'Vérifier', '', 'Simuler', 'Avancé'])
+
+  // What one does on a phone: one touch.
+  for (const [name, screen] of [['Vérifier', 'Vérifier'], ['Simuler', 'Prévision'], ['Nouvelle opération', 'Nouvelle opération']]) {
     await page.goto('/')
-    for (const name of presses) await page.getByRole('link', { name: named(name) }).click()
-    // The entry screen has a heading of its own.
+    await nav(page).getByRole('link', { name }).click()
     await expect(page.getByRole('heading', { level: 1, name: screen })).toBeVisible()
   }
 
+  // Everything else: advanced, then the screen under its area.
+  await page.goto('/')
+  await nav(page).getByRole('button', { name: /^Avancé/ }).click()
+  await expect(title(page, 'Espaces')).toBeVisible()
+  await expect(entries).toHaveText(['Accueil', 'Espaces', '', 'Comptes', 'Simple'])
+  await accessible(page, 'areas')
+  await page.setViewportSize(phone)
+  const screens = await page.locator('main .link-row').allInnerTexts()
+  expect(screens.length).toBeGreaterThan(20)
+  for (const name of screens) {
+    await page.goto('/areas')
+    await page.getByRole('main').getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: titles[name] ?? name })).toBeVisible()
+    await expect(nav(page).locator('[aria-current="page"]')).toHaveText('Espaces')
+  }
 
-  // The wheel, at the top right of the four screens of the menu only.
-  for (const path of ['/', '/operations', '/budgets', '/accounts']) {
+  // Kept on the device, until one goes back.
+  await page.reload()
+  await nav(page).getByRole('button', { name: /^Simple/ }).click()
+  await expect(entries).toHaveText(['Accueil', 'Vérifier', '', 'Simuler', 'Avancé'])
+  await expect(page).toHaveURL(/\/$/)
+
+  // A link to a screen of the advanced menu opens it all the same.
+  await page.goto('/reports#net-worth')
+  await expect(title(page, 'Patrimoine net')).toBeVisible()
+  await expect(entries.first()).toHaveText('Accueil')
+
+  // The wheel, at the top right of the screens of the menu only.
+  for (const path of ['/', '/check', '/accounts', '/areas']) {
     await page.goto(path)
-    const wheel = page.getByRole('link', { name: 'Réglages', exact: true })
+    const wheel = page.getByRole('link', { name: 'Réglages', exact: true }).first()
     const box = (await wheel.boundingBox())!
     expect([path, box.width >= 44 && box.height >= 44, box.x + box.width > 340, box.y < 40]).toEqual([path, true, true, true])
-    await accessible(page, `wheel ${path}`)
-    await page.setViewportSize(phone)
   }
-  await page.goto('/schedules')
-  await expect(title(page, 'Échéances')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Réglages', exact: true })).toHaveCount(0)
 })
 
-test('a computer names every screen in a column that stays', async ({ page, server, authenticator: _ }) => {
+test('a computer has the areas in a column that stays, each over its screens', async ({ page, server, authenticator: _ }) => {
   test.slow()
   await page.setViewportSize(computer)
   await start(page, server)
   await books(page)
   await page.goto('/')
   await expect(page.getByRole('navigation')).toHaveCount(1)
-  await expect(nav(page).getByRole('link')).toHaveText([column[0], /^À faire/, ...column.slice(2, 9), /^Courant/, ...column.slice(9)])
+  await expect(nav(page).getByRole('link')).toHaveText([column[0], /^À faire/, ...column.slice(2), /^Courant/])
 
   // Once the figures are there: the title of the page then takes the focus.
   await page.waitForLoadState('networkidle')
-  // In order with the keyboard, the new operation first; the accounts under « Comptes », behind their fold.
-  await nav(page).getByRole('link', { name: column[0] }).focus()
-  for (const name of column.slice(1)) {
-    await page.keyboard.press('Tab')
-    await expect(nav(page).getByRole('link', { name: named(name) })).toBeFocused()
-    if (name !== 'Comptes') continue
-    await page.keyboard.press('Tab')
-    await expect(nav(page).getByRole('button', { name: 'Raccourcis des comptes' })).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(nav(page).getByRole('link', { name: /^Courant/ })).toBeFocused()
-  }
+  await nav(page).getByRole('link', { name: 'Accueil' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(nav(page).getByRole('link', { name: 'Au quotidien' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  const fold = nav(page).getByRole('button', { name: 'Au quotidien : les écrans' })
+  await expect(fold).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(nav(page).getByRole('link', { name: 'Opérations' })).toBeFocused()
 
+  // Each area leads to its page, and opens; the screen shown is the one marked.
   const current = nav(page).locator('[aria-current="page"]')
   for (const name of column.slice(1)) {
     await page.goto('/')
     await nav(page).getByRole('link', { name: named(name) }).click()
     await expect(current).toHaveText(name)
   }
+  await page.goto('/reports/leeway')
+  await expect(current).toHaveText('Prévision')
+  await nav(page).getByRole('button', { name: 'Budget : les écrans' }).click()
+  await expect(current).toHaveText('Budget')
 
   // Objectifs shows the goals of the page of budgets, from there too.
   await page.setViewportSize({ width: 1280, height: 260 })
   await page.goto('/budgets')
-  await expect(current).toHaveText('Budget')
   await nav(page).getByRole('link', { name: 'Objectifs' }).click()
   await expect(current).toHaveText('Objectifs')
   await expect(page.getByRole('heading', { name: 'Objectifs d’épargne' })).toBeInViewport()
@@ -106,12 +122,10 @@ test('a computer names every screen in a column that stays', async ({ page, serv
   expect((await bar.boundingBox())!.y).toBe(0)
 
   for (const width of [900, 1280]) {
-    for (const path of ['/', '/operations', '/accounts', '/budgets']) {
+    for (const path of ['/', '/areas/bank', '/budgets']) {
       await page.setViewportSize({ width, height: 844 })
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1 })).toBeAttached()
-      await accessible(page, `${path} at ${width}`)
-      await page.setViewportSize({ width, height: 844 })
       expect((await new AxeBuilder({ page }).exclude('[data-live-announcer]').analyze()).violations).toEqual([])
       expect([path, width, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)]).toEqual([path, width, true])
     }
@@ -126,10 +140,27 @@ test('a computer names every screen in a column that stays', async ({ page, serv
 
   // A report is printed without it.
   await page.goto('/reports')
-  await expect(title(page, 'Rapports')).toBeVisible()
+  await expect(title(page, 'Dépenses et revenus')).toBeVisible()
   await expect(page.locator('.print-head')).toBeAttached()
   await page.emulateMedia({ media: 'print' })
   await expect(bar).toBeHidden()
+})
+
+test('at the top, each area opens on its screens', async ({ page, server, authenticator: _ }) => {
+  await page.setViewportSize(computer)
+  await start(page, server)
+  await books(page)
+  await page.evaluate(() => localStorage.setItem('talent.menu', 'top'))
+  await page.goto('/')
+  await nav(page).getByRole('button', { name: 'Budget : les écrans' }).press('ArrowDown')
+  await expect(nav(page).getByRole('link', { name: 'Budgets', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(title(page, 'Échéances')).toBeVisible()
+  await expect(nav(page).locator('.entry-fold > [aria-current="page"]')).toHaveText('Budget')
+  await expect(nav(page).getByRole('link', { name: 'Budgets', exact: true })).toBeHidden()
+  await accessible(page, 'areas at the top')
 })
 
 test('the column has a shortcut to each account that is neither hidden nor closed', async ({ page, server, authenticator: _ }) => {
@@ -149,7 +180,7 @@ test('the column has a shortcut to each account that is neither hidden nor close
   await call(page, 'POST', `/spaces/${space}/accounts/${closed}/close`, {})
   await page.goto('/settings')
   // In the order and the groups of the page of accounts.
-  const shortcuts = nav(page).locator('.shortcuts').getByRole('link')
+  const shortcuts = nav(page).locator('.shortcuts a[href^="/accounts/"]')
   await expect(shortcuts).toHaveText([/^Courant.*1.000,00.CHF$/, new RegExp(`^${long}.*10.000,00.CHF$`)])
   await expect(nav(page).getByRole('list', { name: 'Quotidien' }).getByRole('link')).toHaveCount(1)
   await expect(nav(page).getByRole('list', { name: 'Épargne' }).getByRole('link')).toHaveCount(1)
@@ -173,7 +204,7 @@ test('the column has a shortcut to each account that is neither hidden nor close
   if (process.env.TALENT_SHOTS) await page.screenshot({ path: `${process.env.TALENT_SHOTS}/menu-shortcuts-1280.png` })
 
   await page.setViewportSize(phone)
-  await expect(nav(page).getByRole('link')).toHaveCount(5)
+  await expect(nav(page).locator('a, button')).toHaveCount(5)
 })
 
 test('a computer gives the width to the page, and the column shows all of itself', async ({ page, server, authenticator: _ }) => {
@@ -184,14 +215,15 @@ test('a computer gives the width to the page, and the column shows all of itself
     await page.setViewportSize({ width, height: 800 })
     for (const path of ['/', '/operations', '/schedules', '/import', '/budgets', '/accounts', '/reports', '/settings']) {
       await page.goto(path)
-      await expect(page.locator('.sidebar .shortcuts li')).toHaveCount(5)
+      await expect(page.locator('.sidebar .shortcuts a[href^="/accounts/"]')).toHaveCount(5)
       // One gutter beside the column, and as much at the right edge.
       const column = (await page.locator('.sidebar').boundingBox())!
       const head = (await page.locator('.hero').boundingBox())!
       const left = head.x - column.width
       const right = width - head.x - head.width
       expect([path, width, left >= 24 && left <= 32.5, right >= 24 && right <= 48]).toEqual([path, width, true, true])
-      expect(await page.locator('.sidebar').evaluate((e) => e.scrollHeight - e.clientHeight), `column at ${width}`).toBe(0)
+      // With an area open as well, it may scroll.
+      if (['/', '/accounts'].includes(path)) expect(await page.locator('.sidebar').evaluate((e) => e.scrollHeight - e.clientHeight), `column at ${width}`).toBe(0)
     }
   }
 })

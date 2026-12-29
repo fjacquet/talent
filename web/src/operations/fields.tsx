@@ -8,8 +8,7 @@ import type { Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, parseDateInput, shiftDate, shiftMonth, today } from '../lib/dateInput'
 
-/** An amount as one types it in this language. */
-export const typed = (amount: string, language: string) => (language === 'fr' ? amount.replace('.', ',') : amount)
+export { typedAmount as typed } from '../lib/amountInput'
 
 export const writtenDate = (date: string) => date.split('-').reverse().join('.')
 

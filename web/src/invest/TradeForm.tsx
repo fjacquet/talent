@@ -9,7 +9,7 @@ import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
 import { accountsQuery, useRefresh, useRenewing, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
-import { parseAmountInput } from '../lib/amountInput'
+import { parseAmountInput, typedAmount } from '../lib/amountInput'
 import { today } from '../lib/dateInput'
 import { newId } from '../lib/newId'
 import { canEdit } from '../operations/actions'
@@ -96,7 +96,7 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
   const undo = useUndo()
   const [search] = useSearchParams()
   const { busy, error, run } = useAction()
-  const written = (value?: string) => (value ? (i18n.language === 'fr' ? value.replace('.', ',') : value) : '')
+  const written = (value?: string) => typedAmount(value ?? '', i18n.language)
   const given = (m?: { amount: string }) => (m && /[1-9]/.test(m.amount) ? written(m.amount) : '')
   const [holdingId, setHolding] = useState(() => {
     const known = (value: string | null) => positions.find((p) => p.id === value)?.id

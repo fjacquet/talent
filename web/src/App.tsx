@@ -4,6 +4,7 @@ import { SessionGate } from './auth/session'
 import { AccountPage } from './accounts/AccountPage'
 import { Accounts } from './accounts/Accounts'
 import { NewAccount } from './accounts/NewAccount'
+import { PensionPage } from './accounts/PensionPage'
 import { SharePage } from './accounts/Share'
 import { BudgetScreen } from './budgets/BudgetForm'
 import { Budgets } from './budgets/Budgets'
@@ -12,16 +13,20 @@ import { GoalScreen } from './budgets/GoalForm'
 import { DeleteFamily } from './family/DeleteFamily'
 import { Family } from './family/Family'
 import { NeedsNetwork } from './offline/Offline'
+import { Check } from './home/Check'
 import { Home } from './home/Home'
 import { AllPositions } from './invest/AllPositions'
 import { HoldingPage } from './invest/HoldingPage'
 import { TradeScreen } from './invest/TradeForm'
 import { ImportFlow } from './imports/ImportFlow'
 import { LinesPage } from './linking/LinesPage'
+import { LinesToLink } from './linking/LinesToLink'
 import { MatchPage } from './linking/MatchPage'
 import { EntryScreen } from './operations/EntryScreen'
 import { OperationDetail } from './operations/OperationDetail'
 import { OperationsScreen } from './operations/OperationList'
+import { ForecastPage } from './reports/ForecastPage'
+import { NetWorthPage } from './reports/NetWorthPage'
 import { Reports } from './reports/Reports'
 import { Tax } from './reports/Tax'
 import { Year } from './reports/Year'
@@ -33,10 +38,13 @@ import { KnownNames } from './settings/KnownNames'
 import { Logos } from './settings/Logos'
 import { Payees } from './settings/Payees'
 import { Settings } from './settings/Settings'
+import { AreaPage, AreasPage } from './shell/AreaPage'
 import { Shell } from './shell/Shell'
+import { ControlPage } from './statements/ControlPage'
 import { StatementPage } from './statements/StatementPage'
 import { StatementsPage } from './statements/StatementsPage'
 import { TodoPage } from './todo/TodoPage'
+import { RegularPage } from './schedules/RegularPage'
 import { Schedules } from './schedules/Schedules'
 import { UpdatePrompt } from './UpdatePrompt'
 
@@ -63,10 +71,17 @@ export function App() {
                         <Routes>
                           <Route path="/" element={<Home />} />
                           <Route path="/todo" element={online(<TodoPage />)} />
+                          <Route path="/check" element={<Check />} />
+                          <Route path="/areas" element={<AreasPage />} />
+                          <Route path="/areas/:id" element={<AreaPage />} />
+                          <Route path="/bank/control" element={online(<ControlPage />)} />
+                          <Route path="/bank/lines" element={online(<LinesToLink />)} />
+                          <Route path="/pension" element={online(<PensionPage />)} />
                           <Route path="/operations" element={<OperationsScreen />} />
                           <Route path="/operations/:id" element={<OperationDetail />} />
                           <Route path="/claims" element={online(<Claims />)} />
                           <Route path="/schedules" element={<Schedules />} />
+                          <Route path="/schedules/regular" element={online(<RegularPage />)} />
                           <Route path="/accounts" element={<Accounts />} />
                           <Route path="/accounts/new" element={online(<NewAccount />)} />
                           <Route path="/accounts/:id" element={<AccountPage />} />
@@ -82,6 +97,8 @@ export function App() {
                           <Route path="/portfolio" element={online(<AllPositions />)} />
                           <Route path="/settings/payees" element={online(<Payees />)} />
                           <Route path="/reports" element={online(<Reports />)} />
+                          <Route path="/reports/net-worth" element={online(<NetWorthPage />)} />
+                          <Route path="/reports/forecast" element={online(<ForecastPage />)} />
                           <Route path="/reports/tax" element={online(<Tax />)} />
                           <Route path="/reports/year" element={online(<Year />)} />
                           <Route path="/reports/leeway" element={online(<Leeway />)} />

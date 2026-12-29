@@ -5,7 +5,7 @@ import { amountError } from '../accounts/fields'
 import { api, ApiError } from '../api/client'
 import type { Account } from '../api/queries'
 import { useSession } from '../auth/session'
-import { parseAmountInput } from '../lib/amountInput'
+import { parseAmountInput, typedAmount } from '../lib/amountInput'
 import { dateText, today } from '../lib/dateInput'
 import { newId } from '../lib/newId'
 import { canEdit } from '../operations/actions'
@@ -28,7 +28,7 @@ export function RecordForm({ account, accounts, loan, onClose, onDone }: Props) 
   const { busy, error, run } = useAction()
   const row = loan.rows[0]
   const { currency } = account
-  const typed = (amount: string) => (i18n.language === 'fr' ? amount.replace('.', ',') : amount)
+  const typed = (amount: string) => typedAmount(amount, i18n.language)
   const payers = accounts.filter((a) => a.id !== account.id && a.type !== 'loan' && a.currency === currency && !a.closed && canEdit(a))
   const paying = payers.find((a) => a.id === loan.terms?.paying_account_id) ?? payers[0]
   // Where the money comes from: an account, or a transfer that has arrived, as "=" and its id.

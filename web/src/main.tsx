@@ -14,7 +14,7 @@ import './styles/screens.css'
 import { loadFont, paintBrowser } from './theme'
 import { ToastProvider } from './ui/Toast'
 
-initI18n()
+await initI18n()
 loadFont()
 paintBrowser()
 

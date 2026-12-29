@@ -8,6 +8,7 @@ import { api, ApiError, type Operation } from '../api/client'
 import { membersQuery, useBooks, useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { regional } from '../i18n'
 import { dateText, shiftDate, today } from '../lib/dateInput'
 import { ClaimPart } from '../claims/ClaimPart'
 import { BankActions } from '../linking/BankActions'
@@ -445,7 +446,7 @@ function Schedule({ operation }: { operation: Operation }) {
 /** « 26.12.2026, 12:03 » */
 function moment(at: string, language: string) {
   const date = new Date(at)
-  if (language !== 'fr') return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  if (language !== 'fr') return new Intl.DateTimeFormat(regional(language), { dateStyle: 'medium', timeStyle: 'short' }).format(date)
   return `${writtenDate(today(date))}, ${new Intl.DateTimeFormat('fr-CH', { hour: '2-digit', minute: '2-digit' }).format(date)}`
 }
 

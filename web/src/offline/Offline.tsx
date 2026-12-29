@@ -8,6 +8,7 @@ import { api, ApiError, connection, onWritten, seenByServer } from '../api/clien
 import { accountsQuery, categoriesQuery, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { signOut } from '../auth/signOut'
+import { regional } from '../i18n'
 import { today } from '../lib/dateInput'
 import { add, parseMoney } from '../money/money'
 import { Balance } from '../accounts/Balance'
@@ -127,7 +128,7 @@ export function Network() {
   const copy = useCopy(offline)
   const count = useWaiting().filter((e) => !e.sent && !e.refused).length
   const at = copy && new Date(copy.at)
-  const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language === 'fr' ? 'fr-CH' : 'en-GB', options).format(at!)
+  const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(regional(i18n.language), options).format(at!)
   return (
     <div className="network">
       {/* Only the state is announced: the count changes with each entry. */}

@@ -7,7 +7,7 @@ export function LanguageSelect({ compact }: { compact?: boolean }) {
   return (
     <label className={compact ? 'language compact' : 'language'}>
       <span>{t('language')}</span>
-      <select value={i18n.language} onChange={(event) => chooseLanguage(event.target.value as Language)}>
+      <select value={i18n.language} onChange={(event) => void chooseLanguage(event.target.value as Language)}>
         <option value="fr" lang="fr">
           {t('languageFr')}
         </option>

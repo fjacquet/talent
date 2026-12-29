@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Printer, Save } from 'lucide-react'
 import { Fragment, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import type { components } from '../api/schema'
@@ -19,8 +19,6 @@ import { useChart } from '../ui/useChart'
 import { compare } from './compare'
 import { Comparison } from './Comparison'
 import { SavingsRate } from './SavingsRate'
-import { Forecast } from './Forecast'
-import { NetWorth } from './NetWorth'
 import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
 import { Sankey } from './Sankey'
 import { NameDialog, SavedReports, useSavedReports, type ReportSettings, type SavedReport } from './Saved'
@@ -44,8 +42,7 @@ export function Reports() {
   const { space } = useSession()
   // In the address, so that coming back from the operations finds the same report.
   const [params, setParams] = useSearchParams()
-  // The home page leads to the net worth: it then comes first, rather than under a report still loading.
-  const worthFirst = useLocation().hash === '#net-worth'
+  const { hash } = useLocation()
   const set = (values: Record<string, string>) => {
     const next = new URLSearchParams(window.location.search)
     for (const [name, value] of Object.entries(values)) next.set(name, value)
@@ -165,21 +162,16 @@ export function Reports() {
       .join(' ')
   const grouping = t(by === 'payee' ? 'byPayee' : by === 'account' ? 'byAccount' : 'byCategory')
 
+  // Where the net worth was, until it had a page of its own.
+  if (hash === '#net-worth') return <Navigate to="/reports/net-worth" replace />
   return (
-    <Page title={t('reports')}>
+    <Page title={t('spendingReport')}>
       <header className="print-head">
         <h1>{t('printTitle', { side: t(side === 'spent' ? 'spent' : 'receivedSide'), grouping: grouping.toLocaleLowerCase(i18n.language) })}</h1>
         <p>{sides ? comparedText : periodText}</p>
         {chosen.length > 0 && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
         <p>{t('printedOn', { date: dateText(today(), i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
       </header>
-      <Link to="/reports/year" className="button plain no-print">
-        {t('yearSummary')}
-      </Link>
-      <Link to="/reports/tax" className="button plain no-print">
-        {t('taxFile')}
-      </Link>
-      {worthFirst && <NetWorth />}
       <SavedReports saved={saved} onOpen={open} />
       <div className="report-controls no-print">
       <Segments
@@ -362,17 +354,6 @@ export function Reports() {
           }}
         />
       )}
-      {/* Side by side on a wide screen. */}
-      <div className="columns wide">
-        {!worthFirst && (
-          <div className="stack">
-            <NetWorth />
-          </div>
-        )}
-        <div className="stack">
-          <Forecast />
-        </div>
-      </div>
     </Page>
   )
 }

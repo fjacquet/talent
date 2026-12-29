@@ -33,9 +33,9 @@ export function YearPage<T extends Yearly>({ title, query, intro, actions, child
 
   return (
     <Page title={title}>
-      <Link to="/reports" className="back no-print">
+      <Link to="/areas/reports" className="back no-print">
         <ChevronLeft aria-hidden="true" />
-        {t('reports')}
+        {t('areaReports')}
       </Link>
       {!data ? (
         <Pending queries={[query]} />
