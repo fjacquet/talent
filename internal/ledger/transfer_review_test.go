@@ -176,4 +176,3 @@ func TestUndoKeepsCompleteTransfer(t *testing.T) {
 	_, err := b.Undo(ctx, b.Bruno, p.ActionRef)
 	code(t, err, "undo_blocked")
 }
-

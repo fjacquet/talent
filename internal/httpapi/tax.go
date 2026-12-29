@@ -30,6 +30,7 @@ func (a *api) taxCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="talent-tax-`+strconv.Itoa(out.Year)+`.csv"`)
-	// A download that the browser gives up has nobody to tell.
+	// A download that the browser gives up has nobody to tell. It is a CSV, with nosniff: never a page.
+	// nosemgrep: go.net.xss.no-direct-write-to-responsewriter-taint.no-direct-write-to-responsewriter-taint
 	_, _ = w.Write(out.CSV(lang))
 }
