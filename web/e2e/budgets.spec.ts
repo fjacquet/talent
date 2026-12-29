@@ -109,7 +109,8 @@ test('budget and goal, from the past months to the operations of a line', async 
   // On a computer, its own entry.
   await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
-  await page.getByRole('navigation').getByRole('link', { name: 'Budget' }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Budget', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Budgets', exact: true }).click()
   await expect(title(page, 'Budgets')).toBeVisible()
   await shot('budgets-wide', 1280)
   await page.emulateMedia({ colorScheme: 'dark' })
