@@ -266,19 +266,6 @@ export function Reports() {
       </div>
 
       {sides && <p className="hint compared">{comparedText}</p>}
-      {!sides && by === 'category' && (
-        <div className="no-print">
-          <Segments
-            label={t('chartKind')}
-            value={chart}
-            options={[
-              ['sankey', 'Sankey'],
-              ['bars', t('chartBars')],
-            ]}
-            onChange={setChart}
-          />
-        </div>
-      )}
       {sides ? (
         // Figures of another period or grouping must not stand under these dates.
         !report.data || !other.data || report.isPlaceholderData || other.isPlaceholderData ? (

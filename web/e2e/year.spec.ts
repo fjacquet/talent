@@ -23,6 +23,8 @@ test('the year on one page', async ({ page, server, authenticator: _ }) => {
   // The account opened in 2020: the year before is in the books, so it is compared.
   await expect(page.getByRole('table')).toBeVisible()
   await accessible(page, 'year')
+  // The check of accessibility ends on the width of a computer.
+  await page.setViewportSize({ width: 390, height: 844 })
   await button(page, 'Autres actions').click()
   await expect(button(page, 'Imprimer')).toBeVisible()
   await page.keyboard.press('Escape')

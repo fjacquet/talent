@@ -40,6 +40,7 @@ test('the tax file says what is missing, then the figures under their codes', as
 
   await accessible(page, 'tax file')
   // On paper, the screen's controls are gone and what is missing stays.
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('button', { name: 'Autres actions' })).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Il manque' })).toBeVisible()
