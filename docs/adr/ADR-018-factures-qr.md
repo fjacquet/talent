@@ -2,33 +2,38 @@
 
 ## Statut
 
-Reportée. La lecture est écrite mais pas livrée : elle attend l'essai de vraies factures photographiées.
+Acceptée le 29 décembre 2026, avec la version 0.10. Une première version, reportée, lisait seulement des images, avec
+`jsqr`. Elle n'a jamais été livrée.
 
 ## Contexte
 
 Une facture suisse porte un code QR avec le bénéficiaire, le montant et la communication. La recopier à la
-main est long et source d'erreurs. Safari, sur iPhone, n'offre pas de lecteur de codes aux pages web.
+main est long et source d'erreurs. Elle arrive souvent en PDF, et la même page peut porter d'autres codes : TWINT, un
+lien web. Safari, sur iPhone, n'offre pas de lecteur de codes aux pages web.
 
 ## Décision
 
-Le navigateur lit l'image avec la bibliothèque `jsqr`, en JavaScript pur, chargée au moment où une image
-est choisie. Le texte du code est lu par une fonction de Talent, selon la norme SIX 0200. La facture remplit une
-saisie que la personne vérifie et enregistre.
+Le navigateur ouvre le PDF avec `pdfjs-dist` et lit tous les codes de toutes les pages avec `zxing-wasm`. Seuls ceux
+qui suivent la norme SIX 0200 sont gardés, lus par une fonction de Talent. La facture remplit une saisie que la
+personne vérifie et enregistre. La politique de contenu (CSP) autorise `'wasm-unsafe-eval'` pour les scripts : compiler
+du WebAssembly venu de Talent, et rien d'autre ; `eval` reste interdit.
 
 ## Conséquences
 
-- Bien : l'image ne quitte pas l'appareil, la lecture marche hors ligne, et la politique CSP ne change pas
-  (ADR-007).
-- Bien : rien n'est deviné. Un code illisible, un autre code ou une autre monnaie est refusé avec sa raison ;
-  un montant absent reste vide.
-- La facture ne porte pas d'échéance : la personne choisit la date.
-- Moins bien : un PDF n'est pas lu, il faut une capture d'écran. `jsqr` n'a pas eu de version depuis 2021 :
-  elle ne reçoit que des pixels, et ce qu'elle rend est contrôlé comme tout texte venu de dehors.
+- Bien : la facture ne quitte pas l'appareil.
+- Bien : rien n'est deviné. Un fichier sans facture est refusé avec sa raison, un montant absent reste vide, et la
+  date de paiement, que le code ne donne pas, est demandée.
+- Bien : les deux bibliothèques sont entretenues. Un PDF piégé est lu dans un worker, sans ses scripts, avec 20 Mo et
+  50 pages au plus.
+- Moins bien : environ 2,7 Mo à télécharger la première fois. Ils ne sont ni dans l'installation ni chargés sans
+  usage ; l'application installée les garde ensuite pour servir sans réseau.
+- Moins bien : la politique de contenu est un peu plus ouverte qu'avant (ADR-007).
 
 ## Alternatives écartées
 
-- Lecteurs en WebAssembly : il faudrait ouvrir la politique CSP.
-- `qr` : entretenue, mais elle bute sur la croix suisse au milieu du code. Sur 24 codes dessinés avec la
-  croix, elle en lit 1 et `jsqr` 23. Elle reste dans les tests, pour dessiner des codes.
-- `parse-spc`, pour le texte : peu utilisée, inchangée depuis 2023.
-- Lire l'image sur le serveur : une facture y serait envoyée sans besoin.
+Essai sur trois vraies factures, chacune dans douze états simulés (nette, penchée, floue, sombre, de loin…) :
+
+- `jsqr` : 16 images lues sur 36, contre 32 pour `zxing-wasm`. Un seul code par image, et pas de version depuis 2021.
+- `qr` : 16 sur 36. Elle reste dans les tests, pour dessiner des codes.
+- `@zxing/library`, la même famille en JavaScript : 15 sur 36.
+- Lire sur le serveur : la facture y serait envoyée sans besoin.

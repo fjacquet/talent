@@ -33,6 +33,9 @@ Talent ne demande aucun identifiant de banque.
   lien entre à votre place. N'utilisez que le serveur de quelqu'un en qui vous avez confiance. Quand un
   lien de secours est utilisé, la page de la famille le dit à tous ses membres, et l'historique le garde.
 
+Une [facture QR](utiliser.md#depuis-une-facture-qr) est lue sur votre appareil : ni la photo ni le PDF n'arrivent au
+serveur, seulement l'opération que vous enregistrez.
+
 ## Ce qui sort du serveur
 
 **Pour les logos**, le serveur visite des sites :

@@ -14,7 +14,7 @@ import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending, Stale } from '../ui/Pending'
 import { useWide } from '../ui/useWide'
-import { averageText, decimalText } from './format'
+import { averageText, decimalText, ownText } from './format'
 import { Row } from './Portfolio'
 import { allPositionsQuery, type Position } from './queries'
 import { QuoteSource, SplitWarning } from './Quotes'
@@ -74,7 +74,7 @@ const columns: Column[] = [
     label: 'quantity',
     numeric: true,
     by: (p) => p.quantity,
-    cell: (p, c) => `${decimalText(p.quantity, c.language)} ${p.symbol}`,
+    cell: (p, c) => `${ownText(p.quantity, c.language)} ${p.symbol}`,
   },
   {
     key: 'average',

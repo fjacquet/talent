@@ -11,7 +11,8 @@ Une ressource chargée ailleurs révèle qui utilise l'application, et un script
 ## Décision
 
 La politique est `default-src 'self'` : ni police, ni script, ni mesure d'audience d'un autre site, et
-aucun script écrit dans la page. Icônes et liste des banques viennent avec
+aucun script écrit dans la page. Depuis la version 0.10, les scripts peuvent aussi compiler du WebAssembly venu de
+Talent ([ADR-018](ADR-018-factures-qr.md)). Icônes et liste des banques viennent avec
 l'application.
 
 ## Conséquences

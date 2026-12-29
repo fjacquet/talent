@@ -73,6 +73,8 @@ inscription publique.
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
 | | Provisions pour les factures qui reviennent : mise de côté par mois, payée, annulée, propositions | Fait |
 | Accueil | Situation et son évolution, budget avec le prévu, titres réunis, plus détaillé sur ordinateur ([guide](utiliser.md#laccueil)) | Fait |
+| Saisie | Factures QR suisses lues sur l'appareil, en photo, image ou PDF ([guide](utiliser.md#depuis-une-facture-qr), [décision](adr/ADR-018-factures-qr.md)) | Fait |
+| Discrétion | Tous les montants masqués d'un geste ([guide](utiliser.md#masquer-les-montants)) | Fait |
 | Rangement | Écrans rangés en six espaces ; sur téléphone, un menu simple et un menu complet ([guide](utiliser.md#se-reperer), [décision](adr/ADR-027-ranger-par-metier.md)) | Fait |
 | Langues | Français, anglais, allemand et italien ([décision](adr/ADR-028-quatre-langues.md)) | Fait |
 | Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |

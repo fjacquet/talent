@@ -6,6 +6,7 @@ import { api, ApiError } from '../api/client'
 import type { Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { parseAmountInput, typedAmount } from '../lib/amountInput'
+import { formatMoney } from '../money/money'
 import { dateText, today } from '../lib/dateInput'
 import { newId } from '../lib/newId'
 import { canEdit } from '../operations/actions'
@@ -99,7 +100,7 @@ export function RecordForm({ account, accounts, loan, onClose, onDone }: Props) 
             ))}
             {loan.transfers.map((x) => (
               <option key={x.id} value={`=${x.id}`}>
-                {t('loanTransferThere', { date: dateText(x.date, i18n.language, { day: 'numeric', month: 'short' }), amount: `${typed(x.amount.amount)} ${x.amount.currency}` })}
+                {t('loanTransferThere', { date: dateText(x.date, i18n.language, { day: 'numeric', month: 'short' }), amount: formatMoney(x.amount, i18n.language) })}
               </option>
             ))}
           </select>

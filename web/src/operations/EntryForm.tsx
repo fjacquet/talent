@@ -36,7 +36,7 @@ import { holdingQuery } from '../invest/queries'
 const lastAccount = 'talent.account'
 
 // With storage blocked, even reading `localStorage` throws.
-const remembered = () => {
+export const remembered = () => {
   try {
     return localStorage.getItem(lastAccount)
   } catch {
@@ -49,6 +49,8 @@ type Props = {
   initial?: Operation
   /** A new one that starts as this one, dated today. */
   copy?: Operation
+  /** `copy` is a bill that was read: it does not say when to pay, so the day is asked. */
+  bill?: boolean
   /** An entry that waits on the device, to correct it; `copy` holds what it says. */
   queued?: Queued
   /** Called when a new entry is kept on the device, to be sent later. */
@@ -102,7 +104,7 @@ export function EntryForm(props: Props) {
 
 type FormProps = Props & { accounts: Account[]; categories: Category[]; recent: Operation[]; sides?: Sides; why?: Why }
 
-function Form({ initial: given, copy, queued: correcting, onQueued, account: asGiven, empty, holding, monthly, onTraded, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
+function Form({ initial: given, copy, bill, queued: correcting, onQueued, account: asGiven, empty, holding, monthly, onTraded, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
   // As the person saw it: a later reading would pass their change for one made on it, and overwrite the other.
   const [initial] = useState(given)
   const [sides] = useState(found)
@@ -148,18 +150,19 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   // Its own while the form is open: no other sending takes it. A corrected one is held by the screen.
   useEffect(() => (initial || id === entry?.id ? undefined : hold(id)), [id])
   const startWay: Direction =
-    source && !source.amount.amount.startsWith('-') && /[1-9]/.test(source.amount.amount) ? 'income' : 'expense'
+    source?.amount && !source.amount.amount.startsWith('-') && /[1-9]/.test(source.amount.amount) ? 'income' : 'expense'
   const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied || sides ? 'transfer' : startWay))
   const direction: Direction = kind === 'income' ? 'income' : 'expense'
   const [amountText, setAmount] = useState(() => startAmount(elsewhere, emptied, sides, source, i18n.language))
-  const [dateText, setDateText] = useState(() => writtenDate(initial?.operated_on ?? initial?.booked_on ?? entry?.input.operated_on ?? opened))
+  const [dateText, setDateText] = useState(() => (bill ? '' : writtenDate(initial?.operated_on ?? initial?.booked_on ?? entry?.input.operated_on ?? opened)))
   const [payee, setPayee] = useState(source?.payee ?? '')
   const [chosenAccount, setAccount] = useState(
     () => initial?.account_id ?? entry?.input.account_id ?? usable.find((a) => a.id === (source?.account_id ?? asGiven))?.id,
   )
   // Undefined: not chosen, a known payee may propose. A null id: no category, by choice.
   const [chosen, setChosen] = useState<{ id: string | null; way: Direction } | undefined>(
-    source ? { id: source.splits.find((s) => s.kind === 'category')?.category_id ?? null, way: startWay } : undefined,
+    // No line says nothing of the category: a bill has none, and the payee may then propose.
+    source?.splits.length ? { id: source.splits.find((s) => s.kind === 'category')?.category_id ?? null, way: startWay } : undefined,
   )
   const setCategory = (id: string | null) => setChosen({ id, way: direction })
   const [note, setNote] = useState(source?.note ?? '')
@@ -465,6 +468,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
                   account={account}
                   lost={lost}
                   whyId={whyId}
+                  bill={bill}
                   dateText={dateText}
                   setDateText={setDateText}
                   opened={opened}

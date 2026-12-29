@@ -233,6 +233,7 @@ type RowsProps = {
   account: Account | undefined
   lost: boolean
   whyId: string
+  bill: boolean | undefined
   dateText: string
   setDateText: (text: string) => void
   opened: string
@@ -250,7 +251,7 @@ type RowsProps = {
 
 /** The account, the day, the way to several lines and the repetition. */
 export function EntryRows({
-  side, initial, entry, offline, usable, accountId, chooseAccount, account, lost, whyId, dateText, setDateText,
+  side, initial, entry, offline, usable, accountId, chooseAccount, account, lost, whyId, bill, dateText, setDateText,
   opened, asked, date, lines, setLines, setMode, adjustment, categoryId, marks, repeat, setRepeat,
 }: RowsProps) {
   const { t } = useTranslation()
@@ -268,7 +269,7 @@ export function EntryRows({
             {t('currencyChanged', { from: entry.input.amount.currency, to: account.currency })}
           </p>
         )}
-        <DateRow value={dateText} onChange={setDateText} opened={opened} invalid={asked && !date} />
+        <DateRow label={bill ? t('payOn') : undefined} value={dateText} onChange={setDateText} opened={opened} invalid={asked && !date} />
         {!side && !lines && !adjustment && (
           <button
             type="button"

@@ -1994,5 +1994,21 @@
   "error_loan_terms": "Indichi prima le condizioni del prestito.",
   "error_loan_transfer": "Questo trasferimento non può servire per questa rata.",
   "error_loan_parts": "Interessi e assicurazione superano l’importo pagato.",
-  "loanRights": "Serve il diritto di inserire su entrambi i conti."
+  "loanRights": "Serve il diritto di inserire su entrambi i conti.",
+  "billButton": "QR-fattura",
+  "billPhoto": "Scattare una foto",
+  "billFile": "Scegliere un file",
+  "billDrop": "Trascinare qui la fattura, o sceglierla",
+  "billFormats": "PDF o immagine",
+  "billPrivate": "La fattura è letta sul suo dispositivo e non viene inviata. Talent non paga nulla.",
+  "billReading": "Lettura della fattura…",
+  "billSeveral": "Questo file contiene più fatture. Ne scelga una.",
+  "billUnreadable": "Non è stato possibile leggere alcun codice QR. Provi con una foto più nitida o con il PDF.",
+  "billNotABill": "C’è un codice QR, ma non quello di una fattura svizzera.",
+  "billLocked": "Questo PDF è protetto da una password. Faccia uno screenshot della fattura.",
+  "billTooLarge": "Questo file è troppo grande: al massimo 20 MB e 50 pagine.",
+  "billNoAccount": "Nessun conto nella valuta della fattura può pagarla.",
+  "payOn": "Da pagare il",
+  "dateMissing": "Scelga una data.",
+  "hideAmounts": "Nascondere gli importi"
 }

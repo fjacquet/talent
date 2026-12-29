@@ -22,7 +22,7 @@ import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
-import { decimalText, parseDecimal, proposed, readAs } from './format'
+import { decimalText, ownText, parseDecimal, proposed, readAs } from './format'
 import { holdingQuery, portfolioQuery, type Kind, type Position, type Trade } from './queries'
 import { Money } from '../ui/Money'
 
@@ -223,7 +223,7 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
           <dl className="facts">
             <div>
               <dt>{t('quantity')}</dt>
-              <dd>{decimalText(holding.quantity, i18n.language)}</dd>
+              <dd>{ownText(holding.quantity, i18n.language)}</dd>
             </div>
             {holding.value && (
               <div>
@@ -286,7 +286,7 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
               <Field
                 label={t(kind === 'split' ? 'splitNew' : kind === 'swap' ? 'swapGiven' : 'quantity')}
                 hint={
-                  [kind === 'sell' || kind === 'out' || kind === 'fee' ? t('heldNow', { quantity: decimalText(holding.quantity, i18n.language) }) : '', asRead(quantity)]
+                  [kind === 'sell' || kind === 'out' || kind === 'fee' ? t('heldNow', { quantity: ownText(holding.quantity, i18n.language) }) : '', asRead(quantity)]
                     .filter(Boolean)
                     .join(' ') || undefined
                 }
@@ -325,7 +325,7 @@ export function TradeFields({ account, positions, trade, holding: asked, embedde
                 />
                 {proposal && (
                   <Button variant="link" onPress={() => setAmount(written(proposal))}>
-                    {t('atLastPrice', { amount: `${decimalText(proposal, i18n.language, 2)} ${currency}` })}
+                    {t('atLastPrice', { amount: `${ownText(proposal, i18n.language, 2)} ${currency}` })}
                   </Button>
                 )}
               </>

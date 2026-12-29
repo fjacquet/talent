@@ -47,11 +47,14 @@ import { StatementsPage } from './statements/StatementsPage'
 import { TodoPage } from './todo/TodoPage'
 import { RegularPage } from './schedules/RegularPage'
 import { Schedules } from './schedules/Schedules'
+import { useAmountsHidden } from './theme'
 import { UpdatePrompt } from './UpdatePrompt'
 
 const online = (screen: React.ReactNode) => <NeedsNetwork>{screen}</NeedsNetwork>
 
 export function App() {
+  // Every screen is drawn again: what prints an amount reads the choice itself.
+  useAmountsHidden()
   return (
     <BrowserRouter>
       <Routes>

@@ -19,7 +19,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { errorText } from '../ui/errorText'
 import { Field } from '../ui/Field'
 import { useAction } from '../ui/useAction'
-import { atPrice, decimalText, parseDecimal, readAs } from './format'
+import { atPrice, decimalText, ownText, parseDecimal, readAs } from './format'
 import type { Position } from './queries'
 import { Listings, refreshWithCloses, type Candidate } from './Quotes'
 
@@ -344,7 +344,7 @@ function BySymbol({ account, positions, onByHand, onClose, entry }: Props & { on
             >
               {t(listing!.day === day ? 'addAtDay' : 'addAtEarlier', {
                 day: writtenDate(listing!.day ?? day),
-                amount: `${decimalText(proposal, i18n.language, 2)} ${currency}`,
+                amount: `${ownText(proposal, i18n.language, 2)} ${currency}`,
               })}
             </Button>
           )}

@@ -78,11 +78,15 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Phone and computer**: one app, same addresses and figures. A phone checks and enters (simple bar of five, or an advanced one that reaches everything), a computer works from 900 px. Screens are grouped in areas by trade in `src/shell/areas.ts`: a new route goes in one of them, or in `unplaced`, and a test says so. Each screen gives the answer first, then what can be done now, then the detail; rare actions go in the page menu. `internal/ledger/situation.go` says what changed since a month, `todo.go` what is left to do; the browser words them in pure functions (`budgets/verdict.ts`, `invest/sums.ts`).
 
+**QR-bills** (`web/src/bills`): `readFile.ts`, loaded on use and kept by the service worker, reads every code of a picture or a PDF on the device; `bill.ts`, pure, keeps the Swiss bills. Real bills never enter Git: the tests draw their codes.
+
+**Hidden amounts**: `amountsHidden()` in `web/src/theme.ts` is read by `Money`, `formatMoney` and `ownText` (quantities, average costs). Print an amount through them, never by hand.
+
 **What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. `/mcp` (`internal/httpapi/mcp.go`, off unless `TALENT_MCP=on`) answers a person's own AI assistant with what that person reads, amounts and labels included, through `ledger.Service` reads only, under a personal token (`auth/token.go`). Send nothing more without asking.
 
 **Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`. It also makes the test parallel, so such a test cannot use `t.Setenv` or `t.Chdir`.
 
-**HTTP** (`internal/httpapi`): standard `net/http` routing. Errors go through `WriteProblem` (RFC 9457) with a stable `code` that the interface translates. The CSP is `default-src 'self'`, so no inline script and no third-party asset. The server starts and keeps running with the database down; only `/healthz` reports it.
+**HTTP** (`internal/httpapi`): standard `net/http` routing. Errors go through `WriteProblem` (RFC 9457) with a stable `code` that the interface translates. The CSP is `default-src 'self'`, plus `'wasm-unsafe-eval'` for the reader of bills (ADR-018), so no inline script and no third-party asset. The server starts and keeps running with the database down; only `/healthz` reports it.
 
 **Security libraries** (ADR-017): `code.dny.dev/ssrf` judges the addresses that logos and quotes may reach, `go-chi/httprate` counts attempts, `alexedwards/scs` runs the sessions on our table (`internal/auth/store.go`). The attack tests stay whatever the library.
 

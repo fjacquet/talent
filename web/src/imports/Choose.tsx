@@ -12,6 +12,7 @@ import { Page } from '../shell/Page'
 import { BackLink } from '../ui/BackLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
+import { Drop } from '../ui/Drop'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
@@ -29,7 +30,6 @@ export function Choose({ start, forget, from }: { start: (files: File[]) => void
   const wanted = useQuery(accountsQuery(space.id)).data?.accounts.find((a) => a.id === params.get('account'))
   const past = useQuery(importsQuery(space.id))
   const history = useQuery(historyQuery(space.id))
-  const [over, setOver] = useState(false)
   const [undoing, setUndoing] = useState<components['schemas']['ImportSummary']>()
 
   return (
@@ -57,33 +57,7 @@ export function Choose({ start, forget, from }: { start: (files: File[]) => void
               <ErrorMessage error={error} />
             </Card>
           )}
-          <label
-            className={over ? 'drop over' : 'drop'}
-            onDragOver={(event) => {
-              event.preventDefault()
-              setOver(true)
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(event) => {
-              event.preventDefault()
-              setOver(false)
-              start([...event.dataTransfer.files])
-            }}
-          >
-            <Upload aria-hidden="true" />
-            <strong>{t('importChoose')}</strong>
-            <span>{t('importChooseHint')}</span>
-            <input
-              type="file"
-              multiple
-              accept=".xml,.csv,.txt"
-              onChange={(event) => {
-                const files = [...(event.target.files ?? [])]
-                event.target.value = '' // so that the same files can be chosen again
-                start(files)
-              }}
-            />
-          </label>
+          <Drop icon={Upload} title={t('importChoose')} hint={t('importChooseHint')} accept=".xml,.csv,.txt" multiple onFiles={start} />
           <p className="hint">{t('importFormats')}</p>
         </div>
         <div className="stack">

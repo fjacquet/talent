@@ -1994,5 +1994,21 @@
   "error_loan_terms": "Set the terms of the loan first.",
   "error_loan_transfer": "This transfer cannot serve for this instalment.",
   "error_loan_parts": "Interest and insurance are more than the amount paid.",
-  "loanRights": "You need the right to enter on both accounts."
+  "loanRights": "You need the right to enter on both accounts.",
+  "billButton": "QR bill",
+  "billPhoto": "Take a photo",
+  "billFile": "Choose a file",
+  "billDrop": "Drop the bill here, or choose it",
+  "billFormats": "PDF or picture",
+  "billPrivate": "The bill is read on your device and is not sent. Talent pays nothing.",
+  "billReading": "Reading the bill…",
+  "billSeveral": "This file holds several bills. Choose one.",
+  "billUnreadable": "No QR code could be read. Try a sharper photo or the PDF.",
+  "billNotABill": "There is a QR code, but not that of a Swiss bill.",
+  "billLocked": "This PDF is protected by a password. Take a screenshot of the bill.",
+  "billTooLarge": "This file is too large: 20 MB and 50 pages at most.",
+  "billNoAccount": "No account in the currency of the bill can pay it.",
+  "payOn": "To pay on",
+  "dateMissing": "Choose a date.",
+  "hideAmounts": "Hide the amounts"
 }

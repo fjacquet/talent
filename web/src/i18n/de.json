@@ -1994,5 +1994,21 @@
   "error_loan_terms": "Erfassen Sie zuerst die Konditionen des Darlehens.",
   "error_loan_transfer": "Dieser Übertrag passt nicht zu dieser Rate.",
   "error_loan_parts": "Zinsen und Versicherung übersteigen den bezahlten Betrag.",
-  "loanRights": "Sie brauchen das Recht, auf beiden Konten zu erfassen."
+  "loanRights": "Sie brauchen das Recht, auf beiden Konten zu erfassen.",
+  "billButton": "QR-Rechnung",
+  "billPhoto": "Foto aufnehmen",
+  "billFile": "Datei auswählen",
+  "billDrop": "Rechnung hier ablegen oder auswählen",
+  "billFormats": "PDF oder Bild",
+  "billPrivate": "Die Rechnung wird auf Ihrem Gerät gelesen und nicht gesendet. Talent bezahlt nichts.",
+  "billReading": "Rechnung wird gelesen…",
+  "billSeveral": "Diese Datei enthält mehrere Rechnungen. Wählen Sie eine aus.",
+  "billUnreadable": "Es konnte kein QR-Code gelesen werden. Versuchen Sie es mit einem schärferen Foto oder dem PDF.",
+  "billNotABill": "Es gibt einen QR-Code, aber nicht den einer Schweizer Rechnung.",
+  "billLocked": "Dieses PDF ist mit einem Passwort geschützt. Machen Sie einen Screenshot der Rechnung.",
+  "billTooLarge": "Diese Datei ist zu gross: höchstens 20 MB und 50 Seiten.",
+  "billNoAccount": "Kein Konto in der Währung der Rechnung kann sie bezahlen.",
+  "payOn": "Zu zahlen am",
+  "dateMissing": "Wählen Sie ein Datum.",
+  "hideAmounts": "Beträge ausblenden"
 }

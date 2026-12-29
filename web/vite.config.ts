@@ -22,8 +22,18 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png}', 'banks.csv'],
-        // Not precached: only a font that somebody chose is downloaded, then kept for the times without network.
-        runtimeCaching: [{ urlPattern: /\/assets\/.*\.woff2$/, handler: 'CacheFirst', options: { cacheName: 'fonts' } }],
+        // Not precached: only a font that somebody chose, or the reader of bills once used, is downloaded, then
+        // kept for the times without network.
+        globIgnores: ['assets/readFile-*.js'],
+        runtimeCaching: [
+          { urlPattern: /\/assets\/.*\.woff2$/, handler: 'CacheFirst', options: { cacheName: 'fonts' } },
+          {
+            urlPattern: /\/assets\/(readFile-.*\.js|.*\.(mjs|wasm))$/,
+            handler: 'CacheFirst',
+            // Its three files, and those of the version before.
+            options: { cacheName: 'bills', expiration: { maxEntries: 6 } },
+          },
+        ],
         navigateFallbackDenylist: [/^\/api\//, /^\/mcp$/, /^\/healthz/, /^\/third-party-licences\.txt$/],
       },
     }),
