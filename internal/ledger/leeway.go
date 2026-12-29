@@ -193,34 +193,34 @@ func least(a, b money.Money) money.Money {
 	return b
 }
 
-// leeway computes the figure of one currency. accounts are those counted, entries what is planned in
-// that currency on any account, goals those of the caller, usual the income they are used to, if known,
-// and arrived what transfers brought this month to the accounts of goals that are not counted.
-func leeway(currency string, today time.Time, accounts []leewayAccount, entries []dueEntry, goals []Goal, usual money.Money,
-	arrived map[uuid.UUID]money.Money) (out Leeway, err error) {
-	day := day2date(today)
-	monthEnd := day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
-	zero, err := money.Parse("0", currency)
-	if err != nil {
-		return out, err
+// addMoney adds x to what m holds under k.
+func addMoney[K comparable](m map[K]money.Money, k K, x money.Money) (err error) {
+	if had, ok := m[k]; ok {
+		x, err = had.Add(x)
 	}
-	out = Leeway{Currency: currency, Until: monthEnd, LateIncome: []LeewayIncome{}, Items: []LeewayItem{}, Left: zero}
-	counted := map[uuid.UUID]bool{}
-	for _, a := range accounts {
-		counted[a.id] = true
-	}
-	add := func(i LeewayItem) error {
-		if i.Amount.IsZero() && i.Kind != "balance" {
-			return nil
-		}
-		out.Items = append(out.Items, i)
-		out.Left, err = out.Left.Add(i.Amount)
-		return err
-	}
-	slices.SortStableFunc(entries, func(a, b dueEntry) int { return cmp.Compare(a.on, b.on) })
+	m[k] = x
+	return err
+}
 
-	// The income run to: the first of the next two months worth at least half the usual one, or without a
-	// past half the largest. A refund planned alone is no salary, and a bonus to come hides none.
+// with appends the items to the figure and to Left; an item of nothing is not said, unless it is a balance.
+func (l Leeway) with(items ...LeewayItem) (_ Leeway, err error) {
+	for _, i := range items {
+		if i.Amount.IsZero() && i.Kind != "balance" {
+			continue
+		}
+		l.Items = append(l.Items, i)
+		if l.Left, err = l.Left.Add(i.Amount); err != nil {
+			return l, err
+		}
+	}
+	return l, nil
+}
+
+// incomeRunTo gives the income that the figure runs to, among entries sorted by day: the first of the next
+// two months worth at least half the usual one, or without a past half the largest. A refund planned alone
+// is no salary, and a bonus to come hides none. nil when none is planned.
+func incomeRunTo(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry, usual money.Money) (*LeewayIncome, error) {
+	day := day2date(today)
 	var incomes []dueEntry
 	largest := *new(apd.Decimal).Set(&usual.Amount)
 	for _, e := range entries {
@@ -235,109 +235,100 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 	for _, e := range incomes {
 		var twice apd.Decimal
 		if _, err := exact.Add(&twice, &e.amount.Amount, &e.amount.Amount); err != nil {
-			return out, err
+			return nil, err
 		}
 		if twice.Cmp(&largest) >= 0 {
-			out.Income, out.Until = &LeewayIncome{e.amount, e.name, e.on, e.operation}, e.on
-			break
+			return &LeewayIncome{e.amount, e.name, e.on, e.operation}, nil
 		}
 	}
+	return nil, nil
+}
 
-	for _, a := range accounts {
-		if err := add(LeewayItem{Kind: "balance", Amount: a.balance, Name: a.name, Account: &a.id}); err != nil {
-			return out, err
-		}
-	}
+// leewayPlan is what the entries planned in one currency mean for the figure.
+type leewayPlan struct {
+	// items are the planned lines, by day.
+	items []LeewayItem
+	late  []LeewayIncome
+	// covering is what is to reach each account this month, bills the planned expenses by name.
+	covering map[uuid.UUID]money.Money
+	bills    map[string]money.Money
+	stopped  int
+	fees     money.Money
+}
+
+// planned sorts out the entries, given by day: what is taken off before the income, what comes late, what
+// covers a goal and the fees of the transfers between two accounts counted. zero is of their currency.
+func (l Leeway) planned(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry, zero money.Money) (out leewayPlan, err error) {
+	day := day2date(today)
+	monthEnd := day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
+	out = leewayPlan{late: []LeewayIncome{}, covering: map[uuid.UUID]money.Money{}, bills: map[string]money.Money{}, fees: zero}
 	// What is planned to reach an account of a goal this month counts towards its effort, unless it only
 	// moves between two accounts counted: that money stays here and is still to be put aside.
-	covering := map[uuid.UUID]money.Money{}
-	bills := map[string]money.Money{}
 	stopped := map[uuid.UUID]bool{}
 	// What a transfer between two accounts counted takes from them, its fee, once it is sent.
 	nets, sent := map[uuid.UUID]money.Money{}, map[uuid.UUID]bool{}
 	for _, e := range entries {
 		if e.stopped != uuid.Nil() {
-			if counted[e.account] && out.before(e.on) {
+			if counted[e.account] && l.before(e.on) {
 				stopped[e.stopped] = true
 			}
 			continue
 		}
 		in := e.amount.Amount.Sign() > 0
 		if e.transfer && in && !(counted[e.account] && counted[e.other]) && e.on <= monthEnd {
-			if had, ok := covering[e.account]; ok {
-				if covering[e.account], err = had.Add(e.amount); err != nil {
-					return out, err
-				}
-			} else {
-				covering[e.account] = e.amount
+			if err := addMoney(out.covering, e.account, e.amount); err != nil {
+				return out, err
 			}
 		}
 		switch {
 		case !counted[e.account]:
 		case e.transfer && counted[e.other] && e.done:
 			// One side is in a balance already: the other is owed to it, whenever it was planned.
-			if err := add(LeewayItem{Kind: "planned", Amount: e.amount, Name: e.name, Date: e.on, Account: &e.account,
-				Operation: e.operation}); err != nil {
-				return out, err
-			}
+			out.items = append(out.items, LeewayItem{Kind: "planned", Amount: e.amount, Name: e.name, Date: e.on,
+				Account: &e.account, Operation: e.operation})
 		case e.transfer && counted[e.other]:
 			if e.pair == uuid.Nil() {
 				continue
 			}
-			had, ok := nets[e.pair]
-			if !ok {
-				had = zero
-			}
-			if nets[e.pair], err = had.Add(e.amount); err != nil {
+			if err := addMoney(nets, e.pair, e.amount); err != nil {
 				return out, err
 			}
-			sent[e.pair] = sent[e.pair] || !in && out.before(e.on)
+			sent[e.pair] = sent[e.pair] || !in && l.before(e.on)
 		case in && e.transfer:
 		case in && e.on <= day:
-			out.LateIncome = append(out.LateIncome, LeewayIncome{e.amount, e.name, e.on, e.operation})
-		case out.before(e.on):
-			if err := add(LeewayItem{Kind: "planned", Amount: e.amount, Name: e.name, Date: e.on, Account: &e.account,
-				Operation: e.operation}); err != nil {
-				return out, err
-			}
+			out.late = append(out.late, LeewayIncome{e.amount, e.name, e.on, e.operation})
+		case l.before(e.on):
+			out.items = append(out.items, LeewayItem{Kind: "planned", Amount: e.amount, Name: e.name, Date: e.on,
+				Account: &e.account, Operation: e.operation})
 			if key := sameName(e.name); !in && !e.transfer && key != "" {
-				had, ok := bills[key]
-				if !ok {
-					had = zero
-				}
-				if bills[key], err = had.Add(e.amount.Neg()); err != nil {
+				if err := addMoney(out.bills, key, e.amount.Neg()); err != nil {
 					return out, err
 				}
 			}
 		}
 	}
-	out.Stopped = len(stopped)
-	fees := zero
+	out.stopped = len(stopped)
 	for pair, net := range nets {
 		if sent[pair] {
-			if fees, err = fees.Add(net); err != nil {
+			if out.fees, err = out.fees.Add(net); err != nil {
 				return out, err
 			}
 		}
 	}
-	if err := add(LeewayItem{Kind: "fees", Amount: fees}); err != nil {
-		return out, err
-	}
-	for _, a := range accounts {
-		// A minimum below zero allows an overdraft: it adds nothing to spend.
-		if a.minimum != nil && a.minimum.Amount.Sign() > 0 {
-			if err := add(LeewayItem{Kind: "minimum", Amount: a.minimum.Neg(), Name: a.name, Account: &a.id}); err != nil {
-				return out, err
-			}
-		}
-	}
+	return out, nil
+}
 
+// goalItems gives the lines of the goals of one currency, what they keep and then what they still ask.
+// covering, bills and arrived are what may cover a goal: each is used up once across the goals.
+func goalItems(currency string, goals []Goal, counted map[uuid.UUID]bool, covering map[uuid.UUID]money.Money,
+	bills map[string]money.Money, arrived map[uuid.UUID]money.Money, zero money.Money) (_ []LeewayItem, err error) {
+	covering, bills, arrived = maps.Clone(covering), maps.Clone(bills), maps.Clone(arrived)
 	// A transfer that has arrived covers the effort of the goals with an amount of their own, until the
 	// person raises it. What is already raised took its share of it.
 	for _, g := range goals {
 		if had, ok := arrived[g.Account]; ok && g.SetThisMonth && g.Monthly != nil && g.Target.Currency == currency {
 			if arrived[g.Account], err = had.Add(least(had, *g.Monthly).Neg()); err != nil {
-				return out, err
+				return nil, err
 			}
 		}
 	}
@@ -364,10 +355,10 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 				}
 				used := least(had, asked)
 				if asked, err = asked.Add(used.Neg()); err != nil {
-					return out, err
+					return nil, err
 				}
 				if cover[g.Account], err = had.Add(used.Neg()); err != nil {
-					return out, err
+					return nil, err
 				}
 			}
 		}
@@ -376,10 +367,10 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 			for _, part := range []*money.Money{&asked, &set} {
 				used := least(bill, *part)
 				if *part, err = part.Add(used.Neg()); err != nil {
-					return out, err
+					return nil, err
 				}
 				if bill, err = bill.Add(used.Neg()); err != nil {
-					return out, err
+					return nil, err
 				}
 			}
 			bills[sameName(g.Name)] = bill
@@ -387,33 +378,89 @@ func leeway(currency string, today time.Time, accounts []leewayAccount, entries 
 		aside = append(aside, LeewayItem{Kind: "set_aside", Amount: set.Neg(), Name: g.Name, Account: &g.Account, Goal: &g.ID})
 		ask = append(ask, LeewayItem{Kind: "to_set_aside", Amount: asked.Neg(), Name: g.Name, Account: &g.Account, Goal: &g.ID})
 	}
-	for _, i := range append(aside, ask...) {
-		if err := add(i); err != nil {
-			return out, err
-		}
-	}
+	return append(aside, ask...), nil
+}
 
-	last, err := time.Parse(time.DateOnly, string(out.Until))
+// perDay gives the days from today to the eve of the income, or to the end of the month included without
+// one, and what left makes for each, rounded down; no amount when left is short.
+func perDay(today time.Time, until Date, income bool, left, zero money.Money) (days int, each *money.Money, err error) {
+	last, err := time.Parse(time.DateOnly, string(until))
+	if err != nil {
+		return 0, nil, err
+	}
+	days = int(last.Sub(today) / (24 * time.Hour))
+	if !income {
+		days++
+	}
+	if left.Amount.Sign() >= 0 {
+		down := apd.BaseContext.WithPrecision(38)
+		down.Rounding = apd.RoundDown
+		var quo apd.Decimal
+		if _, err := down.Quo(&quo, &left.Amount, apd.New(int64(days), 0)); err != nil {
+			return 0, nil, err
+		}
+		if _, err := down.Quantize(&quo, &quo, zero.Amount.Exponent); err != nil {
+			return 0, nil, err
+		}
+		each = asMoney(&quo, left.Currency)
+	}
+	return days, each, nil
+}
+
+// leeway computes the figure of one currency. accounts are those counted, entries what is planned in
+// that currency on any account, goals those of the caller, usual the income they are used to, if known,
+// and arrived what transfers brought this month to the accounts of goals that are not counted.
+func leeway(currency string, today time.Time, accounts []leewayAccount, entries []dueEntry, goals []Goal, usual money.Money,
+	arrived map[uuid.UUID]money.Money) (out Leeway, err error) {
+	monthEnd := day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
+	zero, err := money.Parse("0", currency)
 	if err != nil {
 		return out, err
 	}
-	out.Days = int(last.Sub(today) / (24 * time.Hour))
-	if out.Income == nil {
-		out.Days++
+	out = Leeway{Currency: currency, Until: monthEnd, LateIncome: []LeewayIncome{}, Items: []LeewayItem{}, Left: zero}
+	counted := map[uuid.UUID]bool{}
+	for _, a := range accounts {
+		counted[a.id] = true
 	}
-	if out.Left.Amount.Sign() >= 0 {
-		down := apd.BaseContext.WithPrecision(38)
-		down.Rounding = apd.RoundDown
-		var each apd.Decimal
-		if _, err := down.Quo(&each, &out.Left.Amount, apd.New(int64(out.Days), 0)); err != nil {
+	entries = slices.Clone(entries)
+	slices.SortStableFunc(entries, func(a, b dueEntry) int { return cmp.Compare(a.on, b.on) })
+
+	if out.Income, err = incomeRunTo(today, counted, entries, usual); err != nil {
+		return out, err
+	}
+	if out.Income != nil {
+		out.Until = out.Income.Date
+	}
+	for _, a := range accounts {
+		if out, err = out.with(LeewayItem{Kind: "balance", Amount: a.balance, Name: a.name, Account: &a.id}); err != nil {
 			return out, err
 		}
-		if _, err := down.Quantize(&each, &each, zero.Amount.Exponent); err != nil {
-			return out, err
-		}
-		out.PerDay = asMoney(&each, currency)
 	}
-	return out, nil
+	plan, err := out.planned(today, counted, entries, zero)
+	if err != nil {
+		return out, err
+	}
+	out.LateIncome, out.Stopped = plan.late, plan.stopped
+	if out, err = out.with(append(plan.items, LeewayItem{Kind: "fees", Amount: plan.fees})...); err != nil {
+		return out, err
+	}
+	for _, a := range accounts {
+		// A minimum below zero allows an overdraft: it adds nothing to spend.
+		if a.minimum != nil && a.minimum.Amount.Sign() > 0 {
+			if out, err = out.with(LeewayItem{Kind: "minimum", Amount: a.minimum.Neg(), Name: a.name, Account: &a.id}); err != nil {
+				return out, err
+			}
+		}
+	}
+	items, err := goalItems(currency, goals, counted, plan.covering, plan.bills, arrived, zero)
+	if err != nil {
+		return out, err
+	}
+	if out, err = out.with(items...); err != nil {
+		return out, err
+	}
+	out.Days, out.PerDay, err = perDay(today, out.Until, out.Income != nil, out.Left, zero)
+	return out, err
 }
 
 // Leeway gives what is left until the next income on the current, card and cash accounts that the caller
@@ -542,9 +589,18 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 		return nil, err
 	}
 
+	if err := s.unwrittenEntries(ctx, tx, currencyOf, day, until, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// unwrittenEntries adds to out, per currency, the days that the series have still to write.
+func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, day, until Date,
+	out map[string][]dueEntry) error {
 	list, err := s.loadSeries(ctx, tx, uuid.Nil())
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var payees []uuid.UUID
 	for _, se := range list {
@@ -553,23 +609,24 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 		}
 	}
 	names := map[uuid.UUID]string{}
-	rows, err = tx.Query(ctx, `SELECT y.id, p.name FROM payee y JOIN payee p ON p.space_id = y.space_id
+	rows, err := tx.Query(ctx, `SELECT y.id, p.name FROM payee y JOIN payee p ON p.space_id = y.space_id
 		AND p.id = coalesce(y.merged_into, y.id) WHERE y.space_id = `+curSpace+` AND y.id = ANY($1)`, payees)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var payee uuid.UUID
+	var name string
 	if _, err := pgx.ForEachRow(rows, []any{&payee, &name}, func() error {
 		names[payee] = name
 		return nil
 	}); err != nil {
-		return nil, err
+		return err
 	}
 	for i := range list {
 		se := &list[i]
 		marks, err := marksOf(ctx, tx, se.ID)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		name := se.Template.Payee
 		if se.Template.PayeeID != nil && names[*se.Template.PayeeID] != "" {
@@ -593,8 +650,8 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 			out[currency] = append(out[currency], e)
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return out, nil
+	return nil
 }
