@@ -122,7 +122,7 @@ test('a computer has the areas in a column that stays, each over its screens', a
   expect((await bar.boundingBox())!.y).toBe(0)
 
   for (const width of [900, 1280]) {
-    for (const path of ['/', '/areas/bank', '/budgets']) {
+    for (const path of ['/', '/areas/bank', '/budgets', '/operations', '/accounts']) {
       await page.setViewportSize({ width, height: 844 })
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1 })).toBeAttached()

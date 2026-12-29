@@ -5,6 +5,8 @@
 #   en      name for a family created in English (default: name)
 #   de      name for a family created in German, Swiss spelling (default: name)
 #   it      name for a family created in Italian (default: name)
+#           A category of that name, in any of the four, shows in the language of each person: so none of them
+#           is an everyday word of another language, which a family may have given to a category of its own.
 #   sense   expense, income or both (default: expense)
 #   icon    see Icons in internal/ledger/category.go (default: tag)
 #   color   see Colors in internal/ledger/category.go (default: slate)
@@ -18,7 +20,7 @@ categories:
   - {name: Restaurants, en: Eating out, de: Restaurants, it: Ristoranti, sense: expense, icon: utensils, color: red, shops: true}
   - {name: Logement, en: Housing, de: Wohnen, it: Abitazione, sense: expense, icon: house, color: blue}
   - {name: Transports Publics, en: Public transport, de: Öffentlicher Verkehr, it: Trasporti pubblici, sense: expense, icon: train-front, color: indigo, shops: true}
-  - {name: Voiture, en: Car, de: Auto, it: Auto, sense: expense, icon: car, color: indigo, shops: true}
+  - {name: Voiture, en: Car, de: Fahrzeug, it: Automobile, sense: expense, icon: car, color: indigo, shops: true}
   - {name: Santé, en: Health, de: Gesundheit, it: Salute, sense: expense, icon: heart-pulse, color: red, tax: health}
   - {name: Shopping, en: Shopping, de: Shopping, it: Shopping, sense: expense, icon: shirt, color: pink, shops: true}
   - {name: Salaire, en: Salary, de: Lohn, it: Stipendio, sense: income, icon: briefcase, color: green, people: true}
@@ -47,7 +49,7 @@ categories:
   - {name: Impôts, en: Income tax, de: Steuern, it: Imposte, sense: expense, icon: landmark, color: amber, withholding: true}
   - {name: Investissements, en: Investments, de: Anlagen, it: Investimenti, sense: both, icon: coins, color: indigo}
   - {name: Mobilier, en: Furniture, de: Möbel, it: Mobili, sense: expense, icon: house, color: orange, shops: true}
-  - {name: Pension, en: Pension, de: Rente, it: Pensione, sense: both, icon: piggy-bank, color: amber, people: true}
+  - {name: Pension, en: Pension, de: Renten, it: Pensione, sense: both, icon: piggy-bank, color: amber, people: true}
   - {name: Prêts, en: Loans, de: Darlehen, it: Prestiti, sense: both, icon: landmark, color: slate, people: true}
   - {name: Revenus Financiers, en: Financial income, de: Kapitalerträge, it: Redditi da capitale, sense: income, icon: coins, color: teal, dividends: true, tax: interest}
   - {name: Revenus Locatifs, en: Rental income, de: Mieteinnahmen, it: Redditi da locazione, sense: income, icon: key-round, color: green, people: true}
@@ -56,7 +58,7 @@ categories:
   - {name: Services, en: Services, de: Dienstleistungen, it: Servizi, sense: expense, icon: wrench, color: slate}
   - {name: Soins Personnels, en: Personal care, de: Körperpflege, it: Cura della persona, sense: expense, icon: heart-pulse, color: purple}
   - {name: Sport, en: Sport, de: Sport, it: Sport, sense: expense, icon: dumbbell, color: orange, shops: true}
-  - {name: Taxes, en: Taxes, de: Abgaben, it: Tasse, sense: expense, icon: landmark, color: red}
+  - {name: Taxes, en: Taxes, de: Abgaben, it: Tasse e tributi, sense: expense, icon: landmark, color: red}
   - {name: Transferts, en: Transfers, de: Überträge, it: Trasferimenti, sense: both, icon: coins, color: slate, people: true}
   - {name: Transport Privé, en: Private transport, de: Privatverkehr, it: Trasporto privato, sense: expense, icon: car, color: slate, shops: true}
   - {name: Utilités, en: Utilities, de: Energie und Wasser, it: Energia e acqua, sense: expense, icon: zap, color: amber, shops: true}

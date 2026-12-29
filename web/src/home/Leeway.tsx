@@ -10,6 +10,7 @@ import { useSession } from '../auth/session'
 import { dateText } from '../lib/dateInput'
 import { D } from '../money/money'
 import { Page } from '../shell/Page'
+import { BackLink, useHere } from '../ui/BackLink'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
@@ -93,9 +94,10 @@ function Warnings({ figure, first }: { figure: Figure; first?: boolean }) {
 
 export function LeewayCard() {
   const figures = useLeeway().data?.currencies
+  const here = useHere()
   if (!figures?.length) return null
   return (
-    <Link to="/reports/leeway" className="card figures-link home-leeway">
+    <Link to="/reports/leeway" state={here} className="card figures-link home-leeway">
       {figures.map((figure) => (
         <div key={figure.currency}>
           <p className="hint">
@@ -124,10 +126,12 @@ export function Leeway() {
           : '/schedules'
   return (
     <Page title={t('leeway')}>
-      <Link to="/" className="back">
-        <ChevronLeft aria-hidden="true" />
-        {t('navHome')}
-      </Link>
+      <BackLink>
+        <Link to="/" className="back">
+          <ChevronLeft aria-hidden="true" />
+          {t('navHome')}
+        </Link>
+      </BackLink>
       {!data ? (
         <Pending queries={[query]} />
       ) : (

@@ -41,7 +41,7 @@ initial, le total coché, le solde final, l'écart et **Valider le relevé** res
 
 ## Les lignes à relier
 
-Une ligne de la banque qui n'est pas entièrement reliée apparaît dans **À traiter**, depuis le compte
+Une ligne de la banque qui n'est pas entièrement reliée apparaît dans **Lignes à relier**, depuis le compte
 (« 3 lignes de banque à relier ») ou depuis le relevé qu'elle bloque. **Banque > Lignes à relier** liste les
 comptes qui en ont. Pour chacune :
 

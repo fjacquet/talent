@@ -68,7 +68,6 @@ export function Schedules() {
   const repeating = series.data?.filter((s) => !s.ended) ?? []
   const monthName = (month: string) => dateText(`${month}-01`, i18n.language, { month: 'long', year: 'numeric' })
   const rows = { today: now, space: space.id, accounts: books.accounts, categories: books.categories }
-  // Every written one comes before the days that are only computed.
   const upcoming = byMonth(
     list.filter((o) => !isLate(o, now)),
     [],
@@ -76,7 +75,8 @@ export function Schedules() {
   const first = upcoming[0]?.operations[0]
   const far = [...later].sort((a, b) => a.day.localeCompare(b.day))[0]
   const signed = (s: Schedule) => (s.to_account_id ? `-${s.amount.amount}` : s.amount.amount)
-  const next = first
+  // A series is written some weeks ahead only: a day still computed may come before one planned by hand.
+  const next = first && !(far && far.day < dayOf(first))
     ? { name: operationTitle(first, books.accounts, books.categories, t), day: dayOf(first), amount: first.amount }
     : far && { name: title(far.series), day: far.day, amount: { amount: signed(far.series), currency: far.series.amount.currency } }
   const head = next && (

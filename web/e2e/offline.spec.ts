@@ -68,6 +68,8 @@ test('checking works without network', async ({ page, server, context, browser, 
   await expect(main.getByRole('link', { name: /Courant/ }).first()).toContainText(/980,00\sCHF/)
   await expect(main.locator('.op')).toContainText('Boulangerie')
   await expect(main.locator('.home-market')).toHaveCount(0)
+  // What the month has cost, from the copy.
+  await expect(main.locator('.home-month')).toContainText('Dépensé en')
   await expect(main.getByRole('link', { name: 'Chercher' })).toBeVisible()
   await accessible(page, 'check without network')
   await noe.context.close()

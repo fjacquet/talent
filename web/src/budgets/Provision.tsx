@@ -44,7 +44,8 @@ export function ThisMonth({ goals }: { goals: Goal[] }) {
   const { t } = useTranslation()
   const now = today()
   const due = (goal: Goal) => !!goal.every_months && !!goal.due_on && goal.due_on <= now
-  const todo = goals.filter((goal) => goal.asked_this_month || due(goal))
+  // What has just been set aside stays, with its way back.
+  const todo = goals.filter((goal) => goal.asked_this_month || due(goal) || goal.undo === 'put')
   if (!todo.length) return null
   return (
     <section aria-labelledby="this-month" className="this-month">

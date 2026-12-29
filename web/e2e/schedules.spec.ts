@@ -279,3 +279,37 @@ test('a payment that comes back is proposed as a schedule', async ({ page, serve
   await page.goto('/schedules')
   await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Flux Exemple')
 })
+
+test('a new schedule from its page, a transfer too, and the head names the nearest one', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '2000')
+  const epargne = (await account(page, space, 'Épargne', 'CHF', '0', 'savings')).id
+  await page.goto('/schedules')
+  await button(page, 'Autres actions').click()
+  await page.getByRole('link', { name: 'Nouvelle échéance' }).click()
+  await expect(page.getByLabel('Répéter')).toHaveValue('month')
+  await page.getByRole('radio', { name: 'Virement' }).check({ force: true })
+  await expect(page.getByLabel('Répéter')).toHaveValue('month')
+  await page.getByLabel('Vers').selectOption(epargne)
+  await page.getByLabel('Montant envoyé').fill('100')
+  await button(page, 'Enregistrer le virement').click()
+  await expect(title(page, 'Échéances')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Tous les mois')
+  await expect(page.locator('.hero')).toContainText('Virement')
+})
+
+test('a day that is only computed comes before one planned by hand further away', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '2000')).id
+  const amount = { amount: '-65.00', currency: 'CHF' }
+  // Written 45 days ahead at most: this one is not yet.
+  await call(page, 'POST', `/spaces/${space}/schedules`, {
+    id: crypto.randomUUID(), account_id: courant, amount, payee: 'Facture annuelle', splits: [{ category_id: null, amount }],
+    every: 1, unit: 'year', start: day(60), remind_days: 14,
+  })
+  await operation(page, space, courant, '-20', 'CHF', { payee: 'Prévue à la main', date: day(150) })
+  await page.goto('/schedules')
+  await expect(page.locator('.hero')).toContainText('Facture annuelle')
+})

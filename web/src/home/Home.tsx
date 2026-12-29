@@ -1,16 +1,14 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowDownLeft, ChevronRight, Plus } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
 import { Balance, Positions } from '../accounts/Balance'
 import { PensionLine } from '../accounts/Pension'
 import { Below } from '../accounts/Minimum'
-import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
-import { dateText, monthOf } from '../lib/dateInput'
-import { CompleteFrom, Estimate, ImportLink, NetworkLink, useOffline, Waiting } from '../offline/Offline'
+import { Estimate, ImportLink, NetworkLink, useOffline, Waiting } from '../offline/Offline'
 import { Due, useDue } from '../schedules/Due'
 import { within } from '../schedules/model'
 import { usePlanned } from '../schedules/queries'
@@ -25,7 +23,7 @@ import { useWide } from '../ui/useWide'
 import { BudgetBlock } from './BudgetBlock'
 import { ProvisionLine } from './ProvisionLine'
 import { MarketBlock } from './MarketBlock'
-import { monthFigures } from './month'
+import { MonthCard } from './MonthCard'
 import { Situation } from './Situation'
 import { Expected } from './Expected'
 import { LeewayCard } from './Leeway'
@@ -38,23 +36,13 @@ const reminders = 3
 const ahead = 15
 
 export function Home() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { me, space } = useSession()
   const now = useToday()
-  const month = monthOf(now)
-  const path = { space: space.id }
   const accounts = useQuery(accountsQuery(space.id))
   const categories = useQuery(categoriesQuery(space.id))
   const offline = useOffline()
   const wide = useWide()
-  // The month's figures are on a computer only.
-  const summary = useQuery({
-    enabled: wide,
-    queryKey: ['summary', space.id, month.from],
-    // A new day does not blank the screen while it is asked for.
-    placeholderData: keepPreviousData,
-    queryFn: async () => (await api.GET('/spaces/{space}/summary', { params: { path, query: month } })).data!,
-  })
   const toDo = useTodoCount()
   const reminded = useDue(space.id, now)
   const planned = usePlanned(space.id).data?.operations
@@ -79,8 +67,8 @@ export function Home() {
     )
   }
 
-  const queries = wide ? [accounts, categories, summary] : [accounts, categories]
-  if (!accounts.data || !categories.data || (wide && !summary.data)) {
+  const queries = [accounts, categories]
+  if (!accounts.data || !categories.data) {
     return (
       <Page title={space.name} eyebrow={t('hello', { name: me.name })}>
         <Pending queries={queries} />
@@ -88,34 +76,8 @@ export function Home() {
     )
   }
 
-  const { spent, received } = summary.data ? monthFigures(summary.data, accounts.data.accounts) : { spent: [], received: [] }
-  const name = dateText(month.from, i18n.language, { month: 'long' })
   // On a computer the column lists the accounts and their balances: the page keeps those to watch.
   const shown = accounts.data.accounts.filter((a) => !a.hidden && !a.closed && a.below)
-  const monthCard = (
-    <Link to="/reports" className="card figures-link home-month">
-      <p className="hint">{t('spentIn', { month: name })}</p>
-      {spent.map((figure, i) => (
-        <p key={figure.currency} className="spent">
-          {i > 0 && `${t('and')} `}
-          <Balance {...figure} emphasis />
-        </p>
-      ))}
-      <p className="recv">
-        <ArrowDownLeft aria-hidden="true" />
-        {t('receivedLabel')}
-        {received.map((figure) => (
-          <Balance key={figure.currency} {...figure} />
-        ))}
-      </p>
-      {/* With the figures of the month it speaks of. */}
-      <CompleteFrom from={month.from} />
-      <p className="more">
-        {t('seeReports')}
-        <ChevronRight aria-hidden="true" />
-      </p>
-    </Link>
-  )
   return (
     <div className="home">
       <div className="home-alerts">
@@ -171,7 +133,7 @@ export function Home() {
         </div>
       )}
       <div className="home-col">
-        {wide && monthCard}
+        {wide && <MonthCard accounts={accounts.data.accounts} />}
         {due.length > 0 && (
           <Due
             title={t('comingUp')}

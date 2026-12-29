@@ -9,7 +9,7 @@ import { dateText, today } from '../lib/dateInput'
 import { dayOf, operationTitle } from '../operations/OperationRow'
 import type { Step as Kind } from '../shell/areas'
 import { Money } from '../ui/Money'
-import { fromTodo } from '../ui/BackLink'
+import { useHere } from '../ui/BackLink'
 import { overLines, uncategorisedPath } from './model'
 import { useTodo } from './useTodo'
 
@@ -19,6 +19,7 @@ export function TodoSteps({ only, title }: { only?: readonly Kind[]; title?: str
   const { space } = useSession()
   const { books } = useBooks(space.id)
   const { todo, budgets, count } = useTodo()
+  const here = useHere()
   if (!count || !books || !todo.data || !budgets.data) return null
   const { imports, uncategorised, statements, lines, late, loans, claims } = todo.data
   const over = overLines(budgets.data)
@@ -31,7 +32,7 @@ export function TodoSteps({ only, title }: { only?: readonly Kind[]; title?: str
   /** A line about one account: its name leads to it. */
   const row = (account: string, said: ReactNode, button: string, to: string, about = name(account)) => (
     <Row key={`${account} ${to}`} button={button} to={to} about={about}>
-      <Link to={`/accounts/${account}`} state={fromTodo} className="name">
+      <Link to={`/accounts/${account}`} state={here} className="name">
         {name(account)}
       </Link>
       <span>{said}</span>
@@ -146,10 +147,11 @@ function Step({ title, children }: { title: string; children: ReactNode }) {
 
 /** One thing to do; `about` tells its button from the others that say the same. */
 function Row({ button, to, about, children }: { button: string; to: string; about?: string; children: ReactNode }) {
+  const here = useHere()
   return (
     <li className="todo-row">
       <span className="what">{children}</span>
-      <Link to={to} state={fromTodo} className="button plain" aria-label={about && `${button} : ${about}`}>
+      <Link to={to} state={here} className="button plain" aria-label={about && `${button} : ${about}`}>
         {button}
       </Link>
     </li>

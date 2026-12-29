@@ -35,6 +35,8 @@ test('a provision is proposed, set aside for, paid and undone', async ({ page, s
   await page.getByRole('link', { name: /^À mettre de côté ce mois/ }).click()
   await page.getByRole('button', { name: /^Mettre de côté .* : Assurance/ }).click()
   await expect(row).toContainText('Mis de côté ce mois-ci')
+  // The way back stays where the gesture was made.
+  await expect(page.getByRole('button', { name: /^Annuler la mise de côté : Assurance/ })).toBeVisible()
   await expect(total).toBeHidden()
   await accessible(page, 'provisions')
   await page.setViewportSize({ width: 390, height: 844 })

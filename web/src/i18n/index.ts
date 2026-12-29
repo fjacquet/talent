@@ -44,6 +44,14 @@ async function load(language: Language) {
   if (!i18n.hasResourceBundle(language, 'translation')) i18n.addResourceBundle(language, 'translation', (await texts[language]()).default)
 }
 
+/** What is shown when not one text could be read: it is in no file. Not remembered, so it may be tried again. */
+export const unreadable: Record<ShortLanguage, string> = {
+  fr: 'Talent n’a pas pu s’ouvrir. Vérifiez le réseau, puis rechargez la page.',
+  en: 'Talent could not open. Check the network, then reload the page.',
+  de: 'Talent konnte nicht geöffnet werden. Prüfen Sie das Netz und laden Sie die Seite neu.',
+  it: 'Impossibile aprire Talent. Verifichi la rete e ricarichi la pagina.',
+}
+
 /** Ready once the texts of the language are there: nothing is drawn before. */
 export async function initI18n(language = pickLanguage(storedLanguage(), navigator.languages)) {
   i18n.on('languageChanged', (chosen) => {
@@ -57,11 +65,12 @@ export async function initI18n(language = pickLanguage(storedLanguage(), navigat
   await load(language)
 }
 
+/** False when its texts cannot be read, without network outside the installed app: the language stays. */
 export async function chooseLanguage(language: Language) {
   try {
     await load(language)
   } catch {
-    return // No network, and not an installed app: the language stays.
+    return false
   }
   try {
     localStorage.setItem(storageKey, language)
@@ -69,4 +78,5 @@ export async function chooseLanguage(language: Language) {
     // Not remembered, but the switch below must still happen.
   }
   await i18n.changeLanguage(language)
+  return true
 }

@@ -213,7 +213,8 @@ function Fold({ id, to, icon, label, said, here, usual = 'shut', children }: Gro
   const [kept, keep] = useChart(`menu-${id}`, usual === 'open' ? ['open', 'shut'] : ['shut', 'open'])
   // What was pressed holds until one goes to another place.
   const [pressed, press] = useState<{ here: typeof here; open: boolean }>()
-  const open = !!children && (pressed && pressed.here === here ? pressed.open : (!!here && usual === 'shut') || kept === 'open')
+  if (pressed && pressed.here !== here) press(undefined)
+  const open = !!children && (pressed ? pressed.open : (!!here && usual === 'shut') || kept === 'open')
   return (
     <>
       <div className="entry-fold">

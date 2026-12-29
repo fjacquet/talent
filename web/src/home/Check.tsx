@@ -17,6 +17,7 @@ import { Card } from '../ui/Card'
 import { Pending } from '../ui/Pending'
 import { LastOperations } from './LastOperations'
 import { MarketBlock } from './MarketBlock'
+import { MonthCard } from './MonthCard'
 
 const lastOperations = 5
 
@@ -76,6 +77,7 @@ export function Check() {
             </section>
           ))}
           <PensionLine data={data} />
+          <MonthCard accounts={data.accounts} />
           {!offline && <MarketBlock accounts={data.accounts} />}
           <LastOperations limit={lastOperations} accounts={data.accounts} categories={categories.data} />
         </>

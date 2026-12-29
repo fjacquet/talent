@@ -24,7 +24,7 @@ import { categoryOrder, divide, flags, type Flags, unfinished, type Line, type M
 import { AlikeHint } from './AlikeHint'
 import { writtenDate } from './fields'
 import { usePayees } from './PayeeField'
-import { AmountHero, EntryMore, EntryOf, EntryRows, EntryWhat, SaveBar, TitlesEntry } from './EntryParts'
+import { AmountHero, EntryMore, EntryOf, EntryRows, EntryWhat, SaveBar, TitlesEntry, RepeatRow } from './EntryParts'
 import { accountToUse, amountRefusal, categoryToUse, entryBody, startAmount, startLines } from './entryValues'
 import type { Saved, Written } from './ConflictDialog'
 import { useTransfer } from './TransferForm'
@@ -299,7 +299,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
     if (!saved) return
     const { operation, written } = saved
     // The entry is the first occurrence; the series goes on from it.
-    if (repeat && !initial && kind !== 'transfer') {
+    if (repeat && !initial && (kind !== 'transfer' || monthly)) {
       try {
         await api.POST('/spaces/{space}/schedules', {
           params: { path: { space: space.id } },
@@ -420,7 +420,11 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
           {why && !sides && <p className="card">{t(why === 'verified' ? 'amountVerified' : 'amountHidden')}</p>}
           {locked && !why && <p className="card">{t('amountSplit')}</p>}
           {kind === 'transfer' ? (
-            transfer.body
+            <>
+              {transfer.body}
+              {/* Asked for from the schedules: a transfer that comes back is one too. */}
+              {monthly && !offline && <RepeatRow value={repeat} onChange={setRepeat} />}
+            </>
           ) : (
             <>
               <EntryWhat

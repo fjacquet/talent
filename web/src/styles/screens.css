@@ -32,6 +32,11 @@
   gap: 0.5rem 1rem;
 }
 
+/* A long title takes two lines rather than push « ⋯ » under it. */
+.hero-row:has(> .page-more) {
+  flex-wrap: nowrap;
+}
+
 .page-actions {
   display: flex;
   flex-wrap: wrap;
