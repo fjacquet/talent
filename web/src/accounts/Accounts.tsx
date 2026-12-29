@@ -14,7 +14,6 @@ import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { useWide } from '../ui/useWide'
 import { AccountMark } from './AccountMark'
 import { arrangement, moved, sections } from './arrange'
 import { Balance, Positions, Totals } from './Balance'
@@ -27,7 +26,6 @@ export function Accounts() {
   const refresh = useRefresh()
   const [ordering, setOrdering] = useState(false)
   const offline = useOffline()
-  const wide = useWide()
   const { busy, error, run } = useAction()
   const data = query.data
   const list = data?.accounts ?? []
@@ -48,7 +46,7 @@ export function Accounts() {
         { label: t('newAccount'), icon: Plus, to: '/accounts/new', disabled: offline },
         { label: t('import'), icon: FileUp, to: '/import', disabled: offline },
         ...(list.length > 1
-          ? [{ label: t(ordering ? 'orderDone' : 'changeOrder'), icon: ArrowDownUp, disabled: offline, onPress: () => setOrdering(!ordering) }]
+          ? [{ label: t('changeOrder'), icon: ArrowDownUp, disabled: offline, onPress: () => setOrdering(true) }]
           : []),
       ]
     : []
@@ -75,8 +73,7 @@ export function Accounts() {
               {t('newAccount')}, {t('import')} : {t('needsNetwork')}
             </p>
           )}
-          {/* The menu of a phone hides the action that ends it. */}
-          {ordering && !wide && (
+          {ordering && (
             <Button isDisabled={offline} onPress={() => setOrdering(false)}>
               <ArrowDownUp aria-hidden="true" />
               {t('orderDone')}

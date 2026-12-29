@@ -113,7 +113,13 @@ test('the way back on a phone, with what is to come folded or open', async ({ pa
     await fold.click()
     if (address !== '/operations') {
       await page.getByRole('heading', { name: 'Évolution du solde' }).click()
+      // A search replaces the history entry: the curve is still open on the way back.
+      await page.getByRole('searchbox').fill('Kiosque')
+      await expect(page).toHaveURL(/q=Kiosque/)
+      await thereAndBack('Kiosque 25')
       await expect(page.getByRole('img', { name: /Courbe du solde/ })).toBeVisible()
+      await page.getByRole('searchbox').fill('')
+      await expect(page).not.toHaveURL(/q=/)
     }
     await thereAndBack('Kiosque 25')
     await expect(row(page, 'Loyer')).toBeVisible()

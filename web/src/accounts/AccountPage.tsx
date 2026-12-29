@@ -1,7 +1,7 @@
 import { BackLink } from '../ui/BackLink'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Plus, Settings2, UsersRound } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api/client'
@@ -138,16 +138,18 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
               {actions.map((a) => a.label).join(', ')} : {t('needsNetwork')}
             </p>
           )}
-          <div className="actions account-actions">
-            {canEdit(account) && (
-              <Link to={`/operations/new?account=${account.id}`} className="button plain">
-                <Plus aria-hidden="true" />
-                {t('enterHere')}
-              </Link>
-            )}
-            {account.level !== 'balance' && <StatementLink accountId={account.id} />}
-            {account.level !== 'balance' && <LinesLink accountId={account.id} />}
-          </div>
+          {account.level !== 'balance' && (
+            <div className="actions account-actions">
+              {canEdit(account) && (
+                <Link to={`/operations/new?account=${account.id}`} className="button plain">
+                  <Plus aria-hidden="true" />
+                  {t('enterHere')}
+                </Link>
+              )}
+              <StatementLink accountId={account.id} />
+              <LinesLink accountId={account.id} />
+            </div>
+          )}
           {account.pension === '3a' && account.level !== 'balance' && <Paid account={account} />}
           <div className="columns wide">
             {account.level !== 'balance' && (
@@ -244,18 +246,18 @@ function FoldedCurve({ account }: { account: Account }) {
   const { t } = useTranslation()
   const location = useLocation()
   const [open, setOpen] = useState(unfolded.has(location.key))
+  // Not on toggle alone: a search replaces the entry, under another key.
+  useEffect(() => {
+    if (open) unfolded.add(location.key)
+    else unfolded.delete(location.key)
+  }, [open, location.key])
   // The device's copy has no history.
   if (useOffline()) return null
   return (
     <details
       className="fold curve-fold"
       open={open}
-      onToggle={(event) => {
-        const now = event.currentTarget.open
-        if (now) unfolded.add(location.key)
-        else unfolded.delete(location.key)
-        setOpen(now)
-      }}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
         <h2>{t('accountCurve')}</h2>

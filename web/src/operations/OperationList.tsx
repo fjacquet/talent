@@ -214,7 +214,7 @@ export function Operations({ account }: { account?: Account }) {
   // On a phone the plain list keeps what is to come in one line. Newest first: it is the start of the list.
   const now = today()
   const ahead = wide || filtered ? [] : operations.filter((o) => dayOf(o) > now)
-  const shown = operations.slice(ahead.length)
+  const shown = ahead.length ? operations.filter((o) => dayOf(o) <= now) : operations
 
   return (
     <div className="operations">
