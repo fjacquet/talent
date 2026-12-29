@@ -202,6 +202,11 @@ func TestTaxYear(t *testing.T) {
 	if missing < 0 || first < missing || !strings.Contains(file, "410;Titres et autres placements de capitaux;'=1+1;") {
 		t.Errorf("csv:\n%s", file)
 	}
+	// The form of the canton is in French: another language says both titles.
+	german := string(got.CSV("de"))
+	if !strings.Contains(german, "Es fehlt;") || !strings.Contains(german, "410;Wertschriften und sonstige Kapitalanlagen (Titres et autres placements de capitaux);'=1+1;") {
+		t.Errorf("csv:\n%s", german)
+	}
 }
 
 func TestTaxOfWhoSeesLess(t *testing.T) {

@@ -112,7 +112,7 @@ export interface paths {
                          * @description Of the starting categories of a new space; fr when absent
                          * @enum {string}
                          */
-                        language?: "fr" | "en";
+                        language?: "fr" | "en" | "de" | "it";
                     };
                 };
             };
@@ -157,7 +157,7 @@ export interface paths {
                          * @description Of the starting categories of a new space; fr when absent
                          * @enum {string}
                          */
-                        language?: "fr" | "en";
+                        language?: "fr" | "en" | "de" | "it";
                     };
                 };
             };
@@ -2160,7 +2160,7 @@ export interface paths {
                          * @description fr when absent
                          * @enum {string}
                          */
-                        language?: "fr" | "en";
+                        language?: "fr" | "en" | "de" | "it";
                     };
                 };
             };
@@ -4556,7 +4556,7 @@ export interface paths {
                     /** @description Absent: the current year, in January and February the one before */
                     year?: number;
                     /** @description Absent: fr */
-                    language?: "fr" | "en";
+                    language?: "fr" | "en" | "de" | "it";
                 };
                 header?: never;
                 path: {
@@ -6255,7 +6255,7 @@ export interface paths {
             parameters: {
                 query?: {
                     /** @description Of the notice and the CSV headers; French when absent */
-                    language?: "fr" | "en";
+                    language?: "fr" | "en" | "de" | "it";
                 };
                 header?: never;
                 path: {
@@ -9889,6 +9889,8 @@ export interface components {
             key: string;
             fr: string;
             en: string;
+            de: string;
+            it: string;
         };
         TaxNamed: {
             /** Format: uuid */
@@ -10004,6 +10006,8 @@ export interface components {
             names?: {
                 fr: string;
                 en: string;
+                de: string;
+                it: string;
             };
         };
     };

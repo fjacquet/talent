@@ -114,7 +114,7 @@ func TestSeriesNewStepTakenBack(t *testing.T) {
 	b.wantWritten(b.Joint, "2027-01-01 posted -100.00", "2027-02-01 planned -100.00")
 }
 
-// I3: a history file names a starting category in either language.
+// I3: a history file names a starting category in any language.
 func TestHistoryFindsAStartingCategoryByEitherName(t *testing.T) {
 	b := newBook(t)
 	// As a family made in English holds it.
@@ -122,7 +122,9 @@ func TestHistoryFindsAStartingCategoryByEitherName(t *testing.T) {
 	ids := map[string]uuid.UUID{"Courant": b.bankAccount("Joint", ibanJoint, 0, "2025-12-01")}
 	p := b.into(b.Alice, b.historyPreview(b.Alice, history([]past{
 		{date: "2026-01-06", cents: -3000, label: "Market", category: "Courses"},
-		{date: "2026-01-07", cents: -900, label: "Market", category: "Groceries"}})), ids)
+		{date: "2026-01-07", cents: -900, label: "Market", category: "Groceries"},
+		{date: "2026-01-08", cents: -800, label: "Market", category: "Einkäufe"},
+		{date: "2026-01-09", cents: -700, label: "Market", category: "Spesa"}})), ids)
 	for _, c := range p.Categories {
 		if c.New {
 			t.Fatalf("categories = %+v", p.Categories)

@@ -1,11 +1,11 @@
-code,key,fr,en
-300,insurance,"Primes d’assurance-maladie et accidents, assurances sur la vie","Health and accident insurance premiums, life insurance"
-310,pillar3a,Prévoyance individuelle liée (pilier 3a),Tied pension savings (pillar 3a)
-410,securities,Titres et autres placements de capitaux,Securities and other capital investments
-420,cash,"Numéraire, billets de banque, métaux précieux et crypto-monnaies","Cash, banknotes, precious metals and cryptocurrencies"
-445,other,Autre fortune et revenus de fortune,Other wealth and income from it
-610,debts,Intérêts et dettes,Interest and debts
-618,training,"Frais de formation, de perfectionnement et de reconversion",Training and retraining costs
-670,childcare,Frais de garde,Childcare costs
-710,health,Frais médicaux et dentaires,Medical and dental costs
-720,donation,Dons à des institutions d’utilité publique,Gifts to public-interest institutions
+code,key,fr,en,de,it
+300,insurance,"Primes d’assurance-maladie et accidents, assurances sur la vie","Health and accident insurance premiums, life insurance","Prämien der Kranken- und Unfallversicherung, Lebensversicherungen","Premi delle assicurazioni malattia e infortuni, assicurazioni sulla vita"
+310,pillar3a,Prévoyance individuelle liée (pilier 3a),Tied pension savings (pillar 3a),Gebundene Selbstvorsorge (Säule 3a),Previdenza individuale vincolata (pilastro 3a)
+410,securities,Titres et autres placements de capitaux,Securities and other capital investments,Wertschriften und sonstige Kapitalanlagen,Titoli e altri collocamenti di capitali
+420,cash,"Numéraire, billets de banque, métaux précieux et crypto-monnaies","Cash, banknotes, precious metals and cryptocurrencies","Bargeld, Banknoten, Edelmetalle und Kryptowährungen","Numerario, banconote, metalli preziosi e criptovalute"
+445,other,Autre fortune et revenus de fortune,Other wealth and income from it,Übriges Vermögen und dessen Ertrag,Altri elementi della sostanza e relativi redditi
+610,debts,Intérêts et dettes,Interest and debts,Schuldzinsen und Schulden,Interessi passivi e debiti
+618,training,"Frais de formation, de perfectionnement et de reconversion",Training and retraining costs,"Berufsorientierte Aus-, Weiterbildungs- und Umschulungskosten","Spese di formazione, formazione continua e riqualificazione professionali"
+670,childcare,Frais de garde,Childcare costs,Kinderdrittbetreuungskosten,Spese di cura dei figli da parte di terzi
+710,health,Frais médicaux et dentaires,Medical and dental costs,Krankheits- und Zahnarztkosten,Spese mediche e dentarie
+720,donation,Dons à des institutions d’utilité publique,Gifts to public-interest institutions,Zuwendungen an gemeinnützige Institutionen,Liberalità a enti di pubblica utilità

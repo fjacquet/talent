@@ -70,7 +70,7 @@ paths:
               required: [credential]
               properties:
                 credential: { type: object, description: RegistrationResponseJSON }
-                language: { type: string, enum: [fr, en], description: "Of the starting categories of a new space; fr when absent" }
+                language: { type: string, enum: [fr, en, de, it], description: "Of the starting categories of a new space; fr when absent" }
       responses:
         "201": { $ref: "#/components/responses/RecoveryCodes" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -92,7 +92,7 @@ paths:
                 token: { type: string }
                 space_name: { type: string, maxLength: 100 }
                 timezone: { type: string }
-                language: { type: string, enum: [fr, en], description: "Of the starting categories of a new space; fr when absent" }
+                language: { type: string, enum: [fr, en, de, it], description: "Of the starting categories of a new space; fr when absent" }
       responses:
         "200":
           description: Joined
@@ -890,7 +890,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                language: { type: string, enum: [fr, en], description: "fr when absent" }
+                language: { type: string, enum: [fr, en, de, it], description: "fr when absent" }
       responses:
         "204": { description: "Done, or there were categories already" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1942,7 +1942,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: year, in: query, schema: { type: integer }, description: "Absent: the current year, in January and February the one before" }
-        - { name: language, in: query, schema: { type: string, enum: [fr, en] }, description: "Absent: fr" }
+        - { name: language, in: query, schema: { type: string, enum: [fr, en, de, it] }, description: "Absent: fr" }
       responses:
         "200":
           description: The file
@@ -2697,7 +2697,7 @@ paths:
       description: "talent.json, one CSV per account, LISEZMOI.txt and the pictures: see docs/export.md. A download that fails is cut before the directory of the ZIP, which then does not open. A request of navigation that is refused is sent back to /settings/export?error={code}."
       parameters:
         - { $ref: "#/components/parameters/Space" }
-        - { name: language, in: query, schema: { type: string, enum: [fr, en] }, description: Of the notice and the CSV headers; French when absent }
+        - { name: language, in: query, schema: { type: string, enum: [fr, en, de, it] }, description: Of the notice and the CSV headers; French when absent }
       responses:
         "200":
           description: The export
@@ -5146,12 +5146,14 @@ components:
     TaxCode:
       type: object
       additionalProperties: false
-      required: [code, key, fr, en]
+      required: [code, key, fr, en, de, it]
       properties:
         code: { type: string }
         key: { type: string }
         fr: { type: string }
         en: { type: string }
+        de: { type: string }
+        it: { type: string }
     TaxNamed:
       type: object
       additionalProperties: false
@@ -5282,5 +5284,5 @@ components:
           type: object
           description: "Of a starting category that still bears one of these names: show the one of the interface's language. Absent once the family renamed it"
           additionalProperties: false
-          required: [fr, en]
-          properties: { fr: { type: string }, en: { type: string } }
+          required: [fr, en, de, it]
+          properties: { fr: { type: string }, en: { type: string }, de: { type: string }, it: { type: string } }
