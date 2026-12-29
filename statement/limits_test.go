@@ -139,7 +139,8 @@ func TestManyCamtElementsAreTooLarge(t *testing.T) {
 					t.Errorf("err = %v", err)
 				}
 			})
-			if n > 64<<20 {
+			// Twice what it takes: the race detector allocates more.
+			if n > 128<<20 {
 				t.Errorf("allocated %d MB", n>>20)
 			}
 		})

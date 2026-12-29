@@ -272,6 +272,8 @@ test('history', async ({ page, server, browser, authenticator: _ }) => {
   await toScreen(page, '/')
   await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await page.getByLabel('Langue').selectOption('en')
+  // Its texts are loaded first: the next page would still be in French.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await page.goto(`/operations/${op.id}`)
   await expect(lines.nth(0)).toContainText('You marked the transaction as cleared.')
 })
