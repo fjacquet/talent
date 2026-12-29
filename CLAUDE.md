@@ -22,8 +22,11 @@ cd web && npx vitest run src/i18n/i18n.test.ts             # one unit test file
 cd web && npm run build && npx playwright test -g 'offline' # one e2e test
 cd web && npx playwright install chromium                  # once, before the first e2e run
 cd web && TALENT_E2E_PORT=4200 npx playwright test         # on another port, for a second worktree
+cd web && npm run api                                      # after a change of api/openapi.yaml: rewrites schema.d.ts, which a test compares
 # e2e/auth.spec.ts needs Docker too: it runs the binary against a throwaway PostgreSQL (e2e/fixtures.ts)
 ```
+
+Before a push, all of `make check` passes locally: the CI confirms, it does not discover. Run one heavy suite at a time (Playwright, Go tests with Docker), also across worktrees and agents: side by side they time out.
 
 Try it by hand: `docker compose up --build --wait` runs the working tree and a PostgreSQL of its own on http://localhost:8080 (`compose.yaml` at the root; `deploy/compose.yaml` is the one for servers).
 
@@ -38,6 +41,8 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 1. `private/docs/design/`: ledger, state transitions, bank allocations, access rules. Start with its `README.md`, which also holds the milestones.
 2. `private/docs/spec/decisions-conception.md` (D01 to D40), then `specification-fonctionnelle-v2.md` and `architecture-technique.md`. The numbered acceptance tests come from the functional spec (1 to 25) and `revue-conception.md` (26 to 35).
 3. `private/docs/superpowers/plans/`: execution plan per milestone, with interfaces and test names. Check it to know what is built and what is only designed.
+
+`docs/adr/` holds the public decision records (ADR-001 onwards, in French): add one for a choice that a later reader would question.
 
 `private/docs/init/` is the superseded first specification: do not read or cite it.
 
@@ -69,7 +74,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Curves** (`web/src/ui/Curve.tsx`): one component draws every curve and says its values; its pure parts are in `points.ts`, the days under it in `ThatDay.tsx`. The server chooses the step (`NetWorth`, 400 points at most) and computes running totals (`internal/ledger/running.go`).
 
-**Phone and computer**: one app, same addresses and figures. A phone looks (bottom bar of five), a computer works from 900 px (left column in `src/shell`, tables, two sides). `internal/ledger/situation.go` says what changed since a month, `todo.go` what is left to do; the browser words them in pure functions (`budgets/verdict.ts`, `invest/sums.ts`).
+**Phone and computer**: one app, same addresses and figures. A phone checks and enters (simple bar of five, or an advanced one that reaches everything), a computer works from 900 px. Screens are grouped in areas by trade in `src/shell/areas.ts`: a new route goes in one of them, or in `unplaced`, and a test says so. Each screen gives the answer first, then what can be done now, then the detail; rare actions go in the page menu. `internal/ledger/situation.go` says what changed since a month, `todo.go` what is left to do; the browser words them in pure functions (`budgets/verdict.ts`, `invest/sums.ts`).
 
 **What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. `/mcp` (`internal/httpapi/mcp.go`, off unless `TALENT_MCP=on`) answers a person's own AI assistant with what that person reads, amounts and labels included, through `ledger.Service` reads only, under a personal token (`auth/token.go`). Send nothing more without asking.
 
