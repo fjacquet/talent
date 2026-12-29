@@ -118,3 +118,67 @@ func TestProvisions(t *testing.T) {
 		t.Fatalf("export: %s", got)
 	}
 }
+
+// What was put aside this month is known by its amount, whatever the effort is afterwards.
+func TestRaisedThisMonth(t *testing.T) {
+	b := newBudgetBook(t) // 15 April 2026
+	every, due := 1, ledger.Date("2027-01-31")
+	in := ledger.GoalInput{Name: "Tax", Account: b.Joint, Target: amount("CHF", "1000.00"), Due: &due, Every: ledger.Set(&every)}
+	tax, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), in)
+	b.must(err)
+	trip := ledger.GoalInput{Name: "Trip", Account: b.Joint, Target: amount("CHF", "600.00"), Due: &due}
+	id, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), trip)
+	b.must(err)
+	want := func(step, w string) {
+		t.Helper()
+		book, err := b.GoalBook(ctx, b.Alice)
+		b.must(err)
+		got := map[string]string{}
+		for _, g := range book.Goals {
+			got[g.Name] = "-"
+			if g.Raised != nil {
+				got[g.Name] = g.Raised.String()
+			}
+		}
+		if all := got["Tax"] + " " + got["Trip"]; all != w {
+			t.Fatalf("%s: got %s, want %s", step, all, w)
+		}
+	}
+	by := func(id uuid.UUID, in ledger.GoalInput, aside string) {
+		t.Helper()
+		m := amount("CHF", aside)
+		in.SetAside = ledger.Set(&m)
+		_, err := b.SetGoal(ctx, b.Alice, id, in)
+		b.must(err)
+	}
+	want("new", "- -")
+	by(id, trip, "600.00")
+	want("by hand, the goal reached", "- 600.00")
+	by(id, trip, "250.00")
+	want("a mistake taken back", "- 250.00")
+	b.must(b.SetAsideMonth(ctx, b.Alice, tax, 1))
+	want("the month of a provision", "111.12 250.00")
+	b.must(b.PayProvision(ctx, b.Alice, tax, ledger.Payment{Version: 2, Amount: amount("CHF", "100.00")}))
+	want("paid: it was put aside all the same", "111.12 250.00")
+	by(tax, in, "61.12")
+	want("a provision raised by hand too", "161.12 250.00")
+	if got := b.book.exported(b.Alice); !strings.Contains(got, "161.12") {
+		t.Fatalf("export: %s", got)
+	}
+}
+
+// The undo of the month's effort takes back what it had put aside.
+func TestUndoTakesTheRaiseBack(t *testing.T) {
+	b := newBudgetBook(t)
+	every, due := 1, ledger.Date("2027-01-31")
+	id, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), ledger.GoalInput{Name: "Tax", Account: b.Joint, Target: amount("CHF", "1000.00"),
+		Due: &due, Every: ledger.Set(&every)})
+	b.must(err)
+	b.must(b.SetAsideMonth(ctx, b.Alice, id, 1))
+	b.must(b.UndoProvision(ctx, b.Alice, id, 2))
+	book, err := b.GoalBook(ctx, b.Alice)
+	b.must(err)
+	if g := book.Goals[0]; g.Raised != nil || g.SetAside != nil {
+		t.Fatalf("%+v", g)
+	}
+}

@@ -51,13 +51,15 @@ type Goal struct {
 	// SetThisMonth: the month's effort was already set aside: a provision's by its gesture, another goal's
 	// by raising what is set aside for it.
 	SetThisMonth bool `json:"set_this_month,omitempty"`
+	// Raised is what was added this month to what is set aside, by the gesture of a provision or by hand.
+	Raised *money.Money `json:"-"`
 	// AskedThisMonth is what a provision or a dated goal still asks this month.
 	AskedThisMonth *money.Money `json:"asked_this_month,omitempty"`
 	// Version and Undo serve the gestures of a provision; Undo names the one that can be taken back.
 	Version int    `json:"version"`
 	Undo    string `json:"undo,omitempty"`
-	// Anchor and SetOn go to the export only.
-	Anchor, SetOn *Date `json:"-"`
+	// Anchor, SetOn and RaisedOn go to the export only.
+	Anchor, SetOn, RaisedOn *Date `json:"-"`
 }
 
 // monthsLeft counts the monthly dates that remain until due, today excluded; one at least.
@@ -254,7 +256,7 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 	}
 	// An account that changed currency keeps its goal, without figures.
 	rows, err := tx.Query(ctx, `SELECT g.id, g.name, g.account_id, g.currency, a.currency, g.target::text, g.due::text,
-		g.set_aside::text, coalesce(g.every_months, 0), g.due_anchor::text, g.set_on::text, g.version,
+		g.set_aside::text, coalesce(g.every_months, 0), g.due_anchor::text, g.set_on::text, g.raised::text, g.raised_on::text, g.version,
 		CASE WHEN g.previous IS NULL THEN '' WHEN g.previous ->> 'due' IS DISTINCT FROM g.due::text THEN 'paid' ELSE 'put' END,
 		balance_today(g.account_id)::text,
 		(SELECT p.opening_balance + coalesce((SELECT sum(o.amount) FROM operation o WHERE o.space_id = g.space_id
@@ -281,13 +283,14 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 	byAccount := map[uuid.UUID]*shared{}
 	var g Goal
 	var currency, of, target, balance, start string
-	var due, aside, past *string
-	var anchor, setOn *Date
+	var due, aside, past, raised *string
+	var anchor, setOn, raisedOn *Date
 	_, err = pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &g.Account, &currency, &of, &target, &due, &aside,
-		&g.Every, &anchor, &setOn, &g.Version, &g.Undo, &balance, &past, &start}, func() (err error) {
+		&g.Every, &anchor, &setOn, &raised, &raisedOn, &g.Version, &g.Undo, &balance, &past, &start}, func() (err error) {
 		row := Goal{ID: g.ID, Name: g.Name, Account: g.Account, Every: g.Every, Version: g.Version, Undo: g.Undo}
 		row.Anchor, row.SetOn = anchor, setOn
-		row.SetThisMonth = setOn != nil && string(*setOn)[:7] == today.Format("2006-01")
+		thisMonth := func(d *Date) bool { return d != nil && string(*d)[:7] == today.Format("2006-01") }
+		row.SetThisMonth = thisMonth(setOn)
 		if row.Target, err = money.Parse(target, currency); err != nil {
 			return err
 		}
@@ -301,6 +304,13 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 				return err
 			}
 			row.SetAside = &m
+		}
+		if raised != nil && thisMonth(raisedOn) {
+			m, err := money.Parse(*raised, currency)
+			if err != nil {
+				return err
+			}
+			row.Raised, row.RaisedOn = &m, raisedOn
 		}
 		book.Goals = append(book.Goals, row)
 		if of != currency {
@@ -357,6 +367,11 @@ func (s *Service) GoalBook(ctx context.Context, who store.Who) (book GoalBook, e
 		return err
 	})
 	return book, err
+}
+
+// raisedBefore is, in SQL, what a goal was already raised by in the month of the day that arg names.
+func raisedBefore(arg string) string {
+	return "CASE WHEN date_trunc('month', raised_on) = date_trunc('month', " + arg + "::text::date) THEN raised ELSE 0 END"
 }
 
 // SetGoal makes a goal, or changes the one of id when it is not nil.
@@ -425,6 +440,10 @@ func (s *Service) SetGoal(ctx context.Context, who store.Who, id uuid.UUID, in G
 					WHEN account_id <> $2 OR currency <> $3 THEN NULL
 					WHEN NOT $8 OR $7::text::numeric IS NOT DISTINCT FROM set_aside THEN set_on
 					WHEN $7::text::numeric > coalesce(set_aside, 0) THEN $10::text::date END,
+				raised = CASE WHEN account_id <> $2 OR currency <> $3 THEN NULL
+					WHEN NOT $8 OR $7::text::numeric IS NOT DISTINCT FROM set_aside THEN raised
+					ELSE greatest(0, `+raisedBefore("$10")+` + coalesce($7::text::numeric, 0) - coalesce(set_aside, 0)) END,
+				raised_on = CASE WHEN NOT $8 OR $7::text::numeric IS NOT DISTINCT FROM set_aside THEN raised_on ELSE $10::text::date END,
 				account_id = $2, currency = $3, name = $4, target = $5::text::numeric,
 				due = nullif($6, '')::date, set_aside = CASE WHEN $8 THEN $7::text::numeric WHEN account_id = $2 AND currency = $3 THEN set_aside END,
 				every_months = $9, due_anchor = CASE WHEN due IS DISTINCT FROM nullif($6, '')::date THEN nullif($6, '')::date ELSE due_anchor END,

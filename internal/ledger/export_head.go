@@ -317,7 +317,7 @@ func (s *Service) exportPlans(ctx context.Context, tx pgx.Tx, doc *Document, who
 		book, err = s.goals(ctx, tx)
 		doc.Goals = []ExportGoal{}
 		for _, g := range book.Goals {
-			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside, g.Every, g.Anchor, g.SetOn})
+			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside, g.Every, g.Anchor, g.SetOn, g.Raised, g.RaisedOn})
 		}
 	}
 	if err == nil {

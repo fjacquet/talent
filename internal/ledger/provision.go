@@ -53,7 +53,8 @@ func (s *Service) provision(ctx context.Context, tx pgx.Tx, id uuid.UUID, versio
 }
 
 // keepPrevious is what an undo puts back, as the row is before the write that names it.
-const keepPrevious = `previous = jsonb_build_object('due', due, 'target', target::text, 'set_aside', set_aside::text, 'set_on', set_on),
+const keepPrevious = `previous = jsonb_build_object('due', due, 'target', target::text, 'set_aside', set_aside::text, 'set_on', set_on,
+	'raised', raised::text, 'raised_on', raised_on),
 	version = version + 1`
 
 // SetAsideMonth adds the month's effort to what a provision has set aside, once a month.
@@ -74,7 +75,8 @@ func (s *Service) SetAsideMonth(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		if err := one(ctx, tx, `UPDATE goal SET `+keepPrevious+`, set_aside = coalesce(set_aside, 0) + $2::text::numeric, set_on = $3::text::date
+		if err := one(ctx, tx, `UPDATE goal SET `+keepPrevious+`, set_aside = coalesce(set_aside, 0) + $2::text::numeric, set_on = $3::text::date,
+			raised = `+raisedBefore("$3")+` + $2::text::numeric, raised_on = $3::text::date
 			WHERE space_id = `+curSpace+` AND id = $1`, id, g.Monthly.String(), string(today)); err != nil {
 			return err
 		}
@@ -131,7 +133,8 @@ func (s *Service) UndoProvision(ctx context.Context, who store.Who, id uuid.UUID
 			return err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE goal SET due = (previous ->> 'due')::date, target = (previous ->> 'target')::numeric,
-			set_aside = (previous ->> 'set_aside')::numeric, set_on = (previous ->> 'set_on')::date, previous = NULL,
+			set_aside = (previous ->> 'set_aside')::numeric, set_on = (previous ->> 'set_on')::date,
+			raised = (previous ->> 'raised')::numeric, raised_on = (previous ->> 'raised_on')::date, previous = NULL,
 			version = version + 1 WHERE space_id = `+curSpace+` AND id = $1 AND version = $2 AND previous IS NOT NULL`, id, version)
 		if err != nil {
 			return err
