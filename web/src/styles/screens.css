@@ -779,6 +779,11 @@ h4 {
   font-size: clamp(2rem, 12.5vw, 3.1rem);
 }
 
+/* One figure a currency under the title: smaller than a single one. */
+.net-now .money.big {
+  font-size: 1.9rem;
+}
+
 .hero .money,
 .hero .out-of-range {
   white-space: normal;
@@ -1408,6 +1413,11 @@ h4 {
 .account-link .cleared {
   grid-column: 3;
   text-align: right;
+}
+
+/* Nothing waits: the name stands alone, in the middle of its line. */
+.account-link.unsaid .name {
+  grid-row: 1 / span 2;
 }
 
 .account-link .chevron {

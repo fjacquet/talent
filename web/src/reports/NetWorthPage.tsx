@@ -18,7 +18,7 @@ export function NetWorthPage() {
       head={now?.map(
         ({ currency, balance, unpriced }) =>
           balance && (
-            <p key={currency} className="hero-figure">
+            <p key={currency} className="net-now">
               <Money value={balance.amount} currency={currency} emphasis />
               {unpriced && <span className="hint"> {t('unpriced', { what: unpriced.join(', ') })}</span>}
             </p>
