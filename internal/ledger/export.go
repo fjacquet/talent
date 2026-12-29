@@ -147,6 +147,9 @@ type ExportGoal struct {
 	Every  int   `json:"every_months,omitempty"`
 	Anchor *Date `json:"due_anchor,omitempty"`
 	SetOn  *Date `json:"set_on,omitempty"`
+	// Raised is what was put aside in the month of RaisedOn, for the month of the export alone.
+	Raised   *money.Money `json:"raised,omitempty"`
+	RaisedOn *Date        `json:"raised_on,omitempty"`
 }
 
 // ExportLoan is the terms of a loan account, with what recorded its instalments.

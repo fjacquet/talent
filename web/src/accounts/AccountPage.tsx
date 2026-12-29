@@ -1,7 +1,7 @@
 import { BackLink } from '../ui/BackLink'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Plus, Settings2, UsersRound } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api/client'
@@ -28,6 +28,7 @@ import { LogoPicker } from '../ui/LogoPicker'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
+import { useFollowing } from '../ui/useFollowing'
 import { useWide } from '../ui/useWide'
 import { AccountCurve } from './AccountCurve'
 import { arrangement } from './arrange'
@@ -224,20 +225,36 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
           </Confirm>
         ))}
       {asking === 'delete' && (
-        <Confirm
-          title={t('deleteTitle', { name: account.name })}
-          confirm={t('deleteAccount')}
+        <DeleteAccount
+          account={account}
           onClose={() => setAsking(undefined)}
-          onConfirm={async () => {
-            await api.DELETE('/spaces/{space}/accounts/{id}', { params })
+          onConfirm={async (force) => {
+            await api.DELETE('/spaces/{space}/accounts/{id}', { params: { ...params, query: { force } } })
             navigate('/accounts')
             await refresh()
           }}
-        >
-          <p>{t('deleteAccountText')}</p>
-        </Confirm>
+        />
       )}
     </Page>
+  )
+}
+
+/** What the account holds goes with it once that is ticked. */
+function DeleteAccount({ account, onClose, onConfirm }: { account: Account; onClose: () => void; onConfirm: (force: boolean) => Promise<void> }) {
+  const { t } = useTranslation()
+  const [force, setForce] = useState(false)
+  const hint = useId()
+  return (
+    <Confirm title={t('deleteTitle', { name: account.name })} confirm={t('deleteAccount')} onClose={onClose} onConfirm={() => onConfirm(force)}>
+      <p>{t('deleteAccountText')}</p>
+      <label className="check">
+        <input type="checkbox" checked={force} aria-describedby={hint} onChange={(event) => setForce(event.target.checked)} />
+        {t('deleteAccountForce')}
+      </label>
+      <p id={hint} className="hint">
+        {t('deleteAccountForceText')}
+      </p>
+    </Confirm>
   )
 }
 
@@ -323,6 +340,7 @@ function Edit({ account, language }: { account: Account; language: string }) {
 
   return (
     <form
+      className="two-sides"
       onSubmit={(event) => {
         event.preventDefault()
         void run(save)
@@ -348,22 +366,6 @@ function Edit({ account, language }: { account: Account; language: string }) {
       </Card>
     </form>
   )
-}
-
-/** A form that shows what changes elsewhere wherever nothing was typed. */
-function useFollowing<T extends Record<string, string | boolean>>(server: T) {
-  const [{ seen, before, draft }, set] = useState({ seen: server, before: server, draft: server })
-  const keys = Object.keys(server) as (keyof T)[]
-  if (keys.some((k) => server[k] !== seen[k])) {
-    const typed = Object.fromEntries(keys.filter((k) => draft[k] !== before[k]).map((k) => [k, draft[k]])) as Partial<T>
-    set({ seen: server, before: server, draft: { ...server, ...typed } })
-  }
-  return {
-    draft,
-    before,
-    change: (part: Partial<T>) => set((s) => ({ ...s, draft: { ...s.draft, ...part } })),
-    saved: (value: T) => set((s) => ({ ...s, before: value, draft: value })),
-  }
 }
 
 /** One's own arrangement: it changes nothing for the others. */

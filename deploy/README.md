@@ -362,7 +362,7 @@ chmod 600 backup.env
 ```
 
 Réglez `backup.env` (`nano backup.env`) : `RESTIC_REPOSITORY`, les identifiants du stockage,
-`PG_CONTAINER`, et si possible `BACKUP_PING_URL` (voir Alerte).
+`PG_CONTAINER`, et si possible `BACKUP_PING_URL` et `RESTORE_PING_URL` (voir Alerte et Vérification mensuelle).
 
 **Maintenant, copiez hors du serveur**, dans un gestionnaire de mots de passe : le contenu de
 `secrets/restic_password`, l'adresse du dépôt, les identifiants du stockage et le fichier `.env`.
@@ -439,9 +439,10 @@ qu'aucune sauvegarde ne tourne, puis lancez `restic unlock` avec les mêmes rég
 
 Le 1er de chaque mois, dans la nuit, `talent-restore-check.timer` restaure le dernier instantané dans un
 PostgreSQL jetable (sans réseau, 512 Mo et un processeur au plus, supprimé ensuite) : il faut cette
-mémoire de libre, et l'instantané est téléchargé. L'instance réelle n'est pas modifiée. Un échec
-n'envoie aucun signal : il se voit, comme pour la sauvegarde, dans le journal et l'état du service.
-Regardez-les après le 1er du mois :
+mémoire de libre, et l'instantané est téléchargé. L'instance réelle n'est pas modifiée. Pour être
+averti d'un échec, créez chez le même service de surveillance un second contrôle qui attend un signal au
+moins tous les 32 jours, et mettez son adresse dans `RESTORE_PING_URL` (`backup.env`) : le script l'appelle
+quand la vérification a réussi. Sans elle, un échec ne se voit que dans le journal et l'état du service :
 
 ```sh
 systemctl status talent-restore-check.service   # « failed » si la dernière vérification a échoué

@@ -272,6 +272,8 @@ test('history', async ({ page, server, browser, authenticator: _ }) => {
   await toScreen(page, '/')
   await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await page.getByLabel('Langue').selectOption('en')
+  // Its texts are loaded first: the next page would still be in French.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await page.goto(`/operations/${op.id}`)
   await expect(lines.nth(0)).toContainText('You marked the transaction as cleared.')
 })
@@ -530,6 +532,20 @@ test('a changed operation is read again before it is edited or copied', async ({
   await call(page, 'PATCH', `/spaces/${space}/operations/${op.id}`, { version: 2, amount: { amount: '-44', currency: 'CHF' } })
   await page.getByRole('link', { name: 'Dupliquer' }).click()
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('44,00')
+})
+
+test('a duplicated adjustment of a balance is no expense', async ({ page, server, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  const money = { amount: '-20', currency: 'CHF' }
+  const { id } = await call(page, 'POST', `/spaces/${space}/operations`, {
+    id: crypto.randomUUID(), account_id: courant, amount: money, operated_on: day(-9), payee: 'Caisse', note: '', splits: [{ kind: 'adjustment', amount: money }],
+  })
+  await page.goto(`/operations/new?copy=${id}`)
+  await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('20,00')
+  await button(page, 'Enregistrer').click()
+  await expect(toast(page)).toContainText('Enregistré')
+  const { operations } = await call<{ operations: { splits: { kind: string }[] }[] }>(page, 'GET', `/spaces/${space}/operations`)
+  expect(operations.map((o) => o.splits[0].kind)).toEqual(['adjustment', 'adjustment'])
 })
 
 test('a side awaiting with fees says why its amount stays', async ({ page, server, authenticator: _ }) => {

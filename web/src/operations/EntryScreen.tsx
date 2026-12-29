@@ -1,4 +1,4 @@
-// The entry screen: a form on its own, without the navigation of the app.
+// The entry screen: alone on a phone (see Shell), beside the menu on a computer.
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -110,7 +110,7 @@ function Screen({ id }: { id?: string }) {
         <h1>{title}</h1>
         <span />
       </header>
-      <main>
+      <div>
         {logoFor ? (
           <NewLogo operation={logoFor} onAgain={again} onDone={back} />
         ) : waiting && !entry.data ? (
@@ -142,7 +142,7 @@ function Screen({ id }: { id?: string }) {
             onSaved={saved}
           />
         )}
-      </main>
+      </div>
     </div>
   )
 }

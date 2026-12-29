@@ -120,3 +120,29 @@ func TestLongHonestLinesAreRead(t *testing.T) {
 		})
 	}
 }
+
+// An element costs far more once read than the few bytes that write it: what an honest file repeats is counted.
+func TestManyCamtElementsAreTooLarge(t *testing.T) {
+	const open, shut = "<Document><BkToCstmrStmt>", "</BkToCstmrStmt></Document>"
+	for name, data := range map[string]string{
+		"details":                open + "<Stmt><Ntry><NtryDtls>" + strings.Repeat("<TxDtls/>", 1_000_000) + "</NtryDtls></Ntry></Stmt>" + shut,
+		"prefixed":               open + "<Stmt><Ntry><NtryDtls>" + strings.Repeat("<n:TxDtls/>", 900_000) + "</NtryDtls></Ntry></Stmt>" + shut,
+		"statements":             open + strings.Repeat("<Stmt/>", 1_300_000) + shut,
+		"texts":                  open + "<Stmt><Ntry><NtryDtls><TxDtls><RmtInf>" + strings.Repeat("<Ustrd/>", 1_200_000) + "</RmtInf></TxDtls></NtryDtls></Ntry></Stmt>" + shut,
+		"depth":                  open + "<Stmt><Ntry>" + strings.Repeat("<a>", 3_000_000),
+		"depth, out of an entry": open + strings.Repeat("<a>", 3_000_000),
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := []byte(data)
+			n := allocated(func() {
+				if _, err := Parse(context.Background(), "camt053", bytes.NewReader(data), nil); !errors.Is(err, ErrTooLarge) {
+					t.Errorf("err = %v", err)
+				}
+			})
+			// Twice what it takes: the race detector allocates more.
+			if n > 128<<20 {
+				t.Errorf("allocated %d MB", n>>20)
+			}
+		})
+	}
+}

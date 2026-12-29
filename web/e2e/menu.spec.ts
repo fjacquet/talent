@@ -243,3 +243,36 @@ test('the pictures', async ({ page, server, authenticator: _ }) => {
     }
   }
 })
+
+test('an entry has the menu of a computer where it was chosen, and is alone on a phone', async ({ page, server, authenticator: _ }) => {
+  await page.setViewportSize(computer)
+  await start(page, server)
+  await books(page)
+  const amount = page.getByLabel('Montant', { exact: true })
+  for (const place of ['left', 'top']) {
+    await page.evaluate((chosen) => localStorage.setItem('talent.menu', chosen), place)
+    await page.goto('/operations/new')
+    await expect(page.locator(place === 'top' ? '.menubar' : '.sidebar').getByRole('link', { name: 'Accueil' })).toBeVisible()
+    await amount.fill('12')
+    await accessible(page, `entry, menu ${place}`)
+  }
+  // Made narrow, it keeps what was typed.
+  await page.setViewportSize(phone)
+  await expect(nav(page)).toHaveCount(0)
+  await expect(amount).toHaveValue('12')
+})
+
+test('the net worth stands side by side on a computer, each curve within the screen', async ({ page, server, authenticator: _ }) => {
+  await page.setViewportSize(computer)
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  await account(page, space, 'Euros', 'EUR', '300')
+  await page.goto('/reports/net-worth')
+  const cards = page.locator('.history-card')
+  await expect(cards).toHaveCount(2)
+  const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!]
+  expect(second.y).toBe(first.y)
+  expect(second.x).toBeGreaterThan(first.x + first.width)
+  expect(first.y + first.height).toBeLessThan(computer.height)
+})

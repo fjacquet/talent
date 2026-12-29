@@ -271,7 +271,7 @@ func Test13TypedThenImportedExistsOnceAndKeepsItsCategory(t *testing.T) {
 	_, err = b.UpdateOperation(ctx, b.Alice, got.ID, got.Version, ledger.OperationPatch{Amount: &other})
 	code(t, err, "operation_linked")
 	// Nor does its account go, or change currency, though it holds nothing but the line.
-	code(t, b.DeleteAccount(ctx, b.Alice, account), "account_in_use")
+	code(t, b.DeleteAccount(ctx, b.Alice, account, false), "account_in_use")
 	// An operation that goes leaves no line behind: undo first, then both may.
 	eur := "EUR"
 	_, err = b.UpdateAccount(ctx, b.Alice, account, ledger.AccountPatch{Currency: &eur})

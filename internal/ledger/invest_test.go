@@ -229,11 +229,15 @@ func TestSwapAndOpeningMovements(t *testing.T) {
 		t.Fatalf("%d trades", n)
 	}
 	code(t, b.DeleteHolding(ctx, b.Alice, h.ID), "holding_in_use")
-	code(t, b.DeleteAccount(ctx, b.Alice, b.Joint), "account_in_use")
+	code(t, b.DeleteAccount(ctx, b.Alice, b.Joint, false), "account_in_use")
 	code(t, b.CloseAccount(ctx, b.Alice, b.Joint), "has_positions")
 	kind := "current"
 	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, ledger.AccountPatch{Type: &kind})
 	code(t, err, "has_positions")
+	b.must(b.DeleteAccount(ctx, b.Alice, b.Joint, true))
+	if n := b.rowCount("SELECT count(*) FROM talent.trade") + b.rowCount("SELECT count(*) FROM talent.holding"); n != 0 {
+		t.Fatalf("%d rows left", n)
+	}
 }
 
 func TestTradeInAnotherCurrencyAndDividend(t *testing.T) {

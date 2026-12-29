@@ -57,9 +57,9 @@ func TestLeeway(t *testing.T) {
 	half := func(on, other uuid.UUID, day Date, amount string) []dueEntry {
 		return []dueEntry{{account: on, other: other, transfer: true, done: true, on: day, amount: chf(amount)}}
 	}
-	raised := func(g Goal, monthly string) Goal {
-		m := chf(monthly)
-		g.Monthly, g.SetThisMonth = &m, true
+	raised := func(g Goal, by string) Goal {
+		m := chf(by)
+		g.Raised, g.SetThisMonth = &m, true
 		return g
 	}
 
@@ -94,6 +94,9 @@ func TestLeeway(t *testing.T) {
 		{"a transfer that has arrived covers what is not raised yet", bank, nil,
 			[]Goal{raised(goal("Car", savings, 0, "300", ""), "80"), goal("Trip", savings, 0, "100", "120"), goal("Whole", card, 0, "", "10")},
 			"2027-03-31 days=22 left=990.00 per=45.00 balance=1000.00 to_set_aside=-10.00", "", "200"},
+		{"a transfer all put aside for one goal covers no other, even once the goal is reached", bank, nil,
+			[]Goal{raised(goal("Car", savings, 0, "600", ""), "600"), goal("Trip", savings, 0, "100", "100")},
+			"2027-03-31 days=22 left=900.00 per=40.90 balance=1000.00 to_set_aside=-100.00", "", "600"},
 		{"an income alone, with no past to compare it to", bank, []dueEntry{at("2027-03-12", "30", "Pocket money")}, nil,
 			"2027-03-12 income=30.00 days=2 left=1000.00 per=500.00 balance=1000.00", "", ""},
 		{"a late income and one due today are named, not counted; a late bill is counted", bank,

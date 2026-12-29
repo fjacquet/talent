@@ -332,10 +332,10 @@ func goalItems(currency string, goals []Goal, counted map[uuid.UUID]bool, coveri
 	bills map[string]money.Money, arrived map[uuid.UUID]money.Money, zero money.Money) (_ []LeewayItem, err error) {
 	covering, bills, arrived = maps.Clone(covering), maps.Clone(bills), maps.Clone(arrived)
 	// A transfer that has arrived covers the effort of the goals with an amount of their own, until the
-	// person raises it. What is already raised took its share of it.
+	// person raises it. What was raised this month took its share of it.
 	for _, g := range goals {
-		if had, ok := arrived[g.Account]; ok && g.SetThisMonth && g.Monthly != nil && g.Target.Currency == currency {
-			if arrived[g.Account], err = had.Add(least(had, *g.Monthly).Neg()); err != nil {
+		if had, ok := arrived[g.Account]; ok && g.Raised != nil && g.Target.Currency == currency {
+			if arrived[g.Account], err = had.Add(least(had, *g.Raised).Neg()); err != nil {
 				return nil, err
 			}
 		}

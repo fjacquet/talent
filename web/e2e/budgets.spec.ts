@@ -211,3 +211,30 @@ test('a budget says what is still planned, on its lines and in their lists', asy
   await expect(planned.locator('.values')).toHaveText(amount('−20,00 CHF'))
   await expect(spent).toContainText(amount('−15,00 CHF'))
 })
+
+test('what changed on another device is not written over', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '5000')).id
+  const c = await categories(page, space)
+  await call(page, 'POST', `/spaces/${space}/budgets`, {
+    name: 'Ménage', currency: 'CHF', account_ids: [courant],
+    lines: [{ category_id: c['Alimentation'], side: 'spent', amount: { amount: '100', currency: 'CHF' }, every: 1, unit: 'month', starts_on: day(), ends_on: null, carry: false }],
+  })
+  type Held = { id: string; lines: { id: string; amount: { amount: string }; carry: boolean }[] }
+  const held = async () => (await call<{ budgets: Held[] }>(page, 'GET', `/spaces/${space}/budgets?date=${day()}`)).budgets[0]
+  const { id, lines } = await held()
+  await page.goto(`/budgets/${id}`)
+  const line = page.getByRole('group', { name: 'Alimentation' })
+  await expect(line.getByLabel('Montant')).toHaveValue('100,00')
+
+  await call(page, 'PATCH', `/spaces/${space}/budgets/${id}/lines/${lines[0].id}`, { amount: { amount: '150', currency: 'CHF' }, scope: 'all', date: day() })
+  // Not read again yet: the carry-over alone is sent, and the new amount then shows.
+  await line.getByText('Plus de détails').click()
+  await line.getByLabel('Reporter').check()
+  await line.getByRole('button', { name: /^Enregistrer/ }).click()
+  await expect(line.getByLabel('Montant')).toHaveValue('150,00')
+  await line.getByRole('button', { name: /^Enregistrer/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Enregistré' })).toBeVisible()
+  expect((await held()).lines[0]).toMatchObject({ amount: { amount: '150.00' }, carry: true })
+})

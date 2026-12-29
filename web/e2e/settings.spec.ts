@@ -258,6 +258,8 @@ test('what the opening balance means', async ({ page, server, authenticator: _ }
   await expect(page.getByLabel('Date de départ')).toHaveAccessibleDescription(/avant les opérations que vous saisirez/)
   await page.goto('/settings')
   await page.getByLabel('Langue').selectOption('en')
+  // Its texts are loaded first: the next page would still be in French.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   const space = await spaceId(page)
   const { id } = await account(page, space, 'Courant')
   await page.goto(`/accounts/${id}/edit`)

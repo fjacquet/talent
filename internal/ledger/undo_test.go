@@ -351,7 +351,7 @@ func TestUndoPassesOverDeletedElsewhere(t *testing.T) {
 	if p := b.next(b.Bruno); p.Possible || p.Reason != "changed" || p.Operation.ID != op.ID {
 		t.Fatalf("preview = %+v", p)
 	}
-	b.must(b.DeleteAccount(ctx, b.Alice, account.ID))
+	b.must(b.DeleteAccount(ctx, b.Alice, account.ID, false))
 	if p := b.next(b.Bruno); !p.Possible || p.Operation.ID != older.ID {
 		t.Fatalf("preview = %+v", p)
 	}

@@ -25,6 +25,7 @@ import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
+import { useFollowing } from '../ui/useFollowing'
 import { lineName } from './lineName'
 import { budgetsQuery, type Budget, type BudgetLine } from './queries'
 import { CategoryOptions } from '../operations/CategoryOptions'
@@ -259,68 +260,75 @@ function New({ accounts, categories }: { accounts: Account[]; categories: Catego
   if (!accounts.length) return <p className="card">{t('noBudgetAccount')}</p>
   return (
     <form
+      className="whole"
       onSubmit={(event) => {
         event.preventDefault()
         void run(create)
       }}
     >
-      <Card>
-        <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" />
-        {currencies.length > 1 && (
-          <label className="field">
-            <span>{t('currency')}</span>
-            <select
-              value={currency}
+      <div className="columns wide">
+        <div className="stack">
+          <Card>
+            <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" />
+            {currencies.length > 1 && (
+              <label className="field">
+                <span>{t('currency')}</span>
+                <select
+                  value={currency}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setCurrency(next)
+                    setPicked(undefined)
+                    setLines(unproposed(lines).map((line) => inCurrency(line, currency, next)))
+                    setSaid('')
+                  }}
+                >
+                  {currencies.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <AccountChoice
+              accounts={of}
+              chosen={chosen}
               disabled={busy}
-              onChange={(event) => {
-                const next = event.target.value
-                setCurrency(next)
-                setPicked(undefined)
-                setLines(unproposed(lines).map((line) => inCurrency(line, currency, next)))
+              onChange={(ids) => {
+                setPicked(ids)
+                setLines(unproposed(lines))
                 setSaid('')
               }}
-            >
-              {currencies.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <AccountChoice
-          accounts={of}
-          chosen={chosen}
-          disabled={busy}
-          onChange={(ids) => {
-            setPicked(ids)
-            setLines(unproposed(lines))
-            setSaid('')
-          }}
-        />
-      </Card>
-      <h2>{t('budgetLines')}</h2>
-      <Button isDisabled={busy || !chosen.length} onPress={() => void run(propose)}>
-        {t('propose')}
-      </Button>
-      <p role="status" className="hint">
-        {said}
-      </p>
-      {lines.map((line, i) => (
-        <Card key={i} role="group" aria-label={t('lineNumber', { n: i + 1 })}>
-          <LineFields
-            line={line}
-            currency={currency}
-            categories={categories}
-            change={(part) => setLines(lines.map((l, n) => (n === i ? { ...l, ...part, from: 'hand' } : l)))}
-          />
-          {lines.length > 1 && (
-            <Button variant="link" className="danger" aria-label={t('removeLine', { n: i + 1 })} onPress={() => setLines(lines.filter((_, n) => n !== i))}>
-              <Trash2 aria-hidden="true" />
-              {t('removeBudgetLine')}
-            </Button>
-          )}
-        </Card>
-      ))}
-      <Button onPress={() => setLines([...lines, emptyLine()])}>{t('addLine')}</Button>
+            />
+          </Card>
+        </div>
+        <div className="stack">
+          <h2>{t('budgetLines')}</h2>
+          <Button isDisabled={busy || !chosen.length} onPress={() => void run(propose)}>
+            {t('propose')}
+          </Button>
+          <p role="status" className="hint">
+            {said}
+          </p>
+          {lines.map((line, i) => (
+            <Card key={i} role="group" aria-label={t('lineNumber', { n: i + 1 })}>
+              <LineFields
+                line={line}
+                currency={currency}
+                categories={categories}
+                change={(part) => setLines(lines.map((l, n) => (n === i ? { ...l, ...part, from: 'hand' } : l)))}
+              />
+              {lines.length > 1 && (
+                <Button variant="link" className="danger" aria-label={t('removeLine', { n: i + 1 })} onPress={() => setLines(lines.filter((_, n) => n !== i))}>
+                  <Trash2 aria-hidden="true" />
+                  {t('removeBudgetLine')}
+                </Button>
+              )}
+            </Card>
+          ))}
+          <Button onPress={() => setLines([...lines, emptyLine()])}>{t('addLine')}</Button>
+        </div>
+      </div>
       <ErrorMessage error={error} />
       <Button variant="primary" type="submit" isPending={busy} isDisabled={!chosen.length}>
         {t('createBudget')}
@@ -337,11 +345,10 @@ function Change({ budget, accounts, categories }: { budget: Budget; accounts: Ac
   const toast = useToast()
   const members = useQuery(membersQuery(space.id))
   const { busy, error, run } = useAction()
-  const [name, setName] = useState(budget.name)
-  const [picked, setChosen] = useState(budget.account_ids)
+  const { draft, before, change, saved } = useFollowing({ name: budget.name, accounts: budget.account_ids.join() })
   const shown = accounts.filter((a) => a.currency === budget.currency)
   // One that changed currency is not listed, and is let go of when the form is saved.
-  const chosen = picked.filter((id) => shown.some((a) => a.id === id))
+  const chosen = draft.accounts.split(',').filter((id) => shown.some((a) => a.id === id))
   const [adding, setAdding] = useState<Draft>()
   const [deleting, setDeleting] = useState(false)
   const path = { space: space.id, id: budget.id }
@@ -368,14 +375,19 @@ function Change({ budget, accounts, categories }: { budget: Budget; accounts: Ac
         onSubmit={(event) => {
           event.preventDefault()
           void run(async () => {
-            await api.PATCH('/spaces/{space}/budgets/{id}', { params: { path }, body: { name, account_ids: chosen } })
+            // Only what changed here: the rest may have changed on another device.
+            await api.PATCH('/spaces/{space}/budgets/{id}', {
+              params: { path },
+              body: { ...(draft.name !== before.name && { name: draft.name }), ...(chosen.join() !== before.accounts && { account_ids: chosen }) },
+            })
+            saved({ name: draft.name, accounts: chosen.join() })
             await done()
           })
         }}
       >
         <Card>
-          <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" />
-          <AccountChoice accounts={shown} chosen={chosen} onChange={setChosen} />
+          <Field label={t('name')} value={draft.name} onChange={(name) => change({ name })} isRequired maxLength={100} autoComplete="off" />
+          <AccountChoice accounts={shown} chosen={chosen} onChange={(ids) => change({ accounts: ids.join() })} />
           <Button type="submit" isPending={busy} isDisabled={!chosen.length}>
             {t('save')}
           </Button>
@@ -460,11 +472,13 @@ function Line({ budget, line, name }: { budget: Budget; line: BudgetLine; name: 
   const refresh = useRefresh()
   const toast = useToast()
   const { busy, error, run } = useAction()
-  const was = typed(line.amount.amount, i18n.language)
-  const [amount, setAmount] = useState(was)
+  const { draft, before, change, saved } = useFollowing({
+    amount: typed(line.amount.amount, i18n.language),
+    carry: line.carry,
+    ends: line.ends_on ?? '',
+  })
+  const { amount, carry, ends } = draft
   const [scope, setScope] = useState<'period' | 'from' | 'all'>('from')
-  const [carry, setCarry] = useState(line.carry)
-  const [ends, setEnds] = useState(line.ends_on ?? '')
   const path = { space: space.id, id: budget.id, line: line.id }
   // A new amount applies to periods, and an ended line has none left.
   const ended = !line.active && line.from <= today()
@@ -475,11 +489,13 @@ function Line({ budget, line, name }: { budget: Budget; line: BudgetLine; name: 
     await api.PATCH('/spaces/{space}/budgets/{id}/lines/{line}', {
       params: { path },
       body: {
-        ...(amount !== was && { amount: parsed.amount, scope, date: today() }),
-        carry,
-        ends_on: ends || null,
+        // Only what changed here: the rest may have changed on another device.
+        ...(amount !== before.amount && { amount: parsed.amount, scope, date: today() }),
+        ...(carry !== before.carry && { carry }),
+        ...(ends !== before.ends && { ends_on: ends || null }),
       },
     })
+    saved(draft)
     await refresh()
     toast({ message: t('saved') })
   }
@@ -496,9 +512,9 @@ function Line({ budget, line, name }: { budget: Budget; line: BudgetLine; name: 
         {ended ? (
           <p className="hint">{t('lineInactive')}</p>
         ) : (
-          <AmountField label={t('amount')} value={amount} currency={budget.currency} onChange={setAmount} />
+          <AmountField label={t('amount')} value={amount} currency={budget.currency} onChange={(amount) => change({ amount })} />
         )}
-        {amount !== was && (
+        {amount !== before.amount && (
           <label className="field">
             <span>{t('changeScope')}</span>
             <select value={scope} onChange={(event) => setScope(event.target.value as typeof scope)}>
@@ -512,10 +528,10 @@ function Line({ budget, line, name }: { budget: Budget; line: BudgetLine; name: 
           <summary>{t('moreDetails')}</summary>
           <div className="card">
             <label className="check">
-              <input type="checkbox" checked={carry} onChange={(event) => setCarry(event.target.checked)} />
+              <input type="checkbox" checked={carry} onChange={(event) => change({ carry: event.target.checked })} />
               {t('carryOver')}
             </label>
-            <Field label={t('endsOn')} hint={t('optional')} value={ends} onChange={setEnds} inputProps={{ type: 'date' }} />
+            <Field label={t('endsOn')} hint={t('optional')} value={ends} onChange={(ends) => change({ ends })} inputProps={{ type: 'date' }} />
             <Button
               variant="link"
               className="danger"

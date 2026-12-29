@@ -194,18 +194,60 @@ func merchant(info string) string {
 	return ""
 }
 
+// camtTokens gives the tokens of a file and stops at what no bank writes. An element read takes a hundred
+// times the bytes that write it, so what repeats is counted before it is built, and so is the depth.
+type camtTokens struct {
+	*xml.Decoder
+	depth, statements, details, texts int
+}
+
+const (
+	maxDepth = 100
+	// maxDetails is the most payments that the grouped entries of a file hold together.
+	maxDetails = 4 * maxRows
+	// maxTexts is the most lines of text that its payments hold together.
+	maxTexts = 20 * maxRows
+)
+
+// Token is the raw one: the decoder that reads this one matches the ends and resolves the names.
+func (c *camtTokens) Token() (xml.Token, error) {
+	token, err := c.RawToken()
+	switch t := token.(type) {
+	case xml.StartElement:
+		c.depth++
+		switch t.Name.Local {
+		case "Stmt":
+			c.statements++
+		case "TxDtls":
+			c.details++
+		case "Ustrd", "AddtlRmtInf":
+			c.texts++
+		}
+	case xml.EndElement:
+		c.depth--
+	}
+	if c.depth > maxDepth || c.statements > maxRows || c.details > maxDetails || c.texts > maxTexts {
+		return nil, ErrTooLarge
+	}
+	return token, err
+}
+
 func parseCamt(b *builder, data []byte) error {
-	d := xml.NewDecoder(bytes.NewReader(data))
-	d.CharsetReader = func(name string, r io.Reader) (io.Reader, error) {
+	source := &camtTokens{Decoder: xml.NewDecoder(bytes.NewReader(data))}
+	source.CharsetReader = func(name string, r io.Reader) (io.Reader, error) {
 		switch strings.ToLower(name) {
 		case "iso-8859-1", "windows-1252":
 			return charmap.Windows1252.NewDecoder().Reader(r), nil
 		}
 		return nil, errors.New("unknown charset")
 	}
+	d := xml.NewTokenDecoder(source)
 	// The decoder's own errors quote the file, so only the line is reported.
-	invalid := func() error {
-		line, _ := d.InputPos()
+	invalid := func(err error) error {
+		if errors.Is(err, ErrTooLarge) {
+			return err
+		}
+		line, _ := source.InputPos()
 		return fmt.Errorf("statement: camt053: invalid XML at line %d", line)
 	}
 
@@ -217,7 +259,7 @@ func parseCamt(b *builder, data []byte) error {
 			break
 		}
 		if err != nil {
-			return invalid()
+			return invalid(err)
 		}
 		switch t := token.(type) {
 		case xml.Directive:
@@ -234,7 +276,7 @@ func parseCamt(b *builder, data []byte) error {
 				return errors.New("statement: camt053: not a CAMT.053 document")
 			}
 			inStatement := st != nil && len(path) == 3
-			line, _ := d.InputPos()
+			line, _ := source.InputPos()
 			var err error
 			switch {
 			case name == "Stmt" && len(path) == 2 && path[1] == "BkToCstmrStmt":
@@ -249,13 +291,13 @@ func parseCamt(b *builder, data []byte) error {
 					st.To, _, _ = camtDate{DateTime: period.To}.parse()
 				}
 				if err != nil {
-					return invalid()
+					return invalid(err)
 				}
 				continue
 			case inStatement && name == "Acct":
 				var a camtAccount
 				if err = d.DecodeElement(&a, &t); err != nil {
-					return invalid()
+					return invalid(err)
 				}
 				st.Account, st.Name = strings.TrimSpace(a.IBAN), strings.TrimSpace(a.Name)
 				if st.Account == "" {
@@ -268,14 +310,14 @@ func parseCamt(b *builder, data []byte) error {
 			case inStatement && name == "Bal":
 				var bal camtBalance
 				if err = d.DecodeElement(&bal, &t); err != nil {
-					return invalid()
+					return invalid(err)
 				}
 				b.balance(st, line, bal)
 				continue
 			case inStatement && name == "Ntry":
 				var e camtEntry
 				if err = d.DecodeElement(&e, &t); err != nil {
-					return invalid()
+					return invalid(err)
 				}
 				if err := b.next(); err != nil {
 					return err

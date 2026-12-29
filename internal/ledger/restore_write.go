@@ -489,13 +489,21 @@ func (r *restoring) goals() error {
 			}
 			aside = new(g.SetAside.String())
 		}
-		if err := checkDates(g.Anchor, g.SetOn); err != nil {
+		var raised *string
+		if g.Raised != nil {
+			if err := checkAmount(*g.Raised, g.Target.Currency); err != nil {
+				return fmt.Errorf("goal %s: %w", g.ID, err)
+			}
+			raised = new(g.Raised.String())
+		}
+		if err := checkDates(g.Anchor, g.SetOn, g.RaisedOn); err != nil {
 			return fmt.Errorf("goal %s: %w", g.ID, err)
 		}
-		exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside, every_months, due_anchor, set_on)
+		exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside, every_months, due_anchor, set_on,
+			raised, raised_on)
 			VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, $7::text::numeric,
-			nullif($8::int, 0), nullif($9, '')::date, nullif($10, '')::date)`,
-			g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text(), aside, g.Every, g.Anchor.text(), g.SetOn.text())
+			nullif($8::int, 0), nullif($9, '')::date, nullif($10, '')::date, $11::text::numeric, nullif($12, '')::date)`,
+			g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.text(), aside, g.Every, g.Anchor.text(), g.SetOn.text(), raised, g.RaisedOn.text())
 	}
 	return nil
 }

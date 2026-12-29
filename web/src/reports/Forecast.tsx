@@ -134,105 +134,113 @@ function Ahead({ line, title, until, hypotheses, onHypotheses }: {
   return (
     <Card className="forecast-card">
       <h2>{title}</h2>
-      <p>
-        {lowest.date === today ? (
-          t('lowestToday')
-        ) : (
-          <>
-            {t('expectedLowest', { date: day(lowest.date) })} {estimate(lowest.balance)}
-          </>
-        )}
-      </p>
-      {below && minimum && (
-        <p className="forecast-below">
-          {below === today ? t('belowAlready') : t(line.below_about ? 'belowAround' : 'belowFrom', { date: day(below) })} {money(minimum)}
-        </p>
-      )}
-      {what && (
-        <>
-          <p className="what-if-lowest">
-            {t('whatIfLowest', { date: day(what.lowest.date) })} {estimate(what.lowest.balance)}, {t('insteadOf')} {estimate(lowest.balance)}
+      <div className="forecast-sides">
+        <div className="stack">
+          <p>
+            {lowest.date === today ? (
+              t('lowestToday')
+            ) : (
+              <>
+                {t('expectedLowest', { date: day(lowest.date) })} {estimate(lowest.balance)}
+              </>
+            )}
           </p>
-          {what.below && minimum && (
+          {below && minimum && (
             <p className="forecast-below">
-              {t('whatIfBelow', { date: day(what.below) })} {money(minimum)}
+              {below === today ? t('belowAlready') : t(line.below_about ? 'belowAround' : 'belowFrom', { date: day(below) })} {money(minimum)}
             </p>
           )}
-        </>
-      )}
-      <WhatIfForm currency={currency} today={today} list={hypotheses} onChange={onHypotheses} />
-      <Curve
-        label={t('forecastChart', { name: title, from: day(today), to: day(until) })}
-        points={points.map((p) => ({ day: p.date, value: p.balance.amount }))}
-        when={(date) => (date === today ? day(date) : t('expectedSpan', { date: day(date) }))}
-        approximate={line.estimated ? (p) => p.day > today : undefined}
-        say={(value, about) => <Money value={value} currency={currency} round={rounded(value, about)} />}
-        text={(value, about) =>
-          rounded(value, about)
-            ? `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value as `${number}`)}\u00a0${currency}`
-            : formatMoney({ amount: value, currency }, i18n.language)
-        }
-        level={minimum && { value: minimum.amount, label: t('minimum') }}
-        behind={what?.points}
-        behindName={what && t('whatIfLine')}
-      >
-        {(from, to) =>
-          // Nothing is planned on today: what is due today is expected tomorrow.
-          to > today && planned && (
-            <ThatDay from={from} to={to} filter={from > tomorrow ? planned : { ...planned, from: '' }} />
-          )
-        }
-      </Curve>
-      <dl className="forecast-figures">
-        <dt>{t('balanceToday')}</dt>
-        <dd>{money(line.today)}</dd>
-        <dt>{t('expectedComing')}</dt>
-        <dd>{money(line.planned, true)}</dd>
-        {habits && (
-          <>
-            <dt>{t('expectedHabitsSpent')}</dt>
-            <dd>{estimate(habits.spent, true)}</dd>
-            <dt>{t('expectedHabitsReceived')}</dt>
-            <dd>{estimate(habits.received, true)}</dd>
-          </>
-        )}
-        <dt className="expected">{t('expectedOn', { date: day(until) })}</dt>
-        <dd className="expected">{estimate(line.end)}</dd>
-      </dl>
-      <p className="hint">
-        {!habits
-          ? t('noHabits')
-          : habits.months
-            ? t('habitsFrom', { count: habits.months })
-            : t('habitsSum')}
-      </p>
-      {habits && line.without_habits ? <p className="hint">{t('withoutHabits', { count: line.without_habits })}</p> : null}
-      {line.estimated && <p className="hint">{t('roundedSum')}</p>}
-      {line.left_out && (
-        <p className="hint">
-          {t('leftOutExceptional')}
-          {Number(line.left_out.spent.amount) !== 0 && <> {inSentence(t('spent'), i18n.language)} {money(line.left_out.spent, true)}</>}
-          {Number(line.left_out.received.amount) !== 0 && <> {inSentence(t('receivedSide'), i18n.language)} {money(line.left_out.received, true)}</>}
-          {(Number(line.left_out.spent.amount) !== 0 || Number(line.left_out.received.amount) !== 0) && ' ·'}{' '}
-          {line.left_out.operations.map((o) => (
-            <Link key={`${o.id} ${o.amount.amount}`} className="left-out" to={`/operations/${o.id}`}>
-              {day(o.date)} ({money(o.amount, true)})
-            </Link>
-          ))}
-        </p>
-      )}
-      {line.stopped ? <p className="hint">{t('stoppedSeries', { count: line.stopped })}</p> : null}
-      <FiguresTable
-        title={title}
-        column={t('balance')}
-        rows={() =>
-          points.map((p) => ({
-            key: p.date,
-            head: p.date === today ? day(p.date) : t('expectedSpan', { date: day(p.date) }),
-            cell: p.date === today ? money(p.balance) : estimate(p.balance),
-          }))
-        }
-      />
+          {what && (
+            <>
+              <p className="what-if-lowest">
+                {t('whatIfLowest', { date: day(what.lowest.date) })} {estimate(what.lowest.balance)}, {t('insteadOf')} {estimate(lowest.balance)}
+              </p>
+              {what.below && minimum && (
+                <p className="forecast-below">
+                  {t('whatIfBelow', { date: day(what.below) })} {money(minimum)}
+                </p>
+              )}
+            </>
+          )}
+          <WhatIfForm currency={currency} today={today} list={hypotheses} onChange={onHypotheses} />
+        </div>
+        <div className="stack">
+          <Curve
+            label={t('forecastChart', { name: title, from: day(today), to: day(until) })}
+            points={points.map((p) => ({ day: p.date, value: p.balance.amount }))}
+            when={(date) => (date === today ? day(date) : t('expectedSpan', { date: day(date) }))}
+            approximate={line.estimated ? (p) => p.day > today : undefined}
+            say={(value, about) => <Money value={value} currency={currency} round={rounded(value, about)} />}
+            text={(value, about) =>
+              rounded(value, about)
+                ? `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value as `${number}`)}\u00a0${currency}`
+                : formatMoney({ amount: value, currency }, i18n.language)
+            }
+            level={minimum && { value: minimum.amount, label: t('minimum') }}
+            behind={what?.points}
+            behindName={what && t('whatIfLine')}
+          >
+            {(from, to) =>
+              // Nothing is planned on today: what is due today is expected tomorrow.
+              to > today && planned && (
+                <ThatDay from={from} to={to} filter={from > tomorrow ? planned : { ...planned, from: '' }} />
+              )
+            }
+          </Curve>
+        </div>
+        <div className="stack">
+          <dl className="forecast-figures">
+            <dt>{t('balanceToday')}</dt>
+            <dd>{money(line.today)}</dd>
+            <dt>{t('expectedComing')}</dt>
+            <dd>{money(line.planned, true)}</dd>
+            {habits && (
+              <>
+                <dt>{t('expectedHabitsSpent')}</dt>
+                <dd>{estimate(habits.spent, true)}</dd>
+                <dt>{t('expectedHabitsReceived')}</dt>
+                <dd>{estimate(habits.received, true)}</dd>
+              </>
+            )}
+            <dt className="expected">{t('expectedOn', { date: day(until) })}</dt>
+            <dd className="expected">{estimate(line.end)}</dd>
+          </dl>
+          <p className="hint">
+            {!habits
+              ? t('noHabits')
+              : habits.months
+                ? t('habitsFrom', { count: habits.months })
+                : t('habitsSum')}
+          </p>
+          {habits && line.without_habits ? <p className="hint">{t('withoutHabits', { count: line.without_habits })}</p> : null}
+          {line.estimated && <p className="hint">{t('roundedSum')}</p>}
+          {line.left_out && (
+            <p className="hint">
+              {t('leftOutExceptional')}
+              {Number(line.left_out.spent.amount) !== 0 && <> {inSentence(t('spent'), i18n.language)} {money(line.left_out.spent, true)}</>}
+              {Number(line.left_out.received.amount) !== 0 && <> {inSentence(t('receivedSide'), i18n.language)} {money(line.left_out.received, true)}</>}
+              {(Number(line.left_out.spent.amount) !== 0 || Number(line.left_out.received.amount) !== 0) && ' ·'}{' '}
+              {line.left_out.operations.map((o) => (
+                <Link key={`${o.id} ${o.amount.amount}`} className="left-out" to={`/operations/${o.id}`}>
+                  {day(o.date)} ({money(o.amount, true)})
+                </Link>
+              ))}
+            </p>
+          )}
+          {line.stopped ? <p className="hint">{t('stoppedSeries', { count: line.stopped })}</p> : null}
+          <FiguresTable
+            title={title}
+            column={t('balance')}
+            rows={() =>
+              points.map((p) => ({
+                key: p.date,
+                head: p.date === today ? day(p.date) : t('expectedSpan', { date: day(p.date) }),
+                cell: p.date === today ? money(p.balance) : estimate(p.balance),
+              }))
+            }
+          />
+        </div>
+      </div>
     </Card>
   )
 }
