@@ -6,7 +6,7 @@ import { initI18n } from '../i18n'
 import { OperationRow } from './OperationRow'
 
 beforeAll(async () => {
-  vi.stubGlobal('document', { documentElement: {} })
+  vi.stubGlobal('document', { documentElement: { dataset: {} } })
   await initI18n('fr')
 })
 

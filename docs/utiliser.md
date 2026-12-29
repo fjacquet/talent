@@ -207,6 +207,24 @@ montant à trois jours près (« Déjà saisi le… », ou « Prévue le… » :
 la confirmer), ou une dépense de plus de trois fois le montant habituel chez ce tiers, à partir de cinq
 dépenses. Elle n'empêche jamais d'enregistrer, et ne s'affiche ni pour un virement ni hors ligne.
 
+### Depuis une facture QR
+
+Sur une nouvelle opération, **Facture QR** lit une facture suisse et remplit la dépense :
+
+- **sur téléphone**, prenez-la en photo, ou choisissez un PDF ou une image ;
+- **sur ordinateur**, déposez le PDF ou l'image dans la fenêtre, ou choisissez le fichier.
+
+Talent reprend le montant, le bénéficiaire et la communication (à défaut, la référence), sur un compte dans la devise
+de la facture, francs ou euros. Le nom est celui du code, parfois celui de la maison mère : corrigez-le. Les autres
+codes, TWINT ou lien web, sont ignorés ; si le fichier contient plusieurs factures, vous choisissez.
+
+Le code ne dit pas quand payer : choisissez la date sous **À payer le**. Une date à venir en fait une opération
+**prévue**, comptée dans le [reste à vivre](#le-reste-a-vivre) et reliée au paiement à l'import du relevé.
+**Talent ne paie rien** : le paiement se fait chez votre banque.
+
+La facture est lue sur l'appareil et n'est pas envoyée. La première lecture demande le réseau ; l'application installée
+sait ensuite lire sans lui.
+
 ## Virements et changes
 
 Un virement entre deux de vos comptes n'est ni une dépense ni un revenu. Entre deux devises, donnez le
@@ -295,6 +313,15 @@ l'appareil. L'application installée garde les quatre et change sans réseau.
 Ce que le serveur écrit suit : les noms des [catégories de départ](categories.md), le
 [dossier impôts](impots.md) et l'[export](export.md). Les traductions allemande et italienne ont été écrites et
 relues par une IA, pas par une personne de ces langues. Ce guide est en français.
+
+## Masquer les montants
+
+L'**œil**, en haut de l'écran, remplace tous les montants par « ••• » ; le toucher encore les remontre. Sur ordinateur,
+il est à côté du nom Talent. Les courbes gardent leur forme, sans chiffres ; les pourcentages et les cours de bourse
+restent, comme ce que vous tapez dans un champ. Le choix reste sur l'appareil.
+
+C'est un paravent contre un regard, pas une protection : qui tient l'appareil peut remontrer les montants. Un export
+les contient toujours.
 
 ## Police et place du menu
 

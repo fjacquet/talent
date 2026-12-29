@@ -18,7 +18,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { AddHolding } from './AddHolding'
-import { decimalText, firstOf } from './format'
+import { decimalText, firstOf, ownText } from './format'
 import { portfolioQuery, type Position } from './queries'
 import { QuoteQueue, QuoteSource, SplitWarning } from './Quotes'
 import { readText } from '../imports/upload'
@@ -93,7 +93,7 @@ export function Row({ position: p, account }: { position: Position; account?: st
       <span className="sub">
         {[
           account,
-          `${decimalText(p.quantity, i18n.language)} ${p.symbol}`,
+          `${ownText(p.quantity, i18n.language)} ${p.symbol}`,
           p.price && `${decimalText(p.price, i18n.language, 2)} ${p.price_currency ?? p.currency}, ${writtenDate(p.price_day!)}`,
           p.old_price && t('oldPrice'),
         ]

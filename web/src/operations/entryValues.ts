@@ -15,7 +15,7 @@ type Payees = ReturnType<typeof usePayees>
 
 /** What the amount field starts with: nothing when what a debt asks cannot be what is sent. */
 export function startAmount(elsewhere: boolean, emptied: Account | undefined, sides: Sides | undefined, source: Operation | undefined, language: string) {
-  const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? sides?.out.amount.amount ?? source?.amount.amount)
+  const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? sides?.out.amount.amount ?? source?.amount?.amount)
   return amount ? typed(amount.replace('-', ''), language) : ''
 }
 

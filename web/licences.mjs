@@ -9,7 +9,7 @@ const web = fileURLToPath(new URL('.', import.meta.url))
 // Development dependencies whose code still ends up in the build or in the service worker.
 const shipped = ['vite-plugin-pwa']
 // Listed as dependencies, but nothing of them reaches the browser.
-const typesOnly = /^(@types\/.*|csstype|typescript)$/
+const typesOnly = /^(@types\/.*|csstype|typescript|@napi-rs\/canvas.*)$/
 
 const texts = (dir) =>
   readdirSync(dir)

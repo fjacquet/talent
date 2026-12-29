@@ -16,6 +16,7 @@ import { Curve } from '../ui/Curve'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { ofCurrency, ThatDay } from '../ui/ThatDay'
+import { amountsHidden } from '../theme'
 import { Segments } from './Segments'
 import { WhatIfForm } from './WhatIfForm'
 import { withHypotheses, type Hypothesis } from './whatIf'
@@ -172,7 +173,7 @@ function Ahead({ line, title, until, hypotheses, onHypotheses }: {
             approximate={line.estimated ? (p) => p.day > today : undefined}
             say={(value, about) => <Money value={value} currency={currency} round={rounded(value, about)} />}
             text={(value, about) =>
-              rounded(value, about)
+              rounded(value, about) && !amountsHidden()
                 ? `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value as `${number}`)}\u00a0${currency}`
                 : formatMoney({ amount: value, currency }, i18n.language)
             }

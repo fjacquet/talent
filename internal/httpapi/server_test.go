@@ -80,7 +80,7 @@ func TestUnknownAPIRoute(t *testing.T) {
 func TestSecurityHeaders(t *testing.T) {
 	w := serve(ok, io.Discard, get("/healthz"))
 	for k, v := range map[string]string{
-		"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+		"Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 		"X-Content-Type-Options":  "nosniff",
 		"Referrer-Policy":         "no-referrer",
 	} {

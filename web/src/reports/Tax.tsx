@@ -9,7 +9,7 @@ import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { short, type ShortLanguage } from '../i18n'
-import { decimalText } from '../invest/format'
+import { decimalText, ownText } from '../invest/format'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { useYear, YearPage } from './YearPage'
@@ -130,7 +130,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
       <h3>{h.name}</h3>
       <p className="hint">{[h.isin, h.account_name].filter(Boolean).join(' · ')}</p>
       <dl>
-        <Figure label={t('taxQuantity')}>{h.quantity}</Figure>
+        <Figure label={t('taxQuantity')}>{ownText(h.quantity, language)}</Figure>
         {h.value && h.price && h.price_day && (
           <Figure label={t('taxPrice', { date: day(h.price_day) })}>
             {`${decimalText(h.price, language, 2)} ${h.value.currency}`}
@@ -142,7 +142,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
         {h.rewards && <Figure label={t('taxRewards')}>{money(h.rewards)}</Figure>}
         {h.moves.map((m, i) => (
           <Figure key={i} label={t(`taxMove_${m.kind}`, { date: day(m.day) })}>
-            {m.quantity}
+            {ownText(m.quantity, language)}
           </Figure>
         ))}
       </dl>

@@ -22,6 +22,7 @@ import { placed } from '../ui/popover'
 import { useWide } from '../ui/useWide'
 import { areas, placeOf, type Area } from './areas'
 import { Brand } from './Brand'
+import { Eye } from './Eye'
 import { FamilyChoice } from './FamilyChoice'
 import { useTodoCount } from '../todo/useTodo'
 
@@ -100,6 +101,7 @@ function Bar() {
     <header className="topbar">
       <Brand />
       <FamilyChoice />
+      <Eye />
       {wheeled.includes(pathname) && (
         <Link to="/settings" className="wheel" aria-label={t('navSettings')}>
           <Settings aria-hidden="true" />
@@ -155,6 +157,7 @@ function Column() {
     <header ref={top ? measured : undefined} className={top ? 'menubar' : 'sidebar'}>
       <Brand />
       <FamilyChoice />
+      <Eye />
       <nav aria-label={t('mainNavigation')}>
         <Link to={plus} className="button primary">
           <Plus aria-hidden="true" />

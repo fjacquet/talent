@@ -13,7 +13,7 @@ export { typedAmount as typed } from '../lib/amountInput'
 export const writtenDate = (date: string) => date.split('-').reverse().join('.')
 
 /** `opened` is the day the form was opened: midnight moves nothing under the eyes of who types. */
-export function DateRow({ value, onChange, opened, invalid }: { value: string; onChange: (text: string) => void; opened: string; invalid?: boolean }) {
+export function DateRow({ label, value, onChange, opened, invalid }: { label?: string; value: string; onChange: (text: string) => void; opened: string; invalid?: boolean }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const date = parseDateInput(value, opened)
@@ -34,9 +34,9 @@ export function DateRow({ value, onChange, opened, invalid }: { value: string; o
         />
       </span>
       <span className="row-label">
-        <label htmlFor={id}>{t('date')}</label>
+        <label htmlFor={id}>{label ?? t('date')}</label>
         <small className={invalid ? 'error' : undefined} role={invalid ? 'alert' : undefined}>
-          {invalid ? t('dateUnreadable') : words}
+          {!value.trim() ? t('dateMissing') : invalid ? t('dateUnreadable') : words}
         </small>
       </span>
       <input

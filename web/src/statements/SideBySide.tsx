@@ -17,6 +17,7 @@ import { useUndo } from '../operations/UndoDialog'
 import { Button } from '../ui/Button'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Money } from '../ui/Money'
+import { useAmountsHidden } from '../theme'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { useItems, type Books, type View } from './items'
@@ -218,6 +219,8 @@ const said = (m: Amount) => <Money value={m.amount} currency={m.currency} signed
 
 const Line = memo(function Line({ line, picked, pointed }: { line: BankRow; picked: boolean; pointed: boolean }) {
   const { t, i18n } = useTranslation()
+  // Drawn again by itself: nothing it is given changes.
+  useAmountsHidden()
   const state = !line.left
     ? line.here
       ? t('sidesHere', { amount: formatMoney(line.here, i18n.language).replace('-', '−') })

@@ -15,6 +15,8 @@ var built = fstest.MapFS{
 	"sw.js":                {Data: []byte("self.x = 1")},
 	"manifest.webmanifest": {Data: []byte(`{"name":"Talent"}`)},
 	"assets/app-1.js":      {Data: []byte("export {}")},
+	"assets/worker-1.mjs":  {Data: []byte("export {}")},
+	"assets/reader-1.wasm": {Data: []byte("\x00asm")},
 }
 
 func web(files fstest.MapFS, method, path string) *httptest.ResponseRecorder {
@@ -62,6 +64,9 @@ func TestContentTypes(t *testing.T) {
 	for path, want := range map[string]string{
 		"/sw.js":                "text/javascript; charset=utf-8",
 		"/manifest.webmanifest": "application/manifest+json",
+		// A browser refuses them under any other.
+		"/assets/worker-1.mjs":  "text/javascript; charset=utf-8",
+		"/assets/reader-1.wasm": "application/wasm",
 	} {
 		if got := web(built, http.MethodGet, path).Header().Get("Content-Type"); got != want {
 			t.Errorf("%s: Content-Type = %q, want %q", path, got, want)

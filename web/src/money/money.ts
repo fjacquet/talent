@@ -1,6 +1,7 @@
 // The money rules of internal/money, for the browser. testdata/money-cases.json checks that both agree.
 import Decimal from 'decimal.js'
 import csv from '../../../internal/money/currencies.csv?raw'
+import { amountsHidden, mask } from '../theme'
 
 /** The wire form, as the API sends it. */
 export type Money = { readonly amount: string; readonly currency: string }
@@ -106,6 +107,7 @@ export function rate(out: Money, inn: Money): Decimal {
 /** The amount with the decimals of its currency, then the currency code. */
 export function formatMoney(m: Money, locale: string): string {
   const { amount, currency } = parseMoney(m.amount, m.currency)
+  if (amountsHidden()) return `${mask}\u00a0${currency}`
   const d = scaleOf(currency)
   const format = new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d })
   // A string keeps every digit: a number would be a float.

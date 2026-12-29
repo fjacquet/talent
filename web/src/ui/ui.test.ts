@@ -2,11 +2,12 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { initI18n } from '../i18n'
+import { formatMoney } from '../money/money'
 import { Disc } from './Disc'
 import { Money } from './Money'
 
 beforeAll(async () => {
-  vi.stubGlobal('document', { documentElement: {} })
+  vi.stubGlobal('document', { documentElement: { dataset: {} } })
   await initI18n('fr')
 })
 
@@ -32,6 +33,14 @@ describe('Money', () => {
     expect(text(render('48.2', 'EUR', true))).toBe('+48,20 EUR')
     expect(render('48.2', 'EUR', true)).toContain('money in')
     expect(render('0', 'EUR', true)).not.toContain('money in')
+  })
+
+  test('hidden, says neither its digits nor its sign', () => {
+    document.documentElement.dataset.amounts = 'hidden'
+    expect(render('48.2', 'EUR', true)).toBe(render('-1234.5', 'EUR', true))
+    expect(text(render('48.2', 'EUR', true))).toBe('••• EUR')
+    expect(formatMoney({ amount: '-1234.5', currency: 'EUR' }, 'fr')).toBe('•••\u00a0EUR')
+    delete document.documentElement.dataset.amounts
   })
 })
 
