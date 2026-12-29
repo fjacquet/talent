@@ -936,12 +936,12 @@ The person who runs a Talent server can make your family again from this file.
 
 Was hier enthalten ist
 - talent.json: alles, was Sie in Talent sehen: die Familie und ihre Mitglieder, die Konten (mit
-  vollständiger IBAN), die Kategorien, die bekannten Namen, die Zahlungsempfänger, die Buchungen,
-  die Bankzeilen, Ihre Importe, die Budgets, die Sie sehen, Ihre Sparziele, Ihre gespeicherten
+  vollständiger IBAN), die Kategorien, die bekannten Namen, die Empfänger, die Buchungen, die
+  Bankzeilen, Ihre Importe, die Budgets, die Sie sehen, Ihre Sparziele, Ihre gespeicherten
   Berichte, Ihre Importregeln und der Verlauf.
 - comptes/: eine CSV-Datei pro Konto, für eine Tabellenkalkulation. UTF-8, Trennzeichen «;».
   Einem Text, der wie eine Formel beginnt, ist ein Apostroph vorangestellt.
-- logos/ und sites/: die Bilder der Konten, Zahlungsempfänger und Händler.
+- logos/ und sites/: die Bilder der Konten, Empfänger und Händler.
 
 Die Beträge sind als Text geschrieben, mit Punkt und Währung. Die Daten sind Jahr-Monat-Tag.
 Was Sie in Talent nicht sehen (die privaten Konten der anderen), ist hier nicht enthalten.

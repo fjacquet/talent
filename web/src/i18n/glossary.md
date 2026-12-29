@@ -1,17 +1,18 @@
 # The words of the interface, in four languages
 
 One word for one thing, everywhere. German and Italian are those of Switzerland: « ss » and never « ß », « Sie » and
-« Lei », the terms of Swiss banks and tax offices. No English where the banks have a word of their own.
+« Lei » (« Suo », with a capital), the terms of Swiss banks and tax offices. A button is an infinitive in German
+(« Speichern ») and an imperative or a noun in Italian (« Salva », « Nuova operazione »). No English where the banks have a word of their own.
 
 | Français | English | Deutsch | Italiano |
 | --- | --- | --- | --- |
 | compte | account | Konto | conto |
 | solde ; solde pointé | balance; checked balance | Saldo; geprüfter Saldo | saldo; saldo verificato |
-| opération | transaction | Buchung | registrazione |
+| opération | transaction | Buchung | operazione |
 | dépense ; revenu | expense; income | Ausgabe; Einnahme | uscita; entrata |
 | virement | transfer | Übertrag | trasferimento |
 | frais | fee | Gebühr | spese |
-| tiers | payee | Empfänger (Ausgabe), Auftraggeber (Einnahme); allgemein Gegenpartei | controparte |
+| tiers | payee | Empfänger | beneficiario |
 | catégorie | category | Kategorie | categoria |
 | répartir | split | aufteilen | suddividere |
 | pointer, pointé | check, checked | prüfen, geprüft | verificare, verificato |
