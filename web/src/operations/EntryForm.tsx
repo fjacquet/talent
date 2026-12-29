@@ -233,7 +233,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const division = current && divide(current, mode, amount, direction, senses)
 
   // What would be written, when all of it can be read.
-  const body = () => entryBody({ initial, side, amount, date, account, division, direction, startWay, categoryId, senses, marks, flagged, valueOn, payee, note })
+  const body = () => entryBody({ source, side, amount, date, account, division, direction, startWay, categoryId, senses, marks, flagged, valueOn, payee, note })
   const [before] = useState(() => (initial ? body() : undefined))
 
   const conflict = useOperationConflict({ initial, accounts, categories, wanted: body, done: settled })
@@ -369,7 +369,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const blocked = kind !== 'transfer' && !!division && !division.splits
   const lonely = kind === 'transfer' && !sides && usable.length < 2
   const reused = !initial && error instanceof ApiError && error.code === 'id_reused'
-  const adjustment = initial?.splits.length === 1 && initial.splits[0].kind === 'adjustment'
+  const adjustment = source?.splits.length === 1 && source.splits[0].kind === 'adjustment'
   const counterpart =
     side && (side.counterpart === 'not_shared' ? t('notShared') : side.counterpart === 'awaited' ? t('awaited') : accounts.find((a) => a.id === side.counterpart)?.name)
 

@@ -65,7 +65,8 @@ export function categoryToUse(
 }
 
 type Typed = {
-  initial: Operation | undefined
+  /** The operation changed, or the one copied. */
+  source: Operation | undefined
   side: Side
   amount: Parameters<typeof divide>[2]
   date: string | null
@@ -83,9 +84,9 @@ type Typed = {
 }
 
 /** What would be written, when all of it can be read. */
-export function entryBody({ initial, side, amount, date, account, division, direction, startWay, categoryId, senses, marks, flagged, valueOn, payee, note }: Typed) {
+export function entryBody({ source, side, amount, date, account, division, direction, startWay, categoryId, senses, marks, flagged, valueOn, payee, note }: Typed) {
   if (!amount || !date || !account) return undefined
-  const before = initial?.splits
+  const before = source?.splits
   let splits: SplitInput[] | undefined
   if (side) {
     if (before!.length === 1) splits = [{ kind: 'transfer', amount }]
@@ -93,7 +94,7 @@ export function entryBody({ initial, side, amount, date, account, division, dire
     splits = division.splits
     if (!splits) return undefined
   } else {
-    // A note on the only line, and a refund already marked, stay with it.
+    // A note on the only line, a refund already marked and what adjusts a balance stay with it.
     const only = before?.length === 1 ? before[0] : undefined
     const kept = only && direction === startWay && (only.category_id ?? null) === categoryId ? only.refund : undefined
     splits = [
