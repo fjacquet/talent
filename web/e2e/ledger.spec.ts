@@ -24,6 +24,12 @@ async function books(page: Page, server: Server) {
   return { space, courant, euros, c: await categories(page, space) }
 }
 
+/** « Défaire » is among the actions of the page, behind « ⋯ » on a phone. */
+async function undo(page: Page) {
+  await button(page, 'Autres actions').click()
+  await button(page, 'Défaire').click()
+}
+
 async function list(page: Page) {
   await page.goto('/operations')
   await expect(title(page, 'Toutes les opérations')).toBeVisible()
@@ -37,7 +43,9 @@ test('list by day', async ({ page, server, authenticator: _ }) => {
   await operation(page, space, courant, '-312.40', 'CHF', { payee: 'Assurance Horizon', date: day(5) })
 
   await list(page)
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText([/^À venir/, 'Aujourd’hui', /^Hier/])
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['À venir (1)', 'Aujourd’hui', /^Hier/])
+  await expect(row(page, 'Horizon')).toBeHidden()
+  await page.getByRole('heading', { name: 'À venir (1)' }).click()
   await expect(page.locator('.card.ops')).toHaveCount(3)
   await expect(row(page, 'Horizon')).toContainText('Prévue')
   await expect(row(page, 'Horizon').locator('.amount.planned')).toBeVisible()
@@ -81,6 +89,42 @@ test('list by day', async ({ page, server, authenticator: _ }) => {
   await expect(title(page, 'Boulangerie Dubois')).toBeVisible()
   await page.goBack()
   await expect(rows(page)).toHaveCount(1)
+})
+
+test('the way back on a phone, with what is to come folded or open', async ({ page, server, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  await operation(page, space, courant, '-1', 'CHF', { payee: 'Loyer', date: day(5) })
+  for (let n = 1; n <= 30; n++) await operation(page, space, courant, '-2', 'CHF', { payee: `Kiosque ${n}`, date: day(-n) })
+  const fold = page.getByRole('heading', { name: 'À venir (1)' })
+  const link = (name: string) => row(page, name).getByRole('link')
+  const thereAndBack = async (name: string) => {
+    await link(name).click()
+    await expect(title(page, name)).toBeVisible()
+    await page.goBack()
+    await expect(link(name)).toBeFocused()
+    await expect(link(name)).toBeInViewport()
+  }
+  for (const address of ['/operations', `/accounts/${courant}`]) {
+    await page.goto(address)
+    await expect(link('Kiosque 30')).toBeAttached()
+    await expect(row(page, 'Loyer')).toBeHidden()
+    await thereAndBack('Kiosque 30')
+    await expect(row(page, 'Loyer')).toBeHidden()
+    await fold.click()
+    if (address !== '/operations') {
+      await page.getByRole('heading', { name: 'Évolution du solde' }).click()
+      // A search replaces the history entry: the curve is still open on the way back.
+      await page.getByRole('searchbox').fill('Kiosque')
+      await expect(page).toHaveURL(/q=Kiosque/)
+      await thereAndBack('Kiosque 25')
+      await expect(page.getByRole('img', { name: /Courbe du solde/ })).toBeVisible()
+      await page.getByRole('searchbox').fill('')
+      await expect(page).not.toHaveURL(/q=/)
+    }
+    await thereAndBack('Kiosque 25')
+    await expect(row(page, 'Loyer')).toBeVisible()
+    await thereAndBack('Loyer')
+  }
 })
 
 test('a split under a category filter adds the matching lines', async ({ page, server, authenticator: _ }) => {
@@ -185,7 +229,7 @@ test('undo', async ({ page, server, browser, authenticator: _ }) => {
   await page.clock.fastForward(11_000)
   await expect(toast(page)).toHaveCount(0)
 
-  await button(page, 'Défaire').click()
+  await undo(page)
   await expect(dialog(page)).toContainText('Suppression')
   await expect(dialog(page)).toContainText('Après cela')
   await expect(dialog(page)).toContainText('Marché du Pont')
@@ -201,7 +245,7 @@ test('undo', async ({ page, server, browser, authenticator: _ }) => {
   const second = await operation(page, space, courant, '-7', 'CHF', { payee: 'Kiosque' })
   await call(noe.page, 'PATCH', `/spaces/${space}/operations/${second.id}`, { version: 1, note: 'revu' })
   await list(page)
-  await button(page, 'Défaire').click()
+  await undo(page)
   await expect(dialog(page)).toContainText('a été modifiée depuis')
   await expect(dialog(page).getByRole('button', { name: 'Défaire' })).toHaveCount(0)
   await noe.context.close()
@@ -264,6 +308,7 @@ test('cleared, cancelled, planned', async ({ page, server, authenticator: _ }) =
   await expect(button(page, 'Marquer annulée')).toBeVisible()
   await expect(button(page, 'Confirmer')).toHaveCount(0)
   await list(page)
+  await page.getByRole('heading', { name: /^À venir/ }).click()
   await expect(row(page, 'Loyer').locator('.amount.planned')).toBeVisible()
   await row(page, 'Marché').getByRole('link').click()
   await button(page, 'Marquer annulée').click()
@@ -299,6 +344,7 @@ test('account page', async ({ page, server, authenticator: _ }) => {
   await page.getByRole('link', { name: 'Saisir une opération' }).click()
   await expect(page.getByLabel('Compte')).toHaveValue(euros)
   await button(page, 'Annuler').click()
+  await button(page, 'Autres actions').click()
   await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await expect(page.getByLabel('Nom', { exact: true })).toHaveValue('Euros')
 })
@@ -464,7 +510,7 @@ test('undoing the creation of a transfer is announced for both sides', async ({ 
     id: crypto.randomUUID(), out_id: crypto.randomUUID(), in_id: crypto.randomUUID(), from: courant, to: epargne, sent: money, received: money, date: day(),
   })
   await list(page)
-  await button(page, 'Défaire').click()
+  await undo(page)
   await expect(dialog(page)).toContainText('les deux opérations du virement disparaîtront')
 })
 
@@ -517,7 +563,7 @@ test.describe(() => {
       await route.fetch()
       await route.abort()
     })
-    await button(page, 'Défaire').click()
+    await undo(page)
     await dialog(page).getByRole('button', { name: 'Défaire' }).click()
     await expect(dialog(page).getByRole('alert')).toContainText('Le serveur ne répond pas.')
     await expect(dialog(page)).toContainText('Second')

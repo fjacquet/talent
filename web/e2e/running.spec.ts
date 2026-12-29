@@ -283,6 +283,8 @@ test('back from an operation, the list under a curve is where it was left', asyn
   }
   for (const path of [of(c['Alimentation']), `/accounts/${courant}`]) {
     await page.goto(path)
+    // A phone keeps the curve of an account behind its title, and opens it again on the way back.
+    if (path === `/accounts/${courant}`) await page.getByRole('heading', { name: 'Évolution du solde' }).click()
     await expect(card(page).locator('.that-day .op').first()).toBeVisible()
     const row = page.locator('[data-chunk] a[data-id]').nth(10)
     await row.scrollIntoViewIfNeeded()

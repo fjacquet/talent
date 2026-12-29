@@ -458,10 +458,13 @@ test('erase and sign out without network: out at once, and on the server at the 
   // What needs the server is off, with the reason.
   await expect(page.getByRole('button', { name: 'Ajouter une clé' })).toBeDisabled()
   await list(page, 'opérations')
+  await button(page, 'Autres actions').click()
   await expect(button(page, 'Défaire')).toBeDisabled()
   await list(page, 'comptes')
+  await button(page, 'Autres actions').click()
   await expect(button(page, 'Nouveau compte')).toBeDisabled()
   await expect(button(page, 'Importer')).toBeDisabled()
+  await page.keyboard.press('Escape')
   await enter(page, '1', 'Kiosque')
   await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await button(page, 'Se déconnecter').click()

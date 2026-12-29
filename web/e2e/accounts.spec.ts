@@ -5,6 +5,12 @@ import { button, expect, test, title } from './fixtures'
 test.use({ locale: 'fr-CH' })
 
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
+/** To the accounts inside the app, as a link would: the bar of a phone has none, and a reload would cut a save short. */
+const toAccounts = (page: Page) =>
+  page.evaluate(() => {
+    history.pushState(null, '', '/accounts')
+    dispatchEvent(new PopStateEvent('popstate'))
+  })
 /** Amounts as read: any kind of space is a space. */
 const amount = (text: string) => new RegExp(text.replace(/[+]/g, '\\$&').replace(/ /g, '\\s'))
 const card = (page: Page, name: string) => page.locator('.account').filter({ hasText: name })
@@ -48,6 +54,43 @@ test('totals per currency', async ({ page, server, authenticator: _ }) => {
   await page.goto('/accounts')
   await expect(totals(page)).toHaveText([amount('1 050,50 CHF'), amount('300,00 EUR')])
   await expect(card(page, 'Voiture')).toContainText('hors total')
+})
+
+test('on a phone the balances come before the buttons', async ({ page, server, authenticator: _ }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page, server)
+  await toAccounts(page)
+  // An empty family: both ways in are in the page.
+  const main = page.getByRole('main')
+  await expect(main.getByRole('link', { name: 'Nouveau compte' })).toBeVisible()
+  await expect(main.getByRole('link', { name: 'Importer' })).toBeVisible()
+
+  const id = (await account(page, await spaceId(page), 'Courant', 'CHF', '1000')).id
+  await page.reload()
+  await expect(card(page, 'Courant')).toBeVisible()
+  await expect(totals(page)).toHaveText([amount('1 000,00 CHF')])
+  for (const name of ['Nouveau compte', 'Importer', 'Rapports', 'Ma bourse']) await expect(main.getByRole('link', { name })).toBeHidden()
+  await button(page, 'Autres actions').click()
+  await expect(page.getByRole('link', { name: 'Nouveau compte' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Importer' })).toBeVisible()
+  await accessible(page, 'accounts on a phone')
+
+  // The check of accessibility leaves the width of a computer.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/accounts/${id}`)
+  const enter = page.getByRole('link', { name: 'Saisir une opération' })
+  const fold = page.getByRole('heading', { name: 'Évolution du solde' })
+  const top = async (of: typeof enter) => (await of.boundingBox())!.y
+  expect(await top(page.locator('.hero-figure'))).toBeLessThan(await top(enter))
+  expect(await top(enter)).toBeLessThan(await top(fold))
+  const curve = page.getByRole('img', { name: /Courbe du solde/ })
+  await expect(curve).toHaveCount(0)
+  await fold.click()
+  await expect(curve).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Modifier le compte' })).toBeHidden()
+  await button(page, 'Autres actions').click()
+  await expect(page.getByRole('link', { name: 'Modifier le compte' })).toBeVisible()
+  await accessible(page, 'account on a phone')
 })
 
 test('month summary', async ({ page, server, authenticator: _ }) => {
@@ -123,10 +166,11 @@ test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
   await account(page, space, 'Alpha', 'CHF', '10')
   await account(page, space, 'Beta', 'CHF', '20')
   await page.reload()
-  await nav(page, 'Comptes').click()
+  await toAccounts(page)
 
   const names = page.locator('.account .name')
   await expect(names).toHaveText(['Alpha', 'Beta'])
+  await button(page, 'Autres actions').click()
   await button(page, 'Changer l’ordre').click()
   // By keyboard, and the focus stays on the button even once it has nowhere left to go.
   await button(page, 'Monter Beta').focus()
@@ -137,6 +181,7 @@ test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
   await expect(names).toHaveText(['Beta', 'Alpha'])
 
   await card(page, 'Alpha').getByRole('link').click()
+  await button(page, 'Autres actions').click()
   await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await page.getByLabel('Nom', { exact: true }).fill('Commun')
   await button(page, 'Enregistrer').click()
@@ -145,12 +190,13 @@ test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
   await page.getByLabel('Compter dans le total').uncheck()
   await button(page, 'Enregistrer mon classement').click()
   await expect(page.getByRole('status').filter({ hasText: 'Enregistré' })).toBeVisible()
-  await nav(page, 'Comptes').click()
+  await toAccounts(page)
   await expect(page.getByRole('heading', { name: 'Au quotidien' })).toBeVisible()
   await expect(card(page, 'Commun')).toContainText('hors total')
   await expect(totals(page)).toHaveText([amount('20,00 CHF')])
 
   await card(page, 'Commun').getByRole('link').click()
+  await button(page, 'Autres actions').click()
   await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await page.getByLabel('Masquer de l’accueil').check()
   await button(page, 'Enregistrer mon classement').click()
@@ -158,7 +204,7 @@ test('edit, arrange, hide', async ({ page, server, authenticator: _ }) => {
   await nav(page, 'Accueil').click()
   await expect(card(page, 'Beta')).toBeVisible()
   await expect(card(page, 'Commun')).toHaveCount(0)
-  await nav(page, 'Comptes').click()
+  await toAccounts(page)
   await expect(page.getByRole('heading', { name: 'Masqués' })).toBeVisible()
   await expect(card(page, 'Commun')).toBeVisible()
 })
@@ -336,8 +382,9 @@ test.use({ serviceWorkers: 'block' })
     const space = await spaceId(page)
     const id = (await account(page, space, 'Courant')).id
     await page.reload()
-    await nav(page, 'Comptes').click()
+    await toAccounts(page)
     await card(page, 'Courant').getByRole('link').click()
+    await button(page, 'Autres actions').click()
     await page.getByRole('link', { name: 'Modifier le compte' }).click()
     const shown = page.locator('.logo-picker img')
     const width = () => shown.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])
@@ -378,7 +425,7 @@ test.use({ serviceWorkers: 'block' })
     const { id } = await account(page, space, 'Courant')
     await call(page, 'PUT', `/spaces/${space}/accounts/${id}/logo`, { image: drawnPng(32, 32, [1, 2, 3]).toString('base64') })
     await page.reload()
-    await nav(page, 'Comptes').click()
+    await toAccounts(page)
     await card(page, 'Courant').getByRole('link').click()
     await page.getByRole('link', { name: 'Modifier le compte' }).click()
     // A first search that finds nothing offers the file.
@@ -417,7 +464,7 @@ test.describe(() => {
       return route.fulfill({ status: 422, contentType: 'application/problem+json', json: { code: 'logo_not_found' } })
     })
     await start(page, server)
-    await nav(page, 'Comptes').click()
+    await toAccounts(page)
     await page.getByRole('link', { name: 'Nouveau compte' }).click()
     return asked
   }
