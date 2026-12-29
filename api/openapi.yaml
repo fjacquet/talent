@@ -2336,7 +2336,7 @@ paths:
               additionalProperties: false
               required: [version]
               properties:
-                version: { type: integer, description: "The one seen; another by now changes nothing" }
+                version: { type: integer, minimum: 1, description: "The one seen; another by now changes nothing" }
       responses:
         "204": { description: Done }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -2386,7 +2386,7 @@ paths:
               additionalProperties: false
               required: [version]
               properties:
-                version: { type: integer, description: "The one seen; another by now changes nothing" }
+                version: { type: integer, minimum: 1, description: "The one seen; another by now changes nothing" }
       responses:
         "204": { description: Done }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -2918,7 +2918,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer } } }
+            schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } }
       responses:
         "200":
           description: "Done"
@@ -2942,7 +2942,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [version, line_ids], properties: { version: { type: integer }, line_ids: { type: array, minItems: 1, items: { type: string, format: uuid } } } }
+            schema: { type: object, additionalProperties: false, required: [version, line_ids], properties: { version: { type: integer, minimum: 1 }, line_ids: { type: array, minItems: 1, items: { type: string, format: uuid } } } }
       responses:
         "200":
           description: "The one that stays, then the new one"

@@ -261,10 +261,8 @@ type leewayPlan struct {
 func (l Leeway) planned(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry, zero money.Money) (out leewayPlan, err error) {
 	day := day2date(today)
 	monthEnd := day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
-	out = leewayPlan{late: []LeewayIncome{}, covering: map[uuid.UUID]money.Money{}, bills: map[string]money.Money{}, fees: zero}
+	out = leewayPlan{late: []LeewayIncome{}, covering: map[uuid.UUID]money.Money{}, bills: map[string]money.Money{}}
 	stopped := map[uuid.UUID]bool{}
-	// What a transfer between two accounts counted takes from them, its fee, once it is sent.
-	nets, sent := map[uuid.UUID]money.Money{}, map[uuid.UUID]bool{}
 	for _, e := range entries {
 		if e.stopped != uuid.Nil() {
 			if counted[e.account] && l.before(e.on) {
@@ -286,15 +284,7 @@ func (l Leeway) planned(today time.Time, counted map[uuid.UUID]bool, entries []d
 			// One side is in a balance already: the other is owed to it, whenever it was planned.
 			out.items = append(out.items, LeewayItem{Kind: "planned", Amount: e.amount, Name: e.name, Date: e.on,
 				Account: &e.account, Operation: e.operation})
-		case e.transfer && counted[e.other]:
-			if e.pair == uuid.Nil() {
-				continue
-			}
-			if err := addMoney(nets, e.pair, e.amount); err != nil {
-				return out, err
-			}
-			sent[e.pair] = sent[e.pair] || !in && l.before(e.on)
-		case in && e.transfer:
+		case e.transfer && (in || counted[e.other]):
 		case in && e.on <= day:
 			out.late = append(out.late, LeewayIncome{e.amount, e.name, e.on, e.operation})
 		case l.before(e.on):
@@ -308,14 +298,32 @@ func (l Leeway) planned(today time.Time, counted map[uuid.UUID]bool, entries []d
 		}
 	}
 	out.stopped = len(stopped)
+	out.fees, err = l.transferFees(counted, entries, zero)
+	return out, err
+}
+
+// transferFees adds up what the planned transfers between two accounts counted take from them, their fees,
+// once they are sent before the income.
+func (l Leeway) transferFees(counted map[uuid.UUID]bool, entries []dueEntry, zero money.Money) (fees money.Money, err error) {
+	nets, sent := map[uuid.UUID]money.Money{}, map[uuid.UUID]bool{}
+	for _, e := range entries {
+		if e.stopped != uuid.Nil() || !e.transfer || e.done || e.pair == uuid.Nil() || !counted[e.account] || !counted[e.other] {
+			continue
+		}
+		if err := addMoney(nets, e.pair, e.amount); err != nil {
+			return zero, err
+		}
+		sent[e.pair] = sent[e.pair] || e.amount.Amount.Sign() <= 0 && l.before(e.on)
+	}
+	fees = zero
 	for pair, net := range nets {
 		if sent[pair] {
-			if out.fees, err = out.fees.Add(net); err != nil {
-				return out, err
+			if fees, err = fees.Add(net); err != nil {
+				return zero, err
 			}
 		}
 	}
-	return out, nil
+	return fees, nil
 }
 
 // goalItems gives the lines of the goals of one currency, what they keep and then what they still ask.

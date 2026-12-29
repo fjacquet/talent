@@ -524,7 +524,8 @@ func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, don
 			return step, 0, "changed", nil
 		}
 		// The rules of a change: another account of a side of a transfer, or another amount of one
-		// whose transfer is complete now, needs edit on both.
+		// whose transfer is complete now, needs edit on both. There was none before (old) when two
+		// operations were linked by hand, which 0.8 took out: the history of a server may hold such actions.
 		if was, line := done.before[id], c.transferLine(); was != nil && line != nil {
 			old := was.transferLine()
 			if was.Account != c.Account ||
