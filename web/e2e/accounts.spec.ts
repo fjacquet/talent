@@ -340,10 +340,14 @@ test('delete', async ({ page, server, authenticator: _ }) => {
   await button(page, 'Supprimer').click()
   const confirm = page.getByRole('dialog').getByRole('button', { name: 'Supprimer le compte' })
   await confirm.click()
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Clôturez-le plutôt')
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('clôturez-le plutôt')
+  await page.getByRole('checkbox', { name: 'Supprimer aussi tout ce qu’il contient' }).check()
+  await accessible(page, 'delete an account')
+  await confirm.click()
+  await expect(title(page, 'Comptes')).toBeVisible()
+  await expect(card(page, 'Utilisé')).toHaveCount(0)
+  await expect(card(page, 'Vide')).toBeVisible()
 
-  await toScreen(page, '/accounts')
   await card(page, 'Vide').getByRole('link').click()
   await page.getByRole('link', { name: 'Modifier le compte' }).click()
   await button(page, 'Supprimer').click()
@@ -351,7 +355,6 @@ test('delete', async ({ page, server, authenticator: _ }) => {
   await confirm.click()
   await expect(title(page, 'Comptes')).toBeVisible()
   await expect(card(page, 'Vide')).toHaveCount(0)
-  await expect(card(page, 'Utilisé')).toBeVisible()
 })
 
 // Without a service worker, so that the test sees and answers every request.

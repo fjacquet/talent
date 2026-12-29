@@ -209,9 +209,50 @@ func TestCurrencyFrozen(t *testing.T) {
 func TestDeleteUsedAccount(t *testing.T) {
 	b := newBook(t)
 	b.operation(b.Joint, "CHF", "-1.00", "cancelled", false, nil, nil)
-	code(t, b.DeleteAccount(ctx, b.Alice, b.Joint), "account_in_use")
-	b.must(b.DeleteAccount(ctx, b.Alice, b.Savings))
-	code(t, b.DeleteAccount(ctx, b.Alice, b.Savings), "not_found")
+	code(t, b.DeleteAccount(ctx, b.Alice, b.Joint, false), "account_in_use")
+	b.must(b.DeleteAccount(ctx, b.Alice, b.Savings, false))
+	code(t, b.DeleteAccount(ctx, b.Alice, b.Savings, false), "not_found")
+}
+
+// With force, all that the account holds goes, and the other accounts keep their balance.
+func TestDeleteAccountWithAllItHolds(t *testing.T) {
+	b := newBook(t)
+	data := camt(ibanJoint, 100000, 1, 31, january)
+	p, first := b.load(b.Alice, data)
+	account := *p.Accounts[0].Account
+	_, err := b.CreateTransfer(ctx, b.Alice, ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(),
+		From: account, To: b.Joint, Sent: amount("CHF", "20.00"), Received: amount("CHF", "20.00"), Date: "2026-02-05"})
+	b.must(err)
+	balance := func() string {
+		for _, a := range b.accounts(b.Alice).Accounts {
+			if a.ID == b.Joint {
+				return a.Balance.String()
+			}
+		}
+		return "gone"
+	}
+	before := balance()
+	code(t, b.DeleteAccount(ctx, b.Bruno, account, true), "not_found")
+	b.must(b.DeleteAccount(ctx, b.Alice, account, true))
+	for _, table := range []string{"operation", "split", "bank_line", "allocation"} {
+		if n := b.rowCount("SELECT count(*) FROM talent."+table+" WHERE account_id = $1", account); n != 0 {
+			t.Errorf("%d rows left in %s", n, table)
+		}
+	}
+	if got := balance(); got != before {
+		t.Errorf("the other side: %s, was %s", got, before)
+	}
+	for _, o := range b.operationsOf(b.Alice, b.Joint) {
+		if o.Transfer == nil || o.Transfer.Counterpart != "awaited" {
+			t.Errorf("the other side: %+v", o)
+		}
+	}
+	// What can be undone is asked without a failure, and the same file is read again as new.
+	_, err = b.NextUndo(ctx, b.Alice)
+	b.must(err)
+	if _, again := b.load(b.Alice, data); again.Added != first.Added {
+		t.Errorf("read again: %d added, was %d", again.Added, first.Added)
+	}
 }
 
 func TestCloseNeedsZeroBalance(t *testing.T) {
@@ -392,7 +433,7 @@ func TestOutsiderAndSkippedChecks(t *testing.T) {
 			want = "account_closed" // the update touches no row
 		}
 		code(t, b.CloseAccount(ctx, b.David, b.Savings), want)
-		code(t, b.DeleteAccount(ctx, b.David, b.Joint), "not_found")
+		code(t, b.DeleteAccount(ctx, b.David, b.Joint, false), "not_found")
 		code(t, b.SetAccess(ctx, b.David, b.Joint, b.David.User, 4), "not_found")
 		_, err := b.SharePreview(ctx, b.David, b.Joint)
 		code(t, err, "not_found")
@@ -400,7 +441,7 @@ func TestOutsiderAndSkippedChecks(t *testing.T) {
 		code(t, err, "not_found")
 	}
 	b.SkipAccessChecks = false
-	code(t, b.DeleteAccount(ctx, b.Bruno, b.Joint), "forbidden")
+	code(t, b.DeleteAccount(ctx, b.Bruno, b.Joint, false), "forbidden")
 }
 
 // The id comes from the browser, which may not know that its first sending arrived.

@@ -66,7 +66,7 @@ func (a *api) updateAccount(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteAccount(r.Context(), membership(r).who, id))
+		a.reply(w, 0, nil, a.ledger.DeleteAccount(r.Context(), membership(r).who, id, r.URL.Query().Get("force") == "true"))
 	}
 }
 

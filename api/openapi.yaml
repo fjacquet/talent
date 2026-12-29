@@ -630,8 +630,11 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Refused" }
     delete:
-      summary: Delete an account without operations, as holder
-      parameters: [{ $ref: "#/components/parameters/Space" }, { $ref: "#/components/parameters/ID" }]
+      summary: Delete an account, as holder
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { $ref: "#/components/parameters/ID" }
+        - { name: force, in: query, schema: { type: boolean }, description: "Delete all it holds too, for everyone and for good: operations, statements, bank lines, securities. The other side of its transfers stays. Without it, an account that holds any is refused (`account_in_use`)" }
       responses:
         "204": { description: "Deleted" }
         "401": { $ref: "#/components/responses/Unauthenticated" }

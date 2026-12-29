@@ -143,7 +143,7 @@ func TestUndoSkipsWhatIsLost(t *testing.T) {
 		OperatedOn: date("2026-02-01")})
 	lost := b.next(b.Alice).ActionRef
 	b.remove(b.Alice, gone.ID, 1)
-	b.must(b.DeleteAccount(ctx, b.Alice, b.Dollars))
+	b.must(b.DeleteAccount(ctx, b.Alice, b.Dollars, false))
 	if p := b.next(b.Alice); !p.Possible || p.Operation.ID != mine.ID {
 		t.Fatalf("preview = %+v", p)
 	}

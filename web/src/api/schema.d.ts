@@ -1473,10 +1473,13 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete an account without operations, as holder */
+        /** Delete an account, as holder */
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Delete all it holds too, for everyone and for good: operations, statements, bank lines, securities. The other side of its transfers stays. Without it, an account that holds any is refused (`account_in_use`) */
+                    force?: boolean;
+                };
                 header?: never;
                 path: {
                     space: components["parameters"]["Space"];

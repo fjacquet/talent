@@ -236,18 +236,31 @@ func TestAccountWithStatements(t *testing.T) {
 	a, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))
 	b.must(err)
 	b.open(a.ID, january31("0"))
-	b.must(b.DeleteAccount(ctx, b.Alice, a.ID)) // a draft goes with it
+	b.must(b.DeleteAccount(ctx, b.Alice, a.ID, false)) // a draft goes with it
 	a, err = b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))
 	b.must(err)
 	v := b.open(a.ID, january31("0"))
 	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
 	b.must(err)
-	code(t, b.DeleteAccount(ctx, b.Alice, a.ID), "account_in_use")
+	code(t, b.DeleteAccount(ctx, b.Alice, a.ID, false), "account_in_use")
 	b.must(b.CloseAccount(ctx, b.Alice, a.ID))
 	_, err = b.UnlockStatement(ctx, b.Alice, v.ID)
 	code(t, err, "account_closed")
 	_, err = b.OpenStatement(ctx, b.Alice, a.ID, ledger.StatementInput{To: "2026-02-28", Closing: amount("CHF", "0")})
 	code(t, err, "account_closed")
+	b.must(b.DeleteAccount(ctx, b.Alice, a.ID, true)) // closed and validated: force takes both
+
+	// Several validated statements, with operations in them.
+	left := b.enter(b.Joint, "-20.00", "2026-01-10", "2026-01-10")
+	v = b.open(b.Joint, january31("480.00"))
+	_, err = b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{left.ID}, true)
+	b.must(err)
+	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	b.must(err)
+	v = b.open(b.Joint, ledger.StatementInput{To: "2026-02-28", Closing: amount("CHF", "480.00")})
+	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	b.must(err)
+	b.must(b.DeleteAccount(ctx, b.Alice, b.Joint, true))
 }
 
 // Cash is counted: every entry up to the day is in the count, and the gap is an adjustment.

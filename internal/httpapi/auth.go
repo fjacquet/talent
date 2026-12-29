@@ -104,7 +104,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/accounts", a.requireSpace(a.accounts), nil},
 		{"POST /api/v1/spaces/{space}/accounts", a.requireSpace(a.createAccount), nil},
 		{"PATCH /api/v1/spaces/{space}/accounts/{id}", a.requireSpace(a.updateAccount), nil},
-		{"DELETE /api/v1/spaces/{space}/accounts/{id}", a.requireSpace(a.deleteAccount), nil},
+		{"DELETE /api/v1/spaces/{space}/accounts/{id}", a.requireSpace(a.deleteAccount), []string{"force"}},
 		{"POST /api/v1/spaces/{space}/accounts/{id}/close", a.requireSpace(a.closeAccount), nil},
 		{"POST /api/v1/spaces/{space}/accounts/{id}/reopen", a.requireSpace(a.reopenAccount), nil},
 		{"GET /api/v1/spaces/{space}/accounts/{id}/access", a.requireSpace(a.access), nil},

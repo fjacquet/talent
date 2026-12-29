@@ -138,8 +138,11 @@ devises, créez trois comptes. Un nouveau compte n'est visible que de vous.
 ## Ranger ou fermer un compte
 
 **Modifier le compte** permet aussi de le mettre dans un groupe, de le masquer ou de le retirer
-du total. **Clôturer** garde l'historique ; il faut un solde à zéro et aucune opération prévue. Seul un compte
-sans opération peut être supprimé.
+du total. **Clôturer** garde l'historique ; il faut un solde à zéro et aucune opération prévue. **Supprimer**
+enlève un compte sans opération. Pour effacer un compte avec tout ce qu'il contient, par exemple pour repartir de
+zéro, cochez **Supprimer aussi tout ce qu'il contient** : opérations, relevés, lignes de banque et titres partent
+sans retour possible, pour tous ceux qui y ont accès. L'autre côté de ses virements reste sur les autres
+comptes, et le même fichier de la banque peut être importé à nouveau.
 
 Pour ranger les comptes à votre façon, choisissez **Changer l'ordre** sur la page Comptes : des flèches
 montent et descendent chacun, puis **Terminer le classement**.
