@@ -70,3 +70,9 @@ counts=$(docker exec -i "$name" psql -qtA -F' ' -v ON_ERROR_STOP=1 -U "$superuse
 printf '%s\n' "$counts"
 grep -q '^talent\.currency ' <<<"$counts" || fail "l'instantané $id ne contient pas les tables de Talent"
 echo "Vérification réussie : instantané $id du $time"
+
+if [ -n "${RESTORE_PING_URL:-}" ]; then
+  # On standard input: the URL holds a token, and ps shows a command line to every user of the host.
+  printf 'url = "%s"\n' "$RESTORE_PING_URL" | curl -fsS --max-time 30 --retry 3 -o /dev/null -K - ||
+    echo "AVERTISSEMENT : vérification réussie, mais l'appel à RESTORE_PING_URL a échoué." >&2
+fi

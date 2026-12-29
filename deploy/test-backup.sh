@@ -116,6 +116,7 @@ set_env RESTIC_REPOSITORY "$work/repo" backup.env
 set_env RESTIC_PASSWORD_FILE "$work/secrets/restic_password" backup.env
 set_env PG_CONTAINER "$pg" backup.env
 set_env BACKUP_PING_URL "https://ping.invalid/PING-TOKEN" backup.env
+set_env RESTORE_PING_URL "https://ping.invalid/CHECK-TOKEN" backup.env
 step repo-init || fail "restic init"
 # An older day in the repository: without one, restic also keeps a day's first snapshot as the oldest
 # of all, and retention could drop nothing here.
@@ -245,8 +246,11 @@ hashes=$(sql 'SELECT rolname, rolpassword FROM pg_authid ORDER BY 1' postgres)
 left=$(restore_containers)
 : >docker.log
 : >restic.log
+: >ping.log
 run step restore-check
 [ "$status" = 0 ] || fail "restore check"
+[ "$(cat ping.log)" = 'url = "https://ping.invalid/CHECK-TOKEN"' ] || fail "no ping of its own after a good restore check"
+! grep -q CHECK-TOKEN <<<"$out" || fail "restore-check.sh printed a secret"
 [ "$(grep -cE '^(snapshots|dump) --retry-lock ' restic.log)" = 2 ] || fail "the restore check does not wait for a lock"
 # Read before the test's own queries are logged.
 ! grep "^exec .*$pg" docker.log | grep -v 'sh -c echo "${POSTGRES_USER:-postgres}"$' || fail "restore-check ran something on the live instance"
@@ -286,8 +290,10 @@ run ./restore-check.sh
 # A snapshot that does not restore: failure, and nothing left behind.
 echo garbage | restic -r repo -p secrets/restic_password backup -q --tag talent --stdin --stdin-filename talent.dump
 bad=$(latest)
+: >ping.log
 run ./restore-check.sh
 [ "$status" != 0 ] || fail "a broken dump passes the restore check"
+[ ! -s ping.log ] || fail "a ping was sent after a failed restore check"
 [ "$(restore_containers)" = "$left" ] || fail "the throwaway container is left after a failure"
 
 databases() { sql "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY 1" postgres; }
