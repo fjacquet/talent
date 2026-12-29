@@ -45,10 +45,10 @@ jour. En ligne seulement. Toucher la carte ouvre le calcul, une ligne par élém
 - **Le prochain revenu** est la première rentrée prévue, hors virement, qui vaut au moins la moitié de
   votre revenu habituel : la plus grosse rentrée présente dans chacune des deux dernières périodes de
   35 jours. Sans ce passé, elle est comparée à la plus grosse des deux prochains mois. Sans revenu
-  habituel prévu, le calcul va jusqu'à la fin du mois, et le dit.
+  habituel prévu, le calcul va jusqu'à la fin du mois, et le dit. Un revenu attendu hier ou aujourd'hui
+  et pas encore confirmé n'est pas compté : il est nommé.
 - **Un objectif sur un compte courant** : donnez-lui un montant mis de côté, sinon seul son effort du mois
   est retiré, pas le solde du compte.
-  Un revenu attendu hier ou aujourd'hui et pas encore confirmé n'est pas compté : il est nommé.
 - **Rien ne se retire deux fois** : un virement prévu vers le compte d'un objectif compte dans son effort
   du mois ; une facture prévue du même nom qu'une provision ne retire que le plus grand des deux montants.
 - **Par jour** : d'aujourd'hui à la veille du revenu, arrondi vers le bas. S'il manque de l'argent, la

@@ -25,7 +25,8 @@ interface is in French and English.*
 > partage des comptes, avec l'application installée la lecture et la saisie sans réseau, et la
 > reprise de l'historique d'une autre application, comptes de titres et de crypto avec
 > positions, cours saisis ou automatiques, échéances, budgets, provisions, emprunts,
-> prévision, courbes et Sankey. Gardez vos relevés de banque et vérifiez vos sauvegardes.
+> prévision, courbes et Sankey, reste à vivre, paiements réguliers, remboursements attendus, prévoyance,
+> dossier impôts vaudois et bilan annuel. Gardez vos relevés de banque et vérifiez vos sauvegardes.
 
 > **Cours automatiques.** « Cours fournis par [Yahoo Finance](https://finance.yahoo.com/) » : le serveur
 > lui envoie le texte cherché (symbole ou ISIN) et les symboles des titres que quelqu'un a choisi de suivre,
@@ -66,6 +67,8 @@ Talent lit et organise. Il ne fait aucun paiement et ne demande jamais d'identif
 | Budgets | Budgets, [objectifs d'épargne et provisions](docs/budgets.md) | À l'écran |
 | Emprunts | Hypothèque et mensualité fixe, tableau des échéances ([guide](docs/emprunts.md)) | À l'écran |
 | Titres | Titres et crypto, cours automatiques, imports ([guide](docs/titres.md)) | À l'écran |
+| Suisse | Prévoyance, remboursements attendus, [dossier impôts](docs/impots.md) vaudois | À l'écran |
+| Comprendre | [Reste à vivre](docs/utiliser.md#le-reste-à-vivre), [paiements réguliers](docs/echeances.md), « et si », bilan annuel | À l'écran |
 | Courbes | Patrimoine, comptes, catégories, budgets, cours, et Sankey ([guide](docs/rapports.md)) | À l'écran |
 
 ## Confidentialité

@@ -97,7 +97,7 @@ d'accessibilité est WCAG 2.2 AA.
 | Écart entre Talent et un relevé validé | Zéro |
 | Ligne de relevé comptée deux fois après un réimport | Aucune |
 | Donnée privée vue par un autre membre | Aucune |
-| Réponse aux écrans courants avec 100 000 opérations | Moins de 500 ms, vérifié par un test de volume |
+| Réponse aux écrans courants avec 100 000 opérations | Moins de 500 ms ; un test de volume, lancé à la main, mesure les listes, les rapports, les imports et l'accueil, mais pas encore le reste à vivre, les paiements réguliers, le bilan ni le dossier impôts |
 | Perte maximale de données après une panne du serveur | Environ une heure |
 
 ## Risques

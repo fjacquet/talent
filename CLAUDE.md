@@ -61,6 +61,10 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Loans** (`internal/loan` pure, `internal/ledger/loan.go`): an account of type `loan`, whose balance is minus what is due. Only the terms are stored; the table is computed on reading.
 
+**Computed on reading, never stored**, from what the caller reads, so two people may see two figures: what is left to spend until the next income (`internal/ledger/leeway.go`, ADR-026), payments that come back (`regular.go`, ADR-025; only what a person no longer wants proposed is kept), expected refunds (`claim.go`, ADR-023), the 3a payments of a year (`pension.go`, ADR-022), the tax file (`tax.go`, codes in `tax_codes.csv`, ADR-024) and the summary of a year (`yearly.go`). "What if" amounts stay in the browser (`web/src/reports/whatIf.ts`). A figure that is not known is absent, never zero.
+
+**Sums and small helpers** (`internal/ledger/sums.go`): one accumulator for amounts and its two decimal contexts; make no other.
+
 **AI assistants** (`internal/httpapi/mcp.go`): `/mcp`, off without `TALENT_MCP=on`, answers a few read-only questions with the rights of the person whose personal token it gets. A new tool goes through the functions of the ledger, never SQL of its own.
 
 **Curves** (`web/src/ui/Curve.tsx`): one component draws every curve and says its values; its pure parts are in `points.ts`, the days under it in `ThatDay.tsx`. The server chooses the step (`NetWorth`, 400 points at most) and computes running totals (`internal/ledger/running.go`).
