@@ -108,8 +108,6 @@ type drop struct {
 	rate  apd.Decimal
 }
 
-var exact = apd.BaseContext.WithPrecision(38)
-
 func (f *flow) plan(day Date, m money.Money) {
 	if f.planned[day] == nil {
 		f.planned[day] = &apdSum{}

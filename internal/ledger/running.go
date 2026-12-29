@@ -105,7 +105,7 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 		var day time.Time
 		var value string
 		if _, err := pgx.ForEachRow(rows, []any{&day, &value}, func() error {
-			d, _, err := apd.BaseContext.WithPrecision(38).NewFromString(value)
+			d, _, err := exact.NewFromString(value)
 			if err != nil {
 				return err
 			}

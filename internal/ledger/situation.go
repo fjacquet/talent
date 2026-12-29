@@ -89,8 +89,6 @@ func changes(then, now []part) []SituationLine {
 		}
 		return lines[currency]
 	}
-	// Sums of bounded amounts stay far within the precision.
-	exact := apd.BaseContext.WithPrecision(38)
 	add := func(currency string, amount *apd.Decimal, sign func(d, x, y *apd.Decimal) (apd.Condition, error)) {
 		l := of(currency)
 		if l.total == nil {
@@ -101,7 +99,7 @@ func changes(then, now []part) []SituationLine {
 	// A holding left aside takes the money it moved with it.
 	leave := func(p part) {
 		if p.money != nil {
-			add(p.paidIn, p.money, exact.Sub)
+			add(p.paidIn, p.money, sum.Sub)
 		}
 	}
 	// why says what left a holding aside: an entry by hand, or the want of a price. A swap passes value
@@ -146,12 +144,12 @@ func changes(then, now []part) []SituationLine {
 			leave(p)
 			of(p.currency).unpriced++
 		default:
-			add(p.currency, p.amount, exact.Add)
+			add(p.currency, p.amount, sum.Add)
 			if there {
-				add(old.currency, old.amount, exact.Sub)
+				add(old.currency, old.amount, sum.Sub)
 			} else if p.opening != nil {
 				// An account opened since: its opening balance is no gain.
-				add(p.currency, p.opening, exact.Sub)
+				add(p.currency, p.opening, sum.Sub)
 				of(p.currency).accounts++
 			}
 		}
@@ -321,8 +319,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 						if p.money == nil {
 							p.money = new(apd.Decimal)
 						}
-						// Sums of bounded amounts stay far within the precision.
-						_, _ = apd.BaseContext.WithPrecision(38).Add(p.money, p.money, m.money)
+						_, _ = sum.Add(p.money, p.money, m.money)
 					}
 				}
 				now = append(now, p)

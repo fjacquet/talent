@@ -161,16 +161,12 @@ func (a *api) createTrade(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) updateTrade(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
 	var body struct {
 		version
 		ledger.TradeInput
 	}
-	if !ok || !decode(w, r, &body) {
-		return
-	}
-	if body.Version < 1 {
-		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+	id, ok := decodeVersioned(w, r, &body)
+	if !ok {
 		return
 	}
 	out, err := a.ledger.UpdateTrade(r.Context(), membership(r).who, id, body.Version, body.TradeInput)

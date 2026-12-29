@@ -350,12 +350,6 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 	return book, nil
 }
 
-// Goals gives the goals of the caller.
-func (s *Service) Goals(ctx context.Context, who store.Who) ([]Goal, error) {
-	book, err := s.GoalBook(ctx, who)
-	return book.Goals, err
-}
-
 // GoalBook gives the goals of the caller and how their accounts are divided.
 func (s *Service) GoalBook(ctx context.Context, who store.Who) (book GoalBook, err error) {
 	err = s.read(ctx, who, func(tx pgx.Tx) error {

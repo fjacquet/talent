@@ -110,22 +110,46 @@ func (a *api) operation(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// version is the body of the routes that act on the operation the caller saw.
+// version is what the body of a route that acts on what the caller saw begins with.
 type version struct {
 	Version int `json:"version"`
 }
 
-func (a *api) updateOperation(w http.ResponseWriter, r *http.Request) {
+func (v version) seen() int { return v.Version }
+
+// decodeVersioned reads the id and the body of such a route, and refuses a body without a version.
+func decodeVersioned(w http.ResponseWriter, r *http.Request, body interface{ seen() int }) (uuid.UUID, bool) {
 	id, ok := pathID(w, r, "id")
+	if !ok || !decode(w, r, body) {
+		return id, false
+	}
+	if body.seen() < 1 {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+		return id, false
+	}
+	return id, true
+}
+
+// queryYear is the year asked for: 0 when absent, and the ledger chooses; -1 when it is no year, and the
+// ledger refuses it as any year out of the books.
+func queryYear(r *http.Request) int {
+	text := r.URL.Query().Get("year")
+	if text == "" {
+		return 0
+	}
+	if year, err := strconv.Atoi(text); err == nil && year != 0 {
+		return year
+	}
+	return -1
+}
+
+func (a *api) updateOperation(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		version
 		ledger.OperationPatch
 	}
-	if !ok || !decode(w, r, &body) {
-		return
-	}
-	if body.Version < 1 {
-		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+	id, ok := decodeVersioned(w, r, &body)
+	if !ok {
 		return
 	}
 	op, err := a.ledger.UpdateOperation(r.Context(), membership(r).who, id, body.Version, body.OperationPatch)
@@ -134,16 +158,9 @@ func (a *api) updateOperation(w http.ResponseWriter, r *http.Request) {
 
 // versioned reads the id and the version of a route that takes nothing else.
 func versioned(w http.ResponseWriter, r *http.Request) (uuid.UUID, int, bool) {
-	id, ok := pathID(w, r, "id")
 	var body version
-	if !ok || !decode(w, r, &body) {
-		return id, 0, false
-	}
-	if body.Version < 1 {
-		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
-		return id, 0, false
-	}
-	return id, body.Version, true
+	id, ok := decodeVersioned(w, r, &body)
+	return id, body.Version, ok
 }
 
 func (a *api) deleteOperation(w http.ResponseWriter, r *http.Request) {
@@ -154,19 +171,17 @@ func (a *api) deleteOperation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) transition(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
 	var body struct {
 		version
 		// Amount is what was really paid, for confirm alone.
 		Amount *money.Money `json:"amount"`
 	}
-	if !ok || !decode(w, r, &body) {
+	id, ok := decodeVersioned(w, r, &body)
+	if !ok {
 		return
 	}
 	action := r.PathValue("action")
 	switch {
-	case body.Version < 1:
-		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
 	case body.Amount == nil:
 		op, err := a.ledger.Transition(r.Context(), membership(r).who, id, body.Version, action)
 		a.reply(w, http.StatusOK, op, err)
@@ -268,14 +283,7 @@ func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) pension(w http.ResponseWriter, r *http.Request) {
-	year := 0 // the current one
-	if text := r.URL.Query().Get("year"); text != "" {
-		var err error
-		if year, err = strconv.Atoi(text); err != nil || year == 0 {
-			year = -1 // refused below
-		}
-	}
-	out, err := a.ledger.Pension(r.Context(), membership(r).who, year)
+	out, err := a.ledger.Pension(r.Context(), membership(r).who, queryYear(r))
 	a.reply(w, http.StatusOK, out, err)
 }
 

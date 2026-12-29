@@ -105,9 +105,6 @@ func (l budgetLine) amountAt(k int) (out apd.Decimal) {
 	return out
 }
 
-// sum is the context of the additions: exact, whatever the number of entries.
-var sum = apd.BaseContext.WithPrecision(60)
-
 // carried is what the periods before k leave to it: what they allowed less what was spent, without end.
 func (l budgetLine) carried(k int, spent map[int]*apd.Decimal) (out apd.Decimal) {
 	if !l.Carry {
@@ -173,21 +170,6 @@ func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) 
 
 // monthNumber counts the months, so that a shift moves to the neighbour.
 func monthNumber(d time.Time) int { return d.Year()*12 + int(d.Month()) - 1 }
-
-func addTo[K comparable](into map[K]*apd.Decimal, key K, v *apd.Decimal) {
-	if into[key] == nil {
-		into[key] = new(apd.Decimal)
-	}
-	_, _ = sum.Add(into[key], into[key], v)
-}
-
-// valueOf is a copy of the sum at key, zero without one.
-func valueOf[K comparable](from map[K]*apd.Decimal, key K) (out apd.Decimal) {
-	if v := from[key]; v != nil {
-		out.Set(v)
-	}
-	return out
-}
 
 // monthly gives the period of the monthly spending lines, and the lines that have it: the period most of
 // them share, the later one on a tie. None without an active one.

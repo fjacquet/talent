@@ -10,7 +10,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -172,17 +171,13 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 			for side, section := range []*Section{&report.Spent, &report.Received} {
 				section.Rows = sections[currency][side]
 				slices.SortFunc(section.Rows, bySize)
-				sum := new(apd.Decimal)
+				var total apdSum
 				for _, row := range section.Rows {
-					if _, err := apd.BaseContext.WithPrecision(38).Add(sum, sum, &row.Total.Amount); err != nil {
-						return err
-					}
+					total.add(row.Total)
 				}
-				section.Total, err = money.Parse(sum.Text('f'), currency)
-				if errors.Is(err, money.ErrAmount) {
+				var fits bool
+				if section.Total, fits = total.money(currency); !fits {
 					bad[currency] = true
-				} else if err != nil {
-					return err
 				}
 			}
 			if !bad[currency] {
@@ -509,7 +504,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		lines, bad := map[string][]NetWorthPoint{}, map[string]bool{}
 		var currency, day, sum string
 		_, err = pgx.ForEachRow(rows, []any{&currency, &day, &sum}, func() error {
-			d, _, err := apd.BaseContext.WithPrecision(38).NewFromString(sum)
+			d, _, err := exact.NewFromString(sum)
 			if err != nil {
 				return err
 			}

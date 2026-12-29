@@ -9,7 +9,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/jackc/pgx/v5"
@@ -183,19 +182,6 @@ func (a *Account) unpriced(h *held) {
 
 func compareUnpriced(a, b Unpriced) int {
 	return cmp.Or(cmp.Compare(a.Currency, b.Currency), cmp.Compare(a.Name, b.Name))
-}
-
-// apdSum adds up amounts exactly, so that only the result has to fit.
-type apdSum struct{ sum apd.Decimal }
-
-func (x *apdSum) add(m money.Money) {
-	// Sums of bounded amounts stay far within the precision.
-	_, _ = apd.BaseContext.WithPrecision(38).Add(&x.sum, &x.sum, &m.Amount)
-}
-
-func (x *apdSum) money(currency string) (money.Money, bool) {
-	m, err := money.Parse(x.sum.Text('f'), currency)
-	return m, err == nil
 }
 
 func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }

@@ -92,10 +92,11 @@ func TestFill(t *testing.T) {
 					t.Errorf("budgets of %s = %+v", p.Name, budgets)
 				}
 			}
-			goals, err := book.Goals(ctx, space(people[0].ID))
+			goalBook, err := book.GoalBook(ctx, space(people[0].ID))
 			if err != nil {
 				t.Fatal(err)
 			}
+			goals := goalBook.Goals
 			if len(goals) != 2 || goals[0].Monthly == nil || goals[1].Monthly == nil {
 				t.Errorf("goals = %+v", goals)
 			}

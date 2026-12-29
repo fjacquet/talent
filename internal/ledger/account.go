@@ -253,21 +253,15 @@ func totals(accounts []Account, counted func(Account) bool) (sums []money.Money,
 			missing = append(missing, Unpriced{u.Currency, cmp.Or(u.Name, a.Name)})
 		}
 		for _, v := range a.Values {
-			if exact[v.Currency] == nil {
-				exact[v.Currency] = new(apd.Decimal)
-			}
-			if _, err := apd.BaseContext.WithPrecision(38).Add(exact[v.Currency], exact[v.Currency], &v.Amount); err != nil {
-				return nil, nil, nil, err
-			}
+			addTo(exact, v.Currency, &v.Amount)
 		}
-		if exact[a.Currency] == nil {
-			exact[a.Currency] = new(apd.Decimal)
-		}
+		balance := new(apd.Decimal)
 		if a.Balance == nil {
 			unknown[a.Currency] = true
-		} else if _, err := apd.BaseContext.WithPrecision(38).Add(exact[a.Currency], exact[a.Currency], &a.Balance.Amount); err != nil {
-			return nil, nil, nil, err
+		} else {
+			balance = &a.Balance.Amount
 		}
+		addTo(exact, a.Currency, balance)
 	}
 	slices.SortFunc(missing, compareUnpriced)
 	missing = slices.Compact(missing)
