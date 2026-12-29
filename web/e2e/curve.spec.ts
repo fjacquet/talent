@@ -29,7 +29,7 @@ test('any day of the net worth, by mouse, keyboard and finger', async ({ page, s
   const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
   await operation(page, space, id, '-300', 'CHF', { date: ago(250) })
   await operation(page, space, id, '2000', 'CHF', { date: ago(100) })
-  await page.goto('/reports')
+  await page.goto('/reports/net-worth')
   const card = page.locator('.history-card')
   const curve = card.getByRole('img', { name: /Courbe du patrimoine en CHF/ })
   const range = card.getByRole('slider')
@@ -65,6 +65,8 @@ test('any day of the net worth, by mouse, keyboard and finger', async ({ page, s
   expect(await rank()).toBe(days)
 
   // A finger: up or down scrolls the page and chooses nothing, sideways chooses.
+  // Short enough that there is something to scroll.
+  await page.setViewportSize({ width: 390, height: 500 })
   const touch = await page.context().newCDPSession(page)
   await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await page.evaluate(() => window.scrollTo(0, 0))
@@ -124,7 +126,7 @@ test('no curve under two known days', async ({ page, server, authenticator: _ })
   await call(page, 'POST', `/spaces/${space}/accounts`, {
     name: 'Neuf', type: 'current', currency: 'CHF', opening_balance: { amount: '50', currency: 'CHF' }, opening_date: ago(0),
   })
-  await page.goto('/reports')
+  await page.goto('/reports/net-worth')
   const card = page.locator('.history-card')
   await expect(card.locator('.now')).toContainText(/50,00\sCHF/)
   await expect(card.getByRole('img')).toHaveCount(0)
@@ -161,8 +163,8 @@ test('days on which no account was open have no row in the table', async ({ page
   await start(page, server)
   const francs = (amount: string) => ({ amount, currency: 'CHF' })
   const points = [{ date: ago(2), balance: francs('1.00') }, { date: ago(1) }, { date: ago(0), balance: francs('2.00') }]
-  await page.route(/\/reports\/net-worth/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
-  await page.goto('/reports')
+  await page.route(/\/reports\/net-worth\?/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
+  await page.goto('/reports/net-worth')
   await page.getByText('Tableau des chiffres').click()
   await expect(page.locator('.history-card tbody tr')).toHaveCount(2)
   await expect(page.locator('.history-card tbody')).not.toContainText('Valeur inconnue')
@@ -186,7 +188,7 @@ test('the net worth says what happened on the day chosen, and asks once the choi
   page.on('request', (r) => {
     if (/\/operations\?.*limit=3\b/.test(r.url())) asked++
   })
-  await page.goto('/reports')
+  await page.goto('/reports/net-worth')
   const card = page.locator('.history-card')
   const range = card.getByRole('slider')
   await expect(card).toContainText('Rien ce jour-là')
@@ -227,8 +229,8 @@ test('a point that covers several days says which', async ({ page, server, authe
   await operation(page, space, id, '-12', 'CHF', { payee: 'Kiosque', date: `${year}-03-05` })
   await operation(page, space, id, '-7', 'CHF', { payee: 'Marché', date: `${year}-02-20` })
   const points = ['03-02', '03-09', '03-16'].map((d) => ({ date: `${year}-${d}`, balance: { amount: '1.00', currency: 'CHF' } }))
-  await page.route(/\/reports\/net-worth/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
-  await page.goto('/reports')
+  await page.route(/\/reports\/net-worth\?/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
+  await page.goto('/reports/net-worth')
   const card = page.locator('.history-card')
   await expect(card).toContainText(`Rien du 10 au 16 mars ${year}`)
   await card.getByRole('slider').focus()
@@ -312,7 +314,7 @@ test('a currency whose accounts are all out of the total lists none of their ope
   page.on('request', (r) => {
     if (/\/operations\?.*limit=3\b/.test(r.url()) && r.url().includes('currency=USD')) dollars++
   })
-  await page.goto('/reports')
+  await page.goto('/reports/net-worth')
   const card = page.locator('.history-card').filter({ hasText: 'Patrimoine en USD' })
   await expect(card.locator('.now')).toContainText(/120,00\sUSD/)
   await expect(page.locator('.history-card').filter({ hasText: 'Patrimoine en CHF' })).toContainText('Rien ce jour-là')

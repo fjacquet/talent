@@ -227,6 +227,7 @@ test('the reports name a starting category in the language of the interface', as
   await expect(page.locator('.report-rows')).toContainText('Groceries')
   await expect(page.locator('.report-rows')).toContainText('Cantine')
   await expect(page.getByRole('button', { name: /^Groceries/ })).toBeVisible()
+  await page.locator('.report-refine summary').click()
   await page.getByLabel('Compare with').selectOption('previous')
   await expect(page.getByRole('rowheader', { name: 'Groceries' })).toBeVisible()
 })

@@ -1,6 +1,6 @@
 // One year on one page: the figures of the reports, and why there is no comparison.
 import { accessible, account, operation, spaceId, start } from './app'
-import { expect, test, title } from './fixtures'
+import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -11,7 +11,7 @@ test('the year on one page', async ({ page, server, authenticator: _ }) => {
   await operation(page, space, courant, '4000', 'CHF', { payee: 'Salaire' })
   await operation(page, space, courant, '-1000', 'CHF', { payee: 'Loyer' })
 
-  await page.goto('/reports')
+  await page.goto('/areas/reports')
   await page.getByRole('link', { name: 'Bilan annuel' }).click()
   await expect(title(page, 'Bilan annuel')).toBeVisible()
   // In January and February the page opens on the year before.
@@ -23,6 +23,11 @@ test('the year on one page', async ({ page, server, authenticator: _ }) => {
   // The account opened in 2020: the year before is in the books, so it is compared.
   await expect(page.getByRole('table')).toBeVisible()
   await accessible(page, 'year')
+  // The check of accessibility ends on the width of a computer.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button(page, 'Autres actions').click()
+  await expect(button(page, 'Imprimer')).toBeVisible()
+  await page.keyboard.press('Escape')
 
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('button', { name: 'Imprimer' })).toBeHidden()

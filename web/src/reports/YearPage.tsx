@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { dateText } from '../lib/dateInput'
 import { Page } from '../shell/Page'
-import { Button } from '../ui/Button'
+import type { PageAction } from '../shell/PageActions'
 import { Pending } from '../ui/Pending'
 
 /** The year of the address; without one the server chooses. */
@@ -19,8 +19,8 @@ type Props<T> = {
   title: string
   query: UseQueryResult<T>
   intro?: ReactNode
-  /** Beside the button that prints. */
-  actions?: (data: T) => ReactNode
+  /** Before the one that prints. */
+  actions?: (data: T) => PageAction[]
   children: (data: T, day: (d: string) => string) => ReactNode
 }
 
@@ -32,7 +32,7 @@ export function YearPage<T extends Yearly>({ title, query, intro, actions, child
   const day = (d: string) => dateText(d, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' })
 
   return (
-    <Page title={title}>
+    <Page title={title} actions={data && [...(actions?.(data) ?? []), { label: t('print'), icon: Printer, onPress: () => window.print() }]}>
       <Link to="/areas/reports" className="back no-print">
         <ChevronLeft aria-hidden="true" />
         {t('areaReports')}
@@ -57,13 +57,6 @@ export function YearPage<T extends Yearly>({ title, query, intro, actions, child
           </div>
           {data.provisional && <p>{t('taxProvisional', { date: day(data.day) })}</p>}
           {children(data, day)}
-          <div className="actions no-print">
-            {actions?.(data)}
-            <Button onPress={() => window.print()}>
-              <Printer aria-hidden="true" />
-              {t('print')}
-            </Button>
-          </div>
         </>
       )}
     </Page>

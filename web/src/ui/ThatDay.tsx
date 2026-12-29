@@ -51,12 +51,14 @@ const settling = 250
  * one with state planned says what is to come, and nothing when none is written: habits and the days of a
  * series further ahead are part of the line too.
  */
-export function ThatDay({ from, to, until = to, filter }: {
+export function ThatDay({ from, to, until = to, filter, level = 'h4' }: {
   from: string
   to: string
   /** How far the list reaches, when the figure of the day counts what is dated later. */
   until?: string
   filter: Record<string, string>
+  /** Of the days listed: one under the heading of the curve. */
+  level?: 'h3' | 'h4'
 }) {
   const { t } = useTranslation()
   const { space } = useSession()
@@ -118,7 +120,7 @@ export function ThatDay({ from, to, until = to, filter }: {
           ))}
         </ul>
       ) : (
-        <OperationDays operations={page.operations} today={today()} level="h4" {...rows} />
+        <OperationDays operations={page.operations} today={today()} level={level} {...rows} />
       )}
       <Link className="button plain" to={`/operations?${new URLSearchParams(selection({ from, until }))}`}>
         {t('seeNOperations', { count: page.count })}

@@ -141,7 +141,7 @@ test('securities: the head total, a dividend that is filed, a cost of zero and f
   await expect(page.locator('.hero')).toContainText('Jeton Exemple')
   await check(page, 'account-total')
 
-  await page.goto('/reports')
+  await page.goto('/reports/net-worth')
   await expect(page.locator('.history-card').filter({ hasText: 'GBP' })).toContainText('Valeur inconnue')
   await check(page, 'reports-unknown')
 

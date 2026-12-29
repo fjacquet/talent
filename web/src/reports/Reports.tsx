@@ -1,4 +1,4 @@
-// Spent and received by category, payee or account, and net worth. Every row opens its operations.
+// Spent and received by category, payee or account. Every row opens its operations.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Printer, Save } from 'lucide-react'
 import { Fragment, useId, useState } from 'react'
@@ -17,6 +17,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useChart } from '../ui/useChart'
 import { compare } from './compare'
+import { refinements } from './refine'
 import { Comparison } from './Comparison'
 import { SavingsRate } from './SavingsRate'
 import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
@@ -165,14 +166,20 @@ export function Reports() {
   // Where the net worth was, until it had a page of its own.
   if (hash === '#net-worth') return <Navigate to="/reports/net-worth" replace />
   return (
-    <Page title={t('spendingReport')}>
+    <Page
+      title={t('spendingReport')}
+      actions={[
+        // A choice of which nothing is read any longer cannot be kept.
+        { label: t('saveReport'), icon: Save, disabled: !!among && !chosen.length, onPress: () => setNaming(true) },
+        { label: t('print'), icon: Printer, onPress: () => window.print() },
+      ]}
+    >
       <header className="print-head">
         <h1>{t('printTitle', { side: t(side === 'spent' ? 'spent' : 'receivedSide'), grouping: grouping.toLocaleLowerCase(i18n.language) })}</h1>
         <p>{sides ? comparedText : periodText}</p>
         {chosen.length > 0 && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
         <p>{t('printedOn', { date: dateText(today(), i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
       </header>
-      <SavedReports saved={saved} onOpen={open} />
       <div className="report-controls no-print">
       <Segments
         label={t('period')}
@@ -209,57 +216,56 @@ export function Reports() {
         ]}
         onChange={(chosen) => set({ side: chosen })}
       />
-      <Segments
-        label={t('groupBy')}
-        value={by}
-        options={[
-          ['category', t('byCategory')],
-          ['payee', t('byPayee')],
-          ['account', t('byAccount')],
-        ]}
-        onChange={(chosen) => set({ by: chosen })}
-      />
-      <div className="field">
-        <label htmlFor={compareField}>{t('compareWith')}</label>
-        <select id={compareField} value={comparison} onChange={(event) => set({ compare: event.target.value })}>
-          <option value="">{t('compareNothing')}</option>
-          <option value="previous">{t('comparePrevious')}</option>
-          <option value="year">{t('compareYear')}</option>
-        </select>
-      </div>
-      {readable.length > 1 && (
-        <details className="report-accounts">
-          <summary className="button plain">
-            {among ? t('chosenAccounts', { count: chosen.length }) : t('everyAccount')}
-          </summary>
-          <fieldset>
-            <legend className="sr-only">{t('chooseAccounts')}</legend>
-            {readable.map((a) => (
-              <label key={a.id} className="check">
-                <input type="checkbox" checked={!!among?.includes(a.id)} onChange={(event) => choose(a.id, event.target.checked)} />
-                <span>{a.name}</span>
-              </label>
-            ))}
-            <p className="hint">{t('noneMeansAll')}</p>
-          </fieldset>
-        </details>
-      )}
+      <details className="report-refine">
+        <summary className="button plain">{[t('refine'), ...refinements(by, comparison, among && chosen.length).map(([key, values]) => t(key, values ?? {}))].join(' · ')}</summary>
+        <div>
+          <Segments
+            label={t('groupBy')}
+            value={by}
+            options={[
+              ['category', t('byCategory')],
+              ['payee', t('byPayee')],
+              ['account', t('byAccount')],
+            ]}
+            onChange={(chosen) => set({ by: chosen })}
+          />
+          <div className="field">
+            <label htmlFor={compareField}>{t('compareWith')}</label>
+            <select id={compareField} value={comparison} onChange={(event) => set({ compare: event.target.value })}>
+              <option value="">{t('compareNothing')}</option>
+              <option value="previous">{t('comparePrevious')}</option>
+              <option value="year">{t('compareYear')}</option>
+            </select>
+          </div>
+          {readable.length > 1 && (
+            <fieldset className="report-accounts">
+              <legend>{t('chooseAccounts')}</legend>
+              {readable.map((a) => (
+                <label key={a.id} className="check">
+                  <input type="checkbox" checked={!!among?.includes(a.id)} onChange={(event) => choose(a.id, event.target.checked)} />
+                  <span>{a.name}</span>
+                </label>
+              ))}
+              <p className="hint">{t('noneMeansAll')}</p>
+            </fieldset>
+          )}
+          {!sides && by === 'category' && (
+            <Segments
+              label={t('chartKind')}
+              value={chart}
+              options={[
+                ['sankey', 'Sankey'],
+                ['bars', t('chartBars')],
+              ]}
+              onChange={setChart}
+            />
+          )}
+        </div>
+      </details>
+      <SavedReports saved={saved} onOpen={open} />
       </div>
 
       {sides && <p className="hint compared">{comparedText}</p>}
-      {!sides && by === 'category' && (
-        <div className="no-print">
-          <Segments
-            label={t('chartKind')}
-            value={chart}
-            options={[
-              ['sankey', 'Sankey'],
-              ['bars', t('chartBars')],
-            ]}
-            onChange={setChart}
-          />
-        </div>
-      )}
       {sides ? (
         // Figures of another period or grouping must not stand under these dates.
         !report.data || !other.data || report.isPlaceholderData || other.isPlaceholderData ? (
@@ -302,10 +308,6 @@ export function Reports() {
             }
             return (
               <Fragment key={currency}>
-                {/* The rows of another grouping, still shown while this one loads, are not drawn as categories. */}
-                {chart === 'sankey' && by === 'category' && report.data.by === 'category' && (
-                  <Sankey key={`${range.from} ${range.to} ${among}`} report={figures} link={(r, on) => operations(r, currency, range, on)} />
-                )}
                 <Card className="report">
                   <h2>{currency}</h2>
                   <p className="total">
@@ -315,6 +317,10 @@ export function Reports() {
                   <SavingsRate received={figures.received.total.amount} spent={figures.spent.total.amount} currency={currency} />
                   {section.rows.length ? <ul className="report-rows">{section.rows.map(row)}</ul> : <p className="hint">{t('nothingInPeriod')}</p>}
                 </Card>
+                {/* The rows of another grouping, still shown while this one loads, are not drawn as categories. */}
+                {chart === 'sankey' && by === 'category' && report.data.by === 'category' && (
+                  <Sankey key={`${range.from} ${range.to} ${among}`} report={figures} link={(r, on) => operations(r, currency, range, on)} />
+                )}
               </Fragment>
             )
           })}
@@ -330,17 +336,6 @@ export function Reports() {
           )}
         </div>
       )}
-      <div className="actions no-print">
-        {/* A choice of which nothing is read any longer cannot be kept. */}
-        <Button isDisabled={!!among && !chosen.length} onPress={() => setNaming(true)}>
-          <Save aria-hidden="true" />
-          {t('saveReport')}
-        </Button>
-        <Button onPress={() => window.print()}>
-          <Printer aria-hidden="true" />
-          {t('print')}
-        </Button>
-      </div>
       {naming && (
         <NameDialog
           title={t('saveReport')}

@@ -779,6 +779,16 @@ h4 {
   font-size: clamp(2rem, 12.5vw, 3.1rem);
 }
 
+/* One figure a currency under the title: smaller than a single one. */
+.net-now .money.big {
+  font-size: 1.9rem;
+}
+
+.net-now .hint {
+  display: block;
+  color: var(--on-brand-soft);
+}
+
 .hero .money,
 .hero .out-of-range {
   white-space: normal;
@@ -1431,6 +1441,11 @@ h4 {
 .account-link .cleared {
   grid-column: 3;
   text-align: right;
+}
+
+/* Nothing waits: the name stands alone, in the middle of its line. */
+.account-link.name-only .name {
+  grid-row: 1 / span 2;
 }
 
 .account-link .chevron {
@@ -3371,7 +3386,8 @@ fieldset.card.doubt.answered {
   flex: 1 1 9rem;
 }
 
-.page-body .report h2 {
+.page-body .report h2,
+.page-body .history-card h2 {
   padding: 0;
 }
 
@@ -4071,15 +4087,19 @@ label.position.pick {
 
 /* Reports: the choice of accounts, the saved ones, two periods side by side, and the printed page. */
 .report-controls,
-.report-accounts fieldset {
+.report-refine > div,
+.report-accounts {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
 
-.report-accounts fieldset {
+.report-refine > div {
+  padding-top: 0.75rem;
+}
+
+.report-accounts {
   gap: 0.25rem;
-  padding-top: 0.5rem;
 }
 
 .saved-reports li {
