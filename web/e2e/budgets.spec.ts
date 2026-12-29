@@ -71,8 +71,9 @@ test('budget and goal, from the past months to the operations of a line', async 
   await page.goto('/budgets')
   await expect(line('Alimentation')).toContainText(amount('0,00 CHF / 100,00 CHF'))
 
+  // Without a goal yet, the page has the link too: the one of the menu comes first.
   await button(page, 'Autres actions').click()
-  await page.getByRole('link', { name: 'Nouvel objectif' }).click()
+  await page.getByRole('link', { name: 'Nouvel objectif' }).first().click()
   await page.getByLabel('Nom').fill('Vacances')
   await page.getByLabel(/^Montant à atteindre/).fill('3000')
   const due = new Date()
@@ -110,7 +111,6 @@ test('budget and goal, from the past months to the operations of a line', async 
   await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
   await toScreen(page, '/budgets')
-  await page.getByRole('main').getByRole('link', { name: 'Budgets', exact: true }).click()
   await expect(title(page, 'Budgets')).toBeVisible()
   await shot('budgets-wide', 1280)
   await page.emulateMedia({ colorScheme: 'dark' })

@@ -26,7 +26,8 @@ test('first account', async ({ page, server, authenticator: _ }) => {
   await expect(title(page, 'Comptes')).toBeVisible()
   await expect(card(page, 'Compte courant')).toContainText(amount('250,00 CHF'))
   await toScreen(page, '/')
-  await expect(card(page, 'Compte courant')).toContainText(amount('250,00 CHF'))
+  // On a computer the column lists the accounts, and the home page does not again.
+  await expect(page.getByRole('list', { name: 'Raccourcis des comptes' })).toContainText(amount('250,00 CHF'))
   await expect(page.getByText('Aucune opération pour l’instant')).toBeVisible()
 })
 
