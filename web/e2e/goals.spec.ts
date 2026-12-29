@@ -19,7 +19,7 @@ test('two goals on one account are divided, and what is left is taken in one pre
     await expect(page).toHaveURL(/\/budgets$/)
   }
   const row = (name: string) => page.getByRole('link', { name: new RegExp(`^${name}`) })
-  const line = page.getByRole('main').getByText(/^Livret :/)
+  const line = page.getByRole('main').getByRole('listitem').filter({ hasText: /^Livret :/ })
 
   await add('Vacances')
   await expect(row('Vacances')).toContainText('Atteint')
@@ -27,7 +27,8 @@ test('two goals on one account are divided, and what is left is taken in one pre
 
   await add('Voiture', '7000')
   await expect(row('Vacances')).toContainText('À répartir')
-  await expect(line).toContainText(amount('10’000,00 CHF, réparti 7’000,00 CHF, reste 3’000,00 CHF'))
+  await expect(line).toContainText(amount('reste 3’000,00 CHF'))
+  await expect(line).toContainText(amount('solde 10’000,00 CHF, réparti 7’000,00 CHF'))
 
   await row('Vacances').click()
   await expect(page.getByText(/^Reste à répartir/)).toContainText(amount('3’000,00 CHF'))

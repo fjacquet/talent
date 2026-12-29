@@ -71,6 +71,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   await page.goto('/budgets')
   await expect(line('Alimentation')).toContainText(amount('0,00 CHF / 100,00 CHF'))
 
+  await button(page, 'Autres actions').click()
   await page.getByRole('link', { name: 'Nouvel objectif' }).click()
   await page.getByLabel('Nom').fill('Vacances')
   await page.getByLabel(/^Montant à atteindre/).fill('3000')
@@ -78,7 +79,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   await page.getByLabel('Pour le').fill(new Date(due.getFullYear(), due.getMonth() + 6, due.getDate()).toLocaleDateString('sv'))
   await accessible(page, 'new goal')
   await button(page, 'Enregistrer').click()
-  await expect(page.getByRole('link', { name: /^Vacances/ })).toContainText(amount('300,00 CHF par mois, sur 6 mois'))
+  await expect(page.getByRole('list', { name: 'Objectifs d’épargne' }).getByRole('link', { name: /^Vacances/ })).toContainText(amount('300,00 CHF par mois, sur 6 mois'))
   await shot('budgets')
 
   // The home screen says it too.
@@ -91,7 +92,8 @@ test('budget and goal, from the past months to the operations of a line', async 
   const other = await member(page, server, browser)
   await share(page, space, courant, other.id, 'read')
   await page.goto('/budgets')
-  await page.getByRole('link', { name: 'Modifier : Ménage' }).click()
+  await button(page, 'Autres actions').click()
+  await page.getByRole('link', { name: 'Modifier', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Noé' }).click()
   await expect(page.getByRole('checkbox', { name: 'Noé' })).toBeChecked()
   await expect(page.getByRole('status').filter({ hasText: 'Enregistré' })).toBeVisible()
@@ -112,6 +114,49 @@ test('budget and goal, from the past months to the operations of a line', async 
   await shot('budgets-wide', 1280)
   await page.emulateMedia({ colorScheme: 'dark' })
   await shot('budgets-dark')
+})
+
+test('the budget answers first, then asks for the month', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '5000')).id
+  const livret = (await account(page, space, 'Livret', 'CHF', '10000', 'savings')).id
+  const c = await categories(page, space)
+  await operation(page, space, courant, '-10', 'CHF', { category: c['Alimentation'] })
+  await operation(page, space, courant, '-95', 'CHF', { category: c['Restaurants'] })
+  await operation(page, space, courant, '-60', 'CHF', { category: c['Sport'] })
+  const line = (category_id: string) => ({ category_id, side: 'spent', amount: { amount: '100', currency: 'CHF' }, every: 1, unit: 'month', starts_on: day(), ends_on: null, carry: false })
+  await call(page, 'POST', `/spaces/${space}/budgets`, {
+    name: 'Ménage', currency: 'CHF', account_ids: [courant], lines: [line(c['Alimentation']), line(c['Restaurants']), line(c['Sport'])],
+  })
+  const provision = (name: string, due_on: string) =>
+    call(page, 'POST', `/spaces/${space}/goals`, { name, account_id: livret, target: { amount: '1200', currency: 'CHF' }, due_on, every_months: 12 })
+  await provision('Assurance', day(200))
+  await provision('Impôts', day())
+
+  await page.goto('/budgets')
+  const main = page.getByRole('main')
+  await expect(main.locator('.budget-answer')).toContainText('Dans le budget')
+  await expect(main.locator('.budget-answer')).toContainText(amount('165,00 CHF dépensés sur 300,00 CHF'))
+  await expect(main.locator('.budget-answer')).toContainText(amount('reste 135,00 CHF'))
+  const todo = page.getByRole('region', { name: 'À faire ce mois' })
+  await expect(todo.getByRole('button', { name: /^Mettre de côté .* : Assurance/ })).toBeVisible()
+  // « Payée » once the bill is due, not before.
+  await expect(todo.getByRole('button', { name: 'Payée : Impôts' })).toBeVisible()
+  await expect(todo.getByRole('button', { name: 'Payée : Assurance' })).toHaveCount(0)
+  // The tightest first.
+  const names = page.getByRole('region', { name: 'Ménage' }).locator('li .name')
+  await expect(names).toHaveText(['Restaurants', 'Sport', 'Alimentation'])
+  const top = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!.y
+  expect(await top(todo)).toBeLessThan(await top(names.first()))
+  // What is rare waits in the menu.
+  await expect(main.getByRole('link', { name: 'Nouveau budget' })).toBeHidden()
+  await button(page, 'Autres actions').click()
+  await expect(page.getByRole('link', { name: 'Nouveau budget' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await accessible(page, 'budget answer')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await accessible(page, 'budget answer, dark')
 })
 
 // What is still to come stands beside what is spent, and the days of a period that is not the month are said.

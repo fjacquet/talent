@@ -1018,6 +1018,23 @@ h4 {
   color: var(--text);
 }
 
+/* The same answer on the green head: the words say what is over, the colour of danger does not read there. */
+.budget-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.budget-answer .budget-head .name,
+.budget-answer .budget-pair {
+  color: var(--on-brand-soft);
+}
+
+.budget-answer .budget-pair .money,
+.budget-answer .verdict.over {
+  color: var(--on-brand);
+}
+
 .budget-summary table {
   width: 100%;
   margin-top: 0.5rem;
@@ -3859,8 +3876,24 @@ h2.late {
   gap: 0.5rem;
 }
 
-.budget-lines .provision-gestures {
-  padding-block-end: 0.6rem;
+.todo-goal {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  padding-block: 0.4rem;
+}
+
+.todo-goal > a {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 0.75rem;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .gauge {

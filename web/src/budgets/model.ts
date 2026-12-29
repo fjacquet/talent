@@ -12,6 +12,18 @@ export const room = ({ amount, carried }: Pick<Figures, 'amount' | 'carried'>) =
 export const rest = (line: Figures & { planned?: Amount }) =>
   room(line).minus(line.spent?.amount ?? '0').minus(line.planned?.amount ?? '0')
 
+/** The lines to look at first: the furthest over, then the most used; income and inactive ones last. */
+export function tightest<T extends Figures & { planned?: Amount; side: string; active: boolean }>(lines: T[]): T[] {
+  const watched = (l: T) => l.side === 'spent' && l.active
+  const over = (l: T) => D.max(rest(l).negated(), 0)
+  const share = (l: T) => {
+    const used = new D(l.spent?.amount ?? '0').plus(l.planned?.amount ?? '0')
+    return used.lte(0) ? 0 : used.div(D.max(room(l), 0)).toNumber()
+  }
+  const ranked = lines.filter(watched).sort((a, b) => over(b).cmp(over(a)) || share(b) - share(a) || 0)
+  return [...ranked, ...lines.filter((l) => !watched(l))]
+}
+
 /** A day well inside each of the three periods before the one that starts on from, the oldest first. */
 export function periodsBefore({ from, every, unit }: { from: string; every: number; unit: string }) {
   const months = unit === 'year' ? 12 * every : every

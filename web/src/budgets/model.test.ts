@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { D } from '../money/money'
-import { elapsed, periodsBefore, progress, rest, toTake, warning, proposals, toSetAside } from './model'
+import { elapsed, periodsBefore, progress, rest, toTake, warning, proposals, tightest, toSetAside } from './model'
 
 const line = { amount: { amount: '100.00', currency: 'CHF' }, carried: { amount: '-20.00', currency: 'CHF' }, spent: { amount: '64.00', currency: 'CHF' } }
 
@@ -63,6 +63,30 @@ describe('the figures of the table', () => {
     expect(periodsBefore({ from: '2026-04-30', every: 1, unit: 'month' })).toEqual(['2026-02-13', '2026-03-14', '2026-04-13'])
     expect(periodsBefore({ from: '2026-12-28', every: 1, unit: 'week' })).toEqual(['2026-12-07', '2026-12-14', '2026-12-21'])
     expect(periodsBefore({ from: '2026-01-01', every: 1, unit: 'year' })).toEqual(['2023-06-18', '2024-06-17', '2025-06-18'])
+  })
+})
+
+describe('the lines, the tightest first', () => {
+  const chf = (amount: string) => ({ amount, currency: 'CHF' })
+  const line = (id: string, amount: string, spent: string, more: object = {}) =>
+    ({ id, amount: chf(amount), spent: chf(spent), side: 'spent', active: true, ...more })
+  const order = (lines: ReturnType<typeof line>[]) => tightest(lines).map((l) => l.id)
+
+  it('orders by the share used', () => {
+    expect(order([line('d', '800', '515.65'), line('b', '450', '426'), line('a', '1900', '1850'), line('c', '80', '64')])).toEqual(['a', 'b', 'c', 'd'])
+  })
+  it('puts what is over first, the furthest over before, planned and carried included', () => {
+    const lines = [
+      line('near', '100', '99'),
+      line('planned', '100', '90', { planned: chf('20') }),
+      line('carried', '100', '90', { carried: chf('-40') }),
+      line('forty', '200', '240'),
+    ]
+    expect(order(lines)).toEqual(['forty', 'carried', 'planned', 'near'])
+  })
+  it('leaves income and inactive lines last, in their own order', () => {
+    const lines = [line('salary', '5000', '6000', { side: 'received' }), line('old', '10', '50', { active: false }), line('a', '100', '1')]
+    expect(order(lines)).toEqual(['a', 'salary', 'old'])
   })
 })
 
