@@ -1,6 +1,9 @@
 version: "2"
 linters:
+  enable: [gocyclo]
   settings:
+    gocyclo:
+      min-complexity: 30
     errcheck:
       exclude-functions:
         - (net/http.ResponseWriter).Write # the client may be gone: nobody is left to tell
@@ -11,4 +14,10 @@ linters:
     presets: [std-error-handling] # Close
     rules:
       - path: _test\.go
-        linters: [errcheck]
+        linters: [errcheck, gocyclo]
+      # Longer than new code may be. Split one, take its name out; never add a name.
+      - linters: [gocyclo]
+        text: "of func .(\\(.*\\)\\.)?(ChooseImport|ImportKnown|ListOperations|LogoWanted|Match|PreviewImport|RecordInstalment|\
+          Tax|UpdateOperation|UpdateTransfer|Year|apartFromTrades|build|byContent|checkTrade|decide|describe|filed|fingerprints|\
+          halves|link|load|openings|parseCamt|parseCamtCSV|parseSelma|plan|planned|projection|readImport|reconcile|taxHoldings|\
+          transition). is high"
