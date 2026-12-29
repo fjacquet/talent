@@ -1416,6 +1416,10 @@ h4 {
   color: var(--muted);
 }
 
+.account-link .below {
+  grid-column: 2 / 4;
+}
+
 .order {
   display: flex;
   gap: 0.25rem;

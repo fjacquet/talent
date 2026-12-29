@@ -1,7 +1,7 @@
 // Where one checks, on a phone: the totals, each account and what it holds, then the last operations.
 // All of it is read from the copy without network, but the securities.
 import { useQuery } from '@tanstack/react-query'
-import { Search } from 'lucide-react'
+import { ChevronRight, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
@@ -64,10 +64,11 @@ export function Check() {
                       <AccountMark account={account} space={space.id} />
                       <span className="name">{account.name}</span>
                       <Balance currency={account.currency} amount={account.balance?.amount} />
+                      <span className="sub">{[t(`type_${account.type}`), !account.in_total && t('excluded')].filter(Boolean).join(' · ')}</span>
                       <Estimate account={account} />
                       <Positions account={account} />
                       <Below account={account} />
-                      {!account.in_total && <span className="sub">{t('excluded')}</span>}
+                      <ChevronRight aria-hidden="true" className="chevron" />
                     </Link>
                   </li>
                 ))}

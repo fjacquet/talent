@@ -203,7 +203,7 @@ test('nothing to come is said, and the screen stands without network', async ({ 
     .toContain('Forfait du Pont')
   await context.setOffline(true)
   await page.reload()
-  await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
+  await page.goto('/operations')
   await page.getByRole('link', { name: 'Échéances' }).click()
   await expect(title(page, 'Échéances')).toBeVisible()
   await expect(page.getByRole('link', { name: /Forfait du Pont/ }).first()).toBeVisible()

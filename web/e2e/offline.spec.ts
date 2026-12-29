@@ -115,6 +115,7 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await expect(waiting(page)).toHaveCount(2)
   await expect(page.locator('.op')).toHaveCount(1)
   await accessible(page, 'queue offline')
+  await page.setViewportSize({ width: 390, height: 844 })
   await shot(page, '2-operations-offline')
   await page.locator('.op a').click()
   await expect(button(page, 'Modifier')).toBeDisabled()

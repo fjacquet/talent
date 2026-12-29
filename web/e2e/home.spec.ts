@@ -119,7 +119,7 @@ test('the three blocks say their figures and each opens its page', async ({ page
   await expect(page.getByRole('searchbox')).toBeFocused()
   await page.goto('/')
   await situation(page).getByRole('link').click()
-  await expect(page.getByRole('heading', { name: 'Patrimoine net' })).toBeInViewport()
+  await expect(title(page, 'Patrimoine net')).toBeInViewport()
   await page.goto('/')
   await budget(page).locator('a.budget-summary').click()
   await expect(title(page, 'Budgets')).toBeVisible()
