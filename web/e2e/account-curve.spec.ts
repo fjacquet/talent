@@ -197,7 +197,7 @@ test('what is dated tomorrow is listed with the last point, whose figure counts 
     await expect(list).toContainText('Ce jour-là')
     await expect(list.locator('.op')).toContainText('Avance')
     // Under its own day, which is not the one chosen.
-    await expect(list.getByRole('heading', { level: 4 })).toBeVisible()
+    await expect(list.getByRole('heading', { level: path === '/reports/net-worth' ? 3 : 4 })).toBeVisible()
     await expect(list.getByRole('link', { name: 'Voir l’opération' })).toHaveAttribute('href', new RegExp(`to=${ago(-1)}`))
   }
 })

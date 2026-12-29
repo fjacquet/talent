@@ -65,6 +65,8 @@ test('any day of the net worth, by mouse, keyboard and finger', async ({ page, s
   expect(await rank()).toBe(days)
 
   // A finger: up or down scrolls the page and chooses nothing, sideways chooses.
+  // Short enough that there is something to scroll.
+  await page.setViewportSize({ width: 390, height: 500 })
   const touch = await page.context().newCDPSession(page)
   await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await page.evaluate(() => window.scrollTo(0, 0))
@@ -161,7 +163,7 @@ test('days on which no account was open have no row in the table', async ({ page
   await start(page, server)
   const francs = (amount: string) => ({ amount, currency: 'CHF' })
   const points = [{ date: ago(2), balance: francs('1.00') }, { date: ago(1) }, { date: ago(0), balance: francs('2.00') }]
-  await page.route(/\/reports\/net-worth/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
+  await page.route(/\/reports\/net-worth\?/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
   await page.goto('/reports/net-worth')
   await page.getByText('Tableau des chiffres').click()
   await expect(page.locator('.history-card tbody tr')).toHaveCount(2)
@@ -227,7 +229,7 @@ test('a point that covers several days says which', async ({ page, server, authe
   await operation(page, space, id, '-12', 'CHF', { payee: 'Kiosque', date: `${year}-03-05` })
   await operation(page, space, id, '-7', 'CHF', { payee: 'Marché', date: `${year}-02-20` })
   const points = ['03-02', '03-09', '03-16'].map((d) => ({ date: `${year}-${d}`, balance: { amount: '1.00', currency: 'CHF' } }))
-  await page.route(/\/reports\/net-worth/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
+  await page.route(/\/reports\/net-worth\?/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
   await page.goto('/reports/net-worth')
   const card = page.locator('.history-card')
   await expect(card).toContainText(`Rien du 10 au 16 mars ${year}`)
@@ -254,7 +256,7 @@ test('the forecast says what is planned on the day chosen, and the price what mo
     id: crypto.randomUUID(), account_id: courant, amount: { amount: '-500', currency: 'CHF' }, payee: 'Régie', every: 1, unit: 'month', start: day(5),
   })
   await call(page, 'PUT', `/spaces/${space}/accounts/${courant}/minimum`, { minimum: { amount: '2500', currency: 'CHF' } })
-  await page.goto('/reports/net-worth')
+  await page.goto('/reports')
   const card = page.locator('.forecast-card')
   const range = card.getByRole('slider')
   await expect(card.locator('.curve-level')).toContainText(/Solde minimal 2.500,00\sCHF/)

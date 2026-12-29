@@ -227,6 +227,7 @@ test('the reports name a starting category in the language of the interface', as
   await expect(page.locator('.report-rows')).toContainText('Groceries')
   await expect(page.locator('.report-rows')).toContainText('Cantine')
   await expect(page.getByRole('button', { name: /^Groceries/ })).toBeVisible()
+  await page.locator('.report-refine summary').click()
   await page.getByLabel('Compare with').selectOption('previous')
   await expect(page.getByRole('rowheader', { name: 'Groceries' })).toBeVisible()
 })
@@ -320,7 +321,6 @@ test('Enter pressed twice saves a report once, and again after a failure', async
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
   await operation(page, space, courant, '-20', 'CHF', { payee: 'Boulangerie' })
   await page.goto('/reports')
-  await button(page, 'Autres actions').click()
   await button(page, 'Enregistrer le rapport').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Nom').fill('Courses')

@@ -133,6 +133,7 @@ function History({ line, period, stale, account, level }: {
             {unpriced(points.find((p) => p.date === to)?.unpriced)}
             {filter && (
               <ThatDay
+                level={account ? 'h4' : 'h3'}
                 from={long && to === points[0].date ? '' : from}
                 to={to}
                 // The last figure counts what is dated tomorrow; a closed account ends before.
