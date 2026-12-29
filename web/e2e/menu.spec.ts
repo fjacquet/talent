@@ -244,7 +244,7 @@ test('the pictures', async ({ page, server, authenticator: _ }) => {
   }
 })
 
-test('an entry has the menu of a computer where it was chosen, and is alone on a phone', async ({ page, server, authenticator: _ }) => {
+test('an entry has the menu, where it was chosen on a computer, at the bottom on a phone', async ({ page, server, authenticator: _ }) => {
   await page.setViewportSize(computer)
   await start(page, server)
   await books(page)
@@ -258,8 +258,14 @@ test('an entry has the menu of a computer where it was chosen, and is alone on a
   }
   // Made narrow, it keeps what was typed.
   await page.setViewportSize(phone)
-  await expect(nav(page)).toHaveCount(0)
+  await expect(nav(page).getByRole('link', { name: 'Accueil' })).toBeVisible()
   await expect(amount).toHaveValue('12')
+  // « + » does not empty it, and the button is above the bar.
+  await nav(page).getByRole('link', { name: 'Nouvelle opération' }).click()
+  await expect(amount).toHaveValue('12')
+  const save = (await page.getByRole('button', { name: 'Enregistrer' }).boundingBox())!
+  expect(save.y + save.height).toBeLessThanOrEqual((await nav(page).boundingBox())!.y)
+  await accessible(page, 'entry on a phone')
 })
 
 test('the net worth stands side by side on a computer, each curve within the screen', async ({ page, server, authenticator: _ }) => {

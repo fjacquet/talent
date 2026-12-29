@@ -14,8 +14,11 @@ Qui a déjà un compte sur le serveur ouvre le lien, se connecte et touche **Rej
 
 ## Plusieurs familles
 
-Dans **Réglages**, sous **Famille**, **Famille affichée** passe de l'une à l'autre. Le choix est retenu sur l'appareil.
-Aucune donnée ne passe d'une famille à l'autre.
+L'administrateur d'une famille peut en créer une autre : **Réglages**, **Nouvelle famille**. Elle s'ouvre vide, avec
+les catégories de départ, et il en est seul membre et administrateur.
+
+Dès deux familles, le nom de celle affichée est en haut de chaque écran : le toucher passe de l'une à l'autre.
+Le choix est retenu sur l'appareil. Aucune donnée ne passe d'une famille à l'autre, et aucun total ne les réunit.
 
 ## Partager un compte
 

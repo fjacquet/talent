@@ -11,6 +11,7 @@ import { Budgets } from './budgets/Budgets'
 import { Claims } from './claims/Claims'
 import { GoalScreen } from './budgets/GoalForm'
 import { DeleteFamily } from './family/DeleteFamily'
+import { NewFamily } from './family/NewFamily'
 import { Family } from './family/Family'
 import { NeedsNetwork } from './offline/Offline'
 import { Check } from './home/Check'
@@ -109,6 +110,7 @@ export function App() {
                           <Route path="/import/*" element={online(<ImportFlow />)} />
                           <Route path="/settings" element={<Settings />} />
                           <Route path="/settings/family" element={online(<Family />)} />
+                          <Route path="/settings/family/new" element={online(<NewFamily />)} />
                           <Route path="/settings/family/delete" element={online(<DeleteFamily />)} />
                           <Route path="/settings/categories" element={online(<Categories />)} />
                           <Route path="/settings/known-names" element={online(<KnownNames />)} />

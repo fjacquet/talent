@@ -61,6 +61,9 @@ export function chooseSpace(id: string) {
   location.assign('/')
 }
 
+/** Only who administers a family may make another. */
+export const administers = (me: Profile) => me.spaces.some((s) => s.role === 'admin')
+
 /** The signed-in person and the space shown. */
 export function useSession() {
   const session = useContext(Context)

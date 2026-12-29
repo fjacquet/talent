@@ -1,4 +1,4 @@
-// The entry screen: alone on a phone (see Shell), beside the menu on a computer.
+// The entry screen: the form, inside the frame of the app.
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

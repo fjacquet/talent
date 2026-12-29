@@ -278,3 +278,31 @@ test('the texts say only what is true in every case', async ({ page, server, bro
   await expect(dialog(page)).not.toContainText('ne sait pas')
   await noe.context.close()
 })
+
+test('makes a second family, alone in it, and goes from one to the other', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Chez nous')
+  await page.goto('/settings')
+  const choice = page.getByLabel('Famille affichée')
+  await expect(choice).toHaveCount(0)
+  await page.getByRole('link', { name: 'Nouvelle famille' }).click()
+  await accessible(page, 'new family')
+  await page.getByLabel('Nom de la famille').fill('Association')
+  await button(page, 'Créer la famille').click()
+
+  await expect(title(page, 'Association')).toBeVisible()
+  await expect(page.getByText('Votre famille est créée')).toBeVisible()
+  await page.goto('/accounts')
+  await expect(page.getByText('Chez nous')).toHaveCount(0)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(choice).toHaveValue(await page.evaluate(() => localStorage.getItem('talent.space')!))
+    await accessible(page, `family choice ${width}`)
+    await page.setViewportSize({ width, height: 844 })
+  }
+  await choice.selectOption({ label: 'Famille Exemple' })
+  await expect(title(page, 'Famille Exemple')).toBeVisible()
+  await toScreen(page, '/accounts')
+  await expect(page.getByRole('main').getByText('Chez nous')).toBeVisible()
+})
