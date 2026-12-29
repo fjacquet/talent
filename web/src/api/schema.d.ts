@@ -3624,57 +3624,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{space}/transfers/link": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Make one transfer of two operations of one line, which loses its category */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    space: components["parameters"]["Space"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        operation_ids: string[];
-                    };
-                };
-            };
-            responses: {
-                /** @description The transfer, departure first */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Transfer"];
-                    };
-                };
-                400: components["responses"]["InvalidRequest"];
-                401: components["responses"]["Unauthenticated"];
-                403: components["responses"]["Forbidden"];
-                404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
-                410: components["responses"]["Gone"];
-                422: components["responses"]["Refused"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/spaces/{space}/transfers/{id}": {
         parameters: {
             query?: never;
@@ -10257,7 +10206,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_signs`, `transfer_amounts`, `transfer_lines`, `transfer_linked`, `transfer_states`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer`, `claim_over_left` or `claim_over_refund` */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_amounts`, `transfer_lines`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer`, `claim_over_left` or `claim_over_refund` */
         Refused: {
             headers: {
                 [name: string]: unknown;

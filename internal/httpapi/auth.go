@@ -148,7 +148,6 @@ func (a *api) routes() []route {
 		{"PUT /api/v1/spaces/{space}/accounts/{id}/loan", a.requireSpace(a.setLoan), nil},
 		{"POST /api/v1/spaces/{space}/accounts/{id}/loan/instalments", a.requireSpace(a.recordInstalment), nil},
 		{"POST /api/v1/spaces/{space}/transfers", a.requireSpace(a.createTransfer), nil},
-		{"POST /api/v1/spaces/{space}/transfers/link", a.requireSpace(a.linkTransfer), nil},
 		{"PATCH /api/v1/spaces/{space}/transfers/{id}", a.requireSpace(a.updateTransfer), nil},
 		{"GET /api/v1/spaces/{space}/payees", a.requireSpace(a.payees), []string{"prefix"}},
 		{"PUT /api/v1/spaces/{space}/accounts/{id}/logo", a.requireSpace(a.putLogo(ledger.AccountLogo)), nil},

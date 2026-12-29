@@ -286,65 +286,6 @@ func TestAwaitingBackToOrdinary(t *testing.T) {
 	}
 }
 
-func TestLinkRules(t *testing.T) {
-	b := newBook(t)
-	op := func(account uuid.UUID, a string) uuid.UUID { return b.create(b.Alice, b.spend(account, a)).ID }
-	out, arrival := op(b.Private, "-10.00"), op(b.Joint, "10.00")
-	two := b.spend(b.Joint, "10.00")
-	two.Splits = []ledger.SplitInput{{Amount: amount("CHF", "4.00")}, {Amount: amount("CHF", "6.00")}}
-	euro := b.create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Euros, Amount: amount("EUR", "9.00"),
-		OperatedOn: date("2026-02-01")}).ID
-	for name, c := range map[string]struct {
-		a, b uuid.UUID
-		want string
-	}{
-		"signs":    {out, op(b.Joint, "-10.00"), "transfer_signs"},
-		"accounts": {out, op(b.Private, "10.00"), "transfer_accounts"},
-		"itself":   {out, out, "transfer_accounts"},
-		"amounts":  {out, op(b.Joint, "11.00"), "transfer_amounts"},
-		"lines":    {out, b.create(b.Alice, two).ID, "transfer_lines"},
-		"missing":  {out, uuid.NewV7(), "not_found"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := b.LinkTransfer(ctx, b.Alice, c.a, c.b)
-			code(t, err, c.want)
-		})
-	}
-	_, err := b.LinkTransfer(ctx, b.Bruno, out, arrival)
-	code(t, err, "not_found")
-	saving := op(b.Savings, "-10.00")
-	_, err = b.LinkTransfer(ctx, b.Bruno, arrival, saving)
-	code(t, err, "not_found") // the balance level shows no operation
-
-	tr, err := b.LinkTransfer(ctx, b.Alice, arrival, out)
-	b.must(err)
-	if tr.State != "complete" || tr.Rate != "" || b.shape(tr.Operations[0]) != "transfer -10.00" ||
-		b.shape(tr.Operations[1]) != "transfer 10.00" {
-		t.Fatalf("linked = %+v", tr)
-	}
-	// Sent twice.
-	again, err := b.LinkTransfer(ctx, b.Alice, out, arrival)
-	b.must(err)
-	if again.ID != tr.ID {
-		t.Fatalf("again = %+v", again)
-	}
-	_, err = b.LinkTransfer(ctx, b.Alice, out, op(b.Joint, "10.00"))
-	code(t, err, "transfer_linked")
-	// The undo gives the categories back.
-	b.undo(b.Alice) // the operation just entered
-	b.undo(b.Alice) // the link
-	for _, id := range []uuid.UUID{out, arrival} {
-		if got := b.get(b.Alice, id); got.Transfer != nil || got.Splits[0].Category == nil || *got.Splits[0].Category != b.Food {
-			t.Fatalf("after undo = %+v", got)
-		}
-	}
-	tr, err = b.LinkTransfer(ctx, b.Alice, out, euro)
-	b.must(err)
-	if tr.Rate != "0.9" {
-		t.Fatalf("exchange = %+v", tr)
-	}
-}
-
 func TestDeleteWithHiddenSide(t *testing.T) {
 	b := newBook(t)
 	in := chf(b.Private, b.Joint, "100.00")

@@ -320,67 +320,6 @@ func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who s
 	return transferOf(id, *out, *arrival), nil
 }
 
-// LinkTransfer makes one transfer of two operations that exist. Their lines lose their category.
-func (s *Service) LinkTransfer(ctx context.Context, who store.Who, a, b uuid.UUID) (result Transfer, err error) {
-	if a == b {
-		return result, &ErrRule{Code: "transfer_accounts"}
-	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		first, err := s.visible(ctx, tx, a, LevelEdit)
-		if err != nil {
-			return err
-		}
-		second, err := s.visible(ctx, tx, b, LevelEdit)
-		if err != nil {
-			return err
-		}
-		if !departs(first) {
-			first, second = second, first
-		}
-		x, y := first.transferLine(), second.transferLine()
-		switch {
-		case x != nil && y != nil && *x.Transfer == *y.Transfer: // sent twice
-			result = transferOf(*x.Transfer, *first, *second)
-			return nil
-		case x != nil || y != nil:
-			return &ErrRule{Code: "transfer_linked"}
-		case first.State == "cancelled" || second.State == "cancelled":
-			return conflict("invalid_state")
-		case first.State != second.State:
-			return &ErrRule{Code: "transfer_states"}
-		case len(first.Splits) != 1 || len(second.Splits) != 1 ||
-			first.Splits[0].Kind != "category" || second.Splits[0].Kind != "category":
-			return &ErrRule{Code: "transfer_lines"}
-		case first.Account == second.Account:
-			return &ErrRule{Code: "transfer_accounts"}
-		case first.Amount.Amount.Sign() >= 0 || second.Amount.Amount.Sign() <= 0:
-			return &ErrRule{Code: "transfer_signs"}
-		}
-		if opposite := second.Amount.Neg(); first.Amount.Currency == opposite.Currency && !sameMoney(&first.Amount, &opposite) {
-			return &ErrRule{Code: "transfer_amounts"}
-		}
-		id := uuid.NewV7()
-		var next []*Operation
-		for _, cur := range []*Operation{first, second} {
-			o := *cur
-			o.Version++
-			l := cur.Splits[0]
-			l.Kind, l.Category, l.Transfer, l.Refund, l.Excluded, l.BudgetShift = "transfer", nil, &id, false, false, 0
-			o.Splits = []Split{l}
-			if err := s.apply(ctx, tx, seq, "link", cur, &o, 0); err != nil {
-				return err
-			}
-			next = append(next, &o)
-		}
-		if err := s.decorate(ctx, tx, next...); err != nil {
-			return err
-		}
-		result = transferOf(id, *next[0], *next[1])
-		return nil
-	})
-	return result, err
-}
-
 // UnlinkTransfer gives the caller's side a transfer id of its own, so that both sides await another.
 // The other side is not touched: who may edit one side needs no right on the other.
 func (s *Service) UnlinkTransfer(ctx context.Context, who store.Who, id uuid.UUID, version int) (out Operation, err error) {

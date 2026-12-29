@@ -187,8 +187,6 @@ var matrix = []row{
 	// The hidden departure's id answers like any id in use.
 	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{transferOut}","in_id":"{newIn}","from":"{joint}","to":"{empty}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{409, 409, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/transfers/{id}", "/spaces/{space}/transfers/{transfer}", `{"out_version":2,"in_version":1,"note":"n"}`, [people]int{200, 409, 403, 404, 404, 404, 404, 404, 404, 401}},
-	// {linkOut} is on the shared account, {linkIn} on the savings, which Bruno sees only the balance of.
-	{"POST /api/v1/spaces/{space}/transfers/link", "/spaces/{space}/transfers/link", `{"operation_ids":["{jointOp}","{linkIn}"]}`, [people]int{200, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
 
 	// What comes back is computed from the accounts that one reads; setting it aside is personal, and
 	// {privatePayee} is Alice's: hidden, it answers like one that is not there. Database only: an outsider

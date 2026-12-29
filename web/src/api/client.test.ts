@@ -113,7 +113,6 @@ test('an operation or a transfer carries its own id: sent again, the same', asyn
 test.each([
   ['a new category', category],
   ['a change', () => api.PATCH('/spaces/{space}/operations/{id}', { params: { path: { space, id: space } }, body: { version: 1 } })],
-  ['a link', () => api.POST('/spaces/{space}/transfers/link', { params: { path: { space } }, body: { operation_ids: [] } })],
 ])('%s is never sent again by itself', async (_, write) => {
   const sent = server(lost)
   expect(await failure(write())).toMatchObject({ code: 'offline' })

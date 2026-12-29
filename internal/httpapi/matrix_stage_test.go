@@ -252,11 +252,6 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		[]ledger.ClaimLink{{Operation: jointSpent, Amount: chf("2.00")}}); err != nil {
 		t.Fatal(err)
 	}
-	linkIn := uuid.NewV7()
-	if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: linkIn, Account: f.Savings,
-		Amount: chf("42.57"), OperatedOn: &day}); err != nil {
-		t.Fatal(err)
-	}
 	// Paid from the private account, which only Alice may learn of.
 	if err := w.ledger.SetLoan(ctx, f.Alice, loanID, ledger.LoanInput{Kind: "fixed", Every: 1, FirstOn: "2026-02-01", Count: 10,
 		Insurance: chf("0.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "1.5"}}, Paying: ledger.Set(&f.Private)}); err != nil {
@@ -449,7 +444,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"memberInvitation": "01", "invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
-		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
+		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
 		"jointSpent": jointSpent.String(), "jointRefund": jointRefund.String(),
 		"loan": loanID.String(), "newExpense": uuid.NewV7().String(), "newTransfer": uuid.NewV7().String(),
 		"jointDone": jointDone, "savingsDone": savingsDone, "jointDraft": jointDraft, "emptyDraft": emptyDraft,
