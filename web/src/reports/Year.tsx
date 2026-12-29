@@ -1,76 +1,37 @@
 // One year on one page, to read or to print. Every figure is one of the reports.
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Printer } from 'lucide-react'
-import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { api } from '../api/client'
 import { categoriesQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import { dateText } from '../lib/dateInput'
-import { Page } from '../shell/Page'
-import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
-import { Pending } from '../ui/Pending'
 import { compare } from './compare'
 import { Comparison } from './Comparison'
 import { renamed } from './Reports'
 import { SavingsRate } from './SavingsRate'
+import { useYear, YearPage } from './YearPage'
 
 type Report = components['schemas']['YearReport']
 type Worth = components['schemas']['NetWorthReport']
 type Row = components['schemas']['ReportRow']
 
 export function Year() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { space } = useSession()
-  const [params, setParams] = useSearchParams()
-  const year = Number(params.get('year')) || undefined
-  const field = useId()
+  const year = useYear()
   const query = useQuery({
     queryKey: ['year', space.id, year],
     queryFn: async () =>
       (await api.GET('/spaces/{space}/reports/year', { params: { path: { space: space.id }, query: { year } } })).data!,
   })
-  const data = query.data
-  const day = (d: string) => dateText(d, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' })
 
   return (
-    <Page title={t('yearSummary')}>
-      <Link to="/reports" className="back no-print">
-        <ChevronLeft aria-hidden="true" />
-        {t('reports')}
-      </Link>
-      {!data ? (
-        <Pending queries={[query]} />
-      ) : (
-        <>
-          <header className="print-head">
-            <h1>{`${t('yearSummary')} ${data.year}`}</h1>
-          </header>
-          <div className="field no-print">
-            <label htmlFor={field}>{t('year')}</label>
-            <select id={field} value={data.year} onChange={(event) => setParams({ year: event.target.value }, { replace: true })}>
-              {data.years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </div>
-          {data.provisional && <p>{t('taxProvisional', { date: day(data.day) })}</p>}
-          <Blocks data={data} day={day} />
-          <div className="actions no-print">
-            <Button onPress={() => window.print()}>
-              <Printer aria-hidden="true" />
-              {t('print')}
-            </Button>
-          </div>
-        </>
-      )}
-    </Page>
+    <YearPage title={t('yearSummary')} query={query}>
+      {(data, day) => <Blocks data={data} day={day} />}
+    </YearPage>
   )
 }
 

@@ -1,21 +1,18 @@
 // The tax file of one year: the figures to copy into the return, under the codes of the canton of
 // Vaud. What is missing comes first, so that no figure looks complete when it is not.
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Download, Printer } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
+import { Download } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import type { Language } from '../i18n'
 import { decimalText } from '../invest/format'
-import { dateText } from '../lib/dateInput'
-import { Page } from '../shell/Page'
-import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
-import { Pending } from '../ui/Pending'
+import { useYear, YearPage } from './YearPage'
 
 type Report = components['schemas']['TaxReport']
 type Named = components['schemas']['TaxNamed']
@@ -26,59 +23,37 @@ const money = (m: Amount) => <Money value={m.amount} currency={m.currency} />
 export function Tax() {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
-  const [params, setParams] = useSearchParams()
-  const year = Number(params.get('year')) || undefined
-  const field = useId()
+  const year = useYear()
   const query = useQuery({
     queryKey: ['tax', space.id, year],
     queryFn: async () =>
       (await api.GET('/spaces/{space}/reports/tax', { params: { path: { space: space.id }, query: { year } } })).data!,
   })
-  const data = query.data
-  const day = (d: string) => dateText(d, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' })
-  const file = data && `/api/v1/spaces/${space.id}/reports/tax/csv?year=${data.year}&language=${i18n.language}`
 
   return (
-    <Page title={t('taxFile')}>
-      <Link to="/reports" className="back no-print">
-        <ChevronLeft aria-hidden="true" />
-        {t('reports')}
-      </Link>
-      {!data ? (
-        <Pending queries={[query]} />
-      ) : (
+    <YearPage
+      title={t('taxFile')}
+      query={query}
+      intro={
         <>
-          <header className="print-head">
-            <h1>{`${t('taxFile')} ${data.year}`}</h1>
-          </header>
           <p>{t('taxSubtitle')}</p>
           <p className="hint">{[t('taxNotAReturn'), t('taxNoLimit'), t('taxRefundYear'), t('taxOnlyYours')].join(' ')}</p>
-          <div className="field no-print">
-            <label htmlFor={field}>{t('year')}</label>
-            <select id={field} value={data.year} onChange={(event) => setParams({ year: event.target.value }, { replace: true })}>
-              {data.years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </div>
-          {data.provisional && <p>{t('taxProvisional', { date: day(data.day) })}</p>}
+        </>
+      }
+      actions={(data) => (
+        <a className="button plain" href={`/api/v1/spaces/${space.id}/reports/tax/csv?year=${data.year}&language=${i18n.language}`} download>
+          <Download aria-hidden="true" />
+          {t('taxCSV')}
+        </a>
+      )}
+    >
+      {(data, day) => (
+        <>
           <Missing data={data} day={day} />
           <Blocks data={data} day={day} language={i18n.language as Language} />
-          <div className="actions no-print">
-            <a className="button plain" href={file} download>
-              <Download aria-hidden="true" />
-              {t('taxCSV')}
-            </a>
-            <Button onPress={() => window.print()}>
-              <Printer aria-hidden="true" />
-              {t('print')}
-            </Button>
-          </div>
         </>
       )}
-    </Page>
+    </YearPage>
   )
 }
 

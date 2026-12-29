@@ -2486,10 +2486,6 @@ kbd {
   gap: 0.75rem;
 }
 /* Bank import */
-.button.import-link {
-  align-self: flex-end;
-}
-
 .import-links {
   display: flex;
   flex-wrap: wrap;
