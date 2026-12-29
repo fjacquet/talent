@@ -334,6 +334,7 @@ func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, as
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
 		CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
 		WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.account_id = ANY($1) AND o.currency = $2 AND o.state = $5
+		AND o.project_id IS NULL
 		AND o.op_date >= $3::date AND o.op_date < $4::date
 		GROUP BY 1, 2, 3, 4, 5`, b.accounts, b.Currency, from, to, state)
 	if err != nil {
@@ -942,7 +943,7 @@ func (s *Service) ProposeBudget(ctx context.Context, who store.Who, currency str
 			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
 			CROSS JOIN LATERAL (SELECT ` + spentSide + ` AS spent) x
-			WHERE o.state = 'posted' AND o.space_id = ` + curSpace + " AND o.account_id = ANY($1) AND o.currency = $2 AND o.op_date < $3::date"
+			WHERE o.state = 'posted' AND o.space_id = ` + curSpace + " AND o.account_id = ANY($1) AND o.currency = $2 AND o.op_date < $3::date AND o.project_id IS NULL"
 		var first *time.Time
 		if err := tx.QueryRow(ctx, "SELECT min(o.op_date)"+from+s.readable("o"), accounts, currency, month).Scan(&first); err != nil {
 			return err

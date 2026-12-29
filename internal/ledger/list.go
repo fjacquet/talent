@@ -58,6 +58,7 @@ type ListFilter struct {
 	Subcategories, Uncategorized bool
 	Payee                        *uuid.UUID
 	NoPayee                      bool
+	Project                      *uuid.UUID
 	Currency                     string
 	// Side is "spent" or "received": the category lines of one side, as the reports have them.
 	Side string
@@ -147,6 +148,9 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	}
 	if f.Payee != nil {
 		w.add("o.payee_id = ?", *f.Payee)
+	}
+	if f.Project != nil {
+		w.add("o.project_id = ?", *f.Project)
 	}
 	if f.NoPayee {
 		w.sql.WriteString(" AND o.payee_id IS NULL")

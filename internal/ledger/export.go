@@ -37,6 +37,7 @@ type Document struct {
 	// Former are those who left and whose names the history still shows.
 	Former     []ExportPerson    `json:"former_members"`
 	Categories []ExportCategory  `json:"categories"`
+	Projects   []ExportProject   `json:"projects,omitempty"`
 	Known      []ExportKnownRow  `json:"known_labels"`
 	Sites      []ExportSite      `json:"known_sites"`
 	Payees     []ExportPayee     `json:"payees"`
@@ -74,6 +75,14 @@ type ExportCategory struct {
 	Category
 	Shops  bool `json:"shops"`
 	People bool `json:"people"`
+}
+
+// ExportProject is a project; the operations name theirs.
+type ExportProject struct {
+	ID       uuid.UUID   `json:"id"`
+	Name     string      `json:"name"`
+	Amount   money.Money `json:"amount"`
+	ClosedAt *time.Time  `json:"closed_at,omitempty"`
 }
 
 // ExportSite is the site that the family keeps for a name; without one, it refused one.

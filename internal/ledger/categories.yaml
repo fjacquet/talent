@@ -14,11 +14,12 @@
 #   people  names filed here may be persons: they are never turned into an address
 #   dividends    the category a dividend is filed under
 #   withholding  the category the tax withheld from a dividend is filed under
+#   fixed   hard to change, as a rent is: it tells what of a budget is spoken for
 #   tax     where its lines go in the tax file: interest, health, insurance, donation, training or childcare
 categories:
   - {name: Courses, en: Groceries, de: Einkäufe, it: Spesa, sense: expense, icon: shopping-basket, color: green, shops: true}
   - {name: Restaurants, en: Eating out, de: Restaurants, it: Ristoranti, sense: expense, icon: utensils, color: red, shops: true}
-  - {name: Logement, en: Housing, de: Wohnen, it: Abitazione, sense: expense, icon: house, color: blue}
+  - {name: Logement, en: Housing, de: Wohnen, it: Abitazione, sense: expense, icon: house, color: blue, fixed: true}
   - {name: Transports Publics, en: Public transport, de: Öffentlicher Verkehr, it: Trasporti pubblici, sense: expense, icon: train-front, color: indigo, shops: true}
   - {name: Voiture, en: Car, de: Fahrzeug, it: Automobile, sense: expense, icon: car, color: indigo, shops: true}
   - {name: Santé, en: Health, de: Gesundheit, it: Salute, sense: expense, icon: heart-pulse, color: red, tax: health}
@@ -26,12 +27,12 @@ categories:
   - {name: Salaire, en: Salary, de: Lohn, it: Stipendio, sense: income, icon: briefcase, color: green, people: true}
   - {name: Alimentation, en: Food, de: Lebensmittel, it: Alimentari, sense: expense, icon: shopping-basket, color: green, shops: true}
   - {name: Loisirs, en: Leisure, de: Freizeit, it: Tempo libero, sense: expense, icon: clapperboard, color: orange, shops: true}
-  - {name: Abonnements, en: Subscriptions, de: Abonnemente, it: Abbonamenti, sense: expense, icon: phone, color: indigo, shops: true}
-  - {name: Assurances, en: Insurance, de: Versicherungen, it: Assicurazioni, sense: expense, icon: shield, color: teal}
+  - {name: Abonnements, en: Subscriptions, de: Abonnemente, it: Abbonamenti, sense: expense, icon: phone, color: indigo, shops: true, fixed: true}
+  - {name: Assurances, en: Insurance, de: Versicherungen, it: Assicurazioni, sense: expense, icon: shield, color: teal, fixed: true}
   - {name: Activités, en: Activities, de: Aktivitäten, it: Attività, sense: expense, icon: clapperboard, color: purple, shops: true}
   - {name: Allocations, en: Allowances, de: Zulagen, it: Assegni, sense: both, icon: coins, color: green, people: true}
   - {name: Animaux, en: Pets, de: Haustiere, it: Animali domestici, sense: expense, icon: paw-print, color: orange, shops: true}
-  - {name: Assurance Maladie, en: Health insurance, de: Krankenkasse, it: Cassa malati, sense: expense, icon: shield, color: red, tax: insurance}
+  - {name: Assurance Maladie, en: Health insurance, de: Krankenkasse, it: Cassa malati, sense: expense, icon: shield, color: red, tax: insurance, fixed: true}
   - {name: Autre, en: Other, de: Sonstiges, it: Altro, sense: both, icon: tag, color: slate}
   - {name: Bien-être, en: Wellness, de: Wohlbefinden, it: Benessere, sense: expense, icon: heart-pulse, color: pink}
   - {name: Cadeaux, en: Gifts, de: Geschenke, it: Regali, sense: both, icon: gift, color: pink, people: true}
@@ -44,9 +45,9 @@ categories:
   - {name: Équipement Maison, en: Home equipment, de: Haushaltsausstattung, it: Attrezzatura per la casa, sense: expense, icon: wrench, color: blue, shops: true}
   - {name: Famille, en: Family, de: Familie, it: Famiglia, sense: both, icon: baby, color: pink, people: true}
   - {name: Formation, en: Training, de: Weiterbildung, it: Formazione, sense: expense, icon: book-open, color: indigo, tax: training}
-  - {name: Frais Bancaires, en: Bank fees, de: Bankspesen, it: Spese bancarie, sense: expense, icon: receipt, color: slate}
-  - {name: Hypothèques, en: Mortgages, de: Hypotheken, it: Ipoteche, sense: expense, icon: key-round, color: blue}
-  - {name: Impôts, en: Income tax, de: Steuern, it: Imposte, sense: expense, icon: landmark, color: amber, withholding: true}
+  - {name: Frais Bancaires, en: Bank fees, de: Bankspesen, it: Spese bancarie, sense: expense, icon: receipt, color: slate, fixed: true}
+  - {name: Hypothèques, en: Mortgages, de: Hypotheken, it: Ipoteche, sense: expense, icon: key-round, color: blue, fixed: true}
+  - {name: Impôts, en: Income tax, de: Steuern, it: Imposte, sense: expense, icon: landmark, color: amber, withholding: true, fixed: true}
   - {name: Investissements, en: Investments, de: Anlagen, it: Investimenti, sense: both, icon: coins, color: indigo}
   - {name: Mobilier, en: Furniture, de: Möbel, it: Mobili, sense: expense, icon: house, color: orange, shops: true}
   - {name: Pension, en: Pension, de: Renten, it: Pensione, sense: both, icon: piggy-bank, color: amber, people: true}
@@ -58,10 +59,10 @@ categories:
   - {name: Services, en: Services, de: Dienstleistungen, it: Servizi, sense: expense, icon: wrench, color: slate}
   - {name: Soins Personnels, en: Personal care, de: Körperpflege, it: Cura della persona, sense: expense, icon: heart-pulse, color: purple}
   - {name: Sport, en: Sport, de: Sport, it: Sport, sense: expense, icon: dumbbell, color: orange, shops: true}
-  - {name: Taxes, en: Taxes, de: Abgaben, it: Tasse e tributi, sense: expense, icon: landmark, color: red}
+  - {name: Taxes, en: Taxes, de: Abgaben, it: Tasse e tributi, sense: expense, icon: landmark, color: red, fixed: true}
   - {name: Transferts, en: Transfers, de: Überträge, it: Trasferimenti, sense: both, icon: coins, color: slate, people: true}
   - {name: Transport Privé, en: Private transport, de: Privatverkehr, it: Trasporto privato, sense: expense, icon: car, color: slate, shops: true}
-  - {name: Utilités, en: Utilities, de: Energie und Wasser, it: Energia e acqua, sense: expense, icon: zap, color: amber, shops: true}
+  - {name: Utilités, en: Utilities, de: Energie und Wasser, it: Energia e acqua, sense: expense, icon: zap, color: amber, shops: true, fixed: true}
   - {name: Vacances, en: Holidays, de: Ferien, it: Vacanze, sense: expense, icon: plane, color: orange, shops: true}
   - {name: Virements, en: Bank transfers, de: Überweisungen, it: Bonifici, sense: both, icon: coins, color: blue, people: true}
   - {name: Voyages, en: Travel, de: Reisen, it: Viaggi, sense: expense, icon: plane, color: purple, shops: true}

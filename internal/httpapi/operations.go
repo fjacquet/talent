@@ -62,6 +62,9 @@ func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 	if f.Budget, ok = queryID(w, r, "budget"); !ok {
 		return
 	}
+	if f.Project, ok = queryID(w, r, "project"); !ok {
+		return
+	}
 	var outside bool
 	if f.Line, outside, ok = queryIDOrNone(w, r, "line"); !ok {
 		return
