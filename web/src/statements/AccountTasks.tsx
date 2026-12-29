@@ -19,7 +19,7 @@ export function AccountTasks({ rows, empty }: { rows: { account: Account; to: st
     <ul className="card list fill">
       {rows.map(({ account, to, said }) => (
         <li key={account.id} className="account">
-          <Link to={to} className={said ? 'account-link' : 'account-link unsaid'}>
+          <Link to={to} className={said ? 'account-link' : 'account-link name-only'}>
             <AccountMark account={account} space={space.id} />
             <span className="name">{account.name}</span>
             {said && <span className="sub">{said}</span>}

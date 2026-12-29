@@ -30,6 +30,8 @@ test('the bank area leads to what is left to check', async ({ page, server, brow
   const rows = page.locator('.account-link')
   // The one that waits comes first.
   await expect(rows).toHaveText([/Courant.*n’est pas contrôlé/, /Espèces/])
+  // A name that nothing follows is in sight too.
+  await expect(rows.last().locator('.name')).toBeVisible()
   await rows.first().click()
   await expect(page).toHaveURL(new RegExp(`/accounts/${courant}/statements`))
   await page.goto('/bank/lines')

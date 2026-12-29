@@ -1416,7 +1416,7 @@ h4 {
 }
 
 /* Nothing waits: the name stands alone, in the middle of its line. */
-.account-link.unsaid .name {
+.account-link.name-only .name {
   grid-row: 1 / span 2;
 }
 
