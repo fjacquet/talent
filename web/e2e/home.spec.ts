@@ -43,6 +43,42 @@ test('an account alone: its total, no change in a month, a link to make a budget
   await expect(title(page, 'Nouveau budget')).toBeVisible()
 })
 
+test('the phone’s home answers and no more', async ({ page, server, authenticator: _ }) => {
+  const { space, courant, c } = await books(page, server)
+  await securities(page, space)
+  await operation(page, space, courant, '-90', 'CHF', { category: c['Alimentation'], payee: 'Marché' })
+  await call(page, 'POST', `/spaces/${space}/budgets`, { name: 'Ménage', currency: 'CHF', account_ids: [courant], lines: [line(c['Alimentation'], '1600')] })
+  const money = (value: string) => ({ amount: value, currency: 'CHF' })
+  await call(page, 'POST', `/spaces/${space}/goals`, { name: 'Vacances', account_id: courant, target: money('900'), set_aside: money('100') })
+  // Without a category: something left to do.
+  await operation(page, space, courant, '-12', 'CHF', { payee: 'Kiosque' })
+  const main = page.getByRole('main')
+  const headings = main.getByRole('heading', { level: 2 })
+  await page.goto('/')
+  await expect(headings).toHaveText(['Ma situation', 'Mon budget'])
+
+  const series = (payee: string, start: string) =>
+    call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), account_id: courant, amount: money('-30'), payee, every: 1, unit: 'month', start })
+  for (const payee of ['Régie', 'Club', 'Forfait', 'Journal']) await series(payee, day())
+  await series('Plus tard', day(20))
+  await page.reload()
+  await expect(headings).toHaveText(['Ma situation', 'Mon budget', 'À venir'])
+  await expect(main.locator('.op')).toHaveCount(3)
+  await expect(main).not.toContainText('Plus tard')
+  await expect(main.locator('.account-grid, .home-month, .totals, .home-market')).toHaveCount(0)
+  await expect(main.locator('.home-links')).toHaveCount(1)
+  const y = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!.y
+  const order = [
+    await y(main.getByRole('link', { name: /à faire/ })),
+    await y(situation(page)),
+    await y(main.getByRole('link', { name: /Reste à vivre/ })),
+    await y(budget(page)),
+    await y(main.getByRole('heading', { name: 'À venir' })),
+  ]
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  await accessible(page, 'home, phone')
+})
+
 test('the three blocks say their figures and each opens its page', async ({ page, server, authenticator: _ }) => {
   test.slow()
   const { space, courant, c } = await books(page, server)
@@ -66,22 +102,26 @@ test('the three blocks say their figures and each opens its page', async ({ page
   await expect(budget(page)).toContainText(amount('reste 1 170,00 CHF'))
   await expect(budget(page)).toContainText(amount('Restaurants : au-dessus de 40,00 CHF'))
   await expect(budget(page)).toContainText(amount('15,00 CHF hors budget'))
-  await expect(market(page)).toContainText(amount('1 300,00 CHF'))
-  await expect(market(page)).toContainText(amount('+300,00 CHF'))
+  await expect(market(page)).toHaveCount(0)
   await accessible(page, 'home')
   await page.setViewportSize({ width: 390, height: 844 })
 
-  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
-  await expect(page.locator('.totals .money')).toHaveText(total!)
+  await page.goto('/check')
+  await expect(page.locator('.hero .totals .money')).toHaveText(total!)
+  await expect(market(page)).toContainText(amount('1 300,00 CHF'))
+  await expect(market(page)).toContainText(amount('+300,00 CHF'))
+  await accessible(page, 'check')
+  await market(page).locator('a.market-link').click()
+  await expect(title(page, 'Ma bourse')).toBeVisible()
+  await page.goto('/check')
+  await page.getByRole('link', { name: 'Chercher' }).click()
+  await expect(page.getByRole('searchbox')).toBeFocused()
   await page.goto('/')
   await situation(page).getByRole('link').click()
   await expect(page.getByRole('heading', { name: 'Patrimoine net' })).toBeInViewport()
   await page.goto('/')
   await budget(page).locator('a.budget-summary').click()
   await expect(title(page, 'Budgets')).toBeVisible()
-  await page.goto('/')
-  await market(page).locator('a.market-link').click()
-  await expect(title(page, 'Ma bourse')).toBeVisible()
 
   // A computer says more with the same figures: the year is read, every line has its own, the positions and what comes.
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -132,5 +172,4 @@ test('a block keeps its place while it loads, says that it failed, and leaves th
   await expect(situation(page)).toContainText('L’évolution n’a pas pu être lue.')
   await expect(budget(page).getByRole('button', { name: 'Réessayer' })).toBeVisible()
   await expect(situation(page)).toContainText(amount('5 000,00 CHF'))
-  await expect(page.getByRole('heading', { name: 'Dernières opérations' })).toBeVisible()
 })

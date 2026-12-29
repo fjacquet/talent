@@ -10,9 +10,10 @@ test('a hypothesis moves the lowest point and is gone on leaving', async ({ page
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
   await call(page, 'PUT', `/spaces/${space}/accounts/${courant}/minimum`, { minimum: { amount: '700', currency: 'CHF' } })
 
-  await page.goto('/reports')
+  await page.goto('/reports/forecast')
   const card = page.locator('.forecast-card')
-  await card.getByText('Et si…').click()
+  // Open without being asked.
+  await expect(card.getByLabel('Montant imaginé')).toBeVisible()
   await card.getByLabel('Montant imaginé').fill('400')
   await card.getByLabel('À partir du').fill(day(1))
   await card.getByLabel('Chaque mois').uncheck()

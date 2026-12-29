@@ -13,8 +13,8 @@ async function capture(page: Page, name: string) {
   for (const language of ['fr', 'en']) {
     await page.evaluate((chosen) => localStorage.setItem('talent.language', chosen), language)
     await page.reload()
-    await page.locator('section[aria-labelledby="forecast"] select, .forecast-card').first().waitFor()
-    const select = page.locator('section[aria-labelledby="forecast"] > .field select')
+    await page.locator('section.forecast select, .forecast-card').first().waitFor()
+    const select = page.locator('section.forecast > .field select')
     if (await select.count()) await select.selectOption({ label: 'Courant (CHF)' })
     await shoot(page, `${name}-${language}`)
   }
@@ -27,7 +27,7 @@ async function shoot(page: Page, name: string) {
     for (const width of [390, 1280]) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
       await page.setViewportSize({ width, height: 900 })
-      await page.locator('section[aria-labelledby="forecast"]').screenshot({ path: `${shots}/${name}-${width}-${colorScheme}.png` })
+      await page.locator('section.forecast').screenshot({ path: `${shots}/${name}-${width}-${colorScheme}.png` })
     }
   }
   await page.emulateMedia({ colorScheme: 'light' })
@@ -47,7 +47,7 @@ test('without history only what is to come, and it is said', async ({ page, serv
   const space = await spaceId(page)
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
   await operation(page, space, courant, '-30', 'CHF', { payee: 'Marché' })
-  await page.goto('/reports')
+  await page.goto('/reports/forecast')
   await expect(forecast(page)).toContainText('Pas encore d’habitudes')
   await expect(forecast(page).locator('dd').first()).toContainText('970')
   await expect(forecast(page)).toContainText('Rien de plus bas prévu qu’aujourd’hui.')
@@ -89,9 +89,15 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
   })
   await call(page, 'PUT', `/spaces/${space}/accounts/${courant}/minimum`, { minimum: { amount: '2500', currency: 'CHF' } })
 
-  await page.goto('/reports')
-  await expect(page.getByRole('heading', { name: 'Prévision' })).toBeVisible()
-  const account_ = page.locator('section[aria-labelledby="forecast"]').getByRole('combobox', { name: 'Compte' })
+  await page.goto('/reports/forecast')
+  // The title once, what is left first, then the lowest point, « et si » and the curve before the calculation.
+  await expect(page.getByRole('heading', { name: 'Prévision' })).toHaveCount(1)
+  await expect(forecast(page)).toBeVisible()
+  const y = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y
+  const order = []
+  for (const selector of ['.home-leeway', '.forecast-card h2', '.forecast-card .what-if', '.forecast-card [role="img"]', '.forecast-figures']) order.push(await y(selector))
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  const account_ = page.locator('section.forecast').getByRole('combobox', { name: 'Compte' })
   await account_.selectOption({ label: 'Courant (CHF)' })
   await expect(forecast(page)).toContainText('Prévu : opérations et séries à venir')
   await expect(forecast(page)).toContainText('Prévu : dépenses habituelles')
@@ -125,9 +131,9 @@ test('planned and habits, the minimum, by the keyboard', async ({ page, server, 
   const noe = await member(page, server, browser)
   await share(page, space, courant, noe.id, 'balance')
   await share(page, space, euros, noe.id)
-  await noe.page.goto('/reports')
+  await noe.page.goto('/reports/forecast')
   await expect(forecast(noe.page).getByRole('heading', { name: 'Euros (EUR)' })).toBeVisible()
-  await expect(noe.page.locator('section[aria-labelledby="forecast"]')).not.toContainText('Courant')
+  await expect(noe.page.locator('section.forecast')).not.toContainText('Courant')
   await noe.context.close()
 })
 
@@ -141,7 +147,7 @@ test('a small estimate keeps its cents, and a purchase paid back leaves no stray
   }
   await operation(page, space, courant, '-9000', 'CHF', { payee: 'Garage', category: food, date: before(2, 10) })
   await operation(page, space, courant, '9000', 'CHF', { payee: 'Garage', category: food, date: before(2, 12) })
-  await page.goto('/reports')
+  await page.goto('/reports/forecast')
   await expect(forecast(page).locator('dd').nth(2)).toContainText(/environ\s−4,\d\d/)
   await expect(forecast(page)).toContainText(/Laissé de côté comme exceptionnel :\s?\d/)
 })

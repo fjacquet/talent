@@ -45,11 +45,38 @@ async function enter(page: Page, amount: string, payee: string) {
 const banner = (page: Page) => page.locator('.network')
 const waiting = (page: Page) => page.locator('.waiting li')
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
+// The bar of a phone leads to « Vérifier », and from there to the lists.
+const list = async (page: Page, name: 'opérations' | 'comptes') => {
+  await nav(page, 'Vérifier').click()
+  await page.getByRole('link', { name: `Tout voir : les ${name}` }).click()
+}
 // Chromium's emulation forgets, after a reload, that it was offline: it sends no event of its own.
 const back = async (page: Page) => {
   await page.context().setOffline(false)
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
 }
+
+test('checking works without network', async ({ page, server, context, browser, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  // An account of another, of which one sees the balance alone.
+  const noe = await member(page, server, browser)
+  const theirs = (await account(noe.page, space, 'Tirelire', 'CHF', '300')).id
+  await share(noe.page, space, theirs, (await call<{ id: string }>(page, 'GET', '/me')).id, 'balance')
+  await page.reload()
+  await expect.poll(async () => JSON.stringify(await stored(page, 'copy'))).toContain('Tirelire')
+  await context.setOffline(true)
+  await page.reload()
+  await nav(page, 'Vérifier').click()
+  const main = page.getByRole('main')
+  await expect(page.locator('.hero .totals')).toContainText(/1.280,00\sCHF/)
+  await expect(main.getByRole('link', { name: /Tirelire/ })).toContainText(/300,00\sCHF/)
+  await expect(main.getByRole('link', { name: /Courant/ }).first()).toContainText(/980,00\sCHF/)
+  await expect(main.locator('.op')).toContainText('Boulangerie')
+  await expect(main.locator('.home-market')).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'Chercher' })).toBeVisible()
+  await accessible(page, 'check without network')
+  await noe.context.close()
+})
 
 test('read and add without network, sent once each, and seen elsewhere', async ({ page, server, context, browser, authenticator: _ }) => {
   const { space } = await books(page, server)
@@ -57,7 +84,6 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await page.reload()
   await expect(title(page, 'Famille Exemple')).toBeVisible()
   await expect(banner(page)).toContainText(/Sans réseau · copie du \d+ \S+ à \d\d/)
-  await expect(page.getByRole('main')).toContainText('Boulangerie')
   // The shortcuts of the column have the balances of the copy.
   const shortcut = async (balance: RegExp) => {
     await page.setViewportSize({ width: 1280, height: 844 })
@@ -76,14 +102,16 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await enter(page, '7', 'Marché')
   await expect(waiting(page)).toHaveCount(2)
   await expect(banner(page)).toContainText('2 ajouts partiront')
-  await expect(page.locator('.account-grid')).toContainText(/estimé\s+960,50/)
+  await nav(page, 'Vérifier').click()
+  await expect(page.getByRole('main')).toContainText(/estimé\s+960,50/)
+  await nav(page, 'Accueil').click()
   await shortcut(/estimé\s+960,50/)
   await shot(page, '1-home-offline')
 
   // Still there after the application is closed and opened again, without network.
   await page.reload()
   await expect(waiting(page)).toHaveCount(2)
-  await nav(page, 'Opérations').click()
+  await list(page, 'opérations')
   await expect(waiting(page)).toHaveCount(2)
   await expect(page.locator('.op')).toHaveCount(1)
   await accessible(page, 'queue offline')
@@ -91,7 +119,7 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await page.locator('.op a').click()
   await expect(button(page, 'Modifier')).toBeDisabled()
   await expect(page.getByText('Cela demande le réseau.').first()).toBeVisible()
-  await nav(page, 'Comptes').click()
+  await list(page, 'comptes')
   await expect(page.getByRole('main')).toContainText(/estimé\s+960,50/)
   await nav(page, 'Accueil').click()
 
@@ -103,6 +131,7 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   // Sent, then in the copy: without network again it is all there.
   await context.setOffline(true)
   await page.reload()
+  await nav(page, 'Vérifier').click()
   await expect(page.getByRole('main')).toContainText('Kiosque')
   await expect(page.getByRole('main')).toContainText('Marché')
   await expect(waiting(page)).toHaveCount(0)
@@ -229,8 +258,8 @@ test('another person on the same device sees nothing of the first', async ({ pag
   await openApp(page)
   await expect(page.getByText('Des ajouts d’une autre personne attendent sur cet appareil.')).toBeVisible()
   await expect(waiting(page)).toHaveCount(0)
-  for (const screen of ['Accueil', 'Opérations', 'Comptes']) {
-    await nav(page, screen).click()
+  for (const path of ['/', '/check', '/operations', '/accounts']) {
+    await page.goto(path)
     await expect(page.getByRole('main')).not.toContainText(/Secret|Boulangerie|Courant|33,30/)
   }
   await expect.poll(async () => (await stored(page, 'copy')).length).toBe(1)
@@ -259,6 +288,7 @@ test('after thirty days without contact the copy is not shown, and the queue sta
   await enter(page, '3', 'Kiosque')
   await page.clock.setFixedTime(Date.now() + 29 * 24 * 3600_000)
   await page.reload()
+  await nav(page, 'Vérifier').click()
   await expect(page.getByRole('main')).toContainText('Boulangerie')
   await page.clock.setFixedTime(Date.now() + 31 * 24 * 3600_000)
   await page.reload()
@@ -346,7 +376,7 @@ test('closing the form after the session ended gives the entry up', async ({ pag
 
 test('what was deleted is gone from the copy too', async ({ page, server, context, authenticator: _ }) => {
   await books(page, server)
-  await nav(page, 'Opérations').click()
+  await list(page, 'opérations')
   await page.locator('.op a').click()
   await button(page, 'Supprimer').click()
   await page.getByRole('dialog').getByRole('button', { name: /Supprimer/ }).click()
@@ -367,8 +397,9 @@ test('an answer lost after the writing is not counted a second time', async ({ p
   await enter(page, '30', 'Kiosque')
   await page.reload()
   // The balance of the server holds it: nothing is estimated on top, and it is not said to wait.
-  await expect(page.locator('.account-grid')).toContainText('950,00')
-  await expect(page.locator('.account-grid')).not.toContainText('estimé')
+  await nav(page, 'Vérifier').click()
+  await expect(page.getByRole('main')).toContainText('950,00')
+  await expect(page.getByRole('main')).not.toContainText('estimé')
   await expect(waiting(page)).toHaveCount(0)
   // A sending may still be on its way: it ends with this test, without failing the next.
   await context.unrouteAll({ behavior: 'ignoreErrors' })
@@ -425,9 +456,9 @@ test('erase and sign out without network: out at once, and on the server at the 
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
   // What needs the server is off, with the reason.
   await expect(page.getByRole('button', { name: 'Ajouter une clé' })).toBeDisabled()
-  await nav(page, 'Opérations').click()
+  await list(page, 'opérations')
   await expect(button(page, 'Défaire')).toBeDisabled()
-  await nav(page, 'Comptes').click()
+  await list(page, 'comptes')
   await expect(button(page, 'Nouveau compte')).toBeDisabled()
   await expect(button(page, 'Importer')).toBeDisabled()
   await enter(page, '1', 'Kiosque')

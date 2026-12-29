@@ -3967,6 +3967,18 @@ td small.hint {
   font-weight: 600;
 }
 
+.hero .totals {
+  flex-wrap: wrap;
+  margin: 0.5rem 0 0;
+  color: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.hero .totals .values {
+  color: inherit;
+}
+
 .hero .unpriced {
   color: var(--on-brand-soft);
 }

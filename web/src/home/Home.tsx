@@ -1,18 +1,16 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
 import { ArrowDownLeft, ChevronRight, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountMark } from '../accounts/AccountMark'
-import { Balance, Positions, Totals } from '../accounts/Balance'
+import { Balance, Positions } from '../accounts/Balance'
 import { PensionLine } from '../accounts/Pension'
 import { Below } from '../accounts/Minimum'
 import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
-import { dateText, monthOf, today } from '../lib/dateInput'
+import { dateText, monthOf } from '../lib/dateInput'
 import { CompleteFrom, Estimate, ImportLink, NetworkLink, useOffline, Waiting } from '../offline/Offline'
-import { OperationDays } from '../operations/OperationRow'
 import { Due, useDue } from '../schedules/Due'
 import { within } from '../schedules/model'
 import { usePlanned } from '../schedules/queries'
@@ -31,8 +29,11 @@ import { monthFigures } from './month'
 import { Situation } from './Situation'
 import { Expected } from './Expected'
 import { LeewayCard } from './Leeway'
+import { LastOperations, useToday } from './LastOperations'
 
 const lastOperations = 8
+/** How many reminders a phone shows. */
+const reminders = 3
 /** How far ahead a computer shows what is planned. */
 const ahead = 15
 
@@ -44,25 +45,20 @@ export function Home() {
   const path = { space: space.id }
   const accounts = useQuery(accountsQuery(space.id))
   const categories = useQuery(categoriesQuery(space.id))
+  const offline = useOffline()
+  const wide = useWide()
+  // The month's figures are on a computer only.
   const summary = useQuery({
+    enabled: wide,
     queryKey: ['summary', space.id, month.from],
     // A new day does not blank the screen while it is asked for.
     placeholderData: keepPreviousData,
     queryFn: async () => (await api.GET('/spaces/{space}/summary', { params: { path, query: month } })).data!,
   })
-  const operations = useQuery({
-    queryKey: ['operations', space.id, 'last', now],
-    placeholderData: keepPreviousData,
-    // Up to today: what is planned for later has not happened.
-    queryFn: async () => (await api.GET('/spaces/{space}/operations', { params: { path, query: { to: now, limit: lastOperations } } })).data!,
-  })
-
-  const offline = useOffline()
-  const wide = useWide()
   const toDo = useTodoCount()
   const reminded = useDue(space.id, now)
   const planned = usePlanned(space.id).data?.operations
-  const due = wide ? within(planned ?? [], now, ahead) : reminded
+  const due = wide ? within(planned ?? [], now, ahead) : reminded.slice(0, reminders)
 
   if (accounts.data?.accounts.length === 0) {
     return (
@@ -83,8 +79,8 @@ export function Home() {
     )
   }
 
-  const queries = [accounts, categories, summary, operations]
-  if (!accounts.data || !categories.data || !summary.data || !operations.data) {
+  const queries = wide ? [accounts, categories, summary] : [accounts, categories]
+  if (!accounts.data || !categories.data || (wide && !summary.data)) {
     return (
       <Page title={space.name} eyebrow={t('hello', { name: me.name })}>
         <Pending queries={queries} />
@@ -92,10 +88,10 @@ export function Home() {
     )
   }
 
-  const { spent, received } = monthFigures(summary.data, accounts.data.accounts)
+  const { spent, received } = summary.data ? monthFigures(summary.data, accounts.data.accounts) : { spent: [], received: [] }
   const name = dateText(month.from, i18n.language, { month: 'long' })
   // On a computer the column lists the accounts and their balances: the page keeps those to watch.
-  const shown = accounts.data.accounts.filter((a) => !a.hidden && !a.closed && (!wide || a.below))
+  const shown = accounts.data.accounts.filter((a) => !a.hidden && !a.closed && a.below)
   const monthCard = (
     <Link to="/reports" className="card figures-link home-month">
       <p className="hint">{t('spentIn', { month: name })}</p>
@@ -137,11 +133,9 @@ export function Home() {
       <div className="home-col">
         {!offline && <LeewayCard />}
         {!offline && <BudgetBlock today={now} categories={categories.data} />}
-        {!offline && <ProvisionLine />}
-        {!offline && <Expected />}
-        {!offline && !wide && <MarketBlock accounts={accounts.data.accounts} />}
-        {!wide && monthCard}
-        {shown.length > 0 && (
+        {wide && !offline && <ProvisionLine />}
+        {wide && !offline && <Expected />}
+        {wide && shown.length > 0 && (
           <>
             <div className="section-head">
               <h2>{t('navAccounts')}</h2>
@@ -168,8 +162,7 @@ export function Home() {
             </ul>
           </>
         )}
-        {!wide && <Totals totals={accounts.data.totals} outOfRange={accounts.data.totals_out_of_range} unpriced={accounts.data.unpriced} />}
-        <PensionLine data={accounts.data} />
+        {wide && <PensionLine data={accounts.data} />}
       </div>
       {/* A column of its own on a computer. */}
       {wide && !offline && (
@@ -181,7 +174,7 @@ export function Home() {
         {wide && monthCard}
         {due.length > 0 && (
           <Due
-            title={wide ? t('comingUp') : undefined}
+            title={t('comingUp')}
             list={due}
             space={space.id}
             today={now}
@@ -191,54 +184,19 @@ export function Home() {
         )}
       </div>
       {/* Across the page on a computer, each on one line. */}
-      <div className="home-col home-ops">
-        <div className="section-head">
-          <h2>{t('lastOperations')}</h2>
-          <Link to="/operations" aria-label={t('allOperations')}>
-            {t('seeAll')}
-          </Link>
+      {wide && (
+        <div className="home-col home-ops">
+          <LastOperations limit={lastOperations} accounts={accounts.data.accounts} categories={categories.data} />
+          {/* Nothing to show takes no room: the way there, on one line. */}
+          {due.length === 0 && (
+            <p className="home-links">
+              <Link to="/schedules">{t('schedules')}</Link>
+            </p>
+          )}
         </div>
-        {operations.data.operations.length === 0 ? (
-          <Card className="empty">
-            <h3>{t('noOperation')}</h3>
-            <p>{t('noOperationText')}</p>
-          </Card>
-        ) : (
-          <OperationDays
-            operations={operations.data.operations}
-            today={now}
-            space={space.id}
-            accounts={new Map(accounts.data.accounts.map((a) => [a.id, a]))}
-            categories={new Map(categories.data.map((c) => [c.id, c]))}
-          />
-        )}
-        {/* Nothing to show takes no room: the way there, on one line. */}
-        {due.length === 0 && (
-          <p className="home-links">
-            <Link to="/schedules">{t('schedules')}</Link>
-          </p>
-        )}
-      </div>
+      )}
     </div>
   )
-}
-
-/** Today, followed past midnight and when the app comes back. */
-function useToday() {
-  const [day, setDay] = useState(today)
-  useEffect(() => {
-    const update = () => setDay(today())
-    const now = new Date()
-    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime()
-    // A second late rather than early. The timer of a sleeping phone is caught up by the event.
-    const timer = setTimeout(update, midnight - now.getTime() + 1000)
-    document.addEventListener('visibilitychange', update)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', update)
-    }
-  }, [day])
-  return day
 }
 
 // Its own component: it takes the focus once the figures have replaced the loading screen.
