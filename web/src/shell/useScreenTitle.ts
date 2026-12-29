@@ -10,7 +10,9 @@ export function useScreenTitle(title: string) {
     document.title = `${title} · ${t('appName')}`
     const before = last.current
     // Another language changes the title too, but not the screen.
-    if (!before || (before.title !== title && before.language === i18n.language)) heading.current?.focus()
+    const moved = !before || (before.title !== title && before.language === i18n.language)
+    // The figures of a screen replace its loading title: not from under who has opened a menu meanwhile.
+    if (moved && !document.querySelector('header :popover-open')) heading.current?.focus()
     last.current = { title, language: i18n.language }
   }, [title, t, i18n.language])
   return heading
