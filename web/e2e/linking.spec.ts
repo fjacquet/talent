@@ -48,7 +48,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
 
   await page.goto(`/accounts/${courant}`)
   await page.getByRole('link', { name: '3 lignes de banque à relier' }).click()
-  await expect(title(page, 'À traiter')).toBeVisible()
+  await expect(title(page, 'Lignes à relier')).toBeVisible()
   await check('lines')
 
   // Another amount: said, then corrected, with what the balance does.
@@ -61,7 +61,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
   await check('match-different')
   await page.getByLabel(/^Ajouter une ligne pour l’écart/).check()
   await button(page, 'Relier à la banque').click()
-  await expect(title(page, 'À traiter')).toBeVisible()
+  await expect(title(page, 'Lignes à relier')).toBeVisible()
   expect(await balance(page, space, courant)).toBe('650.50')
 
   // One operation, two lines, by keyboard.
@@ -74,7 +74,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
     if (!n) await check('match-part')
     await button(page, 'Relier à la banque').focus()
     await page.keyboard.press('Enter')
-    await expect(title(page, 'À traiter')).toBeVisible()
+    await expect(title(page, 'Lignes à relier')).toBeVisible()
   }
   await expect(page.getByText('Aucune ligne de la banque n’est à relier.')).toBeVisible()
 
