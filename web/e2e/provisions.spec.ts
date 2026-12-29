@@ -27,7 +27,7 @@ test('a provision is proposed, set aside for, paid and undone', async ({ page, s
   await expect(page).toHaveURL(/\/budgets$/)
   await expect(page.getByRole('heading', { name: 'Provisions proposées' })).toBeHidden()
 
-  const row = page.getByRole('link', { name: /^Assurance/ })
+  const row = page.getByRole('list', { name: 'Objectifs d’épargne' }).getByRole('link', { name: /^Assurance/ })
   const total = page.getByText(/^À mettre de côté ce mois/)
   await expect(total).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 844 })

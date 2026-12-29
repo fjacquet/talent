@@ -33,6 +33,8 @@ test('a rent that comes back, and a floor under the account', async ({ page, ser
   await page.goto('/schedules')
   await expect(title(page, 'Échéances')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Tous les mois')
+  // The head says what comes next.
+  await expect(page.locator('.hero')).toContainText(/Prochaine échéance.*Régie du Lac/s)
 
   // From an operation there is, made late by hand.
   const amount = { amount: '-65.00', currency: 'CHF' }
@@ -202,7 +204,7 @@ test('nothing to come is said, and the screen stands without network', async ({ 
     )
     .toContain('Forfait du Pont')
   await context.setOffline(true)
-  await page.reload()
+  // The bar of a phone has no « Opérations »: the address, which the device keeps without network.
   await page.goto('/operations')
   await page.getByRole('link', { name: 'Échéances' }).click()
   await expect(title(page, 'Échéances')).toBeVisible()
@@ -263,6 +265,7 @@ test('a payment that comes back is proposed as a schedule', async ({ page, serve
   }
 
   await page.goto('/schedules')
+  await page.getByRole('link', { name: 'Paiements réguliers (1)' }).click()
   const found = page.getByRole('list', { name: 'Paiements réguliers' })
   await expect(found).toContainText('Flux Exemple')
   await expect(found).toContainText('avant 12,90')
@@ -279,6 +282,8 @@ test('a payment that comes back is proposed as a schedule', async ({ page, serve
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Période')).toHaveValue('month')
   await dialog.getByRole('button', { name: 'Répéter', exact: true }).click()
-  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Flux Exemple')
   await expect(found).toHaveCount(0)
+  await expect(page.getByText('Aucun paiement régulier à proposer.')).toBeVisible()
+  await page.goto('/schedules')
+  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Flux Exemple')
 })
