@@ -262,8 +262,6 @@ func (l Leeway) planned(today time.Time, counted map[uuid.UUID]bool, entries []d
 	day := day2date(today)
 	monthEnd := day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
 	out = leewayPlan{late: []LeewayIncome{}, covering: map[uuid.UUID]money.Money{}, bills: map[string]money.Money{}, fees: zero}
-	// What is planned to reach an account of a goal this month counts towards its effort, unless it only
-	// moves between two accounts counted: that money stays here and is still to be put aside.
 	stopped := map[uuid.UUID]bool{}
 	// What a transfer between two accounts counted takes from them, its fee, once it is sent.
 	nets, sent := map[uuid.UUID]money.Money{}, map[uuid.UUID]bool{}
@@ -275,6 +273,8 @@ func (l Leeway) planned(today time.Time, counted map[uuid.UUID]bool, entries []d
 			continue
 		}
 		in := e.amount.Amount.Sign() > 0
+		// What is planned to reach an account of a goal this month counts towards its effort, unless it only
+		// moves between two accounts counted: that money stays here and is still to be put aside.
 		if e.transfer && in && !(counted[e.account] && counted[e.other]) && e.on <= monthEnd {
 			if err := addMoney(out.covering, e.account, e.amount); err != nil {
 				return out, err
