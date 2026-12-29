@@ -116,12 +116,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 		if err != nil {
 			return err
 		}
-		type key struct {
-			currency string
-			spent    bool
-			top      uuid.UUID
-		}
-		parents, children := map[key]ReportRow{}, map[key][]ReportRow{}
+		parents, children := map[spendingKey]ReportRow{}, map[spendingKey][]ReportRow{}
 		bad := map[string]bool{}
 		var currency, name, total string
 		var spent, isWhole bool
@@ -136,7 +131,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 			if err != nil {
 				return err
 			}
-			k := key{currency: currency, spent: spent}
+			k := spendingKey{currency: currency, spent: spent}
 			if topID != nil {
 				k.top = *topID
 			}
@@ -150,44 +145,58 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 		if err != nil {
 			return err
 		}
-		sections := map[string]*[2][]ReportRow{}
-		for k, row := range parents {
-			// A parent with lines of its own alone needs no breakdown.
-			if c := children[k]; len(c) > 1 || len(c) == 1 && !c[0].Direct {
-				slices.SortFunc(c, bySize)
-				row.Children = c
-			}
-			if sections[k.currency] == nil {
-				sections[k.currency] = &[2][]ReportRow{{}, {}}
-			}
-			side := 1
-			if k.spent {
-				side = 0
-			}
-			sections[k.currency][side] = append(sections[k.currency][side], row)
-		}
-		for _, currency := range slices.Sorted(maps.Keys(sections)) {
-			report := CurrencyReport{Currency: currency}
-			for side, section := range []*Section{&report.Spent, &report.Received} {
-				section.Rows = sections[currency][side]
-				slices.SortFunc(section.Rows, bySize)
-				var total apdSum
-				for _, row := range section.Rows {
-					total.add(row.Total)
-				}
-				var fits bool
-				if section.Total, fits = total.money(currency); !fits {
-					bad[currency] = true
-				}
-			}
-			if !bad[currency] {
-				out.Currencies = append(out.Currencies, report)
-			}
-		}
-		out.OutOfRange = slices.Sorted(maps.Keys(bad))
+		out.Currencies, out.OutOfRange = spendingSections(parents, children, bad)
 		return nil
 	})
 	return out, err
+}
+
+// spendingKey is one row of a section: its currency, its side and the category, payee or account.
+type spendingKey struct {
+	currency string
+	spent    bool
+	top      uuid.UUID
+}
+
+// spendingSections puts the rows in the two sections of each currency, and names apart the currencies of
+// bad and those whose total no amount can hold.
+func spendingSections(parents map[spendingKey]ReportRow, children map[spendingKey][]ReportRow, bad map[string]bool) ([]CurrencyReport, []string) {
+	currencies := []CurrencyReport{}
+	sections := map[string]*[2][]ReportRow{}
+	for k, row := range parents {
+		// A parent with lines of its own alone needs no breakdown.
+		if c := children[k]; len(c) > 1 || len(c) == 1 && !c[0].Direct {
+			slices.SortFunc(c, bySize)
+			row.Children = c
+		}
+		if sections[k.currency] == nil {
+			sections[k.currency] = &[2][]ReportRow{{}, {}}
+		}
+		side := 1
+		if k.spent {
+			side = 0
+		}
+		sections[k.currency][side] = append(sections[k.currency][side], row)
+	}
+	for _, currency := range slices.Sorted(maps.Keys(sections)) {
+		report := CurrencyReport{Currency: currency}
+		for side, section := range []*Section{&report.Spent, &report.Received} {
+			section.Rows = sections[currency][side]
+			slices.SortFunc(section.Rows, bySize)
+			var total apdSum
+			for _, row := range section.Rows {
+				total.add(row.Total)
+			}
+			var fits bool
+			if section.Total, fits = total.money(currency); !fits {
+				bad[currency] = true
+			}
+		}
+		if !bad[currency] {
+			currencies = append(currencies, report)
+		}
+	}
+	return currencies, slices.Sorted(maps.Keys(bad))
 }
 
 // clone keeps an id that the next row would overwrite.
@@ -378,92 +387,14 @@ func (s *Service) securities(ctx context.Context, tx pgx.Tx, account *uuid.UUID)
 // With an account it is that one alone, in the total or not, and ErrNotFound to who does not read it;
 // closed, its steps end the day before its closing, and a From after that day finds nothing.
 func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) (out NetWorthReport, err error) {
-	from, to, step := q.From, q.To, q.Step
-	auto := step == "auto"
-	if _, ok := stepDays[step]; !ok && stepMonths[step] == 0 && !auto {
-		return out, invalid("step")
-	}
-	for _, d := range []struct {
-		day   Date
-		field string
-	}{{from, "from"}, {to, "to"}} {
-		if d.day != "" {
-			if err := checkDate(string(d.day), d.field); err != nil {
-				return out, err
-			}
-		}
+	if err := q.check(); err != nil {
+		return out, err
 	}
 	out.Currencies = []NetWorthLine{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		last, err := s.today(ctx, tx)
-		if err != nil {
+		days, toNow, err := s.netWorthDays(ctx, tx, q)
+		if err != nil || len(days) == 0 {
 			return err
-		}
-		if to != "" {
-			if day, _ := time.Parse(time.DateOnly, string(to)); day.Before(last) {
-				last = day
-			}
-		}
-		asked, cut := last, false
-		if q.Account != nil {
-			// The opening day answers only to who reads the account, with the Go check or without it.
-			var closed string
-			err := tx.QueryRow(ctx, "SELECT coalesce("+closedOn+"::text, '')"+counted+
-				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+s.atRead(), q.Account).Scan(&closed)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrNotFound
-			}
-			if err != nil {
-				return err
-			}
-			if closed != "" {
-				day, err := time.Parse(time.DateOnly, closed)
-				if err != nil {
-					return err
-				}
-				if day = day.AddDate(0, 0, -1); day.Before(last) {
-					last, cut = day, true
-				}
-			}
-		}
-
-		var first time.Time
-		if from != "" {
-			first, _ = time.Parse(time.DateOnly, string(from))
-			if first.After(asked) {
-				return invalid("from")
-			}
-			if first.After(last) {
-				return nil
-			}
-		} else if auto {
-			err := tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
-				" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+s.atRead(), last, q.Account).Scan(&first)
-			if err != nil {
-				return err
-			}
-			if first.After(last) {
-				first = last
-			}
-		}
-		if auto {
-			step = finest(first, last)
-		}
-		months, long := stepMonths[step]
-		short := stepDays[step]
-		if first.IsZero() {
-			first = time.Date(last.Year(), last.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -11*months, 0)
-			if !long {
-				first = last.AddDate(0, 0, -short.days*short.back)
-			}
-		}
-		var days []time.Time
-		if long {
-			days = ends(first, last, months)
-		} else if last.Sub(first) >= time.Duration(maxShort*short.days)*24*time.Hour {
-			return invalid("from")
-		} else {
-			days = backTo(first, last, short.days)
 		}
 		if out.LeftOut, err = leftOut(ctx, tx, days[0], q.Account); err != nil {
 			return err
@@ -471,54 +402,14 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		// Balances and the values of positions count what is dated up to tomorrow: with no day asked for,
 		// the last step, still dated today, does too.
 		upTo := days[len(days)-1].Format(time.DateOnly)
-		if to == "" && !cut {
+		if toNow {
 			day, err := s.latest(ctx, tx)
 			if err != nil {
 				return err
 			}
 			upTo = string(day)
 		}
-		rows, err := tx.Query(ctx, s.balances()+"SELECT currency, day::text, sum(balance)::text FROM o GROUP BY currency, day ORDER BY currency, day",
-			days, upTo, q.Account)
-		if err != nil {
-			return err
-		}
-		// Money and values per currency and day.
-		type point struct {
-			sum      apdSum
-			known    bool
-			unpriced []string
-		}
-		points := map[string]map[string]*point{}
-		at := func(currency, day string) *point {
-			if points[currency] == nil {
-				points[currency] = map[string]*point{}
-			}
-			p := points[currency][day]
-			if p == nil {
-				p = &point{}
-				points[currency][day] = p
-			}
-			return p
-		}
-		lines, bad := map[string][]NetWorthPoint{}, map[string]bool{}
-		var currency, day, sum string
-		_, err = pgx.ForEachRow(rows, []any{&currency, &day, &sum}, func() error {
-			d, _, err := exact.NewFromString(sum)
-			if err != nil {
-				return err
-			}
-			x := at(currency, day)
-			x.known = true
-			x.sum.sum.Set(d)
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-
-		// The positions of the same accounts, over the days each was open.
-		open, of, err := s.securities(ctx, tx, q.Account)
+		points, err := s.moneyPoints(ctx, tx, days, upTo, q.Account)
 		if err != nil {
 			return err
 		}
@@ -526,59 +417,241 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		for i, d := range days {
 			texts[i] = d.Format(time.DateOnly)
 		}
-		// The day that each step takes things up to.
-		until := slices.Clone(texts)
-		until[len(until)-1] = upTo
-		for account, holdings := range of {
-			for _, h := range holdings {
-				values, known := h.worth(until)
-				for i, day := range texts {
-					if !known[i] || until[i] < open[account][0] || open[account][1] != "" && open[account][1] <= day {
-						continue
-					}
-					// A value is in the currency of its price, which may not be that of the holding.
-					if values[i] == nil {
-						p := at(h.currency, day)
-						p.unpriced = append(p.unpriced, h.name)
-					} else {
-						p := at(values[i].Currency, day)
-						p.sum.add(*values[i])
-						p.known = true
-					}
-				}
-			}
+		if err := s.addPositions(ctx, tx, points, texts, upTo, q.Account); err != nil {
+			return err
 		}
-		for currency, byDay := range points {
-			held := sortedKeys(byDay)
-			for _, day := range texts {
-				// A step between two figures on which no account was open is a point without one.
-				if day < held[0] || day > held[len(held)-1] {
-					continue
-				}
-				p := byDay[day]
-				if p == nil {
-					p = &point{}
-				}
-				var balance *money.Money
-				if p.known {
-					m, ok := p.sum.money(currency)
-					if !ok {
-						bad[currency] = true
-						continue
-					}
-					balance = &m
-				}
-				slices.Sort(p.unpriced)
-				lines[currency] = append(lines[currency], NetWorthPoint{Date(day), balance, p.unpriced})
-			}
-		}
-		for _, currency := range slices.Sorted(maps.Keys(lines)) {
-			if !bad[currency] {
-				out.Currencies = append(out.Currencies, NetWorthLine{currency, lines[currency]})
-			}
-		}
-		out.OutOfRange = slices.Sorted(maps.Keys(bad))
+		out.Currencies, out.OutOfRange = netWorthLines(points, texts)
 		return nil
 	})
 	return out, err
+}
+
+// check refuses an unknown step and a day that is not one, before anything is read.
+func (q NetWorthQuery) check() error {
+	from, to, step := q.From, q.To, q.Step
+	if _, ok := stepDays[step]; !ok && stepMonths[step] == 0 && step != "auto" {
+		return invalid("step")
+	}
+	for _, d := range []struct {
+		day   Date
+		field string
+	}{{from, "from"}, {to, "to"}} {
+		if d.day != "" {
+			if err := checkDate(string(d.day), d.field); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// netWorthDays gives the days that end the steps, none when From is after the last day of a closed
+// account, and whether the last one also takes what is dated up to latest.
+func (s *Service) netWorthDays(ctx context.Context, tx pgx.Tx, q NetWorthQuery) ([]time.Time, bool, error) {
+	asked, last, cut, err := s.lastDay(ctx, tx, q.To, q.Account)
+	if err != nil {
+		return nil, false, err
+	}
+	first, err := s.firstDay(ctx, tx, q, asked, last)
+	if err != nil || first.After(last) {
+		return nil, false, err
+	}
+	days, err := stepsBetween(q.Step, first, last)
+	return days, q.To == "" && !cut, err
+}
+
+// lastDay gives the day asked for, to or today at most, and the last day of the history: for a closed
+// account the day before its closing, cut then saying that it is the earlier one.
+func (s *Service) lastDay(ctx context.Context, tx pgx.Tx, to Date, account *uuid.UUID) (asked, last time.Time, cut bool, err error) {
+	if last, err = s.today(ctx, tx); err != nil {
+		return
+	}
+	if to != "" {
+		if day, _ := time.Parse(time.DateOnly, string(to)); day.Before(last) {
+			last = day
+		}
+	}
+	asked = last
+	if account != nil {
+		// The opening day answers only to who reads the account, with the Go check or without it.
+		var closed string
+		err := tx.QueryRow(ctx, "SELECT coalesce("+closedOn+"::text, '')"+counted+
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+s.atRead(), account).Scan(&closed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return asked, last, false, ErrNotFound
+		}
+		if err != nil {
+			return asked, last, false, err
+		}
+		if closed != "" {
+			day, err := time.Parse(time.DateOnly, closed)
+			if err != nil {
+				return asked, last, false, err
+			}
+			if day = day.AddDate(0, 0, -1); day.Before(last) {
+				last, cut = day, true
+			}
+		}
+	}
+	return asked, last, cut, nil
+}
+
+// firstDay gives From, which may not be after the day asked for; else, with the step "auto", the first
+// day any account of the line was open; else zero.
+func (s *Service) firstDay(ctx context.Context, tx pgx.Tx, q NetWorthQuery, asked, last time.Time) (first time.Time, err error) {
+	if q.From != "" {
+		first, _ = time.Parse(time.DateOnly, string(q.From))
+		if first.After(asked) {
+			return first, invalid("from")
+		}
+	} else if q.Step == "auto" {
+		err := tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+s.atRead(), last, q.Account).Scan(&first)
+		if err != nil {
+			return first, err
+		}
+		if first.After(last) {
+			first = last
+		}
+	}
+	return first, nil
+}
+
+// stepsBetween gives the days that end the steps up to last; a zero first asks the usual length.
+func stepsBetween(step string, first, last time.Time) ([]time.Time, error) {
+	if step == "auto" {
+		step = finest(first, last)
+	}
+	months, long := stepMonths[step]
+	short := stepDays[step]
+	if first.IsZero() {
+		first = time.Date(last.Year(), last.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -11*months, 0)
+		if !long {
+			first = last.AddDate(0, 0, -short.days*short.back)
+		}
+	}
+	var days []time.Time
+	if long {
+		days = ends(first, last, months)
+	} else if last.Sub(first) >= time.Duration(maxShort*short.days)*24*time.Hour {
+		return nil, invalid("from")
+	} else {
+		days = backTo(first, last, short.days)
+	}
+	return days, nil
+}
+
+// netPoint is the money and the values of one currency on one day.
+type netPoint struct {
+	sum      apdSum
+	known    bool
+	unpriced []string
+}
+
+// netPoints are per currency and day.
+type netPoints map[string]map[string]*netPoint
+
+// at gives the point of the currency on the day, made if it is not there yet.
+func (points netPoints) at(currency, day string) *netPoint {
+	if points[currency] == nil {
+		points[currency] = map[string]*netPoint{}
+	}
+	p := points[currency][day]
+	if p == nil {
+		p = &netPoint{}
+		points[currency][day] = p
+	}
+	return p
+}
+
+// moneyPoints reads the money of the accounts of the line at the end of each of the days.
+func (s *Service) moneyPoints(ctx context.Context, tx pgx.Tx, days []time.Time, upTo string, account *uuid.UUID) (netPoints, error) {
+	rows, err := tx.Query(ctx, s.balances()+"SELECT currency, day::text, sum(balance)::text FROM o GROUP BY currency, day ORDER BY currency, day",
+		days, upTo, account)
+	if err != nil {
+		return nil, err
+	}
+	points := netPoints{}
+	var currency, day, sum string
+	_, err = pgx.ForEachRow(rows, []any{&currency, &day, &sum}, func() error {
+		d, _, err := exact.NewFromString(sum)
+		if err != nil {
+			return err
+		}
+		x := points.at(currency, day)
+		x.known = true
+		x.sum.sum.Set(d)
+		return nil
+	})
+	return points, err
+}
+
+// addPositions adds to the points what the positions of the same accounts were worth at the end of each
+// day of texts, the last taking what is dated up to upTo.
+func (s *Service) addPositions(ctx context.Context, tx pgx.Tx, points netPoints, texts []string, upTo string, account *uuid.UUID) error {
+	// The positions of the same accounts, over the days each was open.
+	open, of, err := s.securities(ctx, tx, account)
+	if err != nil {
+		return err
+	}
+	// The day that each step takes things up to.
+	until := slices.Clone(texts)
+	until[len(until)-1] = upTo
+	for account, holdings := range of {
+		for _, h := range holdings {
+			values, known := h.worth(until)
+			for i, day := range texts {
+				if !known[i] || until[i] < open[account][0] || open[account][1] != "" && open[account][1] <= day {
+					continue
+				}
+				// A value is in the currency of its price, which may not be that of the holding.
+				if values[i] == nil {
+					p := points.at(h.currency, day)
+					p.unpriced = append(p.unpriced, h.name)
+				} else {
+					p := points.at(values[i].Currency, day)
+					p.sum.add(*values[i])
+					p.known = true
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// netWorthLines makes the line of each currency from its points, over the days of texts, and names apart
+// the currencies with a figure that no amount can hold.
+func netWorthLines(points netPoints, texts []string) ([]NetWorthLine, []string) {
+	lines, bad := map[string][]NetWorthPoint{}, map[string]bool{}
+	for currency, byDay := range points {
+		held := sortedKeys(byDay)
+		for _, day := range texts {
+			// A step between two figures on which no account was open is a point without one.
+			if day < held[0] || day > held[len(held)-1] {
+				continue
+			}
+			p := byDay[day]
+			if p == nil {
+				p = &netPoint{}
+			}
+			var balance *money.Money
+			if p.known {
+				m, ok := p.sum.money(currency)
+				if !ok {
+					bad[currency] = true
+					continue
+				}
+				balance = &m
+			}
+			slices.Sort(p.unpriced)
+			lines[currency] = append(lines[currency], NetWorthPoint{Date(day), balance, p.unpriced})
+		}
+	}
+	currencies := []NetWorthLine{}
+	for _, currency := range slices.Sorted(maps.Keys(lines)) {
+		if !bad[currency] {
+			currencies = append(currencies, NetWorthLine{currency, lines[currency]})
+		}
+	}
+	return currencies, slices.Sorted(maps.Keys(bad))
 }
