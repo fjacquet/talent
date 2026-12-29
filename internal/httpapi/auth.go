@@ -93,6 +93,7 @@ func (a *api) routes() []route {
 		{"POST /api/v1/me/credentials/finish", a.requireSession(a.requireRecent(a.credentialFinish)), nil},
 		{"POST /api/v1/me/recovery-codes", a.requireUser(a.requireRecent(a.recoveryCodes)), nil},
 		{"GET /api/v1/spaces", a.requireUser(a.spaces), nil},
+		{"POST /api/v1/spaces", a.requireUser(a.requireRecent(a.createSpace)), nil},
 		{"GET /api/v1/spaces/{space}", a.requireSpace(a.space), nil},
 		{"DELETE /api/v1/spaces/{space}", a.requireSpace(a.requireAdmin(a.requireRecent(a.deleteSpace))), nil},
 		{"POST /api/v1/spaces/{space}/invitations", a.requireSpace(a.requireAdmin(a.requireRecent(a.inviteMember))), nil},
@@ -436,6 +437,29 @@ func (a *api) join(w http.ResponseWriter, r *http.Request) {
 		a.seed(r.Context(), store.Who{User: session(r).User, Space: space}, lang)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"space_id": space})
+}
+
+func (a *api) createSpace(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name     string `json:"name"`
+		Timezone string `json:"timezone"`
+		Language string `json:"language"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	lang, known := language(body.Language)
+	if !known {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "language")
+		return
+	}
+	space, err := a.auth.CreateSpace(r.Context(), session(r), body.Name, body.Timezone)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	a.seed(r.Context(), store.Who{User: session(r).User, Space: space}, lang)
+	writeJSON(w, http.StatusCreated, map[string]any{"space_id": space})
 }
 
 func (a *api) loginBegin(w http.ResponseWriter, r *http.Request) {

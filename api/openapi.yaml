@@ -395,6 +395,34 @@ paths:
               schema: { type: object, additionalProperties: false, required: [spaces], properties: { spaces: { type: array, items: { $ref: "#/components/schemas/Space" } } } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Make one more space, empty, for someone who administers one (`admin_required` otherwise), after a recent confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, timezone]
+              properties:
+                name: { type: string, maxLength: 100 }
+                timezone: { type: string }
+                language: { type: string, enum: [fr, en, de, it], description: "Of the starting categories; fr when absent" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [space_id]
+                properties:
+                  space_id: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /spaces/{space}:
     delete:
       summary: Delete the space. Unreachable at once, erased 30 days later; until then the operator may restore it

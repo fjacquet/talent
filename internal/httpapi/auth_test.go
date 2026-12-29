@@ -437,6 +437,28 @@ func TestInvitationOfAFormerAdmin(t *testing.T) {
 	c.problem(c.do("POST", "/invitations/accept/begin", map[string]string{"token": token, "name": "Ben"}), 410, "invitation_unusable")
 }
 
+func TestCreateASecondSpace(t *testing.T) {
+	w := newWorld(t)
+	ann, first := w.founder("Ann")
+	cleo, _ := w.founder("Cleo")
+	chalet := map[string]string{"name": " Chalet ", "timezone": "UTC", "language": "de"}
+	second := ann.want(ann.do("POST", "/spaces", chalet), 201)["space_id"].(string)
+	if got := ann.spaces(); len(got) != 2 || !slices.Contains(got, first) || !slices.Contains(got, second) {
+		t.Fatalf("spaces = %v", got)
+	}
+	if n := w.count("SELECT count(*) FROM talent.membership WHERE space_id = $1 AND role = 'admin'", second); n != 1 {
+		t.Fatalf("%d administrators", n)
+	}
+	if n := w.count("SELECT count(*) FROM talent.category WHERE space_id = $1 AND name = 'Lebensmittel'", second); n != 1 {
+		t.Fatalf("starting categories in German: %d", n)
+	}
+	cleo.problem(cleo.do("GET", "/spaces/"+second, nil), 404, "not_found")
+	ann.problem(ann.do("POST", "/spaces", map[string]string{"name": " ", "timezone": "UTC"}), 400, "invalid_request")
+
+	w.pass(time.Hour)
+	ann.problem(ann.do("POST", "/spaces", chalet), 403, "reauth_required")
+}
+
 func TestJoinWithExistingAccount(t *testing.T) {
 	w := newWorld(t)
 	ann, space := w.founder("Ann")

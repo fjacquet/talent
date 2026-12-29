@@ -958,7 +958,45 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Make one more space, empty, for someone who administers one (`admin_required` otherwise), after a recent confirmation */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        timezone: string;
+                        /**
+                         * @description Of the starting categories; fr when absent
+                         * @enum {string}
+                         */
+                        language?: "fr" | "en" | "de" | "it";
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            space_id: string;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

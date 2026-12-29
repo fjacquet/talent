@@ -66,6 +66,8 @@ var matrix = []row{
 	{"POST /api/v1/me/credentials/finish", "", `{"credential":{}}`, [people]int{401, 401, 401, 401, 401, 401, 401, 401, 401, 401}},
 	{"POST /api/v1/me/recovery-codes", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
 	{"GET /api/v1/spaces", "", "", [people]int{200, 200, 200, 200, 200, 200, 200, 200, 200, 401}},
+	// For who administers a space, whichever it is.
+	{"POST /api/v1/spaces", "", `{"name":"Second","timezone":"Europe/Zurich","language":"fr"}`, [people]int{201, 403, 403, 403, 403, 201, 201, 201, 403, 401}},
 	{"GET /api/v1/spaces/{space}", "/spaces/{space}", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	// The name of the first space; David types it for the second too.
 	{"DELETE /api/v1/spaces/{space}", "/spaces/{space}", `{"name":"Hidden-space"}`, [people]int{204, 403, 403, 403, 403, 204, 422, 404, 404, 401}},

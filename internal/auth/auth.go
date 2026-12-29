@@ -366,6 +366,31 @@ func (s *Service) Join(ctx context.Context, sess Session, token, spaceName, time
 	return space, created && err == nil, err
 }
 
+// CreateSpace makes one more space for someone who administers one already: who hosts the server let that
+// person in as the head of a family, while a mere member was let in by another.
+func (s *Service) CreateSpace(ctx context.Context, sess Session, name, timezone string) (space uuid.UUID, err error) {
+	name, zone, err := cleanSpace(name, timezone)
+	if err != nil {
+		return space, err
+	}
+	err = s.write(ctx, func(tx pgx.Tx) error {
+		if err := holdSession(ctx, tx, sess); err != nil {
+			return err
+		}
+		var admin bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM membership m JOIN space s ON s.id = m.space_id
+			WHERE m.user_id = $1 AND m.role = 'admin' AND s.deleted_at IS NULL)`, sess.User).Scan(&admin); err != nil {
+			return err
+		}
+		if !admin {
+			return ErrNotAdmin
+		}
+		space, err = addSpace(ctx, tx, name, zone, sess.User)
+		return err
+	})
+	return space, err
+}
+
 // Space is one of the spaces of a person.
 type Space struct {
 	ID   uuid.UUID `json:"id"`

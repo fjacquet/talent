@@ -10,7 +10,7 @@ import { useRefresh } from '../api/queries'
 import { addPasskey, signalKeys } from '../auth/passkey'
 import { useReauth } from '../auth/reauth'
 import { privacyPage, unanswered } from '../auth/Invitation'
-import { chooseSpace, useSession } from '../auth/session'
+import { administers, useSession } from '../auth/session'
 import { dateText, shiftDate, today } from '../lib/dateInput'
 import { DeviceStorage, NeedsNetwork, SignOutButton } from '../offline/Offline'
 import { LanguageSelect } from '../shell/LanguageSelect'
@@ -77,20 +77,6 @@ export function Settings() {
         </div>
         <div className="stack">
           <h2>{t('family')}</h2>
-          {several && (
-            <Card>
-              <label className="language">
-                <span>{t('familyShown')}</span>
-                <select value={space.id} onChange={(event) => chooseSpace(event.target.value)}>
-                  {me.spaces.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </Card>
-          )}
           <Card className="links">
             <Link to="/settings/family" className="link-row">
               <span className="disc disc-blue" aria-hidden="true">
@@ -99,6 +85,15 @@ export function Settings() {
               <span>{space.name}</span>
               <ChevronRight aria-hidden="true" />
             </Link>
+            {administers(me) && (
+              <Link to="/settings/family/new" className="link-row">
+                <span className="disc disc-blue" aria-hidden="true">
+                  <Plus />
+                </span>
+                <span>{t('newFamily')}</span>
+                <ChevronRight aria-hidden="true" />
+              </Link>
+            )}
             <Link to="/settings/categories" className="link-row">
               <span className="disc disc-green" aria-hidden="true">
                 <Shapes />

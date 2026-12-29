@@ -28,6 +28,10 @@ func TestRevocationDuringAWrite(t *testing.T) {
 			func(_ *testing.T, _ *world, _ *client, space string) (string, string) {
 				return "/spaces/" + space + "/invitations", ""
 			}},
+		"new space": {"membership", "INSERT", "SELECT count(*) FROM talent.space",
+			func(_ *testing.T, _ *world, _ *client, _ string) (string, string) {
+				return "/spaces", `{"name":"Den","timezone":"UTC"}`
+			}},
 		"join": {"membership", "INSERT", "SELECT count(*) FROM talent.membership",
 			func(t *testing.T, w *world, _ *client, _ string) (string, string) {
 				return "/invitations/join", `{"token":"` + w.spaceInvitation() + `","space_name":"Den","timezone":"UTC"}`
