@@ -26,6 +26,8 @@ cd web && npm run api                                      # after a change of a
 # e2e/auth.spec.ts needs Docker too: it runs the binary against a throwaway PostgreSQL (e2e/fixtures.ts)
 ```
 
+Browser tests reach a screen with `toScreen(page, '/path')`, never by the menus: only `menu.spec.ts` clicks there, so that a moved entry breaks one test and not thirty.
+
 Before a push, all of `make check` passes locally: the CI confirms, it does not discover. Run one heavy suite at a time (Playwright, Go tests with Docker), also across worktrees and agents: side by side they time out.
 
 Try it by hand: `docker compose up --build --wait` runs the working tree and a PostgreSQL of its own on http://localhost:8080 (`compose.yaml` at the root; `deploy/compose.yaml` is the one for servers).
@@ -90,7 +92,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 ## Conventions
 
-- Code, comments and commit messages in English. Interface text always in both `fr.json` and `en.json`; a test compares their keys.
+- Code, comments and commit messages in English. Interface text always in the four languages (`fr`, `en`, `de`, `it`), with the words of `web/src/i18n/glossary.md`; a test compares their keys. Swiss spelling: never « ß ». What the server writes follows the same rule (`ledger.Languages`).
 - Versions are exact in `package.json`, and CI actions and base images are pinned by digest. TypeScript stays on 5.x because `openapi-typescript` requires it.
 - This repository is public. No personal name, account, label, domain or server detail in code, documents, tests or commit messages: the address comes from `TALENT_ORIGIN`.
 - Logs never contain an amount, a label or a token. Real bank statements never enter Git; `/private/` is ignored for them.
