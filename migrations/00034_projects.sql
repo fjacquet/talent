@@ -96,3 +96,39 @@ BEGIN
   RETURN NULL;
 END $$;
 -- +goose StatementEnd
+
+-- An account deleted with all it holds takes along what the imports kept of it: the lines as read, and the
+-- import itself, whoever made it, once nothing of it is left on another account.
+-- +goose StatementBegin
+CREATE FUNCTION talent.forget_imports(p_account uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = talent, pg_temp AS $$
+DECLARE
+  sid uuid := nullif(current_setting('app.space_id', true), '')::uuid;
+BEGIN
+  IF p_account NOT IN (SELECT accounts_at(4::smallint)) THEN
+    RAISE EXCEPTION 'not_found' USING ERRCODE = '42501';
+  END IF;
+  DELETE FROM history_entry WHERE space_id = sid AND account_id = p_account;
+  DELETE FROM import i WHERE i.space_id = sid AND i.state = 'done'
+    AND EXISTS (SELECT FROM import_account x WHERE x.space_id = sid AND x.import_id = i.id AND x.account_id = p_account)
+    AND NOT EXISTS (SELECT FROM import_account x WHERE x.space_id = sid AND x.import_id = i.id AND x.account_id <> p_account)
+    AND NOT EXISTS (SELECT FROM bank_line l WHERE l.space_id = sid AND l.import_id = i.id)
+    AND NOT EXISTS (SELECT FROM history_entry h WHERE h.space_id = sid AND h.import_id = i.id);
+  DELETE FROM import_row r USING import i WHERE r.space_id = sid AND r.account_id = p_account
+    AND i.space_id = sid AND i.id = r.import_id AND i.state = 'done';
+END $$;
+-- +goose StatementEnd
+REVOKE EXECUTE ON FUNCTION talent.forget_imports(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION talent.forget_imports(uuid) TO talent_app;
+GRANT SELECT, DELETE ON talent.import, talent.import_row, talent.import_account TO talent_policy;
+GRANT SELECT, DELETE ON talent.history_entry TO talent_policy;
+ALTER FUNCTION talent.forget_imports(uuid) OWNER TO talent_policy;
+
+-- Those left by the accounts deleted since version 0.9.1: they name accounts that are all gone.
+SET LOCAL ROLE talent_policy;
+DELETE FROM talent.import i WHERE i.state = 'done'
+  AND EXISTS (SELECT FROM talent.import_account x WHERE x.space_id = i.space_id AND x.import_id = i.id)
+  AND NOT EXISTS (SELECT FROM talent.import_account x WHERE x.space_id = i.space_id AND x.import_id = i.id AND x.account_id IS NOT NULL)
+  AND NOT EXISTS (SELECT FROM talent.bank_line l WHERE l.space_id = i.space_id AND l.import_id = i.id)
+  AND NOT EXISTS (SELECT FROM talent.history_entry h WHERE h.space_id = i.space_id AND h.import_id = i.id);
+RESET ROLE;

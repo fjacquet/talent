@@ -72,6 +72,8 @@ export function Choose({ start, forget, from }: { start: (files: File[]) => void
           ) : past.data.length === 0 ? (
             <p className="hint">{t('importNone')}</p>
           ) : (
+            <>
+            <p className="hint">{t('importPastHint')}</p>
             <ul className="card list imports">
               {past.data.map((i) => (
                 <li key={i.id} className="item">
@@ -85,11 +87,12 @@ export function Choose({ start, forget, from }: { start: (files: File[]) => void
                     </small>
                   </div>
                   <Button variant="link" aria-label={t('importUndoOf', { file: i.file_name })} onPress={() => setUndoing(i)}>
-                    {t('cancel')}
+                    {t('importRemove')}
                   </Button>
                 </li>
               ))}
             </ul>
+            </>
           )}
         </div>
       </div>

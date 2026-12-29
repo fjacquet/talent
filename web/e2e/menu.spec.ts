@@ -157,7 +157,7 @@ test('at the top, each area opens on its screens', async ({ page, server, authen
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await expect(title(page, 'Échéances')).toBeVisible()
+  await expect(title(page, 'Projets')).toBeVisible()
   await expect(nav(page).locator('.entry-fold > [aria-current="page"]')).toHaveText('Budget')
   await expect(nav(page).getByRole('link', { name: 'Budgets', exact: true })).toBeHidden()
   await accessible(page, 'areas at the top')

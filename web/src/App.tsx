@@ -42,6 +42,7 @@ import { Settings } from './settings/Settings'
 import { AreaPage, AreasPage } from './shell/AreaPage'
 import { Shell } from './shell/Shell'
 import { ControlPage } from './statements/ControlPage'
+import { ProjectPage, Projects } from './projects/Projects'
 import { StatementPage } from './statements/StatementPage'
 import { StatementsPage } from './statements/StatementsPage'
 import { TodoPage } from './todo/TodoPage'
@@ -108,6 +109,8 @@ export function App() {
                           <Route path="/budgets" element={online(<Budgets />)} />
                           <Route path="/budgets/new" element={online(<BudgetScreen />)} />
                           <Route path="/budgets/:id" element={online(<BudgetScreen />)} />
+                          <Route path="/projects" element={online(<Projects />)} />
+                          <Route path="/projects/:id" element={online(<ProjectPage />)} />
                           <Route path="/goals/new" element={online(<GoalScreen />)} />
                           <Route path="/goals/:id" element={online(<GoalScreen />)} />
                           <Route path="/import/*" element={online(<ImportFlow />)} />

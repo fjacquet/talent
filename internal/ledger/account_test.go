@@ -247,6 +247,13 @@ func TestDeleteAccountWithAllItHolds(t *testing.T) {
 			t.Errorf("the other side: %+v", o)
 		}
 	}
+	// The list of the imports, and what it had kept of the file, went along.
+	if list, err := b.Imports(ctx, b.Alice); err != nil || len(list) != 0 {
+		t.Errorf("imports left: %+v %v", list, err)
+	}
+	if n := b.rowCount("SELECT count(*) FROM talent.import_row"); n != 0 {
+		t.Errorf("%d lines of the file are still there", n)
+	}
 	// What can be undone is asked without a failure, and the same file is read again as new.
 	_, err = b.NextUndo(ctx, b.Alice)
 	b.must(err)

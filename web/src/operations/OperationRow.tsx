@@ -17,6 +17,8 @@ type Props = {
   accounts: Map<string, Pick<Account, 'name'>>
   categories: Map<string, Pick<Category, 'name' | 'icon' | 'color'>>
   space: string
+  /** While several are chosen: a box in place of the way to the operation. */
+  pick?: { ticked: (id: string) => boolean; offered: (o: Operation) => boolean; onTick: (o: Operation, ticked: boolean) => void }
   /** Its place in the whole list, from 1: only a part of a long one is in the page. */
   position?: number
   total?: number
@@ -39,7 +41,7 @@ export function operationTitle(o: Operation, accounts: Props['accounts'], catego
   return other ? t(`${way}${out ? 'To' : 'From'}`, { account: other }) : t(out ? 'transferSent' : 'transferReceived')
 }
 
-export function OperationRow({ operation: o, accounts, categories, space, position, total }: Props) {
+export function OperationRow({ operation: o, accounts, categories, space, pick, position, total }: Props) {
   const { t, i18n } = useTranslation()
   const { transfer, state } = o
   const out = o.amount.amount.startsWith('-')
@@ -72,23 +74,35 @@ export function OperationRow({ operation: o, accounts, categories, space, positi
   ]
 
   const amount = <Money value={o.amount.amount} currency={o.amount.currency} signed />
+  const text = (
+    <>
+      <span className="who">{title}</span>
+      <span className={state === 'planned' ? 'amount planned' : 'amount'}>{state === 'cancelled' ? <s>{amount}</s> : amount}</span>
+      <span className="sub">
+        {o.status === 'locked' && <Lock aria-hidden="true" className="locked-mark" />}
+        {sub.filter(Boolean).join(' · ')}
+      </span>
+    </>
+  )
   return (
     <li className={['op', state, transfer && 'transfer'].filter(Boolean).join(' ')} aria-posinset={position} aria-setsize={total}>
-      <Link to={`/operations/${o.id}`} state={{ fromList: true }} data-id={o.id}>
-        {transfer ? (
-          <span className="disc disc-slate" aria-hidden="true">
-            <ArrowLeftRight />
-          </span>
-        ) : (
-          <Disc name={title} logo={logoUrl(space, o.logo)} icon={category?.icon ?? (o.payee ? undefined : 'tag')} color={category?.color} />
-        )}
-        <span className="who">{title}</span>
-        <span className={state === 'planned' ? 'amount planned' : 'amount'}>{state === 'cancelled' ? <s>{amount}</s> : amount}</span>
-        <span className="sub">
-          {o.status === 'locked' && <Lock aria-hidden="true" className="locked-mark" />}
-          {sub.filter(Boolean).join(' · ')}
-        </span>
-      </Link>
+      {pick ? (
+        <label>
+          <input type="checkbox" checked={pick.ticked(o.id)} disabled={!pick.offered(o)} onChange={(event) => pick.onTick(o, event.target.checked)} />
+          {text}
+        </label>
+      ) : (
+        <Link to={`/operations/${o.id}`} state={{ fromList: true }} data-id={o.id}>
+          {transfer ? (
+            <span className="disc disc-slate" aria-hidden="true">
+              <ArrowLeftRight />
+            </span>
+          ) : (
+            <Disc name={title} logo={logoUrl(space, o.logo)} icon={category?.icon ?? (o.payee ? undefined : 'tag')} color={category?.color} />
+          )}
+          {text}
+        </Link>
+      )}
     </li>
   )
 }

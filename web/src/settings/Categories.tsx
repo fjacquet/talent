@@ -39,7 +39,7 @@ export function Categories() {
     <button type="button" className="link-row" onClick={() => setTarget({ category: c })}>
       <Disc name={c.name} icon={c.icon} color={c.color} />
       <span>{c.name}</span>
-      <span className="hint">{t(`sense_${c.sense}`)}</span>
+      <span className="hint">{c.is_fixed && c.sense !== 'income' ? t('fixedMark') : t(`sense_${c.sense}`)}</span>
     </button>
   )
   return (
@@ -111,6 +111,7 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
   const [icon, setIcon] = useState<Icon>(category?.icon ?? 'tag')
   const [pickedColor, setColor] = useState(category?.color)
   const [tax, setTax] = useState<Heading>(category?.tax ?? '')
+  const [markedFixed, setFixed] = useState<boolean>()
   const [deleting, setDeleting] = useState(false)
   const [merging, setMerging] = useState(false)
   const [replacement, setReplacement] = useState('')
@@ -118,6 +119,7 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
   // Until one chooses, a new subcategory is like its mother.
   const sense = pickedSense ?? mother?.sense ?? 'expense'
   const color = pickedColor ?? mother?.color ?? 'slate'
+  const fixed = markedFixed ?? (category ? !!category.is_fixed : !!mother?.is_fixed)
   const path = { space: space.id }
 
   async function done() {
@@ -126,7 +128,8 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
   }
 
   async function save() {
-    const body = { name, sense, icon, color, tax }
+    // Untouched, it goes on following its mother or what is proposed.
+    const body = { name, sense, icon, color, tax, ...(markedFixed !== undefined && { fixed }) }
     if (!category) {
       await api.POST('/spaces/{space}/categories', { params: { path }, body: { ...body, parent_id: parent || null } })
     } else {
@@ -244,6 +247,15 @@ function Editor({ target: { category, parent: under }, list, onClose }: { target
             ))}
           </div>
         </fieldset>
+        {sense !== 'income' && (
+          <label className="check">
+            <input type="checkbox" checked={fixed} onChange={(event) => setFixed(event.target.checked)} />
+            <span>
+              {t('fixedCategory')}
+              <small className="hint">{t('fixedCategoryHint')}</small>
+            </span>
+          </label>
+        )}
         <fieldset>
           <legend>{t('color')}</legend>
           <div className="choices">

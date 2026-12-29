@@ -25,7 +25,8 @@ est absent.
 | `family` | `id`, `name`, `timezone`. |
 | `members[]` | `id`, `name`, `role` (`admin` ou `member`). |
 | `former_members[]` | Ceux qui ont quitté la famille et que l'historique nomme : `id`, `name`. |
-| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`, `tax` (rubrique choisie pour le dossier impôts, `none` : aucune), `shops` et `people` (guident la recherche des logos). |
+| `categories[]` | `id`, `name`, `sense` (`expense`, `income`, `both`), `parent_id`, `icon`, `color`, `tax` (rubrique choisie pour le dossier impôts, `none` : aucune), `fixed` (dépense fixe, telle que choisie), `shops` et `people` (guident la recherche des logos). |
+| `projects[]` | Les projets de la famille : `id`, `name`, `amount` (montant prévu), `closed_at` (terminé). |
 | `known_labels[]` | Noms connus : `kind` (`name` ou `word`), `sense`, `label`, `category_id`, `position` (entre deux mots trouvés, le plus petit l'emporte). |
 | `known_sites[]` | Sites des commerçants : `label`, `site` (absent : refusé), `file` (le logo dans le ZIP). |
 | `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`, `merged_into` (un ancien nom, fusionné dans ce tiers, qui y mène toujours). |
@@ -58,7 +59,7 @@ et `unpriced[]` (ce qui n'a pas de cours : `currency`, `name` à partir du droit
 **`logo`** : `id`, `file` (le chemin dans le ZIP), `site` (d'où vient l'image, s'il est connu).
 
 **Opération** : `id`, `account_id`, `amount`, `operated_on`, `booked_on`, `value_on`, `payee`,
-`payee_id`, `note`, `original` (montant dans la devise d'origine), `printed_rate`, `state`
+`payee_id`, `note`, `project_id`, `original` (montant dans la devise d'origine), `printed_rate`, `state`
 (`planned`, `posted`, `cancelled`), `status` (le libellé qui s'en déduit), `cleared_by`, `cleared_at`,
 `statement_id`, `created_by`, `version`, `splits[]` et `transfer`.
 

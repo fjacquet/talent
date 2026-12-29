@@ -48,7 +48,7 @@ export function billsIn(texts: string[]): Bill[] {
   return bills
 }
 
-export type BillStart = Pick<Input, 'account_id' | 'payee' | 'note' | 'splits'> & { amount?: Input['amount'] }
+export type BillStart = Pick<Input, 'account_id' | 'payee' | 'note' | 'project_id' | 'splits'> & { amount?: Input['amount'] }
 
 /** The start of an expense from a bill: on the preferred account, else as the form chooses; none in another currency. */
 export function billInput(bill: Bill, accounts: Account[], preferred: string | null): BillStart | undefined {

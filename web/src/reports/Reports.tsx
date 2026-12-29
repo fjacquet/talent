@@ -20,6 +20,7 @@ import { useChart } from '../ui/useChart'
 import { compare } from './compare'
 import { refinements } from './refine'
 import { Comparison } from './Comparison'
+import { Rising } from './Rising'
 import { SavingsRate } from './SavingsRate'
 import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
 import { Sankey } from './Sankey'
@@ -325,6 +326,7 @@ export function Reports() {
               </Fragment>
             )
           })}
+          {side === 'spent' && by === 'category' && !comparison && <Rising names={names} />}
           {report.data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
               {t('outOfRange', { currency })}

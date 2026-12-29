@@ -54,6 +54,13 @@ Si un autre montant était prévu pour plus tard, la case le dit avant d'enregis
 dès mars »). **Annuler**, dans le message, remet tous les montants comme ils étaient, ceux prévus plus tard
 compris. Si le montant a changé entre-temps, rien n'est écrit et la case montre le montant actuel. On ajoute une ligne au mois sous le tableau et on en retire une au bout de sa rangée.
 
+## Déjà engagé
+
+Une barre dit quelle part du budget est prise avant que vous ne choisissiez quoi que ce soit : **Fixe**, **À ajuster**, et
+**Reste** quand le budget a une ligne de revenus. Les parts sont celles des revenus prévus, ou sans eux des dépenses
+prévues. Chaque ligne compte pour un mois, même à l'année ou au trimestre. **Fixe** se règle dans chaque
+[catégorie](categories.md#les-categories) ; **Autres catégories** est à ajuster.
+
 ## Changer un budget
 
 **Modifier**, en haut à droite de la page Budgets, est réservé à la personne qui l'a créé.

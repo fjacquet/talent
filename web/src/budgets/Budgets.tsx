@@ -18,6 +18,7 @@ import { D } from '../money/money'
 import { Bar } from './Bar'
 import { BudgetAnswer } from './BudgetAnswer'
 import { BudgetTables } from './BudgetTable'
+import { Committed } from './Committed'
 import { lineName } from './lineName'
 import { Proposals, ThisMonth } from './Provision'
 import { elapsed, otherDays, progress, rest, some, tightest, warning } from './model'
@@ -93,6 +94,9 @@ export function Budgets() {
           <p>{t('noBudget')}</p>
         </Card>
       )}
+      {budgets.data.map((budget) => (
+        <Committed key={budget.id} budget={budget} name={several ? budget.name : undefined} categories={books.categories} />
+      ))}
       <ThisMonth goals={goals.data.goals} />
       <div className={old} aria-busy={budgets.isPlaceholderData}>
         {/* A table to work with on a computer, once the month asked for is there; a list to read on a phone. */}

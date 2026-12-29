@@ -93,6 +93,10 @@ func emptyAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	}
 	_, err := run("DELETE FROM trade"+here, "DELETE FROM price"+here, "DELETE FROM allocation"+here,
 		"DELETE FROM bank_line"+here, "DELETE FROM operation"+here)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "SELECT forget_imports($1)", id)
 	return err
 }
 

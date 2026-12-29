@@ -49,6 +49,7 @@ export const areas: readonly Area[] = [
     screens: [
       { to: '/budgets', label: 'budgets' },
       { to: '/budgets#goals', label: 'navGoals', also: ['/goals'] },
+      { to: '/projects', label: 'projects' },
       { to: '/schedules', label: 'schedules' },
       { to: '/schedules/regular', label: 'regulars' },
       { to: '/reports/forecast', label: 'forecast', also: ['/reports/leeway'] },

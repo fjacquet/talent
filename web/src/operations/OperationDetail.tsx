@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type Operation } from '../api/client'
 import { membersQuery, useBooks, useRefresh } from '../api/queries'
-import type { components } from '../api/schema'
+import type { components, paths } from '../api/schema'
 import { useSession } from '../auth/session'
 import { regional } from '../i18n'
 import { dateText, shiftDate, today } from '../lib/dateInput'
@@ -15,6 +15,7 @@ import { BankActions } from '../linking/BankActions'
 import { isZero } from '../linking/queries'
 import { formatMoney, type Money as Amount } from '../money/money'
 import { useOffline } from '../offline/Offline'
+import { ProjectChoice, ProjectName } from '../projects/ProjectChoice'
 import { RuleDialog, type Rule } from '../rules/Rules'
 import { ruleText } from '../rules/ruleText'
 import { OccurrenceActions } from '../schedules/OccurrenceActions'
@@ -208,13 +209,23 @@ function Content({ operation: o, books }: { operation: Operation; books: Books }
           {!isZero(o.bank.left) && <p>{t('bankLeft', { amount: formatMoney(o.bank.left, i18n.language).replace('-', '−') })}</p>}
         </Card>
       )}
-      {(o.note || o.value_on || o.original) && (
+      {(o.note || o.value_on || o.original || o.project_id) && (
         <Card>
           <dl className="facts">
             {o.note && (
               <div>
                 <dt>{t('note')}</dt>
                 <dd>{o.note}</dd>
+              </div>
+            )}
+            {o.project_id && (
+              <div>
+                <dt>{t('project')}</dt>
+                <dd>
+                  <Link to={`/projects/${o.project_id}`}>
+                    <ProjectName id={o.project_id} />
+                  </Link>
+                </dd>
               </div>
             )}
             {o.value_on && (
@@ -246,26 +257,12 @@ function LineOptions({ operation: o, books }: { operation: Operation; books: Boo
   const lines = o.splits.filter((s) => s.kind === 'category')
   if (!lines.length || offline) return null
 
-  const set = (id: string, part: Flags) =>
+  const change = (part: Omit<paths['/spaces/{space}/operations/{id}']['patch']['requestBody']['content']['application/json'], 'version'>) =>
     run(async () => {
       try {
         await api.PATCH('/spaces/{space}/operations/{id}', {
           params: { path: { space: space.id, id: o.id } },
-          body: {
-            version: o.version,
-            splits: o.splits.map((s) => {
-              const next = s.id === id ? { ...s, ...part } : s
-              return {
-                // A line of the money of a movement has no option: such an operation has no category line.
-                kind: next.kind as Exclude<typeof next.kind, 'trade'>,
-                ...(next.kind === 'category' && { category_id: next.category_id ?? null }),
-                amount: next.amount,
-                refund: next.refund,
-                ...(next.note && { note: next.note }),
-                ...flags(next),
-              }
-            }),
-          },
+          body: { version: o.version, ...part },
         })
       } catch (failure) {
         throw failure instanceof ApiError && failure.current ? new ApiError(409, 'changed_meanwhile') : failure
@@ -273,9 +270,27 @@ function LineOptions({ operation: o, books }: { operation: Operation; books: Boo
         await refresh()
       }
     })
+  const set = (id: string, part: Flags) =>
+    change({
+      splits: o.splits.map((s) => {
+        const next = s.id === id ? { ...s, ...part } : s
+        return {
+          // A line of the money of a movement has no option: such an operation has no category line.
+          kind: next.kind as Exclude<typeof next.kind, 'trade'>,
+          ...(next.kind === 'category' && { category_id: next.category_id ?? null }),
+          amount: next.amount,
+          refund: next.refund,
+          ...(next.note && { note: next.note }),
+          ...flags(next),
+        }
+      }),
+    })
 
   return (
     <Details>
+      {!o.transfer && (
+        <ProjectChoice value={o.project_id ?? ''} currency={o.amount.currency} disabled={busy} onChange={(id) => void change({ project_id: id || null })} />
+      )}
       {lines.map((line) => (
         <fieldset key={line.id} className="ticks" disabled={busy}>
           <legend>

@@ -14,6 +14,11 @@ s'affiche traduite.
 
 Une catégorie peut aussi dire où ses lignes vont dans le [dossier impôts](impots.md).
 
+**Dépense fixe** marque ce qui se change difficilement d'un mois à l'autre. Au départ : Logement, Abonnements, Assurances,
+Assurance Maladie, Frais Bancaires, Hypothèques, Impôts, Taxes et Utilités. Une sous-catégorie suit sa catégorie tant que
+vous n'avez rien choisi pour elle. Cette marque sert à la [part déjà engagée](budgets.md#deja-engage) du budget, à
+[Si la paie s'arrête](rapports.md#si-la-paie-sarrete) et à [Ce qui monte](rapports.md#ce-qui-monte).
+
 ## Fusionner deux catégories
 
 Ouvrez une catégorie, puis **Fusionner avec…**. Tout ce qu'elle contient passe dans l'autre : les

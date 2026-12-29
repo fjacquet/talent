@@ -36,6 +36,13 @@ reprend les sommes des rapports, sans virements, ajustements ni lignes exclues :
 rembourser le capital d'un prêt n'est donc pas une dépense. Sans rien de reçu, pas de taux ; quand la
 dépense dépasse, la page dit de combien.
 
+## Ce qui monte
+
+Sous les dépenses par catégorie, au plus trois catégories qui coûtent nettement plus : la moyenne des trois derniers mois
+entiers dépasse celle des mois d'avant d'un dixième au moins, et de 20 par mois au moins. Seulement ce qui peut s'ajuster :
+ni les dépenses fixes, ni les [projets](projets.md). Il faut six mois entiers ; rien ne monte, rien ne s'affiche. Ce bloc
+regarde vos comptes de tous les jours, quels que soient la période et les comptes du rapport.
+
 ## Cumul d'une catégorie
 
 Ouverte depuis un rapport par catégorie, ou depuis le Sankey, la liste commence par une
@@ -171,3 +178,17 @@ devise) : en plus ou en moins, une fois ou chaque mois, à partir d'une date à 
 courbe prévue reste, celle de l'hypothèse s'ajoute en traits et points ; au-dessus du formulaire viennent son
 point le plus bas, « au lieu de » celui de la prévision, et le jour où le solde minimal serait franchi. Tout est
 calculé dans votre navigateur : rien n'est envoyé ni gardé, et quitter la page efface l'hypothèse.
+
+### Si la paie s'arrête
+
+En bas de **Prévision**, combien de mois entiers votre argent dure sans aucun revenu.
+
+- **L'argent disponible** : les comptes courants, d'épargne et d'espèces du total, moins ce que doivent les cartes. Ni le
+  2e pilier, ni le 3a, ni les titres, ni les biens.
+- **Ce qui part chaque mois** : la moyenne des douze derniers mois entiers au plus, trois au moins, et les remboursements
+  d'emprunts. Les [projets](projets.md) n'y sont pas.
+- **Le curseur** dit ce que vous garderiez des dépenses à ajuster, courses comprises : 100 %, la vie d'aujourd'hui ; 0 %,
+  les seules [dépenses fixes](categories.md#les-categories).
+
+Avec moins de douze mois, des factures annuelles peuvent manquer : la page le dit. Un compte dont vous ne voyez que le
+solde n'est pas compté.

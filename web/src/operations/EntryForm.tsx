@@ -166,6 +166,7 @@ function Form({ initial: given, copy, bill, queued: correcting, onQueued, accoun
   )
   const setCategory = (id: string | null) => setChosen({ id, way: direction })
   const [note, setNote] = useState(source?.note ?? '')
+  const [project, setProject] = useState(copy?.project_id ?? '')
   const [valueOn, setValueOn] = useState(initial?.value_on ?? entry?.input.value_on ?? '')
   const [repeat, setRepeat] = useState<Unit | ''>(monthly ? 'month' : '')
   // Undefined: each line keeps its own.
@@ -275,7 +276,7 @@ function Form({ initial: given, copy, bill, queued: correcting, onQueued, accoun
       if (initial) saved = await change(wanted)
       else {
         try {
-          const data = await enter(me.id, space.id, { id, ...wanted }, queuedAs.current)
+          const data = await enter(me.id, space.id, { id, ...wanted, ...(project && { project_id: project }) }, queuedAs.current)
           if (data) saved = { operation: data, written: 'yes' }
         } catch (error) {
           if (!entry && error instanceof ApiError && error.code === 'unauthenticated') {
@@ -492,6 +493,9 @@ function Form({ initial: given, copy, bill, queued: correcting, onQueued, accoun
                   flagged={flagged}
                   setFlagged={setFlagged}
                   marks={marks}
+                  project={initial ? undefined : project}
+                  setProject={setProject}
+                  currency={currency}
                 />
               </div>
             </div>

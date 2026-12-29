@@ -171,8 +171,9 @@ reliez la ligne à la bonne depuis **Lignes à relier** : voir [Contrôler avec 
 
 ## Revenir en arrière
 
-**Annuler cet import**, ou **Annuler** dans la liste des imports, retire tout le fichier : les opérations
+**Annuler cet import**, ou **Retirer** dans la liste des imports, retire tout le fichier : les opérations
 ajoutées sont supprimées, les saisies reliées redeviennent comme avant. **Défaire**, juste après un
 import, fait de même. Talent refuse si une de ces opérations a été modifiée depuis ou fait partie d'un
 relevé validé, ou si un compte concerné est clôturé. On ne peut pas retirer une seule ligne. Un compte créé
-par l'import reste.
+par l'import reste. La liste ne sert qu'à cela : les doublons sont reconnus sans elle. Effacer un compte avec tout ce qu'il
+contient enlève aussi ses imports.
