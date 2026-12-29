@@ -420,73 +420,77 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
           {why && !sides && <p className="card">{t(why === 'verified' ? 'amountVerified' : 'amountHidden')}</p>}
           {locked && !why && <p className="card">{t('amountSplit')}</p>}
           {kind === 'transfer' ? (
-            <>
+            <div className="columns wide">
               {transfer.body}
               {/* Asked for from the schedules: a transfer that comes back is one too. */}
               {monthly && !offline && <RepeatRow value={repeat} onChange={setRepeat} />}
-            </>
+            </div>
           ) : (
-            <>
-              <EntryWhat
-                side={side}
-                direction={direction}
-                counterpart={counterpart}
-                account={account}
-                payee={payee}
-                setPayee={setPayee}
-                known={known}
-                suggestions={suggestions}
-                category={category}
-                setLogoFor={setLogoFor}
-                adjustment={adjustment}
-                lines={lines}
-                setLines={setLines}
-                ordered={ordered}
-                categoryId={categoryId}
-                setCategory={setCategory}
-                division={division}
-                mode={mode}
-                setMode={setMode}
-                categories={categories}
-                amount={amount}
-                asked={asked}
-              />
-              <EntryRows
-                side={side}
-                initial={initial}
-                entry={entry}
-                offline={offline}
-                usable={usable}
-                accountId={accountId}
-                chooseAccount={chooseAccount}
-                account={account}
-                lost={lost}
-                whyId={whyId}
-                dateText={dateText}
-                setDateText={setDateText}
-                opened={opened}
-                asked={asked}
-                date={date}
-                lines={lines}
-                setLines={setLines}
-                setMode={setMode}
-                adjustment={adjustment}
-                categoryId={categoryId}
-                marks={marks}
-                repeat={repeat}
-                setRepeat={setRepeat}
-              />
-              <EntryMore
-                note={note}
-                setNote={setNote}
-                valueOn={valueOn}
-                setValueOn={setValueOn}
-                adjustment={adjustment}
-                flagged={flagged}
-                setFlagged={setFlagged}
-                marks={marks}
-              />
-            </>
+            <div className="columns">
+              <div className="stack">
+                <EntryWhat
+                  side={side}
+                  direction={direction}
+                  counterpart={counterpart}
+                  account={account}
+                  payee={payee}
+                  setPayee={setPayee}
+                  known={known}
+                  suggestions={suggestions}
+                  category={category}
+                  setLogoFor={setLogoFor}
+                  adjustment={adjustment}
+                  lines={lines}
+                  setLines={setLines}
+                  ordered={ordered}
+                  categoryId={categoryId}
+                  setCategory={setCategory}
+                  division={division}
+                  mode={mode}
+                  setMode={setMode}
+                  categories={categories}
+                  amount={amount}
+                  asked={asked}
+                />
+              </div>
+              <div className="stack">
+                <EntryRows
+                  side={side}
+                  initial={initial}
+                  entry={entry}
+                  offline={offline}
+                  usable={usable}
+                  accountId={accountId}
+                  chooseAccount={chooseAccount}
+                  account={account}
+                  lost={lost}
+                  whyId={whyId}
+                  dateText={dateText}
+                  setDateText={setDateText}
+                  opened={opened}
+                  asked={asked}
+                  date={date}
+                  lines={lines}
+                  setLines={setLines}
+                  setMode={setMode}
+                  adjustment={adjustment}
+                  categoryId={categoryId}
+                  marks={marks}
+                  repeat={repeat}
+                  setRepeat={setRepeat}
+                />
+                <EntryMore
+                  note={note}
+                  setNote={setNote}
+                  valueOn={valueOn}
+                  setValueOn={setValueOn}
+                  adjustment={adjustment}
+                  flagged={flagged}
+                  setFlagged={setFlagged}
+                  marks={marks}
+                />
+              </div>
+            </div>
           )}
         </div>
         <SaveBar

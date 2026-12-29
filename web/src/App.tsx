@@ -61,9 +61,6 @@ export function App() {
             <SessionGate>
               <UndoProvider>
                 <Routes>
-                  {/* On their own: nothing else to reach for while typing. */}
-                  <Route path="/operations/new" element={<EntryScreen />} />
-                  <Route path="/operations/:id/edit" element={<EntryScreen />} />
                   <Route
                     path="*"
                     element={
@@ -78,7 +75,9 @@ export function App() {
                           <Route path="/bank/lines" element={online(<LinesToLink />)} />
                           <Route path="/pension" element={online(<PensionPage />)} />
                           <Route path="/operations" element={<OperationsScreen />} />
+                          <Route path="/operations/new" element={<EntryScreen />} />
                           <Route path="/operations/:id" element={<OperationDetail />} />
+                          <Route path="/operations/:id/edit" element={<EntryScreen />} />
                           <Route path="/claims" element={online(<Claims />)} />
                           <Route path="/schedules" element={<Schedules />} />
                           <Route path="/schedules/regular" element={online(<RegularPage />)} />

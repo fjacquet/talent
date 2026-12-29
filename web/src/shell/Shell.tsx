@@ -43,6 +43,8 @@ export const useShowCodes = () => useContext(ShowCodes)
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname, hash } = useLocation()
   const wide = useWide()
+  // Nothing else to reach for while typing: no bar on a phone, and no key that would leave the form.
+  const entering = /^\/operations\/(new|[^/]+\/edit)$/.test(pathname)
   const navigation = useNavigationType()
   // Braces: scrollTo may answer a promise, which React would take for a clean-up.
   useEffect(() => {
@@ -63,14 +65,14 @@ export function Shell({ children }: { children: ReactNode }) {
     )
   }
   return (
-    <div className="shell">
-      <Shortcuts />
+    <div className={entering ? 'shell entering' : 'shell'}>
+      {!entering && <Shortcuts />}
       {/* One of the two only: a screen reader hears one navigation. */}
-      {wide ? <Column /> : <Bar />}
+      {wide ? <Column /> : !entering && <Bar />}
       <main>
-        <Stale />
+        {!entering && <Stale />}
         <ShowCodes.Provider value={setShown}>{children}</ShowCodes.Provider>
-        <Network />
+        {!entering && <Network />}
       </main>
     </div>
   )

@@ -126,6 +126,7 @@ function Form({ accounts }: { accounts: Account[] }) {
   return (
     <>
       <form
+        className="two-sides"
         onSubmit={(event) => {
           event.preventDefault()
           void run(create)

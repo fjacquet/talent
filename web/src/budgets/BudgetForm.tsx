@@ -260,68 +260,75 @@ function New({ accounts, categories }: { accounts: Account[]; categories: Catego
   if (!accounts.length) return <p className="card">{t('noBudgetAccount')}</p>
   return (
     <form
+      className="whole"
       onSubmit={(event) => {
         event.preventDefault()
         void run(create)
       }}
     >
-      <Card>
-        <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" />
-        {currencies.length > 1 && (
-          <label className="field">
-            <span>{t('currency')}</span>
-            <select
-              value={currency}
+      <div className="columns wide">
+        <div className="stack">
+          <Card>
+            <Field label={t('name')} value={name} onChange={setName} isRequired maxLength={100} autoComplete="off" />
+            {currencies.length > 1 && (
+              <label className="field">
+                <span>{t('currency')}</span>
+                <select
+                  value={currency}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setCurrency(next)
+                    setPicked(undefined)
+                    setLines(unproposed(lines).map((line) => inCurrency(line, currency, next)))
+                    setSaid('')
+                  }}
+                >
+                  {currencies.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <AccountChoice
+              accounts={of}
+              chosen={chosen}
               disabled={busy}
-              onChange={(event) => {
-                const next = event.target.value
-                setCurrency(next)
-                setPicked(undefined)
-                setLines(unproposed(lines).map((line) => inCurrency(line, currency, next)))
+              onChange={(ids) => {
+                setPicked(ids)
+                setLines(unproposed(lines))
                 setSaid('')
               }}
-            >
-              {currencies.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <AccountChoice
-          accounts={of}
-          chosen={chosen}
-          disabled={busy}
-          onChange={(ids) => {
-            setPicked(ids)
-            setLines(unproposed(lines))
-            setSaid('')
-          }}
-        />
-      </Card>
-      <h2>{t('budgetLines')}</h2>
-      <Button isDisabled={busy || !chosen.length} onPress={() => void run(propose)}>
-        {t('propose')}
-      </Button>
-      <p role="status" className="hint">
-        {said}
-      </p>
-      {lines.map((line, i) => (
-        <Card key={i} role="group" aria-label={t('lineNumber', { n: i + 1 })}>
-          <LineFields
-            line={line}
-            currency={currency}
-            categories={categories}
-            change={(part) => setLines(lines.map((l, n) => (n === i ? { ...l, ...part, from: 'hand' } : l)))}
-          />
-          {lines.length > 1 && (
-            <Button variant="link" className="danger" aria-label={t('removeLine', { n: i + 1 })} onPress={() => setLines(lines.filter((_, n) => n !== i))}>
-              <Trash2 aria-hidden="true" />
-              {t('removeBudgetLine')}
-            </Button>
-          )}
-        </Card>
-      ))}
-      <Button onPress={() => setLines([...lines, emptyLine()])}>{t('addLine')}</Button>
+            />
+          </Card>
+        </div>
+        <div className="stack">
+          <h2>{t('budgetLines')}</h2>
+          <Button isDisabled={busy || !chosen.length} onPress={() => void run(propose)}>
+            {t('propose')}
+          </Button>
+          <p role="status" className="hint">
+            {said}
+          </p>
+          {lines.map((line, i) => (
+            <Card key={i} role="group" aria-label={t('lineNumber', { n: i + 1 })}>
+              <LineFields
+                line={line}
+                currency={currency}
+                categories={categories}
+                change={(part) => setLines(lines.map((l, n) => (n === i ? { ...l, ...part, from: 'hand' } : l)))}
+              />
+              {lines.length > 1 && (
+                <Button variant="link" className="danger" aria-label={t('removeLine', { n: i + 1 })} onPress={() => setLines(lines.filter((_, n) => n !== i))}>
+                  <Trash2 aria-hidden="true" />
+                  {t('removeBudgetLine')}
+                </Button>
+              )}
+            </Card>
+          ))}
+          <Button onPress={() => setLines([...lines, emptyLine()])}>{t('addLine')}</Button>
+        </div>
+      </div>
       <ErrorMessage error={error} />
       <Button variant="primary" type="submit" isPending={busy} isDisabled={!chosen.length}>
         {t('createBudget')}

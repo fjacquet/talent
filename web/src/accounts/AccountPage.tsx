@@ -340,6 +340,7 @@ function Edit({ account, language }: { account: Account; language: string }) {
 
   return (
     <form
+      className="two-sides"
       onSubmit={(event) => {
         event.preventDefault()
         void run(save)

@@ -93,78 +93,80 @@ function Blocks({ data, day }: { data: Report; day: (d: string) => string }) {
 
   return (
     <>
-      {data.flows.currencies.map((f) => (
-        <Card key={f.spent.currency} className="tax-block">
-          <h2>{t('yearFlows', { currency: f.spent.currency })}</h2>
-          <dl>
-            <div>
-              <dt>{t('receivedSide')}</dt>
-              <dd>
-                <Money value={f.received.amount} currency={f.received.currency} />
-              </dd>
-            </div>
-            <div>
-              <dt>{t('spent')}</dt>
-              <dd>
-                <Money value={f.spent.amount} currency={f.spent.currency} />
-              </dd>
-            </div>
-          </dl>
-          <SavingsRate received={f.received.amount} spent={f.spent.amount} currency={f.spent.currency} />
-        </Card>
-      ))}
-      {data.flows.out_of_range?.map((currency) => (
-        <p key={currency} className="out-of-range">
-          {t('outOfRange', { currency })}
-        </p>
-      ))}
-
-      <Card className="tax-block">
-        <h2>{t('netWorth')}</h2>
-        <Ends start={data.worth_start} end={data.worth_end} />
-        {data.worth_end.left_out > 0 && <p className="hint">{t('leftOut', { count: data.worth_end.left_out })}</p>}
-        {data.started.length > 0 && (
-          <>
-            <p className="hint">{t('yearStarted')}</p>
-            <ul>
-              {data.started.map((a) => (
-                <li key={a.id}>
-                  <Link to={`/accounts/${a.id}`}>{a.name}</Link> · {day(a.opened_on)}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Card>
-      {data.pension.length > 0 && (
-        <Card className="tax-block">
-          <h2>{t('yearPension')}</h2>
-          {data.pension.map((p) => (
-            <div key={p.id}>
-              <h3>{p.name}</h3>
-              <Ends start={p.start} end={p.end} />
-            </div>
-          ))}
-        </Card>
-      )}
-
-      {data.payees.currencies
-        .filter((c) => c.spent.rows.length)
-        .map((c) => (
-          <Card key={c.currency} className="tax-block">
-            <h2>{t('yearPayees', { currency: c.currency })}</h2>
+      <div className="columns wide">
+        {data.flows.currencies.map((f) => (
+          <Card key={f.spent.currency} className="tax-block">
+            <h2>{t('yearFlows', { currency: f.spent.currency })}</h2>
             <dl>
-              {c.spent.rows.map((r) => (
-                <div key={r.id}>
-                  <dt>{r.name}</dt>
-                  <dd>
-                    <Money value={r.total.amount} currency={c.currency} />
-                  </dd>
-                </div>
-              ))}
+              <div>
+                <dt>{t('receivedSide')}</dt>
+                <dd>
+                  <Money value={f.received.amount} currency={f.received.currency} />
+                </dd>
+              </div>
+              <div>
+                <dt>{t('spent')}</dt>
+                <dd>
+                  <Money value={f.spent.amount} currency={f.spent.currency} />
+                </dd>
+              </div>
             </dl>
+            <SavingsRate received={f.received.amount} spent={f.spent.amount} currency={f.spent.currency} />
           </Card>
         ))}
+        {data.flows.out_of_range?.map((currency) => (
+          <p key={currency} className="out-of-range">
+            {t('outOfRange', { currency })}
+          </p>
+        ))}
+
+        <Card className="tax-block">
+          <h2>{t('netWorth')}</h2>
+          <Ends start={data.worth_start} end={data.worth_end} />
+          {data.worth_end.left_out > 0 && <p className="hint">{t('leftOut', { count: data.worth_end.left_out })}</p>}
+          {data.started.length > 0 && (
+            <>
+              <p className="hint">{t('yearStarted')}</p>
+              <ul>
+                {data.started.map((a) => (
+                  <li key={a.id}>
+                    <Link to={`/accounts/${a.id}`}>{a.name}</Link> · {day(a.opened_on)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Card>
+        {data.pension.length > 0 && (
+          <Card className="tax-block">
+            <h2>{t('yearPension')}</h2>
+            {data.pension.map((p) => (
+              <div key={p.id}>
+                <h3>{p.name}</h3>
+                <Ends start={p.start} end={p.end} />
+              </div>
+            ))}
+          </Card>
+        )}
+
+        {data.payees.currencies
+          .filter((c) => c.spent.rows.length)
+          .map((c) => (
+            <Card key={c.currency} className="tax-block">
+              <h2>{t('yearPayees', { currency: c.currency })}</h2>
+              <dl>
+                {c.spent.rows.map((r) => (
+                  <div key={r.id}>
+                    <dt>{r.name}</dt>
+                    <dd>
+                      <Money value={r.total.amount} currency={c.currency} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          ))}
+      </div>
 
       <h2>{t('yearCategories')}</h2>
       {data.before_started.length > 0 && (
@@ -181,23 +183,25 @@ function Blocks({ data, day }: { data: Report; day: (d: string) => string }) {
       ) : (
         <>
           <p>{t('yearNoBefore', { year: data.year - 1 })}</p>
-          {named(data.categories).currencies.map((c) => (
-            <Card key={c.currency} className="tax-block">
-              <h3>{c.currency}</h3>
-              <dl>
-                {c.spent.rows.map((r) => (
-                  <div key={String(r.id)}>
-                    <dt>
-                      <Link to={operations(r, c.currency, data.year)}>{nameOf(r)}</Link>
-                    </dt>
-                    <dd>
-                      <Money value={r.total.amount} currency={c.currency} />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </Card>
-          ))}
+          <div className="columns wide">
+            {named(data.categories).currencies.map((c) => (
+              <Card key={c.currency} className="tax-block">
+                <h3>{c.currency}</h3>
+                <dl>
+                  {c.spent.rows.map((r) => (
+                    <div key={String(r.id)}>
+                      <dt>
+                        <Link to={operations(r, c.currency, data.year)}>{nameOf(r)}</Link>
+                      </dt>
+                      <dd>
+                        <Money value={r.total.amount} currency={c.currency} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+            ))}
+          </div>
         </>
       )}
     </>

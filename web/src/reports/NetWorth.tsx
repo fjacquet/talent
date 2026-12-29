@@ -50,7 +50,7 @@ export function NetWorth({ account, level }: { account?: Account; level?: Level 
   const report = useQuery({ ...netWorthQuery(space.id, query), enabled: !back || !!closing.data, placeholderData: keepPreviousData })
   return (
     // Alone on its page, the title of the page names it.
-    <section aria-labelledby={account && id} className="no-print">
+    <section aria-labelledby={account && id} className={account ? 'no-print' : 'worth no-print'}>
       {account && <h2 id={id}>{t('accountCurve')}</h2>}
       <Segments
         label={t(account ? 'accountCurvePeriod' : 'netWorthStep')}
@@ -66,9 +66,11 @@ export function NetWorth({ account, level }: { account?: Account; level?: Level 
         <Pending queries={[closing, report]} />
       ) : (
         <>
-          {report.data.currencies.map((line) => (
-            <History key={line.currency} line={line} period={period} stale={report.isPlaceholderData} account={account} level={level} />
-          ))}
+          <div className="columns wide">
+            {report.data.currencies.map((line) => (
+              <History key={line.currency} line={line} period={period} stale={report.isPlaceholderData} account={account} level={level} />
+            ))}
+          </div>
           {report.data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
               {t('outOfRange', { currency })}

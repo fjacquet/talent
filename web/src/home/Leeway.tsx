@@ -137,37 +137,39 @@ export function Leeway() {
       ) : (
         <>
           <p className="hint">{t('leewayNote')}</p>
-          {data.currencies.map((figure) => (
-            <Card key={figure.currency} className="tax-block">
-              <h2>
-                <Title figure={figure} />
-              </h2>
-              <Left figure={figure} />
-              {!figure.income && <p className="hint">{t('leewayNoIncome')}</p>}
-              <Warnings figure={figure} />
-              <ul className="tax-lines">
-                {figure.items.map((item, i) => (
-                  <li key={i}>
-                    <dl>
-                      <div>
-                        <dt>
-                          <Link to={link(item)}>
-                            {t(`leewayItem_${item.kind}`, { name: item.name || t('leewayUnnamed') })}
-                            {item.date && ` (${day(item.date)})`}
-                          </Link>
-                        </dt>
-                        <dd>{money(item.amount, true)}</dd>
-                      </div>
-                    </dl>
-                  </li>
-                ))}
-              </ul>
-              <p className="total">
-                <span>{t('leewayTotal')}</span>
-                {money(figure.left)}
-              </p>
-            </Card>
-          ))}
+          <div className="columns wide">
+            {data.currencies.map((figure) => (
+              <Card key={figure.currency} className="tax-block">
+                <h2>
+                  <Title figure={figure} />
+                </h2>
+                <Left figure={figure} />
+                {!figure.income && <p className="hint">{t('leewayNoIncome')}</p>}
+                <Warnings figure={figure} />
+                <ul className="tax-lines">
+                  {figure.items.map((item, i) => (
+                    <li key={i}>
+                      <dl>
+                        <div>
+                          <dt>
+                            <Link to={link(item)}>
+                              {t(`leewayItem_${item.kind}`, { name: item.name || t('leewayUnnamed') })}
+                              {item.date && ` (${day(item.date)})`}
+                            </Link>
+                          </dt>
+                          <dd>{money(item.amount, true)}</dd>
+                        </div>
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+                <p className="total">
+                  <span>{t('leewayTotal')}</span>
+                  {money(figure.left)}
+                </p>
+              </Card>
+            ))}
+          </div>
           {data.out_of_range?.map((currency) => (
             <p key={currency} className="out-of-range">
               {t('outOfRange', { currency })}
