@@ -1,7 +1,7 @@
 // The export, by the real form: the browser takes the file to its downloads.
 import { readFileSync } from 'node:fs'
 import { accessible, account, operation, spaceId, start } from './app'
-import { button, demo, expect, test, title } from './fixtures'
+import { button, demo, expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -13,8 +13,8 @@ test('export my data', async ({ page, server, authenticator: _ }) => {
   // The passkey is asked again, however recent the last time is.
   server.sql("UPDATE talent.session SET verified_at = now() - interval '1 hour'")
 
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
-  await page.getByRole('link', { name: 'Exporter mes données' }).click()
+  await toScreen(page, '/settings')
+  await page.getByRole('main').getByRole('link', { name: 'Exporter mes données' }).click()
   await expect(title(page, 'Exporter mes données')).toBeVisible()
   await accessible(page, 'export')
 
@@ -61,8 +61,8 @@ demo.use({ locale: 'fr-CH' })
 demo('export on a demonstration server', async ({ page }) => {
   await page.goto('/')
   await button(page, 'Entrer comme Alix').click()
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
-  await page.getByRole('link', { name: 'Exporter mes données' }).click()
+  await toScreen(page, '/settings')
+  await page.getByRole('main').getByRole('link', { name: 'Exporter mes données' }).click()
   const download = page.waitForEvent('download')
   await button(page, 'Exporter').click()
   expect((await download).suggestedFilename()).toMatch(/\.zip$/)

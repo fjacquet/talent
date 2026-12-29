@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { useBooks } from '../api/queries'
 import { useSession } from '../auth/session'
+import { short } from '../i18n'
 import { shiftMonth, today } from '../lib/dateInput'
 import { periodOf } from '../reports/period'
 import { Button } from '../ui/Button'
@@ -23,6 +24,9 @@ export type Filtering = Record<(typeof names)[number] | (typeof companions)[numb
 type Books = NonNullable<ReturnType<typeof useBooks>['books']>
 type Set = (values: Partial<Filtering>) => void
 
+// French puts a space inside its quotation marks, the German and Italian of Switzerland none.
+const quoted = { fr: (q: string) => `« ${q} »`, en: (q: string) => `“${q}”`, de: (q: string) => `«${q}»`, it: (q: string) => `«${q}»` }
+
 export function FilterBar({ filters, set, books, fixedAccount, payee }: {
   filters: Filtering
   set: Set
@@ -38,7 +42,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
   const payeeName = payee ?? (picked?.id === filters.payee ? picked?.name : undefined)
   const states = { planned: t('statePlanned'), posted: t('statePosted'), cancelled: t('stateCancelled') }
   const said: Record<(typeof names)[number], () => string> = {
-    q: () => (i18n.language === 'fr' ? `« ${filters.q} »` : `“${filters.q}”`),
+    q: () => quoted[short(i18n.language)](filters.q),
     account: () => books.accounts.get(filters.account)?.name ?? '?',
     among: () => t('chosenAccounts', { count: filters.among.split(',').filter((id) => books.accounts.has(id)).length }),
     category: () => {

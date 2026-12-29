@@ -1,7 +1,7 @@
 // A signed-in person with books, entered through the API as the screens of this jalon cannot all do it yet.
 import AxeBuilder from '@axe-core/playwright'
 import { crc32, deflateSync } from 'node:zlib'
-import { button, expect, openApp, register, title, virtualAuthenticator, type Authenticator, type Server } from './fixtures'
+import { button, expect, openApp, register, title, virtualAuthenticator, type Authenticator, type Server, toScreen } from './fixtures'
 import type { Browser, Page } from '@playwright/test'
 
 export async function start(page: Page, server: Server) {
@@ -139,7 +139,6 @@ export async function expire(page: Page, server: Server) {
 /** Every screen before and around the app, in one journey. */
 export async function tour(page: Page, server: Server, authenticator: Authenticator, en: boolean, visit: (screen: string) => Promise<void>) {
   const t = (fr: string, english: string) => (en ? english : fr)
-  const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name })
   const create = () => button(page, t('Créer ma clé d’accès', 'Create my passkey')).click()
 
   await page.goto(server.talent('invite-space'))
@@ -155,9 +154,9 @@ export async function tour(page: Page, server: Server, authenticator: Authentica
   await button(page, t('Ouvrir Talent', 'Open Talent')).click()
   await expect(title(page, 'Famille Exemple')).toBeVisible()
   await visit('home')
-  await nav(t('Opérations', 'Transactions')).click()
+  await toScreen(page, '/operations')
   await visit('operations')
-  await nav(t('Réglages', 'Settings')).click()
+  await toScreen(page, '/settings')
   await visit('settings')
   await expire(page, server)
   await visit('session-expired')

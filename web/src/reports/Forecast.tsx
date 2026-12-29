@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { inSentence } from '../i18n'
 import { dateText, shiftDate } from '../lib/dateInput'
 import { formatMoney } from '../money/money'
 import { Card } from '../ui/Card'
@@ -210,8 +211,8 @@ function Ahead({ line, title, until, hypotheses, onHypotheses }: {
       {line.left_out && (
         <p className="hint">
           {t('leftOutExceptional')}
-          {Number(line.left_out.spent.amount) !== 0 && <> {t('spent').toLocaleLowerCase(i18n.language)} {money(line.left_out.spent, true)}</>}
-          {Number(line.left_out.received.amount) !== 0 && <> {t('receivedSide').toLocaleLowerCase(i18n.language)} {money(line.left_out.received, true)}</>}
+          {Number(line.left_out.spent.amount) !== 0 && <> {inSentence(t('spent'), i18n.language)} {money(line.left_out.spent, true)}</>}
+          {Number(line.left_out.received.amount) !== 0 && <> {inSentence(t('receivedSide'), i18n.language)} {money(line.left_out.received, true)}</>}
           {(Number(line.left_out.spent.amount) !== 0 || Number(line.left_out.received.amount) !== 0) && ' ·'}{' '}
           {line.left_out.operations.map((o) => (
             <Link key={`${o.id} ${o.amount.amount}`} className="left-out" to={`/operations/${o.id}`}>

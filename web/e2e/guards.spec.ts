@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, operation, spaceId, start, stored } from './app'
 import { camt, iban } from './bank-files'
-import { button, expect, installed, register, openApp, test, title } from './fixtures'
+import { button, expect, installed, register, openApp, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -88,7 +88,7 @@ test('a series opened before it is read again shows what it is now', async ({ pa
   await call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), from_operation: op.id, every: 1, unit: 'month' })
   await page.goto('/schedules')
   await expect(page.getByRole('button', { name: 'Loyer' })).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(page, '/accounts')
   await expect(title(page, 'Comptes')).toBeVisible()
   await changeSeries(page, space, '-80.00')
   await page.route('**/schedules?*', async (route) => {
@@ -110,7 +110,7 @@ test('a series stopped elsewhere is said to be gone, not left loading or closed 
   await call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), from_operation: op.id, every: 1, unit: 'month' })
   await page.goto('/schedules')
   await expect(page.getByRole('button', { name: 'Loyer' })).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(page, '/accounts')
   await expect(title(page, 'Comptes')).toBeVisible()
   const [series] = (await call<{ schedules: any[] }>(page, 'GET', `/spaces/${space}/schedules`)).schedules
   await call(page, 'DELETE', `/spaces/${space}/schedules/${series.id}`, { version: series.version })
@@ -134,7 +134,7 @@ test('a series that cannot be read again offers to try, not its old values', asy
   await call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), from_operation: op.id, every: 1, unit: 'month' })
   await page.goto('/schedules')
   await expect(page.getByRole('button', { name: 'Loyer' })).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(page, '/accounts')
   await expect(title(page, 'Comptes')).toBeVisible()
   await changeSeries(page, space, '-80.00')
   await page.route('**/schedules?*', (route) => route.fulfill({ status: 500, body: '' }))
@@ -240,7 +240,7 @@ test('a movement opened from its operation is read anew, and a failed reading sa
   // The holding is read, and left: what follows stays in the same page.
   await page.goto(`/holdings/${holdings[0]}`)
   await expect(title(page, 'SEXA')).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
+  await toScreen(page, '/operations')
   await page.getByRole('link', { name: /Achat · SEXA/ }).click()
   await call(page, 'PUT', `/spaces/${space}/trades/${made.id}`, { ...body, id: made.id, version: made.version, quantity: '5' })
 
@@ -288,7 +288,7 @@ test('leaving the import stops after the file being written, and stays away', as
   const commits = await slowly(page, '**/imports/**/commit', 2000)
   await page.getByRole('button', { name: /sans doute$/ }).click()
   await expect.poll(() => commits.length).toBe(1)
-  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(page, '/accounts')
   await expect.poll(written).toBe(1)
   await page.waitForTimeout(2000)
   expect(await written()).toBe(1)
@@ -309,7 +309,7 @@ test('leaving while the one file is written stays away', async ({ page, server, 
   const done = page.waitForResponse((r) => r.url().endsWith('/commit'))
   await page.locator('.commit button').click()
   await expect.poll(() => commits.length).toBe(1)
-  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(page, '/accounts')
   await done
   await page.waitForTimeout(1000)
   await expect(page).toHaveURL(/\/accounts$/)
@@ -423,7 +423,7 @@ test('a removed key is said to the device, with those that remain', async ({ pag
     })
   })
   await start(page, server)
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await toScreen(page, '/settings')
   const keys = page.getByRole('list', { name: 'Clés d’accès' }).getByRole('listitem')
   await expect(keys).toHaveCount(1)
   await authenticator.replace()

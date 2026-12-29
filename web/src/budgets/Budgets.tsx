@@ -103,9 +103,14 @@ export function Budgets() {
         )}
       </div>
 
+      <h2 id="goals">{t('goals')}</h2>
+      {goals.data.goals.length === 0 && (
+        <p>
+          <Link to="/goals/new">{t('newGoal')}</Link>
+        </p>
+      )}
       {goals.data.goals.length > 0 && (
         <>
-          <h2 id="goals">{t('goals')}</h2>
           {/* What each shared account has left to give, or lacks. */}
           {goals.data.accounts.length > 0 && (
             <ul className="card list lines">

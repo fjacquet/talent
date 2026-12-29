@@ -2,12 +2,15 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
 /** The languages of the interface, as formats want them: with the country where it changes how figures are written. */
-export const languages = ['fr', 'en'] as const
+export const languages = ['fr', 'en', 'de-CH', 'it-CH'] as const
 export type Language = (typeof languages)[number]
 
 /** As the server and the lists name a language: two letters. */
-export type ShortLanguage = 'fr' | 'en'
+export type ShortLanguage = 'fr' | 'en' | 'de' | 'it'
 export const short = (language: string) => language.slice(0, 2) as ShortLanguage
+
+/** A text that opens a sentence elsewhere, as it stands inside one. German keeps the capitals of its nouns. */
+export const inSentence = (text: string, language: string) => (short(language) === 'de' ? text : text.toLocaleLowerCase(language))
 
 /** For dates and times in figures, which English and French write in more than one way. */
 export const regional = (language: string) => ({ fr: 'fr-CH', en: 'en-GB' })[language] ?? language
@@ -16,6 +19,8 @@ export const regional = (language: string) => ({ fr: 'fr-CH', en: 'en-GB' })[lan
 const texts: Record<Language, () => Promise<{ default: Record<string, string> }>> = {
   fr: () => import('./fr.json'),
   en: () => import('./en.json'),
+  'de-CH': () => import('./de.json'),
+  'it-CH': () => import('./it.json'),
 }
 
 const storageKey = 'talent.language'

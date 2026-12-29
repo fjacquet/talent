@@ -1,6 +1,6 @@
 // Imaginary amounts on the forecast: the lowest point moves, and nothing is kept.
 import { account, call, day, spaceId, start } from './app'
-import { expect, test } from './fixtures'
+import { expect, test, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -27,7 +27,7 @@ test('a hypothesis moves the lowest point and is gone on leaving', async ({ page
   expect(new URL(page.url()).search).toBe('')
 
   // Inside the app: loading another document would forget it whatever the code did.
-  await page.getByRole('navigation').getByRole('link', { name: 'Accueil' }).click()
+  await toScreen(page, '/')
   await expect(card).toHaveCount(0)
   await page.goBack()
   await expect(card.getByRole('slider')).toBeVisible()

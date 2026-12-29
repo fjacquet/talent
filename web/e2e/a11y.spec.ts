@@ -4,7 +4,7 @@ import en from '../src/i18n/en.json' with { type: 'json' }
 import fr from '../src/i18n/fr.json' with { type: 'json' }
 import { accessible, account, call, categories, day, member, operation, share, spaceId, start, tour } from './app'
 import { camt, csv, iban, otherIban } from './bank-files'
-import { button, expect, test, title, type Server } from './fixtures'
+import { button, expect, test, title, type Server, toScreen } from './fixtures'
 
 const chf = (amount: string) => ({ amount, currency: 'CHF' })
 
@@ -30,9 +30,6 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       return { space, courant, epargne, euros, c }
     }
 
-    const nav = (page: Page, key: 'navAccounts' | 'navSettings' | 'navOperations') =>
-      page.getByRole('navigation').getByRole('link', { name: t(key) })
-
     test('before and around the app', async ({ page, server, authenticator }) => {
       test.slow()
       await tour(page, server, authenticator, language === 'en', (screen) => accessible(page, screen))
@@ -47,7 +44,7 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await page.goto('/')
       await expect(page.locator('.shortcuts li').first()).toBeVisible()
       await accessible(page, 'home')
-      await nav(page, 'navAccounts').click()
+      await toScreen(page, '/accounts')
       await button(page, t('changeOrder')).click()
       await accessible(page, 'accounts')
       await page.getByRole('link', { name: t('newAccount') }).click()
@@ -64,7 +61,7 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await accessible(page, 'close')
       await page.keyboard.press('Escape')
 
-      await nav(page, 'navSettings').click()
+      await toScreen(page, '/settings')
       await expect(page.getByRole('list', { name: t('passkeys') }).getByRole('listitem')).toHaveCount(1)
       await page.getByText(t('iconLicence')).click()
       await expect(page.getByRole('link', { name: t('privacyLink') })).toHaveAttribute('href', 'https://fjacquet.github.io/talent/vie-privee/')
@@ -77,7 +74,7 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
       await button(page, t('newCodes')).click()
       await accessible(page, 'new codes')
       await page.keyboard.press('Escape')
-      await page.getByRole('link', { name: t('categories') }).click()
+      await page.getByRole('main').getByRole('link', { name: t('categories') }).click()
       // A starting category, in the language of the interface.
       const alimentation = language === 'en' ? 'Food' : 'Alimentation'
       const food = page.getByRole('button', { name: `${alimentation} ${t('sense_expense')}` })
@@ -307,7 +304,7 @@ for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB'
           // An answer that is an error: without an answer at all, the copy of the device would be read.
           await route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"type":"about:blank","title":"","status":500,"code":"internal"}' })
         })
-        await nav(page, 'navOperations').click()
+        await toScreen(page, '/operations')
         await expect(page.getByRole('status').filter({ hasText: t('loadingOperations') })).toBeVisible()
         await accessible(page, 'loading list')
         lose()

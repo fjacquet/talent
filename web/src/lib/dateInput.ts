@@ -1,3 +1,5 @@
+import { short } from '../i18n'
+
 // Civil dates as YYYY-MM-DD. All arithmetic is in UTC, so that no time zone can move a day.
 
 const format = (year: number, month: number, day: number) =>
@@ -60,6 +62,15 @@ export const dateText = (date: string, language: string, options: Intl.DateTimeF
 
 const ordinals: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
 
-/** A day of a month in figures, as said after "the": 1st, 2nd; in French 1er, then the number alone. */
-export const ordinalDay = (day: number, language: string) =>
-  language.startsWith('fr') ? `${day}${day === 1 ? 'er' : ''}` : `${day}${ordinals[new Intl.PluralRules('en', { type: 'ordinal' }).select(day)]}`
+/** A day of a month in figures, as said after "the": 1st, 2nd; in French 1er, then the number alone; 1. in German; 1° in Italian. */
+export function ordinalDay(day: number, language: string) {
+  switch (short(language)) {
+    case 'fr':
+      return `${day}${day === 1 ? 'er' : ''}`
+    case 'de':
+      return `${day}.`
+    case 'it':
+      return `${day}${day === 1 ? '°' : ''}`
+  }
+  return `${day}${ordinals[new Intl.PluralRules('en', { type: 'ordinal' }).select(day)]}`
+}

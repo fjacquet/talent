@@ -47,7 +47,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
   }
 
   await page.goto(`/accounts/${courant}`)
-  await page.getByRole('link', { name: '3 lignes de banque à traiter' }).click()
+  await page.getByRole('link', { name: '3 lignes de banque à relier' }).click()
   await expect(title(page, 'À traiter')).toBeVisible()
   await check('lines')
 
@@ -76,7 +76,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
     await page.keyboard.press('Enter')
     await expect(title(page, 'À traiter')).toBeVisible()
   }
-  await expect(page.getByText('Aucune ligne de la banque n’est à traiter.')).toBeVisible()
+  await expect(page.getByText('Aucune ligne de la banque n’est à relier.')).toBeVisible()
 
   await page.goto(`/accounts/${courant}`)
   await page.locator('li.op').filter({ hasText: 'Meubles' }).getByRole('link').click()

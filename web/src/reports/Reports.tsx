@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { inSentence } from '../i18n'
 import { dateText, shiftMonth, today } from '../lib/dateInput'
 import { D } from '../money/money'
 import { Page } from '../shell/Page'
@@ -175,7 +176,7 @@ export function Reports() {
       ]}
     >
       <header className="print-head">
-        <h1>{t('printTitle', { side: t(side === 'spent' ? 'spent' : 'receivedSide'), grouping: grouping.toLocaleLowerCase(i18n.language) })}</h1>
+        <h1>{t('printTitle', { side: t(side === 'spent' ? 'spent' : 'receivedSide'), grouping: inSentence(grouping, i18n.language) })}</h1>
         <p>{sides ? comparedText : periodText}</p>
         {chosen.length > 0 && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
         <p>{t('printedOn', { date: dateText(today(), i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>

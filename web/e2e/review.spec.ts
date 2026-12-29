@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test'
 import { call, member, spaceId, start } from './app'
 import { camt, iban } from './bank-files'
-import { button, expect, installed, test, title, type Server } from './fixtures'
+import { button, expect, installed, test, title, type Server, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -18,13 +18,10 @@ async function books(page: Page, server: Server) {
   return { space, courant }
 }
 
-const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
 const choose = (page: Page, ...files: ReturnType<typeof camt>[]) => page.getByLabel('Choisir un ou plusieurs fichiers').setInputFiles(files)
 
 async function importFiles(page: Page, ...files: ReturnType<typeof camt>[]) {
-  await nav(page, 'Opérations').click()
-  await button(page, 'Autres actions').click()
-  await page.getByRole('link', { name: 'Importer' }).click()
+  await toScreen(page, '/import')
   await choose(page, ...files)
   await expect(title(page, 'Vérifier')).toBeVisible()
   await page.locator('.commit button').click()
@@ -35,12 +32,12 @@ test('after a change of person, going back shows nothing of the one before', asy
   await books(page, server)
   const noe = await member(page, server, browser)
   await page.goto('/')
-  await nav(page, 'Opérations').click()
+  await toScreen(page, '/operations')
   await page.getByRole('searchbox').fill('motsecret')
   await expect(page).toHaveURL(/q=motsecret/)
   await importFiles(page, camt('releve-secret.xml', iban, [[3, '-12.00', 'Kiosque']], '8778.00'))
   // The wheel is on the screens of the menu.
-  await nav(page, 'Accueil').click()
+  await toScreen(page, '/')
   await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await button(page, 'Se déconnecter').click()
   await expect(title(page, 'Budget familial')).toBeVisible()
@@ -105,7 +102,7 @@ test('signing in again from the dialog brings the copy back', async ({ page, ser
   await expect.poll(copies).toBe(1)
   const { id } = await call(page, 'GET', '/me')
   server.sql(`DELETE FROM talent.session WHERE user_id = '${id}'`)
-  await nav(page, 'Comptes').click()
+  await toScreen(page, '/accounts')
   await expect(page.getByRole('dialog', { name: 'Reconnectez-vous' })).toBeVisible()
   await expect.poll(copies).toBe(0)
   await button(page, 'Se connecter avec ma clé d’accès').click()
@@ -124,7 +121,7 @@ test('a new account is not made twice after a lost answer', async ({ page, serve
     await route.fetch()
     await route.abort()
   })
-  await nav(page, 'Comptes').click()
+  await toScreen(page, '/accounts')
   await page.getByRole('link', { name: 'Nouveau compte' }).click()
   await page.getByLabel('Nom', { exact: true }).fill('Épargne')
   await page.getByLabel('Solde au départ').fill('500')

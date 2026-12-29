@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test'
 import { call, day, operation, spaceId, start } from './app'
 import { camt, csv, iban, otherIban, pocketMove } from './bank-files'
-import { button, expect, test, title, type Server } from './fixtures'
+import { button, expect, test, title, type Server, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -41,8 +41,7 @@ test('a known account, a doubt, the balances, the bank text, the same file twice
   test.slow()
   const { space, courant } = await books(page, server)
   const file = await withDoubt(page, space, courant)
-  await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
-  await page.getByRole('main').getByRole('link', { name: 'Importer' }).click()
+  await toScreen(page, '/import')
   await choose(page, file)
 
   await expect(title(page, 'Vérifier')).toBeVisible()

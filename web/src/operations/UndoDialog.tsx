@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api, ApiError, type Operation } from '../api/client'
 import { useBooks, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
+import { short } from '../i18n'
 import { useOffline } from '../offline/Offline'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -108,8 +109,8 @@ function UndoDialog({ onClose }: { onClose: () => void }) {
         <>
           <p>
             {t(`undoMerge_${p.merge.kind}`, {
-              from: p.merge.from_names?.[i18n.language] ?? p.merge.from,
-              into: p.merge.into_names?.[i18n.language] ?? p.merge.into,
+              from: p.merge.from_names?.[short(i18n.language)] ?? p.merge.from,
+              into: p.merge.into_names?.[short(i18n.language)] ?? p.merge.into,
             })}
           </p>
           {p.possible ? <p className="hint">{t('undoMergeKept')}</p> : <p className="error">{t('undoMergeChanged')}</p>}

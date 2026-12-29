@@ -1,7 +1,7 @@
 // One field for text and amount, filters as chips, all of it in the address.
 import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, day, operation, spaceId, start } from './app'
-import { button, expect, test, title } from './fixtures'
+import { button, expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -78,7 +78,7 @@ test('search by text and amount, filters that add up, all in the address', async
   await expect(rows(page)).toHaveCount(1)
   await expect(search).toHaveValue('< 20')
   await expect(chip(page, 'Alimentation et ses sous-catégories')).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Accueil' }).click()
+  await toScreen(page, '/')
   await expect(title(page, 'Famille Exemple')).toBeVisible()
   await page.goBack()
   await expect(rows(page)).toHaveCount(1)

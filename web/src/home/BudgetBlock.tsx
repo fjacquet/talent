@@ -11,6 +11,7 @@ import { lineName } from '../budgets/lineName'
 import { otherDays, some } from '../budgets/model'
 import { budgetsQuery, type Budget, type BudgetLine } from '../budgets/queries'
 import { verdict, type Over } from '../budgets/verdict'
+import { inSentence } from '../i18n'
 import { dateText, monthOf } from '../lib/dateInput'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
@@ -74,7 +75,7 @@ function Summary({ budget, several, today, categories }: { budget: Budget; sever
       {days && (outside || outsideComing) && ' · '}
       {(outside || outsideComing) && (
         <>
-          <Money value={budget.outside!.amount} currency={budget.currency} /> {t('outsideBudget').toLocaleLowerCase(i18n.language)}
+          <Money value={budget.outside!.amount} currency={budget.currency} /> {inSentence(t('outsideBudget'), i18n.language)}
           {outsideComing && (
             <>
               , {t('stillPlannedLine')} <Money value={outsideComing.amount} currency={outsideComing.currency} />

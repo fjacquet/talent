@@ -24,7 +24,7 @@ export const categoriesQuery = (space: string) => ({
 export const named = (language: ShortLanguage) => (list: Category[]): Category[] =>
   list.map((c) => ({ ...c, name: c.names?.[language] ?? c.name }))
 // One function per language: a query selects again only when the function is another.
-const naming = { fr: named('fr'), en: named('en') }
+const naming = { fr: named('fr'), en: named('en'), de: named('de'), it: named('it') }
 
 export const membersQuery = (space: string) => ({
   queryKey: ['members', space],

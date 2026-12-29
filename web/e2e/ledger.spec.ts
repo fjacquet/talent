@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, member, operation, share, spaceId, start } from './app'
-import { button, expect, test, title, type Server } from './fixtures'
+import { button, expect, test, title, type Server, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -269,7 +269,7 @@ test('history', async ({ page, server, browser, authenticator: _ }) => {
   await expect(lines.nth(0)).toContainText(/\d{2}\.\d{2}\.\d{4},? \d{2}:\d{2}/)
 
   // The wheel is on the screens of the menu.
-  await nav(page, 'Accueil').click()
+  await toScreen(page, '/')
   await page.getByRole('link', { name: 'Réglages', exact: true }).click()
   await page.getByLabel('Langue').selectOption('en')
   await page.goto(`/operations/${op.id}`)
@@ -313,7 +313,7 @@ test('cleared, cancelled, planned', async ({ page, server, authenticator: _ }) =
   await row(page, 'Marché').getByRole('link').click()
   await button(page, 'Marquer annulée').click()
   await expect(button(page, 'Rétablir')).toBeVisible()
-  await nav(page, 'Opérations').click()
+  await toScreen(page, '/operations')
   await expect(row(page, 'Marché').locator('s')).toBeVisible()
   await expect(row(page, 'Marché')).toContainText('Annulée')
 })
@@ -491,7 +491,7 @@ test.describe(() => {
       await held
       return lose ? route.fulfill(broken) : route.continue()
     })
-    await nav(page, 'Opérations').click()
+    await toScreen(page, '/operations')
     await expect(page.getByRole('status').filter({ hasText: 'Chargement des opérations…' })).toBeVisible()
     answer()
     await expect(page.getByRole('heading', { name: 'Les opérations n’ont pas pu être chargées' })).toBeVisible()

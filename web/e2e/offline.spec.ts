@@ -2,7 +2,7 @@
 // what a device keeps is shown to nobody else.
 import type { Page } from '@playwright/test'
 import { accessible, account, call, member, operation, share, spaceId, start, stored } from './app'
-import { button, expect, installed, keepNothing, openApp, test, title } from './fixtures'
+import { button, expect, installed, keepNothing, openApp, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 // The device keeps data in the installed app only; in a tab, see tab.spec.ts.
@@ -45,11 +45,6 @@ async function enter(page: Page, amount: string, payee: string) {
 const banner = (page: Page) => page.locator('.network')
 const waiting = (page: Page) => page.locator('.waiting li')
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
-// The bar of a phone leads to « Vérifier », and from there to the lists.
-const list = async (page: Page, name: 'opérations' | 'comptes') => {
-  await nav(page, 'Vérifier').click()
-  await page.getByRole('link', { name: `Tout voir : les ${name}` }).click()
-}
 // Chromium's emulation forgets, after a reload, that it was offline: it sends no event of its own.
 const back = async (page: Page) => {
   await page.context().setOffline(false)
@@ -66,7 +61,7 @@ test('checking works without network', async ({ page, server, context, browser, 
   await expect.poll(async () => JSON.stringify(await stored(page, 'copy'))).toContain('Tirelire')
   await context.setOffline(true)
   await page.reload()
-  await nav(page, 'Vérifier').click()
+  await toScreen(page, '/check')
   const main = page.getByRole('main')
   await expect(page.locator('.hero .totals')).toContainText(/1.280,00\sCHF/)
   await expect(main.getByRole('link', { name: /Tirelire/ })).toContainText(/300,00\sCHF/)
@@ -102,16 +97,16 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await enter(page, '7', 'Marché')
   await expect(waiting(page)).toHaveCount(2)
   await expect(banner(page)).toContainText('2 ajouts partiront')
-  await nav(page, 'Vérifier').click()
+  await toScreen(page, '/check')
   await expect(page.getByRole('main')).toContainText(/estimé\s+960,50/)
-  await nav(page, 'Accueil').click()
+  await toScreen(page, '/')
   await shortcut(/estimé\s+960,50/)
   await shot(page, '1-home-offline')
 
   // Still there after the application is closed and opened again, without network.
   await page.reload()
   await expect(waiting(page)).toHaveCount(2)
-  await list(page, 'opérations')
+  await toScreen(page, '/operations')
   await expect(waiting(page)).toHaveCount(2)
   await expect(page.locator('.op')).toHaveCount(1)
   await accessible(page, 'queue offline')
@@ -120,9 +115,9 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   await page.locator('.op a').click()
   await expect(button(page, 'Modifier')).toBeDisabled()
   await expect(page.getByText('Cela demande le réseau.').first()).toBeVisible()
-  await list(page, 'comptes')
+  await toScreen(page, '/accounts')
   await expect(page.getByRole('main')).toContainText(/estimé\s+960,50/)
-  await nav(page, 'Accueil').click()
+  await toScreen(page, '/')
 
   await back(page)
   await expect(waiting(page)).toHaveCount(0)
@@ -132,7 +127,7 @@ test('read and add without network, sent once each, and seen elsewhere', async (
   // Sent, then in the copy: without network again it is all there.
   await context.setOffline(true)
   await page.reload()
-  await nav(page, 'Vérifier').click()
+  await toScreen(page, '/check')
   await expect(page.getByRole('main')).toContainText('Kiosque')
   await expect(page.getByRole('main')).toContainText('Marché')
   await expect(waiting(page)).toHaveCount(0)
@@ -289,7 +284,7 @@ test('after thirty days without contact the copy is not shown, and the queue sta
   await enter(page, '3', 'Kiosque')
   await page.clock.setFixedTime(Date.now() + 29 * 24 * 3600_000)
   await page.reload()
-  await nav(page, 'Vérifier').click()
+  await toScreen(page, '/check')
   await expect(page.getByRole('main')).toContainText('Boulangerie')
   await page.clock.setFixedTime(Date.now() + 31 * 24 * 3600_000)
   await page.reload()
@@ -377,7 +372,7 @@ test('closing the form after the session ended gives the entry up', async ({ pag
 
 test('what was deleted is gone from the copy too', async ({ page, server, context, authenticator: _ }) => {
   await books(page, server)
-  await list(page, 'opérations')
+  await toScreen(page, '/operations')
   await page.locator('.op a').click()
   await button(page, 'Supprimer').click()
   await page.getByRole('dialog').getByRole('button', { name: /Supprimer/ }).click()
@@ -398,7 +393,7 @@ test('an answer lost after the writing is not counted a second time', async ({ p
   await enter(page, '30', 'Kiosque')
   await page.reload()
   // The balance of the server holds it: nothing is estimated on top, and it is not said to wait.
-  await nav(page, 'Vérifier').click()
+  await toScreen(page, '/check')
   await expect(page.getByRole('main')).toContainText('950,00')
   await expect(page.getByRole('main')).not.toContainText('estimé')
   await expect(waiting(page)).toHaveCount(0)
@@ -457,10 +452,10 @@ test('erase and sign out without network: out at once, and on the server at the 
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
   // What needs the server is off, with the reason.
   await expect(page.getByRole('button', { name: 'Ajouter une clé' })).toBeDisabled()
-  await list(page, 'opérations')
+  await toScreen(page, '/operations')
   await button(page, 'Autres actions').click()
   await expect(button(page, 'Défaire')).toBeDisabled()
-  await list(page, 'comptes')
+  await toScreen(page, '/accounts')
   await button(page, 'Autres actions').click()
   await expect(button(page, 'Nouveau compte')).toBeDisabled()
   await expect(button(page, 'Importer')).toBeDisabled()

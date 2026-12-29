@@ -59,6 +59,8 @@ type Props = {
   empty?: string
   /** The security to start with, on its account. */
   holding?: string
+  /** Starts as one that comes back every month. */
+  monthly?: boolean
   /** Called once a movement of securities is saved. */
   onTraded: () => void
   /** Called once the server has it. `newPayee` when the name was not known. */
@@ -100,7 +102,7 @@ export function EntryForm(props: Props) {
 
 type FormProps = Props & { accounts: Account[]; categories: Category[]; recent: Operation[]; sides?: Sides; why?: Why }
 
-function Form({ initial: given, copy, queued: correcting, onQueued, account: asGiven, empty, holding, onTraded, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
+function Form({ initial: given, copy, queued: correcting, onQueued, account: asGiven, empty, holding, monthly, onTraded, onSaved, accounts, categories, recent, sides: found, why: reason }: FormProps) {
   // As the person saw it: a later reading would pass their change for one made on it, and overwrite the other.
   const [initial] = useState(given)
   const [sides] = useState(found)
@@ -162,7 +164,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const setCategory = (id: string | null) => setChosen({ id, way: direction })
   const [note, setNote] = useState(source?.note ?? '')
   const [valueOn, setValueOn] = useState(initial?.value_on ?? entry?.input.value_on ?? '')
-  const [repeat, setRepeat] = useState<Unit | ''>('')
+  const [repeat, setRepeat] = useState<Unit | ''>(monthly ? 'month' : '')
   // Undefined: each line keeps its own.
   const [flagged, setFlagged] = useState<Required<Flags>>()
   const own = (source ?? (entry && { splits: entry.input.splits ?? [] }))?.splits ?? []

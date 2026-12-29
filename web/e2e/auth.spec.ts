@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expire, tour } from './app'
-import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator, keepNothing } from './fixtures'
+import { button, expect, openApp, register, signIn, signOut, test, title, virtualAuthenticator, keepNothing, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -78,7 +78,7 @@ test('recovery code', async ({ page, server, authenticator }) => {
   await expect(page.getByText('Il vous reste 9 codes de secours.')).toBeVisible()
   await button(page, 'Créer ma clé d’accès').click()
   await expect(title(page, 'Famille Exemple')).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await toScreen(page, '/settings')
   await expect(page.getByText('9 sur 10 encore utilisables')).toBeVisible()
 
   await signOut(page)
@@ -159,7 +159,7 @@ test('keeps what is typed when the app comes back', async ({ page, server }) => 
 test('session expired', async ({ page, server, authenticator: _ }) => {
   await register(page, server)
   await openApp(page)
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await toScreen(page, '/settings')
   await expect(title(page, 'Réglages')).toBeVisible()
   await page.evaluate(() => Object.assign(document.querySelector('main')!, { untouched: true }))
 
@@ -281,7 +281,7 @@ for (const told of [true, false]) {
     await openApp(page)
     const { spaces } = await (await page.request.get('/api/v1/me')).json()
     const { url } = await (await page.request.post(`/api/v1/spaces/${spaces[0].id}/invitations`, { data: {} })).json()
-    await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+    await toScreen(page, '/settings')
     await page.evaluate(() => Object.assign(window, { old: true }))
 
     const second = await context.newPage()
@@ -305,7 +305,7 @@ for (const told of [true, false]) {
 test('focus returns where it was when the dialog closes', async ({ page, server, authenticator: _ }) => {
   await register(page, server)
   await openApp(page)
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await toScreen(page, '/settings')
   await button(page, 'Se déconnecter').focus()
   await expire(page, server)
   await signIn(page)
@@ -317,15 +317,15 @@ test('a change of screen moves the focus to its title', async ({ page, server, a
   await register(page, server)
   await expect(title(page, 'Vos dix codes de secours')).toBeFocused()
   await openApp(page)
-  await page.getByRole('navigation').getByRole('link', { name: 'Réglages' }).click()
+  await toScreen(page, '/settings')
   await expect(title(page, 'Réglages')).toBeFocused()
   // Another language is not another screen.
   await page.getByLabel('Langue').focus()
   await page.getByLabel('Langue').selectOption('en')
   await expect(page.getByLabel('Language')).toBeFocused()
-  await page.getByRole('navigation').getByRole('link', { name: 'Transactions' }).click()
+  await toScreen(page, '/operations')
   await expect(title(page, 'Transactions')).toBeFocused()
-  await page.getByRole('navigation').getByRole('link', { name: 'Accounts' }).click()
+  await toScreen(page, '/accounts')
   await expect(title(page, 'Accounts')).toBeFocused()
 })
 

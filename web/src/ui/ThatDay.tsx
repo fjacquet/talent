@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { api, type Operation } from '../api/client'
 import { useBooks, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
+import { short } from '../i18n'
 import { dateText, today } from '../lib/dateInput'
 import { dayOf, OperationDays, OperationRow } from '../operations/OperationRow'
 import { ErrorMessage } from './ErrorMessage'
@@ -15,8 +16,8 @@ export function useDays(from: string, to: string) {
   const { t, i18n } = useTranslation()
   const year = (from || to).slice(0, 4) === today().slice(0, 4) && to.startsWith((from || to).slice(0, 4)) ? undefined : ('numeric' as const)
   const full = { day: 'numeric', month: 'long', year } as const
-  // French says the month once: du 3 au 9 mars.
-  const once = i18n.language === 'fr' && from.slice(0, 7) === to.slice(0, 7)
+  // French and Italian say the month once: du 3 au 9 mars.
+  const once = ['fr', 'it'].includes(short(i18n.language)) && from.slice(0, 7) === to.slice(0, 7)
   const span = { from: from && dateText(from, i18n.language, once ? { day: 'numeric' } : full), to: dateText(to, i18n.language, full) }
   return (one: string, several: string) => t(!from ? `${several}UpTo` : from === to ? one : several, span)
 }

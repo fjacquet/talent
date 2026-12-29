@@ -186,6 +186,12 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
         return (
           <Card key={c.code} className="tax-block">
             <h2>{`${c.code} · ${c[language]}`}</h2>
+            {/* The form of the canton only exists in French. */}
+            {language !== 'fr' && (
+              <p className="hint" lang="fr">
+                {c.fr}
+              </p>
+            )}
             {c.key === 'donation' && <p className="hint">{t('taxGiftsNote')}</p>}
             {c.key === 'other' && <p className="hint">{t('taxOtherNote')}</p>}
             {c.key === 'securities' && <p className="hint">{t('taxPricesNote')}</p>}

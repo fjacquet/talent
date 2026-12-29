@@ -137,7 +137,7 @@ devises, créez trois comptes. Un nouveau compte n'est visible que de vous.
 
 ## Ranger ou fermer un compte
 
-**Modifier le compte** permet aussi de le mettre dans un groupe, de le masquer de l'accueil ou de le retirer
+**Modifier le compte** permet aussi de le mettre dans un groupe, de le masquer ou de le retirer
 du total. **Clôturer** garde l'historique ; il faut un solde à zéro et aucune opération prévue. Seul un compte
 sans opération peut être supprimé.
 

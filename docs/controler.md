@@ -39,10 +39,10 @@ initial, le total coché, le solde final, l'écart et **Valider le relevé** res
   opération, **Entrée** relie la ligne à une opération probable, puis passe à la ligne suivante. Sur une autre
   opération, elle ouvre **Relier autrement** avec les deux choisies : rien n'est relié sans que vous l'ayez vu.
 
-## Les lignes à traiter
+## Les lignes à relier
 
 Une ligne de la banque qui n'est pas entièrement reliée apparaît dans **À traiter**, depuis le compte
-(« 3 lignes de banque à traiter ») ou depuis le relevé qu'elle bloque. **Banque > Lignes à relier** liste les
+(« 3 lignes de banque à relier ») ou depuis le relevé qu'elle bloque. **Banque > Lignes à relier** liste les
 comptes qui en ont. Pour chacune :
 
 - **Relier** : choisissez une ou plusieurs opérations. Le reste à relier s'affiche à mesure. Une
@@ -54,7 +54,7 @@ comptes qui en ont. Pour chacune :
 Dans le détail d'une opération reliée :
 
 - **Détacher de la banque** retire tous ses liens. Elle redevient une saisie ordinaire, et ses lignes
-  retournent à traiter. C'est nécessaire avant de la supprimer, de l'annuler ou d'en changer le montant.
+  redeviennent à relier. C'est nécessaire avant de la supprimer, de l'annuler ou d'en changer le montant.
 - **Séparer en deux** répartit ses lignes sur deux opérations, par exemple quand un paiement tombe sur
   deux relevés. Aucun solde ne change. Un côté de virement ne se sépare pas : rompez d'abord le lien.
 

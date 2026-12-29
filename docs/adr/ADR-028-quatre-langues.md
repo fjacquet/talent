@@ -20,9 +20,9 @@ français.
 Chaque langue est un fichier à part, chargé quand on la demande : le navigateur n'en prend qu'une pour
 s'ouvrir, et l'application installée garde les quatre.
 
-Les traductions sont écrites par une IA et relues par une seconde lecture de l'IA. Dans le CSV du dossier
-impôts, le titre français de la déclaration vaudoise reste à côté de la traduction, car c'est lui qui figure
-sur le formulaire ; à l'écran, seule la traduction est affichée. Le guide en ligne reste en français.
+Les traductions sont écrites par une IA et relues par une seconde lecture de l'IA. Dans le dossier
+impôts, à l'écran et dans le CSV, le titre français de la déclaration vaudoise reste à côté de la traduction,
+car c'est lui qui figure sur le formulaire. Le guide en ligne reste en français.
 
 ## Conséquences
 

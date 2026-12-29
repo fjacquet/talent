@@ -1,6 +1,6 @@
 // « Échéances » : what is late, what comes, month by month, and the series behind it.
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
@@ -92,7 +92,11 @@ export function Schedules() {
   )
 
   return (
-    <Page title={t('schedules')} head={head}>
+    <Page
+      title={t('schedules')}
+      head={head}
+      actions={[{ label: t('newSchedule'), icon: Plus, to: '/operations/new?repeat=month', disabled: offline }]}
+    >
       <div className="columns wide">
         <div className="stack">
           {late.length > 0 && (

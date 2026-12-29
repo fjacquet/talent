@@ -183,6 +183,18 @@ export const suggesting = test.extend<object, { asked: string[]; server: Server 
 export { expect }
 
 export const title = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name })
+
+/**
+ * Goes to a screen as a link of the app does, without loading the page anew. The menus have a test of their
+ * own, menu.spec.ts: any other test comes by here, so that a moved entry breaks none.
+ */
+export const toScreen = (page: Page, path: string) =>
+  page.evaluate((to) => {
+    // As React Router writes its own entries, so that the way back finds this one.
+    history.pushState({ key: Math.random().toString(36).slice(2, 10), idx: (history.state?.idx ?? 0) + 1 }, '', to)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, path)
+
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 /** Opens a new family invitation and registers. Returns the recovery codes. */

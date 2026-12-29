@@ -1,7 +1,7 @@
 // A budget made from past months, what its lines count, an excluded line, what the home says of it,
 // sharing, and a savings goal.
 import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
-import { button, expect, test, title } from './fixtures'
+import { button, expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -109,7 +109,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   // On a computer, its own entry.
   await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
-  await page.getByRole('navigation').getByRole('link', { name: 'Budget', exact: true }).click()
+  await toScreen(page, '/budgets')
   await page.getByRole('main').getByRole('link', { name: 'Budgets', exact: true }).click()
   await expect(title(page, 'Budgets')).toBeVisible()
   await shot('budgets-wide', 1280)
