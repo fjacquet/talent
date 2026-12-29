@@ -1,0 +1,68 @@
+package ledger
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// written fails on what a language of the server lacks, and on the letter that Switzerland does not write.
+func written(t *testing.T, what, text string) {
+	t.Helper()
+	if strings.TrimSpace(text) == "" || strings.ContainsRune(text, 'ß') {
+		t.Errorf("%s: %q", what, text)
+	}
+}
+
+func TestEveryWordIsInEveryLanguage(t *testing.T) {
+	list, err := readCategories(defaultCategories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A name, in whatever language, is that of one category only.
+	owner := map[string]string{}
+	for _, c := range list {
+		for _, l := range Languages {
+			written(t, c.Name+" "+l, c.in(l))
+			if other, there := owner[labelKey(c.in(l))]; there && other != c.Name {
+				t.Errorf("%q is both %s and %s", c.in(l), other, c.Name)
+			}
+			owner[labelKey(c.in(l))] = c.Name
+		}
+	}
+	for _, c := range taxCodes {
+		for l, title := range map[string]string{"fr": c.FR, "en": c.EN, "de": c.DE, "it": c.IT} {
+			written(t, c.Code+" "+l, title)
+		}
+	}
+	for _, words := range []map[string]map[string]string{taxWords, exportWords} {
+		for _, l := range Languages {
+			if got, want := slices.Sorted(maps.Keys(words[l])), slices.Sorted(maps.Keys(words["fr"])); !slices.Equal(got, want) {
+				t.Errorf("%s: words %v, want %v", l, got, want)
+			}
+			for key, word := range words[l] {
+				written(t, key+" "+l, word)
+			}
+			if got, want := strings.Count(words[l]["header"], ";"), strings.Count(words["fr"]["header"], ";"); got != want {
+				t.Errorf("%s: %d columns, want %d", l, got+1, want+1)
+			}
+		}
+	}
+	for _, l := range Languages {
+		written(t, "notice "+l, readmes[l])
+	}
+}
+
+// A file of the server's own that has only French names.
+func TestCategoriesOfAFileFallBackOnItsName(t *testing.T) {
+	list, err := completeCategories([]byte("categories:\n  - name: Jardin\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range Languages {
+		if got := list[0].in(l); got != "Jardin" {
+			t.Errorf("%s: %q", l, got)
+		}
+	}
+}

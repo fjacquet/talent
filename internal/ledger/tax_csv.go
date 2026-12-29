@@ -26,10 +26,35 @@ var taxWords = map[string]map[string]string{
 		"buy": "bought on", "sell": "sold on", "in": "came in on", "out": "went out on", "due": "debt on 31 December", "paid_interest": "interest paid",
 		"paid": "paid, less what was paid back", "contribution": "paid in", "expected": "still expected", "pension": "Pension (not part of the wealth)",
 		"securities": "securities"},
+	"de": {"header": "Code;Rubrik;Name;Detail;Betrag;Währung", "missing": "Es fehlt", "late": "Konto beginnt am", "uncategorized": "Buchungen ohne Kategorie",
+		"unpriced": "Titel ohne Kurs", "old_price": "alter Kurs vom", "split": "Aktiensplit nicht erfasst", "balance_only": "Konto, von dem nur der Saldo sichtbar ist",
+		"interest_unknown": "Darlehenszinsen unbekannt", "out_of_range": "zu grosse Beträge, weggelassen", "provisional": "provisorisches Jahr, Zahlen vom",
+		"balance": "Saldo am 31.12.", "interest": "erhaltene Bruttozinsen", "closed": "Saldo, aufgehobenes Konto", "value": "Wert am 31.12.",
+		"dividends": "Bruttodividenden", "withheld": "abgezogene Steuer", "rewards": "erhaltene Vergütungen", "quantity": "Anzahl am 31.12.", "price": "Kurs vom",
+		"buy": "Kauf am", "sell": "Verkauf am", "in": "Eingang am", "out": "Ausgang am", "due": "Schuld am 31.12.", "paid_interest": "bezahlte Zinsen",
+		"paid": "bezahlt, abzüglich Rückerstattungen", "contribution": "einbezahlt", "expected": "noch erwartet", "pension": "Vorsorge (nicht Teil des Vermögens)",
+		"securities": "Wertschriften"},
+	"it": {"header": "codice;rubrica;nome;dettaglio;importo;valuta", "missing": "Manca", "late": "conto che inizia il", "uncategorized": "operazioni senza categoria",
+		"unpriced": "titolo senza corso", "old_price": "corso non aggiornato del", "split": "frazionamento non registrato", "balance_only": "conto di cui è visibile solo il saldo",
+		"interest_unknown": "interessi del prestito sconosciuti", "out_of_range": "importi troppo grandi, omessi", "provisional": "anno provvisorio, cifre del",
+		"balance": "saldo al 31.12", "interest": "interessi lordi ricevuti", "closed": "saldo, conto chiuso", "value": "valore al 31.12",
+		"dividends": "dividendi lordi", "withheld": "imposta trattenuta", "rewards": "ricompense ricevute", "quantity": "quantità al 31.12", "price": "corso del",
+		"buy": "acquisto il", "sell": "vendita il", "in": "entrata il", "out": "uscita il", "due": "debito al 31.12", "paid_interest": "interessi pagati",
+		"paid": "pagato, dedotti i rimborsi", "contribution": "versato", "expected": "ancora atteso", "pension": "Previdenza (non fa parte della sostanza)",
+		"securities": "titoli"},
 }
 
-// CSV writes the report one figure a line, its code first, what is missing before all, for a spreadsheet of language "fr" or
-// "en".
+// title is that of the code in one of Languages. The form of the canton only exists in French: its
+// title follows the translation.
+func (c TaxCode) title(language string) string {
+	if language == "fr" {
+		return c.FR
+	}
+	return map[string]string{"en": c.EN, "de": c.DE, "it": c.IT}[language] + " (" + c.FR + ")"
+}
+
+// CSV writes the report one figure a line, its code first, what is missing before all, for a spreadsheet of one of
+// Languages.
 func (r TaxReport) CSV(language string) []byte {
 	words := taxWords[language]
 	var file bytes.Buffer
@@ -44,7 +69,7 @@ func (r TaxReport) CSV(language string) []byte {
 	title := func(code string) string {
 		for _, c := range r.Codes {
 			if c.Code == code {
-				return map[string]string{"fr": c.FR, "en": c.EN}[language]
+				return c.title(language)
 			}
 		}
 		return words["pension"]

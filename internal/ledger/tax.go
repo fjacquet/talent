@@ -26,12 +26,14 @@ import (
 //go:embed tax_codes.csv
 var taxCodeFile string
 
-// TaxCode is one code of the return, with its title in both languages.
+// TaxCode is one code of the return, with its title in each language.
 type TaxCode struct {
 	Code string `json:"code"`
 	Key  string `json:"key"`
 	FR   string `json:"fr"`
 	EN   string `json:"en"`
+	DE   string `json:"de"`
+	IT   string `json:"it"`
 }
 
 // taxCodes are those of the file, in the order of the return.
@@ -41,7 +43,7 @@ var taxCodes = func() (out []TaxCode) {
 		panic(err)
 	}
 	for _, l := range lines[1:] {
-		out = append(out, TaxCode{l[0], l[1], l[2], l[3]})
+		out = append(out, TaxCode{l[0], l[1], l[2], l[3], l[4], l[5]})
 	}
 	return out
 }()
@@ -80,7 +82,7 @@ func (s *Service) proposedHeadings(categories []Category) map[uuid.UUID]string {
 	out := map[uuid.UUID]string{}
 	for _, c := range categories {
 		for _, x := range s.starting {
-			if x.Tax != "" && (c.Name == x.Name || c.Name == x.EN) {
+			if x.Tax != "" && x.called(c.Name) {
 				out[c.ID] = x.Tax
 			}
 		}

@@ -100,7 +100,7 @@ func TestNewSpaceHasCategories(t *testing.T) {
 	w := newWorld(t)
 	ann := w.client()
 	finish := ann.begin(acceptBody(w.spaceInvitation(), "Ann"))
-	ann.problem(ann.finish(finish[:len(finish)-1]+`,"language":"de"}`), 400, "invalid_request")
+	ann.problem(ann.finish(finish[:len(finish)-1]+`,"language":"es"}`), 400, "invalid_request")
 	ann.want(ann.finish(finish[:len(finish)-1]+`,"language":"fr"}`), 201)
 	first := ann.spaces()[0]
 	if !w.categoryNames(ann, first)["Alimentation"] {

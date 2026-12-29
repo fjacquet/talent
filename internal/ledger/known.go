@@ -107,11 +107,13 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 		for _, c := range have {
 			know(c.Name, c.ID)
 		}
-		// A family created in English has the same categories under other names.
+		// A family created in another language has the same categories under other names.
 		translate := func(list []startingCategory) {
 			for _, c := range list {
-				if id, there := ids[labelKey(c.EN)]; there {
-					know(c.Name, id)
+				for _, l := range Languages {
+					if id, there := ids[labelKey(c.in(l))]; there {
+						know(c.Name, id)
+					}
 				}
 			}
 		}

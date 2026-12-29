@@ -82,11 +82,13 @@ func (d *importDraft) category(name string) *plannedCategory {
 			return p
 		}
 	}
-	// Or, of a starting category, its name in the other language, which the screen may show.
+	// Or, of a starting category, its name in another language, which the screen may show.
 	for _, c := range d.ordered {
-		if labelKey(c.Names["fr"]) == key || labelKey(c.Names["en"]) == key {
-			p.Category = &c.ID
-			return p
+		for _, language := range Languages {
+			if labelKey(c.Names[language]) == key {
+				p.Category = &c.ID
+				return p
+			}
 		}
 	}
 	p.New = true

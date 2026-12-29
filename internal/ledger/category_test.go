@@ -74,7 +74,7 @@ func TestSeedCategories(t *testing.T) {
 	if len(list) != 2 {
 		t.Fatalf("%d categories", len(list))
 	}
-	for language, word := range map[string]string{"fr": "Alimentation", "en": "Food"} {
+	for language, word := range map[string]string{"fr": "Alimentation", "en": "Food", "de": "Lebensmittel", "it": "Alimentari"} {
 		_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
 		b.must(err)
 		b.must(b.SeedCategories(ctx, b.David, language))
@@ -91,7 +91,7 @@ func TestSeedCategories(t *testing.T) {
 			t.Fatalf("%s: %d categories, %q", language, len(list), names)
 		}
 	}
-	code(t, b.SeedCategories(ctx, b.David, "de"), "invalid_request")
+	code(t, b.SeedCategories(ctx, b.David, "es"), "invalid_request")
 }
 
 // A family made in one language and read in the other, whatever its interface was on the first day.
@@ -136,7 +136,7 @@ func TestExportNamesStartingCategoriesInItsLanguage(t *testing.T) {
 	_, err := b.CreateOperation(ctx, b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Private, OperatedOn: &day,
 		Amount: amount("CHF", "-5.00"), Splits: []ledger.SplitInput{{Category: &b.Food, Amount: amount("CHF", "-5.00")}}})
 	b.must(err)
-	for language, want := range map[string]string{"fr": ";Alimentation;", "en": ";Food;"} {
+	for language, want := range map[string]string{"fr": ";Alimentation;", "en": ";Food;", "de": ";Lebensmittel;", "it": ";Alimentari;"} {
 		var out bytes.Buffer
 		b.must(b.Export(ctx, b.Alice, language, &out))
 		files, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
