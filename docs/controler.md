@@ -8,7 +8,8 @@ contrôlé une fois ou alimenté par des fichiers, et les lignes de banque à re
 
 ## Faire le contrôle
 
-1. Ouvrez le compte, puis **Contrôler avec la banque**.
+1. Ouvrez le compte, puis **Contrôler avec la banque**. Ou passez par **Banque > Contrôler** : l'écran liste
+   les comptes que vous pouvez contrôler, ceux dont le mois attend en premier.
 2. Indiquez la date de fin du relevé et le solde final écrit par la banque. Après un import, Talent
    propose les deux : vérifiez-les.
 3. Cochez les opérations qui figurent sur le relevé. Celles qui viennent de la banque sont déjà
@@ -41,7 +42,8 @@ initial, le total coché, le solde final, l'écart et **Valider le relevé** res
 ## Les lignes à traiter
 
 Une ligne de la banque qui n'est pas entièrement reliée apparaît dans **À traiter**, depuis le compte
-ou depuis le relevé qu'elle bloque. Pour chacune :
+(« 3 lignes de banque à traiter ») ou depuis le relevé qu'elle bloque. **Banque > Lignes à relier** liste les
+comptes qui en ont. Pour chacune :
 
 - **Relier** : choisissez une ou plusieurs opérations. Le reste à relier s'affiche à mesure. Une
   opération peut aussi recevoir plusieurs lignes, l'une après l'autre.

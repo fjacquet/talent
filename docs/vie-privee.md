@@ -99,7 +99,7 @@ guide que vous lisez est publié sur GitHub Pages : l'ouvrir, c'est visiter un s
   [Sans réseau](hors-ligne.md#ce-que-garde-lappareil).
 - **Onglet du navigateur** : pas de copie de vos comptes.
 - **Dans les deux cas** : un témoin de connexion (cookie), quelques préférences (langue, thème, couleur, police,
-  place du menu, raccourcis, famille affichée, dernier compte utilisé) et, dans le cache du navigateur, les images des
+  place du menu, menu simple ou complet, espaces dépliés, raccourcis, famille affichée, dernier compte utilisé) et, dans le cache du navigateur, les images des
   logos déjà affichés, qui peuvent y rester après la déconnexion.
 
 ## Journaux

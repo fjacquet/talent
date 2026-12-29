@@ -30,3 +30,5 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [024](ADR-024-dossier-impots.md) | Le dossier impôts donne des chiffres sous les codes vaudois, et ne calcule pas l'impôt |
 | [025](ADR-025-paiements-reguliers.md) | Les paiements réguliers sont trouvés dans l'historique, par une règle simple |
 | [026](ADR-026-reste-a-vivre.md) | Le reste à vivre va jusqu'au prochain revenu, et dit ce qu'il a retiré |
+| [027](ADR-027-ranger-par-metier.md) | Les écrans sont rangés par métier, d'après un seul plan |
+| [028](ADR-028-quatre-langues.md) | Quatre langues, chacune chargée à la demande |

@@ -2,40 +2,83 @@
 
 ## Se repérer
 
-Sur un téléphone, le menu du bas mène à l'**Accueil**, aux **Opérations**, au **Budget** et aux
-**Comptes**, avec **+** au milieu pour saisir. Les **Réglages** sont la roue dentée en haut à droite de
-ces quatre écrans. **Rapports** et **Ma bourse** s'ouvrent depuis **Comptes** ; **Échéances** et
-**Importer** depuis **Opérations**.
+Les écrans sont rangés en six **espaces**, un par métier. Ordinateur et téléphone les nomment de la même
+façon et dans le même ordre.
 
-Sur un grand écran, une colonne à gauche nomme tous les écrans, avec **Nouvelle opération** en tête. **À faire** vient
-ensuite, avec le nombre de choses qui attendent. Sous
-**Comptes**, des raccourcis mènent à chaque compte qui n'est ni masqué ni clôturé, avec son solde ; le
-petit bouton à côté les replie, et l'appareil s'en souvient.
-Sur un écran très large, les filtres de **Opérations** restent ouverts à droite de la liste.
+| Espace | Écrans |
+| --- | --- |
+| **Au quotidien** | Opérations, Remboursements attendus, Tiers |
+| **Banque** | Importer, [Contrôler](controler.md), Lignes à relier, Noms connus |
+| **Budget** | Budgets, Objectifs, [Échéances](echeances.md), Paiements réguliers, Prévision |
+| **Placements** | Ma bourse, Prévoyance |
+| **Bilans** | Dépenses et revenus, Patrimoine net, Bilan annuel, Dossier impôts |
+| **Réglages** | Famille, Catégories, Sites et logos, Exporter mes données |
+
+**À faire** et **Comptes** ne sont dans aucun espace : ils servent à tous. Chaque espace a sa page : ce qui
+y reste à faire, ce que l'on y crée ou importe, puis ses écrans.
+
+### Sur un ordinateur
+
+Une colonne à gauche a, de haut en bas : **Nouvelle opération**, **À faire** avec le nombre de choses qui
+attendent, **Accueil**, les six espaces et **Comptes**. Le nom d'un espace ouvre sa page, la flèche montre ses
+écrans. L'espace de l'écran affiché est déplié, et l'appareil retient les autres. Sous **Comptes**, des
+raccourcis mènent à chaque compte qui n'est ni masqué ni clôturé, avec son solde. Sur un écran très large,
+les filtres de **Opérations** restent ouverts à droite de la liste.
+
+### Sur un téléphone
+
+Le menu du bas a deux formes. La forme **simple**, celle du départ, sert à vérifier, saisir et simuler :
+
+**Accueil**, **Vérifier**, **+** (saisir), **Simuler**, **Avancé**
+
+- **Vérifier** : le total de chaque devise, **Chercher** une opération, les comptes et leurs soldes, la
+  prévoyance, **Ma bourse** et les cinq dernières opérations.
+- **Simuler** : l'écran **Prévision**, avec le [reste à vivre](#le-reste-a-vivre), la courbe et
+  [Et si…](rapports.md#et-si). Il demande le réseau.
+
+**Avancé** passe au menu complet, et **Simple** revient au menu court :
+
+**Accueil**, **Espaces**, **+**, **Comptes**, **Simple**
+
+**Espaces** liste les six espaces et tous leurs écrans. L'appareil retient le choix. Seul le menu change :
+les écrans sont les mêmes, et un lien vers un écran du menu complet marche aussi avec le menu simple. La
+roue dentée des **Réglages** est en haut à droite de l'accueil, de **Vérifier**, de **Simuler**, de
+**Espaces** et de **Comptes**.
+
+### Dans chaque écran
+
+D'abord la réponse (un total, un solde, la prochaine échéance), puis ce que l'on peut faire maintenant, puis
+le détail. Ce qui est rare (créer, modifier, importer, imprimer) est en haut à droite : des boutons sur un
+ordinateur, le bouton **⋯** (**Autres actions**) sur un téléphone.
 
 ## L'accueil
 
-L'accueil répond d'abord à trois questions. Sur un téléphone, chaque bloc s'ouvre en le touchant ; sur un
-ordinateur, par **Patrimoine net** ou **Tout voir**.
+L'accueil répond d'abord à ces questions.
 
-- **Ma situation** : le total de chaque devise, comme sur la page Comptes, ce qu'il a fait **depuis un
-  mois** et la courbe de l'année. L'écart ne compare que ce qui existait aux deux dates : un compte ou un
-  titre ajouté depuis n'est pas un gain, et une ligne sous les chiffres dit ce qui est laissé de côté.
+- **Ma situation** : le total de chaque devise, comme sur la page Comptes, et ce qu'il a fait **depuis un
+  mois**. L'écart ne compare que ce qui existait aux deux dates : un compte ou un titre ajouté depuis n'est
+  pas un gain, et une ligne sous les chiffres dit ce qui est laissé de côté. La toucher (sur un ordinateur,
+  **Patrimoine net**) ouvre le [patrimoine net](rapports.md#patrimoine-net).
+- **Reste à vivre** : [ci-dessous](#le-reste-a-vivre).
 - **Mon budget** : **Dans le budget**, **sauf** certaines lignes, ou **Au-dessus de** tant, en comptant ce
   qui est dépensé et ce qui est [encore prévu](budgets.md). Une ligne dépasse quand les deux ensemble
   passent son montant, report compris.
-- **Ma bourse** : la valeur et le gain de vos [titres](titres.md), par devise. Sans titre, le bloc n'y est pas.
 
-Viennent ensuite les dépenses et les revenus du mois, vos comptes, les échéances et les dernières
-opérations. Sur un ordinateur, les mêmes blocs disent plus : une grande courbe où lire n'importe quel
-jour, chaque ligne de budget avec le dépensé, le prévu et le montant, les cinq plus grosses positions de
-chaque devise et ce qui vient dans les quinze jours. Sans réseau, **Ma situation** ne montre que le total,
-sans évolution, et les blocs **Mon budget** et **Ma bourse** n'y sont pas ; le reste de la page demeure.
+Sur un téléphone, l'accueil s'arrête là, avec le lien **À faire** (« 5 choses à faire ») et, quand un rappel
+tombe, **À venir** (trois échéances au plus). Les comptes, la bourse et les dernières opérations sont dans
+**Vérifier**, ou dans les espaces avec le menu complet.
+
+Sur un ordinateur, les blocs disent plus : la courbe de l'année, chaque ligne de budget avec le dépensé, le
+prévu et le montant, ce qui est à mettre de côté ce mois et les remboursements attendus. S'y ajoutent les
+comptes passés sous leur [solde minimal](echeances.md#solde-minimal), la prévoyance, **Ma bourse** (les cinq
+plus grosses positions de chaque devise), les dépenses et les revenus du mois, ce qui vient dans les quinze
+jours et les dernières opérations. Sans réseau, **Ma situation** ne montre que le total, sans évolution, et
+les blocs du reste à vivre, du budget et de la bourse n'y sont pas.
 
 ## Le reste à vivre
 
-En tête de l'accueil, sous la situation : ce qu'il reste à dépenser **jusqu'au prochain revenu**, et par
-jour. En ligne seulement. Toucher la carte ouvre le calcul, une ligne par élément.
+Sur l'accueil, sous la situation, et en tête de l'écran **Prévision** : ce qu'il reste à dépenser **jusqu'au
+prochain revenu**, et par jour. En ligne seulement. Toucher la carte ouvre le calcul, une ligne par élément.
 
 - **Comptes** : courants, cartes et espèces, ouverts, dans votre total. Une carte dans le rouge diminue
   le chiffre.
@@ -70,22 +113,24 @@ La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore 
 4. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
    compte une fois.
 5. **Emprunts** : une échéance passée et pas [enregistrée](emprunts.md#enregistrer-une-echeance).
-6. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
+6. **Remboursements** : les [sommes attendues](#se-faire-rembourser) depuis plus de 60 jours.
+7. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
 
 Le bouton ouvre l'écran qui règle la chose, le nom du compte sa page ; revenez en arrière pour voir ce qui
 reste. Une étape sans rien n'apparaît pas, et quand tout est fait la page dit **Vous êtes à jour**. Vous n'y
-voyez que les comptes que vous pouvez modifier. Sur téléphone, on y va par le lien de l'accueil, « 5 choses
-à faire » par exemple. La page demande le réseau.
+voyez que les comptes que vous pouvez modifier. Sur un ordinateur, **À faire** est dans la colonne ; sur un téléphone, on y va par le
+lien de l'accueil, « 5 choses à faire » par exemple. La page de chaque espace reprend les lignes qui le
+concernent. La page demande le réseau.
 
 ## Créer un compte
 
-Dans **Comptes**, touchez **Nouveau compte** : donnez un nom, un type, une devise et le solde de départ. Le **solde de départ** est
+Dans **Comptes**, touchez **Nouveau compte** (sur un téléphone, sous **⋯**) : donnez un nom, un type, une devise et le solde de départ. Le **solde de départ** est
 celui du compte à la date choisie, avant les opérations que vous saisirez. Mettez « - » devant une dette,
 sauf pour un compte de type **Prêt** : voir [Emprunts](emprunts.md).
 
 Avec l'IBAN, ou avec **choisir la banque**, Talent propose le nom, la devise et le site de la banque. L'IBAN
 est lu sur votre appareil. Si le champ **Site de la banque** reste rempli, le serveur y cherche le logo à la
-création. Plus tard, **Modifier le compte** permet de chercher un logo ou de choisir une de vos images.
+création. Plus tard, **Modifier le compte**, en haut à droite de la page du compte, permet de chercher un logo ou de choisir une de vos images.
 
 La devise ne change plus dès que le compte contient une opération : pour un compte bancaire en trois
 devises, créez trois comptes. Un nouveau compte n'est visible que de vous.
@@ -96,12 +141,17 @@ devises, créez trois comptes. Un nouveau compte n'est visible que de vous.
 du total. **Clôturer** garde l'historique ; il faut un solde à zéro et aucune opération prévue. Seul un compte
 sans opération peut être supprimé.
 
+Pour ranger les comptes à votre façon, choisissez **Changer l'ordre** sur la page Comptes : des flèches
+montent et descendent chacun, puis **Terminer le classement**.
+
 ## La prévoyance
 
 Un compte épargne, actif ou titres peut porter la marque **2e pilier** ou **3a**, dans **Prévoyance**. Cet
-argent n'est pas disponible : le compte sort alors du total, et une ligne **Prévoyance**, sur la page Comptes
-et sur l'accueil, donne sa somme à part. Chacun peut le remettre dans son total, avec **Compter dans le
-total**.
+argent n'est pas disponible : le compte sort alors du total, et une ligne **Prévoyance** donne sa somme à
+part, sur la page Comptes, dans **Vérifier** et sur l'accueil d'un ordinateur. Chacun peut le remettre dans
+son total, avec **Compter dans le total**.
+
+L'écran **Placements > Prévoyance** réunit les comptes marqués et ce qui a été versé cette année sur chaque 3a.
 
 La page d'un compte 3a dit ce qui a été **versé cette année** : les virements arrivés sur les comptes 3a,
 moins ceux qui en repartent vers un autre compte. Saisissez donc un versement comme un virement, pas comme un
@@ -109,7 +159,8 @@ revenu. Le titulaire du compte voit aussi le plafond des salariés affiliés à 
 
 ## Suivre le solde d'un compte
 
-La page d'un compte que vous lisez montre la [courbe](#lire-une-courbe) de son solde, comme celle du
+La page d'un compte donne le solde, puis **Saisir une opération** et **Contrôler avec la banque**. Elle montre
+la [courbe](#lire-une-courbe) du solde (sur un téléphone, repliée sous **Évolution du solde**), comme celle du
 [patrimoine net](rapports.md#patrimoine-net). Un compte de titres a une courbe par devise, argent et valeur ensemble ; un compte clôturé s'arrête à
 sa clôture. Avec le seul droit « Solde », il n'y a pas de courbe.
 
@@ -186,15 +237,19 @@ arrive.
 Quand l'argent est là, ouvrez l'entrée et, sous **Relier à ce qui est attendu**, cochez les dépenses qu'elle
 paie, avec un montant pour chacune. Une entrée sans catégorie prend celle de la dépense, s'il n'y en a qu'une.
 
-La page **Remboursements attendus** les range par qui rembourse, les plus anciennes d'abord ; l'accueil dit la
-somme attendue, et **À faire** rappelle ce qui attend depuis plus de 60 jours. **N'attend plus rien** clôt le
+La page **Remboursements attendus** (espace **Au quotidien**) les range par qui rembourse, les plus anciennes d'abord ; l'accueil d'un
+ordinateur dit la somme attendue, et **À faire** rappelle ce qui attend depuis plus de 60 jours. **N'attend plus rien** clôt le
 reste (franchise, quote-part).
 
 Un remboursement arrivé sur un compte que vous ne lisez pas ne se voit pas : l'attente vous paraît ouverte.
 
 ## Retrouver une opération
 
-Dans **Opérations**, un seul champ cherche dans les tiers et les notes, sans tenir compte des accents
+La liste **Toutes les opérations** est dans **Au quotidien > Opérations** ; avec le menu simple du téléphone,
+on y va par **Chercher** ou **Tout voir** dans **Vérifier**. Sur un téléphone, les opérations à venir y tiennent
+en une ligne, **À venir**, à déplier. **Importer** et **Défaire** sont en haut à droite.
+
+Un seul champ cherche dans les tiers et les notes, sans tenir compte des accents
 ni des majuscules, et par montant :
 
 | Vous tapez | Vous trouvez |
@@ -227,6 +282,17 @@ réseau ; pour la changer, le réseau est nécessaire. Après la déconnexion, l
 un sens ne change pas : le rouge d'un dépassement, le vert d'un gain, les couleurs des catégories. L'icône de
 l'application installée reste la même.
 
+## Langue
+
+L'application existe en **français**, **anglais**, **allemand** et **italien** (ceux de Suisse, pour ces deux
+derniers). Au départ, c'est la langue du navigateur si elle est parmi les quatre, sinon le français. On la
+change dans **Réglages**, **Cet appareil**, **Langue**, et dès l'écran de connexion. Le choix reste sur
+l'appareil. L'application installée garde les quatre et change sans réseau.
+
+Ce que le serveur écrit suit : les noms des [catégories de départ](categories.md), le
+[dossier impôts](impots.md) et l'[export](export.md). Les traductions allemande et italienne ont été écrites et
+relues par une IA, pas par une personne de ces langues. Ce guide est en français.
+
 ## Police et place du menu
 
 Dans **Réglages**, **Cet appareil**. Les deux choix s'appliquent tout de suite et restent sur cet appareil,
@@ -237,6 +303,6 @@ dyslexie) ou une police à empattements de l'appareil. Chaque choix est écrit d
 fichiers viennent de Talent, jamais d'un autre site ; une police choisie marche ensuite sans réseau. Les
 chiffres restent alignés (avec OpenDyslexic, ce sont ceux d'Atkinson Hyperlegible).
 
-**Menu**, sur ordinateur seulement : **à gauche** ou **en haut**. En haut, les raccourcis vers les comptes
-sont dans le menu à côté de **Comptes** (la flèche). Il s'ouvre aussi au clavier : Entrée ou flèche bas,
-les flèches pour passer d'un compte à l'autre, Échap pour fermer. Sur téléphone, rien ne change.
+**Menu**, sur ordinateur seulement : **à gauche** ou **en haut**. En haut, les écrans de chaque espace et les
+raccourcis vers les comptes sont dans un menu à côté de leur nom (la flèche). Il s'ouvre aussi au clavier : Entrée ou flèche bas,
+les flèches pour passer d'une entrée à l'autre, Échap pour fermer. Sur téléphone, rien ne change.

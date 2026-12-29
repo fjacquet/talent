@@ -234,8 +234,9 @@ redevient accessible : ses administrateurs doivent la supprimer à nouveau.
 ## Changer les catégories de départ
 
 Une nouvelle famille reçoit les catégories de
-[`categories.yaml`](../internal/ledger/categories.yaml), en français ou en anglais selon la langue
-choisie à l'inscription. Pour votre propre liste, posez un fichier du même format (celui de
+[`categories.yaml`](../internal/ledger/categories.yaml), en français, anglais, allemand ou italien selon la
+langue choisie à l'inscription. Dans ce fichier, `name` est le nom français ; `en`, `de` et `it` donnent les
+autres et, absents, reprennent celui d'une catégorie de départ du même `name`, sinon `name`. Pour votre propre liste, posez un fichier du même format (celui de
 `camt-csv` convient tel quel) à côté de `compose.yaml`, lisible par tous (`chmod 644`), et ajoutez
 au service `talent` :
 

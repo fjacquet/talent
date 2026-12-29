@@ -1,6 +1,7 @@
 # Exporter ses données
 
-Réglages, « Exporter mes données » : Talent redemande la clé d'accès puis envoie un fichier ZIP au
+Réglages, « Exporter mes données » : la notice et les titres des colonnes CSV sont dans la
+[langue](utiliser.md#langue) de l'application. Talent redemande la clé d'accès puis envoie un fichier ZIP au
 navigateur. Il contient **ce que vous voyez**, et rien d'autre. Tout y est en clair : gardez-le en
 lieu sûr. Un téléchargement interrompu donne un fichier qui ne s'ouvre pas : recommencez.
 

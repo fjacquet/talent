@@ -1,7 +1,8 @@
 # Importer un relevé
 
-**Importer** se trouve dans **Opérations**, dans **Comptes**, sur l'accueil tant qu'il n'y a aucun
-compte, et dans le menu d'un grand écran. Rien n'est écrit avant que vous n'ayez vu l'aperçu.
+**Importer** se trouve dans l'espace **Banque** (**Importer un relevé** sur sa page), en haut à droite des
+pages **Opérations** et **Comptes** (sous **⋯** sur un téléphone), et sur l'accueil tant qu'il n'y a aucun
+compte. Rien n'est écrit avant que vous n'ayez vu l'aperçu.
 
 La page [À faire](utiliser.md) rappelle d'importer un compte dont la dernière ligne de banque, ou le dernier mouvement de
 titres importé, a plus de 31 jours.
@@ -166,7 +167,7 @@ attendent leur autre côté.
 Le détail d'une opération montre le texte de la banque.
 
 Si l'import a relié une ligne à la mauvaise saisie, ouvrez celle-ci, **Détacher de la banque**, puis
-reliez la ligne à la bonne depuis **À traiter** : voir [Contrôler avec la banque](controler.md).
+reliez la ligne à la bonne depuis **Lignes à relier** : voir [Contrôler avec la banque](controler.md).
 
 ## Revenir en arrière
 

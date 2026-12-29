@@ -6,7 +6,7 @@ Acheter déplace de l'argent vers une position ; vendre fait l'inverse.
 
 ## Commencer
 
-1. **Comptes**, « Nouveau compte », type « Titres et crypto ». Le solde au départ est l'argent
+1. **Comptes**, « Nouveau compte » (sous **⋯** sur un téléphone), type « Titres et crypto ». Le solde au départ est l'argent
    disponible ce jour-là.
 2. Sur la page du compte, **Nouveau titre** : donnez le **symbole ou l'ISIN** (par exemple `BTC` ou
    `CH0012032048`), puis **Chercher**.
@@ -93,7 +93,8 @@ s'annule et ne se supprime que depuis le mouvement. « Défaire » reprend les d
 
 ## Ma bourse
 
-La page **Ma bourse** (adresse `/portfolio`) réunit les positions de tous les comptes que vous lisez,
+La page **Ma bourse** (**Placements > Ma bourse**, adresse `/portfolio` ; aussi depuis **Vérifier** et depuis
+l'accueil d'un ordinateur) réunit les positions de tous les comptes que vous lisez,
 dans le total ou non, par devise du cours. Pour chacune : la valeur, et le gain (valeur moins coût
 restant) avec sa part du coût. Un titre sans cours n'est pas compté ; un titre dont le coût est dans une
 autre devise que son cours compte dans la valeur, pas dans le gain. La page dit les deux. Un compte dont

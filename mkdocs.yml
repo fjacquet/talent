@@ -80,3 +80,5 @@ nav:
           - "ADR-024 : le dossier impôts, des chiffres sous les codes vaudois": adr/ADR-024-dossier-impots.md
           - "ADR-025 : les paiements réguliers, trouvés dans l’historique": adr/ADR-025-paiements-reguliers.md
           - "ADR-026 : le reste à vivre, jusqu'au prochain revenu": adr/ADR-026-reste-a-vivre.md
+          - "ADR-027 : les écrans rangés par métier": adr/ADR-027-ranger-par-metier.md
+          - "ADR-028 : quatre langues": adr/ADR-028-quatre-langues.md
