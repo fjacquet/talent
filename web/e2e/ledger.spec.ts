@@ -37,7 +37,9 @@ test('list by day', async ({ page, server, authenticator: _ }) => {
   await operation(page, space, courant, '-312.40', 'CHF', { payee: 'Assurance Horizon', date: day(5) })
 
   await list(page)
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText([/^À venir/, 'Aujourd’hui', /^Hier/])
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['À venir (1)', 'Aujourd’hui', /^Hier/])
+  await expect(row(page, 'Horizon')).toBeHidden()
+  await page.getByRole('heading', { name: 'À venir (1)' }).click()
   await expect(page.locator('.card.ops')).toHaveCount(3)
   await expect(row(page, 'Horizon')).toContainText('Prévue')
   await expect(row(page, 'Horizon').locator('.amount.planned')).toBeVisible()
@@ -81,6 +83,36 @@ test('list by day', async ({ page, server, authenticator: _ }) => {
   await expect(title(page, 'Boulangerie Dubois')).toBeVisible()
   await page.goBack()
   await expect(rows(page)).toHaveCount(1)
+})
+
+test('the way back on a phone, with what is to come folded or open', async ({ page, server, authenticator: _ }) => {
+  const { space, courant } = await books(page, server)
+  await operation(page, space, courant, '-1', 'CHF', { payee: 'Loyer', date: day(5) })
+  for (let n = 1; n <= 30; n++) await operation(page, space, courant, '-2', 'CHF', { payee: `Kiosque ${n}`, date: day(-n) })
+  const fold = page.getByRole('heading', { name: 'À venir (1)' })
+  const link = (name: string) => row(page, name).getByRole('link')
+  const thereAndBack = async (name: string) => {
+    await link(name).click()
+    await expect(title(page, name)).toBeVisible()
+    await page.goBack()
+    await expect(link(name)).toBeFocused()
+    await expect(link(name)).toBeInViewport()
+  }
+  for (const address of ['/operations', `/accounts/${courant}`]) {
+    await page.goto(address)
+    await expect(link('Kiosque 30')).toBeAttached()
+    await expect(row(page, 'Loyer')).toBeHidden()
+    await thereAndBack('Kiosque 30')
+    await expect(row(page, 'Loyer')).toBeHidden()
+    await fold.click()
+    if (address !== '/operations') {
+      await page.getByRole('heading', { name: 'Évolution du solde' }).click()
+      await expect(page.getByRole('img', { name: /Courbe du solde/ })).toBeVisible()
+    }
+    await thereAndBack('Kiosque 25')
+    await expect(row(page, 'Loyer')).toBeVisible()
+    await thereAndBack('Loyer')
+  }
 })
 
 test('a split under a category filter adds the matching lines', async ({ page, server, authenticator: _ }) => {

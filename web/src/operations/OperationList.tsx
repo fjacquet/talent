@@ -1,6 +1,6 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Search, Undo2 } from 'lucide-react'
+import { FileUp, Search, Undo2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
@@ -10,7 +10,7 @@ import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { today } from '../lib/dateInput'
 import { useKeys } from '../lib/shortcuts'
-import { CompleteFrom, ImportLink, useCopy, useOffline, Waiting } from '../offline/Offline'
+import { CompleteFrom, useCopy, useOffline, Waiting } from '../offline/Offline'
 import { Page } from '../shell/Page'
 import { BackLink } from '../ui/BackLink'
 import { Button } from '../ui/Button'
@@ -19,6 +19,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { errorText } from '../ui/errorText'
 import { Money } from '../ui/Money'
 import { useToast } from '../ui/Toast'
+import { useWide } from '../ui/useWide'
 import { canEdit, transition } from './actions'
 import { companions, FilterBar, names, type Filtering } from './FilterBar'
 import { dayOf, OperationDays } from './OperationRow'
@@ -29,15 +30,17 @@ import { useUndo } from './UndoDialog'
 
 export function OperationsScreen() {
   const { t } = useTranslation()
+  const offline = useOffline()
+  const undo = useUndo()
   return (
-    <Page title={t('allOperationsTitle')}>
+    <Page
+      title={t('allOperationsTitle')}
+      actions={[
+        { label: t('import'), icon: FileUp, to: '/import', disabled: offline },
+        { label: t('undo'), icon: Undo2, disabled: offline, onPress: undo },
+      ]}
+    >
       <BackLink />
-      <div className="import-links">
-        <ImportLink className="button plain" />
-        <Link to="/schedules" className="button plain">
-          {t('schedules')}
-        </Link>
-      </div>
       <Operations />
     </Page>
   )
@@ -67,7 +70,7 @@ function queryOf(filters: Filtering) {
 export const chunkSize = 40
 
 /** Where a list was left for one of its operations, so that coming back finds the same place. */
-type Place = { y: number; row: string; chunk: number; heights: Map<number, number> }
+type Place = { y: number; row: string; chunk: number; heights: Map<number, number>; unfolded: boolean }
 const places = new Map<string, Place>()
 
 export function Operations({ account }: { account?: Account }) {
@@ -130,6 +133,9 @@ export function Operations({ account }: { account?: Account }) {
   // Heights of other filters say nothing of these rows.
   const heights = useMemo(() => (back && places.get(key)?.heights) || new Map<number, number>(), [key, back])
   const ready = !!books && !!first
+  // Known at the first render: the way back scrolls to where the fold was left, open or not.
+  const [unfolded, setUnfolded] = useState(!!back?.unfolded)
+  const wide = useWide()
   const restored = useRef(false)
   useLayoutEffect(() => {
     if (!ready || !back || restored.current) return
@@ -150,7 +156,7 @@ export function Operations({ account }: { account?: Account }) {
       if (element.childElementCount) heights.set(n, element.offsetHeight)
       if (element.querySelector(`a[data-id="${row}"]`)) chunk = n
     }
-    places.set(key, { y: window.scrollY, row, chunk, heights })
+    places.set(key, { y: window.scrollY, row, chunk, heights, unfolded })
   }
 
   // Asked to search, by the R key.
@@ -205,24 +211,31 @@ export function Operations({ account }: { account?: Account }) {
 
   const filtered = names.some((n) => filters[n] && !(n === 'account' && account))
   const failure = list.error ?? queries.find((q) => q.error && !q.data)?.error
+  // On a phone the plain list keeps what is to come in one line. Newest first: it is the start of the list.
+  const now = today()
+  const ahead = wide || filtered ? [] : operations.filter((o) => dayOf(o) > now)
+  const shown = operations.slice(ahead.length)
 
   return (
     <div className="operations">
       <div className="toolbar">
         <SearchField field={searchField} value={filters.q} onChange={(q) => set({ q })} />
-        <Button isDisabled={offline} onPress={undo} aria-describedby={offline ? 'undo-offline' : undefined}>
-          <Undo2 aria-hidden="true" />
-          {t('undo')}
-        </Button>
+        {/* The list of all has it in the actions of its page. */}
+        {account && (
+          <Button isDisabled={offline} onPress={undo} aria-describedby={offline ? 'undo-offline' : undefined}>
+            <Undo2 aria-hidden="true" />
+            {t('undo')}
+          </Button>
+        )}
       </div>
+      {books && <FilterBar filters={filters} set={set} books={books} fixedAccount={!!account} payee={filters.payee && !old ? operations[0]?.payee : undefined} />}
       {offline && (
         <p className="hint" id="undo-offline">
-          {t('undo')} : {t('needsNetwork')}
+          {account ? t('undo') : `${t('import')}, ${t('undo')}`} : {t('needsNetwork')}
         </p>
       )}
       <Waiting account={account?.id} />
       {offline && kept && <p className="hint">{t('olderNeedsNetwork', { date: writtenDate(kept.data.from) })}</p>}
-      {books && <FilterBar filters={filters} set={set} books={books} fixedAccount={!!account} payee={filters.payee && !old ? operations[0]?.payee : undefined} />}
       {!account && <RunningCurve filters={filters} />}
       {!books || !first ? (
         failure ? (
@@ -273,19 +286,29 @@ export function Operations({ account }: { account?: Account }) {
             onKeyDown={arrows}
             onClickCapture={leaving}
           >
-            {Array.from({ length: Math.ceil(operations.length / chunkSize) }, (_, n) => {
+            {ahead.length > 0 && (
+              <details className="fold" open={unfolded} onToggle={(event) => setUnfolded(event.currentTarget.open)}>
+                <summary>
+                  <h2>
+                    {t('comingUp')} ({ahead.length})
+                  </h2>
+                </summary>
+                <OperationDays operations={ahead} today={now} total={first.count} space={space.id} {...books} />
+              </details>
+            )}
+            {Array.from({ length: Math.ceil(shown.length / chunkSize) }, (_, n) => {
               const start = n * chunkSize
-              const part = operations.slice(start, start + chunkSize)
-              const next = operations[start + chunkSize]
+              const part = shown.slice(start, start + chunkSize)
+              const next = shown[start + chunkSize]
               return (
                 <Chunk key={`${key} ${n}`} n={n} heights={heights} estimate={part.length * 70} near={Math.abs(n - (back?.chunk ?? 0)) <= 1}>
                   <OperationDays
                     operations={part}
-                    today={today()}
+                    today={now}
                     level="h2"
-                    before={start}
+                    before={ahead.length + start}
                     total={first.count}
-                    continued={start > 0 && dayOf(operations[start - 1]) === dayOf(part[0])}
+                    continued={start > 0 && dayOf(shown[start - 1]) === dayOf(part[0])}
                     continues={!!next && dayOf(next) === dayOf(part[part.length - 1])}
                     space={space.id}
                     {...books}

@@ -436,10 +436,6 @@
 
 /* From 900 px: the column on the left, which stays while the page scrolls. */
 @media (min-width: 900px) {
-  .phone-only {
-    display: none;
-  }
-
   .sidebar {
     position: sticky;
     top: 0;
@@ -1206,6 +1202,20 @@ h4 {
   justify-items: end;
   text-align: right;
   color: var(--text);
+}
+
+.hero .totals {
+  margin-inline: 0;
+}
+
+.hero .totals,
+.hero .totals .hint {
+  color: var(--on-brand-soft);
+}
+
+.hero .totals .values {
+  color: var(--on-brand);
+  font-size: 1.25rem;
 }
 
 .out-of-range {
@@ -2517,6 +2527,32 @@ kbd {
   font-size: 0.95rem;
 }
 
+/* A part folded behind its title. */
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.fold > summary::before {
+  content: '▸' / '';
+}
+
+.fold[open] > summary::before {
+  content: '▾' / '';
+}
+
+.fold > * + * {
+  margin-top: 0.75rem;
+}
+
+/* The summary already says it; the section keeps it as its name. */
+.curve-fold section > h2 {
+  display: none;
+}
+
 .operations .old {
   opacity: 0.5;
 }
@@ -2569,14 +2605,6 @@ kbd {
   gap: 0.75rem;
 }
 /* Bank import */
-.import-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
 .home-links {
   display: flex;
   gap: 1.5rem;
@@ -4481,11 +4509,6 @@ label.position.pick {
     flex-direction: column;
     gap: 0.75rem;
     min-width: 0;
-  }
-
-  .stack.across {
-    flex-direction: row;
-    flex-wrap: wrap;
   }
 
   /* The rows of one list fill its card in columns: no figure a screen away from its name. */

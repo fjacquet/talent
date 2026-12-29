@@ -165,11 +165,6 @@ test('nothing to come is said, and the screen stands without network', async ({ 
   expect(schedules.y).toBeGreaterThan((await main.getByRole('heading', { name: 'Dernières opérations' }).boundingBox())!.y)
   if (shots) await page.screenshot({ path: `${shots}/home-nothing.png`, fullPage: true })
 
-  // « Échéances » shares the line of « Importer » on a phone.
-  await page.goto('/operations')
-  const [importer, due] = [await page.getByRole('link', { name: 'Importer' }).boundingBox(), await box('Échéances')]
-  expect(due.y).toBeCloseTo(importer!.y, 0)
-
   await call(page, 'POST', `/spaces/${space}/schedules`, {
     id: crypto.randomUUID(),
     account_id: courant,
@@ -201,8 +196,7 @@ test('nothing to come is said, and the screen stands without network', async ({ 
     .toContain('Forfait du Pont')
   await context.setOffline(true)
   await page.reload()
-  await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
-  await page.getByRole('link', { name: 'Échéances' }).click()
+  await page.goto('/schedules')
   await expect(title(page, 'Échéances')).toBeVisible()
   await expect(page.getByRole('link', { name: /Forfait du Pont/ }).first()).toBeVisible()
   await expect(page.getByText('Cela demande le réseau.').first()).toBeVisible()
