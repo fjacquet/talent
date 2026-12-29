@@ -41,16 +41,18 @@ test('totals per currency', async ({ page, server, authenticator: _ }) => {
   await account(page, space, 'Euros', 'EUR', '300')
   const car = await account(page, space, 'Voiture', 'CHF', '14000', 'asset')
   await call(page, 'PUT', `/spaces/${space}/accounts/view`, { accounts: [{ account_id: car.id, in_total: false }] })
-  await page.reload()
+  await page.goto('/check')
 
   await expect(totals(page)).toHaveText([amount('1 050,50 CHF'), amount('300,00 EUR')])
   await expect(card(page, 'Voiture')).toContainText('hors total')
-  await nav(page, 'Comptes').click()
+  await page.goto('/accounts')
   await expect(totals(page)).toHaveText([amount('1 050,50 CHF'), amount('300,00 EUR')])
   await expect(card(page, 'Voiture')).toContainText('hors total')
 })
 
 test('month summary', async ({ page, server, authenticator: _ }) => {
+  // The month is on the home page of a computer.
+  await page.setViewportSize({ width: 1280, height: 844 })
   await start(page, server)
   const space = await spaceId(page)
   const chf = (await account(page, space, 'Courant', 'CHF', '1000')).id

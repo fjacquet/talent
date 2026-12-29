@@ -24,7 +24,7 @@ export function WhatIfForm({ currency, today, list, onChange }: {
   const [error, setError] = useState<string>()
   const failed = useId()
   return (
-    <details className="what-if" open={list.length > 0 || undefined}>
+    <details className="what-if" open>
       <summary>{t('whatIf')}</summary>
       {list.length > 0 && (
         <ul>

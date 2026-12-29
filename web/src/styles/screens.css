@@ -1416,6 +1416,10 @@ h4 {
   color: var(--muted);
 }
 
+.account-link .below {
+  grid-column: 2 / 4;
+}
+
 .order {
   display: flex;
   gap: 0.25rem;
@@ -3965,6 +3969,18 @@ td small.hint {
 .account-total {
   display: grid;
   font-weight: 600;
+}
+
+.hero .totals {
+  flex-wrap: wrap;
+  margin: 0.5rem 0 0;
+  color: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.hero .totals .values {
+  color: inherit;
 }
 
 .hero .unpriced {

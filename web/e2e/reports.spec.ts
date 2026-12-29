@@ -38,8 +38,11 @@ async function books(page: Page, server: Server) {
 test('figures, and the operations behind each', async ({ page, server, authenticator: _ }) => {
   test.slow()
   await books(page, server)
+  // The month and its way to the reports are on the home page of a computer.
+  await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
   await page.getByRole('link', { name: /Voir les rapports/ }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
   await expect(title(page, 'Rapports')).toBeVisible()
   // The bar of a phone has no room for it.
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Rapports' })).toBeHidden()

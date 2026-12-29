@@ -155,7 +155,8 @@ test('nothing to come is said, and the screen stands without network', async ({ 
   await start(page, server)
   const space = await spaceId(page)
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
-  // Nothing to show takes no room: the way there on one line, under the last operations.
+  // Nothing to show takes no room: the way there on one line, under the last operations of a computer.
+  await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
   const main = page.getByRole('main')
   await expect(main.getByRole('link', { name: 'Échéances' })).toBeVisible()
@@ -166,6 +167,7 @@ test('nothing to come is said, and the screen stands without network', async ({ 
   if (shots) await page.screenshot({ path: `${shots}/home-nothing.png`, fullPage: true })
 
   // « Échéances » shares the line of « Importer » on a phone.
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/operations')
   const [importer, due] = [await page.getByRole('link', { name: 'Importer' }).boundingBox(), await box('Échéances')]
   expect(due.y).toBeCloseTo(importer!.y, 0)
@@ -201,7 +203,7 @@ test('nothing to come is said, and the screen stands without network', async ({ 
     .toContain('Forfait du Pont')
   await context.setOffline(true)
   await page.reload()
-  await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
+  await page.goto('/operations')
   await page.getByRole('link', { name: 'Échéances' }).click()
   await expect(title(page, 'Échéances')).toBeVisible()
   await expect(page.getByRole('link', { name: /Forfait du Pont/ }).first()).toBeVisible()

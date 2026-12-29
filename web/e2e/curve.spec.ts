@@ -254,7 +254,7 @@ test('the forecast says what is planned on the day chosen, and the price what mo
     id: crypto.randomUUID(), account_id: courant, amount: { amount: '-500', currency: 'CHF' }, payee: 'Régie', every: 1, unit: 'month', start: day(5),
   })
   await call(page, 'PUT', `/spaces/${space}/accounts/${courant}/minimum`, { minimum: { amount: '2500', currency: 'CHF' } })
-  await page.goto('/reports')
+  await page.goto('/reports/forecast')
   const card = page.locator('.forecast-card')
   const range = card.getByRole('slider')
   await expect(card.locator('.curve-level')).toContainText(/Solde minimal 2.500,00\sCHF/)
@@ -364,7 +364,7 @@ test('the forecast of a currency lists what is late with its own day, and the cu
       id: crypto.randomUUID(), account_id, amount: { amount: '-500', currency: 'CHF' }, payee, every: 1, unit: 'month', start: day(5),
     })
   }
-  await page.goto('/reports')
+  await page.goto('/reports/forecast')
   const card = page.locator('.forecast-card')
   await expect(card.getByRole('heading', { name: 'Comptes du total en CHF' })).toBeVisible()
   const range = card.getByRole('slider')
