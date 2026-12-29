@@ -48,7 +48,7 @@ One word for one thing, everywhere. German and Italian are those of Switzerland:
 | partager | share | freigeben | condividere |
 | clé d'accès ; code de secours | passkey; recovery code | Passkey; Wiederherstellungscode | passkey; codice di recupero |
 | sans réseau ; à envoyer | offline; to send | ohne Netz; zu senden | senza rete; da inviare |
-| défaire | undo | rückgängig machen | annullare l'ultima azione |
+| défaire | undo | rückgängig machen | annullare l'azione (pulsante: Annulla azione) |
 | annuler (une opération) | cancel | stornieren | stornare |
 | annuler (un dialogue) | cancel | Abbrechen | Annulla |
 | enregistrer ; supprimer | save; delete | speichern; löschen | salvare; eliminare |
