@@ -1205,6 +1205,8 @@ h4 {
 }
 
 .hero .totals {
+  flex-direction: column;
+  gap: 0.15rem;
   margin-inline: 0;
 }
 
@@ -1214,6 +1216,8 @@ h4 {
 }
 
 .hero .totals .values {
+  justify-items: start;
+  text-align: left;
   color: var(--on-brand);
   font-size: 1.25rem;
 }
@@ -2542,6 +2546,14 @@ kbd {
 
 .fold[open] > summary::before {
   content: '▾' / '';
+}
+
+.fold > summary::before {
+  font-size: 1.3rem;
+}
+
+.fold > summary h2 {
+  margin: 0;
 }
 
 .fold > * + * {

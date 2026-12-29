@@ -99,6 +99,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
 
   // Both taken back, one after the other.
   const undo = async (screen: string) => {
+    await button(page, 'Autres actions').click()
     await button(page, 'Défaire').click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('button', { name: 'Défaire' })).toBeVisible()

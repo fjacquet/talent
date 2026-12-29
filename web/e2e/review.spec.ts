@@ -23,6 +23,7 @@ const choose = (page: Page, ...files: ReturnType<typeof camt>[]) => page.getByLa
 
 async function importFiles(page: Page, ...files: ReturnType<typeof camt>[]) {
   await nav(page, 'Opérations').click()
+  await button(page, 'Autres actions').click()
   await page.getByRole('link', { name: 'Importer' }).click()
   await choose(page, ...files)
   await expect(title(page, 'Vérifier')).toBeVisible()
