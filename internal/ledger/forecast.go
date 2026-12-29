@@ -89,6 +89,7 @@ type ForecastReport struct {
 type flow struct {
 	id              uuid.UUID
 	name, currency  string
+	kind            string
 	inTotal         bool
 	today           apd.Decimal
 	planned         map[Date]*apdSum
@@ -106,8 +107,6 @@ type drop struct {
 	spent bool
 	rate  apd.Decimal
 }
-
-var exact = apd.BaseContext.WithPrecision(38)
 
 func (f *flow) plan(day Date, m money.Money) {
 	if f.planned[day] == nil {
@@ -201,7 +200,7 @@ func (s *Service) flows(ctx context.Context, tx pgx.Tx) ([]*flow, error) {
 	if !s.SkipAccessChecks {
 		level = " AND x.level >= 2"
 	}
-	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.currency, `+inTotal+`, balance_today(a.id)::text,
+	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.currency, `+inTotal+`, a.type, balance_today(a.id)::text,
 		CASE WHEN v.minimum_currency = a.currency THEN v.minimum::text END
 		FROM account a
 		JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+`
@@ -215,7 +214,7 @@ func (s *Service) flows(ctx context.Context, tx pgx.Tx) ([]*flow, error) {
 		f := &flow{planned: map[Date]*apdSum{}}
 		var balance string
 		var minimum *string
-		if err := row.Scan(&f.id, &f.name, &f.currency, &f.inTotal, &balance, &minimum); err != nil {
+		if err := row.Scan(&f.id, &f.name, &f.currency, &f.inTotal, &f.kind, &balance, &minimum); err != nil {
 			return nil, err
 		}
 		if _, _, err := exact.SetString(&f.today, balance); err != nil {
@@ -281,23 +280,35 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 			}
 			continue
 		}
-		var ops []*Operation
-		for _, d := range se.Rule.Days(se.WriteFrom, until) {
-			if d < day || se.covers(marks, d) {
-				continue
+		err = se.unwritten(marks, day, until, func(d Date, o *Operation) {
+			// An account that changed currency since makes the series write nothing.
+			if f := of[o.Account]; f != nil && f.currency == o.Amount.Currency {
+				f.plan(max(d, tomorrow), o.Amount)
 			}
-			if ops == nil {
-				// The amounts and the accounts alone are needed: no name to look up.
-				if ops, err = drafts(se, d); err != nil {
-					return err
-				}
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// unwritten calls each with the operations that the series has still to write from day to until. Their
+// amounts and accounts alone are sure: no name is looked up.
+func (se *series) unwritten(marks []mark, day, until Date, each func(Date, *Operation)) error {
+	var ops []*Operation
+	for _, d := range se.Rule.Days(se.WriteFrom, until) {
+		if d < day || se.covers(marks, d) {
+			continue
+		}
+		if ops == nil {
+			var err error
+			if ops, err = drafts(se, d); err != nil {
+				return err
 			}
-			for _, o := range ops {
-				// An account that changed currency since makes the series write nothing.
-				if f := of[o.Account]; f != nil && f.currency == o.Amount.Currency {
-					f.plan(max(d, tomorrow), o.Amount)
-				}
-			}
+		}
+		for _, o := range ops {
+			each(d, o)
 		}
 	}
 	return nil

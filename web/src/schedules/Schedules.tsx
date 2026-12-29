@@ -20,6 +20,7 @@ import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { byMonth, isLate, type Schedule } from './model'
 import { usePlanned } from './queries'
+import { Regulars } from './Regular'
 import { said, SeriesDialog } from './SeriesDialog'
 
 export function Schedules() {
@@ -151,6 +152,7 @@ export function Schedules() {
             </ul>
           )}
           <ErrorMessage error={error} />
+          <Regulars accounts={books.accounts} offline={offline} />
           {later.length > 0 && (
             <details className="later">
               <summary>{t('laterList')}</summary>

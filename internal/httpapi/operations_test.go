@@ -5,10 +5,24 @@ package httpapi
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"uuid"
 )
+
+// Every version starts at 1: what is below is refused before anything is read.
+func TestVersionBelowOne(t *testing.T) {
+	for body, want := range map[string]int{`{"version":0}`: 400, `{"version":-1}`: 400, `{}`: 400, `{"version":1}`: 200} {
+		r := httptest.NewRequest("POST", "/", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.SetPathValue("id", uuid.NewV7().String())
+		w := httptest.NewRecorder()
+		if _, _, ok := versioned(w, r); ok != (want == 200) || w.Code != want {
+			t.Errorf("%s: %d, taken %v", body, w.Code, ok)
+		}
+	}
+}
 
 func TestOperationRoundTrip(t *testing.T) {
 	s := newStage(t, false)

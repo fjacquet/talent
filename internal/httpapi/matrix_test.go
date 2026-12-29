@@ -137,10 +137,12 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/pension", "/spaces/{space}/pension?year=2026", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// The tax file of the current year, which anybody of the family may ask: it holds what one reads.
 	{"GET /api/v1/spaces/{space}/reports/tax", "/spaces/{space}/reports/tax", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"GET /api/v1/spaces/{space}/reports/year", "/spaces/{space}/reports/year", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/reports/tax/csv", "/spaces/{space}/reports/tax/csv?language=en", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/todo", "/spaces/{space}/todo", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/portfolio", "/spaces/{space}/portfolio", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/reports/leeway", "/spaces/{space}/reports/leeway", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// A category is the family's, so anybody of it asks; the amounts are of what one reads. A budget line is
 	// for who sees the budget, and a line that is not of it is missing.
 	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?category={fees}&side=spent&currency=CHF", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
@@ -185,8 +187,16 @@ var matrix = []row{
 	// The hidden departure's id answers like any id in use.
 	{"POST /api/v1/spaces/{space}/transfers", "/spaces/{space}/transfers", `{"id":"{newOp}","out_id":"{transferOut}","in_id":"{newIn}","from":"{joint}","to":"{empty}","sent":{"amount":"3.00","currency":"CHF"},"received":{"amount":"3.00","currency":"CHF"},"date":"2026-02-01"}`, [people]int{409, 409, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"PATCH /api/v1/spaces/{space}/transfers/{id}", "/spaces/{space}/transfers/{transfer}", `{"out_version":2,"in_version":1,"note":"n"}`, [people]int{200, 409, 403, 404, 404, 404, 404, 404, 404, 401}},
-	// {linkOut} is on the shared account, {linkIn} on the savings, which Bruno sees only the balance of.
-	{"POST /api/v1/spaces/{space}/transfers/link", "/spaces/{space}/transfers/link", `{"operation_ids":["{jointOp}","{linkIn}"]}`, [people]int{200, 404, 403, 404, 404, 404, 404, 404, 404, 401}},
+
+	// What comes back is computed from the accounts that one reads; setting it aside is personal, and
+	// {privatePayee} is Alice's: hidden, it answers like one that is not there. Database only: an outsider
+	// of the space gets no list at all, and the balance level learns nothing.
+	{"GET /api/v1/spaces/{space}/regulars", "/spaces/{space}/regulars", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{joint}/{sharedPayee}", "", [people]int{204, 204, 204, 403, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{joint}/{privatePayee}", "", [people]int{204, 404, 404, 403, 404, 404, 404, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{private}/{privatePayee}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{joint}/{sharedPayee}", "", [people]int{204, 204, 204, 403, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/regulars/ignored/{account}/{payee}", "/spaces/{space}/regulars/ignored/{private}/{privatePayee}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 
 	// {jointSeries} is on the shared account, {privateSeries} on Alice's private one, {transferSeries} goes
 	// from the private one to the shared one: whoever reads one side learns nothing of it. Database only:

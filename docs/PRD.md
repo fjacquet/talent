@@ -38,7 +38,7 @@ inscription publique.
 
 ## Exigences et état
 
-« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.7.
+« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.8.
 
 | Étape | Exigence | État |
 | --- | --- | --- |
@@ -58,6 +58,10 @@ inscription publique.
 | | Sankey des revenus et des dépenses | Fait |
 | | Reprise d'un historique complet (essai sur un vrai export d'iCompta à faire) | Fait |
 | | Dossier impôts : les chiffres d'une année sous les codes de la déclaration vaudoise, imprimable et en CSV ([guide](impots.md)) | Fait |
+| Comprendre | Reste à vivre jusqu'au prochain revenu, avec son calcul ; taux d'épargne | Fait |
+| | Paiements réguliers trouvés dans l'historique, proposés comme échéances | Fait |
+| | Doublon ou montant inhabituel signalé à la saisie, sans rien bloquer | Fait |
+| | « Et si » dans la prévision ; bilan annuel imprimable | Fait |
 | Suisse | Comptes de prévoyance (2e pilier, 3a) marqués et hors du total, versements 3a de l'année | Fait |
 | | Dépenses à se faire rembourser, reliées à l'argent reçu (en ligne seulement) | Fait |
 | Partage | Droits par compte (solde, lecture, édition, titulaire) | Fait |
@@ -93,7 +97,7 @@ d'accessibilité est WCAG 2.2 AA.
 | Écart entre Talent et un relevé validé | Zéro |
 | Ligne de relevé comptée deux fois après un réimport | Aucune |
 | Donnée privée vue par un autre membre | Aucune |
-| Réponse aux écrans courants avec 100 000 opérations | Moins de 500 ms, vérifié par un test de volume |
+| Réponse aux écrans courants avec 100 000 opérations | Moins de 500 ms ; un test de volume, lancé à la main, mesure les listes, les rapports, les imports et l'accueil, mais pas encore le reste à vivre, les paiements réguliers, le bilan ni le dossier impôts |
 | Perte maximale de données après une panne du serveur | Environ une heure |
 
 ## Risques

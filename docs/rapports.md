@@ -23,6 +23,11 @@ la ligne.
 **Choisir les comptes** : le bouton **Tous les comptes** ouvre la liste de ceux que vous lisez ;
 cochez ceux du rapport. Le patrimoine net, plus bas, ne change pas.
 
+Sous le total, le **taux d'épargne** : (reçu − dépensé) / reçu, par devise, sur la période affichée. Il
+reprend les sommes des rapports, sans virements, ajustements ni lignes exclues : épargner, verser au 3a ou
+rembourser le capital d'un prêt n'est donc pas une dépense. Sans rien de reçu, pas de taux ; quand la
+dépense dépasse, la page dit de combien.
+
 ## Cumul d'une catégorie
 
 Ouverte depuis un rapport par catégorie, ou depuis le Sankey, la liste commence par une
@@ -88,6 +93,17 @@ par jour, semaine, mois ou trimestre, le plus fin qui tient en 400 points. Le de
 - D'un compte dont vous ne voyez que le solde, il n'y a pas d'histoire : la page dit combien de
   comptes manquent pour cette raison.
 
+## Bilan annuel
+
+**Bilan annuel**, en haut des rapports : une page par année, à lire ou à imprimer. Reçu, dépensé et taux
+d'épargne ; patrimoine au début et à la fin de l'année, prévoyance à part ; les cinq premiers tiers en
+dépenses ; les catégories face à l'année d'avant. Ce sont les chiffres des rapports : ils ne diffèrent
+pas d'une page à l'autre.
+
+L'année en cours est **provisoire**. Si l'année d'avant n'est pas complète dans Talent (aucun compte
+ouvert à son 1er janvier), il n'y a pas de comparaison, et la page le dit. Un compte ajouté en cours
+d'année est nommé, car il augmente le patrimoine sans que rien n'ait été gagné. Pas de CSV.
+
 ## Prévision
 
 Sous le patrimoine, **Prévision** dit ce que devrait devenir un solde dans 3, 6 ou 12 mois, pour
@@ -139,3 +155,11 @@ habitudes qui le décident. D'un compte dont vous ne voyez que le solde, il n'y 
 Sous la [courbe](utiliser.md#lire-une-courbe) viennent les opérations prévues du jour choisi ou de la
 période. Les habitudes, et les échéances à plus de 45 jours, ne sont pas encore des
 opérations : elles comptent dans la courbe sans y être listées. Rien n'est enregistré : tout est calculé à l'ouverture.
+
+### Et si
+
+Sous la courbe, **Et si…** ajoute des montants imaginaires à la ligne affichée (un compte ou une
+devise) : en plus ou en moins, une fois ou chaque mois, à partir d'une date à venir, cinq au plus. La
+courbe prévue reste, celle de l'hypothèse s'ajoute en traits et points ; dessous viennent son point le
+plus bas, « au lieu de » celui de la prévision, et le jour où le solde minimal serait franchi. Tout est
+calculé dans votre navigateur : rien n'est envoyé ni gardé, et quitter la page efface l'hypothèse.

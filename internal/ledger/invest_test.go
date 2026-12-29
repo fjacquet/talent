@@ -264,10 +264,6 @@ func TestTradeInAnotherCurrencyAndDividend(t *testing.T) {
 	if len(sum.Currencies) != 1 || sum.Currencies[0].Received.String() != "2.30" || sum.Currencies[0].Spent.String() != "0.00" {
 		t.Fatalf("summary = %+v", sum)
 	}
-	// Its money does not become a transfer.
-	other := b.create(b.Alice, b.spend(b.Private, "-2.30"))
-	_, err = b.LinkTransfer(ctx, b.Alice, other.ID, o.ID)
-	code(t, err, "operation_of_trade")
 }
 
 func TestTaxWithheldFromADividend(t *testing.T) {

@@ -26,16 +26,12 @@ func (a *api) createSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) updateSchedule(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
 	var body struct {
 		version
 		ledger.ScheduleInput
 	}
-	if !ok || !decode(w, r, &body) {
-		return
-	}
-	if body.Version < 1 {
-		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+	id, ok := decodeVersioned(w, r, &body)
+	if !ok {
 		return
 	}
 	s, err := a.ledger.UpdateSchedule(r.Context(), membership(r).who, id, body.Version, body.ScheduleInput)
@@ -43,16 +39,12 @@ func (a *api) updateSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) deleteSchedule(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
 	var body struct {
 		version
 		From ledger.Date `json:"from"`
 	}
-	if !ok || !decode(w, r, &body) {
-		return
-	}
-	if body.Version < 1 {
-		WriteProblem(w, http.StatusBadRequest, "invalid_request", "version")
+	id, ok := decodeVersioned(w, r, &body)
+	if !ok {
 		return
 	}
 	a.reply(w, http.StatusNoContent, nil, a.ledger.DeleteSchedule(r.Context(), membership(r).who, id, body.Version, body.From))

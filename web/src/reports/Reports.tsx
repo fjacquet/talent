@@ -18,6 +18,7 @@ import { Pending } from '../ui/Pending'
 import { useChart } from '../ui/useChart'
 import { compare } from './compare'
 import { Comparison } from './Comparison'
+import { SavingsRate } from './SavingsRate'
 import { Forecast } from './Forecast'
 import { NetWorth } from './NetWorth'
 import { backDate, compared, periodMonths, periodOf, relativeBack, type Compare, type Period, type Range } from './period'
@@ -32,7 +33,7 @@ type Side = 'spent' | 'received'
 type By = 'category' | 'payee' | 'account'
 
 /** The server answers the names as they are kept: a starting category has one per language. */
-const renamed = (rows: Row[], names: Map<string | null | undefined, string>): Row[] =>
+export const renamed = (rows: Row[], names: Map<string | null | undefined, string>): Row[] =>
   rows.map((r) => ({ ...r, name: names.get(r.id) ?? r.name, ...(r.children && { children: renamed(r.children, names) }) }))
 
 // No account has it: a saved report of which none is read any longer shows nothing, and says no more.
@@ -172,6 +173,9 @@ export function Reports() {
         {chosen.length > 0 && <p>{t('printAccounts', { names: chosen.map((a) => a.name).join(', ') })}</p>}
         <p>{t('printedOn', { date: dateText(today(), i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
       </header>
+      <Link to="/reports/year" className="button plain no-print">
+        {t('yearSummary')}
+      </Link>
       <Link to="/reports/tax" className="button plain no-print">
         {t('taxFile')}
       </Link>
@@ -316,6 +320,7 @@ export function Reports() {
                     <span>{t(side === 'spent' ? 'totalSpent' : 'totalReceived')}</span>
                     <Money value={section.total.amount} currency={currency} emphasis />
                   </p>
+                  <SavingsRate received={figures.received.total.amount} spent={figures.spent.total.amount} currency={currency} />
                   {section.rows.length ? <ul className="report-rows">{section.rows.map(row)}</ul> : <p className="hint">{t('nothingInPeriod')}</p>}
                 </Card>
               </Fragment>

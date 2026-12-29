@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
 )
@@ -37,21 +36,6 @@ func (a *api) updateTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	t, err := a.ledger.UpdateTransfer(r.Context(), membership(r).who, id, [2]int{body.OutVersion, body.InVersion}, body.TransferPatch)
-	a.reply(w, http.StatusOK, t, err)
-}
-
-func (a *api) linkTransfer(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Operations []uuid.UUID `json:"operation_ids"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	if len(body.Operations) != 2 {
-		WriteProblem(w, http.StatusBadRequest, "invalid_request", "operation_ids")
-		return
-	}
-	t, err := a.ledger.LinkTransfer(r.Context(), membership(r).who, body.Operations[0], body.Operations[1])
 	a.reply(w, http.StatusOK, t, err)
 }
 

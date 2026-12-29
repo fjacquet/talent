@@ -12,7 +12,7 @@ const margin = 6
 /** The pixels within which a finger counts as still. */
 const still = 8
 
-export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, stale, running, bars, children, quiet }: {
+export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, behindName, stale, running, bars, children, quiet }: {
   label: string
   points: Point[]
   /** Draws a value, and says it aloud; about is true of an approximate one. */
@@ -28,6 +28,8 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   level?: { value: string; label: string }
   /** Another line to compare with, its days being those of this one. */
   behind?: Point[]
+  /** Names that line: it is then told apart, with its value on the day chosen said under this one's. */
+  behindName?: string
   /** The line is still that of another period: a day chosen on it would be forgotten, so none is. */
   stale?: boolean
   /**
@@ -65,6 +67,7 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   const about = rough ? t('about') : undefined
   const on = when ?? day
   const said = running?.change(chosen.day, chosen.value!)
+  const other = behindName ? behind?.find((p) => p.day === chosen.day)?.value : undefined
 
   // Floats place the line; the figures shown are the values as they came.
   const from = Date.parse(points[0].day)
@@ -141,6 +144,15 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
         {about && `${about} `}
         {say(chosen.value!, rough)}
       </p>
+      {other !== undefined && (
+        <p className="hint curve-other">
+          <svg className="line-chart" viewBox="0 0 16 4" aria-hidden="true">
+            <polyline className="supposed" points="0,2 16,2" />
+          </svg>{' '}
+          {behindName} : {about && `${about} `}
+          {say(other, rough)}
+        </p>
+      )}
       {knownDays(points) > 1 && (
         <>
           {running ? (
@@ -161,7 +173,12 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
             min={0}
             max={known.length - 1}
             value={known.indexOf(found)}
-            aria-valuetext={[on(chosen.day), [about, text(chosen.value!, rough)].filter(Boolean).join(' '), carriedOn(chosen)].filter(Boolean).join(', ')}
+            aria-valuetext={[
+              on(chosen.day),
+              [about, text(chosen.value!, rough)].filter(Boolean).join(' '),
+              carriedOn(chosen),
+              other !== undefined && [behindName, about, text(other, rough)].filter(Boolean).join(' '),
+            ].filter(Boolean).join(', ')}
             onChange={(e) => to(Number(e.target.value))}
             onKeyDown={key}
           />
@@ -196,7 +213,7 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
             ) : (
               <>
                 {level && <line className="level" x1={0} x2={width} y1={y(Number(level.value))} y2={y(Number(level.value))} />}
-                {lines(before, 'behind')}
+                {lines(before, behindName ? 'supposed' : 'behind')}
                 {lines(real)}
                 {lines(tail, 'expected')}
                 {dots.map((i) => (

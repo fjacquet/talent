@@ -332,55 +332,14 @@ func linkedBy(ctx context.Context, tx pgx.Tx, seq int64) ([]opLinks, error) {
 
 // check reads the action seq and checks all of it: one failure blocks the whole.
 func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, steps []reversal, err error) {
-	if merge, err := mergeOf(ctx, tx, seq); err != nil {
-		return p, nil, err
-	} else if merge != nil {
-		p, err = checkMerge(ctx, tx, seq, *merge)
-		if p.Merge != nil && p.Merge.Kind == "category" {
-			p.Merge.FromNames, p.Merge.IntoNames = s.namesOf(p.Merge.From), s.namesOf(p.Merge.Into)
-		}
-		return p, nil, err
+	if other, p, steps, err := s.checkWhole(ctx, tx, seq); other || err != nil {
+		return p, steps, err
 	}
-	if id, _, err := importOf(ctx, tx, seq); err != nil {
-		return p, nil, err
-	} else if id != nil {
-		return s.checkImport(ctx, tx, seq, *id)
-	}
-	if yes, err := isTradeAction(ctx, tx, seq); err != nil {
-		return p, nil, err
-	} else if yes {
-		p, u, err := s.checkTrade(ctx, tx, seq)
-		return p, u.operations, err
-	}
-	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after, action_ref FROM change_log
-		WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = 'operation'
-		ORDER BY object_id`, seq)
+	done, err := readAction(ctx, tx, seq)
 	if err != nil {
 		return p, nil, err
 	}
-	// What the action replaced and what it left, per operation.
-	before, after, versions := map[uuid.UUID]*Operation{}, map[uuid.UUID]*Operation{}, map[uuid.UUID]int{}
-	var ids, accounts []uuid.UUID
-	var id uuid.UUID
-	var version int
-	var b, a *Operation
-	_, err = pgx.ForEachRow(rows, []any{&id, &p.Action, &version, &b, &a, &p.ActionRef}, func() error {
-		if _, ok := versions[id]; !ok {
-			ids = append(ids, id)
-		}
-		versions[id] = version
-		if b != nil {
-			before[id], accounts = b, append(accounts, b.Account)
-		}
-		if a != nil {
-			after[id], accounts = a, append(accounts, a.Account)
-		}
-		b, a = nil, nil
-		return nil
-	})
-	if err != nil {
-		return p, nil, err
-	}
+	p.Action, p.ActionRef = done.action, done.ref
 	change, err := scheduleChangeOf(ctx, tx, seq)
 	if err != nil {
 		return p, nil, err
@@ -388,7 +347,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 	if change != nil {
 		p.Schedule = &UndoneSchedule{ID: change.id, Action: change.action, Payee: change.series().Template.Payee,
 			Amount: change.series().Template.Amount}
-		if len(ids) == 0 {
+		if len(done.ids) == 0 {
 			p.Action = change.action
 			if err := tx.QueryRow(ctx, "SELECT action_ref FROM change_log WHERE space_id = "+curSpace+
 				" AND seq = $1 AND author = "+curUser+" AND object = 'schedule'", seq).Scan(&p.ActionRef); err != nil {
@@ -401,25 +360,19 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		p.Reason = reason
 		return p, nil, nil
 	}
-	if len(ids) > 0 {
-		o := after[ids[0]]
+	if len(done.ids) > 0 {
+		o := done.after[done.ids[0]]
 		if o == nil {
-			o = before[ids[0]]
+			o = done.before[done.ids[0]]
 		}
 		p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.effective()}
 	}
+	accounts := done.accounts
 	if change != nil {
-		stands, err := s.seriesStands(ctx, tx, seq, change)
-		if err != nil {
+		if reason, err := s.checkSeries(ctx, tx, seq, change); err != nil {
 			return p, nil, err
-		}
-		if !stands {
-			return block("changed")
-		}
-		if gone, err := namesGone(ctx, tx, seq, "before"); err != nil {
-			return p, nil, err
-		} else if gone {
-			return block("changed")
+		} else if reason != "" {
+			return block(reason)
 		}
 		accounts = append(accounts, change.series().accounts()...)
 	}
@@ -432,83 +385,194 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 
 	// latest is the version to go on from, for an operation that is gone.
 	latest := map[uuid.UUID]int{}
-	for _, id := range ids {
-		var step reversal
-		if step.current, err = s.operation(ctx, tx, id); err != nil {
-			return p, nil, err
-		}
-		now := 0
-		switch {
-		case after[id] == nil && step.current == nil:
-			err = tx.QueryRow(ctx, `SELECT max(version) FROM change_log WHERE space_id = `+curSpace+`
-				AND object = 'operation' AND object_id = $1`, id).Scan(&now)
-			latest[id] = now
-		case after[id] != nil && step.current != nil:
-			now = step.current.Version
-			latest[id] = now
-		}
+	for _, id := range done.ids {
+		step, now, reason, err := s.checkCurrent(ctx, tx, id, done)
 		if err != nil {
 			return p, nil, err
 		}
-		if same, err := unchangedSince(ctx, tx, "operation", id, now, versions[id]); err != nil {
-			return p, nil, err
-		} else if !same {
-			return block("changed")
+		if reason != "" {
+			return block(reason)
 		}
-		if c := step.current; c != nil {
-			if c.StatementID != nil {
-				return block("locked")
-			}
-			if clearedSince(c, after[id]) {
-				return block("changed")
-			}
-			accounts = append(accounts, c.Account)
-			// The rules of a change: another account of a side of a transfer, or another amount of one
-			// whose transfer is complete now, needs edit on both.
-			if was, line := before[id], c.transferLine(); was != nil && line != nil {
-				old := was.transferLine()
-				if was.Account != c.Account ||
-					c.Transfer.State == "complete" && (old == nil || !sameMoney(&old.Amount, &line.Amount)) {
-					both, err := s.editsBoth(ctx, tx, c)
-					if err != nil {
-						return p, nil, err
-					}
-					if !both {
-						return block("changed")
-					}
-				}
-			}
+		latest[id] = now
+		if step.current != nil {
+			accounts = append(accounts, step.current.Account)
 		}
 		steps = append(steps, step)
 	}
 
+	if reason, err := checkBooks(ctx, tx, seq, done, accounts, steps); err != nil {
+		return p, nil, err
+	} else if reason != "" {
+		return block(reason)
+	}
+	p.Possible = true
+	steps, p.Restores, err = s.restoring(ctx, tx, change, done, latest, steps)
+	if err != nil {
+		return p, nil, err
+	}
+	return p, steps, nil
+}
+
+// checkWhole checks a merge, an import or a movement of securities, which are not taken back operation
+// by operation. other is false when the action seq is none of them.
+func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other bool, p UndoPreview, steps []reversal, err error) {
+	if merge, err := mergeOf(ctx, tx, seq); err != nil {
+		return false, p, nil, err
+	} else if merge != nil {
+		p, err = checkMerge(ctx, tx, seq, *merge)
+		if p.Merge != nil && p.Merge.Kind == "category" {
+			p.Merge.FromNames, p.Merge.IntoNames = s.namesOf(p.Merge.From), s.namesOf(p.Merge.Into)
+		}
+		return true, p, nil, err
+	}
+	if id, _, err := importOf(ctx, tx, seq); err != nil {
+		return false, p, nil, err
+	} else if id != nil {
+		p, steps, err = s.checkImport(ctx, tx, seq, *id)
+		return true, p, steps, err
+	}
+	if yes, err := isTradeAction(ctx, tx, seq); err != nil {
+		return false, p, nil, err
+	} else if yes {
+		p, u, err := s.checkTrade(ctx, tx, seq)
+		return true, p, u.operations, err
+	}
+	return false, p, nil, nil
+}
+
+// actionDone is what an action replaced and what it left, per operation.
+type actionDone struct {
+	action        string
+	ref           uuid.UUID
+	ids, accounts []uuid.UUID
+	before, after map[uuid.UUID]*Operation
+	versions      map[uuid.UUID]int
+}
+
+// readAction reads from the history the caller's own action seq on operations.
+func readAction(ctx context.Context, tx pgx.Tx, seq int64) (done actionDone, err error) {
+	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after, action_ref FROM change_log
+		WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = 'operation'
+		ORDER BY object_id`, seq)
+	if err != nil {
+		return done, err
+	}
+	done.before, done.after, done.versions = map[uuid.UUID]*Operation{}, map[uuid.UUID]*Operation{}, map[uuid.UUID]int{}
+	var id uuid.UUID
+	var version int
+	var b, a *Operation
+	_, err = pgx.ForEachRow(rows, []any{&id, &done.action, &version, &b, &a, &done.ref}, func() error {
+		if _, ok := done.versions[id]; !ok {
+			done.ids = append(done.ids, id)
+		}
+		done.versions[id] = version
+		if b != nil {
+			done.before[id], done.accounts = b, append(done.accounts, b.Account)
+		}
+		if a != nil {
+			done.after[id], done.accounts = a, append(done.accounts, a.Account)
+		}
+		b, a = nil, nil
+		return nil
+	})
+	return done, err
+}
+
+// checkSeries gives why the series cannot go back to what it was before the action seq, or "".
+func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change *scheduleChange) (string, error) {
+	stands, err := s.seriesStands(ctx, tx, seq, change)
+	if err != nil {
+		return "", err
+	}
+	if !stands {
+		return "changed", nil
+	}
+	if gone, err := namesGone(ctx, tx, seq, "before"); err != nil {
+		return "", err
+	} else if gone {
+		return "changed", nil
+	}
+	return "", nil
+}
+
+// checkCurrent checks one operation of the action against what it is now. It gives the step that starts
+// from there and the version to go on from, or why the operation cannot be taken back.
+func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, done actionDone) (step reversal, now int, reason string, err error) {
+	if step.current, err = s.operation(ctx, tx, id); err != nil {
+		return step, 0, "", err
+	}
+	switch {
+	case done.after[id] == nil && step.current == nil:
+		err = tx.QueryRow(ctx, `SELECT max(version) FROM change_log WHERE space_id = `+curSpace+`
+			AND object = 'operation' AND object_id = $1`, id).Scan(&now)
+	case done.after[id] != nil && step.current != nil:
+		now = step.current.Version
+	}
+	if err != nil {
+		return step, 0, "", err
+	}
+	if same, err := unchangedSince(ctx, tx, "operation", id, now, done.versions[id]); err != nil {
+		return step, 0, "", err
+	} else if !same {
+		return step, 0, "changed", nil
+	}
+	if c := step.current; c != nil {
+		if c.StatementID != nil {
+			return step, 0, "locked", nil
+		}
+		if clearedSince(c, done.after[id]) {
+			return step, 0, "changed", nil
+		}
+		// The rules of a change: another account of a side of a transfer, or another amount of one
+		// whose transfer is complete now, needs edit on both. There was none before (old) when two
+		// operations were linked by hand, which 0.8 took out: the history of a server may hold such actions.
+		if was, line := done.before[id], c.transferLine(); was != nil && line != nil {
+			old := was.transferLine()
+			if was.Account != c.Account ||
+				c.Transfer.State == "complete" && (old == nil || !sameMoney(&old.Amount, &line.Amount)) {
+				both, err := s.editsBoth(ctx, tx, c)
+				if err != nil {
+					return step, 0, "", err
+				}
+				if !both {
+					return step, 0, "changed", nil
+				}
+			}
+		}
+	}
+	return step, now, "", nil
+}
+
+// checkBooks checks what the operations would come back to: accounts, bank lines and dates. It gives
+// why they cannot, or "". steps are those of done.ids, in the same order.
+func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, accounts []uuid.UUID, steps []reversal) (string, error) {
 	var closed bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+curSpace+
 		" AND id = ANY($1) AND closed_at IS NOT NULL)", accounts).Scan(&closed); err != nil {
-		return p, nil, err
+		return "", err
 	}
 	if closed {
-		return block("account_closed")
+		return "account_closed", nil
 	}
 	// A line that its import took back cannot be linked again.
 	links, err := linkedBy(ctx, tx, seq)
 	if err != nil {
-		return p, nil, err
+		return "", err
 	}
 	for _, l := range links {
 		for _, x := range l.Lines {
 			var there bool
 			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM bank_line WHERE space_id = "+curSpace+" AND id = $1)",
 				x.Line).Scan(&there); err != nil {
-				return p, nil, err
+				return "", err
 			}
 			if !there {
-				return block("changed")
+				return "changed", nil
 			}
 		}
 	}
-	for _, id := range ids {
-		was := before[id]
+	for _, id := range done.ids {
+		was := done.before[id]
 		if was == nil {
 			continue
 		}
@@ -519,38 +583,44 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 			AND ($3 = '' OR x.opening_date <= nullif($3, '')::date))`,
 			was.Account, was.Amount.Currency, was.BookedOn.text()).Scan(&same)
 		if err != nil {
-			return p, nil, err
+			return "", err
 		}
 		if !same {
-			return block("account_changed")
+			return "account_changed", nil
 		}
 	}
-	for i, id := range ids {
-		if locked, err := bookingLocked(ctx, tx, steps[i].current, before[id]); err != nil {
-			return p, nil, err
+	for i, id := range done.ids {
+		if locked, err := bookingLocked(ctx, tx, steps[i].current, done.before[id]); err != nil {
+			return "", err
 		} else if locked {
-			return block("locked")
+			return "locked", nil
 		}
 	}
-	p.Possible = true
+	return "", nil
+}
+
+// restoring completes the steps of done.ids with what each operation goes back to, and adds the removal
+// of what a new series has written since. restores is what will be there.
+func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *scheduleChange, done actionDone,
+	latest map[uuid.UUID]int, steps []reversal) (all []reversal, restores []Operation, err error) {
 	if change != nil && change.before.Series == nil {
-		later, err := s.writtenSince(ctx, tx, change, ids)
+		later, err := s.writtenSince(ctx, tx, change, done.ids)
 		if err != nil {
-			return p, nil, err
+			return nil, nil, err
 		}
 		for _, o := range later {
 			steps = append(steps, reversal{current: o})
 		}
 	}
-	for i, id := range ids {
-		if was := before[id]; was != nil {
+	for i, id := range done.ids {
+		if was := done.before[id]; was != nil {
 			o := *was
 			o.Version, o.Status = latest[id]+1, o.label()
 			steps[i].target = &o
-			p.Restores = append(p.Restores, o)
+			restores = append(restores, o)
 		}
 	}
-	return p, steps, nil
+	return steps, restores, nil
 }
 
 // clearedSince reports a mark that the action did not leave: a statement clears without a new

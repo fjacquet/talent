@@ -204,14 +204,6 @@ func (m *model) transition(p int, id uuid.UUID, action string) {
 	m.set(id, e)
 }
 
-func (m *model) link(transfer uuid.UUID, ids ...uuid.UUID) {
-	for _, id := range ids {
-		e := m.ops[id]
-		e.transfer, e.moved = transfer, e.cents
-		m.set(id, e)
-	}
-}
-
 // unlink gives the side a transfer of its own, whose id the test does not know.
 func (m *model) unlink(id uuid.UUID) {
 	e := m.ops[id]

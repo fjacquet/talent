@@ -14,7 +14,7 @@ async function capture(page: Page, name: string) {
     await page.evaluate((chosen) => localStorage.setItem('talent.language', chosen), language)
     await page.reload()
     await page.locator('section[aria-labelledby="forecast"] select, .forecast-card').first().waitFor()
-    const select = page.locator('section[aria-labelledby="forecast"] select')
+    const select = page.locator('section[aria-labelledby="forecast"] > .field select')
     if (await select.count()) await select.selectOption({ label: 'Courant (CHF)' })
     await shoot(page, `${name}-${language}`)
   }

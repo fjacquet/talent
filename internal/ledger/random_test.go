@@ -89,7 +89,7 @@ func TestRandomActions(t *testing.T) {
 		var err error
 		before := hidden()
 		// Created and changed more often than removed or undone.
-		kind := []int{0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 8, 8, 9, 9, 10, 10, 11, 11, 5, 5}[r.IntN(26)]
+		kind := []int{0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 7, 8, 8, 9, 9, 10, 10, 11, 11, 5, 5}[r.IntN(24)]
 		if forced >= 0 {
 			p, who, kind, forced = forced, people[forced], 4, -1
 		}
@@ -205,26 +205,6 @@ func TestRandomActions(t *testing.T) {
 				if transfers++; transfers%2 == 0 {
 					forced = p
 				}
-			}
-		case 6:
-			op, ok := pick()
-			if !ok {
-				continue
-			}
-			// An opposite to link it with, most of the time.
-			account := accounts[p][r.IntN(len(accounts[p]))]
-			opposite := ledger.OperationInput{ID: uuid.NewV7(), Account: account,
-				Amount: amount(currency[account], op.Amount.Neg().String()), OperatedOn: &days[0]}
-			if _, err := b.CreateOperation(ctx, who, opposite); err != nil {
-				continue
-			}
-			ids = append(ids, opposite.ID)
-			m.enter(opposite.ID, account, cents(opposite.Amount), days[0], "", uuid.Nil())
-			m.check(step, p, false)
-			var linked ledger.Transfer
-			if linked, err = b.LinkTransfer(ctx, who, op.ID, opposite.ID); err == nil {
-				told(linked)
-				m.link(linked.ID, op.ID, opposite.ID)
 			}
 		case 7:
 			op, ok := pickSide()

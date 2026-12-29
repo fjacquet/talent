@@ -191,7 +191,6 @@ function QuoteDialog({ holding: h, onClose, onDone, onSkip }: { holding: Listed;
     look('')
     return () => running.current?.abort()
     // Once, when the dialog opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const choose = (quote_symbol: string) =>
     void run(async () => {

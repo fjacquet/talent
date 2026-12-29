@@ -1,6 +1,7 @@
 package ledger_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"uuid"
@@ -263,6 +264,11 @@ func TestBudgetProposal(t *testing.T) {
 	}
 	_, err := b.ProposeBudget(ctx, b.Chloe, "CHF", []uuid.UUID{b.Private})
 	code(t, err, "not_found")
+}
+
+func (b book) Goals(ctx context.Context, who store.Who) ([]ledger.Goal, error) {
+	out, err := b.GoalBook(ctx, who)
+	return out.Goals, err
 }
 
 func TestGoals(t *testing.T) {

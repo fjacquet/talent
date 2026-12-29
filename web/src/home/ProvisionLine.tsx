@@ -5,7 +5,7 @@ import { toSetAside } from '../budgets/model'
 import { ToSetAside } from '../budgets/Provision'
 import { goalsQuery } from '../budgets/queries'
 
-/** What the provisions ask this month, when they ask something. */
+/** What the provisions and dated goals ask this month, when they ask something. */
 export function ProvisionLine() {
   const { space } = useSession()
   const goals = useQuery(goalsQuery(space.id)).data?.goals

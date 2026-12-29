@@ -32,11 +32,6 @@ func TestArrivalBelowZeroStaysArrival(t *testing.T) {
 			if tr.Operations[0].ID != in.OutID || b.balance(b.Alice, b.Private) != "650.00" || b.balance(b.Alice, b.Joint) != "700.00" {
 				t.Fatalf("private %s, joint %s", b.balance(b.Alice, b.Private), b.balance(b.Alice, b.Joint))
 			}
-			again, err := b.LinkTransfer(ctx, b.Alice, in.InID, in.OutID)
-			b.must(err)
-			if again.Operations[0].ID != in.OutID {
-				t.Fatalf("linked again = %+v", again)
-			}
 		})
 	}
 }
@@ -180,17 +175,4 @@ func TestUndoKeepsCompleteTransfer(t *testing.T) {
 	}
 	_, err := b.Undo(ctx, b.Bruno, p.ActionRef)
 	code(t, err, "undo_blocked")
-}
-
-func TestLinkNeedsOneState(t *testing.T) {
-	b := newBook(t)
-	planned := b.spend(b.Private, "-10.00")
-	planned.OperatedOn = date("2150-01-01")
-	out, arrival := b.create(b.Alice, planned), b.create(b.Alice, b.spend(b.Joint, "10.00"))
-	_, err := b.LinkTransfer(ctx, b.Alice, out.ID, arrival.ID)
-	code(t, err, "transfer_states")
-	planned = b.spend(b.Joint, "10.00")
-	planned.OperatedOn = date("2150-01-01")
-	_, err = b.LinkTransfer(ctx, b.Alice, out.ID, b.create(b.Alice, planned).ID)
-	b.must(err)
 }

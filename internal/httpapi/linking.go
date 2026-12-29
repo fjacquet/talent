@@ -54,30 +54,19 @@ func (a *api) operationFromLine(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) detach(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
+	if id, v, ok := versioned(w, r); ok {
+		o, err := a.ledger.Detach(r.Context(), membership(r).who, id, v)
+		a.reply(w, http.StatusOK, o, err)
 	}
-	var body struct {
-		Version int `json:"version"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	o, err := a.ledger.Detach(r.Context(), membership(r).who, id, body.Version)
-	a.reply(w, http.StatusOK, o, err)
 }
 
 func (a *api) splitOperation(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
 	var body struct {
-		Version int         `json:"version"`
-		Lines   []uuid.UUID `json:"line_ids"`
+		version
+		Lines []uuid.UUID `json:"line_ids"`
 	}
-	if !decode(w, r, &body) {
+	id, ok := decodeVersioned(w, r, &body)
+	if !ok {
 		return
 	}
 	parts, err := a.ledger.SplitOperation(r.Context(), membership(r).who, id, body.Version, body.Lines)

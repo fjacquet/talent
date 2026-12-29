@@ -117,7 +117,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		}{
 			{f.Private, "CHF", "CH9300762011623852957", "71000.13", "-41.57", "70958.56", onlyAlice},
 			{f.Joint, "CHF", "DE89370400440532013000", "82000.13", "-42.57", "82004.75", [people]int{4, 3, 2, 1}},
-			{f.Savings, "CHF", "GB82WEST12345698765432", "93000.13", "-43.57", "92999.13", [people]int{4, 1}},
+			{f.Savings, "CHF", "GB82WEST12345698765432", "93000.13", "-43.57", "92956.56", [people]int{4, 1}},
 			{f.Euros, "EUR", "FR1420041010050500013M02606", "64000.13", "-61.77", "63938.36", onlyAlice},
 			{f.Dollars, "USD", "IT60X0542811101000000123456", "55000.13", "", "55000.13", onlyAlice},
 		} {
@@ -250,11 +250,6 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	if err := w.ledger.SetRefund(ctx, f.Alice, hiddenRefund,
 		[]ledger.ClaimLink{{Operation: jointSpent, Amount: chf("2.00")}}); err != nil {
-		t.Fatal(err)
-	}
-	linkIn := uuid.NewV7()
-	if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: linkIn, Account: f.Savings,
-		Amount: chf("42.57"), OperatedOn: &day}); err != nil {
 		t.Fatal(err)
 	}
 	// Paid from the private account, which only Alice may learn of.
@@ -449,7 +444,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"memberInvitation": "01", "invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
 		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
-		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "linkIn": linkIn.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
+		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
 		"jointSpent": jointSpent.String(), "jointRefund": jointRefund.String(),
 		"loan": loanID.String(), "newExpense": uuid.NewV7().String(), "newTransfer": uuid.NewV7().String(),
 		"jointDone": jointDone, "savingsDone": savingsDone, "jointDraft": jointDraft, "emptyDraft": emptyDraft,
@@ -530,7 +525,7 @@ func (s *stage) ledgerState(t *testing.T) (state string) {
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
 		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "quote_split", "saved_report", "saved_report_account", "import_rule",
-		"loan", "loan_rate", "loan_payer", "loan_record", "claim", "claim_part"} {
+		"loan", "loan_rate", "loan_payer", "loan_record", "claim", "claim_part", "regular_ignored"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

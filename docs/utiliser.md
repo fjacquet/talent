@@ -32,6 +32,31 @@ jour, chaque ligne de budget avec le dépensé, le prévu et le montant, les cin
 chaque devise et ce qui vient dans les quinze jours. Sans réseau, **Ma situation** ne montre que le total,
 sans évolution, et les blocs **Mon budget** et **Ma bourse** n'y sont pas ; le reste de la page demeure.
 
+## Le reste à vivre
+
+En tête de l'accueil, sous la situation : ce qu'il reste à dépenser **jusqu'au prochain revenu**, et par
+jour. En ligne seulement. Toucher la carte ouvre le calcul, une ligne par élément.
+
+- **Comptes** : courants, cartes et espèces, ouverts, dans votre total. Une carte dans le rouge diminue
+  le chiffre.
+- **Sont retirés** : les dépenses et les virements sortants prévus avant le revenu, les retards compris ;
+  les soldes minimaux ; l'argent mis de côté pour un objectif sur ces comptes ; ce qui reste à mettre de
+  côté ce mois. Les petites rentrées prévues avant le revenu sont ajoutées.
+- **Le prochain revenu** est la première rentrée prévue, hors virement, qui vaut au moins la moitié de
+  votre revenu habituel : la plus grosse rentrée présente dans chacune des deux dernières périodes de
+  35 jours. Sans ce passé, elle est comparée à la plus grosse des deux prochains mois. Sans revenu
+  habituel prévu, le calcul va jusqu'à la fin du mois, et le dit. Un revenu attendu hier ou aujourd'hui
+  et pas encore confirmé n'est pas compté : il est nommé.
+- **Un objectif sur un compte courant** : donnez-lui un montant mis de côté, sinon seul son effort du mois
+  est retiré, pas le solde du compte.
+- **Rien ne se retire deux fois** : un virement prévu vers le compte d'un objectif compte dans son effort
+  du mois ; une facture prévue du même nom qu'une provision ne retire que le plus grand des deux montants.
+- **Par jour** : d'aujourd'hui à la veille du revenu, arrondi vers le bas. S'il manque de l'argent, la
+  carte dit combien.
+
+Les dépenses habituelles ne sont pas retirées : ce sont elles que vous décidez. Les objectifs étant
+personnels, deux personnes d'une famille peuvent lire deux chiffres.
+
 ## Ce qu'il reste à faire
 
 La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore à régler :
@@ -122,6 +147,11 @@ est un remboursement : il diminue cette dépense.
 Sur un compte de titres et crypto, **+** propose d'abord les [mouvements de titres](titres.md#depuis).
 
 Une opération datée du futur est **prévue** : elle ne compte pas dans le solde avant d'être confirmée.
+
+Sous le montant, une ligne peut signaler une saisie qui existe déjà sur le même compte, avec le même
+montant à trois jours près (« Déjà saisi le… », ou « Prévue le… » : la toucher ouvre l'opération, pour
+la confirmer), ou une dépense de plus de trois fois le montant habituel chez ce tiers, à partir de cinq
+dépenses. Elle n'empêche jamais d'enregistrer, et ne s'affiche ni pour un virement ni hors ligne.
 
 ## Virements et changes
 
