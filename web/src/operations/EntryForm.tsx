@@ -1,10 +1,8 @@
 // The entry and the change of an operation, and the entry of a transfer.
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, Split } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { amountError } from '../accounts/fields'
 import { api, ApiError, type Operation } from '../api/client'
 import { accountsQuery, categoriesQuery, useRefresh, type Account, type Category } from '../api/queries'
 import { useSession } from '../auth/session'
@@ -14,29 +12,25 @@ import { newId } from '../lib/newId'
 import { useOffline } from '../offline/Offline'
 import { discard, enter, hold, type Queued } from '../offline/queue'
 import type { Unit } from '../schedules/model'
-import { units } from '../schedules/RuleFields'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { ErrorMessage } from '../ui/ErrorMessage'
 import { errorText } from '../ui/errorText'
 import { LogoPicker } from '../ui/LogoPicker'
-import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
-import { belongs, CategoryPicker } from './CategoryPicker'
 import { canEdit } from './actions'
-import { categoryOrder, divide, flags, negate, type Flags, refunds, unfinished, type Line, type Mode, type SplitInput } from './entry'
+import { categoryOrder, divide, flags, type Flags, unfinished, type Line, type Mode } from './entry'
 import { AlikeHint } from './AlikeHint'
-import { AccountRow, BudgetFlags, DateRow, Details, typed, writtenDate } from './fields'
-import { PayeeField, usePayees } from './PayeeField'
-import { SplitEditor } from './SplitEditor'
+import { writtenDate } from './fields'
+import { usePayees } from './PayeeField'
+import { AmountHero, EntryMore, EntryOf, EntryRows, EntryWhat, SaveBar, TitlesEntry } from './EntryParts'
+import { accountToUse, amountRefusal, categoryToUse, entryBody, startAmount, startLines } from './entryValues'
 import type { Saved, Written } from './ConflictDialog'
 import { useTransfer } from './TransferForm'
 import { useSides, type Sides, type Why } from './transferSides'
 import { useOperationConflict, valuesOf, type Values } from './useOperationConflict'
 import { useGone } from '../lib/useGone'
-import { EntryTrade } from '../invest/EntryTrade'
 import { holdingQuery } from '../invest/queries'
 
 const lastAccount = 'talent.account'
@@ -155,10 +149,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
     source && !source.amount.amount.startsWith('-') && /[1-9]/.test(source.amount.amount) ? 'income' : 'expense'
   const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied || sides ? 'transfer' : startWay))
   const direction: Direction = kind === 'income' ? 'income' : 'expense'
-  const [amountText, setAmount] = useState(() => {
-    const amount = elsewhere ? undefined : (emptied?.balance?.amount ?? sides?.out.amount.amount ?? source?.amount.amount)
-    return amount ? typed(amount.replace('-', ''), i18n.language) : ''
-  })
+  const [amountText, setAmount] = useState(() => startAmount(elsewhere, emptied, sides, source, i18n.language))
   const [dateText, setDateText] = useState(() => writtenDate(initial?.operated_on ?? initial?.booked_on ?? entry?.input.operated_on ?? opened))
   const [payee, setPayee] = useState(source?.payee ?? '')
   const [chosenAccount, setAccount] = useState(
@@ -178,19 +169,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   // What the list of « Plus » shows of them, and so what lines made here take.
   const marks = flags({ excluded: own.some((s) => s.excluded), budget_shift: own.find((s) => s.budget_shift)?.budget_shift })
   const [mode, setMode] = useState<Mode>('amounts')
-  const [lines, setLines] = useState<Line[] | undefined>(() => {
-    if (!source || side || source.splits.length < 2) return undefined
-    const sign = source.amount.amount.startsWith('-') ? -1 : 1
-    return source.splits.map((s) => ({
-      kind: s.kind === 'adjustment' ? 'adjustment' : 'category',
-      category: s.category_id ?? null,
-      // Written like the operation itself: without its sign.
-      text: typed((sign < 0 ? negate(s.amount) : s.amount).amount, i18n.language),
-      refund: s.refund,
-      note: s.note,
-      ...flags(s),
-    }))
-  })
+  const [lines, setLines] = useState<Line[] | undefined>(() => startLines(source, side, i18n.language))
   const [asked, setAsked] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [waiting, setWaiting] = useState(false)
@@ -202,9 +181,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const stored = remembered()
   // A waiting entry whose account is out of reach takes no other by itself.
   const lost = !!entry && !usable.some((a) => a.id === chosenAccount)
-  const accountId = lost
-    ? ''
-    : (chosenAccount ?? proposed ?? (usable.some((a) => a.id === stored) ? stored! : ((usable.find((a) => a.type !== 'loan') ?? usable[0])?.id ?? '')))
+  const accountId = accountToUse(lost, chosenAccount, proposed, stored, usable)
   const account = usable.find((a) => a.id === accountId)
   // What one does with an account of securities: movements of securities first, or money as with any other.
   // Without network it starts on money, which can be typed at once.
@@ -219,18 +196,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
     setOf(offline ? 'money' : 'titles')
   }
   const currency = account?.currency ?? entry?.input.amount.currency ?? 'CHF'
-  const fits = (c?: Category) => !!c && (belongs(c, direction) || (direction === 'income' && !!known?.refund))
-  const guessed = categories.find((c) => c.id === guess?.[direction])
-  // What was last chosen for this payee comes before what the files say of it.
-  const last = categories.find((c) => c.id === known?.category_id)
-  const proposal = fits(last) ? last : guessed && (belongs(guessed, direction) || direction === 'income') ? guessed : undefined
-  const picked = categories.find((c) => c.id === chosen?.id)
-  // One of the other sense waits for its direction to come back; chosen in this one, it is a refund.
-  const categoryId = chosen
-    ? !picked || belongs(picked, direction) || chosen.way === direction
-      ? chosen.id
-      : null
-    : (proposal?.id ?? null)
+  const categoryId = categoryToUse(categories, known, guess, chosen, direction)
   const category = categories.find((c) => c.id === categoryId)
 
   /** A conflict settled from its own screen. */
@@ -265,33 +231,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
   const division = current && divide(current, mode, amount, direction, senses)
 
   // What would be written, when all of it can be read.
-  function body() {
-    if (!amount || !date || !account) return undefined
-    const before = initial?.splits
-    let splits: SplitInput[] | undefined
-    if (side) {
-      if (before!.length === 1) splits = [{ kind: 'transfer', amount }]
-    } else if (division) {
-      splits = division.splits
-      if (!splits) return undefined
-    } else {
-      // A note on the only line, and a refund already marked, stay with it.
-      const only = before?.length === 1 ? before[0] : undefined
-      const kept = only && direction === startWay && (only.category_id ?? null) === categoryId ? only.refund : undefined
-      splits = [
-        {
-          ...(only?.kind === 'adjustment' ? { kind: 'adjustment' as const } : { category_id: categoryId }),
-          amount,
-          refund: refunds({ category: categoryId, text: '', refund: kept }, direction, senses),
-          ...(only?.note && { note: only.note }),
-          ...flags(only ?? marks),
-        },
-      ]
-    }
-    // Set for the whole operation: its category lines take it.
-    if (flagged) splits = splits?.map((s) => (s.kind === 'transfer' || s.kind === 'adjustment' ? s : { ...s, ...flagged }))
-    return { account_id: account.id, amount, operated_on: date, value_on: valueOn || null, payee: payee.trim(), note, ...(splits && { splits }) }
-  }
+  const body = () => entryBody({ initial, side, amount, date, account, division, direction, startWay, categoryId, senses, marks, flagged, valueOn, payee, note })
   const [before] = useState(() => (initial ? body() : undefined))
 
   const conflict = useOperationConflict({ initial, accounts, categories, wanted: body, done: settled })
@@ -404,52 +344,23 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
     )
   }
 
-  const choice = invest && (
-    <fieldset>
-      <legend className="sr-only">{t('entryOf')}</legend>
-      <div className="segments">
-        {(['titles', 'money'] as const).map((value) => (
-          <label key={value}>
-            <input type="radio" name="of" checked={of === value} onChange={() => setOf(value)} />
-            <span>{t(value === 'titles' ? 'entryTitles' : 'entryMoney')}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  )
+  const choice = invest && <EntryOf value={of} onChange={setOf} />
   if (invest && of === 'titles') {
     return (
-      <div className="entry-form">
-        <div className="hero entry-hero">{choice}</div>
-        <div className="entry-body">
-          <div className="card rows">
-            <AccountRow label={t('account')} accounts={usable} value={accountId} onChange={chooseAccount} />
-          </div>
-          <EntryTrade
-            key={account.id}
-            account={account}
-            holding={holding}
-            shared={{ amount: amountText, setAmount, day: date ?? '', setDay: (iso) => setDateText(iso ? writtenDate(iso) : ''), quantity, setQuantity, fee, setFee }}
-            onDone={onTraded}
-          />
-        </div>
-      </div>
+      <TitlesEntry
+        choice={choice}
+        usable={usable}
+        accountId={accountId}
+        chooseAccount={chooseAccount}
+        account={account}
+        holding={holding}
+        shared={{ amount: amountText, setAmount, day: date ?? '', setDay: (iso) => setDateText(iso ? writtenDate(iso) : ''), quantity, setQuantity, fee, setFee }}
+        onTraded={onTraded}
+      />
     )
   }
 
-  const typing = unfinished(amountText)
-  const refusal =
-    kind === 'transfer'
-      ? typing && !asked
-        ? undefined
-        : transfer.amountError
-      : 'error' in parsed && (asked || (amountText.trim() && !typing))
-        ? !amountText.trim()
-          ? t('amountRequired')
-          : parsed.error === 'minus'
-            ? t('amountSign')
-            : amountError(t, parsed.error, amountText, currency)
-        : undefined
+  const refusal = amountRefusal(t, kind === 'transfer', transfer.amountError, unfinished(amountText), asked, parsed, amountText, currency)
   const sentAmount = kind === 'transfer' ? parseAmountInput(amountText, transfer.currency, 'income') : parsed
   const shown = 'error' in sentAmount ? undefined : sentAmount.amount
   const locked = !sides && side && (initial!.splits.length > 1 || !!why)
@@ -476,58 +387,24 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
           if (!blocked) submit()
         }}
       >
-        <div className="hero entry-hero">
-          {choice}
-          {!side && (
-            <fieldset>
-              <legend className="sr-only">{t('sense')}</legend>
-              <div className="segments">
-                {(initial || entry ? (['expense', 'income'] as const) : (['expense', 'income', 'transfer'] as const)).map((value) => (
-                  <label key={value}>
-                    <input
-                      type="radio"
-                      name="kind"
-                      checked={kind === value}
-                      // A transfer cannot wait in the queue.
-                      disabled={value === 'transfer' && offline}
-                      onChange={() => {
-                        setKind(value)
-                        setAsked(false)
-                      }}
-                    />
-                    <span>{value === 'transfer' ? t('transfer') : t(`sense_${value}`)}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          {offline && !side && !entry && <p className="entry-note">{t('transfer')} : {t('needsNetwork')}</p>}
-          <label className="sr-only" htmlFor="amount">
-            {t(kind === 'transfer' ? 'sentAmount' : 'amount')}
-          </label>
-          <input
-            id="amount"
-            className="calc"
-            // The system keyboard: no keypad is drawn, and calculations are for those who have the signs.
-            inputMode="decimal"
-            enterKeyHint="done"
-            autoComplete="off"
-            autoFocus
-            readOnly={locked}
-            placeholder={t(kind === 'transfer' ? 'sentAmount' : 'amount')}
-            value={amountText}
-            aria-invalid={refusal ? true : undefined}
-            aria-describedby={refusal ? 'amount-error' : undefined}
-            onChange={(event) => setAmount(event.target.value)}
-          />
-          <output className={shown ? 'entry-total' : 'entry-total none'} htmlFor="amount">
-            <Money
-              value={shown?.amount ?? '0'}
-              currency={kind === 'transfer' ? transfer.currency : currency}
-              signed={kind !== 'transfer'}
-              emphasis
-            />
-          </output>
+        <AmountHero
+          choice={choice}
+          side={side}
+          initial={initial}
+          entry={entry}
+          offline={offline}
+          kind={kind}
+          onKind={(value) => {
+            setKind(value)
+            setAsked(false)
+          }}
+          amountText={amountText}
+          setAmount={setAmount}
+          locked={locked}
+          refusal={refusal}
+          shown={shown}
+          currency={kind === 'transfer' ? transfer.currency : currency}
+        >
           {kind !== 'transfer' && !side && (
             <AlikeHint
               entry={!offline && amount && date && account ? { account: account.id, amount, date } : undefined}
@@ -536,12 +413,7 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
               usual={known?.usual}
             />
           )}
-          {refusal && (
-            <p id="amount-error" className="amount-error" role="alert">
-              {refusal}
-            </p>
-          )}
-        </div>
+        </AmountHero>
         <div className="entry-body">
           {why && !sides && <p className="card">{t(why === 'verified' ? 'amountVerified' : 'amountHidden')}</p>}
           {locked && !why && <p className="card">{t('amountSplit')}</p>}
@@ -549,140 +421,85 @@ function Form({ initial: given, copy, queued: correcting, onQueued, account: asG
             transfer.body
           ) : (
             <>
-              {side ? (
-                <p className="card row">
-                  <ArrowLeftRight aria-hidden="true" />
-                  <span>
-                    {t(direction === 'expense' ? 'transferTo' : 'transferFrom', { account: counterpart })}
-                    <small className="hint"> · {account?.name}</small>
-                  </span>
-                </p>
-              ) : (
-                <>
-                  <PayeeField
-                    label={t(direction === 'expense' ? 'payeeExpense' : 'payeeIncome')}
-                    value={payee}
-                    onChange={setPayee}
-                    known={known}
-                    suggestions={suggestions}
-                    look={category}
-                    onAddLogo={(p) => setLogoFor(p.name)}
-                  />
-                  {adjustment && <p className="card">{t('adjustment')}</p>}
-                  {!lines && !adjustment && <CategoryPicker ordered={ordered} direction={direction} value={categoryId} onChange={setCategory} />}
-                  {lines && division && (
-                    <SplitEditor
-                      lines={lines}
-                      onChange={setLines}
-                      mode={mode}
-                      onMode={setMode}
-                      division={division}
-                      categories={categories}
-                      direction={direction}
-                      total={amount}
-                      asked={asked}
-                      onSingle={() => {
-                        setCategory(lines[0]?.category ?? null)
-                        setLines(undefined)
-                      }}
-                    />
-                  )}
-                </>
-              )}
-              <div className="card rows">
-                {!side && <AccountRow label={t('account')} accounts={usable} value={accountId} onChange={chooseAccount} />}
-                {lost && (
-                  <p className="error" role="alert" id={whyId}>
-                    {t('chooseAccount')}
-                  </p>
-                )}
-                {entry && account && account.currency !== entry.input.amount.currency && (
-                  <p className="hint" role="status">
-                    {t('currencyChanged', { from: entry.input.amount.currency, to: account.currency })}
-                  </p>
-                )}
-                <DateRow value={dateText} onChange={setDateText} opened={opened} invalid={asked && !date} />
-                {!side && !lines && !adjustment && (
-                  <button
-                    type="button"
-                    className="row"
-                    onClick={() => {
-                      setMode('amounts')
-                      setLines([
-                        { category: categoryId, text: '', ...marks },
-                        { category: null, text: '', ...marks },
-                      ])
-                    }}
-                  >
-                    <span className="mark">
-                      <Split aria-hidden="true" />
-                    </span>
-                    <span className="row-label">{t('split')}</span> <span className="row-value">{t('oneCategory')}</span>
-                  </button>
-                )}
-              </div>
-              {!initial && !entry && !offline && <RepeatRow value={repeat} onChange={setRepeat} />}
-              <Details>
-                <label className="field">
-                  <span>{t('note')}</span>
-                  <input value={note} maxLength={2000} autoComplete="off" onChange={(event) => setNote(event.target.value)} />
-                </label>
-                <label className="field">
-                  <span>{t('valueDate')}</span>
-                  <input type="date" value={valueOn} onChange={(event) => setValueOn(event.target.value)} />
-                </label>
-                {!adjustment && (
-                  <BudgetFlags
-                    excluded={flagged?.excluded ?? !!marks.excluded}
-                    shift={flagged?.budget_shift ?? marks.budget_shift ?? 0}
-                    onChange={setFlagged}
-                  />
-                )}
-              </Details>
+              <EntryWhat
+                side={side}
+                direction={direction}
+                counterpart={counterpart}
+                account={account}
+                payee={payee}
+                setPayee={setPayee}
+                known={known}
+                suggestions={suggestions}
+                category={category}
+                setLogoFor={setLogoFor}
+                adjustment={adjustment}
+                lines={lines}
+                setLines={setLines}
+                ordered={ordered}
+                categoryId={categoryId}
+                setCategory={setCategory}
+                division={division}
+                mode={mode}
+                setMode={setMode}
+                categories={categories}
+                amount={amount}
+                asked={asked}
+              />
+              <EntryRows
+                side={side}
+                initial={initial}
+                entry={entry}
+                offline={offline}
+                usable={usable}
+                accountId={accountId}
+                chooseAccount={chooseAccount}
+                account={account}
+                lost={lost}
+                whyId={whyId}
+                dateText={dateText}
+                setDateText={setDateText}
+                opened={opened}
+                asked={asked}
+                date={date}
+                lines={lines}
+                setLines={setLines}
+                setMode={setMode}
+                adjustment={adjustment}
+                categoryId={categoryId}
+                marks={marks}
+                repeat={repeat}
+                setRepeat={setRepeat}
+              />
+              <EntryMore
+                note={note}
+                setNote={setNote}
+                valueOn={valueOn}
+                setValueOn={setValueOn}
+                adjustment={adjustment}
+                flagged={flagged}
+                setFlagged={setFlagged}
+                marks={marks}
+              />
             </>
           )}
         </div>
-        <div className="entry-save">
-          {reused ? (
-            <p className="error" role="alert">
-              <span>{t('firstSaved')}</span>
-              <Link to={`/operations/${kind === 'transfer' ? transfer.outId : id}/edit`}>{t('seeSaved')}</Link>
-            </p>
-          ) : (
-            <ErrorMessage error={error} />
-          )}
-          {lonely && (
-            <p className="hint" id={whyId}>
-              {t('twoAccounts')}
-            </p>
-          )}
-          <Button variant="primary" type="submit" isPending={busy || waiting} isDisabled={blocked || lonely || lost} aria-describedby={lonely || lost ? whyId : undefined}>
-            {t(kind === 'transfer' && !initial ? 'saveTransfer' : 'save')}
-          </Button>
-        </div>
+        <SaveBar
+          reused={reused}
+          savedId={kind === 'transfer' ? transfer.outId : id}
+          error={error}
+          lonely={lonely}
+          lost={lost}
+          blocked={blocked}
+          pending={busy || waiting}
+          whyId={whyId}
+          label={t(kind === 'transfer' && !initial ? 'saveTransfer' : 'save')}
+        />
       </form>
       {conflict.dialog}
       {transfer.dialog}
       {/* Outside the form: the picker has one of its own. */}
       {logoFor && <PayeeLogo name={logoFor} onClose={() => setLogoFor(undefined)} />}
     </>
-  )
-}
-
-function RepeatRow({ value, onChange }: { value: Unit | ''; onChange: (unit: Unit | '') => void }) {
-  const { t } = useTranslation()
-  return (
-    <label className="card field">
-      <span>{t('repeatField')}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value as Unit | '')}>
-        <option value="">{t('repeatNever')}</option>
-        {units.map((unit) => (
-          <option key={unit} value={unit}>
-            {t(`rhythm_${unit}`, { count: 1 })}
-          </option>
-        ))}
-      </select>
-    </label>
   )
 }
 
