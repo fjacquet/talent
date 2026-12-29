@@ -6,7 +6,8 @@ Une nouvelle famille reçoit une liste de départ, celle de
 [camt-csv](https://fjacquet.github.io/camt-csv/). Ensuite, elle est à vous : renommez, ajoutez ou
 supprimez dans **Réglages > Catégories**. Tous les membres voient les mêmes catégories.
 
-Les catégories de départ s'affichent dans la langue de l'application de chacun, français ou anglais.
+Les catégories de départ s'affichent dans la langue de l'application de chacun : français, anglais, allemand
+ou italien.
 Dès que vous en renommez une, votre nom est le même pour tous et n'est jamais traduit, sauf s'il
 figure dans la liste de départ : toute catégorie qui porte l'un de ces noms, même créée à la main,
 s'affiche traduite.
@@ -35,7 +36,7 @@ commun ne rejoint jamais un tiers à vous seul.
 ## Les noms connus
 
 Un nom connu relie un texte à une catégorie : « Boulangerie du Pont » à Alimentation. Dans
-**Réglages > Catégories > Noms connus**, vous pouvez chercher, ajouter, corriger et supprimer.
+**Réglages > Catégories > Noms connus** (ou **Banque > Noms connus**), vous pouvez chercher, ajouter, corriger et supprimer.
 
 Pour proposer une catégorie, Talent regarde dans cet ordre :
 

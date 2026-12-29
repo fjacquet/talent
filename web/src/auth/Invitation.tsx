@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../api/client'
 import type { components } from '../api/schema'
+import { short } from '../i18n'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import type { Color } from '../ui/Disc'
@@ -145,7 +146,7 @@ function Offer({ token }: { token: string }) {
       const credential = await register(begun.data!.publicKey)
       finishing = true
       const done = await api.POST('/invitations/accept/finish', {
-        body: { credential, language: i18n.language as 'fr' | 'en' },
+        body: { credential, language: short(i18n.language) },
       })
       announceSignIn()
       setCodes(done.data!.recovery_codes)
@@ -190,7 +191,7 @@ function Join({ token, name, dead }: { token: string; name: string; dead: () => 
   const { busy, error, run } = useAction()
   async function join() {
     try {
-      const { data } = await api.POST('/invitations/join', { body: { token, language: i18n.language as 'fr' | 'en' } })
+      const { data } = await api.POST('/invitations/join', { body: { token, language: short(i18n.language) } })
       chooseSpace(data!.space_id)
     } catch (failure) {
       if (!unusable(failure)) throw failure

@@ -1,4 +1,3 @@
-import i18n from 'i18next'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
@@ -6,10 +5,9 @@ import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { initI18n } from '../i18n'
 import { OperationRow } from './OperationRow'
 
-beforeAll(() => {
+beforeAll(async () => {
   vi.stubGlobal('document', { documentElement: {} })
-  initI18n()
-  void i18n.changeLanguage('fr')
+  await initI18n('fr')
 })
 
 type Props = Parameters<typeof OperationRow>[0]

@@ -21,9 +21,13 @@ var defaultCategories []byte
 // The name camt-csv gives to what has no category.
 const uncategorized = "Non Classé"
 
+// Languages are those in which the server writes: names of categories, tax file, exports. French first:
+// it is that of the "name" of categories.yaml and the default.
+var Languages = []string{"fr", "en", "de", "it"}
+
 type startingCategory struct {
 	Name               string
-	EN                 string
+	EN, DE, IT         string
 	Sense, Icon, Color string
 	Keywords           []string
 	Shops, People      *bool // the marks of the search for logos; absent: those of the program
@@ -31,6 +35,24 @@ type startingCategory struct {
 	Dividends, Withholding *bool
 	// The heading of the tax file it is proposed for.
 	Tax string
+}
+
+// in is the name of the category in one of Languages.
+func (c startingCategory) in(language string) string {
+	switch language {
+	case "en":
+		return c.EN
+	case "de":
+		return c.DE
+	case "it":
+		return c.IT
+	}
+	return c.Name
+}
+
+// called tells whether name is that of the category, in any language.
+func (c startingCategory) called(name string) bool {
+	return slices.ContainsFunc(Languages, func(l string) bool { return c.in(l) == name })
 }
 
 // UseCategories replaces the starting categories by those of a file.
@@ -67,6 +89,8 @@ func completeCategories(file []byte) ([]startingCategory, error) {
 			d = known[at]
 		}
 		c.EN = cmp.Or(c.EN, d.EN, c.Name)
+		c.DE = cmp.Or(c.DE, d.DE, c.Name)
+		c.IT = cmp.Or(c.IT, d.IT, c.Name)
 		c.Sense = cmp.Or(c.Sense, d.Sense, "expense")
 		c.Icon = cmp.Or(c.Icon, d.Icon, Icons[0])
 		c.Color = cmp.Or(c.Color, d.Color, Colors[0])
@@ -78,7 +102,7 @@ func completeCategories(file []byte) ([]startingCategory, error) {
 		if !ownWithholding {
 			c.Withholding = d.Withholding
 		}
-		for _, name := range []*string{&c.Name, &c.EN} {
+		for _, name := range []*string{&c.Name, &c.EN, &c.DE, &c.IT} {
 			if *name, err = cleanName(*name, "name"); err != nil {
 				return nil, fmt.Errorf("category %d: name: %w", i+1, err)
 			}
@@ -115,10 +139,15 @@ func readCategories(file []byte) ([]startingCategory, error) {
 
 // namesOf gives the names of the starting category called name, by language; nil for any other name.
 func (s *Service) namesOf(name string) map[string]string {
-	for _, fr := range []bool{true, false} {
+	// One language after the other: a French name wins over the same word elsewhere.
+	for _, language := range Languages {
 		for _, x := range s.starting {
-			if fr && x.Name == name || !fr && x.EN == name {
-				return map[string]string{"fr": x.Name, "en": x.EN}
+			if x.in(language) == name {
+				names := map[string]string{}
+				for _, l := range Languages {
+					names[l] = x.in(l)
+				}
+				return names
 			}
 		}
 	}
@@ -135,19 +164,21 @@ func (s *Service) translate(list []Category) {
 	}
 }
 
-// marked are the names, in both languages and in small letters, of the categories that have a mark.
+// marked are the names, in every language and in small letters, of the categories that have a mark.
 func (s *Service) marked(mark func(startingCategory) *bool) (names []string) {
 	for _, c := range s.starting {
 		if m := mark(c); m != nil && *m {
-			names = append(names, strings.ToLower(c.Name), strings.ToLower(c.EN))
+			for _, l := range Languages {
+				names = append(names, strings.ToLower(c.in(l)))
+			}
 		}
 	}
 	return names
 }
 
-// SeedCategories gives a space without any category the starting ones, in "fr" or "en".
+// SeedCategories gives a space without any category the starting ones, in one of Languages.
 func (s *Service) SeedCategories(ctx context.Context, who store.Who, language string) error {
-	if language != "fr" && language != "en" {
+	if !slices.Contains(Languages, language) {
 		return invalid("language")
 	}
 	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
@@ -157,10 +188,7 @@ func (s *Service) SeedCategories(ctx context.Context, who store.Who, language st
 			return err
 		}
 		for _, x := range s.starting {
-			c := Category{ID: uuid.NewV7(), Name: x.EN, Sense: x.Sense, Icon: x.Icon, Color: x.Color}
-			if language == "fr" {
-				c.Name = x.Name
-			}
+			c := Category{ID: uuid.NewV7(), Name: x.in(language), Sense: x.Sense, Icon: x.Icon, Color: x.Color}
 			if err := addCategory(ctx, tx, seq, c); err != nil {
 				return err
 			}

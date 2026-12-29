@@ -1,4 +1,5 @@
 // The tax file: what is missing first, the figures under their codes, the CSV.
+import { readFileSync } from 'node:fs'
 import { accessible, account, call, categories, operation, spaceId, start } from './app'
 import { expect, test, title } from './fixtures'
 
@@ -19,7 +20,7 @@ test('the tax file says what is missing, then the figures under their codes', as
   await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day, kind: 'in', quantity: '2', amount: { amount: '100', currency: 'CHF' } })
   await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day, price: '50.125' })
 
-  await page.goto('/reports')
+  await page.goto('/areas/reports')
   await page.getByRole('link', { name: 'Dossier impôts' }).click()
   await expect(title(page, 'Dossier impôts')).toBeVisible()
   await expect(page.getByText('Codes de la déclaration vaudoise, guide 2025')).toBeVisible()
@@ -31,14 +32,17 @@ test('the tax file says what is missing, then the figures under their codes', as
   await expect(block('410')).toContainText(/50,125\sCHF/)
   await expect(block('710')).toContainText(/120,00\sCHF/)
 
-  const href = await page.getByRole('link', { name: 'Télécharger en CSV' }).getAttribute('href')
-  const file = await (await page.request.get(href!)).text()
+  await page.getByRole('button', { name: 'Autres actions' }).click()
+  const saved = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Télécharger en CSV' }).click()
+  const file = readFileSync(await (await saved).path(), 'utf8')
   expect(file).toContain('710;Frais médicaux et dentaires;;payé, moins le remboursé;120.00;CHF')
 
   await accessible(page, 'tax file')
   // On paper, the screen's controls are gone and what is missing stays.
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ media: 'print' })
-  await expect(page.getByRole('link', { name: 'Télécharger en CSV' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Autres actions' })).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Il manque' })).toBeVisible()
   await page.emulateMedia({ media: 'screen' })
 

@@ -15,16 +15,19 @@ Une échéance du 31 tombe le dernier jour des mois plus courts, puis revient au
 
 ## La page Échéances
 
-On l'ouvre depuis l'accueil (**Échéances**, « Tout voir »), depuis la liste des opérations, ou par le
-menu sur un grand écran. Les
-opérations **en retard** sont en tête, puis ce qui est déjà écrit, mois par mois, puis **Ce qui se
+On l'ouvre par **Budget > Échéances** (sur un téléphone, avec le menu complet) ou depuis l'accueil (**À venir**
+ou **Échéances**, « Tout voir »). En tête, la **prochaine échéance**. **Nouvelle échéance**, en haut à droite
+(sous **⋯** sur un téléphone), ouvre la saisie avec **Répéter** déjà réglé sur chaque mois. Les
+opérations **en retard** viennent d'abord, puis ce qui est déjà écrit, mois par mois, puis **Ce qui se
 répète**. Les mois plus lointains sont repliés sous **Plus tard**. Une série terminée n'est plus
-listée. L'accueil montre ce qui est en retard et ce qui arrive dans le délai de rappel choisi (le jour
-même, ou jusqu'à 14 jours avant).
+listée. L'accueil d'un téléphone montre, trois au plus, ce qui est en retard et ce qui arrive dans le délai
+de rappel choisi (le jour même, ou jusqu'à 14 jours avant) ; celui d'un ordinateur montre ce qui vient dans les
+quinze jours.
 
 ## Paiements réguliers
 
-Sous **Ce qui se répète**, Talent propose les paiements qui reviennent dans vos opérations et ne sont pas
+Cet écran est dans l'espace **Budget** ; la page Échéances y mène par une ligne, sous **Ce qui se répète**.
+Talent y propose les paiements qui reviennent dans vos opérations et ne sont pas
 dans vos échéances : même tiers, même compte, à intervalle d'un mois, d'un trimestre (trois paiements au
 moins) ou d'une année (deux). Chaque ligne dit le dernier montant, le coût par an et, s'il a monté, le
 montant d'avant. Un paiement attendu depuis plus de 10 jours est dit **Pas vu depuis** ; après deux
@@ -68,7 +71,8 @@ banque est un peu différent ; si vous reliez, l'opération prend le montant de 
 
 ## Solde minimal
 
-Dans **Comptes**, ouvrez un compte, puis sa modification : **Solde minimal**. L'accueil avertit quand
+Dans **Comptes**, ouvrez un compte, puis **Modifier le compte** (sous **⋯** sur un téléphone) : **Solde
+minimal**. L'accueil d'un ordinateur, et **Vérifier** sur un téléphone, avertissent quand
 le solde passe dessous, ou quand les échéances prévues le feront passer dessous. Ce réglage est
 personnel.
 

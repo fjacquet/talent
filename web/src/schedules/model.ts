@@ -1,7 +1,7 @@
 // What the screens of repeating operations compute. Dates are civil days, "2027-03-31".
 import type { Operation } from '../api/client'
 import type { components } from '../api/schema'
-import { parseAmountInput } from '../lib/amountInput'
+import { parseAmountInput, typedAmount } from '../lib/amountInput'
 import { shiftDate } from '../lib/dateInput'
 import { dayOf } from '../operations/OperationRow'
 
@@ -39,7 +39,7 @@ export function ruleDraft(s?: Schedule, language = 'en'): RuleDraft {
     unit: s?.unit ?? 'month',
     until: s?.until ?? '',
     count: s?.count ? String(s.count) : '',
-    tolerance: language === 'fr' ? tolerance.replace('.', ',') : tolerance,
+    tolerance: typedAmount(tolerance, language),
     auto: s?.auto_confirm ?? false,
     remind: s?.remind_days ?? 0,
   }

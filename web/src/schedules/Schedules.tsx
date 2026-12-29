@@ -1,15 +1,16 @@
 // « Échéances » : what is late, what comes, month by month, and the series behind it.
 import { useQuery } from '@tanstack/react-query'
+import { ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import { useBooks, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
 import { dateText, shiftDate, today } from '../lib/dateInput'
-import { useOffline } from '../offline/Offline'
+import { NetworkLink, useOffline } from '../offline/Offline'
 import { canEdit } from '../operations/actions'
 import { writtenDate } from '../operations/fields'
-import { OperationDays } from '../operations/OperationRow'
+import { dayOf, OperationDays, operationTitle } from '../operations/OperationRow'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -19,8 +20,7 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { byMonth, isLate, type Schedule } from './model'
-import { usePlanned } from './queries'
-import { Regulars } from './Regular'
+import { usePlanned, useRegulars } from './queries'
 import { said, SeriesDialog } from './SeriesDialog'
 
 export function Schedules() {
@@ -29,6 +29,7 @@ export function Schedules() {
   const { books, queries } = useBooks(space.id)
   const offline = useOffline()
   const planned = usePlanned(space.id)
+  const regulars = useRegulars(space.id).data?.regulars.length
   const now = today()
   const series = useQuery({
     queryKey: ['schedules', space.id, now],
@@ -67,9 +68,35 @@ export function Schedules() {
   const repeating = series.data?.filter((s) => !s.ended) ?? []
   const monthName = (month: string) => dateText(`${month}-01`, i18n.language, { month: 'long', year: 'numeric' })
   const rows = { today: now, space: space.id, accounts: books.accounts, categories: books.categories }
+  const upcoming = byMonth(
+    list.filter((o) => !isLate(o, now)),
+    [],
+  )
+  const first = upcoming[0]?.operations[0]
+  const far = [...later].sort((a, b) => a.day.localeCompare(b.day))[0]
+  const signed = (s: Schedule) => (s.to_account_id ? `-${s.amount.amount}` : s.amount.amount)
+  // A series is written some weeks ahead only: a day still computed may come before one planned by hand.
+  const next = first && !(far && far.day < dayOf(first))
+    ? { name: operationTitle(first, books.accounts, books.categories, t), day: dayOf(first), amount: first.amount }
+    : far && { name: title(far.series), day: far.day, amount: { amount: signed(far.series), currency: far.series.amount.currency } }
+  const head = next && (
+    <>
+      <p className="eyebrow">{t('nextSchedule')}</p>
+      <p>
+        <strong>{next.name}</strong> · {dateText(next.day, i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}
+      </p>
+      <p className="hero-figure">
+        <Money value={next.amount.amount} currency={next.amount.currency} signed emphasis />
+      </p>
+    </>
+  )
 
   return (
-    <Page title={t('schedules')}>
+    <Page
+      title={t('schedules')}
+      head={head}
+      actions={[{ label: t('newSchedule'), icon: Plus, to: '/operations/new?repeat=month', disabled: offline }]}
+    >
       <div className="columns wide">
         <div className="stack">
           {late.length > 0 && (
@@ -80,10 +107,7 @@ export function Schedules() {
               <OperationDays operations={late} {...rows} />
             </section>
           )}
-          {byMonth(
-            list.filter((o) => !isLate(o, now)),
-            [],
-          ).map((m) => (
+          {upcoming.map((m) => (
             <section key={m.month}>
               <h2>{monthName(m.month)}</h2>
               <OperationDays operations={m.operations} {...rows} />
@@ -152,7 +176,11 @@ export function Schedules() {
             </ul>
           )}
           <ErrorMessage error={error} />
-          <Regulars accounts={books.accounts} offline={offline} />
+          <NetworkLink to="/schedules/regular">
+            {t('regulars')}
+            {!!regulars && ` (${regulars})`}
+            <ChevronRight aria-hidden="true" />
+          </NetworkLink>
           {later.length > 0 && (
             <details className="later">
               <summary>{t('laterList')}</summary>
@@ -166,7 +194,7 @@ export function Schedules() {
                           {title(s)}
                           <small className="hint">{[writtenDate(day), books.accounts.get(s.account_id)?.name].join(' · ')}</small>
                         </span>
-                        <Money value={s.to_account_id ? `-${s.amount.amount}` : s.amount.amount} currency={s.amount.currency} signed />
+                        <Money value={signed(s)} currency={s.amount.currency} signed />
                       </li>
                     ))}
                   </ul>

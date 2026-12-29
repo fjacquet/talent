@@ -39,8 +39,40 @@ export function ToSetAside({ goals }: { goals: Goal[] }) {
   )
 }
 
+/** What the month still asks of each goal, and the bills that are due. Nothing when there is neither. */
+export function ThisMonth({ goals }: { goals: Goal[] }) {
+  const { t } = useTranslation()
+  const now = today()
+  const due = (goal: Goal) => !!goal.every_months && !!goal.due_on && goal.due_on <= now
+  // What has just been set aside stays, with its way back.
+  const todo = goals.filter((goal) => goal.asked_this_month || due(goal) || goal.undo === 'put')
+  if (!todo.length) return null
+  return (
+    <section aria-labelledby="this-month" className="this-month">
+      <h2 id="this-month">{t('toDoThisMonth')}</h2>
+      <p>
+        <ToSetAside goals={goals} />
+      </p>
+      <ul className="card list lines" aria-labelledby="this-month">
+        {todo.map((goal) => (
+          <li key={goal.id}>
+            <div className="todo-goal">
+              <Link to={`/goals/${goal.id}`}>
+                <span className="name">{goal.name}</span>
+                {goal.asked_this_month && <Money value={goal.asked_this_month.amount} currency={goal.asked_this_month.currency} />}
+              </Link>
+              {due(goal) && <span className="hint">{t('billDue', { date: writtenDate(goal.due_on!) })}</span>}
+              {goal.every_months && <ProvisionGestures goal={goal} named payable={due(goal)} />}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** « Mettre de côté », « Payée » and the way back, of one provision. named: among others, each says whose it is. */
-export function ProvisionGestures({ goal, named }: { goal: Goal; named?: boolean }) {
+export function ProvisionGestures({ goal, named, payable = true }: { goal: Goal; named?: boolean; payable?: boolean }) {
   const { t } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -67,9 +99,11 @@ export function ProvisionGestures({ goal, named }: { goal: Goal; named?: boolean
           {named && <span className="sr-only"> : {goal.name}</span>}
         </Button>
       )}
-      <Button isDisabled={busy} aria-label={label(t('provisionPaid'))} onPress={() => setPaying(true)}>
-        {t('provisionPaid')}
-      </Button>
+      {payable && (
+        <Button isDisabled={busy} aria-label={label(t('provisionPaid'))} onPress={() => setPaying(true)}>
+          {t('provisionPaid')}
+        </Button>
+      )}
       {goal.undo && (
         <Button
           variant="link"
@@ -159,7 +193,7 @@ export function Proposals({ goals }: { goals: Goal[] }) {
   if (!found.length) return null
   return (
     <section aria-labelledby="proposed">
-      <h3 id="proposed">{t('proposedProvisions')}</h3>
+      <h2 id="proposed">{t('proposedProvisions')}</h2>
       <ul className="card list budget-lines">
         {found.map((p) => (
           <li key={p.id}>

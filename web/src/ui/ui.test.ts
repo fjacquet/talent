@@ -1,4 +1,3 @@
-import i18n from 'i18next'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
@@ -6,10 +5,9 @@ import { initI18n } from '../i18n'
 import { Disc } from './Disc'
 import { Money } from './Money'
 
-beforeAll(() => {
+beforeAll(async () => {
   vi.stubGlobal('document', { documentElement: {} })
-  initI18n()
-  void i18n.changeLanguage('fr')
+  await initI18n('fr')
 })
 
 const text = (html: string) => html.replace(/<[^>]*>/g, '').replace(/\s/g, ' ')

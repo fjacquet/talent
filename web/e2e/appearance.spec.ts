@@ -2,6 +2,7 @@
 import { account, accessible, call, categories, day, operation, spaceId, start } from './app'
 import { expect, installed, test, title } from './fixtures'
 import type { Page } from '@playwright/test'
+import { areas } from '../src/shell/areas'
 
 test.use({ locale: 'fr-CH', viewport: { width: 1280, height: 844 } })
 
@@ -127,7 +128,7 @@ test('the menu goes to the top on a computer, and a phone does not change', asyn
   await expect(button).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(euros).toBeVisible()
-  const panel = page.locator('#account-menu')
+  const panel = page.locator('#menu-accounts')
   await page.keyboard.press('ArrowDown')
   await expect(panel.locator('a').first()).toBeFocused()
   await page.keyboard.press('ArrowUp')
@@ -279,6 +280,30 @@ test('the home fills its width, and the bar at the top stays without hiding anyt
   }
 })
 
+// Their words are longer than the French ones that the screens were drawn with.
+for (const language of ['de-CH', 'it-CH']) {
+  test(`${language}: every screen of the menus fits a phone, and a computer`, async ({ page, server, authenticator: _ }) => {
+    test.slow()
+    await start(page, server)
+    await books(page)
+    await page.evaluate((l) => localStorage.setItem('talent.language', l), language)
+    for (const width of [390, 900]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const path of ['/', '/check', '/areas', '/accounts', ...areas.flatMap((a) => [a.to, ...a.screens.map((s) => s.to)])]) {
+        await page.goto(path)
+        await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
+        expect(await overflow(page), `${path} ${width}`).toBeLessThanOrEqual(0)
+      }
+    }
+    await expect(page.locator('html')).toHaveAttribute('lang', language)
+    // The menu at the top names every area on one line.
+    await page.evaluate(() => localStorage.setItem('talent.menu', 'top'))
+    await page.goto('/')
+    await expect(page.locator('header.menubar')).toBeVisible()
+    expect(await overflow(page), 'the menu at the top').toBeLessThanOrEqual(0)
+  })
+}
+
 test.describe('a browser that cannot anchor', () => {
   // The service worker would serve the style sheet unchanged.
   test.use({ serviceWorkers: 'block' })
@@ -299,7 +324,7 @@ test.describe('a browser that cannot anchor', () => {
       await page.setViewportSize({ width, height: 844 })
       await home(page)
       await button.click()
-      const panel = (await page.locator('#account-menu').boundingBox())!
+      const panel = (await page.locator('#menu-accounts').boundingBox())!
       const at = (await button.boundingBox())!
       expect(panel.y, `${width}`).toBeGreaterThanOrEqual(at.y + at.height)
       expect(panel.y, `${width}`).toBeLessThan(at.y + at.height + 8)

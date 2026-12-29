@@ -16,7 +16,7 @@ Budget familial en plusieurs devises, à installer sur son propre serveur et à 
 navigateur, sur téléphone comme sur ordinateur.
 
 *Talent is a self-hosted, multi-currency family budget app. The documentation is in French; the
-interface is in French and English.*
+interface is in French, English, German and Italian.*
 
 > **Avant la version 1.** Aujourd'hui, on peut s'inscrire par invitation, se connecter avec une clé
 > d'accès et tenir ses comptes à l'écran : comptes en plusieurs devises avec leur logo, saisie,
@@ -26,7 +26,8 @@ interface is in French and English.*
 > reprise de l'historique d'une autre application, comptes de titres et de crypto avec
 > positions, cours saisis ou automatiques, échéances, budgets, provisions, emprunts,
 > prévision, courbes et Sankey, reste à vivre, paiements réguliers, remboursements attendus, prévoyance,
-> dossier impôts vaudois et bilan annuel. Gardez vos relevés de banque et vérifiez vos sauvegardes.
+> dossier impôts vaudois et bilan annuel. Les écrans sont rangés en six espaces par métier, et l'interface
+> existe en français, anglais, allemand et italien. Gardez vos relevés de banque et vérifiez vos sauvegardes.
 
 > **Cours automatiques.** « Cours fournis par [Yahoo Finance](https://finance.yahoo.com/) » : le serveur
 > lui envoie le texte cherché (symbole ou ISIN) et les symboles des titres que quelqu'un a choisi de suivre,

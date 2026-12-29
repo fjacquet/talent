@@ -6,6 +6,8 @@ export const fonts = ['default', 'legible', 'dyslexic', 'serif'] as const
 export type Font = (typeof fonts)[number]
 export const menus = ['left', 'top'] as const
 export type Menu = (typeof menus)[number]
+/** What the bar of a phone leads to: the everyday, or everything. */
+export type Mode = 'simple' | 'advanced'
 
 /** Chosen by a person rather than for a device: the server keeps it, the device a copy for the first paint. */
 export const colors = ['green', 'blue', 'plum', 'terracotta', 'slate'] as const
@@ -14,7 +16,7 @@ export type Color = (typeof colors)[number]
 const listeners = new Set<() => void>()
 
 /** The usual choice leaves no attribute on the page. */
-function choose(name: 'theme' | 'font' | 'menu' | 'color', choice: string, usual: string) {
+function choose(name: 'theme' | 'font' | 'menu' | 'mode' | 'color', choice: string, usual: string) {
   if (choice === usual) delete document.documentElement.dataset[name]
   else document.documentElement.dataset[name] = choice
   try {
@@ -71,8 +73,14 @@ export function chooseFont(choice: Font) {
 export const menu = () => (document.documentElement.dataset.menu ?? 'left') as Menu
 export const chooseMenu = (choice: Menu) => choose('menu', choice, 'left')
 
-export const useMenu = () =>
+const useChoice = <T,>(choice: () => T) =>
   useSyncExternalStore((changed) => {
     listeners.add(changed)
     return () => void listeners.delete(changed)
-  }, menu)
+  }, choice)
+
+export const useMenu = () => useChoice(menu)
+
+const mode = () => (document.documentElement.dataset.mode ?? 'simple') as Mode
+export const chooseMode = (choice: Mode) => choose('mode', choice, 'simple')
+export const useMode = () => useChoice(mode)

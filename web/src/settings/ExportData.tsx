@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { verifyAgain } from '../auth/passkey'
 import { useSession } from '../auth/session'
+import { short } from '../i18n'
 import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -20,7 +21,7 @@ export function ExportData() {
   const [started, setStarted] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const { busy, error, run } = useAction()
-  const language = i18n.language.startsWith('en') ? 'en' : 'fr'
+  const language = short(i18n.language)
 
   return (
     <Page title={t('exportTitle')}>

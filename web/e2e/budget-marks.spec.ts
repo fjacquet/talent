@@ -60,7 +60,7 @@ test('correcting an excluded operation to the amount of the bank keeps it out', 
   await page.getByRole('checkbox', { name: /Courses/ }).check()
   await page.getByLabel('Corriger l’opération au montant de la banque').check()
   await button(page, 'Relier à la banque').click()
-  await expect(title(page, 'À traiter')).toBeVisible()
+  await expect(title(page, 'Lignes à relier')).toBeVisible()
   expect((await splits(page, space, op.id)).map((s) => [s.amount.amount, s.excluded])).toEqual([['-61.00', true]])
 })
 

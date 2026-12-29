@@ -29,3 +29,9 @@ export const usePlanned = (space: string) =>
           ).data!,
       ),
   })
+
+export const useRegulars = (space: string) =>
+  useQuery({
+    queryKey: ['regulars', space],
+    queryFn: async () => (await api.GET('/spaces/{space}/regulars', { params: { path: { space } } })).data!,
+  })

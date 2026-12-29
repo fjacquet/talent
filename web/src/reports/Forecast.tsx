@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { inSentence } from '../i18n'
 import { dateText, shiftDate } from '../lib/dateInput'
 import { formatMoney } from '../money/money'
 import { Card } from '../ui/Card'
@@ -47,8 +48,7 @@ export function Forecast() {
   const line = lines.find((l) => key(l) === chosen) ?? lines[0]
   const nameOf = (l: Line) => (l.name ? `${l.name} (${l.currency})` : t('forecastAll', { currency: l.currency }))
   return (
-    <section aria-labelledby="forecast" className="no-print">
-      <h2 id="forecast">{t('forecast')}</h2>
+    <section aria-label={t('forecast')} className="forecast no-print">
       <Segments
         label={t('forecastSpan')}
         value={months}
@@ -133,7 +133,56 @@ function Ahead({ line, title, until, hypotheses, onHypotheses }: {
   const rounded = (value: string, about?: boolean) => !!about && Math.abs(Number(value)) > 5
   return (
     <Card className="forecast-card">
-      <h3>{title}</h3>
+      <h2>{title}</h2>
+      <p>
+        {lowest.date === today ? (
+          t('lowestToday')
+        ) : (
+          <>
+            {t('expectedLowest', { date: day(lowest.date) })} {estimate(lowest.balance)}
+          </>
+        )}
+      </p>
+      {below && minimum && (
+        <p className="forecast-below">
+          {below === today ? t('belowAlready') : t(line.below_about ? 'belowAround' : 'belowFrom', { date: day(below) })} {money(minimum)}
+        </p>
+      )}
+      {what && (
+        <>
+          <p className="what-if-lowest">
+            {t('whatIfLowest', { date: day(what.lowest.date) })} {estimate(what.lowest.balance)}, {t('insteadOf')} {estimate(lowest.balance)}
+          </p>
+          {what.below && minimum && (
+            <p className="forecast-below">
+              {t('whatIfBelow', { date: day(what.below) })} {money(minimum)}
+            </p>
+          )}
+        </>
+      )}
+      <WhatIfForm currency={currency} today={today} list={hypotheses} onChange={onHypotheses} />
+      <Curve
+        label={t('forecastChart', { name: title, from: day(today), to: day(until) })}
+        points={points.map((p) => ({ day: p.date, value: p.balance.amount }))}
+        when={(date) => (date === today ? day(date) : t('expectedSpan', { date: day(date) }))}
+        approximate={line.estimated ? (p) => p.day > today : undefined}
+        say={(value, about) => <Money value={value} currency={currency} round={rounded(value, about)} />}
+        text={(value, about) =>
+          rounded(value, about)
+            ? `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value as `${number}`)}\u00a0${currency}`
+            : formatMoney({ amount: value, currency }, i18n.language)
+        }
+        level={minimum && { value: minimum.amount, label: t('minimum') }}
+        behind={what?.points}
+        behindName={what && t('whatIfLine')}
+      >
+        {(from, to) =>
+          // Nothing is planned on today: what is due today is expected tomorrow.
+          to > today && planned && (
+            <ThatDay from={from} to={to} filter={from > tomorrow ? planned : { ...planned, from: '' }} />
+          )
+        }
+      </Curve>
       <dl className="forecast-figures">
         <dt>{t('balanceToday')}</dt>
         <dd>{money(line.today)}</dd>
@@ -162,8 +211,8 @@ function Ahead({ line, title, until, hypotheses, onHypotheses }: {
       {line.left_out && (
         <p className="hint">
           {t('leftOutExceptional')}
-          {Number(line.left_out.spent.amount) !== 0 && <> {t('spent').toLocaleLowerCase(i18n.language)} {money(line.left_out.spent, true)}</>}
-          {Number(line.left_out.received.amount) !== 0 && <> {t('receivedSide').toLocaleLowerCase(i18n.language)} {money(line.left_out.received, true)}</>}
+          {Number(line.left_out.spent.amount) !== 0 && <> {inSentence(t('spent'), i18n.language)} {money(line.left_out.spent, true)}</>}
+          {Number(line.left_out.received.amount) !== 0 && <> {inSentence(t('receivedSide'), i18n.language)} {money(line.left_out.received, true)}</>}
           {(Number(line.left_out.spent.amount) !== 0 || Number(line.left_out.received.amount) !== 0) && ' ·'}{' '}
           {line.left_out.operations.map((o) => (
             <Link key={`${o.id} ${o.amount.amount}`} className="left-out" to={`/operations/${o.id}`}>
@@ -173,55 +222,6 @@ function Ahead({ line, title, until, hypotheses, onHypotheses }: {
         </p>
       )}
       {line.stopped ? <p className="hint">{t('stoppedSeries', { count: line.stopped })}</p> : null}
-      {below && minimum && (
-        <p className="forecast-below">
-          {below === today ? t('belowAlready') : t(line.below_about ? 'belowAround' : 'belowFrom', { date: day(below) })} {money(minimum)}
-        </p>
-      )}
-      <Curve
-        label={t('forecastChart', { name: title, from: day(today), to: day(until) })}
-        points={points.map((p) => ({ day: p.date, value: p.balance.amount }))}
-        when={(date) => (date === today ? day(date) : t('expectedSpan', { date: day(date) }))}
-        approximate={line.estimated ? (p) => p.day > today : undefined}
-        say={(value, about) => <Money value={value} currency={currency} round={rounded(value, about)} />}
-        text={(value, about) =>
-          rounded(value, about)
-            ? `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value as `${number}`)}\u00a0${currency}`
-            : formatMoney({ amount: value, currency }, i18n.language)
-        }
-        level={minimum && { value: minimum.amount, label: t('minimum') }}
-        behind={what?.points}
-        behindName={what && t('whatIfLine')}
-      >
-        {(from, to) =>
-          // Nothing is planned on today: what is due today is expected tomorrow.
-          to > today && planned && (
-            <ThatDay from={from} to={to} filter={from > tomorrow ? planned : { ...planned, from: '' }} />
-          )
-        }
-      </Curve>
-      <p className="hint">
-        {lowest.date === today ? (
-          t('lowestToday')
-        ) : (
-          <>
-            {t('expectedLowest', { date: day(lowest.date) })} {estimate(lowest.balance)}
-          </>
-        )}
-      </p>
-      {what && (
-        <>
-          <p className="what-if-lowest">
-            {t('whatIfLowest', { date: day(what.lowest.date) })} {estimate(what.lowest.balance)}, {t('insteadOf')} {estimate(lowest.balance)}
-          </p>
-          {what.below && minimum && (
-            <p className="forecast-below">
-              {t('whatIfBelow', { date: day(what.below) })} {money(minimum)}
-            </p>
-          )}
-        </>
-      )}
-      <WhatIfForm currency={currency} today={today} list={hypotheses} onChange={onHypotheses} />
       <FiguresTable
         title={title}
         column={t('balance')}

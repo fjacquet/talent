@@ -1,34 +1,35 @@
 // The payments that come back in the history and are in no schedule, each to repeat or to set aside.
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import { useRefresh, type Account } from '../api/queries'
+import { useBooks, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
+import { useOffline } from '../offline/Offline'
 import { canEdit } from '../operations/actions'
 import { writtenDate } from '../operations/fields'
 import type { components } from '../api/schema'
+import { Page } from '../shell/Page'
 import { Button } from '../ui/Button'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
+import { useRegulars } from './queries'
 import { RepeatDialog } from './RepeatDialog'
 
 type Regular = components['schemas']['Regular']
 
-export function Regulars({ accounts, offline }: { accounts: Map<string, Account>; offline: boolean }) {
+export function RegularPage() {
   const { t } = useTranslation()
   const { space } = useSession()
+  const { books, queries } = useBooks(space.id)
+  const offline = useOffline()
   const refresh = useRefresh()
   const toast = useToast()
   const { busy, error, run } = useAction()
   const [repeating, setRepeating] = useState<Regular>()
-  const book = useQuery({
-    queryKey: ['regulars', space.id],
-    queryFn: async () => (await api.GET('/spaces/{space}/regulars', { params: { path: { space: space.id } } })).data!,
-  })
+  const book = useRegulars(space.id)
   const pair = (r: Regular) => ({ params: { path: { space: space.id, account: r.account_id, payee: r.payee_id } } })
   const path = '/spaces/{space}/regulars/ignored/{account}/{payee}'
 
@@ -43,24 +44,29 @@ export function Regulars({ accounts, offline }: { accounts: Map<string, Account>
     await refresh()
   }
 
-  if (offline && !book.data) return null
-  if (!book.data) return <Pending queries={[book]} />
+  if (!books || !book.data) {
+    return (
+      <Page title={t('regulars')}>
+        <Pending queries={[book, ...queries]} />
+      </Page>
+    )
+  }
+  const { accounts } = books
   const { regulars, yearly } = book.data
-  if (regulars.length === 0 && yearly.length === 0) return null
+  const head = yearly.length > 0 && (
+    <p>
+      {t('regularsYearly')}{' '}
+      {yearly.map((m, i) => (
+        <span key={m.currency}>
+          {i > 0 && ' · '}
+          <Money value={m.amount} currency={m.currency} emphasis />
+        </span>
+      ))}
+    </p>
+  )
   return (
-    <>
-      <h2>{t('regulars')}</h2>
-      {yearly.length > 0 && (
-        <p>
-          {t('regularsYearly')}{' '}
-          {yearly.map((m, i) => (
-            <span key={m.currency}>
-              {i > 0 && ' · '}
-              <Money value={m.amount} currency={m.currency} />
-            </span>
-          ))}
-        </p>
-      )}
+    <Page title={t('regulars')} head={head}>
+      {regulars.length === 0 && <p className="hint">{t('noRegulars')}</p>}
       {regulars.length > 0 && (
         <ul className="card list lines" aria-label={t('regulars')}>
           {regulars.map((r) => (
@@ -108,6 +114,6 @@ export function Regulars({ accounts, offline }: { accounts: Map<string, Account>
           onClose={() => setRepeating(undefined)}
         />
       )}
-    </>
+    </Page>
   )
 }

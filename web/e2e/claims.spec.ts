@@ -24,6 +24,8 @@ test('two bills, one refund', async ({ page, server, authenticator: _ }) => {
     await dialog.getByRole('button', { name: 'Attendre' }).click()
     await expect(main).toContainText('Attendu de Caisse Exemple')
   }
+  // What is awaited is said on the home page of a computer.
+  await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
   await expect(page.getByRole('link', { name: /200,00.*attendus/ })).toBeVisible()
 

@@ -1,8 +1,11 @@
 # Dossier impôts
 
-**Rapports > Dossier impôts** donne, pour une année, les chiffres à reporter dans la déclaration,
+**Bilans > Dossier impôts** (sur un téléphone, avec le menu complet) donne, pour une année, les chiffres à reporter dans la déclaration,
 sous les codes de la déclaration vaudoise (guide 2025). Les chiffres servent dans tout canton, seuls
 les codes sont vaudois. Ce n'est pas une déclaration.
+
+À l'écran, les titres des codes sont dans la langue de l'application. Dans le CSV en anglais, en allemand ou en
+italien, chaque titre est suivi du titre français, celui du formulaire, entre parenthèses.
 
 ## Préparer l'année
 
@@ -34,8 +37,8 @@ Maladie, Dons et Formation en ont une d'office. Pour les frais de garde, ou pour
 catégorie : **Réglages > Catégories > Dans le dossier impôts**. Une sous-catégorie suit sa catégorie.
 Renommer une catégorie lui retire la rubrique proposée.
 
-Une année en cours est **provisoire**. Le dossier s'imprime en A4 et se télécharge en CSV, avec le code
-en première colonne.
+Une année en cours est **provisoire**. Le dossier s'imprime en A4 et se télécharge en CSV (bouton en haut
+à droite), avec le code en première colonne.
 
 ## Ce qu'il ne fait pas
 

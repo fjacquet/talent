@@ -7,7 +7,7 @@ import { amountError } from '../accounts/fields'
 import { api, type Operation } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
-import { parseAmountInput } from '../lib/amountInput'
+import { parseAmountInput, typedAmount } from '../lib/amountInput'
 import { writtenDate } from '../operations/fields'
 import { useOffline } from '../offline/Offline'
 import type { Money as Amount } from '../money/money'
@@ -140,7 +140,7 @@ function Expected({ operation: o, claim, editable }: { operation: Operation; cla
 function AskDialog({ spent, onClose, onAsk }: { spent: Amount; onClose: () => void; onAsk: (amount: Amount, from: string) => Promise<void> }) {
   const { t, i18n } = useTranslation()
   const { busy, error, run } = useAction()
-  const [amount, setAmount] = useState(i18n.language === 'fr' ? spent.amount.replace('.', ',') : spent.amount)
+  const [amount, setAmount] = useState(typedAmount(spent.amount, i18n.language))
   const [from, setFrom] = useState('')
   const parsed = (text: string) => parseAmountInput(text, spent.currency, 'income')
   return (
@@ -184,7 +184,7 @@ function Links({ operation: o, candidates, linked: all, editable }: { operation:
   const refresh = useRefresh()
   const toast = useToast()
   const { busy, error, run } = useAction()
-  const typed = (amount: string) => (i18n.language === 'fr' ? amount.replace('.', ',') : amount)
+  const typed = (amount: string) => typedAmount(amount, i18n.language)
   const { currency } = o.amount
   // A link to an expense that one may not change stays as it is: it counts, and is never sent.
   const mine = (p: Part) => candidates.some((c) => c.operation_id === p.operation_id)

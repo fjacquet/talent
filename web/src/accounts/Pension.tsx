@@ -35,20 +35,34 @@ export function Paid({ account }: { account: Account }) {
   )
 }
 
-function PaidThisYear({ account }: { account: string }) {
-  const { t } = useTranslation()
+/** What was paid this year into each 3a that one reads. */
+export function usePension() {
   const { space } = useSession()
-  const { data } = useQuery({
+  return useQuery({
     queryKey: ['pension', space.id],
     queryFn: async () => (await api.GET('/spaces/{space}/pension', { params: { path: { space: space.id } } })).data!,
   })
+}
+
+function PaidThisYear({ account }: { account: string }) {
+  const { data } = usePension()
   const found = data?.contributions.find((c) => c.accounts.includes(account))
   if (!data || !found) return null
-  const { paid, ceiling, accounts } = found
   return (
     <div className="card">
+      <PaidFigures year={data.year} found={found} />
+    </div>
+  )
+}
+
+/** What one person paid in a year, beside the ceiling. */
+export function PaidFigures({ year, found }: { year: number; found: NonNullable<ReturnType<typeof usePension>['data']>['contributions'][number] }) {
+  const { t } = useTranslation()
+  const { paid, ceiling, accounts } = found
+  return (
+    <>
       <p>
-        {t('pensionPaid', { year: data.year })} <Money value={paid.amount} currency={paid.currency} />
+        {t('pensionPaid', { year })} <Money value={paid.amount} currency={paid.currency} />
         {ceiling && (
           <>
             {' '}
@@ -58,6 +72,6 @@ function PaidThisYear({ account }: { account: string }) {
       </p>
       {ceiling && <p className="hint">{t('pensionCeiling')}</p>}
       {accounts.length > 1 && <p className="hint">{t('pensionPaidOn', { count: accounts.length })}</p>}
-    </div>
+    </>
   )
 }

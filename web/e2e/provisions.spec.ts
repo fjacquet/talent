@@ -27,13 +27,16 @@ test('a provision is proposed, set aside for, paid and undone', async ({ page, s
   await expect(page).toHaveURL(/\/budgets$/)
   await expect(page.getByRole('heading', { name: 'Provisions proposées' })).toBeHidden()
 
-  const row = page.getByRole('link', { name: /^Assurance/ })
+  const row = page.getByRole('list', { name: 'Objectifs d’épargne' }).getByRole('link', { name: /^Assurance/ })
   const total = page.getByText(/^À mettre de côté ce mois/)
   await expect(total).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
   await page.getByRole('link', { name: /^À mettre de côté ce mois/ }).click()
   await page.getByRole('button', { name: /^Mettre de côté .* : Assurance/ }).click()
   await expect(row).toContainText('Mis de côté ce mois-ci')
+  // The way back stays where the gesture was made.
+  await expect(page.getByRole('button', { name: /^Annuler la mise de côté : Assurance/ })).toBeVisible()
   await expect(total).toBeHidden()
   await accessible(page, 'provisions')
   await page.setViewportSize({ width: 390, height: 844 })

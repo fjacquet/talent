@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { account, call, categories, operation, spaceId, start } from './app'
-import { button, expect, test, title } from './fixtures'
+import { button, expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -139,7 +139,7 @@ test('categories', async ({ page, server, authenticator: _ }) => {
   const before = await categories(page, space)
   const { id: spent } = await operation(page, space, id, '-5', 'CHF', { category: before['Cadeaux'] })
   await settings(page)
-  await page.getByRole('link', { name: 'Catégories' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Catégories' }).click()
   await expect(title(page, 'Catégories')).toBeVisible()
 
   // A subcategory takes the colour of its mother unless one says otherwise.
@@ -174,7 +174,7 @@ test('known names', async ({ page, server, authenticator: _ }) => {
   const space = await spaceId(page)
   await account(page, space, 'Courant')
   await settings(page)
-  await page.getByRole('link', { name: 'Catégories' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Catégories' }).click()
   await page.getByRole('link', { name: 'Noms connus' }).click()
   const file = (name: string, text: string) => ({ name, mimeType: 'application/yaml', buffer: Buffer.from(text) })
   const choose = page.getByLabel('Importer mes noms connus')
@@ -272,8 +272,8 @@ test('the last backup', async ({ page, server, context, authenticator: _ }) => {
     server.sql(`INSERT INTO talent.last_backup (at) VALUES (now() - interval '${ago}') ON CONFLICT (one) DO UPDATE SET at = excluded.at`)
   const line = page.getByText(/sauvegarde|backup/i)
   const home = async () => {
-    await page.getByRole('navigation').getByRole('link', { name: 'Accueil' }).click()
-    await expect(page.locator('.account')).toBeVisible()
+    await toScreen(page, '/')
+    await expect(page.getByRole('heading', { name: 'Ma situation' })).toBeVisible()
   }
 
   // Never made: nothing anywhere.
@@ -303,7 +303,7 @@ test('the last backup', async ({ page, server, context, authenticator: _ }) => {
 
   // Without network the age of an old answer says nothing: no line.
   await context.setOffline(true)
-  await page.getByRole('navigation').getByRole('link', { name: 'Home' }).click()
+  await toScreen(page, '/')
   // Said again: an answer that was still on its way says that the server is there.
   await expect(async () => {
     await page.evaluate(() => window.dispatchEvent(new Event('offline')))

@@ -1,4 +1,4 @@
-import { button, demo as test, expect, installed, register, signOut, title } from './fixtures'
+import { button, demo as test, expect, installed, register, signOut, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -6,7 +6,7 @@ test('enters the demonstration without a key', async ({ page, server }) => {
   await page.goto(server.origin)
   await button(page, 'Entrer comme Alix').click()
   await expect(title(page, 'Famille Exemple')).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(page, '/accounts')
   await expect(title(page, 'Comptes')).toBeVisible()
   await expect(page.getByRole('main').getByText('Compte euros')).toBeVisible()
   await expect(page.getByRole('main').getByText('Compte de Sacha')).toHaveCount(0)
@@ -14,7 +14,7 @@ test('enters the demonstration without a key', async ({ page, server }) => {
   await page.reload()
   await signOut(page)
   await button(page, 'Entrer comme Sacha').click()
-  await page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(page, '/accounts')
   // The home names it several times: not before the list of accounts is there.
   await expect(title(page, 'Comptes')).toBeVisible()
   await expect(page.getByRole('main').getByText('Compte de Sacha')).toBeVisible()
@@ -48,7 +48,6 @@ test('leaving as one person and entering as the other shows nothing of the first
           }
         }),
     )
-  const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name })
   await installed(context)
   await page.goto(server.origin)
   await button(page, 'Entrer comme Alix').click()
@@ -63,7 +62,7 @@ test('leaving as one person and entering as the other shows nothing of the first
   await page.evaluate(() => navigator.serviceWorker.ready)
   await context.setOffline(true)
   await page.reload()
-  await nav('Comptes').click()
+  await toScreen(page, '/accounts')
   await expect(title(page, 'Comptes')).toBeVisible()
   await expect(page.getByRole('main').getByText('Compte de Sacha')).toBeVisible()
   await expect(page.getByRole('main').getByText('Compte euros')).toHaveCount(0)

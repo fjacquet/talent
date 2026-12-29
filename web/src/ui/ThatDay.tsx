@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { api, type Operation } from '../api/client'
 import { useBooks, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
+import { short } from '../i18n'
 import { dateText, today } from '../lib/dateInput'
 import { dayOf, OperationDays, OperationRow } from '../operations/OperationRow'
 import { ErrorMessage } from './ErrorMessage'
@@ -15,8 +16,8 @@ export function useDays(from: string, to: string) {
   const { t, i18n } = useTranslation()
   const year = (from || to).slice(0, 4) === today().slice(0, 4) && to.startsWith((from || to).slice(0, 4)) ? undefined : ('numeric' as const)
   const full = { day: 'numeric', month: 'long', year } as const
-  // French says the month once: du 3 au 9 mars.
-  const once = i18n.language === 'fr' && from.slice(0, 7) === to.slice(0, 7)
+  // French and Italian say the month once: du 3 au 9 mars.
+  const once = ['fr', 'it'].includes(short(i18n.language)) && from.slice(0, 7) === to.slice(0, 7)
   const span = { from: from && dateText(from, i18n.language, once ? { day: 'numeric' } : full), to: dateText(to, i18n.language, full) }
   return (one: string, several: string) => t(!from ? `${several}UpTo` : from === to ? one : several, span)
 }
@@ -51,12 +52,14 @@ const settling = 250
  * one with state planned says what is to come, and nothing when none is written: habits and the days of a
  * series further ahead are part of the line too.
  */
-export function ThatDay({ from, to, until = to, filter }: {
+export function ThatDay({ from, to, until = to, filter, level = 'h4' }: {
   from: string
   to: string
   /** How far the list reaches, when the figure of the day counts what is dated later. */
   until?: string
   filter: Record<string, string>
+  /** Of the days listed: one under the heading of the curve. */
+  level?: 'h3' | 'h4'
 }) {
   const { t } = useTranslation()
   const { space } = useSession()
@@ -118,7 +121,7 @@ export function ThatDay({ from, to, until = to, filter }: {
           ))}
         </ul>
       ) : (
-        <OperationDays operations={page.operations} today={today()} level="h4" {...rows} />
+        <OperationDays operations={page.operations} today={today()} level={level} {...rows} />
       )}
       <Link className="button plain" to={`/operations?${new URLSearchParams(selection({ from, until }))}`}>
         {t('seeNOperations', { count: page.count })}

@@ -6,7 +6,7 @@ import { amountError } from '../accounts/fields'
 import { api } from '../api/client'
 import { categoriesQuery, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
-import { parseAmountInput } from '../lib/amountInput'
+import { parseAmountInput, typedAmount } from '../lib/amountInput'
 import { today } from '../lib/dateInput'
 import { CategoryOptions } from '../operations/CategoryOptions'
 import { tree } from '../operations/CategoryPicker'
@@ -27,7 +27,7 @@ export function TermsForm({ account, accounts, terms, onClose, onDone }: Props) 
   const { busy, error, run } = useAction()
   const categories = useQuery(categoriesQuery(space.id))
   const { currency } = account
-  const typed = (amount: string | undefined) => (i18n.language === 'fr' ? (amount ?? '').replace('.', ',') : (amount ?? ''))
+  const typed = (amount: string | undefined) => typedAmount(amount ?? '', i18n.language)
   const [draft, setDraft] = useState({
     kind: terms?.kind ?? 'fixed',
     every: String(terms?.every_months ?? 1),

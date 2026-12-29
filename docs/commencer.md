@@ -15,6 +15,10 @@
 Sur l'iPhone, ouvrez le site dans Safari, touchez **Partager**, puis **Sur l'écran d'accueil**. Ailleurs,
 utilisez la commande d'installation du navigateur, s'il en a une.
 
+La langue est celle de votre navigateur (français, anglais, allemand ou italien, sinon français) ; le champ
+**Langue**, en haut de ces écrans, en change. Les catégories d'une nouvelle famille sont créées dans la langue
+affichée à l'inscription.
+
 ## Se connecter
 
 Touchez **Se connecter avec ma clé d'accès**. La connexion prend fin après 30 jours sans utilisation. Dans

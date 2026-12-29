@@ -1,6 +1,6 @@
 // Deleting a family, what its people see, the way back, the erasure, then one's own account.
 import { accessible, account, call, member, spaceId, start } from './app'
-import { button, expect, installed, test, title } from './fixtures'
+import { button, expect, installed, test, title, toScreen } from './fixtures'
 import type { Page } from '@playwright/test'
 
 test.use({ locale: 'fr-CH' })
@@ -35,7 +35,7 @@ test('delete a family, take it back, erase it, then delete an account', async ({
     await page.goto('/settings/family')
     await page.getByRole('link', { name: 'Supprimer la famille' }).click()
     await expect(title(page, 'Supprimer la famille')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Exporter' })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Exporter' })).toBeVisible()
     await expect(page.getByText('Perdent aussi l’accès : Noé.')).toBeVisible()
     await expect(page.getByText(`talent restore-space ${space}`)).toBeVisible()
     await expect(page.getByText('12 mois après son effacement')).toBeVisible()
@@ -50,7 +50,7 @@ test('delete a family, take it back, erase it, then delete an account', async ({
   await check(page, 'deleted-admin')
 
   // A page still open: what it asks for next shows the sentence, and nothing else.
-  await other.page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
+  await toScreen(other.page, '/operations')
   await expect(title(other.page, gone)).toBeVisible()
   await expect(other.page.getByRole('navigation')).toHaveCount(0)
   await expect(other.page.getByText('restore-space')).toHaveCount(0)

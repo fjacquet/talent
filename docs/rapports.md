@@ -1,13 +1,21 @@
 # Rapports
 
-La page **Rapports** montre ce que vous avez dépensé et reçu, et ce que valent vos comptes dans le
-temps. On l'ouvre en touchant les chiffres de l'accueil, depuis **Comptes** sur un téléphone, ou par le
-[menu](utiliser.md#se-reperer) sur un grand écran.
+Les rapports sont sur plusieurs écrans :
+
+| Écran | Où |
+| --- | --- |
+| **Dépenses et revenus** | espace **Bilans** ; sur un ordinateur, aussi par les chiffres du mois de l'accueil |
+| **Patrimoine net** | espace **Bilans** ; aussi par **Ma situation** sur l'accueil |
+| **Bilan annuel** et [Dossier impôts](impots.md) | espace **Bilans** |
+| **Prévision** | espace **Budget** ; **Simuler** avec le menu simple du téléphone |
+
+Voir [Se repérer](utiliser.md#se-reperer). Ils demandent le réseau.
 
 ## Dépenses et revenus
 
 Choisissez une période (mois, trimestre, année, ou deux dates libres), puis les dépenses ou les
-revenus, groupés par **catégorie**, par **tiers** ou par **compte**. Chaque devise a son propre bloc :
+revenus. **Affiner** change le groupement (par **catégorie**, par **tiers** ou par **compte**), la comparaison,
+les comptes et le type de graphique ; fermé, il dit ce qui est changé. Chaque devise a son propre bloc :
 rien n'est converti ni additionné d'une devise à l'autre.
 
 - Une catégorie comprend ses sous-catégories. Les lignes classées directement dans la catégorie
@@ -20,8 +28,8 @@ rien n'est converti ni additionné d'une devise à l'autre.
 Toucher une ligne ouvre la liste des opérations qui la composent. Le total de la liste est celui de
 la ligne.
 
-**Choisir les comptes** : le bouton **Tous les comptes** ouvre la liste de ceux que vous lisez ;
-cochez ceux du rapport. Le patrimoine net, plus bas, ne change pas.
+**Choisir les comptes** : sous **Affiner**, **Comptes du rapport** liste ceux que vous lisez ; cochez ceux du
+rapport. Aucun coché vaut tous.
 
 Sous le total, le **taux d'épargne** : (reçu − dépensé) / reçu, par devise, sur la période affichée. Il
 reprend les sommes des rapports, sans virements, ajustements ni lignes exclues : épargner, verser au 3a ou
@@ -53,12 +61,12 @@ son montant ; la plus petite garde une taille qu'un doigt trouve.
   sorti quand il a fallu prendre sur les réserves) et ouvrir ses opérations. Un
   second toucher la déplie en sous-catégories ; **Tout replier** revient.
 
-La liste des chiffres reste sous le dessin. **Barres**, au-dessus, ne garde que la liste ; le choix est
+La liste des chiffres reste sous le dessin. **Barres**, sous **Affiner**, ne garde que la liste ; le choix est
 retenu sur l'appareil. Le Sankey ne s'imprime pas.
 
 ## Comparer deux périodes
 
-**Comparer avec** met à côté de la période choisie **la période précédente**, de même durée, ou la
+**Comparer avec**, sous **Affiner**, met à côté de la période choisie **la période précédente**, de même durée, ou la
 même **un an avant**. Chaque catégorie, tiers ou compte montre les deux montants et l'écart, devise
 par devise ; un tiret marque ce qui n'existe que d'un côté. Chacun des deux montants ouvre ses
 opérations.
@@ -73,18 +81,18 @@ comptes et la comparaison. Le mois, le trimestre ou l'année en cours, ou le pr�
 relatifs : « le mois dernier » montre toujours le mois dernier. Une période plus ancienne ou libre
 garde ses dates.
 
-Les rapports enregistrés apparaissent en haut de la page : touchez le nom pour l'ouvrir, le crayon
+**Enregistrer le rapport** et **Imprimer** sont en haut à droite (sous **⋯** sur un téléphone). Les rapports
+enregistrés apparaissent sous **Affiner**, avant les chiffres : touchez le nom pour l'ouvrir, le crayon
 pour le renommer, la corbeille pour le supprimer. Vous seul les voyez.
 
 ## Imprimer
 
 **Imprimer** ouvre l'impression du navigateur, qui sait aussi en faire un PDF : une page A4 en noir
 et blanc, avec la période et la date d'impression.
-Le rapport est imprimé seul : le patrimoine net, qui porte sur tous les comptes, n'y est pas.
 
 ## Patrimoine net
 
-Une [courbe](utiliser.md#lire-une-courbe) par devise donne le solde de vos comptes, valeur des titres
+L'écran donne en tête le total d'aujourd'hui de chaque devise. Une [courbe](utiliser.md#lire-une-courbe) par devise donne le solde de vos comptes, valeur des titres
 comprise : un point par jour sur **1 mois** et sur **1 an** ; **Tout** part du premier compte, avec un point
 par jour, semaine, mois ou trimestre, le plus fin qui tient en 400 points. Le dernier point est aujourd'hui.
 
@@ -95,7 +103,7 @@ par jour, semaine, mois ou trimestre, le plus fin qui tient en 400 points. Le de
 
 ## Bilan annuel
 
-**Bilan annuel**, en haut des rapports : une page par année, à lire ou à imprimer. Reçu, dépensé et taux
+**Bilans > Bilan annuel** : une page par année, à lire ou à imprimer. Reçu, dépensé et taux
 d'épargne ; patrimoine au début et à la fin de l'année, prévoyance à part ; les cinq premiers tiers en
 dépenses ; les catégories face à l'année d'avant. Ce sont les chiffres des rapports : ils ne diffèrent
 pas d'une page à l'autre.
@@ -106,9 +114,9 @@ d'année est nommé, car il augmente le patrimoine sans que rien n'ait été gag
 
 ## Prévision
 
-Sous le patrimoine, **Prévision** dit ce que devrait devenir un solde dans 3, 6 ou 12 mois, pour
+L'écran **Prévision** donne d'abord le [reste à vivre](utiliser.md#le-reste-a-vivre), puis ce que devrait devenir un solde dans 3, 6 ou 12 mois, pour
 chaque compte que vous lisez et pour tous ceux d'une devise comptés dans le total (« Comptes du total »). C'est l'argent
-des comptes, sans la valeur des titres.
+des comptes, sans la valeur des titres. On choisit la durée et, sous **Compte**, la ligne affichée.
 
 Seul **Aujourd'hui** est un chiffre réel. Tout ce qui est marqué **Prévu**, en italique, et la courbe
 en tirets sont une estimation. Aujourd'hui et ce qui est à venir restent au centime ; ce qui dépend des
@@ -158,8 +166,8 @@ opérations : elles comptent dans la courbe sans y être listées. Rien n'est en
 
 ### Et si
 
-Sous la courbe, **Et si…** ajoute des montants imaginaires à la ligne affichée (un compte ou une
+Au-dessus de la courbe, **Et si…**, ouvert au départ, ajoute des montants imaginaires à la ligne affichée (un compte ou une
 devise) : en plus ou en moins, une fois ou chaque mois, à partir d'une date à venir, cinq au plus. La
-courbe prévue reste, celle de l'hypothèse s'ajoute en traits et points ; dessous viennent son point le
-plus bas, « au lieu de » celui de la prévision, et le jour où le solde minimal serait franchi. Tout est
+courbe prévue reste, celle de l'hypothèse s'ajoute en traits et points ; au-dessus du formulaire viennent son
+point le plus bas, « au lieu de » celui de la prévision, et le jour où le solde minimal serait franchi. Tout est
 calculé dans votre navigateur : rien n'est envoyé ni gardé, et quitter la page efface l'hypothèse.

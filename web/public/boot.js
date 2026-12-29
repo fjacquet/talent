@@ -1,6 +1,6 @@
-// Runs before the first paint: the chosen theme, font and menu must not wait for the application script.
+// Runs before the first paint: the chosen theme, font and menus must not wait for the application script.
 try {
-  var choices = { theme: ['light', 'dark'], font: ['legible', 'dyslexic', 'serif'], menu: ['top'], color: ['blue', 'plum', 'terracotta', 'slate'] }
+  var choices = { theme: ['light', 'dark'], font: ['legible', 'dyslexic', 'serif'], menu: ['top'], mode: ['advanced'], color: ['blue', 'plum', 'terracotta', 'slate'] }
   for (var name in choices) {
     var chosen = localStorage.getItem('talent.' + name)
     if (choices[name].indexOf(chosen) >= 0) document.documentElement.dataset[name] = chosen

@@ -5,19 +5,17 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { Category } from '../api/queries'
 import { useSession } from '../auth/session'
+import { BudgetAnswer, named } from '../budgets/BudgetAnswer'
 import { Carried } from '../budgets/Carried'
 import { lineName } from '../budgets/lineName'
 import { otherDays, some } from '../budgets/model'
 import { budgetsQuery, type Budget, type BudgetLine } from '../budgets/queries'
 import { verdict, type Over } from '../budgets/verdict'
+import { inSentence } from '../i18n'
 import { dateText, monthOf } from '../lib/dateInput'
-import { D } from '../money/money'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useWide } from '../ui/useWide'
-
-/** As many lines are named; the others are counted. */
-const named = 3
 
 export function BudgetBlock({ today, categories }: { today: string; categories: Category[] }) {
   const { t } = useTranslation()
@@ -58,51 +56,17 @@ function Summary({ budget, several, today, categories }: { budget: Budget; sever
   const over = said.kind === 'within' ? [] : said.over
   const name = (line: BudgetLine) => lineName(line, categories, t)
   const andOthers = over.length > named ? ` ${t('andOthers2', { count: over.length - named })}` : ''
-  const lines = over.slice(0, named).map((o) => name(o.line)).join(', ') + andOthers
   const days = otherDays(month, monthOf(today))
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'long' })
   const [outside, outsideComing] = [some(budget.outside), some(budget.outside_planned)]
-  const planned = some(month?.planned)
 
   const head = (
-    <>
-      <span className="budget-head">
-        {several && <span className="name">{budget.name}</span>}
-        <strong className={said.kind === 'above' ? 'verdict over' : 'verdict'}>
-          {said.kind === 'within' && t('withinBudget')}
-          {said.kind === 'except' && t('withinExcept', { lines })}
-          {said.kind === 'above' &&
-            (said.by ? (
-              <>
-                {t('aboveBy')} <Money value={said.by.amount} currency={said.by.currency} />
-              </>
-            ) : (
-              t('aboveFor', { lines })
-            ))}
-        </strong>
-        {!wide && <ChevronRight aria-hidden="true" />}
-      </span>
-      {month && (
-        <span className="budget-lead">
-          <Money value={month.spent.amount} currency={month.spent.currency} /> {t('spentOf')}{' '}
-          <Money value={month.amount.amount} currency={month.amount.currency} />
-        </span>
-      )}
-      {month && (planned || !new D(month.left.amount).lt(0)) && (
-        <span className="budget-pair">
-          {planned && (
-            <span>
-              {t('stillPlannedLine')} <Money value={planned.amount} currency={planned.currency} />
-            </span>
-          )}
-          {!new D(month.left.amount).lt(0) && (
-            <span>
-              {t('remaining')} <Money value={month.left.amount} currency={month.left.currency} />
-            </span>
-          )}
-        </span>
-      )}
-    </>
+    <BudgetAnswer
+      budget={budget}
+      name={several ? budget.name : undefined}
+      categories={categories}
+      more={!wide && <ChevronRight aria-hidden="true" />}
+    />
   )
   // The days of the figures when they are not the month, then what no line takes over them.
   const notes = (days || outside || outsideComing) && (
@@ -111,7 +75,7 @@ function Summary({ budget, several, today, categories }: { budget: Budget; sever
       {days && (outside || outsideComing) && ' · '}
       {(outside || outsideComing) && (
         <>
-          <Money value={budget.outside!.amount} currency={budget.currency} /> {t('outsideBudget').toLocaleLowerCase(i18n.language)}
+          <Money value={budget.outside!.amount} currency={budget.currency} /> {inSentence(t('outsideBudget'), i18n.language)}
           {outsideComing && (
             <>
               , {t('stillPlannedLine')} <Money value={outsideComing.amount} currency={outsideComing.currency} />

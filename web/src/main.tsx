@@ -7,14 +7,19 @@ import { ApiError } from './api/client'
 import { keptFor } from './api/client'
 import { App } from './App'
 import { meQuery } from './auth/session'
-import { initI18n } from './i18n'
+import { initI18n, short, unreadable } from './i18n'
 import './styles/base.css'
 import './styles/fonts.css'
 import './styles/screens.css'
 import { loadFont, paintBrowser } from './theme'
 import { ToastProvider } from './ui/Toast'
 
-initI18n()
+try {
+  await initI18n()
+} catch (failure) {
+  document.getElementById('root')!.textContent = unreadable[short(navigator.language)] ?? unreadable.fr
+  throw failure
+}
 loadFont()
 paintBrowser()
 

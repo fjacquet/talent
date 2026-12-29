@@ -1,7 +1,13 @@
 # Budgets et objectifs
 
-On ouvre les budgets par **Budget** dans le [menu](utiliser.md#se-reperer), ou depuis l'accueil (**Mon budget**).
-Sur un grand écran, **Objectifs** mène aux objectifs de la même page. Ils demandent le réseau.
+On ouvre les budgets par **Budget > Budgets** dans le [menu](utiliser.md#se-reperer) (sur un téléphone, avec le
+menu complet), ou depuis l'accueil (**Mon budget**). **Objectifs**, dans le même espace, mène aux objectifs de
+la même page. Ils demandent le réseau.
+
+La page donne d'abord la réponse pour le mois affiché, comme l'accueil, puis **À faire ce mois** (ce qui est à
+mettre de côté, les factures à payer), les lignes et les objectifs. **Nouveau budget**, **Nouvel objectif** et
+**Modifier** sont en haut à droite (sous **⋯** sur un téléphone). Sur un téléphone, les lignes les plus justes
+viennent d'abord : celles qui dépassent, puis la plus grande part utilisée, prévu compris.
 
 ## Un budget
 
@@ -50,7 +56,7 @@ compris. Si le montant a changé entre-temps, rien n'est écrit et la case montr
 
 ## Changer un budget
 
-**Modifier** est réservé à la personne qui l'a créé.
+**Modifier**, en haut à droite de la page Budgets, est réservé à la personne qui l'a créé.
 
 - Un nouveau montant s'applique à **cette période et aux suivantes** ; on peut aussi choisir cette
   période seulement, ou toutes. Les périodes passées ne bougent pas, sauf avec « toutes ».
@@ -110,14 +116,14 @@ avez mis de côté pour elle (zéro au début), jamais tout le solde du compte. 
 manque, divisé par les mois qui restent, arrondi vers le haut ; la date passée, tout ce qui manque.
 
 - **Mettre de côté** ajoute l'effort du mois, une fois par mois. Aucun argent ne bouge.
-- **Payée** demande le montant réellement payé, rempli d'avance avec le montant visé. Il est retiré de ce
+- **Payée**, sur la page de la provision, et sous **À faire ce mois** quand la facture est due, demande le montant réellement payé, rempli d'avance avec le montant visé. Il est retiré de ce
   qui est mis de côté, sans descendre sous zéro, et la date avance d'un pas : un 31 reste un 31 après
   un mois court. Cochez **Viser ce montant la prochaine fois** s'il a changé. Une facture en retard de
   plusieurs périodes se paie une période à la fois.
 - **Annuler** remet comme avant le dernier de ces deux gestes, tant que rien d'autre n'a changé la
   provision.
 
-La page des objectifs et l'accueil disent le total **à mettre de côté ce mois**, par devise. Il compte
+La page Budgets et l'accueil d'un ordinateur disent le total **à mettre de côté ce mois**, par devise. Il compte
 les provisions et les objectifs avec une date ; un objectif en retard ou atteint n'y est pas. Un objectif
 seul sur son compte, sans montant mis de côté, calcule son effort sur le solde du 1er du mois et en
 retire ce que le compte a gagné depuis. Avec un montant mis de côté, l'effort du mois est fait dès que ce

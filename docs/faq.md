@@ -16,7 +16,7 @@ membres que votre accès a été rétabli par un lien de l'opérateur, et quand.
 
 Tant que vous êtes sur l'aperçu, rien n'est écrit : **Abandonner** suffit.
 
-Après l'import, ouvrez **Importer**, puis **Annuler l'import** dans la liste des imports déjà faits. Il
+Après l'import, ouvrez **Importer** (espace **Banque**), puis **Annuler l'import** dans la liste des imports déjà faits. Il
 s'annule en entier : on ne peut pas retirer une seule ligne. Talent refuse si une opération de cet import
 a été modifiée, si elle fait partie d'un relevé validé ou si son compte est clôturé. Déverrouillez le
 relevé ou rouvrez le compte ; après une modification, corrigez à la main.
@@ -69,6 +69,16 @@ L'interface ne charge rien d'un autre site. Le serveur, lui, peut contacter :
 Les détails sont dans [Vie privée](vie-privee.md). Pour un logo, le serveur visite celui que
 vous saisissez, celui de votre banque quand vous créez un compte et laissez le champ **Site de la
 banque** rempli, et ceux des commerçants quand vous lancez [la recherche des logos](categories.md#sites-et-logos). Voir [ADR-014](adr/ADR-014-logos.md).
+
+## Où est passé un écran ?
+
+Les écrans sont rangés en [six espaces](utiliser.md#se-reperer). Sur un téléphone, le menu simple ne propose
+que l'essentiel : touchez **Avancé**, puis **Espaces**.
+
+## Comment changer de langue ?
+
+**Réglages**, **Cet appareil**, **Langue** : français, anglais, allemand ou italien. Voir
+[Langue](utiliser.md#langue).
 
 ## Puis-je saisir sans réseau ?
 

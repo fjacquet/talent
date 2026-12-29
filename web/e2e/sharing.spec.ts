@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import fr from '../src/i18n/fr.json' with { type: 'json' }
 import { accessible, account, call, member, operation, share, spaceId, start } from './app'
-import { button, expect, openApp, register, test, title, virtualAuthenticator, type Server } from './fixtures'
+import { button, expect, openApp, register, test, title, virtualAuthenticator, type Server, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
@@ -119,7 +119,7 @@ test('invite, join a second family, share at each level, withdraw, leave', async
 
   // Withdrawn: gone at once, without a reload of the whole app.
   await give(page, 'Noé', 'Aucun')
-  await noe.page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(noe.page, '/accounts')
   await expect(title(noe.page, 'Comptes')).toBeVisible()
   await expect(noe.page.getByText('Commun')).toHaveCount(0)
   expect((await noe.page.request.get(`/api/v1/spaces/${space}/operations`)).ok()).toBe(true)
@@ -160,7 +160,7 @@ test('invite, join a second family, share at each level, withdraw, leave', async
   await button(page, 'Retirer : Noé').click()
   await button(page, 'Retirer de la famille').click()
   await expect(page.getByRole('listitem').filter({ hasText: 'Noé' })).toHaveCount(0)
-  await noe.page.getByRole('navigation').getByRole('link', { name: 'Comptes' }).click()
+  await toScreen(noe.page, '/accounts')
   await expect(title(noe.page, /^Famille Noé$/)).toBeVisible()
   await expect(noe.page.getByText(/Jardin|Commun/)).toHaveCount(0)
   expect((await noe.page.request.get(`/api/v1/spaces/${space}/accounts`)).status()).toBe(404)

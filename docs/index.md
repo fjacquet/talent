@@ -3,7 +3,7 @@
 Budget familial en plusieurs devises, à installer sur son propre serveur et à utiliser depuis un
 navigateur, sur téléphone comme sur ordinateur.
 
-*This documentation is in French. The application itself is in French and English.*
+*This documentation is in French. The application itself is in French, English, German and Italian.*
 
 !!! warning "Avant la version 1"
     Des écrans peuvent encore changer. Gardez vos relevés de banque et

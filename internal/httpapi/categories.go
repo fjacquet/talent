@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"net/http"
+	"slices"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
@@ -155,7 +156,7 @@ func language(l string) (string, bool) {
 	if l == "" {
 		return "fr", true
 	}
-	return l, l == "en" || l == "fr"
+	return l, slices.Contains(ledger.Languages, l)
 }
 
 // seed gives a new space its categories. The person is registered by now: a failure is only logged,

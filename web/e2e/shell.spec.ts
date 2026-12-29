@@ -72,3 +72,20 @@ test('an unreachable database is said to be unavailable', async ({ request }) =>
   expect(answer.status()).toBe(503)
   expect(await answer.json()).toMatchObject({ code: 'unavailable' })
 })
+
+test.describe('a language that does not arrive', () => {
+  // The service worker would have it.
+  test.use({ serviceWorkers: 'block' })
+
+  test('is said, at the opening and when chosen', async ({ page }) => {
+    await page.route(/\/assets\/en-.*\.js$/, (route) => route.abort())
+    await page.goto('/')
+    await page.getByLabel('Langue').selectOption('en')
+    await expect(page.getByRole('alert')).toHaveText('Cela demande le réseau.')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+
+    await page.route(/\/assets\/fr-.*\.js$/, (route) => route.abort())
+    await page.reload()
+    await expect(page.getByText('Talent n’a pas pu s’ouvrir. Vérifiez le réseau, puis rechargez la page.')).toBeVisible()
+  })
+})

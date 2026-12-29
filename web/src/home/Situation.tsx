@@ -99,7 +99,7 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
           {t('mySituation')}
         </h2>
         {wide && !offline && (
-          <Link to="/reports#net-worth">
+          <Link to="/reports/net-worth">
             {t('netWorth')}
             <ChevronRight aria-hidden="true" />
           </Link>
@@ -108,7 +108,7 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
       {wide || offline ? (
         rows
       ) : (
-        <Link to="/reports#net-worth" className="figures-link">
+        <Link to="/reports/net-worth" className="figures-link">
           {rows}
         </Link>
       )}

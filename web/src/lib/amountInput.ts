@@ -3,6 +3,9 @@ import type Decimal from 'decimal.js'
 import { evaluate } from '../money/expression'
 import { MoneyError, round, scaleOf, type Money, type MoneyErrorCode } from '../money/money'
 
+/** An amount of the server as a person types it: the comma is the French one. */
+export const typedAmount = (amount: string, language: string) => (language === 'fr' ? amount.replace('.', ',') : amount)
+
 export type Direction = 'expense' | 'income'
 export type AmountError = MoneyErrorCode | 'minus' | 'negative' | 'range' | 'separators'
 export type AmountInput = { amount: Money; calculated: boolean; rounded: boolean } | { error: AmountError }

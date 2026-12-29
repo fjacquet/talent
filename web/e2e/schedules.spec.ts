@@ -33,6 +33,8 @@ test('a rent that comes back, and a floor under the account', async ({ page, ser
   await page.goto('/schedules')
   await expect(title(page, 'Échéances')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Tous les mois')
+  // The head says what comes next.
+  await expect(page.locator('.hero')).toContainText(/Prochaine échéance.*Régie du Lac/s)
 
   // From an operation there is, made late by hand.
   const amount = { amount: '-65.00', currency: 'CHF' }
@@ -155,7 +157,8 @@ test('nothing to come is said, and the screen stands without network', async ({ 
   await start(page, server)
   const space = await spaceId(page)
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
-  // Nothing to show takes no room: the way there on one line, under the last operations.
+  // Nothing to show takes no room: the way there on one line, under the last operations of a computer.
+  await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto('/')
   const main = page.getByRole('main')
   await expect(main.getByRole('link', { name: 'Échéances' })).toBeVisible()
@@ -164,11 +167,6 @@ test('nothing to come is said, and the screen stands without network', async ({ 
   const schedules = await box('Échéances')
   expect(schedules.y).toBeGreaterThan((await main.getByRole('heading', { name: 'Dernières opérations' }).boundingBox())!.y)
   if (shots) await page.screenshot({ path: `${shots}/home-nothing.png`, fullPage: true })
-
-  // « Échéances » shares the line of « Importer » on a phone.
-  await page.goto('/operations')
-  const [importer, due] = [await page.getByRole('link', { name: 'Importer' }).boundingBox(), await box('Échéances')]
-  expect(due.y).toBeCloseTo(importer!.y, 0)
 
   await call(page, 'POST', `/spaces/${space}/schedules`, {
     id: crypto.randomUUID(),
@@ -200,9 +198,7 @@ test('nothing to come is said, and the screen stands without network', async ({ 
     )
     .toContain('Forfait du Pont')
   await context.setOffline(true)
-  await page.reload()
-  await page.getByRole('navigation').getByRole('link', { name: 'Opérations' }).click()
-  await page.getByRole('link', { name: 'Échéances' }).click()
+  await page.goto('/schedules')
   await expect(title(page, 'Échéances')).toBeVisible()
   await expect(page.getByRole('link', { name: /Forfait du Pont/ }).first()).toBeVisible()
   await expect(page.getByText('Cela demande le réseau.').first()).toBeVisible()
@@ -261,6 +257,7 @@ test('a payment that comes back is proposed as a schedule', async ({ page, serve
   }
 
   await page.goto('/schedules')
+  await page.getByRole('link', { name: 'Paiements réguliers (1)' }).click()
   const found = page.getByRole('list', { name: 'Paiements réguliers' })
   await expect(found).toContainText('Flux Exemple')
   await expect(found).toContainText('avant 12,90')
@@ -277,6 +274,42 @@ test('a payment that comes back is proposed as a schedule', async ({ page, serve
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Période')).toHaveValue('month')
   await dialog.getByRole('button', { name: 'Répéter', exact: true }).click()
-  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Flux Exemple')
   await expect(found).toHaveCount(0)
+  await expect(page.getByText('Aucun paiement régulier à proposer.')).toBeVisible()
+  await page.goto('/schedules')
+  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Flux Exemple')
+})
+
+test('a new schedule from its page, a transfer too, and the head names the nearest one', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '2000')
+  const epargne = (await account(page, space, 'Épargne', 'CHF', '0', 'savings')).id
+  await page.goto('/schedules')
+  await button(page, 'Autres actions').click()
+  await page.getByRole('link', { name: 'Nouvelle échéance' }).click()
+  await expect(page.getByLabel('Répéter')).toHaveValue('month')
+  await page.getByRole('radio', { name: 'Virement' }).check({ force: true })
+  await expect(page.getByLabel('Répéter')).toHaveValue('month')
+  await page.getByLabel('Vers').selectOption(epargne)
+  await page.getByLabel('Montant envoyé').fill('100')
+  await button(page, 'Enregistrer le virement').click()
+  await expect(title(page, 'Échéances')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Ce qui se répète' })).toContainText('Tous les mois')
+  await expect(page.locator('.hero')).toContainText('Virement')
+})
+
+test('a day that is only computed comes before one planned by hand further away', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant', 'CHF', '2000')).id
+  const amount = { amount: '-65.00', currency: 'CHF' }
+  // Written 45 days ahead at most: this one is not yet.
+  await call(page, 'POST', `/spaces/${space}/schedules`, {
+    id: crypto.randomUUID(), account_id: courant, amount, payee: 'Facture annuelle', splits: [{ category_id: null, amount }],
+    every: 1, unit: 'year', start: day(60), remind_days: 14,
+  })
+  await operation(page, space, courant, '-20', 'CHF', { payee: 'Prévue à la main', date: day(150) })
+  await page.goto('/schedules')
+  await expect(page.locator('.hero')).toContainText('Facture annuelle')
 })

@@ -10,6 +10,8 @@ const shots = process.env.TALENT_SHOTS
 const card = (page: Page, currency: string) => page.locator('.report').filter({ has: page.getByRole('heading', { name: currency, exact: true }) })
 const row = (page: Page, name: string) => card(page, 'CHF').getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
 const summary = (page: Page) => page.locator('.summary')
+const refine = (page: Page) => page.locator('.report-refine summary').click()
+const more = (page: Page) => button(page, 'Autres actions').click()
 
 /** The first day of the month before this one. */
 const lastMonth = () => {
@@ -44,7 +46,9 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   await page.goto('/reports')
   // Nothing saved, nothing about it.
   await expect(page.locator('.saved-reports')).toHaveCount(0)
+  await refine(page)
   await page.getByLabel('Comparer avec').selectOption({ label: 'La période précédente' })
+  await expect(page.locator('.report-refine summary')).toHaveText('Affiner · comparé à la période précédente')
   await expect(row(page, 'Alimentation')).toContainText(amount('110,00'))
   await expect(row(page, 'Alimentation')).toContainText(amount('60,00'))
   await expect(row(page, 'Alimentation')).toContainText(amount('+50,00'))
@@ -65,7 +69,7 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   await page.goBack()
 
   // Accounts chosen, down to the list behind a figure.
-  await page.getByText('Tous les comptes', { exact: true }).click()
+  await refine(page)
   await page.getByRole('checkbox', { name: 'Commun' }).click()
   await expect(page.getByRole('checkbox', { name: 'Commun' })).toBeChecked()
   await expect(row(page, 'Alimentation')).toContainText(amount('+20,00'))
@@ -76,6 +80,7 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   await page.goBack()
 
   // Saved by the keyboard, opened from a screen set otherwise, renamed.
+  await more(page)
   await button(page, 'Enregistrer le rapport').click()
   await expect(page.getByRole('dialog')).toContainText('la période en cours')
   await page.getByRole('textbox', { name: 'Nom' }).fill('Commun du mois')
@@ -85,9 +90,10 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   await page.getByText('1 rapport enregistré').click()
   await button(page, 'Commun du mois').click()
   await expect(page.getByRole('radio', { name: 'Dépenses', exact: true })).toBeChecked()
+  await expect(page.locator('.report-refine summary')).toHaveText('Affiner · comparé à la période précédente · 1 compte choisi')
+  await refine(page)
   await expect(page.getByRole('radio', { name: 'Catégorie', exact: true })).toBeChecked()
   await expect(page.getByLabel('Comparer avec')).toHaveValue('previous')
-  await expect(page.getByText('1 compte choisi')).toBeVisible()
   await button(page, 'Renommer « Commun du mois »').click()
   await page.getByRole('textbox', { name: 'Nom' }).fill('Ménage')
   await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer', exact: true }).click()
@@ -109,7 +115,7 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   await expect(page.getByRole('heading', { name: 'Patrimoine en CHF' })).toBeHidden()
   await expect(page.locator('.topbar')).toBeHidden()
   await expect(page.getByLabel('Comparer avec')).toBeHidden()
-  await expect(button(page, 'Imprimer')).toBeHidden()
+  await expect(button(page, 'Autres actions')).toBeHidden()
   await expect(row(page, 'Alimentation')).toHaveCSS('break-inside', 'avoid')
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(row(page, 'Alimentation').getByRole('rowheader')).toHaveCSS('color', 'rgb(0, 0, 0)')
@@ -120,7 +126,7 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   // Another member sees none of it; and an account no longer read leaves a saved report without a word.
   const noe = await member(page, server, browser)
   await noe.page.goto('/reports')
-  await expect(noe.page.getByRole('heading', { level: 1, name: 'Rapports' })).toBeVisible()
+  await expect(noe.page.getByRole('heading', { level: 1, name: 'Dépenses et revenus' })).toBeVisible()
   await expect(noe.page.locator('.saved-reports')).toHaveCount(0)
   await share(page, space, commun, noe.id)
   await call(noe.page, 'POST', `/spaces/${space}/reports/saved`, {
@@ -133,12 +139,13 @@ test('two periods, a saved report and its page', async ({ page, server, browser,
   await expect(noe.page.getByText('Rien sur cette période.')).toBeVisible()
   await expect(noe.page.locator('.page-body')).not.toContainText('Commun')
   await expect(noe.page.locator('.print-head')).not.toContainText('Comptes')
+  await more(noe.page)
   await expect(button(noe.page, 'Enregistrer le rapport')).toBeDisabled()
   await noe.context.close()
 
   await button(page, 'Supprimer « Ménage »').click()
   await expect(page.locator('.saved-reports')).toHaveCount(0)
-  await expect(title(page, 'Rapports')).toBeVisible()
+  await expect(title(page, 'Dépenses et revenus')).toBeVisible()
 })
 
 test('unticking, loading, eight digits, and how figures look', async ({ page, server, authenticator: _ }) => {
@@ -151,13 +158,13 @@ test('unticking, loading, eight digits, and how figures look', async ({ page, se
   await expect(card(page, 'CHF')).toBeVisible()
 
   // The last account unticked is all accounts again.
-  await page.getByText('Tous les comptes', { exact: true }).click()
+  await refine(page)
   const box = page.getByRole('checkbox', { name: 'Courant' })
   await box.click()
   await expect(box).toBeChecked()
   await box.click()
   await expect(box).not.toBeChecked()
-  await expect(page.locator('.report-accounts summary')).toHaveText('Tous les comptes')
+  await expect(page.locator('.report-refine summary')).toHaveText('Affiner')
   await expect(card(page, 'CHF').locator('.total')).toContainText(amount('12’345’800,00'))
 
   // While the answers are on their way, no figure stands for another.

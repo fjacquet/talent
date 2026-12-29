@@ -406,7 +406,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 		if err != nil {
 			return err
 		}
-		if _, err := io.WriteString(f, readme(language)); err != nil {
+		if _, err := io.WriteString(f, readmes[language]); err != nil {
 			return err
 		}
 		if f, err = create("talent.json", zip.Deflate); err != nil {
@@ -800,6 +800,10 @@ var exportWords = map[string]map[string]string{
 		"cancelled": "annulée", "not_shared": "compte non partagé", "awaited": "autre moitié attendue"},
 	"en": {"header": "date;payee;category;note;amount;currency;state;transfer to", "planned": "planned", "posted": "posted",
 		"cancelled": "cancelled", "not_shared": "account not shared", "awaited": "other half awaited"},
+	"de": {"header": "Datum;Empfänger;Kategorie;Notiz;Betrag;Währung;Status;Übertrag an", "planned": "geplant", "posted": "gebucht",
+		"cancelled": "storniert", "not_shared": "nicht freigegebenes Konto", "awaited": "zweite Hälfte ausstehend"},
+	"it": {"header": "data;beneficiario;categoria;nota;importo;valuta;stato;trasferimento a", "planned": "prevista", "posted": "registrata",
+		"cancelled": "annullata", "not_shared": "conto non condiviso", "awaited": "altra metà in attesa"},
 }
 
 // spreadsheetSafe keeps a spreadsheet from taking a text for a formula.
@@ -888,28 +892,9 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 	return nil
 }
 
-func readme(language string) string {
-	if language == "en" {
-		return `Talent: export of your data
-
-What is here
-- talent.json: everything you see in Talent: the family and its members, accounts (with full IBAN),
-  categories, known names, payees, operations, bank lines, your imports, the budgets you see, your
-  savings goals, your saved reports, your import rules and the history.
-- comptes/: one CSV file per account, for a spreadsheet. UTF-8, separator ";".
-  A text that starts like a formula is preceded by an apostrophe.
-- logos/ and sites/: the pictures of accounts, payees and merchants.
-
-Amounts are written as text, with a dot and their currency. Dates are year-month-day.
-What you cannot see in Talent (other people's private accounts) is not here.
-
-Everything is in clear: keep this file safe.
-
-The format is described field by field at https://github.com/fjacquet/talent/blob/main/docs/export.md
-The person who runs a Talent server can make your family again from this file.
-`
-	}
-	return `Talent : export de vos données
+// readmes are the notice of the ZIP, by language.
+var readmes = map[string]string{
+	"fr": `Talent : export de vos données
 
 Ce qu'il y a ici
 - talent.json : tout ce que vous voyez dans Talent : la famille et ses membres, les comptes (IBAN
@@ -928,5 +913,61 @@ Tout est en clair : gardez ce fichier en lieu sûr.
 
 Le format est décrit champ par champ sur https://github.com/fjacquet/talent/blob/main/docs/export.md
 La personne qui exploite un serveur Talent peut recréer votre famille à partir de ce fichier.
-`
+`,
+	"en": `Talent: export of your data
+
+What is here
+- talent.json: everything you see in Talent: the family and its members, accounts (with full IBAN),
+  categories, known names, payees, operations, bank lines, your imports, the budgets you see, your
+  savings goals, your saved reports, your import rules and the history.
+- comptes/: one CSV file per account, for a spreadsheet. UTF-8, separator ";".
+  A text that starts like a formula is preceded by an apostrophe.
+- logos/ and sites/: the pictures of accounts, payees and merchants.
+
+Amounts are written as text, with a dot and their currency. Dates are year-month-day.
+What you cannot see in Talent (other people's private accounts) is not here.
+
+Everything is in clear: keep this file safe.
+
+The format is described field by field at https://github.com/fjacquet/talent/blob/main/docs/export.md
+The person who runs a Talent server can make your family again from this file.
+`,
+	"de": `Talent: Export Ihrer Daten
+
+Was hier enthalten ist
+- talent.json: alles, was Sie in Talent sehen: die Familie und ihre Mitglieder, die Konten (mit
+  vollständiger IBAN), die Kategorien, die bekannten Namen, die Empfänger, die Buchungen, die
+  Bankzeilen, Ihre Importe, die Budgets, die Sie sehen, Ihre Sparziele, Ihre gespeicherten
+  Berichte, Ihre Importregeln und der Verlauf.
+- comptes/: eine CSV-Datei pro Konto, für eine Tabellenkalkulation. UTF-8, Trennzeichen «;».
+  Einem Text, der wie eine Formel beginnt, ist ein Apostroph vorangestellt.
+- logos/ und sites/: die Bilder der Konten, Empfänger und Händler.
+
+Die Beträge sind als Text geschrieben, mit Punkt und Währung. Die Daten sind Jahr-Monat-Tag.
+Was Sie in Talent nicht sehen (die privaten Konten der anderen), ist hier nicht enthalten.
+
+Alles ist unverschlüsselt: Bewahren Sie diese Datei sicher auf.
+
+Das Format ist Feld für Feld beschrieben unter https://github.com/fjacquet/talent/blob/main/docs/export.md
+Die Person, die einen Talent-Server betreibt, kann Ihre Familie aus dieser Datei wiederherstellen.
+`,
+	"it": `Talent: esportazione dei Suoi dati
+
+Che cosa contiene
+- talent.json: tutto ciò che Lei vede in Talent: la famiglia e i suoi membri, i conti (con l’IBAN
+  completo), le categorie, i nomi conosciuti, i beneficiari, le operazioni, le righe bancarie, le
+  Sue importazioni, i budget che vede, i Suoi obiettivi di risparmio, i Suoi rapporti salvati, le
+  Sue regole d’importazione e la cronologia.
+- comptes/: un file CSV per conto, per un foglio di calcolo. UTF-8, separatore «;».
+  Un testo che inizia come una formula è preceduto da un apostrofo.
+- logos/ e sites/: le immagini dei conti, dei beneficiari e dei commercianti.
+
+Gli importi sono scritti come testo, con un punto e la loro valuta. Le date sono anno-mese-giorno.
+Ciò che Lei non vede in Talent (i conti privati degli altri) non è qui.
+
+Tutto è in chiaro: conservi questo file in un luogo sicuro.
+
+Il formato è descritto campo per campo su https://github.com/fjacquet/talent/blob/main/docs/export.md
+La persona che gestisce un server Talent può ricreare la Sua famiglia da questo file.
+`,
 }

@@ -1,6 +1,6 @@
 // The budgets of a month, a bar per line, and the savings goals.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useSearchParams } from 'react-router'
@@ -16,10 +16,11 @@ import { Pending } from '../ui/Pending'
 import { useWide } from '../ui/useWide'
 import { D } from '../money/money'
 import { Bar } from './Bar'
+import { BudgetAnswer } from './BudgetAnswer'
 import { BudgetTables } from './BudgetTable'
 import { lineName } from './lineName'
-import { Proposals, ProvisionGestures, ToSetAside } from './Provision'
-import { elapsed, otherDays, progress, rest, some, warning } from './model'
+import { Proposals, ThisMonth } from './Provision'
+import { elapsed, otherDays, progress, rest, some, tightest, warning } from './model'
 import { budgetsQuery, goalsQuery, type Budget, type BudgetLine, type Goal } from './queries'
 
 /** The day looked at: today in this month, else the last day of the month. */
@@ -54,8 +55,21 @@ export function Budgets() {
       </Page>
     )
   }
-  return (
-    <Page title={t('budgets')}>
+  const several = budgets.data.length > 1
+  const old = budgets.isPlaceholderData ? 'old' : undefined
+  const actions = [
+    { label: t('newBudget'), icon: Plus, to: '/budgets/new' },
+    { label: t('newGoal'), icon: Plus, to: '/goals/new' },
+    ...budgets.data
+      .filter((budget) => budget.mine)
+      .map((budget) => ({
+        label: several ? `${t('change')} : ${budget.name}` : t('change'),
+        icon: Pencil,
+        to: `/budgets/${budget.id}`,
+      })),
+  ]
+  const head = (
+    <>
       <div className="period-nav">
         <Button aria-label={t('previousPeriod')} onPress={() => step(-1)}>
           <ChevronLeft aria-hidden="true" />
@@ -65,12 +79,22 @@ export function Budgets() {
           <ChevronRight aria-hidden="true" />
         </Button>
       </div>
-      <div className={budgets.isPlaceholderData ? 'old' : undefined} aria-busy={budgets.isPlaceholderData}>
-        {budgets.data.length === 0 && (
-          <Card className="empty">
-            <p>{t('noBudget')}</p>
-          </Card>
-        )}
+      {budgets.data.map((budget) => (
+        <div key={budget.id} className={old ? 'budget-answer old' : 'budget-answer'}>
+          <BudgetAnswer budget={budget} name={several ? budget.name : undefined} categories={books.categories} />
+        </div>
+      ))}
+    </>
+  )
+  return (
+    <Page title={t('budgets')} head={head} actions={actions}>
+      {budgets.data.length === 0 && (
+        <Card className="empty">
+          <p>{t('noBudget')}</p>
+        </Card>
+      )}
+      <ThisMonth goals={goals.data.goals} />
+      <div className={old} aria-busy={budgets.isPlaceholderData}>
         {/* A table to work with on a computer, once the month asked for is there; a list to read on a phone. */}
         {wide && !budgets.isPlaceholderData ? (
           <BudgetTables budgets={budgets.data} date={date} categories={books.categories} />
@@ -78,49 +102,52 @@ export function Budgets() {
           budgets.data.map((budget) => <BudgetCard key={budget.id} budget={budget} date={date} categories={books.categories} />)
         )}
       </div>
-      <Link to="/budgets/new" className="button plain">
-        <Plus aria-hidden="true" />
-        {t('newBudget')}
-      </Link>
 
       <h2 id="goals">{t('goals')}</h2>
-      <p>
-        <ToSetAside goals={goals.data.goals} />
-      </p>
-      {/* What each shared account has left to give, or lacks. */}
-      {goals.data.accounts.map(({ account_id, balance, set_aside, left }) => (
-        <p key={account_id}>
-          {t('goalAccount', { account: books.accounts.get(account_id)?.name })} <Money value={balance.amount} currency={balance.currency} />
-          {', '}
-          {t('goalDivided')} <Money value={set_aside.amount} currency={set_aside.currency} />
-          {', '}
-          {new D(left.amount).isNegative() ? (
-            <span className="goal-short">
-              {t('goalMissing')} <Money value={new D(left.amount).abs().toString()} currency={left.currency} /> {t('goalMissingOn')}
-            </span>
-          ) : (
-            <>
-              {t('goalRest')} <Money value={left.amount} currency={left.currency} />
-            </>
-          )}
+      {goals.data.goals.length === 0 && (
+        <p>
+          <Link to="/goals/new">{t('newGoal')}</Link>
         </p>
-      ))}
-      {goals.data.goals.length > 0 && (
-        <ul className="card list budget-lines fill">
-          {goals.data.goals.map((goal) => (
-            <GoalRow
-              key={goal.id}
-              goal={goal}
-              account={books.accounts.get(goal.account_id)}
-              shared={goals.data.accounts.some((a) => a.account_id === goal.account_id)}
-            />
-          ))}
-        </ul>
       )}
-      <Link to="/goals/new" className="button plain">
-        <Plus aria-hidden="true" />
-        {t('newGoal')}
-      </Link>
+      {goals.data.goals.length > 0 && (
+        <>
+          {/* What each shared account has left to give, or lacks. */}
+          {goals.data.accounts.length > 0 && (
+            <ul className="card list lines">
+              {goals.data.accounts.map(({ account_id, balance, set_aside, left }) => (
+                <li key={account_id}>
+                  <span>
+                    {t('goalAccount', { account: books.accounts.get(account_id)?.name })}{' '}
+                    {new D(left.amount).isNegative() ? (
+                      <span className="goal-short">
+                        {t('goalMissing')} <Money value={new D(left.amount).abs().toString()} currency={left.currency} /> {t('goalMissingOn')}
+                      </span>
+                    ) : (
+                      <strong>
+                        {t('goalRest')} <Money value={left.amount} currency={left.currency} />
+                      </strong>
+                    )}
+                    <small className="hint">
+                      {t('goalBalance')} <Money value={balance.amount} currency={balance.currency} />, {t('goalDivided')}{' '}
+                      <Money value={set_aside.amount} currency={set_aside.currency} />
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ul className="card list budget-lines fill" aria-labelledby="goals">
+            {goals.data.goals.map((goal) => (
+              <GoalRow
+                key={goal.id}
+                goal={goal}
+                account={books.accounts.get(goal.account_id)}
+                shared={goals.data.accounts.some((a) => a.account_id === goal.account_id)}
+              />
+            ))}
+          </ul>
+        </>
+      )}
       <Proposals goals={goals.data.goals} />
     </Page>
   )
@@ -137,14 +164,9 @@ function BudgetCard({ budget, date, categories }: { budget: Budget; date: string
     <section className="budget" aria-label={budget.name}>
       <div className="section-head">
         <h2>{budget.name}</h2>
-        {budget.mine && (
-          <Link to={`/budgets/${budget.id}`} aria-label={`${t('change')} : ${budget.name}`}>
-            {t('change')}
-          </Link>
-        )}
       </div>
       <ul className="card list budget-lines">
-        {budget.lines.map((line) => (
+        {tightest(budget.lines).map((line) => (
           <li key={line.id}>
             <Link to={list(line.id)}>
               <LineStatus line={line} name={lineName(line, categories, t)} date={date} />
@@ -264,7 +286,6 @@ function GoalRow({ goal, account, shared }: { goal: Goal; account?: Account; sha
           {goal.every_months && ` · ${t('everyMonths', { count: goal.every_months })} · ${writtenDate(goal.due_on!)}`}
         </span>
       </Link>
-      {goal.every_months && <ProvisionGestures goal={goal} named />}
     </li>
   )
 }

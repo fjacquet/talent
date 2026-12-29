@@ -8,7 +8,7 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
-import type { Language } from '../i18n'
+import { short, type ShortLanguage } from '../i18n'
 import { decimalText } from '../invest/format'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
@@ -19,6 +19,9 @@ type Named = components['schemas']['TaxNamed']
 type Amount = components['schemas']['Money']
 
 const money = (m: Amount) => <Money value={m.amount} currency={m.currency} />
+
+/** As a link with `download` does: the file is saved, the screen stays. */
+const download = (href: string) => Object.assign(document.createElement('a'), { href, download: '' }).click()
 
 export function Tax() {
   const { t, i18n } = useTranslation()
@@ -40,17 +43,18 @@ export function Tax() {
           <p className="hint">{[t('taxNotAReturn'), t('taxNoLimit'), t('taxRefundYear'), t('taxOnlyYours')].join(' ')}</p>
         </>
       }
-      actions={(data) => (
-        <a className="button plain" href={`/api/v1/spaces/${space.id}/reports/tax/csv?year=${data.year}&language=${i18n.language}`} download>
-          <Download aria-hidden="true" />
-          {t('taxCSV')}
-        </a>
-      )}
+      actions={(data) => [
+        {
+          label: t('taxCSV'),
+          icon: Download,
+          onPress: () => download(`/api/v1/spaces/${space.id}/reports/tax/csv?year=${data.year}&language=${short(i18n.language)}`),
+        },
+      ]}
     >
       {(data, day) => (
         <>
           <Missing data={data} day={day} />
-          <Blocks data={data} day={day} language={i18n.language as Language} />
+          <Blocks data={data} day={day} language={short(i18n.language)} />
         </>
       )}
     </YearPage>
@@ -103,7 +107,7 @@ const Figure = ({ label, children }: { label: string; children: ReactNode }) => 
   </div>
 )
 
-function Blocks({ data, day, language }: { data: Report; day: (d: string) => string; language: Language }) {
+function Blocks({ data, day, language }: { data: Report; day: (d: string) => string; language: ShortLanguage }) {
   const { t } = useTranslation()
 
   const account = (a: Report['accounts'][number]) => (
@@ -182,6 +186,12 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
         return (
           <Card key={c.code} className="tax-block">
             <h2>{`${c.code} · ${c[language]}`}</h2>
+            {/* The form of the canton only exists in French. */}
+            {language !== 'fr' && (
+              <p className="hint" lang="fr">
+                {c.fr}
+              </p>
+            )}
             {c.key === 'donation' && <p className="hint">{t('taxGiftsNote')}</p>}
             {c.key === 'other' && <p className="hint">{t('taxOtherNote')}</p>}
             {c.key === 'securities' && <p className="hint">{t('taxPricesNote')}</p>}

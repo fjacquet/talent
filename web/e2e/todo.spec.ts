@@ -94,7 +94,7 @@ test('the five steps, each button opening its screen and coming back with what i
   await expect(page).toHaveURL(new RegExp(`/accounts/${courant}/statements`))
   await back()
   await press('Vérifier', /^Relier/)
-  await expect(page.getByRole('list', { name: /traiter/i }).getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByRole('list', { name: /à relier/i }).getByRole('listitem')).toHaveCount(1)
   await back(false)
   await press('Budget', /^Ajuster/)
   await expect(page).toHaveURL(/\/budgets\//)

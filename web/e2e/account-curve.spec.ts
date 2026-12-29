@@ -23,6 +23,12 @@ async function shot(page: Page, name: string) {
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv')
 const curves = (page: Page) => page.getByRole('img', { name: /Courbe du solde/ })
 
+/** A phone keeps the curve of an account behind its title. */
+async function openAccount(page: Page, id: string) {
+  await page.goto(`/accounts/${id}`)
+  await page.getByRole('heading', { name: 'Évolution du solde' }).click()
+}
+
 /** Presses key that many times on the slider of a card. */
 async function press(page: Page, card: Locator, key: string, times = 1) {
   await card.getByRole('slider').focus()
@@ -38,7 +44,7 @@ test('the curve of an account ends on its balance', async ({ page, server, authe
   await operation(page, space, id, '2000', 'CHF', { date: ago(100), payee: 'Salaire' })
   // Out of the total, its page has its curve all the same.
   await call(page, 'PUT', `/spaces/${space}/accounts/view`, { accounts: [{ account_id: id, in_total: false }] })
-  await page.goto(`/accounts/${id}`)
+  await openAccount(page, id)
   const card = page.locator('.history-card')
   await expect(page.locator('.hero-figure')).toContainText(/2.700,00\sCHF/)
   await expect(card.locator('.now')).toContainText(/2.700,00\sCHF/)
@@ -84,7 +90,7 @@ test('an account of securities has a line per currency, money and values togethe
   await call(page, 'POST', `/spaces/${space}/holdings`, { id: late, account_id: id, name: 'Gamma', symbol: 'GAMMA', nature: 'security', currency: 'CHF' })
   await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: late, day: ago(50), kind: 'reward', quantity: '1' })
   await call(page, 'PUT', `/spaces/${space}/holdings/${late}/prices`, { day: ago(10), price: '10' })
-  await page.goto(`/accounts/${id}`)
+  await openAccount(page, id)
   await expect(page.locator('.history-card')).toHaveCount(2)
   await expect(page.locator('.history-card').nth(0).locator('.now')).toContainText(/5.150,00\sCHF/)
   await expect(page.locator('.history-card').nth(1).locator('.now')).toContainText(/140,00\sUSD/)
@@ -170,7 +176,7 @@ test('an account closed long ago shows the year and the month before its closing
   await operation(page, space, id, '-40', 'CHF', { date: ago(800) })
   await call(page, 'POST', `/spaces/${space}/accounts/${id}/close`)
   server.sql(`UPDATE talent.account SET closed_at = '${ago(700)}T12:00:00Z' WHERE id = '${id}'`)
-  await page.goto(`/accounts/${id}`)
+  await openAccount(page, id)
   const card = page.locator('.history-card')
   const said = (days: number) =>
     new Intl.DateTimeFormat('fr', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(ago(days)))
@@ -189,15 +195,16 @@ test('what is dated tomorrow is listed with the last point, whose figure counts 
   const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
   await operation(page, space, id, '-30', 'CHF', { date: ago(-1), payee: 'Avance' })
   const goal = await call(page, 'POST', `/spaces/${space}/goals`, { name: 'Vacances', account_id: id, target: { amount: '3000', currency: 'CHF' } })
-  for (const path of [`/accounts/${id}`, `/goals/${goal.id}`, '/reports']) {
+  for (const path of [`/accounts/${id}`, `/goals/${goal.id}`, '/reports/net-worth']) {
     await page.goto(path)
+    if (path === `/accounts/${id}`) await page.getByRole('heading', { name: 'Évolution du solde' }).click()
     const card = page.locator('.history-card')
     await expect(card.locator('.now')).toContainText(/970,00\sCHF/)
     const list = card.locator('.that-day')
     await expect(list).toContainText('Ce jour-là')
     await expect(list.locator('.op')).toContainText('Avance')
     // Under its own day, which is not the one chosen.
-    await expect(list.getByRole('heading', { level: 4 })).toBeVisible()
+    await expect(list.getByRole('heading', { level: path === '/reports/net-worth' ? 3 : 4 })).toBeVisible()
     await expect(list.getByRole('link', { name: 'Voir l’opération' })).toHaveAttribute('href', new RegExp(`to=${ago(-1)}`))
   }
 })
@@ -206,7 +213,7 @@ test('a key pressed while the figures of another period are shown chooses nothin
   await start(page, server)
   const space = await spaceId(page)
   const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
-  await page.goto(`/accounts/${id}`)
+  await openAccount(page, id)
   const card = page.locator('.history-card')
   const chosen = card.locator('.curve-day')
   const last = (await chosen.textContent())!

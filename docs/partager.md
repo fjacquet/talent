@@ -19,7 +19,7 @@ Aucune donnée ne passe d'une famille à l'autre.
 
 ## Partager un compte
 
-Sur la page du compte, un titulaire touche **Partage** et choisit le droit de chaque membre.
+Sur la page du compte, un titulaire touche **Partage** (sous **⋯** sur un téléphone) et choisit le droit de chaque membre.
 
 | Droit | La personne |
 | --- | --- |

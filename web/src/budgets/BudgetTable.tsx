@@ -128,11 +128,6 @@ function BudgetTable({ budget, date, categories, at }: {
     <section className="budget" aria-label={budget.name}>
       <div className="section-head">
         <h2>{budget.name}</h2>
-        {budget.mine && (
-          <Link to={`/budgets/${budget.id}`} aria-label={`${t('change')} : ${budget.name}`}>
-            {t('change')}
-          </Link>
-        )}
       </div>
       <div className="card budget-table">
         <table>

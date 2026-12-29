@@ -38,7 +38,7 @@ inscription publique.
 
 ## Exigences et état
 
-« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.8.
+« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.9.
 
 | Étape | Exigence | État |
 | --- | --- | --- |
@@ -73,6 +73,8 @@ inscription publique.
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
 | | Provisions pour les factures qui reviennent : mise de côté par mois, payée, annulée, propositions | Fait |
 | Accueil | Situation et son évolution, budget avec le prévu, titres réunis, plus détaillé sur ordinateur ([guide](utiliser.md#laccueil)) | Fait |
+| Rangement | Écrans rangés en six espaces ; sur téléphone, un menu simple et un menu complet ([guide](utiliser.md#se-reperer), [décision](adr/ADR-027-ranger-par-metier.md)) | Fait |
+| Langues | Français, anglais, allemand et italien ([décision](adr/ADR-028-quatre-langues.md)) | Fait |
 | Titres | Comptes de titres et de crypto : positions, mouvements, cours saisis ou importés, valeur dans les totaux ([guide](titres.md)) | Fait |
 | | Ajout d'un titre ou d'une crypto par son symbole ou son ISIN | Fait |
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |
@@ -85,7 +87,7 @@ inscription publique.
 | | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
 | | Cinq dernières opérations d'un tiers | Pas fait |
 
-L'interface est en français et en anglais, avec thèmes clair et sombre, couleur au choix de
+L'interface, et ce que le serveur écrit, sont en français, anglais, allemand et italien, avec thèmes clair et sombre, couleur au choix de
 chaque personne, police au choix (dont
 deux pour la lisibilité), menu à gauche ou en haut sur ordinateur, et raccourcis clavier. La cible
 d'accessibilité est WCAG 2.2 AA.

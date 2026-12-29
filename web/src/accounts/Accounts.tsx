@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, Plus } from 'lucide-react'
+import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, FileUp, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -8,6 +8,7 @@ import { accountsQuery, useRefresh, type Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { Estimate, ImportLink, NetworkLink, useOffline } from '../offline/Offline'
 import { Page } from '../shell/Page'
+import type { PageAction } from '../shell/PageActions'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -39,35 +40,45 @@ export function Accounts() {
       await refresh()
     })
 
+  // An empty family finds both in the page itself.
+  const actions: PageAction[] = list.length
+    ? [
+        { label: t('newAccount'), icon: Plus, to: '/accounts/new', disabled: offline },
+        { label: t('import'), icon: FileUp, to: '/import', disabled: offline },
+        ...(list.length > 1
+          ? [{ label: t('changeOrder'), icon: ArrowDownUp, disabled: offline, onPress: () => setOrdering(true) }]
+          : []),
+      ]
+    : []
+  const head = data && <Totals totals={data.totals} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />
+
   return (
-    <Page title={t('navAccounts')}>
+    <Page title={t('navAccounts')} head={head} actions={actions}>
       {!data ? (
         <Pending queries={[query]} />
       ) : (
         <>
-          <div className="stack across">
-            <NetworkLink to="/accounts/new" className="button primary">
-              <Plus aria-hidden="true" />
-              {t('newAccount')}
-            </NetworkLink>
-            <ImportLink />
-          </div>
           {list.length === 0 && (
             <Card className="empty">
               <p>{t('noAccount')}</p>
+              <NetworkLink to="/accounts/new" className="button primary">
+                <Plus aria-hidden="true" />
+                {t('newAccount')}
+              </NetworkLink>
+              <ImportLink />
             </Card>
           )}
-          <Totals totals={data.totals} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />
-          <PensionLine data={data} />
-          {/* The column of a computer names them. */}
-          <p className="actions phone-only">
-            <Link to="/reports" className="button plain">
-              {t('reports')}
-            </Link>
-            <Link to="/portfolio" className="button plain">
-              {t('marketTitle')}
-            </Link>
-          </p>
+          {offline && list.length > 0 && (
+            <p className="hint">
+              {t('newAccount')}, {t('import')} : {t('needsNetwork')}
+            </p>
+          )}
+          {ordering && (
+            <Button isDisabled={offline} onPress={() => setOrdering(false)}>
+              <ArrowDownUp aria-hidden="true" />
+              {t('orderDone')}
+            </Button>
+          )}
           <ErrorMessage error={error} />
           {found.map(({ kind, group, accounts }) => {
             const heading = kind === 'hidden' ? t('hiddenAccounts') : kind === 'closed' ? t('closedAccounts') : group || (named ? t('noGroup') : '')
@@ -104,12 +115,7 @@ export function Accounts() {
               </section>
             )
           })}
-          {list.length > 1 && (
-            <Button variant="link" isDisabled={offline} onPress={() => setOrdering(!ordering)}>
-              <ArrowDownUp aria-hidden="true" />
-              {t(ordering ? 'orderDone' : 'changeOrder')}
-            </Button>
-          )}
+          <PensionLine data={data} />
         </>
       )}
     </Page>

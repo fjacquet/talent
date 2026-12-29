@@ -366,7 +366,7 @@ export function SaveBar({ reused, savedId, error, lonely, lost, blocked, pending
   )
 }
 
-function RepeatRow({ value, onChange }: { value: Unit | ''; onChange: (unit: Unit | '') => void }) {
+export function RepeatRow({ value, onChange }: { value: Unit | ''; onChange: (unit: Unit | '') => void }) {
   const { t } = useTranslation()
   return (
     <label className="card field">

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
-import { button, installed, keepNothing, expect, signIn, test, title } from './fixtures'
+import { button, installed, keepNothing, expect, signIn, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -476,7 +476,7 @@ test('cancel during a save goes back once, and a failure is still said', async (
   const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name })
   const enter = async () => {
     await page.goto('/')
-    await nav('Comptes').click()
+    await toScreen(page, '/accounts')
     await nav('Nouvelle opération').click()
     await amountField(page).fill('6')
     await save(page).click()
