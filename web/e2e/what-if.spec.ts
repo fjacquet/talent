@@ -27,7 +27,7 @@ test('a hypothesis moves the lowest point and is gone on leaving', async ({ page
   expect(new URL(page.url()).search).toBe('')
 
   // Inside the app: loading another document would forget it whatever the code did.
-  await page.getByRole('link', { name: 'Opérations', exact: true }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Accueil' }).click()
   await expect(card).toHaveCount(0)
   await page.goBack()
   await expect(card.getByRole('slider')).toBeVisible()

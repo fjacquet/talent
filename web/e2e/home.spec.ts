@@ -111,6 +111,7 @@ test('the three blocks say their figures and each opens its page', async ({ page
   await expect(market(page)).toContainText(amount('1 300,00 CHF'))
   await expect(market(page)).toContainText(amount('+300,00 CHF'))
   await accessible(page, 'check')
+  await page.setViewportSize({ width: 390, height: 844 })
   await market(page).locator('a.market-link').click()
   await expect(title(page, 'Ma bourse')).toBeVisible()
   await page.goto('/check')
