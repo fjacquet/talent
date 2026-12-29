@@ -189,7 +189,7 @@ test('what is dated tomorrow is listed with the last point, whose figure counts 
   const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
   await operation(page, space, id, '-30', 'CHF', { date: ago(-1), payee: 'Avance' })
   const goal = await call(page, 'POST', `/spaces/${space}/goals`, { name: 'Vacances', account_id: id, target: { amount: '3000', currency: 'CHF' } })
-  for (const path of [`/accounts/${id}`, `/goals/${goal.id}`, '/reports']) {
+  for (const path of [`/accounts/${id}`, `/goals/${goal.id}`, '/reports/net-worth']) {
     await page.goto(path)
     const card = page.locator('.history-card')
     await expect(card.locator('.now')).toContainText(/970,00\sCHF/)

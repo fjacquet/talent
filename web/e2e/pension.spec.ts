@@ -7,6 +7,8 @@ test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorker
 test('a 3a account shows what was paid this year', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
+  await page.goto('/pension')
+  await expect(page.getByText('Pour suivre un compte ici')).toBeVisible()
   const current = (await account(page, space, 'Courant', 'CHF', '10000')).id
 
   await page.goto('/accounts/new')
@@ -38,4 +40,10 @@ test('a 3a account shows what was paid this year', async ({ page, server, authen
   // The year and its ceiling are those of the day the test runs: a later year may have none.
   await expect(page.getByText(new RegExp(`Versé en ${new Date().getFullYear()} : 4.000,00\\sCHF`))).toBeVisible()
   await accessible(page, 'pension account')
+
+  await page.goto('/pension')
+  await expect(page.locator('.account-link')).toHaveText([/Pilier.*4.000,00/])
+  await expect(page.locator('.totals')).toContainText(/4.000,00\sCHF/)
+  await expect(page.getByText(new RegExp(`Versé en ${new Date().getFullYear()} : 4.000,00\\sCHF`))).toBeVisible()
+  await accessible(page, 'pension')
 })

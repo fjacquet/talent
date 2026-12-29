@@ -20,6 +20,9 @@ type Amount = components['schemas']['Money']
 
 const money = (m: Amount) => <Money value={m.amount} currency={m.currency} />
 
+/** As a link with `download` does: the file is saved, the screen stays. */
+const download = (href: string) => Object.assign(document.createElement('a'), { href, download: '' }).click()
+
 export function Tax() {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
@@ -40,12 +43,13 @@ export function Tax() {
           <p className="hint">{[t('taxNotAReturn'), t('taxNoLimit'), t('taxRefundYear'), t('taxOnlyYours')].join(' ')}</p>
         </>
       }
-      actions={(data) => (
-        <a className="button plain" href={`/api/v1/spaces/${space.id}/reports/tax/csv?year=${data.year}&language=${short(i18n.language)}`} download>
-          <Download aria-hidden="true" />
-          {t('taxCSV')}
-        </a>
-      )}
+      actions={(data) => [
+        {
+          label: t('taxCSV'),
+          icon: Download,
+          onPress: () => download(`/api/v1/spaces/${space.id}/reports/tax/csv?year=${data.year}&language=${short(i18n.language)}`),
+        },
+      ]}
     >
       {(data, day) => (
         <>

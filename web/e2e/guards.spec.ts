@@ -320,6 +320,7 @@ test('Enter pressed twice saves a report once, and again after a failure', async
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id
   await operation(page, space, courant, '-20', 'CHF', { payee: 'Boulangerie' })
   await page.goto('/reports')
+  await button(page, 'Autres actions').click()
   await button(page, 'Enregistrer le rapport').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Nom').fill('Courses')

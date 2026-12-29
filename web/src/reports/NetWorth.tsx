@@ -22,32 +22,36 @@ type Line = components['schemas']['NetWorthReport']['currencies'][number]
 
 type Level = { value: string; label: string }
 
+export const netWorthQuery = (space: string, query: { account?: string; step: 'day' | 'auto'; from?: string }) => ({
+  queryKey: ['net-worth', space, query],
+  queryFn: async () => (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space }, query } })).data!,
+})
+
+/** What a year of the curve asks: every day of the twelve months before `end`. */
+export const yearBefore = (end: string) => ({ step: 'day' as const, from: shiftMonth(end, -12) })
+
 /** With an account, its line alone; level is then a line to reach, in its currency. */
 export function NetWorth({ account, level }: { account?: Account; level?: Level }) {
   const { t } = useTranslation()
   const { space } = useSession()
   const [period, setPeriod] = useState<Period>('year')
   const month = { ...(account && { account: account.id }), step: 'day' } as const
-  const netWorth = <Q extends typeof month | { account?: string; step: 'day' | 'auto'; from?: string }>(query: Q) => ({
-    queryKey: ['net-worth', space.id, query],
-    queryFn: async () =>
-      (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space: space.id }, query } })).data!,
-  })
   // An account says that it is closed, not when: the last month of its line gives the day that its year
   // is counted back from.
   const back = period === 'year' && !!account?.closed
-  const closing = useQuery({ ...netWorth(month), enabled: back })
+  const closing = useQuery({ ...netWorthQuery(space.id, month), enabled: back })
   const end = closing.data?.currencies.map((line) => line.points[line.points.length - 1].date).sort().pop()
   // A year asks every day of it; all asks the finest step that fits, from the first account on.
   const query =
     period === 'month' ? month
-    : period === 'year' ? { ...month, from: shiftMonth((back && end) || today(), -12) }
+    : period === 'year' ? { ...month, ...yearBefore((back && end) || today()) }
     : { ...month, step: 'auto' as const }
   const id = account ? 'account-curve' : 'net-worth'
-  const report = useQuery({ ...netWorth(query), enabled: !back || !!closing.data, placeholderData: keepPreviousData })
+  const report = useQuery({ ...netWorthQuery(space.id, query), enabled: !back || !!closing.data, placeholderData: keepPreviousData })
   return (
-    <section aria-labelledby={id} className="no-print">
-      <h2 id={id}>{t(account ? 'accountCurve' : 'netWorth')}</h2>
+    // Alone on its page, the title of the page names it.
+    <section aria-labelledby={account && id} className="no-print">
+      {account && <h2 id={id}>{t('accountCurve')}</h2>}
       <Segments
         label={t(account ? 'accountCurvePeriod' : 'netWorthStep')}
         value={period}
@@ -101,11 +105,12 @@ function History({ line, period, stale, account, level }: {
   const title = t(account ? 'accountCurveIn' : 'netWorthIn', { currency })
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   const last = points[points.length - 1]
+  const Heading = account ? 'h3' : 'h2'
   const unpriced = (names?: string[]) => names && <p className="hint">{t('unpriced', { what: names.join(', ') })}</p>
   if (!points.some((p) => p.balance)) {
     return (
       <Card className="history-card">
-        <h3>{title}</h3>
+        <Heading>{title}</Heading>
         <p className="now">{t('valueUnknown')}</p>
         {unpriced(last.unpriced)}
       </Card>
@@ -113,7 +118,7 @@ function History({ line, period, stale, account, level }: {
   }
   return (
     <Card className="history-card">
-      <h3>{title}</h3>
+      <Heading>{title}</Heading>
       <Curve
         key={period}
         stale={stale}
