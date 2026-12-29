@@ -20,7 +20,7 @@ y reste à faire, ce que l'on y crée ou importe, puis ses écrans.
 ### Sur un ordinateur
 
 Une colonne à gauche a, de haut en bas : **Nouvelle opération**, **À faire** avec le nombre de choses qui
-attendent, **Accueil**, les six espaces et **Comptes**. Le nom d'un espace ouvre sa page, la flèche montre ses
+attendent, **Accueil**, les espaces, **Comptes** et, en dernier, **Réglages**. Le nom d'un espace ouvre sa page, la flèche montre ses
 écrans. L'espace de l'écran affiché est déplié, et l'appareil retient les autres. Sous **Comptes**, des
 raccourcis mènent à chaque compte qui n'est ni masqué ni clôturé, avec son solde. Sur un écran très large,
 les filtres de **Opérations** restent ouverts à droite de la liste.

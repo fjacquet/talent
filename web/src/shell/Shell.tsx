@@ -153,6 +153,11 @@ function Column() {
   const { pathname, hash } = useLocation()
   const here = placeOf(pathname, hash)
   const under = (path: string) => `${pathname}/`.startsWith(`${path}/`)
+  const group = (area: Area) => (
+    <Group key={area.id} id={area.id} to={area.to} icon={area.icon} label={t(area.label)} said={t('areaScreens', { area: t(area.label) })} here={here?.area !== area ? undefined : here.screen ? 'inside' : 'page'}>
+      <Screens area={area} shown={here?.screen?.to} />
+    </Group>
+  )
   return (
     <header ref={top ? measured : undefined} className={top ? 'menubar' : 'sidebar'}>
       <Brand />
@@ -165,11 +170,7 @@ function Column() {
         </Link>
         <Todo />
         <Entry to="/" icon={House} label={t('navHome')} />
-        {areas.map((area) => (
-          <Group key={area.id} id={area.id} to={area.to} icon={area.icon} label={t(area.label)} said={t('areaScreens', { area: t(area.label) })} here={here?.area !== area ? undefined : here.screen ? 'inside' : 'page'}>
-            <Screens area={area} shown={here?.screen?.to} />
-          </Group>
-        ))}
+        {areas.filter((area) => area.id !== 'settings').map(group)}
         <Group
           id="accounts"
           to="/accounts"
@@ -181,6 +182,8 @@ function Column() {
         >
           {groups.length > 0 && <ShortcutList groups={groups} />}
         </Group>
+        {/* Last: what one seldom opens. */}
+        {areas.filter((area) => area.id === 'settings').map(group)}
       </nav>
     </header>
   )

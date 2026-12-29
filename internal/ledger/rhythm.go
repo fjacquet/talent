@@ -183,6 +183,8 @@ func rhythm(currency string, months, end int, hand *apd.Decimal, sums []monthSum
 	}
 	var hard, soft, loans apd.Decimal
 	add := func(to, v *apd.Decimal) { _, _ = sum.Add(to, to, v) }
+	// addTo fills both.
+	// nosemgrep: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
 	before, now := map[uuid.UUID]*apd.Decimal{}, map[uuid.UUID]*apd.Decimal{}
 	for _, x := range sums {
 		switch {
