@@ -43,7 +43,7 @@ export const useShowCodes = () => useContext(ShowCodes)
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname, hash } = useLocation()
   const wide = useWide()
-  // Nothing else to reach for while typing: no bar on a phone, and no key that would leave the form.
+  // While typing: no key that would leave the form, and nothing over its button.
   const entering = /^\/operations\/(new|[^/]+\/edit)$/.test(pathname)
   const navigation = useNavigationType()
   // Braces: scrollTo may answer a promise, which React would take for a clean-up.
@@ -68,7 +68,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className={entering ? 'shell entering' : 'shell'}>
       {!entering && <Shortcuts />}
       {/* One of the two only: a screen reader hears one navigation. */}
-      {wide ? <Column /> : !entering && <Bar />}
+      {wide ? <Column /> : <Bar />}
       <main>
         {!entering && <Stale />}
         <ShowCodes.Provider value={setShown}>{children}</ShowCodes.Provider>
@@ -110,7 +110,8 @@ function Bar() {
         ) : (
           <Entry to="/check" icon={CircleCheck} label={t('navCheck')} current={['/check', '/accounts', '/operations', '/portfolio', '/holdings'].some(under)} />
         )}
-        <Link to={plus} className="plus" aria-label={t('newOperation')}>
+        {/* Pressed on the entry itself, it would empty what is typed. */}
+        <Link to={plus} className="plus" aria-label={t('newOperation')} onClick={(event) => pathname === newOperation && event.preventDefault()}>
           <Plus aria-hidden="true" />
         </Link>
         {advanced ? (
