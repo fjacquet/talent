@@ -1,6 +1,6 @@
 // All operations, or those of one account: by day, searched and filtered, however long the list is.
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { FileUp, Search, Undo2 } from 'lucide-react'
+import { FileUp, ListChecks, Search, Undo2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
@@ -26,33 +26,40 @@ import { dayOf, OperationDays } from './OperationRow'
 import { RunningCurve } from './RunningCurve'
 import { writtenDate } from './fields'
 import { parseSearch } from './search'
+import { SelectionBar } from './SelectionBar'
+import { most, tickable } from './filing'
 import { useUndo } from './UndoDialog'
 
 export function OperationsScreen() {
   const { t } = useTranslation()
   const offline = useOffline()
   const undo = useUndo()
+  // Asked for by a project, to fill it.
+  const asked = (useLocation().state as { selecting?: boolean } | null)?.selecting
+  const [selecting, setSelecting] = useState(!!asked)
   return (
     <Page
       title={t('allOperationsTitle')}
       actions={[
+        { label: t('select'), icon: ListChecks, disabled: offline || selecting, onPress: () => setSelecting(true) },
         { label: t('import'), icon: FileUp, to: '/import', disabled: offline },
         { label: t('undo'), icon: Undo2, disabled: offline, onPress: undo },
       ]}
     >
       <BackLink />
-      <Operations />
+      <Operations onSelected={selecting ? () => setSelecting(false) : undefined} />
     </Page>
   )
 }
 
 /** The filters of the address as the list is asked for. */
 function queryOf(filters: Filtering) {
-  const { q, account, among, category, subcategories, payee, side, currency, state, only, from, to, budget, line, date } = filters
+  const { q, account, among, project, category, subcategories, payee, side, currency, state, only, from, to, budget, line, date } = filters
   return {
     ...parseSearch(q),
     ...(account && { account }),
     ...(among && { among: among.split(',') }),
+    ...(project && { project }),
     ...(category && { category }),
     ...(subcategories && { subcategories: true }),
     ...(payee && { payee }),
@@ -73,7 +80,8 @@ export const chunkSize = 40
 type Place = { y: number; row: string; chunk: number; heights: Map<number, number>; unfolded: boolean }
 const places = new Map<string, Place>()
 
-export function Operations({ account }: { account?: Account }) {
+/** `onSelected`: several are being chosen, and it ends that. */
+export function Operations({ account, onSelected }: { account?: Account; onSelected?: () => void }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
@@ -120,6 +128,38 @@ export function Operations({ account }: { account?: Account }) {
       return (await api.GET('/spaces/{space}/operations', { params: { path: { space: space.id }, query } })).data!
     },
   })
+  const [ticked, setTicked] = useState<ReadonlyMap<string, Operation>>(new Map())
+  // What the filters no longer show is not chosen out of sight; nor is anything once the choice has ended.
+  const chosenFor = onSelected ? JSON.stringify(filters) : ''
+  const [chosenWith, setChosenWith] = useState(chosenFor)
+  if (chosenWith !== chosenFor) {
+    setChosenWith(chosenFor)
+    setTicked(new Map())
+  }
+  const offered = (o: Operation) => tickable(o, books?.accounts.get(o.account_id))
+  const pick = onSelected && {
+    ticked: (id: string) => ticked.has(id),
+    offered,
+    onTick: (o: Operation, on: boolean) =>
+      setTicked((before) => {
+        const next = new Map(before)
+        if (on) next.set(o.id, o)
+        else next.delete(o.id)
+        return next
+      }),
+  }
+  async function tickAll() {
+    const all = new Map<string, Operation>()
+    let cursor: string | undefined
+    do {
+      const query = { ...queryOf(filters), ...(cursor && { cursor }), limit: 500 }
+      const page = (await api.GET('/spaces/{space}/operations', { params: { path: { space: space.id }, query } })).data!
+      page.operations.filter(offered).forEach((o) => all.set(o.id, o))
+      cursor = page.next_cursor
+      // One more than can be changed is enough to say that there are too many.
+    } while (cursor && all.size <= most)
+    setTicked(all)
+  }
   const coming = planned.data?.count ? planned.data : undefined
   // Pages shift when something is entered between two of them: each operation once.
   const operations = [...new Map(list.data?.pages.flatMap((p) => p.operations).map((o) => [o.id, o])).values()]
@@ -236,7 +276,7 @@ export function Operations({ account }: { account?: Account }) {
       )}
       <Waiting account={account?.id} />
       {offline && kept && <p className="hint">{t('olderNeedsNetwork', { date: writtenDate(kept.data.from) })}</p>}
-      {!account && <RunningCurve filters={filters} />}
+      {onSelected ? <SelectionBar ticked={[...ticked.values()]} onAll={tickAll} onDone={onSelected} /> : !account && <RunningCurve filters={filters} />}
       {!books || !first ? (
         failure ? (
           <Card className="empty">
@@ -293,7 +333,7 @@ export function Operations({ account }: { account?: Account }) {
                     {t('comingUp')} ({ahead.length})
                   </h2>
                 </summary>
-                <OperationDays operations={ahead} today={now} total={first.count} space={space.id} {...books} />
+                <OperationDays operations={ahead} today={now} total={first.count} space={space.id} pick={pick} {...books} />
               </details>
             )}
             {Array.from({ length: Math.ceil(shown.length / chunkSize) }, (_, n) => {
@@ -311,6 +351,7 @@ export function Operations({ account }: { account?: Account }) {
                     continued={start > 0 && dayOf(shown[start - 1]) === dayOf(part[0])}
                     continues={!!next && dayOf(next) === dayOf(part[part.length - 1])}
                     space={space.id}
+                    pick={pick}
                     {...books}
                   />
                 </Chunk>

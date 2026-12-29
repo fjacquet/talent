@@ -60,7 +60,20 @@ func (s *Service) exportNames(ctx context.Context, tx pgx.Tx, doc *Document) (er
 	query(func(rows pgx.Rows) (err error) {
 		doc.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportCategory])
 		return err
-	}, "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), shops, people FROM category WHERE space_id = "+curSpace+" ORDER BY name, id")
+	}, "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), fixed, shops, people FROM category WHERE space_id = "+curSpace+" ORDER BY name, id")
+	query(func(rows pgx.Rows) error {
+		var p ExportProject
+		var amount, currency string
+		_, err := pgx.ForEachRow(rows, []any{&p.ID, &p.Name, &amount, &currency, &p.ClosedAt}, func() (err error) {
+			if p.Amount, err = money.Parse(amount, currency); err != nil {
+				return err
+			}
+			doc.Projects = append(doc.Projects, p)
+			p = ExportProject{}
+			return nil
+		})
+		return err
+	}, "SELECT id, name, amount::text, currency, closed_at FROM project WHERE space_id = "+curSpace+" ORDER BY name, id")
 	query(func(rows pgx.Rows) (err error) {
 		doc.Sites, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportSite])
 		return err

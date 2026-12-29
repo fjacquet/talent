@@ -41,6 +41,7 @@ nav:
       - Échéances et solde minimal: echeances.md
       - Emprunts: emprunts.md
       - Budgets et objectifs: budgets.md
+      - Projets: projets.md
       - Titres et crypto: titres.md
       - Importer un relevé: importer.md
       - Sans réseau: hors-ligne.md
@@ -82,3 +83,4 @@ nav:
           - "ADR-026 : le reste à vivre, jusqu'au prochain revenu": adr/ADR-026-reste-a-vivre.md
           - "ADR-027 : les écrans rangés par métier": adr/ADR-027-ranger-par-metier.md
           - "ADR-028 : quatre langues": adr/ADR-028-quatre-langues.md
+          - "ADR-029 : projets": adr/ADR-029-projets.md

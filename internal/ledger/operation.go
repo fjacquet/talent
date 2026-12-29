@@ -25,8 +25,10 @@ type Operation struct {
 	Payee      string      `json:"payee,omitempty"`
 	PayeeID    *uuid.UUID  `json:"payee_id,omitempty"`
 	// Logo is that of the payee, computed for who asks; the history does not keep it.
-	Logo     *uuid.UUID   `json:"logo,omitempty"`
-	Note     string       `json:"note,omitempty"`
+	Logo *uuid.UUID `json:"logo,omitempty"`
+	Note string     `json:"note,omitempty"`
+	// Project keeps the operation out of the budgets and the averages.
+	Project  *uuid.UUID   `json:"project_id,omitempty"`
 	Original *money.Money `json:"original,omitempty"`
 	// PrintedRate is set by no service yet.
 	PrintedRate string     `json:"printed_rate,omitempty"`
@@ -97,6 +99,7 @@ type OperationInput struct {
 	Payee      string       `json:"payee"`
 	Note       string       `json:"note"`
 	Original   *money.Money `json:"original"`
+	Project    *uuid.UUID   `json:"project_id"`
 	Splits     []SplitInput `json:"splits"`
 }
 
@@ -148,7 +151,7 @@ func lines(in []SplitInput, patch bool) ([]Split, error) {
 func unchanged(a, b *Operation) bool {
 	return a.Account == b.Account && sameMoney(&a.Amount, &b.Amount) && same(a.OperatedOn, b.OperatedOn) &&
 		same(a.BookedOn, b.BookedOn) && same(a.ValueOn, b.ValueOn) && same(a.PayeeID, b.PayeeID) && a.Note == b.Note &&
-		sameMoney(a.Original, b.Original) && sameLines(a.Splits, b.Splits)
+		sameMoney(a.Original, b.Original) && same(a.Project, b.Project) && sameLines(a.Splits, b.Splits)
 }
 
 // sameLines compares what lines say, not which rows they are.
@@ -183,7 +186,7 @@ func (in OperationInput) draft() (o Operation, err error) {
 		return o, err
 	}
 	o = Operation{ID: in.ID, Account: in.Account, Amount: in.Amount, OperatedOn: in.OperatedOn, BookedOn: in.BookedOn,
-		ValueOn: in.ValueOn, Note: in.Note, Original: in.Original, Version: 1}
+		ValueOn: in.ValueOn, Note: in.Note, Original: in.Original, Project: in.Project, Version: 1}
 	if o.Payee, err = cleanPayee(in.Payee); err != nil {
 		return o, err
 	}
@@ -234,6 +237,9 @@ func (s *Service) CreateOperation(ctx context.Context, who store.Who, in Operati
 		if err := checkCurrency(&o, currency); err != nil {
 			return err
 		}
+		if err := checkProject(ctx, tx, &o); err != nil {
+			return err
+		}
 		latest, err := s.latest(ctx, tx)
 		if err != nil {
 			return err
@@ -282,7 +288,7 @@ func (s *Service) replay(ctx context.Context, tx pgx.Tx, want Operation) (*Opera
 	// The payee kept the spelling of the one that was reused.
 	if first.Account != want.Account || !sameMoney(&first.Amount, &want.Amount) || !same(first.OperatedOn, want.OperatedOn) ||
 		!same(first.BookedOn, want.BookedOn) || !same(first.ValueOn, want.ValueOn) ||
-		first.Note != want.Note || !sameMoney(first.Original, want.Original) || !sameLines(first.Splits, want.Splits) {
+		first.Note != want.Note || !sameMoney(first.Original, want.Original) || !same(first.Project, want.Project) || !sameLines(first.Splits, want.Splits) {
 		return nil, conflict("id_reused")
 	}
 	// The payee may have been sent under a name that has since been merged into another.
@@ -333,6 +339,7 @@ type OperationPatch struct {
 	Payee      *string               `json:"payee"`
 	Note       *string               `json:"note"`
 	Original   Nullable[money.Money] `json:"original"`
+	Project    Nullable[uuid.UUID]   `json:"project_id"`
 	Splits     []SplitInput          `json:"splits"`
 }
 
@@ -467,6 +474,12 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 		}
 		if p.Note != nil {
 			next.Note = *p.Note
+		}
+		if p.Project.Present {
+			next.Project = p.Project.Value
+			if err := checkProject(ctx, tx, &next); err != nil {
+				return err
+			}
 		}
 		if p.Payee != nil && !strings.EqualFold(payee, cur.Payee) {
 			if next.PayeeID, next.Payee, err = resolvePayee(ctx, tx, payee); err != nil {

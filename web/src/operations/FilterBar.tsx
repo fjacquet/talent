@@ -8,6 +8,8 @@ import type { useBooks } from '../api/queries'
 import { useSession } from '../auth/session'
 import { short } from '../i18n'
 import { shiftMonth, today } from '../lib/dateInput'
+import { useOffline } from '../offline/Offline'
+import { projectsQuery } from '../projects/queries'
 import { periodOf } from '../reports/period'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -17,7 +19,7 @@ import { optionText } from './CategoryOptions'
 import { DateRange } from '../ui/DateRange'
 import { useWide } from '../ui/useWide'
 
-export const names = ['q', 'account', 'among', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
+export const names = ['q', 'account', 'among', 'project', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
 // And what only goes with one of them: 'subcategories' widens the category, 'line' and 'date' say what of the budget.
 export const companions = ['subcategories', 'line', 'date'] as const
 export type Filtering = Record<(typeof names)[number] | (typeof companions)[number], string>
@@ -37,6 +39,9 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
 }) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
+  const { space } = useSession()
+  const offline = useOffline()
+  const projects = useQuery({ ...projectsQuery(space.id), enabled: !offline }).data ?? []
   // Kept for when the filters together find nothing.
   const [picked, setPicked] = useState<{ id: string; name: string }>()
   const payeeName = payee ?? (picked?.id === filters.payee ? picked?.name : undefined)
@@ -45,6 +50,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
     q: () => quoted[short(i18n.language)](filters.q),
     account: () => books.accounts.get(filters.account)?.name ?? '?',
     among: () => t('chosenAccounts', { count: filters.among.split(',').filter((id) => books.accounts.has(id)).length }),
+    project: () => projects.find((p) => p.id === filters.project)?.name ?? t('project'),
     category: () => {
       if (filters.category === 'none') return t('noCategory')
       const name = books.categories.get(filters.category)?.name ?? '?'
@@ -64,7 +70,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
   // Open beside the list where the whole page is its own and has the room.
   const side = useWide('(min-width: 1400px)') && !fixedAccount
   // The label apart from the list: around it, its name would take in every option.
-  const choice = (name: 'account' | 'category' | 'state', label: string, options: (readonly [string, string])[]) => (
+  const choice = (name: 'account' | 'project' | 'category' | 'state', label: string, options: (readonly [string, string])[]) => (
     <div className="field">
       <label htmlFor={`${id}${name}`}>{label}</label>
       <select
@@ -99,6 +105,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
         ['none', t('noCategory')],
         ...tree([...books.categories.values()]).map((c) => [c.id, optionText(c)] as const),
       ])}
+      {projects.length > 0 && choice('project', t('project'), projects.map((p) => [p.id, p.name]))}
       <PayeeChoice
         value={filters.payee}
         name={payeeName}

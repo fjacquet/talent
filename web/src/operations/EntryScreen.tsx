@@ -183,6 +183,7 @@ const asOperation = ({ input }: { input: BillStart }) =>
     amount: input.amount,
     payee: input.payee,
     note: input.note,
+    project_id: input.project_id,
     splits: (input.splits ?? []).map((s) => ({ ...s, kind: s.kind ?? 'category', refund: s.refund ?? false })),
   }) as Operation
 

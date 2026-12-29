@@ -2509,6 +2509,8 @@ export interface paths {
                         color?: components["schemas"]["Color"];
                         /** @description Empty: back to what is proposed */
                         tax?: components["schemas"]["TaxChoice"];
+                        /** @description Hard to change, as a rent is */
+                        fixed?: boolean;
                     };
                 };
             };
@@ -2554,6 +2556,7 @@ export interface paths {
                     currency?: string;
                     /** @description The category lines of one side, as the reports have them; the totals are theirs */
                     side?: "spent" | "received";
+                    project?: string;
                     /** @description With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs */
                     budget?: string;
                     /** @description A line of the budget, or none for what was spent and no line takes, over the days that outside of the budget covers */
@@ -2645,6 +2648,11 @@ export interface paths {
                         payee?: string;
                         note?: string;
                         original?: components["schemas"]["Money"];
+                        /**
+                         * Format: uuid
+                         * @description Of the same currency; not on a transfer
+                         */
+                        project_id?: string | null;
                         /** @description Absent: one line without category */
                         splits?: components["schemas"]["SplitInput"][];
                     };
@@ -2675,6 +2683,66 @@ export interface paths {
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
                 410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the category or the project of several operations in one action, undone as one. All or none; an operation of several lines has no single category to set, and a transfer no project */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        operation_ids: string[];
+                        /**
+                         * Format: uuid
+                         * @description Either this or project_id; null takes it off
+                         */
+                        category_id?: string | null;
+                        /** Format: uuid */
+                        project_id?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Those that said something else before */
+                            changed: number;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["Refused"];
             };
         };
@@ -2788,6 +2856,11 @@ export interface paths {
                         /** @description Empty removes it */
                         note?: string;
                         original?: components["schemas"]["Money"] | null;
+                        /**
+                         * Format: uuid
+                         * @description Of the same currency; not on a transfer
+                         */
+                        project_id?: string | null;
                         /** @description Replaces all the lines */
                         splits?: components["schemas"]["SplitInput"][];
                     };
@@ -4937,6 +5010,202 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/rhythm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The average month per currency, of the everyday accounts one reads and counts in one's total: what is fixed, what can be adjusted, what loans take, the money at hand, and what is rising. Projects are left out */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Figures */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RhythmReport"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The projects of the family, with what the operations one reads add up to */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            projects: components["schemas"]["Project"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Create a project */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @description What it is to cost; its currency never changes */
+                        amount: components["schemas"]["Money"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a project; its operations stay, and count in the budgets again */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Rename a project, change its amount, end it or take it up again */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        amount?: components["schemas"]["Money"];
+                        closed?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Refused"];
+            };
+        };
         trace?: never;
     };
     "/spaces/{space}/budgets": {
@@ -8127,6 +8396,11 @@ export interface components {
              */
             logo?: string;
             note?: string;
+            /**
+             * Format: uuid
+             * @description Out of the budgets and the averages
+             */
+            project_id?: string;
             original?: components["schemas"]["Money"];
             printed_rate?: string;
             state: components["schemas"]["State"];
@@ -8777,6 +9051,38 @@ export interface components {
                 /** Format: date */
                 opened_on: string;
             }[];
+        };
+        Project: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            amount: components["schemas"]["Money"];
+            closed: boolean;
+            /** @description Of the operations one reads; absent when no amount can hold it */
+            spent?: components["schemas"]["Money"];
+            planned?: components["schemas"]["Money"];
+            count: number;
+        };
+        RhythmReport: {
+            currencies: {
+                currency: string;
+                /** @description Whole months averaged, twelve at most; under three, no average is given */
+                months: number;
+                /** @description On current, savings and cash accounts, less what the cards owe */
+                at_hand: components["schemas"]["Money"];
+                fixed?: components["schemas"]["Money"];
+                adjustable?: components["schemas"]["Money"];
+                /** @description Paid back by transfer */
+                loans?: components["schemas"]["Money"];
+                /** @description Three at most, none under six months: the last three against those before */
+                rising: {
+                    /** Format: uuid */
+                    category_id: string;
+                    before: components["schemas"]["Money"];
+                    now: components["schemas"]["Money"];
+                }[];
+            }[];
+            out_of_range?: string[];
         };
         LeewayReport: {
             currencies: components["schemas"]["Leeway"][];
@@ -10043,6 +10349,10 @@ export interface components {
             tax?: components["schemas"]["TaxChoice"];
             /** @description The one that applies, chosen or proposed; absent: none */
             tax_heading?: components["schemas"]["TaxChoice"];
+            /** @description Whether it is hard to change, as chosen; absent when nothing was */
+            fixed?: boolean;
+            /** @description What applies, chosen or proposed; absent: it can be adjusted */
+            is_fixed?: boolean;
             /** @description Of a starting category that still bears one of these names: show the one of the interface's language. Absent once the family renamed it */
             names?: {
                 fr: string;

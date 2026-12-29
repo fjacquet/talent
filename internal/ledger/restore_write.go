@@ -49,7 +49,7 @@ func amountText(m *money.Money) (amount, currency *string) {
 	return &a, &m.Currency
 }
 
-// categories writes the categories, parents first, and the labels that are known to lead to them.
+// categories writes the categories, parents first, the projects, and the labels that are known to lead to them.
 func (r *restoring) categories() error {
 	d, exec := r.d, r.exec
 	parents := map[bool][]ExportCategory{}
@@ -64,8 +64,16 @@ func (r *restoring) categories() error {
 		if !slices.Contains(taxChoices, c.Tax) {
 			return invalid("tax")
 		}
-		exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, shops, people) VALUES ("+curSpace+
-			", $1, $2, $3, $4, $5, $6, nullif($7, ''), $8, $9)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax, c.Shops, c.People)
+		exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, fixed, shops, people) VALUES ("+curSpace+
+			", $1, $2, $3, $4, $5, $6, nullif($7, ''), $8, $9, $10)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax, c.Fixed, c.Shops, c.People)
+	}
+	for _, p := range d.Projects {
+		name, err := cleanName(p.Name, "name")
+		if err != nil {
+			return err
+		}
+		exec("INSERT INTO project (space_id, id, name, amount, currency, closed_at) VALUES ("+curSpace+", $1, $2, $3::text::numeric, $4, $5)",
+			p.ID, name, p.Amount.String(), p.Amount.Currency, p.ClosedAt)
 	}
 	for _, k := range d.Known {
 		exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+curSpace+
@@ -221,11 +229,11 @@ func (r *restoring) operations(ctx context.Context) error {
 		}
 		original, originalCurrency := amountText(o.Original)
 		exec(`INSERT INTO operation (space_id, id, account_id, currency, amount, operated_on, booked_on, value_on,
-			original_amount, original_currency, printed_rate, state, cleared_by, cleared_at, payee_id, note, version, created_by)
+			original_amount, original_currency, printed_rate, state, cleared_by, cleared_at, payee_id, note, version, created_by, project_id)
 			VALUES (`+curSpace+`, $1, $2, $3, $4::text::numeric, nullif($5, '')::date, nullif($6, '')::date,
-			nullif($7, '')::date, $8::text::numeric, $9, nullif($10, '')::numeric, $11, $12, $13, $14, nullif($15, ''), $16, $17)`,
+			nullif($7, '')::date, $8::text::numeric, $9, nullif($10, '')::numeric, $11, $12, $13, $14, nullif($15, ''), $16, $17, $18)`,
 			o.ID, o.Account, o.Amount.Currency, o.Amount.String(), o.OperatedOn.text(), o.BookedOn.text(), o.ValueOn.text(),
-			original, originalCurrency, o.PrintedRate, o.State, o.ClearedBy, o.ClearedAt, o.PayeeID, o.Note, o.Version, o.CreatedBy)
+			original, originalCurrency, o.PrintedRate, o.State, o.ClearedBy, o.ClearedAt, o.PayeeID, o.Note, o.Version, o.CreatedBy, o.Project)
 		for i, l := range o.Splits {
 			exec(`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id,
 				refund, position, note, excluded, budget_shift) VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10,

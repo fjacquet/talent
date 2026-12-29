@@ -65,8 +65,8 @@ test('a file of securities: positions, movements, a sale refused, and the undo',
   await expect(page.locator('a.position')).toContainText('XX0000000001')
 
   await page.goto('/import')
-  await button(page, 'Annuler l’import de releve-titres.csv').click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Annuler l’import', exact: true }).click()
+  await button(page, 'Retirer l’import de releve-titres.csv').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Retirer l’import', exact: true }).click()
   await expect(page.getByText('Aucun import pour l’instant.')).toBeVisible()
   await page.goto(`/accounts/${account.id}`)
   await expect(title(page, 'Selma CHF')).toBeVisible()

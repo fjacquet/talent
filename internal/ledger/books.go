@@ -34,7 +34,7 @@ const idsInOrder = `(SELECT id, min(n) AS n FROM unnest($1::uuid[]) WITH ORDINAL
 func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]Operation, error) {
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.currency, o.amount::text, o.operated_on::text, o.booked_on::text,
 		o.value_on::text, o.payee_id, coalesce(p.name, ''), coalesce(o.note, ''), o.original_amount::text, o.original_currency,
-		coalesce(o.printed_rate::text, ''), o.state, o.cleared_by, o.cleared_at, o.statement_id, o.created_by, o.version
+		coalesce(o.printed_rate::text, ''), o.state, o.cleared_by, o.cleared_at, o.statement_id, o.created_by, o.version, o.project_id
 		FROM `+idsInOrder+` JOIN operation o ON o.id = i.id LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
 		WHERE o.space_id = `+curSpace+` ORDER BY i.n`, ids)
 	if err != nil {
@@ -45,7 +45,7 @@ func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 		var original, originalCurrency *string
 		err = row.Scan(&o.ID, &o.Account, &currency, &amount, &o.OperatedOn, &o.BookedOn, &o.ValueOn, &o.PayeeID, &o.Payee,
 			&o.Note, &original, &originalCurrency, &o.PrintedRate, &o.State, &o.ClearedBy, &o.ClearedAt, &o.StatementID,
-			&o.CreatedBy, &o.Version)
+			&o.CreatedBy, &o.Version, &o.Project)
 		if err != nil {
 			return o, err
 		}
@@ -144,6 +144,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string
 	return s.applyOwned(ctx, tx, seq, action, old, next, undoes)
 }
 
+// thereStill is the project $16, or none when it was deleted since: an undo then brings the rest back.
+const thereStill = "(SELECT id FROM project WHERE space_id = " + curSpace + " AND id = $16)"
+
 // applyOwned is the one way an operation and its history are written: nil old enters it, nil next removes
 // it. next holds its new version. A row that row-level security leaves untouched is a refusal. Only the
 // movements and their undo call it for the operation of a movement.
@@ -176,7 +179,7 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 		}
 		values = []any{next.ID, next.Account, next.Amount.String(), next.OperatedOn.text(), next.BookedOn.text(),
 			next.ValueOn.text(), original, originalCurrency, next.PrintedRate, next.State, next.ClearedBy, next.ClearedAt,
-			next.PayeeID, next.Note, next.Version}
+			next.PayeeID, next.Note, next.Version, next.Project}
 	}
 	var err error
 	switch {
@@ -185,14 +188,15 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 	case old == nil:
 		err = one(`INSERT INTO operation (space_id, id, account_id, amount, operated_on, booked_on, value_on,
 			original_amount, original_currency, printed_rate, state, cleared_by, cleared_at, payee_id, note, version,
-			currency, created_by) VALUES (`+curSpace+`, $1, $2, $3::text::numeric, nullif($4, '')::date, nullif($5, '')::date,
+			project_id, currency, created_by) VALUES (`+curSpace+`, $1, $2, $3::text::numeric, nullif($4, '')::date, nullif($5, '')::date,
 			nullif($6, '')::date, $7::text::numeric, $8, nullif($9, '')::numeric, $10, $11, $12, $13, nullif($14, ''), $15,
-			$16, $17)`, append(values, next.Amount.Currency, next.CreatedBy)...)
+			`+thereStill+`, $17, $18)`, append(values, next.Amount.Currency, next.CreatedBy)...)
 	default:
 		err = one(`UPDATE operation SET account_id = $2, amount = $3::text::numeric, operated_on = nullif($4, '')::date,
 			booked_on = nullif($5, '')::date, value_on = nullif($6, '')::date, original_amount = $7::text::numeric,
 			original_currency = $8, printed_rate = nullif($9, '')::numeric, state = $10, cleared_by = $11, cleared_at = $12,
-			payee_id = $13, note = nullif($14, ''), version = $15 WHERE space_id = `+curSpace+` AND id = $1`, values...)
+			payee_id = $13, note = nullif($14, ''), version = $15,
+			project_id = `+thereStill+` WHERE space_id = `+curSpace+` AND id = $1`, values...)
 	}
 	if err != nil {
 		return err

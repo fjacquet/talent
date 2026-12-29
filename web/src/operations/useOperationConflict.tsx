@@ -15,7 +15,7 @@ import { writtenDate } from './fields'
 
 type NewOperation = paths['/spaces/{space}/operations']['post']['requestBody']['content']['application/json']
 
-export type Values = Required<Omit<Wanted, 'state' | 'cleared' | 'original'>>
+export type Values = Required<Omit<Wanted, 'state' | 'cleared' | 'original' | 'project_id'>>
 
 export const valuesOf = (o: Operation): Values => ({
   account_id: o.account_id,

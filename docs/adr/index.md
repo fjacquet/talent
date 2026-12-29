@@ -32,3 +32,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [026](ADR-026-reste-a-vivre.md) | Le reste à vivre va jusqu'au prochain revenu, et dit ce qu'il a retiré |
 | [027](ADR-027-ranger-par-metier.md) | Les écrans sont rangés par métier, d'après un seul plan |
 | [028](ADR-028-quatre-langues.md) | Quatre langues, chacune chargée à la demande |
+| [029](ADR-029-projets.md) | Un projet appartient à la famille et sort ses opérations des budgets |

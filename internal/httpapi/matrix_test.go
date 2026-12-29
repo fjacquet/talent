@@ -145,6 +145,14 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/portfolio", "/spaces/{space}/portfolio", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/leeway", "/spaces/{space}/reports/leeway", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"GET /api/v1/spaces/{space}/reports/rhythm", "/spaces/{space}/reports/rhythm", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	// A project is the family's, as a category is; its sums are of what one reads.
+	{"GET /api/v1/spaces/{space}/projects", "/spaces/{space}/projects", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"POST /api/v1/spaces/{space}/projects", "/spaces/{space}/projects", `{"name":"New","amount":{"amount":"100","currency":"CHF"}}`, [people]int{201, 201, 201, 201, 201, 201, 201, 404, 404, 401}},
+	{"PATCH /api/v1/spaces/{space}/projects/{id}", "/spaces/{space}/projects/{project}", `{"closed":true}`, [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/projects/{id}", "/spaces/{space}/projects/{project}", "", [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/file", "/spaces/{space}/operations/file", `{"operation_ids":["{jointOp}"],"category_id":null}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/file", "/spaces/{space}/operations/file", `{"operation_ids":["{jointOp}","{privateOp}"],"project_id":"{project}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// A category is the family's, so anybody of it asks; the amounts are of what one reads. A budget line is
 	// for who sees the budget, and a line that is not of it is missing.
 	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?category={fees}&side=spent&currency=CHF", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},

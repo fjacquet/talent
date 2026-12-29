@@ -8,6 +8,7 @@ import type { Account, Category } from '../api/queries'
 import { EntryTrade } from '../invest/EntryTrade'
 import type { Direction } from '../lib/amountInput'
 import type { Queued } from '../offline/queue'
+import { ProjectChoice } from '../projects/ProjectChoice'
 import type { Unit } from '../schedules/model'
 import { units } from '../schedules/RuleFields'
 import { Button } from '../ui/Button'
@@ -303,10 +304,14 @@ type MoreProps = {
   flagged: Required<Flags> | undefined
   setFlagged: (flags: Required<Flags>) => void
   marks: Flags
+  /** Undefined for a change: the page of the operation has it. */
+  project: string | undefined
+  setProject: (id: string) => void
+  currency: string
 }
 
-/** What « Plus » holds: the note, the value date and what the budget does with it. */
-export function EntryMore({ note, setNote, valueOn, setValueOn, adjustment, flagged, setFlagged, marks }: MoreProps) {
+/** What « Plus » holds: the note, the value date, the project and what the budget does with it. */
+export function EntryMore({ note, setNote, valueOn, setValueOn, adjustment, flagged, setFlagged, marks, project, setProject, currency }: MoreProps) {
   const { t } = useTranslation()
   return (
     <Details>
@@ -318,6 +323,7 @@ export function EntryMore({ note, setNote, valueOn, setValueOn, adjustment, flag
         <span>{t('valueDate')}</span>
         <input type="date" value={valueOn} onChange={(event) => setValueOn(event.target.value)} />
       </label>
+      {project !== undefined && <ProjectChoice value={project} currency={currency} onChange={setProject} />}
       {!adjustment && (
         <BudgetFlags
           excluded={flagged?.excluded ?? !!marks.excluded}

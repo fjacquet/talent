@@ -35,6 +35,8 @@ type startingCategory struct {
 	Dividends, Withholding *bool
 	// The heading of the tax file it is proposed for.
 	Tax string
+	// Hard to change, as a rent is.
+	Fixed *bool
 }
 
 // in is the name of the category in one of Languages.
@@ -96,6 +98,7 @@ func completeCategories(file []byte) ([]startingCategory, error) {
 		c.Color = cmp.Or(c.Color, d.Color, Colors[0])
 		c.Tax = cmp.Or(c.Tax, d.Tax)
 		c.Shops, c.People = cmp.Or(c.Shops, d.Shops), cmp.Or(c.People, d.People)
+		c.Fixed = cmp.Or(c.Fixed, d.Fixed)
 		if !ownDividends {
 			c.Dividends = d.Dividends
 		}
@@ -159,9 +162,35 @@ func (s *Service) translate(list []Category) {
 		list[i].Names = s.namesOf(list[i].Name)
 	}
 	headings := taxHeadings(list, s.proposedHeadings(list))
+	fixed := s.fixed(list)
 	for i := range list {
-		list[i].TaxHeading = headings[list[i].ID]
+		list[i].TaxHeading, list[i].IsFixed = headings[list[i].ID], fixed[list[i].ID]
 	}
+}
+
+// fixed tells which categories are hard to change: by their own choice, else that of their mother, else
+// what the starting list says of them, else of their mother.
+func (s *Service) fixed(categories []Category) map[uuid.UUID]bool {
+	byID := map[uuid.UUID]Category{}
+	for _, c := range categories {
+		byID[c.ID] = c
+	}
+	proposed := func(c Category) *bool {
+		if i := slices.IndexFunc(s.starting, func(x startingCategory) bool { return x.called(c.Name) }); i >= 0 {
+			return s.starting[i].Fixed
+		}
+		return nil
+	}
+	out := map[uuid.UUID]bool{}
+	for _, c := range categories {
+		var mother Category
+		if c.Parent != nil {
+			mother = byID[*c.Parent]
+		}
+		mark := cmp.Or(c.Fixed, mother.Fixed, proposed(c), proposed(mother))
+		out[c.ID] = mark != nil && *mark
+	}
+	return out
 }
 
 // marked are the names, in every language and in small letters, of the categories that have a mark.

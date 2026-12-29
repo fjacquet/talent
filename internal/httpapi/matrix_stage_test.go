@@ -300,6 +300,15 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err := w.ledger.PayProvision(ctx, f.Alice, goal, ledger.Payment{Version: 1, Amount: chf("1.00")}); err != nil {
 		t.Fatal(err)
 	}
+	// The project is known to the family; what the private account spent on it is not.
+	project, err := w.ledger.CreateProject(ctx, f.Alice, ledger.ProjectInput{Name: "Hidden-space project", Amount: chf("70000.00")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.Super.Exec(ctx, "UPDATE talent.operation SET project_id = $1 WHERE id = ANY($2::uuid[])", project,
+		[]string{ops[f.Joint.String()], ops[f.Private.String()]}); err != nil {
+		t.Fatal(err)
+	}
 	back := 0
 	saved, err := w.ledger.SaveReport(ctx, f.Alice, ledger.ReportSettings{Name: "Hidden-report", Period: "month", Back: &back,
 		Side: "spent", By: "category", Accounts: &[]uuid.UUID{f.Joint, f.Private}})
@@ -453,6 +462,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"splitLine": lineB.String(), "done": done.ID.String(), "digest": pending.Digest,
 		"privateSeries": series["privateSeries"], "jointSeries": series["jointSeries"],
 		"transferSeries": series["transferSeries"],
+		"project":        project.String(),
 		"budget":         budget.String(), "budgetLine": budgetLine, "goal": goal.String(), "savedReport": saved.String(),
 		"rule": rule.Rule.ID.String(),
 		"camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
@@ -525,7 +535,7 @@ func (s *stage) ledgerState(t *testing.T) (state string) {
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
 		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "quote_split", "saved_report", "saved_report_account", "import_rule",
-		"loan", "loan_rate", "loan_payer", "loan_record", "claim", "claim_part", "regular_ignored"} {
+		"loan", "loan_rate", "loan_payer", "loan_record", "claim", "claim_part", "regular_ignored", "project"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

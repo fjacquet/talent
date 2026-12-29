@@ -368,7 +368,7 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
 		CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
 		WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.state = 'posted'
-		AND o.account_id = ANY($1) AND o.op_date >= $2::date AND o.op_date < $3::date
+		AND o.account_id = ANY($1) AND o.op_date >= $2::date AND o.op_date < $3::date AND o.project_id IS NULL
 		AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id)
 		AND NOT EXISTS (SELECT FROM schedule_occurrence m JOIN schedule se ON se.space_id = m.space_id AND se.id = m.schedule_id
 		  WHERE m.space_id = o.space_id AND m.operation_id = o.id`+s.readableSeries("se")+`)

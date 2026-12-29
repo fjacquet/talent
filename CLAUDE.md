@@ -80,6 +80,8 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **QR-bills** (`web/src/bills`): `readFile.ts`, loaded on use and kept by the service worker, reads every code of a picture or a PDF on the device; `bill.ts`, pure, keeps the Swiss bills. Real bills never enter Git: the tests draw their codes.
 
+**Projects** (`internal/ledger/project.go`, ADR-029): the family's, as a category is; `operation.project_id` keeps an operation out of the budgets, the habits and `rhythm.go` (the average month), never out of reports or balances. A new average leaves projects out too. `FileOperations` changes many operations as one action.
+
 **Hidden amounts**: `amountsHidden()` in `web/src/theme.ts` is read by `Money`, `formatMoney` and `ownText` (quantities, average costs). Print an amount through them, never by hand.
 
 **What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. `/mcp` (`internal/httpapi/mcp.go`, off unless `TALENT_MCP=on`) answers a person's own AI assistant with what that person reads, amounts and labels included, through `ledger.Service` reads only, under a personal token (`auth/token.go`). Send nothing more without asking.

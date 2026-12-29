@@ -1451,7 +1451,7 @@ h4 {
   padding-block: 0.25rem;
 }
 
-.op a {
+.op > :is(a, label) {
   display: grid;
   grid-template-columns: 42px 1fr auto;
   align-items: center;
@@ -1499,6 +1499,74 @@ h4 {
 
 /* Lists of rows: accounts, devices, categories */
 .list > li + li,
+/* Several being chosen: a box where the logo was. */
+.op > label {
+  cursor: pointer;
+}
+
+.op > label > input {
+  justify-self: center;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.op > label:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* What is done with them: over the bar of a phone, at the top of the list on a computer. */
+.operations > .selection-bar {
+  position: sticky;
+  z-index: 9;
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.selection-bar > p {
+  flex: 1 1 100%;
+  font-weight: 600;
+}
+
+@media (max-width: 899px) {
+  .operations > .selection-bar {
+    position: fixed;
+    justify-content: center;
+    inset: auto 0.5rem calc(4.6rem + var(--safe-bottom));
+    box-shadow: 0 4px 20px #0003;
+  }
+
+  .selection-bar .button {
+    flex: 1 1 auto;
+    padding-inline: 0.6rem;
+  }
+
+  .selection-bar > p {
+    text-align: center;
+  }
+
+  .operations:has(.selection-bar) {
+    padding-bottom: 7rem;
+  }
+}
+
+@media (min-width: 900px) {
+  .selection-bar {
+    top: var(--menubar, 0px);
+  }
+
+  .selection-bar > p {
+    flex: 0 1 auto;
+    margin-right: auto;
+  }
+}
+
 .ops > li + li {
   border-top: 1px solid var(--line);
 }
@@ -4193,6 +4261,100 @@ h2.late {
   fill: var(--danger);
 }
 
+/* The share of a budget that is spoken for. */
+.gauge .fixed,
+.committed .fixed dt::before {
+  fill: var(--link);
+  background: var(--link);
+}
+
+.gauge .adjustable,
+.committed .adjustable dt::before {
+  fill: var(--accent);
+  background: var(--accent);
+}
+
+.committed .left dt::before {
+  background: var(--line);
+}
+
+.committed dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.committed dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.committed dt::before {
+  content: '';
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+}
+
+.committed dd {
+  margin: 0;
+}
+
+.runway-answer {
+  font-size: 1.1rem;
+}
+
+.runway-answer strong {
+  font-size: 1.6rem;
+}
+
+.runway input[type='range'] {
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--link);
+}
+
+@media (min-width: 900px) {
+  .runway:has(> dl) {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: var(--gutter);
+  }
+}
+
+.projects {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.projects :is(th, td) {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-weight: 400;
+}
+
+.projects :is(th, td):first-child {
+  text-align: left;
+}
+
+.projects tbody th {
+  font-weight: 600;
+}
+
+.projects .over {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .gauge .now {
   fill: var(--text);
 }
@@ -4939,7 +5101,7 @@ label.position.pick {
 }
 
 @container (min-width: 40rem) {
-  .op a {
+  .op > :is(a, label) {
     grid-template-columns: 42px minmax(0, 2fr) minmax(0, 3fr) minmax(max-content, 1fr);
     padding-block: 0.35rem;
   }

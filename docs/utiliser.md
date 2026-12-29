@@ -9,7 +9,7 @@ façon et dans le même ordre.
 | --- | --- |
 | **Au quotidien** | Opérations, Remboursements attendus, Tiers |
 | **Banque** | Importer, [Contrôler](controler.md), Lignes à relier, Noms connus |
-| **Budget** | Budgets, Objectifs, [Échéances](echeances.md), Paiements réguliers, Prévision |
+| **Budget** | Budgets, Objectifs, [Projets](projets.md), [Échéances](echeances.md), Paiements réguliers, Prévision |
 | **Placements** | Ma bourse, Prévoyance |
 | **Bilans** | Dépenses et revenus, Patrimoine net, Bilan annuel, Dossier impôts |
 | **Réglages** | Famille, Catégories, Sites et logos, Exporter mes données |
@@ -20,7 +20,7 @@ y reste à faire, ce que l'on y crée ou importe, puis ses écrans.
 ### Sur un ordinateur
 
 Une colonne à gauche a, de haut en bas : **Nouvelle opération**, **À faire** avec le nombre de choses qui
-attendent, **Accueil**, les six espaces et **Comptes**. Le nom d'un espace ouvre sa page, la flèche montre ses
+attendent, **Accueil**, les espaces, **Comptes** et, en dernier, **Réglages**. Le nom d'un espace ouvre sa page, la flèche montre ses
 écrans. L'espace de l'écran affiché est déplié, et l'appareil retient les autres. Sous **Comptes**, des
 raccourcis mènent à chaque compte qui n'est ni masqué ni clôturé, avec son solde. Sur un écran très large,
 les filtres de **Opérations** restent ouverts à droite de la liste.
@@ -141,7 +141,7 @@ devises, créez trois comptes. Un nouveau compte n'est visible que de vous.
 du total. **Clôturer** garde l'historique ; il faut un solde à zéro et aucune opération prévue. **Supprimer**
 enlève un compte sans opération. Pour effacer un compte avec tout ce qu'il contient, par exemple pour repartir de
 zéro, cochez **Supprimer aussi tout ce qu'il contient** : opérations, relevés, lignes de banque et titres partent
-sans retour possible, pour tous ceux qui y ont accès. L'autre côté de ses virements reste sur les autres
+sans retour possible, avec les imports qui n'ont servi qu'à lui, pour tous ceux qui y ont accès. L'autre côté de ses virements reste sur les autres
 comptes, et le même fichier de la banque peut être importé à nouveau.
 
 Pour ranger les comptes à votre façon, choisissez **Changer l'ordre** sur la page Comptes : des flèches
@@ -248,6 +248,19 @@ Si deux personnes modifient la même opération, rien n'est écrasé : Talent mo
 demande laquelle garder. Pour une [série](echeances.md) ou un [mouvement de titres](titres.md), rien n'est
 écrit non plus : le message « Modifié entre-temps » s'affiche, votre saisie reste à l'écran, et la
 nouvelle version se voit en rouvrant.
+
+## Changer plusieurs opérations
+
+Dans **Au quotidien > Opérations**, **Sélectionner** (sous **⋯** sur un téléphone) met une case devant chaque opération.
+Filtrez d'abord si vous voulez, cochez, ou **Tout cocher** : tout ce que montre le filtre, 1 000 opérations au plus. Puis
+**Catégorie** ou [**Projet**](projets.md), dès qu'il y en a un. Changer de filtre recommence le choix.
+
+Un seul **Défaire** remet tout comme avant. Ne se cochent pas : les virements, l'argent d'un mouvement de titres, les
+opérations annulées, celles qu'une échéance a écrites d'avance et celles d'un compte que vous ne pouvez pas modifier. Une
+opération répartie sur plusieurs catégories garde les siennes ; la fenêtre dit combien sont dans ce cas. Une opération
+verrouillée par un relevé se change aussi : ni son montant ni sa date ne bougent.
+
+Pour classer toujours de la même façon un libellé, à l'avenir aussi, faites plutôt une [règle](categories.md#les-regles).
 
 ## Se faire rembourser
 

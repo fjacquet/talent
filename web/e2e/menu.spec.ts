@@ -11,7 +11,7 @@ const computer = { width: 1280, height: 844 }
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Principale' })
 // « À faire » says its number after its name.
 const named = (name: string) => new RegExp(`^${name}(, |$)`)
-const column = ['Nouvelle opération', 'À faire', 'Accueil', 'Au quotidien', 'Banque', 'Budget', 'Placements', 'Bilans', 'Réglages', 'Comptes']
+const column = ['Nouvelle opération', 'À faire', 'Accueil', 'Au quotidien', 'Banque', 'Budget', 'Placements', 'Bilans', 'Comptes', 'Réglages']
 
 async function books(page: Page) {
   const space = await spaceId(page)
@@ -82,7 +82,7 @@ test('a computer has the areas in a column that stays, each over its screens', a
   await books(page)
   await page.goto('/')
   await expect(page.getByRole('navigation')).toHaveCount(1)
-  await expect(nav(page).getByRole('link')).toHaveText([column[0], /^À faire/, ...column.slice(2), /^Courant/])
+  await expect(nav(page).getByRole('link')).toHaveText([column[0], /^À faire/, ...column.slice(2, -1), /^Courant/, 'Réglages'])
 
   // Once the figures are there: the title of the page then takes the focus.
   await page.waitForLoadState('networkidle')
@@ -157,7 +157,7 @@ test('at the top, each area opens on its screens', async ({ page, server, authen
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await expect(title(page, 'Échéances')).toBeVisible()
+  await expect(title(page, 'Projets')).toBeVisible()
   await expect(nav(page).locator('.entry-fold > [aria-current="page"]')).toHaveText('Budget')
   await expect(nav(page).getByRole('link', { name: 'Budgets', exact: true })).toBeHidden()
   await accessible(page, 'areas at the top')

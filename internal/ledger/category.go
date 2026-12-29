@@ -35,6 +35,9 @@ type Category struct {
 	// one that applies, computed in Categories.
 	Tax        string `json:"tax,omitempty"`
 	TaxHeading string `json:"tax_heading,omitempty" db:"-"`
+	// Fixed is whether it is hard to change, as chosen; IsFixed is what applies, computed like TaxHeading.
+	Fixed   *bool `json:"fixed,omitempty"`
+	IsFixed bool  `json:"is_fixed,omitempty" db:"-"`
 	// Names are those of a starting category in each language, as long as it still bears one of them.
 	Names map[string]string `json:"names,omitempty" db:"-"`
 }
@@ -47,6 +50,7 @@ type CategoryInput struct {
 	Icon   string     `json:"icon"`  // the default when absent
 	Color  string     `json:"color"` // the default when absent
 	Tax    string     `json:"tax"`   // what is proposed when absent
+	Fixed  *bool      `json:"fixed"` // likewise
 }
 
 // CategoryPatch changes what it names. Parent counts only when Move is set: nil means the top level.
@@ -55,11 +59,12 @@ type CategoryPatch struct {
 	Icon, Color *string
 	// Tax "" goes back to what is proposed.
 	Tax    *string
+	Fixed  *bool
 	Move   bool
 	Parent *uuid.UUID
 }
 
-const selectCategories = "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, '') FROM category WHERE space_id = " + curSpace
+const selectCategories = "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), fixed FROM category WHERE space_id = " + curSpace
 
 // checkLook refuses an icon or a color that is not of the lists; nil is one that is not given.
 func checkLook(icon, color *string) error {
@@ -99,8 +104,8 @@ func category(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) {
 }
 
 func addCategory(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
-	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax) VALUES ("+curSpace+
-		", $1, $2, $3, $4, $5, $6, nullif($7, ''))", c.ID, c.Name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax)
+	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, fixed) VALUES ("+curSpace+
+		", $1, $2, $3, $4, $5, $6, nullif($7, ''), $8)", c.ID, c.Name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax, c.Fixed)
 	if err != nil {
 		return err
 	}
@@ -110,7 +115,7 @@ func addCategory(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
 // CreateCategory adds a category.
 func (s *Service) CreateCategory(ctx context.Context, who store.Who, in CategoryInput) (out Category, err error) {
 	out = Category{ID: uuid.NewV7(), Sense: in.Sense, Parent: in.Parent,
-		Icon: cmp.Or(in.Icon, Icons[0]), Color: cmp.Or(in.Color, Colors[0]), Tax: in.Tax}
+		Icon: cmp.Or(in.Icon, Icons[0]), Color: cmp.Or(in.Color, Colors[0]), Tax: in.Tax, Fixed: in.Fixed}
 	if out.Name, err = cleanName(in.Name, "name"); err != nil {
 		return out, err
 	}
@@ -151,8 +156,9 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 		_, err = tx.Exec(ctx, `UPDATE category SET name = coalesce($2, name), sense = coalesce($3, sense),
 			parent_id = CASE WHEN $4 THEN $5::uuid ELSE parent_id END,
 			icon = coalesce($6, icon), color = coalesce($7, color),
-			tax = CASE WHEN $8::text IS NULL THEN tax ELSE nullif($8, '') END WHERE space_id = `+curSpace+` AND id = $1`,
-			id, p.Name, p.Sense, p.Move, p.Parent, p.Icon, p.Color, p.Tax)
+			tax = CASE WHEN $8::text IS NULL THEN tax ELSE nullif($8, '') END,
+			fixed = coalesce($9, fixed) WHERE space_id = `+curSpace+` AND id = $1`,
+			id, p.Name, p.Sense, p.Move, p.Parent, p.Icon, p.Color, p.Tax, p.Fixed)
 		if err != nil {
 			return err
 		}
