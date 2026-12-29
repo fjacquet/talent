@@ -1,5 +1,5 @@
 // The two lists of the bank area: what is left to check and to link, only on accounts one may change.
-import { account, call, member, share, spaceId, start } from './app'
+import { accessible, account, call, member, share, spaceId, start } from './app'
 import { camt, iban } from './bank-files'
 import { expect, test, title } from './fixtures'
 
@@ -32,10 +32,14 @@ test('the bank area leads to what is left to check', async ({ page, server, brow
   await expect(rows).toHaveText([/Courant.*n’est pas contrôlé/, /Espèces/])
   // A name that nothing follows is in sight too.
   await expect(rows.last().locator('.name')).toBeVisible()
+  await accessible(page, 'bank control')
+  await page.setViewportSize({ width: 390, height: 844 })
   await rows.first().click()
   await expect(page).toHaveURL(new RegExp(`/accounts/${courant}/statements`))
   await page.goto('/bank/lines')
   await expect(rows).toHaveText([/Courant.*1 ligne/])
+  await accessible(page, 'bank lines')
+  await page.setViewportSize({ width: 390, height: 844 })
   await rows.first().click()
   await expect(page).toHaveURL(new RegExp(`/accounts/${courant}/lines`))
 

@@ -784,6 +784,11 @@ h4 {
   font-size: 1.9rem;
 }
 
+.net-now .hint {
+  display: block;
+  color: var(--on-brand-soft);
+}
+
 .hero .money,
 .hero .out-of-range {
   white-space: normal;

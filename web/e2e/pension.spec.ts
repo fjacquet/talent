@@ -1,10 +1,11 @@
 // A pension account: apart from the total, and what was paid into a 3a this year.
-import { accessible, account, call, spaceId, start } from './app'
+import { accessible, account, call, member, share, spaceId, start } from './app'
 import { expect, test } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
 
-test('a 3a account shows what was paid this year', async ({ page, server, authenticator: _ }) => {
+test('a 3a account shows what was paid this year', async ({ page, server, browser, authenticator: _ }) => {
+  test.slow()
   await start(page, server)
   const space = await spaceId(page)
   await page.goto('/pension')
@@ -46,4 +47,12 @@ test('a 3a account shows what was paid this year', async ({ page, server, authen
   await expect(page.locator('.totals')).toContainText(/4.000,00\sCHF/)
   await expect(page.getByText(new RegExp(`Versé en ${new Date().getFullYear()} : 4.000,00\\sCHF`))).toBeVisible()
   await accessible(page, 'pension')
+
+  // A balance alone: the sum, as on the accounts page, and no word of which account or which pillar.
+  const noe = await member(page, server, browser)
+  await share(page, space, pillar, noe.id, 'balance')
+  await noe.page.goto('/pension')
+  await expect(noe.page.locator('.totals')).toContainText(/4.000,00\sCHF/)
+  await expect(noe.page.locator('.page-body')).not.toContainText(/Pilier|3a|Versé/)
+  await noe.context.close()
 })

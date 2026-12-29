@@ -21,12 +21,12 @@ export function PensionPage() {
   const data = query.data
   const list = sections(data?.accounts ?? [])
     .flatMap((s) => s.accounts)
-    .filter((a) => a.pension && !a.closed)
+    .filter((a) => a.pension && !a.closed && a.level !== 'balance')
   return (
     <Page title={t('pension')}>
       {!data ? (
         <Pending queries={[query]} />
-      ) : !list.length ? (
+      ) : !list.length && !data.pension?.length ? (
         <Card className="empty">
           <p>{t('pensionMark')}</p>
         </Card>
@@ -34,6 +34,7 @@ export function PensionPage() {
         <>
           <PensionLine data={data} />
           {data.pension?.length && list.some((a) => a.in_total) ? <p className="hint">{t('pensionSumOut')}</p> : null}
+          {/* A balance alone never says which account is a pension one: it is in the sum, not in the list. */}
           <ul className="card list fill">
             {list.map((account) => (
               <li key={account.id} className="account">
