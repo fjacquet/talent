@@ -146,7 +146,7 @@ func (s *Service) exportPayees(ctx context.Context, tx pgx.Tx, doc *Document, lo
 // exportAccounts reads the accounts as the person sees each, and names their pictures.
 func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, logos *[]*ExportLogo) (err error) {
 	logo := namingIn(logos)
-	accounts, err := s.accounts(ctx, tx, uuid.Nil())
+	held, err := s.AccountsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return err
 	}
@@ -187,7 +187,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 		return err
 	}, "SELECT account_id, user_id, level FROM account_access WHERE space_id = "+base.CurSpace+mine+" ORDER BY account_id, level DESC, user_id")
 	doc.Accounts = []ExportAccount{}
-	for _, a := range accounts {
+	for _, a := range held {
 		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, Closed: a.Closed, Level: a.Level, Pension: a.Pension,
 			Balance: a.Balance, Note: a.Note, OpeningBalance: a.OpeningBalance, OpeningDate: a.OpeningDate, Group: a.Group,
 			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID], Minimum: a.Minimum,

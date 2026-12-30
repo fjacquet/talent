@@ -434,7 +434,7 @@ func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.
 	if err != nil {
 		return out, err
 	}
-	if err := checkNote(in.Note); err != nil {
+	if err := CheckNote(in.Note); err != nil {
 		return out, err
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {

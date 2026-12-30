@@ -227,13 +227,13 @@ func (in TransferInput) drafts() (out, arrival Operation, err error) {
 	if moved.Currency == in.Received.Currency && !base.SameMoney(&moved, &in.Received) {
 		return out, arrival, &terms.ErrRule{Code: "transfer_amounts"}
 	}
-	if err = checkDate(string(in.Date), "date"); err != nil {
+	if err = CheckDate(string(in.Date), "date"); err != nil {
 		return
 	}
-	if err = checkNote(in.Note); err != nil {
+	if err = CheckNote(in.Note); err != nil {
 		return
 	}
-	if err = checkNote(in.ReceivedNote); err != nil {
+	if err = CheckNote(in.ReceivedNote); err != nil {
 		return
 	}
 	side := func(id, account uuid.UUID, amount, transferred money.Money, note string) Operation {

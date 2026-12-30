@@ -399,7 +399,7 @@ func (s *Service) SetGoal(ctx context.Context, who store.Who, id uuid.UUID, in G
 		return id, base.Invalid("target")
 	}
 	if in.Due != nil {
-		if err := checkDate(string(*in.Due), "due_on"); err != nil {
+		if err := CheckDate(string(*in.Due), "due_on"); err != nil {
 			return id, err
 		}
 	}

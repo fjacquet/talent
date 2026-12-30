@@ -694,7 +694,7 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until t
 // ahead at most.
 func (s *Service) Schedules(ctx context.Context, who store.Who, until terms.Date) (list []Schedule, err error) {
 	if until != "" {
-		if err := checkDate(string(until), "until"); err != nil {
+		if err := CheckDate(string(until), "until"); err != nil {
 			return nil, err
 		}
 	}
@@ -780,7 +780,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 // day and after go, the confirmed ones stay. One of which nothing is left goes as a whole.
 func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUID, version int, from terms.Date) error {
 	if from != "" {
-		if err := checkDate(string(from), "from"); err != nil {
+		if err := CheckDate(string(from), "from"); err != nil {
 			return err
 		}
 	}

@@ -67,7 +67,7 @@ func (r *ReportSettings) check() (err error) {
 		field string
 	}{{r.From, "from"}, {r.To, "to"}} {
 		if d.day != "" {
-			if err := checkDate(string(d.day), d.field); err != nil {
+			if err := CheckDate(string(d.day), d.field); err != nil {
 				return err
 			}
 		}

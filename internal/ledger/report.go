@@ -262,7 +262,7 @@ const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id
 // parameter n, else those in the total.
 func scope(n int) string {
 	id := "$" + strconv.Itoa(n) + "::uuid"
-	return " WHERE a.space_id = " + base.CurSpace + " AND CASE WHEN " + id + " IS NULL THEN " + inTotal + " ELSE a.id = " + id + " END"
+	return " WHERE a.space_id = " + base.CurSpace + " AND CASE WHEN " + id + " IS NULL THEN " + InTotal + " ELSE a.id = " + id + " END"
 }
 
 // scope is that of the lines asked for, q.Account being the parameter n: with Securities, null there, it is
@@ -390,7 +390,7 @@ func (q NetWorthQuery) check() error {
 		field string
 	}{{from, "from"}, {to, "to"}} {
 		if d.day != "" {
-			if err := checkDate(string(d.day), d.field); err != nil {
+			if err := CheckDate(string(d.day), d.field); err != nil {
 				return err
 			}
 		}

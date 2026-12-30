@@ -187,13 +187,13 @@ func (p TransferPatch) check() error {
 		return base.Invalid("fee_category_id")
 	}
 	if p.Date != nil {
-		if err := checkDate(string(*p.Date), "date"); err != nil {
+		if err := CheckDate(string(*p.Date), "date"); err != nil {
 			return err
 		}
 	}
 	for _, note := range []*string{p.Note, p.ReceivedNote} {
 		if note != nil {
-			if err := checkNote(*note); err != nil {
+			if err := CheckNote(*note); err != nil {
 				return err
 			}
 		}

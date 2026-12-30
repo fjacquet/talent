@@ -111,7 +111,7 @@ const maxSplits = 100
 func checkDates(dates ...*terms.Date) error {
 	for i, d := range dates {
 		if d != nil {
-			if err := checkDate(string(*d), [...]string{"operated_on", "booked_on", "value_on"}[i]); err != nil {
+			if err := CheckDate(string(*d), [...]string{"operated_on", "booked_on", "value_on"}[i]); err != nil {
 				return err
 			}
 		}
@@ -140,7 +140,7 @@ func lines(in []SplitInput, patch bool) ([]Split, error) {
 		if l.Amount.Currency == "" {
 			return nil, base.Invalid("splits")
 		}
-		if err := checkNote(l.Note); err != nil {
+		if err := CheckNote(l.Note); err != nil {
 			return nil, err
 		}
 		out[i] = Split{ID: uuid.NewV7(), Kind: l.Kind, Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note,
@@ -180,7 +180,7 @@ func (in OperationInput) draft() (o Operation, err error) {
 	if err := checkDates(in.OperatedOn, in.BookedOn, in.ValueOn); err != nil {
 		return o, err
 	}
-	if err := checkNote(in.Note); err != nil {
+	if err := CheckNote(in.Note); err != nil {
 		return o, err
 	}
 	o = Operation{ID: in.ID, Account: in.Account, Amount: in.Amount, OperatedOn: in.OperatedOn, BookedOn: in.BookedOn,
@@ -424,7 +424,7 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 		}
 	}
 	if p.Note != nil {
-		if err := checkNote(*p.Note); err != nil {
+		if err := CheckNote(*p.Note); err != nil {
 			return out, err
 		}
 	}

@@ -368,7 +368,7 @@ func (in StatementInput) fits(from, currency string, latest terms.Date) error {
 
 // OpenStatement starts the draft of an account, one at most.
 func (s *Service) OpenStatement(ctx context.Context, who store.Who, account uuid.UUID, in StatementInput) (out StatementView, err error) {
-	if err := checkDate(in.To, "to_on"); err != nil {
+	if err := CheckDate(in.To, "to_on"); err != nil {
 		return out, err
 	}
 	if in.Closing.Currency == "" {

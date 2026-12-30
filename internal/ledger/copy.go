@@ -42,10 +42,10 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 	out = Copy{User: who.User, Operations: []Operation{},
 		From: terms.Date(s.db.Now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		if out.Accounts.Accounts, err = s.accounts(ctx, tx, uuid.Nil()); err != nil {
+		if out.Accounts.Accounts, err = s.AccountsTx(ctx, tx, uuid.Nil()); err != nil {
 			return err
 		}
-		if err = out.Accounts.sum(); err != nil {
+		if err = out.Accounts.Sum(); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")

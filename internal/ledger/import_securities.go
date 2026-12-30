@@ -855,12 +855,12 @@ func (d *importDraft) missing() (out []money.Money) {
 
 // startStands reports that no movement but those of the action seq is before the starts it would give
 // back: editing the account refuses that too.
-func (s *Service) startStands(ctx context.Context, tx pgx.Tx, seq int64, moved []movedOpening) (bool, error) {
+func (s *Service) startStands(ctx context.Context, tx pgx.Tx, seq int64, moved []MovedOpening) (bool, error) {
 	for _, m := range moved {
 		var early bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+base.CurSpace+` AND account_id = $1
 			AND day < $2::text::date AND id NOT IN (SELECT object_id FROM change_log WHERE space_id = `+base.CurSpace+`
-			AND seq = $3 AND object = 'trade'))`, m.account, m.before.Date, seq).Scan(&early); err != nil || early {
+			AND seq = $3 AND object = 'trade'))`, m.Account, m.Before.Date, seq).Scan(&early); err != nil || early {
 			return false, err
 		}
 	}

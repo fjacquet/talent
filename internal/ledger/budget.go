@@ -502,7 +502,7 @@ func (s *Service) asOf(ctx context.Context, tx pgx.Tx, date terms.Date) (time.Ti
 	if date == "" {
 		return s.db.Today(ctx, tx)
 	}
-	if err := checkDate(string(date), "date"); err != nil {
+	if err := CheckDate(string(date), "date"); err != nil {
 		return time.Time{}, err
 	}
 	return time.Parse(time.DateOnly, string(date))
@@ -636,7 +636,7 @@ func (s *Service) setBudgetAccounts(ctx context.Context, tx pgx.Tx, budget uuid.
 }
 
 func dayOfDate(d terms.Date, field string) (time.Time, error) {
-	if err := checkDate(string(d), field); err != nil {
+	if err := CheckDate(string(d), field); err != nil {
 		return time.Time{}, err
 	}
 	return time.Parse(time.DateOnly, string(d))

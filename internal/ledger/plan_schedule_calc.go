@@ -129,11 +129,11 @@ func checkRepeat(t Template, r Rule, remind int) error {
 	case remind < 0 || remind > 14:
 		return base.Invalid("remind_days")
 	}
-	if err := checkDate(string(r.Start), "start"); err != nil {
+	if err := CheckDate(string(r.Start), "start"); err != nil {
 		return err
 	}
 	if r.Until != nil {
-		if err := checkDate(string(*r.Until), "until"); err != nil {
+		if err := CheckDate(string(*r.Until), "until"); err != nil {
 			return err
 		}
 		if *r.Until < r.Start {

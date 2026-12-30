@@ -160,7 +160,7 @@ func (s *Service) flows(ctx context.Context, tx pgx.Tx) ([]*flow, error) {
 	if !s.db.SkipAccessChecks() {
 		level = " AND x.level >= 2"
 	}
-	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.currency, `+inTotal+`, a.type, balance_today(a.id)::text,
+	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.currency, `+InTotal+`, a.type, balance_today(a.id)::text,
 		CASE WHEN v.minimum_currency = a.currency THEN v.minimum::text END
 		FROM account a
 		JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+base.CurUser+`

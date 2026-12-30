@@ -165,7 +165,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 				a.Unpriced = append(a.Unpriced, Unpriced{Currency: currency})
 			}
 		}
-		slices.SortFunc(a.Unpriced, compareUnpriced)
+		slices.SortFunc(a.Unpriced, CompareUnpriced)
 		a.Unpriced = slices.Compact(a.Unpriced)
 	}
 	return nil

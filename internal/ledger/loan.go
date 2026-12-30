@@ -227,7 +227,7 @@ func reckon(t LoanTerms, capital money.Money, opened terms.Date, records []loanR
 
 // loanAccount is the account of a loan that the caller reads; any other is not found.
 func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (Account, error) {
-	a, err := s.account(ctx, tx, id)
+	a, err := s.AccountTx(ctx, tx, id)
 	if err != nil {
 		return a, err
 	}
@@ -336,7 +336,7 @@ func (in *LoanInput) check(currency string) error {
 	if in.Kind != "fixed" {
 		in.Count = 0
 	}
-	if err := checkDate(string(in.FirstOn), "first_on"); err != nil {
+	if err := CheckDate(string(in.FirstOn), "first_on"); err != nil {
 		return err
 	}
 	if err := base.CheckAmount(in.Insurance, currency); err != nil {
@@ -344,7 +344,7 @@ func (in *LoanInput) check(currency string) error {
 	}
 	seen := map[terms.Date]bool{}
 	for _, r := range in.Rates {
-		if err := checkDate(string(r.From), "from_on"); err != nil {
+		if err := CheckDate(string(r.From), "from_on"); err != nil {
 			return err
 		}
 		if seen[r.From] {
@@ -474,13 +474,13 @@ type instalment struct {
 
 // instalmentOf checks in against the terms of the loan, in currency and opened on that day.
 func instalmentOf(t LoanTerms, currency string, opened terms.Date, in InstalmentInput) (out instalment, err error) {
-	if err := checkDate(string(in.Day), "day"); err != nil {
+	if err := CheckDate(string(in.Day), "day"); err != nil {
 		return out, err
 	}
 	if !slices.Contains(loanDays(t.FirstOn, t.Every, t.Count, opened, nil), string(in.Day)) {
 		return out, base.Invalid("day")
 	}
-	if err := checkDate(string(in.Date), "date"); err != nil {
+	if err := CheckDate(string(in.Date), "date"); err != nil {
 		return out, err
 	}
 	for _, part := range []struct {
@@ -722,7 +722,7 @@ func (s *Service) loansDue(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID,
 		return nil, err
 	}
 	for _, id := range ids {
-		a, err := s.account(ctx, tx, id)
+		a, err := s.AccountTx(ctx, tx, id)
 		if err != nil {
 			return nil, err
 		}

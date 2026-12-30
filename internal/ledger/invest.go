@@ -236,7 +236,7 @@ type draftTrade struct {
 
 // build checks in against the holding h it moves; to is the other side of a swap.
 func build(in TradeInput, h Holding, to *Holding, accountCurrency string) (d draftTrade, err error) {
-	if err := checkDate(string(in.Day), "day"); err != nil {
+	if err := CheckDate(string(in.Day), "day"); err != nil {
 		return d, err
 	}
 	d.account = h.Account
@@ -560,7 +560,7 @@ func (s *Service) CreateTrade(ctx context.Context, who store.Who, in TradeInput)
 		}
 		// First the account: the day of the movement is then one of its days.
 		if in.Opening != nil {
-			if err := s.moveFor(ctx, tx, seq, d.account, *in.Opening); err != nil {
+			if err := s.MoveForTx(ctx, tx, seq, d.account, *in.Opening); err != nil {
 				return err
 			}
 		}
@@ -1041,7 +1041,7 @@ func alike(h Holding, isin, symbol, currency string) bool {
 	return symbol != "" && h.Symbol == symbol
 }
 
-func checkPriceDay(day terms.Date) error { return checkDate(string(day), "day") }
+func checkPriceDay(day terms.Date) error { return CheckDate(string(day), "day") }
 
 // notClosed refuses a change on a closed account.
 func notClosed(ctx context.Context, tx pgx.Tx, account uuid.UUID) error {

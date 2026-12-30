@@ -108,7 +108,7 @@ func (s *Service) DeleteAccount(ctx context.Context, who store.Who, id uuid.UUID
 		if err := s.db.Require(ctx, tx, id, terms.LevelHolder); err != nil {
 			return err
 		}
-		before, err := s.account(ctx, tx, id)
+		before, err := s.AccountTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}

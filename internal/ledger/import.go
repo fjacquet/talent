@@ -404,7 +404,7 @@ func (a *fileAccount) fromRows(format string, rows []statement.Row) {
 		a.opening, a.closing = balances(rows, a.currency)
 	}
 	for _, d := range []*string{&a.from, &a.to} {
-		if *d != "" && checkDate(*d, "date") != nil {
+		if *d != "" && CheckDate(*d, "date") != nil {
 			*d = ""
 		}
 	}
@@ -988,13 +988,13 @@ func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *impor
 		in.OpeningDate = *n.OpeningDate
 	}
 	// The IBAN, else what names a pocket or a card, so that a later file finds the account.
-	if iban, err := cleanIBAN(a.key); err == nil {
+	if iban, err := CleanIBAN(a.key); err == nil {
 		in.IBAN = iban
 	}
-	if err := in.check(); err != nil {
+	if err := in.Check(); err != nil {
 		return uuid.Nil(), err
 	}
-	account, err := s.addAccount(ctx, tx, seq, in)
+	account, err := s.AddAccountTx(ctx, tx, seq, in)
 	return account.ID, err
 }
 
@@ -1045,7 +1045,7 @@ func (s *Service) Imports(ctx context.Context, who store.Who) (list []ImportSumm
 func maskKey(format, key string, used map[string]bool, currency string) string {
 	shown := key
 	if format != "revolut" && !strings.HasPrefix(key, "revolut:") && len([]rune(key)) > 4 {
-		shown = "•••• " + last4(key)
+		shown = "•••• " + Last4(key)
 	}
 	out := shown
 	for n := 2; used[out+"\x00"+currency]; n++ {
