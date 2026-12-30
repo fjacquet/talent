@@ -209,7 +209,7 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 		changed = 0
 		var to Category
 		if f.Category.Value != nil {
-			if to, err = category(ctx, tx, *f.Category.Value); errors.Is(err, terms.ErrNotFound) {
+			if to, err = CategoryTx(ctx, tx, *f.Category.Value); errors.Is(err, terms.ErrNotFound) {
 				return base.Invalid("category_id")
 			} else if err != nil {
 				return err

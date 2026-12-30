@@ -75,7 +75,7 @@ func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, 
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, selectCategories)
+		rows, err := tx.Query(ctx, SelectCategories)
 		if err != nil {
 			return err
 		}
@@ -88,7 +88,7 @@ func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, 
 		if err != nil {
 			return err
 		}
-		out, err = rhythmReport(month, flows, first, sums, categories, s.fixed(categories))
+		out, err = rhythmReport(month, flows, first, sums, categories, s.Fixed(categories))
 		return err
 	})
 	return out, err

@@ -92,11 +92,11 @@ func (s *Service) payeeMerge(ctx context.Context, tx pgx.Tx, from, into uuid.UUI
 }
 
 func (s *Service) categoryMerge(ctx context.Context, tx pgx.Tx, from, into uuid.UUID) (m merged, p MergePreview, err error) {
-	f, err := category(ctx, tx, from)
+	f, err := CategoryTx(ctx, tx, from)
 	if err != nil {
 		return m, p, err
 	}
-	t, err := category(ctx, tx, into)
+	t, err := CategoryTx(ctx, tx, into)
 	if err != nil {
 		return m, p, err
 	}
@@ -139,7 +139,7 @@ func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID
 		// Before the merge: the rules would go with the category that it removes.
 		if m.Kind == "category" {
 			// shortcut: undoing the merge leaves the alias on the category that stays; its owner sets it back.
-			if _, err := tx.Exec(ctx, moveAliases, from, into); err != nil {
+			if _, err := tx.Exec(ctx, MoveAliases, from, into); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, "SELECT move_rules($1, $2, $3)", from, into, seq); err != nil {

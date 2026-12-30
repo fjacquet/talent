@@ -281,7 +281,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	out.Operations = []Operation{}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if f.Alias != nil {
-			if w.args[q.aliasAt], err = payeesOf(ctx, tx, *f.Alias); err != nil {
+			if w.args[q.aliasAt], err = PayeesOfTx(ctx, tx, *f.Alias); err != nil {
 				return err
 			}
 		}

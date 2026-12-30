@@ -912,14 +912,14 @@ func (d *importDraft) answerRows(ctx context.Context, tx pgx.Tx, choices []RowCh
 			return nil, base.Invalid("rows")
 		}
 		if p := c.Choice.Payee; p != nil {
-			clean, err := cleanPayee(*p)
+			clean, err := CleanPayee(*p)
 			if err != nil {
 				return nil, err
 			}
 			c.Choice.Payee = &clean
 		}
 		if id := c.Choice.Category.Value; id != nil {
-			if _, err := category(ctx, tx, *id); err != nil {
+			if _, err := CategoryTx(ctx, tx, *id); err != nil {
 				return nil, base.Invalid("category_id")
 			}
 		}

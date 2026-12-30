@@ -682,7 +682,7 @@ func addBudgetLine(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency st
 		return err
 	}
 	if in.Category != nil {
-		c, err := category(ctx, tx, *in.Category)
+		c, err := CategoryTx(ctx, tx, *in.Category)
 		if errors.Is(err, terms.ErrNotFound) {
 			return base.Invalid("category_id")
 		} else if err != nil {

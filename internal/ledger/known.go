@@ -48,14 +48,14 @@ type knownKey struct{ kind, sense, label string }
 
 // learnt is what the files of camt-csv and sites.yaml say.
 type learnt struct {
-	categories      []startingCategory
+	categories      []StartingCategory
 	names           map[string]map[string]string // by sense, then by name: the category
 	labelled, sites []string
 }
 
 func readKnown(files KnownFiles) (in learnt, err error) {
 	if files.Categories != "" {
-		if in.categories, err = completeCategories([]byte(files.Categories)); err != nil {
+		if in.categories, err = CompleteCategories([]byte(files.Categories)); err != nil {
 			return in, base.Invalid("categories")
 		}
 	}
@@ -89,10 +89,10 @@ func (ids categoryNames) know(name string, id uuid.UUID) {
 
 // translate adds the names of list under which the family knows none yet, where it has the category
 // under another language: a family created in another language has the same categories under other names.
-func (ids categoryNames) translate(list []startingCategory) {
+func (ids categoryNames) translate(list []StartingCategory) {
 	for _, c := range list {
 		for _, l := range terms.Languages {
-			if id, there := ids[base.LabelKey(c.in(l))]; there {
+			if id, there := ids[base.LabelKey(c.In(l))]; there {
 				ids.know(c.Name, id)
 			}
 		}
@@ -107,7 +107,7 @@ type knownColumns struct {
 
 // knownLabels makes the labels of the words of the categories, then of the names, and counts both.
 // ids holds every category of listed; a name of another is given back as unknown.
-func knownLabels(listed []startingCategory, names map[string]map[string]string, ids categoryNames) (
+func knownLabels(listed []StartingCategory, names map[string]map[string]string, ids categoryNames) (
 	out knownColumns, words, named int, unknown []UnknownLabel) {
 	seen := map[knownKey]bool{}
 	add := func(kind, sense, text string, category uuid.UUID) bool {
@@ -180,8 +180,8 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 
 // categoryNames are the categories of the family under their names, and under those of the starting
 // categories and of listed.
-func (s *Service) categoryNames(ctx context.Context, tx pgx.Tx, listed []startingCategory) (categoryNames, error) {
-	rows, err := tx.Query(ctx, selectCategories+" ORDER BY id")
+func (s *Service) categoryNames(ctx context.Context, tx pgx.Tx, listed []StartingCategory) (categoryNames, error) {
+	rows, err := tx.Query(ctx, SelectCategories+" ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -199,13 +199,13 @@ func (s *Service) categoryNames(ctx context.Context, tx pgx.Tx, listed []startin
 }
 
 // addListed makes the categories of listed that the family lacks, adds them to ids and counts them.
-func addListed(ctx context.Context, tx pgx.Tx, seq int64, listed []startingCategory, ids categoryNames) (made int, err error) {
+func addListed(ctx context.Context, tx pgx.Tx, seq int64, listed []StartingCategory, ids categoryNames) (made int, err error) {
 	for _, x := range listed {
 		if _, there := ids[base.LabelKey(x.Name)]; there {
 			continue
 		}
 		c := Category{ID: uuid.NewV7(), Name: x.Name, Sense: x.Sense, Icon: x.Icon, Color: x.Color}
-		if err := addCategory(ctx, tx, seq, c); err != nil {
+		if err := AddCategoryTx(ctx, tx, seq, c); err != nil {
 			return made, err
 		}
 		if err := markCategory(ctx, tx, c.ID, x); err != nil {
@@ -263,7 +263,7 @@ func (s *Service) SetKnownLabel(ctx context.Context, who store.Who, l KnownLabel
 		return err
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		if _, err := category(ctx, tx, l.Category); err != nil {
+		if _, err := CategoryTx(ctx, tx, l.Category); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
@@ -298,7 +298,7 @@ func (s *Service) ExportKnown(ctx context.Context, who store.Who, file string) (
 	}
 	var out any
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")
+		rows, err := tx.Query(ctx, SelectCategories+" ORDER BY name, id")
 		if err != nil {
 			return err
 		}

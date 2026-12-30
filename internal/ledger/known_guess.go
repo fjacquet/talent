@@ -39,12 +39,12 @@ func (v votes) winner(least, percent int) *uuid.UUID {
 	return nil
 }
 
-type knownNames struct {
+type KnownNames struct {
 	exact    map[inSense]uuid.UUID
 	cleaned  map[inSense]votes
 	families map[inSense]votes // by the words that names begin with
 	words    []knownRule       // the first one found counts
-	aliases  aliases
+	aliases  AliasIndex
 }
 
 // beginnings are the first words of a name, then one less each time. One that says nothing, an article or
@@ -52,7 +52,7 @@ type knownNames struct {
 func beginnings(name string) (list []string) {
 	words := strings.Fields(name)
 	for n := len(words); n > 0; n-- {
-		if slices.ContainsFunc(words[:n], func(w string) bool { return utf8.RuneCountInString(w) > 2 && !particles[w] }) {
+		if slices.ContainsFunc(words[:n], func(w string) bool { return utf8.RuneCountInString(w) > 2 && !Particles[w] }) {
 			list = append(list, strings.Join(words[:n], " "))
 		}
 	}
@@ -61,8 +61,8 @@ func beginnings(name string) (list []string) {
 
 func cleanKey(text string) string { return base.LabelKey(statement.Alike(text)) }
 
-func newKnownNames(rules []knownRule) *knownNames {
-	k := &knownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil, nil}
+func newKnownNames(rules []knownRule) *KnownNames {
+	k := &KnownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil, nil}
 	vote := func(in map[inSense]votes, key inSense, category uuid.UUID) {
 		if in[key] == nil {
 			in[key] = votes{}
@@ -84,17 +84,17 @@ func newKnownNames(rules []knownRule) *knownNames {
 	return k
 }
 
-// guess looks for the whole text among the known names, then for the category of the alias that takes it,
+// Guess looks for the whole text among the known names, then for the category of the alias that takes it,
 // then for the names that read the same once cleaned, then for the family of names that begin alike, then for a known word. Of two texts, the first
 // decides within a step.
-func (k *knownNames) guess(sense string, texts ...string) *uuid.UUID {
+func (k *KnownNames) Guess(sense string, texts ...string) *uuid.UUID {
 	for _, text := range texts {
 		if id, ok := k.exact[inSense{sense, base.LabelKey(text)}]; ok {
 			return &id
 		}
 	}
 	for _, text := range texts {
-		if a := k.aliases.of(statement.CleanPayee(text)); a != nil && a.Category != nil && (a.sense == sense || a.sense == "both") {
+		if a := k.aliases.Of(statement.CleanPayee(text)); a != nil && a.Category != nil && (a.sense == sense || a.sense == "both") {
 			return a.Category
 		}
 	}
@@ -122,7 +122,7 @@ func (k *knownNames) guess(sense string, texts ...string) *uuid.UUID {
 	return nil
 }
 
-func loadKnown(ctx context.Context, tx pgx.Tx) (*knownNames, error) {
+func LoadKnownTx(ctx context.Context, tx pgx.Tx) (*KnownNames, error) {
 	rows, err := tx.Query(ctx, `SELECT k.kind, k.sense, k.label, k.written, c.sense, k.category_id
 		FROM known_label k JOIN category c ON c.space_id = k.space_id AND c.id = k.category_id
 		WHERE k.space_id = `+base.CurSpace+` ORDER BY k.position, k.label`)
@@ -136,9 +136,9 @@ func loadKnown(ctx context.Context, tx pgx.Tx) (*knownNames, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, err := loadAliases(ctx, tx)
+	list, err := LoadAliasesTx(ctx, tx)
 	known := newKnownNames(rules)
-	known.aliases = byStart(list)
+	known.aliases = ByStart(list)
 	return known, err
 }
 
@@ -154,9 +154,9 @@ func (s *Service) GuessCategory(ctx context.Context, who store.Who, text string)
 		return g, base.Invalid("prefix")
 	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		known, err := loadKnown(ctx, tx)
+		known, err := LoadKnownTx(ctx, tx)
 		if err == nil {
-			g = Guess{known.guess("expense", text), known.guess("income", text)}
+			g = Guess{known.Guess("expense", text), known.Guess("income", text)}
 		}
 		return err
 	})

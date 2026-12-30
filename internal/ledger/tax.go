@@ -372,7 +372,7 @@ func taxUncategorized(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, star
 
 // taxCategories are the categories of each heading.
 func (s *Service) taxCategories(ctx context.Context, tx pgx.Tx) (map[string][]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, selectCategories)
+	rows, err := tx.Query(ctx, SelectCategories)
 	if err != nil {
 		return nil, err
 	}
@@ -381,7 +381,7 @@ func (s *Service) taxCategories(ctx context.Context, tx pgx.Tx) (map[string][]uu
 		return nil, err
 	}
 	out := map[string][]uuid.UUID{}
-	for id, heading := range taxHeadings(list, s.proposedHeadings(list)) {
+	for id, heading := range TaxHeadings(list, s.ProposedHeadings(list)) {
 		out[heading] = append(out[heading], id)
 	}
 	return out, nil

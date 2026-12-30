@@ -543,7 +543,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 		}
 	}
 	found := map[string]PayeeSuggestion{}
-	result, err := tx.Query(ctx, payeesByName, wanted)
+	result, err := tx.Query(ctx, PayeesByName, wanted)
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +577,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 	_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) SELECT "+base.CurSpace+", id, name, "+base.CurUser+
 		" FROM unnest($1::uuid[], $2::text[]) x(id, name)", ids, fresh)
 	if err == nil {
-		err = takeKnownLogos(ctx, tx, ids, fresh)
+		err = TakeKnownLogosTx(ctx, tx, ids, fresh)
 	}
 	return out, err
 }

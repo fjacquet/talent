@@ -131,11 +131,11 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 			return err
 		}
 		if q.By == "payee" {
-			list, err := loadAliases(ctx, tx)
+			list, err := LoadAliasesTx(ctx, tx)
 			if err != nil {
 				return err
 			}
-			parents, children = underAliases(parents, byStart(list), bad)
+			parents, children = underAliases(parents, ByStart(list), bad)
 		}
 		out.Currencies, out.OutOfRange = spendingSections(parents, children, bad)
 		return nil

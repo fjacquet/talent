@@ -50,7 +50,7 @@ func TestGuessFromKnownNames(t *testing.T) {
 		{"expense", "", "", ""},
 	} {
 		got := ""
-		if id := known.guess(c.sense, c.text, c.payee); id != nil {
+		if id := known.Guess(c.sense, c.text, c.payee); id != nil {
 			got = said[*id]
 		}
 		if got != c.want {

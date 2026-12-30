@@ -191,7 +191,7 @@ type importDraft struct {
 	earlier          map[string]string // starts moved back, as answered
 	categories       map[uuid.UUID]Category
 	ordered          []Category // by id
-	names            *knownNames
+	names            *KnownNames
 	own              []ImportRule    // those of the caller, the winner first
 	members          map[string]bool // words of the names of the family, when suggestions are offered
 	suggestable      int             // merchants without category, when suggestions are offered
@@ -275,7 +275,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 
-	rows, err := tx.Query(ctx, selectCategories+" ORDER BY id")
+	rows, err := tx.Query(ctx, SelectCategories+" ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +283,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.translate(list)
+	s.Translate(list)
 	d.setCategories(list)
 	if s.Suggests {
 		if d.members, err = memberWords(ctx, tx); err != nil {
@@ -293,7 +293,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if d.own, err = rules(ctx, tx); err != nil {
 		return nil, err
 	}
-	d.names, err = loadKnown(ctx, tx)
+	d.names, err = LoadKnownTx(ctx, tx)
 	return d, err
 }
 
@@ -1379,7 +1379,7 @@ func (d *importDraft) chosenCategory(c *Choice) (*uuid.UUID, bool) {
 }
 
 func (d *importDraft) guess(text, payee string, m money.Money) *uuid.UUID {
-	return d.names.guess(senseOf(m), text, payee)
+	return d.names.Guess(senseOf(m), text, payee)
 }
 
 // usedFor is the category of the last operation of each payee, by name in lower case, when that one had

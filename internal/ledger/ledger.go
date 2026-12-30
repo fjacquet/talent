@@ -31,7 +31,7 @@ type Service struct {
 	indices []index
 
 	db        *base.DB
-	starting  []startingCategory
+	starting  []StartingCategory
 	merchants []merchant
 	// Suggests says that an AI service is set: previews then say how many merchants it could be asked about.
 	Suggests bool
@@ -41,7 +41,7 @@ type Service struct {
 func New(db *store.Store, now func() time.Time) *Service {
 	set := &base.Settings{}
 	s := &Service{Settings: set, db: base.New(db, now, set)}
-	if err := s.UseCategories(defaultCategories); err != nil {
+	if err := s.UseCategories(DefaultCategories); err != nil {
 		panic(err) // the file is part of the program, and a test reads it
 	}
 	if err := s.UseMerchants(defaultMerchants); err != nil {

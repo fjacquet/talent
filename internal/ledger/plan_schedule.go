@@ -287,7 +287,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 		// Without its id, by its name; else it is still to be made.
 		if x.PayeeID == nil && x.Payee != "" {
 			var id uuid.UUID
-			err := tx.QueryRow(ctx, payeeByName("$1"), x.Payee).Scan(&id, &x.Payee)
+			err := tx.QueryRow(ctx, PayeeByName("$1"), x.Payee).Scan(&id, &x.Payee)
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue
 			}
@@ -325,7 +325,7 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day terms
 	}
 	for _, o := range ops {
 		if o.PayeeID == nil {
-			if o.PayeeID, o.Payee, err = resolvePayee(ctx, tx, o.Payee); err != nil {
+			if o.PayeeID, o.Payee, err = ResolvePayeeTx(ctx, tx, o.Payee); err != nil {
 				return nil, err
 			}
 		}
@@ -516,7 +516,7 @@ func keep(ctx context.Context, tx pgx.Tx, se *series, had *Template, payee strin
 	}
 	if payee != "" && t.PayeeID == nil {
 		var err error
-		t.PayeeID, t.Payee, err = resolvePayee(ctx, tx, payee)
+		t.PayeeID, t.Payee, err = ResolvePayeeTx(ctx, tx, payee)
 		return err
 	}
 	return nil

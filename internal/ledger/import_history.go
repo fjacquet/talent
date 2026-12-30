@@ -199,7 +199,7 @@ func (d *importDraft) makeCategories(ctx context.Context, tx pgx.Tx, seq int64) 
 			case !p.out:
 				c.Sense = "income"
 			}
-			if err := addCategory(ctx, tx, seq, c); err != nil {
+			if err := AddCategoryTx(ctx, tx, seq, c); err != nil {
 				return err
 			}
 			d.categories[c.ID], p.Category = c, &c.ID

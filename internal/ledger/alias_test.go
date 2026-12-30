@@ -9,12 +9,12 @@ import (
 	"github.com/fjacquet/talent/internal/money"
 )
 
-func aliasesFor(starts map[string][]string, category *uuid.UUID, sense string) aliases {
+func aliasesFor(starts map[string][]string, category *uuid.UUID, sense string) AliasIndex {
 	var list []PayeeAlias
 	for name, s := range starts {
 		list = append(list, PayeeAlias{ID: uuid.NewV7(), Name: name, Starts: s, Category: category, sense: sense})
 	}
-	return byStart(list)
+	return ByStart(list)
 }
 
 func TestAliasTakesByWholeWordsTheLongestStart(t *testing.T) {
@@ -24,7 +24,7 @@ func TestAliasTakesByWholeWordsTheLongestStart(t *testing.T) {
 		"Coop Vitality Sion": "Coop Vitality", "McDonald's Vevey": "McDonald's", "mcdonalds vevey": "McDonald's", "Pharmacie Coop": "", "": "",
 	} {
 		got := ""
-		if a := index.of(name); a != nil {
+		if a := index.Of(name); a != nil {
 			got = a.Name
 		}
 		if got != want {
@@ -35,7 +35,7 @@ func TestAliasTakesByWholeWordsTheLongestStart(t *testing.T) {
 
 func TestAliasInputIsCleaned(t *testing.T) {
 	in := AliasInput{Name: " Coop ", Starts: []string{"COOP", "coop-", "Coop  Prontò"}}
-	if err := in.check(); err != nil || in.Name != "Coop" || !slices.Equal(in.Starts, []string{"coop", "coop pronto"}) {
+	if err := in.Check(); err != nil || in.Name != "Coop" || !slices.Equal(in.Starts, []string{"coop", "coop pronto"}) {
 		t.Errorf("%+v %v", in, err)
 	}
 	many := make([]string, maxStarts+1)
@@ -43,7 +43,7 @@ func TestAliasInputIsCleaned(t *testing.T) {
 		many[i] = "shop " + strconv.Itoa(i)
 	}
 	for _, bad := range []AliasInput{{Name: "", Starts: []string{"a"}}, {Name: "A"}, {Name: "A", Starts: []string{"-"}}, {Name: "A", Starts: many}} {
-		if bad.check() == nil {
+		if bad.Check() == nil {
 			t.Errorf("%+v is taken", bad)
 		}
 	}
@@ -59,7 +59,7 @@ func TestGuessTakesTheCategoryOfAnAlias(t *testing.T) {
 		sense, text string
 		want        uuid.UUID
 	}{{"expense", "PMT CARTE COOP-9999 MONTREUX", food}, {"expense", "Coop Mineraloel AG", car}, {"income", "COOP-9999 MONTREUX", car}} {
-		if got := known.guess(c.sense, c.text); got == nil || *got != c.want {
+		if got := known.Guess(c.sense, c.text); got == nil || *got != c.want {
 			t.Errorf("%s %q: %v", c.sense, c.text, got)
 		}
 	}
@@ -121,7 +121,7 @@ func TestAliasesAreProposedForBrandsAlone(t *testing.T) {
 	add(&car, "Fnac Nord 5")
 	brand := func(key string) bool { return key == "coop" }
 
-	got := proposeAliases(names, aliases{}, nil, brand)
+	got := proposeAliases(names, AliasIndex{}, nil, brand)
 	var starts []string
 	for _, p := range got {
 		starts = append(starts, p.Start)

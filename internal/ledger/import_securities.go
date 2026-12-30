@@ -416,9 +416,9 @@ func (s *Service) chargeCategory(d *importDraft, charge string) *uuid.UUID {
 	var marked []string
 	switch charge {
 	case "tax":
-		marked = s.marked(func(c startingCategory) *bool { return c.Withholding })
+		marked = s.Marked(func(c StartingCategory) *bool { return c.Withholding })
 	case "income":
-		marked = s.marked(func(c startingCategory) *bool { return c.Dividends })
+		marked = s.Marked(func(c StartingCategory) *bool { return c.Dividends })
 	case "fee":
 		if d.fees != uuid.Nil() {
 			return &d.fees

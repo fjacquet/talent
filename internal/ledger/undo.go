@@ -354,7 +354,7 @@ func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other b
 	} else if merge != nil {
 		p, err = checkMerge(ctx, tx, seq, *merge)
 		if p.Merge != nil && p.Merge.Kind == "category" {
-			p.Merge.FromNames, p.Merge.IntoNames = s.namesOf(p.Merge.From), s.namesOf(p.Merge.Into)
+			p.Merge.FromNames, p.Merge.IntoNames = s.NamesOf(p.Merge.From), s.NamesOf(p.Merge.Into)
 		}
 		return true, p, nil, err
 	}

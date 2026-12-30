@@ -19,7 +19,7 @@ func written(t *testing.T, what, text string) {
 }
 
 func TestEveryWordIsInEveryLanguage(t *testing.T) {
-	list, err := readCategories(defaultCategories)
+	list, err := ReadCategories(DefaultCategories)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,11 +27,11 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 	owner := map[string]string{}
 	for _, c := range list {
 		for _, l := range terms.Languages {
-			written(t, c.Name+" "+l, c.in(l))
-			if other, there := owner[base.LabelKey(c.in(l))]; there && other != c.Name {
-				t.Errorf("%q is both %s and %s", c.in(l), other, c.Name)
+			written(t, c.Name+" "+l, c.In(l))
+			if other, there := owner[base.LabelKey(c.In(l))]; there && other != c.Name {
+				t.Errorf("%q is both %s and %s", c.In(l), other, c.Name)
 			}
-			owner[base.LabelKey(c.in(l))] = c.Name
+			owner[base.LabelKey(c.In(l))] = c.Name
 		}
 	}
 	for _, c := range taxCodes {
@@ -59,12 +59,12 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 
 // A file of the server's own that has only French names.
 func TestCategoriesOfAFileFallBackOnItsName(t *testing.T) {
-	list, err := completeCategories([]byte("categories:\n  - name: Jardin\n"))
+	list, err := CompleteCategories([]byte("categories:\n  - name: Jardin\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, l := range terms.Languages {
-		if got := list[0].in(l); got != "Jardin" {
+		if got := list[0].In(l); got != "Jardin" {
 			t.Errorf("%s: %q", l, got)
 		}
 	}

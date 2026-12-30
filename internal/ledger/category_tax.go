@@ -5,12 +5,12 @@ import (
 	"uuid"
 )
 
-// taxChoices are what a category may say; "" takes what is proposed, "none" refuses it.
-var taxChoices = []string{"", "interest", "health", "insurance", "donation", "training", "childcare", "none"}
+// TaxChoices are what a category may say; "" takes what is proposed, "none" refuses it.
+var TaxChoices = []string{"", "interest", "health", "insurance", "donation", "training", "childcare", "none"}
 
-// taxHeadings gives the heading that applies to each category that has one: its own choice, else that
+// TaxHeadings gives the heading that applies to each category that has one: its own choice, else that
 // of its mother, else what the starting list proposes for it, else for its mother.
-func taxHeadings(categories []Category, starting map[uuid.UUID]string) map[uuid.UUID]string {
+func TaxHeadings(categories []Category, starting map[uuid.UUID]string) map[uuid.UUID]string {
 	byID := map[uuid.UUID]Category{}
 	for _, c := range categories {
 		byID[c.ID] = c
@@ -28,8 +28,8 @@ func taxHeadings(categories []Category, starting map[uuid.UUID]string) map[uuid.
 	return out
 }
 
-// proposedHeadings are those of the categories that still bear a name of the starting list.
-func (s *Service) proposedHeadings(categories []Category) map[uuid.UUID]string {
+// ProposedHeadings are those of the categories that still bear a name of the starting list.
+func (s *Service) ProposedHeadings(categories []Category) map[uuid.UUID]string {
 	out := map[uuid.UUID]string{}
 	for _, c := range categories {
 		for _, x := range s.starting {

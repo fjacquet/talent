@@ -15,7 +15,7 @@ func TestTaxHeadings(t *testing.T) {
 		{ID: own, Parent: &mother},   // its own proposal before the mother's
 		{ID: refused, Tax: "none"}, {ID: renamed},
 	}
-	got := taxHeadings(list, map[uuid.UUID]string{mother: "health", child: "health", own: "insurance", refused: "health"})
+	got := TaxHeadings(list, map[uuid.UUID]string{mother: "health", child: "health", own: "insurance", refused: "health"})
 	want := map[uuid.UUID]string{mother: "health", chosen: "donation", child: "donation", own: "insurance"}
 	if !maps.Equal(got, want) {
 		t.Fatalf("headings = %v", got)

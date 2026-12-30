@@ -92,7 +92,7 @@ func (r *ImportRule) check() error {
 		return base.Invalid("max")
 	}
 	var err error
-	if r.Payee, err = cleanPayee(r.Payee); err != nil {
+	if r.Payee, err = CleanPayee(r.Payee); err != nil {
 		return err
 	}
 	if r.Payee == "" && r.Category == nil && !r.Excluded {
@@ -200,7 +200,7 @@ func (s *Service) allowed(ctx context.Context, tx pgx.Tx, r ImportRule) (categor
 	if r.Category == nil {
 		return category, nil
 	}
-	rows, err := tx.Query(ctx, selectCategories+" AND id = $1", *r.Category)
+	rows, err := tx.Query(ctx, SelectCategories+" AND id = $1", *r.Category)
 	if err != nil {
 		return category, err
 	}
@@ -256,7 +256,7 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 	name := r.Payee
 	if name != "" {
 		var payee uuid.UUID
-		if err := tx.QueryRow(ctx, payeeByName("$1"), name).Scan(&payee, &name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.QueryRow(ctx, PayeeByName("$1"), name).Scan(&payee, &name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
 	}
@@ -481,7 +481,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 			l.Excluded = to.Excluded
 			if to.Payee != o.Payee {
 				if _, there := named[to.Payee]; !there {
-					if named[to.Payee], stored[to.Payee], err = resolvePayee(ctx, tx, to.Payee); err != nil {
+					if named[to.Payee], stored[to.Payee], err = ResolvePayeeTx(ctx, tx, to.Payee); err != nil {
 						return err
 					}
 				}
