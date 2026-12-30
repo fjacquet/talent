@@ -259,11 +259,11 @@ func taxSecurity(h Holding, trades []Trade, prices []Priced, splits []SplitFact,
 			before = append(before, t)
 		}
 	}
-	if now, err = PositionOf(h, during, prices, splits, upTo, day); err != nil {
+	if now, err = DetailOf(h, during, prices, splits, upTo, day); err != nil {
 		return line, now, false, lacks, err
 	}
 	// Dividends add up from the first movement: those of the year are what they grew by.
-	past, err := PositionOf(h, before, prices, nil, start, start)
+	past, err := DetailOf(h, before, prices, nil, start, start)
 	if err != nil {
 		return line, now, false, lacks, err
 	}

@@ -129,9 +129,9 @@ func (s *Service) StoredPricesTx(ctx context.Context, tx pgx.Tx, condition strin
 	return out, err
 }
 
-// PositionOf computes one holding from its movements, in the order of entry, and its prices; day is the last
+// DetailOf computes one holding from its movements, in the order of entry, and its prices; day is the last
 // day that counts, today that of the space.
-func PositionOf(h Holding, trades []Trade, stored []Priced, announced []SplitFact, day, today terms.Date) (out HoldingDetail, err error) {
+func DetailOf(h Holding, trades []Trade, stored []Priced, announced []SplitFact, day, today terms.Date) (out HoldingDetail, err error) {
 	out = HoldingDetail{Position: Position{Holding: h}, Trades: append([]Trade{}, trades...), Prices: []StoredPrice{}}
 	var prices []invest.Price
 	for _, p := range stored {
@@ -274,7 +274,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 			return err
 		}
 		for _, h := range list {
-			p, err := PositionOf(h, of[h.ID], prices[h.ID], splits[h.ID], day, today)
+			p, err := DetailOf(h, of[h.ID], prices[h.ID], splits[h.ID], day, today)
 			if err != nil {
 				return err
 			}
@@ -312,7 +312,7 @@ func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		out, err = PositionOf(h, trades, prices[id], splits[id], day, today)
+		out, err = DetailOf(h, trades, prices[id], splits[id], day, today)
 		out.QuotesOn = s.Quotes != nil
 		out.Curve = []CurvePoint{}
 		for _, p := range invest.Curve(out.said, out.priced, string(day)) {
