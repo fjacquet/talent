@@ -1,4 +1,4 @@
-package ledger_test
+package plan_test
 
 import (
 	"encoding/json"

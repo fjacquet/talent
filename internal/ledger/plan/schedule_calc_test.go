@@ -1,4 +1,4 @@
-package ledger
+package plan
 
 import (
 	"errors"
@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
@@ -21,7 +22,7 @@ func TestCheckRepeat(t *testing.T) {
 		want   string
 	}{
 		"accepted":      {Template{}, ok, 14, ""},
-		"adjustment":    {Template{Splits: []SplitInput{{Kind: "adjustment"}}}, ok, 0, "adjustment_repeated "},
+		"adjustment":    {Template{Splits: []entries.SplitInput{{Kind: "adjustment"}}}, ok, 0, "adjustment_repeated "},
 		"every":         {Template{}, Rule{Unit: "month", Start: ok.Start}, 0, "invalid_request every"},
 		"unit":          {Template{}, Rule{Every: 1, Unit: "hour", Start: ok.Start}, 0, "invalid_request unit"},
 		"count":         {Template{}, Rule{Every: 1, Unit: "day", Start: ok.Start, Count: 1001}, 0, "invalid_request count"},
@@ -44,26 +45,26 @@ func TestCheckRepeat(t *testing.T) {
 
 func TestTemplateFrom(t *testing.T) {
 	category := uuid.NewV7()
-	line := func(kind, amount string) Split {
-		s := Split{Kind: kind, Amount: calcMoney(t, amount, "CHF")}
+	line := func(kind, amount string) entries.Split {
+		s := entries.Split{Kind: kind, Amount: calcMoney(t, amount, "CHF")}
 		if kind == "category" {
 			s.Category = &category
 		}
 		return s
 	}
-	op := func(amount string, lines ...Split) *Operation {
-		return &Operation{Amount: calcMoney(t, amount, "CHF"), Note: amount, Splits: lines}
+	op := func(amount string, lines ...entries.Split) *entries.Operation {
+		return &entries.Operation{Amount: calcMoney(t, amount, "CHF"), Note: amount, Splits: lines}
 	}
-	got, err := templateFrom([]*Operation{op("-5", line("category", "-5"))})
+	got, err := templateFrom([]*entries.Operation{op("-5", line("category", "-5"))})
 	if err != nil || got.Amount.String() != "-5.00" || len(got.Splits) != 1 || got.Received != nil {
 		t.Fatal(got, err)
 	}
-	got, err = templateFrom([]*Operation{op("-102", line("transfer", "-100"), line("category", "-2")), op("90", line("transfer", "90"))})
+	got, err = templateFrom([]*entries.Operation{op("-102", line("transfer", "-100"), line("category", "-2")), op("90", line("transfer", "90"))})
 	if err != nil || got.Amount.String() != "102.00" || got.Received.String() != "90.00" || got.Fee.String() != "2.00" ||
 		*got.FeeCategory != category || got.Splits != nil || got.ReceivedNote != "90" {
 		t.Fatal(got, err)
 	}
-	for name, ops := range map[string][]*Operation{
+	for name, ops := range map[string][]*entries.Operation{
 		"adjustment_repeated": {op("-5", line("adjustment", "-5"))},
 		"transfer_lines":      {op("-5", line("transfer", "-5")), op("5", line("transfer", "5"), line("category", "0"))},
 	} {

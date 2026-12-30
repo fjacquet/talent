@@ -1,4 +1,4 @@
-package ledger_test
+package plan_test
 
 import (
 	"slices"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 )
 
 // N1: a category replaced since does not stand in the way of « Défaire ».
@@ -96,7 +97,7 @@ func TestSeriesNewDayOfAStepOfSeveralMonths(t *testing.T) {
 		list, _ := b.Occurrences(b.Alice, b.Joint)
 		b.Move(b.Alice, list[0], "confirm")
 		at("2027-01-29")
-		again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-02-02" })
+		again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Start = "2027-02-02" })
 		wantWritten(b, b.Joint, "2027-01-28 posted -100.00")
 		at(c.run)
 		run(b, b.Alice, s.ID)
@@ -108,9 +109,9 @@ func TestSeriesNewDayOfAStepOfSeveralMonths(t *testing.T) {
 func TestExportKeepsBackTransferSeriesWithoutThePolicy(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
 	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelEdit))
-	b.Series(b.Bruno, ledger.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, To: &b.Savings,
-		Template: ledger.Template{Amount: ledgertest.Amount("CHF", "17.31"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "17.31")), ReceivedNote: "Transfer-note"},
-		Rule:     ledger.Rule{Every: 1, Unit: "month", Start: "2100-01-05"}})
+	b.Series(b.Bruno, plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, To: &b.Savings,
+		Template: plan.Template{Amount: ledgertest.Amount("CHF", "17.31"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "17.31")), ReceivedNote: "Transfer-note"},
+		Rule:     plan.Rule{Every: 1, Unit: "month", Start: "2100-01-05"}})
 	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelNone))
 	if _, err := b.DB.Super.Exec(ctx, "DROP POLICY series ON talent.change_log"); err != nil {
 		t.Fatal(err)
@@ -129,7 +130,7 @@ func TestSeriesKeepsBudgetMarks(t *testing.T) {
 	op.OperatedOn = ledgertest.Date("2027-01-01")
 	op.Splits[0].Excluded, op.Splits[0].BudgetShift = true, -1
 	b.Create(b.Alice, op)
-	b.Series(b.Alice, ledger.ScheduleInput{ID: uuid.NewV7(), From: &op.ID, Rule: ledger.Rule{Every: 1, Unit: "month"}})
+	b.Series(b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), From: &op.ID, Rule: plan.Rule{Every: 1, Unit: "month"}})
 	marked := func(o ledger.Operation) bool {
 		return slices.ContainsFunc(o.Splits, func(l ledger.Split) bool { return l.Kind == "category" && l.Excluded && l.BudgetShift == -1 })
 	}
@@ -161,7 +162,7 @@ func TestSeriesKeepsBudgetMarks(t *testing.T) {
 	lines := []ledger.SplitInput{{Kind: "transfer", Amount: ledgertest.Amount("CHF", "-50.00")},
 		{Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-2.00"), Excluded: true, BudgetShift: -1}}
 	b.Patch(b.Alice, fee.ID, fee.Version, ledger.OperationPatch{Splits: lines})
-	b.Series(b.Alice, ledger.ScheduleInput{ID: uuid.NewV7(), From: &transfer.OutID, Rule: ledger.Rule{Every: 1, Unit: "month"}})
+	b.Series(b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), From: &transfer.OutID, Rule: plan.Rule{Every: 1, Unit: "month"}})
 	list, _ = b.Occurrences(b.Alice, b.Private)
 	if !marked(list[len(list)-1]) || list[len(list)-1].Schedule.Apart {
 		t.Fatalf("fee written without its marks: %+v", list[len(list)-1].Splits)

@@ -1,4 +1,4 @@
-package ledger_test
+package plan_test
 
 import (
 	"bytes"
@@ -12,6 +12,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
 )
@@ -25,13 +26,13 @@ func TestRegularsPrivacy(t *testing.T) {
 				spent(b, b.Joint, day, "-12.00", "Stream")
 				spent(b, b.Private, day, "-777.00", "Secret club")
 			}
-			at := func(who store.Who) ledger.RegularBook {
+			at := func(who store.Who) plan.RegularBook {
 				t.Helper()
 				out, err := b.Regulars(ctx, who)
 				b.Must(err)
 				return out
 			}
-			said := func(book ledger.RegularBook) (s string) {
+			said := func(book plan.RegularBook) (s string) {
 				for _, r := range book.Regulars {
 					s += r.Name + " " + r.Last.String() + "; "
 				}
@@ -88,8 +89,8 @@ func TestRegularsPrivacy(t *testing.T) {
 			wants(b.Alice, "Secret club 777.00; Stream 12.00; 9468.00 CHF")
 
 			// Repeated, it is in the schedules and not proposed; a year of the series counts instead.
-			_, err = b.CreateSchedule(ctx, b.Alice, ledger.ScheduleInput{ID: uuid.NewV7(), From: &stream.Operation,
-				Rule: ledger.Rule{Every: 1, Unit: "month"}})
+			_, err = b.CreateSchedule(ctx, b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), From: &stream.Operation,
+				Rule: plan.Rule{Every: 1, Unit: "month"}})
 			b.Must(err)
 			wants(b.Alice, "Secret club 777.00; 9468.00 CHF")
 			wants(b.Bruno, "144.00 CHF")

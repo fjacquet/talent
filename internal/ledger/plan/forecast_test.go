@@ -1,4 +1,4 @@
-package ledger_test
+package plan_test
 
 import (
 	"encoding/json"
@@ -10,6 +10,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -26,7 +27,7 @@ func spent(b ledgertest.Book, account uuid.UUID, day, total, payee string, exclu
 	b.Create(b.Alice, in)
 }
 
-func forecast(b ledgertest.Book, who store.Who, months int) ledger.ForecastReport {
+func forecast(b ledgertest.Book, who store.Who, months int) plan.ForecastReport {
 	b.T.Helper()
 	out, err := b.Forecast(ctx, who, months)
 	b.Must(err)
@@ -34,7 +35,7 @@ func forecast(b ledgertest.Book, who store.Who, months int) ledger.ForecastRepor
 }
 
 // lineOf is the line of an account, or of the currency for the nil id.
-func lineOf(t *testing.T, r ledger.ForecastReport, currency string, account uuid.UUID) ledger.ForecastLine {
+func lineOf(t *testing.T, r plan.ForecastReport, currency string, account uuid.UUID) plan.ForecastLine {
 	t.Helper()
 	for _, l := range r.Lines {
 		id := uuid.Nil()
@@ -46,10 +47,10 @@ func lineOf(t *testing.T, r ledger.ForecastReport, currency string, account uuid
 		}
 	}
 	t.Fatalf("no line for %s %s in %+v", currency, account, r.Lines)
-	return ledger.ForecastLine{}
+	return plan.ForecastLine{}
 }
 
-func figures(l ledger.ForecastLine) []string {
+func figures(l plan.ForecastLine) []string {
 	out := []string{l.Today.String(), l.Planned.String()}
 	if l.Habits != nil {
 		out = append(out, l.Habits.Spent.String(), l.Habits.Received.String())
@@ -57,7 +58,7 @@ func figures(l ledger.ForecastLine) []string {
 	return append(out, l.End.String())
 }
 
-func wantFigures(t *testing.T, l ledger.ForecastLine, want ...string) {
+func wantFigures(t *testing.T, l plan.ForecastLine, want ...string) {
 	t.Helper()
 	if got := figures(l); !slices.Equal(got, want) {
 		t.Fatalf("figures = %q, want %q", got, want)

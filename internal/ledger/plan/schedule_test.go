@@ -1,6 +1,7 @@
-package ledger_test
+package plan_test
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"testing"
@@ -10,8 +11,12 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/store"
 )
+
+// ctx is the context of these tests.
+var ctx = context.Background()
 
 func wantWritten(b ledgertest.Book, account uuid.UUID, want ...string) []ledger.Operation {
 	b.T.Helper()
@@ -181,9 +186,9 @@ func TestScheduleConfirmsItself(t *testing.T) {
 // A series of transfers is seen by who reads both accounts alone.
 func TestScheduleOfTransfers(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
-	in := ledger.ScheduleInput{ID: uuid.NewV7(), Account: b.Private, To: &b.Joint,
-		Template: ledger.Template{Amount: ledgertest.Amount("CHF", "50.00"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "50.00"))},
-		Rule:     ledger.Rule{Every: 1, Unit: "month", Start: "2027-01-05", Count: 2}}
+	in := plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Private, To: &b.Joint,
+		Template: plan.Template{Amount: ledgertest.Amount("CHF", "50.00"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "50.00"))},
+		Rule:     plan.Rule{Every: 1, Unit: "month", Start: "2027-01-05", Count: 2}}
 	s := b.Series(b.Alice, in)
 	wantWritten(b, b.Private, "2027-01-05 planned -50.00", "2027-02-05 planned -50.00")
 	wantWritten(b, b.Joint, "2027-01-05 planned 50.00", "2027-02-05 planned 50.00")
@@ -207,7 +212,7 @@ func TestScheduleFromOperation(t *testing.T) {
 	op := b.Spend(b.Joint, "-30.00")
 	op.OperatedOn = ledgertest.Date("2027-01-25")
 	b.Create(b.Alice, op)
-	in := ledger.ScheduleInput{ID: uuid.NewV7(), From: &op.ID, Rule: ledger.Rule{Every: 1, Unit: "month"}}
+	in := plan.ScheduleInput{ID: uuid.NewV7(), From: &op.ID, Rule: plan.Rule{Every: 1, Unit: "month"}}
 	s := b.Series(b.Alice, in)
 	got := wantWritten(b, b.Joint, "2027-01-25 posted -30.00", "2027-03-25 planned -30.00")
 	if got[0].Schedule == nil || s.Start != "2027-01-25" || s.Account != b.Joint {
