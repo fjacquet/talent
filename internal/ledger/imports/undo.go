@@ -56,8 +56,8 @@ func (s *Service) writable(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, 
 
 // CheckImportTx is check for an import, without reading its operations one by one and without writing: p holds
 // what the preview says, steps what there is to take back. It looks itself at whether the caller may still
-// edit what the import wrote on, and answers in p, with no error; id must come from ImportOfTx or be an import
-// of the caller. An undo that is not possible is no error: see p.Possible.
+// edit what the import wrote on, and answers in p, with no error; seq and id must be those of one import of the
+// caller, as ImportOfTx gives them. An undo that is not possible is no error: see p.Possible.
 func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID) (p entries.UndoPreview, steps []entries.Reversal, err error) {
 	p.Import = &entries.UndoneImport{ID: id}
 	if err := tx.QueryRow(ctx, "SELECT file_name FROM import WHERE space_id = "+base.CurSpace+" AND id = $1", id).
@@ -191,7 +191,8 @@ func orEmpty(list []*entries.Operation) []*entries.Operation {
 
 // TakeBackImportTx writes the undo of an import under the number next: its lines and links go, the operations
 // it made are removed together, those it changed come back one by one. It checks no right: moved and steps
-// must come from ImportOfTx and from a CheckImportTx that found the undo possible.
+// must come from ImportOfTx and from a CheckImportTx that found the undo possible, in the same transaction as
+// the check, under the number that write gave.
 func (s *Service) TakeBackImportTx(ctx context.Context, tx pgx.Tx, next, seq int64, id uuid.UUID, moved []accounts.MovedOpening, steps []entries.Reversal) error {
 	for _, sql := range []string{
 		"DELETE FROM allocation WHERE space_id = " + base.CurSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +

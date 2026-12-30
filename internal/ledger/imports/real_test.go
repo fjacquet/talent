@@ -18,7 +18,7 @@ import (
 // Real statements stay on this machine, and nothing of them is printed: only counts, decisions and
 // the number of balances that differ. Errors are reported by their code.
 //
-//	STATEMENT_REAL=/some/folder go test -run TestRealStatements -v ./internal/ledger
+//	STATEMENT_REAL=/some/folder go test -run TestRealStatements -v ./internal/ledger/imports
 func TestRealStatements(t *testing.T) {
 	root := os.Getenv("STATEMENT_REAL")
 	if root == "" {

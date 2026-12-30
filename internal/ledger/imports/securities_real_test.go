@@ -18,7 +18,7 @@ import (
 // The files of securities under the folders of STATEMENT_REAL go into one family, the oldest first:
 // counts only are printed, never a name or an amount.
 //
-//	STATEMENT_REAL=/some/folder go test -run TestRealSecuritiesImport -v ./internal/ledger
+//	STATEMENT_REAL=/some/folder go test -run TestRealSecuritiesImport -v ./internal/ledger/imports
 func TestRealSecuritiesImport(t *testing.T) {
 	root := os.Getenv("STATEMENT_REAL")
 	if root == "" {
