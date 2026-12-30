@@ -10,22 +10,35 @@ permissions:
   contents: read
 
 jobs:
-  # After a merge whose content already passed in its pull request, the tests are not run again: the
-  # image is published, and vulnerabilities, which appear in unchanged code, are looked for.
+  # After a merge whose content already passed in its pull request, most checks are not run again.
+  # The Go and browser tests are: on main they run whole, the Go ones with the race detector, which
+  # pull requests leave out. Pull requests run the browser tests only when the screens or the API change.
   tested:
     runs-on: ubuntu-latest
     outputs:
       already: ${{ steps.look.outputs.already }}
+      screens: ${{ steps.screens.outputs.changed }}
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: look
         uses: fjacquet/ci/actions/already-checked@101145c5b993e21a8c42aa53b71b95134936595b # main, 2026-12-28
+      - id: screens
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -qE '^(web/|api/|internal/httpapi/|cmd/|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
   go:
-    needs: tested
-    if: needs.tested.outputs.already != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -46,10 +59,10 @@ jobs:
         with:
           go-version-file: go.mod
       - if: matrix.part != 'rest'
-        run: make go PKG=./internal/${{ matrix.part }} SHARD=${{ matrix.shard }} SHARDS=${{ matrix.shards }}
+        run: make go PKG=./internal/${{ matrix.part }} SHARD=${{ matrix.shard }} SHARDS=${{ matrix.shards }} RACE=${{ github.event_name == 'push' && '-race' || '' }}
       # A new package comes here by itself.
       - if: matrix.part == 'rest'
-        run: make go PKG="$(go list ./... | grep -vE '/internal/(httpapi|ledger)$' | tr '\n' ' ')"
+        run: make go PKG="$(go list ./... | grep -vE '/internal/(httpapi|ledger)$' | tr '\n' ' ')" RACE=${{ github.event_name == 'push' && '-race' || '' }}
 
   lint:
     needs: tested
@@ -109,7 +122,7 @@ jobs:
 
   e2e:
     needs: tested
-    if: needs.tested.outputs.already != 'true'
+    if: github.event_name == 'push' || needs.tested.outputs.screens == 'true'
     strategy:
       fail-fast: false
       matrix:
