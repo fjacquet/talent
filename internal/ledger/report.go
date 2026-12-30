@@ -10,6 +10,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -118,32 +119,17 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 		if err != nil {
 			return err
 		}
-		parents, children := map[spendingKey]ReportRow{}, map[spendingKey][]ReportRow{}
-		bad := map[string]bool{}
-		var currency, name, total string
-		var spent, isWhole bool
-		var topID, subID *uuid.UUID
-		var n int
-		_, err = pgx.ForEachRow(rows, []any{&currency, &spent, &topID, &subID, &isWhole, &name, &n, &total}, func() error {
-			m, err := money.Parse(total, currency)
-			if errors.Is(err, money.ErrAmount) {
-				bad[currency] = true
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			k := spendingKey{currency: currency, spent: spent}
-			if topID != nil {
-				k.top = *topID
-			}
-			if isWhole {
-				parents[k] = ReportRow{ID: clone(topID), Name: name, Total: m, Count: n}
-			} else if subID != nil {
-				children[k] = append(children[k], ReportRow{ID: clone(subID), Name: name, Total: m, Count: n, Direct: *subID == k.top})
-			}
+		var read []spendingRow
+		var row spendingRow
+		if _, err := pgx.ForEachRow(rows, []any{&row.currency, &row.spent, &row.top, &row.sub, &row.whole, &row.name, &row.n, &row.total}, func() error {
+			kept := row
+			kept.top, kept.sub = clone(row.top), clone(row.sub)
+			read = append(read, kept)
 			return nil
-		})
+		}); err != nil {
+			return err
+		}
+		parents, children, bad, err := grouped(read)
 		if err != nil {
 			return err
 		}
@@ -165,6 +151,41 @@ type spendingKey struct {
 	currency string
 	spent    bool
 	top      uuid.UUID
+}
+
+// spendingRow is a sum as the database gives it: of a whole category, payee or account, or of one
+// subcategory of it.
+type spendingRow struct {
+	currency, name, total string
+	spent, whole          bool
+	top, sub              *uuid.UUID
+	n                     int
+}
+
+// grouped files the rows with the parents or their children; a sum that no amount can hold names its
+// currency in bad.
+func grouped(rows []spendingRow) (parents map[spendingKey]ReportRow, children map[spendingKey][]ReportRow, bad map[string]bool, err error) {
+	parents, children, bad = map[spendingKey]ReportRow{}, map[spendingKey][]ReportRow{}, map[string]bool{}
+	for _, r := range rows {
+		m, err := money.Parse(r.total, r.currency)
+		if errors.Is(err, money.ErrAmount) {
+			bad[r.currency] = true
+			continue
+		}
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		k := spendingKey{currency: r.currency, spent: r.spent}
+		if r.top != nil {
+			k.top = *r.top
+		}
+		if r.whole {
+			parents[k] = ReportRow{ID: r.top, Name: r.name, Total: m, Count: r.n}
+		} else if r.sub != nil {
+			children[k] = append(children[k], ReportRow{ID: r.sub, Name: r.name, Total: m, Count: r.n, Direct: *r.sub == k.top})
+		}
+	}
+	return parents, children, bad, nil
 }
 
 // spendingSections puts the rows in the two sections of each currency, and names apart the currencies of
@@ -431,9 +452,9 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 			}
 			upTo = string(day)
 		}
-		points := netPoints{}
+		var cash []cashSum
 		if !q.Securities {
-			if points, err = s.moneyPoints(ctx, tx, days, upTo, q.Account); err != nil {
+			if cash, err = s.cashSums(ctx, tx, days, upTo, q.Account); err != nil {
 				return err
 			}
 		}
@@ -441,10 +462,12 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		for i, d := range days {
 			texts[i] = d.Format(time.DateOnly)
 		}
-		if err := s.addPositions(ctx, tx, points, texts, upTo, q); err != nil {
+		// The positions of the same accounts, over the days each was open.
+		open, of, err := s.securities(ctx, tx, q)
+		if err != nil {
 			return err
 		}
-		out.Currencies, out.OutOfRange = netWorthLines(points, texts)
+		out.Currencies, out.OutOfRange = netWorthLines(netPointsOf(cash, valuations(of, open, texts, upTo), q.Securities), texts)
 		return nil
 	})
 	return out, err
@@ -594,36 +617,42 @@ func (points netPoints) at(currency, day string) *netPoint {
 	return p
 }
 
-// moneyPoints reads the money of the accounts of the line at the end of each of the days.
-func (s *Service) moneyPoints(ctx context.Context, tx pgx.Tx, days []time.Time, upTo string, account *uuid.UUID) (netPoints, error) {
+// cashSum is the money of the accounts of the line in one currency at the end of one day.
+type cashSum struct {
+	currency, day string
+	sum           *apd.Decimal
+}
+
+// cashSums reads the money of the accounts of the line at the end of each of the days.
+func (s *Service) cashSums(ctx context.Context, tx pgx.Tx, days []time.Time, upTo string, account *uuid.UUID) ([]cashSum, error) {
 	rows, err := tx.Query(ctx, s.balances()+"SELECT currency, day::text, sum(balance)::text FROM o GROUP BY currency, day ORDER BY currency, day",
 		days, upTo, account)
 	if err != nil {
 		return nil, err
 	}
-	points := netPoints{}
+	var out []cashSum
 	var currency, day, sum string
 	_, err = pgx.ForEachRow(rows, []any{&currency, &day, &sum}, func() error {
 		d, _, err := exact.NewFromString(sum)
 		if err != nil {
 			return err
 		}
-		x := points.at(currency, day)
-		x.known = true
-		x.sum.sum.Set(d)
+		out = append(out, cashSum{currency, day, d})
 		return nil
 	})
-	return points, err
+	return out, err
 }
 
-// addPositions adds to the points what the positions of the same accounts were worth at the end of each
-// day of texts, the last taking what is dated up to upTo.
-func (s *Service) addPositions(ctx context.Context, tx pgx.Tx, points netPoints, texts []string, upTo string, q NetWorthQuery) error {
-	// The positions of the same accounts, over the days each was open.
-	open, of, err := s.securities(ctx, tx, q)
-	if err != nil {
-		return err
-	}
+// valuation is what a holding was worth at the end of a day; without a value it has no price, and
+// currency is that of the holding.
+type valuation struct {
+	currency, day, name string
+	value               *money.Money
+}
+
+// valuations gives what the holdings were worth on each day of texts on which their account, opened and
+// closed as open says, was there; the last day takes what is dated up to upTo.
+func valuations(of map[uuid.UUID][]*held, open map[uuid.UUID][2]string, texts []string, upTo string) (out []valuation) {
 	// The day that each step takes things up to.
 	until := slices.Clone(texts)
 	until[len(until)-1] = upTo
@@ -635,21 +664,39 @@ func (s *Service) addPositions(ctx context.Context, tx pgx.Tx, points netPoints,
 					continue
 				}
 				// A value is in the currency of its price, which may not be that of the holding.
-				if values[i] == nil {
-					p := points.at(h.currency, day)
-					p.unpriced = append(p.unpriced, h.name)
-				} else {
-					p := points.at(values[i].Currency, day)
-					p.sum.add(*values[i])
-					p.known = true
-					p.securities.add(*values[i])
-					// Alone, the balance is that part already.
-					p.valued = !q.Securities
+				v := valuation{currency: h.currency, day: day, name: h.name, value: values[i]}
+				if v.value != nil {
+					v.currency = v.value.Currency
 				}
+				out = append(out, v)
 			}
 		}
 	}
-	return nil
+	return out
+}
+
+// netPointsOf makes the points of the money and the values. With securities alone there is no money,
+// and the points have no part to tell.
+func netPointsOf(cash []cashSum, held []valuation, securities bool) netPoints {
+	points := netPoints{}
+	for _, c := range cash {
+		x := points.at(c.currency, c.day)
+		x.known = true
+		x.sum.sum.Set(c.sum)
+	}
+	for _, v := range held {
+		p := points.at(v.currency, v.day)
+		if v.value == nil {
+			p.unpriced = append(p.unpriced, v.name)
+			continue
+		}
+		p.sum.add(*v.value)
+		p.known = true
+		p.securities.add(*v.value)
+		// Alone, the balance is that part already.
+		p.valued = !securities
+	}
+	return points
 }
 
 // netWorthLines makes the line of each currency from its points, over the days of texts, and names apart
