@@ -13,6 +13,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
@@ -44,8 +45,8 @@ type Service struct {
 	// choosing holds who has a run of ChooseQuotes; tried, the day a holding was last searched.
 	choosing, tried sync.Map
 
-	markets MarketState
-	indices []Index
+	markets securities.MarketState
+	indices []securities.Index
 
 	db *base.DB
 	// Suggests says that an AI service is set: previews then say how many merchants it could be asked about.
@@ -63,7 +64,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 		panic(err) // the files are part of the program, and a test reads them
 	}
 	s.entriesService = entries.New(books, budgetLines{s}, occurrences{s})
-	if s.indices, err = ReadIndices(DefaultIndices); err != nil {
+	if s.indices, err = securities.ReadIndices(securities.DefaultIndices); err != nil {
 		panic(err) // the same
 	}
 	return s

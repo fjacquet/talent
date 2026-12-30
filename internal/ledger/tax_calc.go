@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
@@ -185,7 +186,7 @@ func wealthOf(open []taxAccountRow, marked map[uuid.UUID]bool, interest map[uuid
 			sums[h.Code].spoil(h.Dividends.Currency)
 		}
 	}
-	for _, code := range SortedKeys(sums) {
+	for _, code := range securities.SortedKeys(sums) {
 		list, over := sums[code].totals()
 		out.lacks.OutOfRange = append(out.lacks.OutOfRange, over...)
 		for _, m := range list {
@@ -206,10 +207,10 @@ func loanDebt(a taxAccountRow, l taxLoan) (debt TaxDebt, listed, unknown bool) {
 
 // taxSecurities are the holdings of the file, and the values of those of the pension accounts, which
 // are not among them. names are those of the accounts.
-func taxSecurities(list []Holding, trades []Trade, prices map[uuid.UUID][]Priced, splits map[uuid.UUID][]SplitFact,
+func taxSecurities(list []securities.Holding, trades []securities.Trade, prices map[uuid.UUID][]securities.Priced, splits map[uuid.UUID][]securities.SplitFact,
 	names map[uuid.UUID]string, marked map[uuid.UUID]bool, start, day, upTo terms.Date) (
 	holdings []TaxHolding, pension map[uuid.UUID][]money.Money, lacks TaxMissing, err error) {
-	of := map[uuid.UUID][]Trade{}
+	of := map[uuid.UUID][]securities.Trade{}
 	for _, t := range trades {
 		of[t.Holding] = append(of[t.Holding], t)
 	}
@@ -247,10 +248,10 @@ func taxSecurities(list []Holding, trades []Trade, prices map[uuid.UUID][]Priced
 // taxSecurity is one holding over the year from start: its line, and its position at day. It is listed
 // if it is held then, was moved or brought something in; what its price lacks is then said. Of one of
 // the pension only the value is used: its rewards are not asked.
-func taxSecurity(h Holding, trades []Trade, prices []Priced, splits []SplitFact, pension bool,
-	start, day, upTo terms.Date) (line TaxHolding, now HoldingDetail, listed bool, lacks TaxMissing, err error) {
+func taxSecurity(h securities.Holding, trades []securities.Trade, prices []securities.Priced, splits []securities.SplitFact, pension bool,
+	start, day, upTo terms.Date) (line TaxHolding, now securities.HoldingDetail, listed bool, lacks TaxMissing, err error) {
 	// position computes from every movement given to it: those after the day are kept from it.
-	var during, before []Trade
+	var during, before []securities.Trade
 	for _, t := range trades {
 		if t.Day <= upTo {
 			during = append(during, t)
@@ -259,11 +260,11 @@ func taxSecurity(h Holding, trades []Trade, prices []Priced, splits []SplitFact,
 			before = append(before, t)
 		}
 	}
-	if now, err = DetailOf(h, during, prices, splits, upTo, day); err != nil {
+	if now, err = securities.DetailOf(h, during, prices, splits, upTo, day); err != nil {
 		return line, now, false, lacks, err
 	}
 	// Dividends add up from the first movement: those of the year are what they grew by.
-	past, err := DetailOf(h, before, prices, nil, start, start)
+	past, err := securities.DetailOf(h, before, prices, nil, start, start)
 	if err != nil {
 		return line, now, false, lacks, err
 	}
@@ -275,7 +276,7 @@ func taxSecurity(h Holding, trades []Trade, prices []Priced, splits []SplitFact,
 	}
 	held := now.Quantity != "0"
 	// The form asks for what was sold during the year too, whether it brought anything or not.
-	moved := slices.ContainsFunc(during, func(t Trade) bool { return t.Day >= start && !t.Cancelled })
+	moved := slices.ContainsFunc(during, func(t securities.Trade) bool { return t.Day >= start && !t.Cancelled })
 	if !held && !moved && dividends.IsZero() && withheld.IsZero() {
 		return line, now, false, lacks, nil
 	}
@@ -309,7 +310,7 @@ func grown(currency string, at, then *money.Money) (m money.Money, outOfRange []
 }
 
 // priceLacks says what the price of a holding that is held lacks.
-func priceLacks(h Holding, now HoldingDetail) (lacks TaxMissing) {
+func priceLacks(h securities.Holding, now securities.HoldingDetail) (lacks TaxMissing) {
 	named := TaxNamed{ID: h.ID, Name: h.Name, Account: &h.Account, Day: now.PriceDay}
 	if now.Value == nil {
 		lacks.Unpriced = []TaxNamed{named}
@@ -324,7 +325,7 @@ func priceLacks(h Holding, now HoldingDetail) (lacks TaxMissing) {
 }
 
 // taxMoves are what came in or went out since start.
-func taxMoves(trades []Trade, start terms.Date) []TaxMove {
+func taxMoves(trades []securities.Trade, start terms.Date) []TaxMove {
 	out := []TaxMove{}
 	for _, t := range trades {
 		if t.Day >= start && !t.Cancelled && slices.Contains([]string{"buy", "sell", "in", "out"}, t.Kind) {
