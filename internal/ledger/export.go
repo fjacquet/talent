@@ -611,9 +611,9 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 		}
 		for _, l := range b.Lines {
 			line := ExportBudgetLine{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit,
-				Starts: Day2date(l.Starts), Carry: l.Carry, Amounts: []ExportAmount{}}
+				Starts: DateOf(l.Starts), Carry: l.Carry, Amounts: []ExportAmount{}}
 			if l.Ends != nil {
-				end := Day2date(*l.Ends)
+				end := DateOf(*l.Ends)
 				line.Ends = &end
 			}
 			for _, a := range l.Amounts {
@@ -621,7 +621,7 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 				if err != nil {
 					return nil, err
 				}
-				line.Amounts = append(line.Amounts, ExportAmount{Day2date(a.From), m})
+				line.Amounts = append(line.Amounts, ExportAmount{DateOf(a.From), m})
 			}
 			x.Lines = append(x.Lines, line)
 		}

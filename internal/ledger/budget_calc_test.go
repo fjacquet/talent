@@ -8,14 +8,14 @@ import (
 )
 
 // monthlyLine allows 100 a month from January 2026, and keeps what is left.
-func monthlyLine(t *testing.T) budgetLine {
+func monthlyLine(t *testing.T) Line {
 	t.Helper()
-	return budgetLine{ID: uuid.NewV7(), Side: "spent", Every: 1, Unit: "month", Carry: true, Starts: day("2026-01-01"),
-		Amounts: []budgetAmount{{day("2026-01-01"), dec("100")}}}
+	return Line{ID: uuid.NewV7(), Side: "spent", Every: 1, Unit: "month", Carry: true, Starts: day("2026-01-01"),
+		Amounts: []Amount{{day("2026-01-01"), dec("100")}}}
 }
 
 func TestWithFigures(t *testing.T) {
-	lines := []budgetLine{monthlyLine(t)}
+	lines := []Line{monthlyLine(t)}
 	entry := func(on, value string) budgetEntry { return budgetEntry{spent: true, day: day(on), value: dec(value)} }
 	got, err := Budget{Currency: "CHF"}.withFigures(lines, nil,
 		[]budgetEntry{entry("2026-01-10", "40"), entry("2026-02-10", "30")}, []budgetEntry{entry("2026-02-20", "5")}, day("2026-02-15"))

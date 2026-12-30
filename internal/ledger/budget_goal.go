@@ -213,7 +213,7 @@ func (g Goal) pace(saved apd.Decimal, short bool, gained *apd.Decimal, today tim
 	if err != nil || n > 1200 {
 		return g, nil
 	}
-	day := Day2date(base.AddMonths(today, int(n)))
+	day := DateOf(base.AddMonths(today, int(n)))
 	g.Arrival = &day
 	return g, nil
 }

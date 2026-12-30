@@ -180,7 +180,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 	// As the net worth page asks them: with no day asked for, what is dated up to tomorrow counts.
 	end := NetWorthQuery{From: to, To: to, Step: "day"}
 	if out.Provisional {
-		out.Day = Day2date(today)
+		out.Day = DateOf(today)
 		end = NetWorthQuery{From: out.Day, Step: "day"}
 	}
 	if out.Flows, err = s.Summary(ctx, who, from, to); err != nil {

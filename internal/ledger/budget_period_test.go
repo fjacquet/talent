@@ -47,7 +47,7 @@ func TestPeriods(t *testing.T) {
 		{"week", 2, "2026-03-23", 1, "2026-04-06"},
 		{"week", 1, "2026-03-02", -1, "2026-02-23"},
 	} {
-		l := budgetLine{Unit: c.unit, Every: c.every, Starts: day(c.starts)}
+		l := Line{Unit: c.unit, Every: c.every, Starts: day(c.starts)}
 		if got := l.periodStart(c.k).Format(time.DateOnly); got != c.from {
 			t.Errorf("%d %s from %s: period %d starts %s, want %s", c.every, c.unit, c.starts, c.k, got, c.from)
 		}
@@ -61,8 +61,8 @@ func TestPeriods(t *testing.T) {
 }
 
 func TestCarryOver(t *testing.T) {
-	l := budgetLine{Unit: "month", Every: 1, Starts: day("2026-01-01"), Carry: true,
-		Amounts: []budgetAmount{{day("2026-01-01"), dec("100")}, {day("2026-03-01"), dec("50")}}}
+	l := Line{Unit: "month", Every: 1, Starts: day("2026-01-01"), Carry: true,
+		Amounts: []Amount{{day("2026-01-01"), dec("100")}, {day("2026-03-01"), dec("50")}}}
 	spent := map[int]*apd.Decimal{}
 	for k, s := range []string{"60", "170", "10"} {
 		d := dec(s)
@@ -82,8 +82,8 @@ func TestCarryOver(t *testing.T) {
 }
 
 func TestSetAmount(t *testing.T) {
-	line := budgetLine{Unit: "month", Every: 1, Starts: day("2026-01-01"),
-		Amounts: []budgetAmount{{day("2026-01-01"), dec("100")}, {day("2026-05-01"), dec("200")}}}
+	line := Line{Unit: "month", Every: 1, Starts: day("2026-01-01"),
+		Amounts: []Amount{{day("2026-01-01"), dec("100")}, {day("2026-05-01"), dec("200")}}}
 	for scope, want := range map[string][]string{
 		"period": {"100", "100", "70", "100", "200", "200"},
 		"from":   {"100", "100", "70", "70", "70", "70"},
@@ -122,10 +122,10 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 			}
 			return &categories[r.IntN(len(categories))]
 		}
-		var lines []budgetLine
+		var lines []Line
 		taken := map[string]bool{}
 		for range r.IntN(8) {
-			l := budgetLine{Category: pick(), Side: []string{"spent", "received"}[r.IntN(2)], Every: 1 + r.IntN(3),
+			l := Line{Category: pick(), Side: []string{"spent", "received"}[r.IntN(2)], Every: 1 + r.IntN(3),
 				Unit: units[r.IntN(3)], Starts: day("2026-01-01").AddDate(0, 0, r.IntN(400))}
 			if r.IntN(3) == 0 {
 				end := l.Starts.AddDate(0, 0, r.IntN(500))
@@ -193,7 +193,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 func TestMonthly(t *testing.T) {
 	line := func(n byte, from terms.Date, change ...func(*LineStatus)) LineStatus {
 		l := LineStatus{ID: uuid.UUID{n}, Side: "spent", Every: 1, Unit: "month", Active: true, From: from,
-			To: Day2date(base.AddMonths(day(string(from)), 1).AddDate(0, 0, -1))}
+			To: DateOf(base.AddMonths(day(string(from)), 1).AddDate(0, 0, -1))}
 		for _, c := range change {
 			c(&l)
 		}
@@ -227,7 +227,7 @@ func TestMonthly(t *testing.T) {
 
 // A posted entry has no floor: the zero date is not a period to walk back to, week by week.
 func TestAssignPostedIsQuick(t *testing.T) {
-	lines := []budgetLine{{Side: "spent", Every: 1, Unit: "week", Starts: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)}}
+	lines := []Line{{Side: "spent", Every: 1, Unit: "week", Starts: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)}}
 	e := budgetEntry{spent: true, day: time.Date(2026, 4, 10, 0, 0, 0, 0, time.UTC)}
 	start := time.Now()
 	for range 1000 {
