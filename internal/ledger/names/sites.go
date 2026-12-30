@@ -1,4 +1,4 @@
-package ledger
+package names
 
 import (
 	"cmp"
@@ -57,23 +57,24 @@ func (s *Service) UseMerchants(file []byte) error {
 // seenIn is what the marks say of a category that a name was seen in; no category has none.
 type seenIn struct{ shops, people bool }
 
-// Before a name, these say that a person follows: no guess.
-var titles = map[string]bool{"m": true, "mr": true, "mrs": true, "ms": true, "mme": true, "mlle": true, "monsieur": true,
+// Titles, before a name, say that a person follows: no guess.
+var Titles = map[string]bool{"m": true, "mr": true, "mrs": true, "ms": true, "mme": true, "mlle": true, "monsieur": true,
 	"madame": true, "mademoiselle": true, "dr": true, "docteur": true, "doctor": true, "me": true, "maitre": true, "famille": true, "family": true}
 
-// Words of a trade or of a company: with one, a name is not taken for that of a person.
-var trade = set("chez the au aux boulangerie boucherie pharmacie restaurant cafe bar hotel garage station parking " +
+// TradeWords are words of a trade or of a company: with one, a name is not taken for that of a person.
+var TradeWords = WordSet("chez the au aux boulangerie boucherie pharmacie restaurant cafe bar hotel garage station parking " +
 	"cabinet centre center kiosque kiosk coiffure librairie epicerie marche market shop store boutique magasin societe " +
 	"association club atelier institut salon brasserie pizzeria kebab sushi auberge bistro tabac presse fleurs optique " +
 	"cinema theatre musee piscine camping bio sport auto fils cie co sa sarl sas ag gmbh inc ltd llc")
 
-// Words that stand between those of a name, in capitals or not.
-var particles = set("de du des d le la les l van von der den da di del y et und")
+// Particles stand between the words of a name, in capitals or not.
+var Particles = WordSet("de du des d le la les l van von der den da di del y et und")
 
 // Alone, these name no one in particular: a guess from one would be another's site.
-var generic = set("commune ville paiement achat twint paypal rue avenue route place facture loyer")
+var generic = WordSet("commune ville paiement achat twint paypal rue avenue route place facture loyer")
 
-func set(words string) map[string]bool {
+// WordSet makes a set of the words of a text.
+func WordSet(words string) map[string]bool {
 	out := map[string]bool{}
 	for _, w := range strings.Fields(words) {
 		out[w] = true
@@ -92,9 +93,9 @@ func personLike(name string) bool {
 	for _, w := range strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || r == ',' }) {
 		parts := strings.Fields(base.LabelKey(w))
 		switch {
-		case slices.ContainsFunc(parts, func(p string) bool { return trade[p] }):
+		case slices.ContainsFunc(parts, func(p string) bool { return TradeWords[p] }):
 			return false
-		case len(parts) == 0 || len(parts) == 1 && particles[parts[0]]:
+		case len(parts) == 0 || len(parts) == 1 && Particles[parts[0]]:
 		case capitals && !unicode.IsUpper([]rune(w)[0]):
 			return false
 		default:
@@ -144,7 +145,7 @@ func sitesFor(merchants []merchant, name string, seen []seenIn, transfer bool) (
 	// name of a person.
 	words := strings.Fields(key)
 	if len(l.sure) > 0 || mail || len(seen) == 0 || slices.ContainsFunc(seen, func(c seenIn) bool { return !c.shops }) ||
-		slices.ContainsFunc(words, func(w string) bool { return titles[w] }) || personLike(name) {
+		slices.ContainsFunc(words, func(w string) bool { return Titles[w] }) || personLike(name) {
 		return l
 	}
 	word := func(w string, least int) bool { return len(w) >= least && strings.ContainsFunc(w, unicode.IsLetter) }
@@ -162,7 +163,7 @@ func sitesFor(merchants []merchant, name string, seen []seenIn, transfer bool) (
 	if two {
 		try(words[0], words[1])
 	}
-	if !generic[words[0]] && !trade[words[0]] && !particles[words[0]] {
+	if !generic[words[0]] && !TradeWords[words[0]] && !Particles[words[0]] {
 		try(words[0])
 	}
 	return l
@@ -430,11 +431,11 @@ func (s *Service) ChooseLogos(ctx context.Context, who store.Who, choices []Logo
 		batch := &pgx.Batch{}
 		for _, c := range choices {
 			if c.Site == "" {
-				batch.Queue("UPDATE payee SET site_refused = true WHERE space_id = "+base.CurSpace+" AND id IN ("+seenPayee+ownName+
+				batch.Queue("UPDATE payee SET site_refused = true WHERE space_id = "+base.CurSpace+" AND id IN ("+SeenPayee+OwnName+
 					" AND id = ANY($1))", c.Payees)
 			} else {
 				batch.Queue("INSERT INTO logo (space_id, id, payee_id, site, image) SELECT "+base.CurSpace+", uuidv7(), id, $2, $3 FROM ("+
-					seenPayee+ownName+" AND id = ANY($1)) p ON CONFLICT (space_id, payee_id) DO NOTHING", c.Payees, c.Site, c.Image)
+					SeenPayee+OwnName+" AND id = ANY($1)) p ON CONFLICT (space_id, payee_id) DO NOTHING", c.Payees, c.Site, c.Image)
 			}
 			if c.Family {
 				batch.Queue("INSERT INTO known_site (space_id, label, site, image) VALUES ("+base.CurSpace+
@@ -446,8 +447,10 @@ func (s *Service) ChooseLogos(ctx context.Context, who store.Who, choices []Logo
 	}))
 }
 
-// takeKnownLogos gives new payees the logo that the family keeps for their name, else for that of their chain.
-func takeKnownLogos(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, names []string) error {
+// TakeKnownLogosTx gives new payees the logo that the family keeps for their name, else for that of their chain. The caller
+// gives the transaction of a Write and payees it has just created, without a logo, names[i] being that of
+// ids[i].
+func TakeKnownLogosTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, names []string) error {
 	keys, chains := make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {
 		keys[i], chains[i] = base.LabelKey(name), cleanKey(name)

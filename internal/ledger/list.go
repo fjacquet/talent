@@ -11,7 +11,9 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -96,7 +98,7 @@ func (s *Service) selection(from, to terms.Date) (*where, error) {
 		field, condition string
 	}{{from, "from", "o.op_date >= ?::text::date"}, {to, "to", "o.op_date <= ?::text::date"}} {
 		if d.day != "" {
-			if err := checkDate(string(d.day), d.field); err != nil {
+			if err := accounts.CheckDate(string(d.day), d.field); err != nil {
 				return nil, err
 			}
 			w.add(d.condition, string(d.day))
@@ -281,7 +283,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	out.Operations = []Operation{}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if f.Alias != nil {
-			if w.args[q.aliasAt], err = payeesOf(ctx, tx, *f.Alias); err != nil {
+			if w.args[q.aliasAt], err = names.PayeesOfTx(ctx, tx, *f.Alias); err != nil {
 				return err
 			}
 		}
@@ -424,7 +426,7 @@ func parseCursor(cursor string) (string, uuid.UUID, error) {
 	b, err := base64.RawURLEncoding.DecodeString(cursor)
 	day, text, _ := strings.Cut(string(b), " ")
 	id, bad := uuid.Parse(text)
-	if err != nil || bad != nil || checkDate(day, "cursor") != nil {
+	if err != nil || bad != nil || accounts.CheckDate(day, "cursor") != nil {
 		return "", uuid.Nil(), base.Invalid("cursor")
 	}
 	return day, id, nil

@@ -7,7 +7,9 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -63,7 +65,7 @@ func (r *restoring) categories() error {
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(taxChoices, c.Tax) {
+		if !slices.Contains(names.TaxChoices, c.Tax) {
 			return base.Invalid("tax")
 		}
 		exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, fixed, shops, people) VALUES ("+base.CurSpace+
@@ -81,10 +83,10 @@ func (r *restoring) categories() error {
 		exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+base.CurSpace+
 			", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, base.LabelKey(k.Label), k.Label, k.Category, k.Position)
 	}
-	taken := aliases{}
+	taken := names.AliasIndex{}
 	for _, a := range d.Aliases {
-		in := AliasInput{a.Name, a.Starts, a.Category}
-		if err := in.check(); err != nil {
+		in := names.AliasInput{Name: a.Name, Starts: a.Starts, Category: a.Category}
+		if err := in.Check(); err != nil {
 			return err
 		}
 		for _, start := range in.Starts {
@@ -134,9 +136,9 @@ func (r *restoring) accounts() error {
 				opening = &sum
 			}
 		}
-		in := AccountInput{Name: x.Name, Type: x.Type, Currency: x.Currency, IBAN: x.IBAN, Note: x.Note,
+		in := accounts.AccountInput{Name: x.Name, Type: x.Type, Currency: x.Currency, IBAN: x.IBAN, Note: x.Note,
 			OpeningBalance: *opening, OpeningDate: date, Pension: x.Pension}
-		if err := in.check(); err != nil {
+		if err := in.Check(); err != nil {
 			return fmt.Errorf("account %s: %w", x.ID, err)
 		}
 		exec("SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
@@ -218,7 +220,7 @@ func (r *restoring) payees() error {
 		return 1
 	}
 	for _, p := range slices.SortedStableFunc(slices.Values(d.Payees), func(a, b ExportPayee) int { return merged(a) - merged(b) }) {
-		name, err := cleanPayee(p.Name)
+		name, err := names.CleanPayee(p.Name)
 		if err != nil {
 			return err
 		}
@@ -276,7 +278,7 @@ func (r *restoring) operations(ctx context.Context) error {
 func (r *restoring) trades() error {
 	d, exec := r.d, r.exec
 	for _, t := range d.Trades {
-		if err := checkDate(string(t.Day), "day"); err != nil {
+		if err := accounts.CheckDate(string(t.Day), "day"); err != nil {
 			return fmt.Errorf("trade %s: %w", t.ID, err)
 		}
 		exec(`INSERT INTO trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, per, amount, fee,

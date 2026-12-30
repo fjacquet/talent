@@ -13,7 +13,9 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
@@ -413,12 +415,12 @@ func (s *Service) movementLines(ctx context.Context, tx pgx.Tx, r *importRow) ([
 
 // chargeCategory is that of money alone of a file of securities.
 func (s *Service) chargeCategory(d *importDraft, charge string) *uuid.UUID {
-	var names []string
+	var marked []string
 	switch charge {
 	case "tax":
-		names = s.marked(func(c startingCategory) *bool { return c.Withholding })
+		marked = s.Marked(func(c names.StartingCategory) *bool { return c.Withholding })
 	case "income":
-		names = s.marked(func(c startingCategory) *bool { return c.Dividends })
+		marked = s.Marked(func(c names.StartingCategory) *bool { return c.Dividends })
 	case "fee":
 		if d.fees != uuid.Nil() {
 			return &d.fees
@@ -426,7 +428,7 @@ func (s *Service) chargeCategory(d *importDraft, charge string) *uuid.UUID {
 		return nil
 	}
 	for _, c := range d.ordered {
-		if slices.Contains(names, strings.ToLower(c.Name)) {
+		if slices.Contains(marked, strings.ToLower(c.Name)) {
 			return &c.ID
 		}
 	}
@@ -855,12 +857,12 @@ func (d *importDraft) missing() (out []money.Money) {
 
 // startStands reports that no movement but those of the action seq is before the starts it would give
 // back: editing the account refuses that too.
-func (s *Service) startStands(ctx context.Context, tx pgx.Tx, seq int64, moved []movedOpening) (bool, error) {
+func (s *Service) startStands(ctx context.Context, tx pgx.Tx, seq int64, moved []accounts.MovedOpening) (bool, error) {
 	for _, m := range moved {
 		var early bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+base.CurSpace+` AND account_id = $1
 			AND day < $2::text::date AND id NOT IN (SELECT object_id FROM change_log WHERE space_id = `+base.CurSpace+`
-			AND seq = $3 AND object = 'trade'))`, m.account, m.before.Date, seq).Scan(&early); err != nil || early {
+			AND seq = $3 AND object = 'trade'))`, m.Account, m.Before.Date, seq).Scan(&early); err != nil || early {
 			return false, err
 		}
 	}

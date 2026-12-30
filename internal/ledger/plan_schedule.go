@@ -12,7 +12,9 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -262,7 +264,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 	categories, payees := namedBy(list)
 	// A category becomes what follow_category says; a payee, under the caller's sight, the one it was
 	// merged into.
-	now, names := map[uuid.UUID]*uuid.UUID{}, map[uuid.UUID]string{}
+	now, called := map[uuid.UUID]*uuid.UUID{}, map[uuid.UUID]string{}
 	if len(categories)+len(payees) > 0 {
 		rows, err := tx.Query(ctx, "SELECT c, follow_category(c), '' FROM unnest($1::uuid[]) c UNION ALL "+
 			"SELECT p.id, t.id, t.name FROM payee p JOIN payee t ON t.space_id = p.space_id AND t.id = "+
@@ -274,7 +276,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 		var is *uuid.UUID
 		var name string
 		if _, err := pgx.ForEachRow(rows, []any{&was, &is, &name}, func() error {
-			now[was], names[was] = base.Clone(is), name
+			now[was], called[was] = base.Clone(is), name
 			return nil
 		}); err != nil {
 			return nil, err
@@ -283,11 +285,11 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 	out := slices.Clone(list)
 	for n, t := range list {
 		x := &out[n]
-		*x = followed(t, now, names)
+		*x = followed(t, now, called)
 		// Without its id, by its name; else it is still to be made.
 		if x.PayeeID == nil && x.Payee != "" {
 			var id uuid.UUID
-			err := tx.QueryRow(ctx, payeeByName("$1"), x.Payee).Scan(&id, &x.Payee)
+			err := tx.QueryRow(ctx, names.PayeeByName("$1"), x.Payee).Scan(&id, &x.Payee)
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue
 			}
@@ -325,7 +327,7 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day terms
 	}
 	for _, o := range ops {
 		if o.PayeeID == nil {
-			if o.PayeeID, o.Payee, err = resolvePayee(ctx, tx, o.Payee); err != nil {
+			if o.PayeeID, o.Payee, err = names.ResolvePayeeTx(ctx, tx, o.Payee); err != nil {
 				return nil, err
 			}
 		}
@@ -516,7 +518,7 @@ func keep(ctx context.Context, tx pgx.Tx, se *series, had *Template, payee strin
 	}
 	if payee != "" && t.PayeeID == nil {
 		var err error
-		t.PayeeID, t.Payee, err = resolvePayee(ctx, tx, payee)
+		t.PayeeID, t.Payee, err = names.ResolvePayeeTx(ctx, tx, payee)
 		return err
 	}
 	return nil
@@ -694,7 +696,7 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until t
 // ahead at most.
 func (s *Service) Schedules(ctx context.Context, who store.Who, until terms.Date) (list []Schedule, err error) {
 	if until != "" {
-		if err := checkDate(string(until), "until"); err != nil {
+		if err := accounts.CheckDate(string(until), "until"); err != nil {
 			return nil, err
 		}
 	}
@@ -780,7 +782,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 // day and after go, the confirmed ones stay. One of which nothing is left goes as a whole.
 func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUID, version int, from terms.Date) error {
 	if from != "" {
-		if err := checkDate(string(from), "from"); err != nil {
+		if err := accounts.CheckDate(string(from), "from"); err != nil {
 			return err
 		}
 	}

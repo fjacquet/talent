@@ -11,7 +11,9 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -131,11 +133,11 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 			return err
 		}
 		if q.By == "payee" {
-			list, err := loadAliases(ctx, tx)
+			list, err := names.LoadAliasesTx(ctx, tx)
 			if err != nil {
 				return err
 			}
-			parents, children = underAliases(parents, byStart(list), bad)
+			parents, children = underAliases(parents, names.ByStart(list), bad)
 		}
 		out.Currencies, out.OutOfRange = spendingSections(parents, children, bad)
 		return nil
@@ -262,7 +264,7 @@ const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id
 // parameter n, else those in the total.
 func scope(n int) string {
 	id := "$" + strconv.Itoa(n) + "::uuid"
-	return " WHERE a.space_id = " + base.CurSpace + " AND CASE WHEN " + id + " IS NULL THEN " + inTotal + " ELSE a.id = " + id + " END"
+	return " WHERE a.space_id = " + base.CurSpace + " AND CASE WHEN " + id + " IS NULL THEN " + accounts.InTotal + " ELSE a.id = " + id + " END"
 }
 
 // scope is that of the lines asked for, q.Account being the parameter n: with Securities, null there, it is
@@ -390,7 +392,7 @@ func (q NetWorthQuery) check() error {
 		field string
 	}{{from, "from"}, {to, "to"}} {
 		if d.day != "" {
-			if err := checkDate(string(d.day), d.field); err != nil {
+			if err := accounts.CheckDate(string(d.day), d.field); err != nil {
 				return err
 			}
 		}

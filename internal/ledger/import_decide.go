@@ -13,7 +13,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
@@ -97,11 +99,11 @@ func matchAccount(editable map[uuid.UUID]editableAccount, format, key, currency 
 		editable = maps.Clone(editable)
 		maps.DeleteFunc(editable, func(_ uuid.UUID, a editableAccount) bool { return !a.invest })
 	}
-	iban := strings.ToUpper(separators.Replace(key))
-	own := format != "camt053" && !ibanShape.MatchString(iban)
+	iban := strings.ToUpper(accounts.Separators.Replace(key))
+	own := format != "camt053" && !accounts.IBANShape.MatchString(iban)
 	var found []uuid.UUID
 	for id, a := range editable {
-		if iban != "" && strings.ToUpper(separators.Replace(a.iban)) == iban && a.currency == currency && (a.holder || !own) {
+		if iban != "" && strings.ToUpper(accounts.Separators.Replace(a.iban)) == iban && a.currency == currency && (a.holder || !own) {
 			found = append(found, id)
 		}
 	}
@@ -189,9 +191,9 @@ type importDraft struct {
 	moves            []openingMove
 	positions        []*importPosition
 	earlier          map[string]string // starts moved back, as answered
-	categories       map[uuid.UUID]Category
-	ordered          []Category // by id
-	names            *knownNames
+	categories       map[uuid.UUID]names.Category
+	ordered          []names.Category // by id
+	names            *names.KnownNames
 	own              []ImportRule    // those of the caller, the winner first
 	members          map[string]bool // words of the names of the family, when suggestions are offered
 	suggestable      int             // merchants without category, when suggestions are offered
@@ -243,7 +245,7 @@ func sourceOf(format string, mapping []byte) string {
 }
 
 func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
-	d := &importDraft{categories: map[uuid.UUID]Category{}}
+	d := &importDraft{categories: map[uuid.UUID]names.Category{}}
 	var mapping []byte
 	err := tx.QueryRow(ctx, "SELECT id, format, file_name, mapping FROM import WHERE space_id = "+base.CurSpace+
 		" AND author = "+base.CurUser+" AND state = 'preview'").Scan(&d.id, &d.format, &d.fileName, &mapping)
@@ -275,15 +277,15 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 
-	rows, err := tx.Query(ctx, selectCategories+" ORDER BY id")
+	rows, err := tx.Query(ctx, names.SelectCategories+" ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category])
 	if err != nil {
 		return nil, err
 	}
-	s.translate(list)
+	s.Translate(list)
 	d.setCategories(list)
 	if s.Suggests {
 		if d.members, err = memberWords(ctx, tx); err != nil {
@@ -293,7 +295,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if d.own, err = rules(ctx, tx); err != nil {
 		return nil, err
 	}
-	d.names, err = loadKnown(ctx, tx)
+	d.names, err = names.LoadKnownTx(ctx, tx)
 	return d, err
 }
 
@@ -386,7 +388,7 @@ func (d *importDraft) addRow(r *importRow) {
 }
 
 // setCategories takes the categories of the family, by id. That of fees is the first with its icon.
-func (d *importDraft) setCategories(list []Category) {
+func (d *importDraft) setCategories(list []names.Category) {
 	d.ordered = list
 	for _, c := range list {
 		d.categories[c.ID] = c
@@ -419,7 +421,7 @@ func (r *importRow) read() {
 		return
 	}
 	for _, day := range []string{row.OperatedOn, row.BookedOn, row.ValueOn} {
-		if day != "" && checkDate(day, "date") != nil {
+		if day != "" && accounts.CheckDate(day, "date") != nil {
 			reject("date")
 			return
 		}
@@ -1379,7 +1381,7 @@ func (d *importDraft) chosenCategory(c *Choice) (*uuid.UUID, bool) {
 }
 
 func (d *importDraft) guess(text, payee string, m money.Money) *uuid.UUID {
-	return d.names.guess(senseOf(m), text, payee)
+	return d.names.Guess(senseOf(m), text, payee)
 }
 
 // usedFor is the category of the last operation of each payee, by name in lower case, when that one had
@@ -1578,7 +1580,7 @@ func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 		case "revolut", "viseca":
 			out.Name = strings.ToUpper(d.format[:1]) + d.format[1:] + " " + a.currency
 		default:
-			out.Name = strings.TrimSpace(a.currency + " " + last4(a.key))
+			out.Name = strings.TrimSpace(a.currency + " " + accounts.Last4(a.key))
 		}
 	}
 	if a.opening != nil {

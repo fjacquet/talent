@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,7 @@ const (
 )
 
 // movesInText are the words of moves in the text of the bank, which the name of the payee may have lost.
-var movesInText = set("virement virt vir twint transfer transfert ueberweisung uberweisung bonifico")
+var movesInText = names.WordSet("virement virt vir twint transfer transfert ueberweisung uberweisung bonifico")
 
 // merchantName is the name of a shop as it may leave the server, or "" for one that may not. shop is
 // statement.Row.Merchant, what the file itself says a card paid, and nothing else is ever given here.
@@ -59,16 +60,16 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 	}
 	own, trades := 0, false
 	for _, w := range all {
-		if moves[w] || titles[w] || members[w] {
+		if names.Moves[w] || names.Titles[w] || members[w] {
 			return ""
 		}
-		trades = trades || trade[w]
-		if !particles[w] {
+		trades = trades || names.TradeWords[w]
+		if !names.Particles[w] {
 			own++
 		}
 	}
 	// Equality, never "contains": a brand may be a surname.
-	brand := slices.ContainsFunc(s.merchants, func(m merchant) bool { return m.name == key })
+	brand := s.Brand(key)
 	if !brand && !trades && own >= 2 || slices.ContainsFunc(strings.Fields(base.LabelKey(text)), func(w string) bool { return movesInText[w] }) {
 		return ""
 	}

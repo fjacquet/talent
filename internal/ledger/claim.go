@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -316,7 +317,7 @@ func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UU
 
 // SetClaim asks for an expense to be paid back, or changes what is asked.
 func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in ClaimInput) error {
-	from, err := cleanPayee(in.From)
+	from, err := names.CleanPayee(in.From)
 	if err != nil {
 		return err
 	}
@@ -334,7 +335,7 @@ func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in 
 		if spent := o.Amount.Neg(); in.Amount.Amount.Sign() <= 0 || in.Amount.Amount.Cmp(&spent.Amount) > 0 {
 			return base.Invalid("amount")
 		}
-		payee, _, err := resolvePayee(ctx, tx, from)
+		payee, _, err := names.ResolvePayeeTx(ctx, tx, from)
 		if err != nil {
 			return err
 		}
@@ -460,7 +461,7 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *Opera
 	if err != nil || len(found) != 1 || found[0] == nil {
 		return err
 	}
-	c, err := category(ctx, tx, *found[0])
+	c, err := names.CategoryTx(ctx, tx, *found[0])
 	if err != nil {
 		return err
 	}

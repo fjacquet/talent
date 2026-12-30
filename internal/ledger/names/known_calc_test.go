@@ -1,4 +1,4 @@
-package ledger
+package names
 
 import (
 	"slices"
@@ -12,7 +12,7 @@ func TestKnownLabelsOfFiles(t *testing.T) {
 	ids.know("Food", food)
 	ids.know("Car", car)
 	ids.know("food", car) // the first of a name keeps it
-	listed := []startingCategory{{Name: "Food", Keywords: []string{"Bakery", "bakery", "?"}}}
+	listed := []StartingCategory{{Name: "Food", Keywords: []string{"Bakery", "bakery", "?"}}}
 	rows, words, named, unknown := knownLabels(listed, map[string]map[string]string{
 		"expense": {"B Shop": "Car", "A Shop": "food", "a-shop": "Car", "C": "Boat", "D": uncategorized},
 		"income":  {"A Shop": "Food"},

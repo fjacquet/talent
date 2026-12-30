@@ -6,7 +6,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -25,10 +27,10 @@ const (
 // payees and the operations of the last 13 months, newest first.
 type Copy struct {
 	User uuid.UUID `json:"user"`
-	Accounts
-	Categories []Category        `json:"categories"`
-	Payees     []PayeeSuggestion `json:"payees"`
-	Operations []Operation       `json:"operations"`
+	accounts.Accounts
+	Categories []names.Category        `json:"categories"`
+	Payees     []names.PayeeSuggestion `json:"payees"`
+	Operations []Operation             `json:"operations"`
 	// From is the day from which every operation is there.
 	From terms.Date `json:"from"`
 }
@@ -42,21 +44,21 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 	out = Copy{User: who.User, Operations: []Operation{},
 		From: terms.Date(s.db.Now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		if out.Accounts.Accounts, err = s.accounts(ctx, tx, uuid.Nil()); err != nil {
+		if out.Accounts.Accounts, err = s.AccountsTx(ctx, tx, uuid.Nil()); err != nil {
 			return err
 		}
-		if err = out.Accounts.sum(); err != nil {
+		if err = out.Accounts.Sum(); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")
+		rows, err := tx.Query(ctx, names.SelectCategories+" ORDER BY name, id")
 		if err != nil {
 			return err
 		}
-		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category]); err != nil {
+		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category]); err != nil {
 			return err
 		}
-		s.translate(out.Categories)
-		if out.Payees, err = s.suggest(ctx, tx, "", copyPayees); err != nil {
+		s.Translate(out.Categories)
+		if out.Payees, err = s.SuggestTx(ctx, tx, "", copyPayees); err != nil {
 			return err
 		}
 		// One more than the limit tells whether some are left out.

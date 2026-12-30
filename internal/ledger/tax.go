@@ -11,7 +11,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -372,16 +374,16 @@ func taxUncategorized(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, star
 
 // taxCategories are the categories of each heading.
 func (s *Service) taxCategories(ctx context.Context, tx pgx.Tx) (map[string][]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, selectCategories)
+	rows, err := tx.Query(ctx, names.SelectCategories)
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category])
 	if err != nil {
 		return nil, err
 	}
 	out := map[string][]uuid.UUID{}
-	for id, heading := range taxHeadings(list, s.proposedHeadings(list)) {
+	for id, heading := range names.TaxHeadings(list, s.ProposedHeadings(list)) {
 		out[heading] = append(out[heading], id)
 	}
 	return out, nil
@@ -512,7 +514,7 @@ func (s *Service) taxLoans(ctx context.Context, tx pgx.Tx, open []taxAccountRow,
 // account under the category of its interest.
 func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balance money.Money,
 	start, upTo terms.Date) (loan taxLoan, outOfRange []string, err error) {
-	if loan.due, err = dueOf(Account{Currency: a.Currency, Balance: &balance}); err != nil {
+	if loan.due, err = dueOf(accounts.Account{Currency: a.Currency, Balance: &balance}); err != nil {
 		return loan, nil, err
 	}
 	terms, err := s.loanTerms(ctx, tx, a.ID, a.Currency)

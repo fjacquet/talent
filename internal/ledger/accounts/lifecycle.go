@@ -1,4 +1,4 @@
-package ledger
+package accounts
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func (s *Service) CloseAccount(ctx context.Context, who store.Who, id uuid.UUID)
 		if tag.RowsAffected() != 1 {
 			return base.Conflict("account_closed")
 		}
-		if held, err := s.holdsPositions(ctx, tx, id); err != nil {
+		if held, err := s.positions.HoldsPositions(ctx, tx, id); err != nil {
 			return err
 		} else if held {
 			return base.Conflict("has_positions")
@@ -108,7 +108,7 @@ func (s *Service) DeleteAccount(ctx context.Context, who store.Who, id uuid.UUID
 		if err := s.db.Require(ctx, tx, id, terms.LevelHolder); err != nil {
 			return err
 		}
-		before, err := s.account(ctx, tx, id)
+		before, err := s.AccountTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -128,7 +128,7 @@ func (s *Service) DeleteAccount(ctx context.Context, who store.Who, id uuid.UUID
 			return err
 		}
 		tag, err := tx.Exec(ctx, "DELETE FROM account WHERE space_id = "+base.CurSpace+" AND id = $1", id)
-		if base.HasOperations(err) {
+		if hasOperations(err) {
 			return base.Conflict("account_in_use")
 		}
 		if err == nil && tag.RowsAffected() != 1 {

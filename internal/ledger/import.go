@@ -16,7 +16,9 @@ import (
 	"unicode"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -404,7 +406,7 @@ func (a *fileAccount) fromRows(format string, rows []statement.Row) {
 		a.opening, a.closing = balances(rows, a.currency)
 	}
 	for _, d := range []*string{&a.from, &a.to} {
-		if *d != "" && checkDate(*d, "date") != nil {
+		if *d != "" && accounts.CheckDate(*d, "date") != nil {
 			*d = ""
 		}
 	}
@@ -912,14 +914,14 @@ func (d *importDraft) answerRows(ctx context.Context, tx pgx.Tx, choices []RowCh
 			return nil, base.Invalid("rows")
 		}
 		if p := c.Choice.Payee; p != nil {
-			clean, err := cleanPayee(*p)
+			clean, err := names.CleanPayee(*p)
 			if err != nil {
 				return nil, err
 			}
 			c.Choice.Payee = &clean
 		}
 		if id := c.Choice.Category.Value; id != nil {
-			if _, err := category(ctx, tx, *id); err != nil {
+			if _, err := names.CategoryTx(ctx, tx, *id); err != nil {
 				return nil, base.Invalid("category_id")
 			}
 		}
@@ -976,7 +978,7 @@ func changedRows(before, after []PreviewRow, given map[int]bool) (rows []Preview
 // accountFor makes the account of a key of the file, with what the file says of it.
 func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *importDraft, a *importAccount, n NewAccount) (uuid.UUID, error) {
 	suggested := d.suggest(a)
-	in := AccountInput{ID: n.ID, Name: n.Name, Type: n.Type, Currency: a.currency, OpeningBalance: suggested.OpeningBalance,
+	in := accounts.AccountInput{ID: n.ID, Name: n.Name, Type: n.Type, Currency: a.currency, OpeningBalance: suggested.OpeningBalance,
 		OpeningDate: suggested.OpeningDate}
 	if in.OpeningDate == "" {
 		in.OpeningDate = s.db.Now().Format(time.DateOnly)
@@ -988,13 +990,13 @@ func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *impor
 		in.OpeningDate = *n.OpeningDate
 	}
 	// The IBAN, else what names a pocket or a card, so that a later file finds the account.
-	if iban, err := cleanIBAN(a.key); err == nil {
+	if iban, err := accounts.CleanIBAN(a.key); err == nil {
 		in.IBAN = iban
 	}
-	if err := in.check(); err != nil {
+	if err := in.Check(); err != nil {
 		return uuid.Nil(), err
 	}
-	account, err := s.addAccount(ctx, tx, seq, in)
+	account, err := s.AddAccountTx(ctx, tx, seq, in)
 	return account.ID, err
 }
 
@@ -1045,7 +1047,7 @@ func (s *Service) Imports(ctx context.Context, who store.Who) (list []ImportSumm
 func maskKey(format, key string, used map[string]bool, currency string) string {
 	shown := key
 	if format != "revolut" && !strings.HasPrefix(key, "revolut:") && len([]rune(key)) > 4 {
-		shown = "•••• " + last4(key)
+		shown = "•••• " + accounts.Last4(key)
 	}
 	out := shown
 	for n := 2; used[out+"\x00"+currency]; n++ {

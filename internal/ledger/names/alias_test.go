@@ -1,20 +1,18 @@
-package ledger
+package names
 
 import (
 	"slices"
 	"strconv"
 	"testing"
 	"uuid"
-
-	"github.com/fjacquet/talent/internal/money"
 )
 
-func aliasesFor(starts map[string][]string, category *uuid.UUID, sense string) aliases {
+func aliasesFor(starts map[string][]string, category *uuid.UUID, sense string) AliasIndex {
 	var list []PayeeAlias
 	for name, s := range starts {
 		list = append(list, PayeeAlias{ID: uuid.NewV7(), Name: name, Starts: s, Category: category, sense: sense})
 	}
-	return byStart(list)
+	return ByStart(list)
 }
 
 func TestAliasTakesByWholeWordsTheLongestStart(t *testing.T) {
@@ -24,7 +22,7 @@ func TestAliasTakesByWholeWordsTheLongestStart(t *testing.T) {
 		"Coop Vitality Sion": "Coop Vitality", "McDonald's Vevey": "McDonald's", "mcdonalds vevey": "McDonald's", "Pharmacie Coop": "", "": "",
 	} {
 		got := ""
-		if a := index.of(name); a != nil {
+		if a := index.Of(name); a != nil {
 			got = a.Name
 		}
 		if got != want {
@@ -35,7 +33,7 @@ func TestAliasTakesByWholeWordsTheLongestStart(t *testing.T) {
 
 func TestAliasInputIsCleaned(t *testing.T) {
 	in := AliasInput{Name: " Coop ", Starts: []string{"COOP", "coop-", "Coop  Prontò"}}
-	if err := in.check(); err != nil || in.Name != "Coop" || !slices.Equal(in.Starts, []string{"coop", "coop pronto"}) {
+	if err := in.Check(); err != nil || in.Name != "Coop" || !slices.Equal(in.Starts, []string{"coop", "coop pronto"}) {
 		t.Errorf("%+v %v", in, err)
 	}
 	many := make([]string, maxStarts+1)
@@ -43,7 +41,7 @@ func TestAliasInputIsCleaned(t *testing.T) {
 		many[i] = "shop " + strconv.Itoa(i)
 	}
 	for _, bad := range []AliasInput{{Name: "", Starts: []string{"a"}}, {Name: "A"}, {Name: "A", Starts: []string{"-"}}, {Name: "A", Starts: many}} {
-		if bad.check() == nil {
+		if bad.Check() == nil {
 			t.Errorf("%+v is taken", bad)
 		}
 	}
@@ -59,48 +57,9 @@ func TestGuessTakesTheCategoryOfAnAlias(t *testing.T) {
 		sense, text string
 		want        uuid.UUID
 	}{{"expense", "PMT CARTE COOP-9999 MONTREUX", food}, {"expense", "Coop Mineraloel AG", car}, {"income", "COOP-9999 MONTREUX", car}} {
-		if got := known.guess(c.sense, c.text); got == nil || *got != c.want {
+		if got := known.Guess(c.sense, c.text); got == nil || *got != c.want {
 			t.Errorf("%s %q: %v", c.sense, c.text, got)
 		}
-	}
-}
-
-func TestReportPutsPayeesUnderTheirAlias(t *testing.T) {
-	index := aliasesFor(map[string][]string{"Coop": {"coop"}}, nil, "")
-	rows := map[spendingKey]ReportRow{}
-	add := func(currency string, spent bool, name, amount string) {
-		id := uuid.NewV7()
-		m, err := money.Parse(amount, currency)
-		if err != nil {
-			t.Fatal(err)
-		}
-		rows[spendingKey{currency, spent, id}] = ReportRow{ID: &id, Name: name, Total: m, Count: 2}
-	}
-	add("CHF", true, "Coop Sion", "10.10")
-	add("CHF", true, "Coop Pronto", "5.05")
-	add("CHF", true, "Kiosk", "1.00")
-	add("CHF", false, "Coop Sion", "3.00")
-	add("EUR", true, "Coop Annecy", "7.00")
-	nobody, _ := money.Parse("2.00", "CHF")
-	rows[spendingKey{currency: "CHF", spent: true}] = ReportRow{Total: nobody, Count: 1}
-
-	bad := map[string]bool{}
-	parents, children := underAliases(rows, index, bad)
-	list, out := spendingSections(parents, children, bad)
-	if len(out) != 0 || len(list) != 2 {
-		t.Fatalf("%+v %v", list, out)
-	}
-	chf := list[0]
-	if chf.Spent.Total.String() != "18.15" || chf.Received.Total.String() != "3.00" || list[1].Spent.Total.String() != "7.00" {
-		t.Errorf("the totals changed: %+v", list)
-	}
-	first := chf.Spent.Rows[0]
-	if len(chf.Spent.Rows) != 3 || !first.Alias || first.Name != "Coop" || first.Total.String() != "15.15" || first.Count != 4 ||
-		len(first.Children) != 2 || first.Children[0].Name != "Coop Sion" {
-		t.Errorf("%+v", chf.Spent.Rows)
-	}
-	if one := chf.Received.Rows[0]; !one.Alias || one.Name != "Coop" || len(one.Children) != 1 {
-		t.Errorf("a payee alone, to compare with a period that has more: %+v", one)
 	}
 }
 
@@ -121,7 +80,7 @@ func TestAliasesAreProposedForBrandsAlone(t *testing.T) {
 	add(&car, "Fnac Nord 5")
 	brand := func(key string) bool { return key == "coop" }
 
-	got := proposeAliases(names, aliases{}, nil, brand)
+	got := proposeAliases(names, AliasIndex{}, nil, brand)
 	var starts []string
 	for _, p := range got {
 		starts = append(starts, p.Start)

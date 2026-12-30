@@ -1,8 +1,8 @@
-// Opens once each site of internal/ledger/merchants.csv and says which do not answer. Run by hand,
+// Opens once each site of internal/ledger/names/merchants.csv and says which do not answer. Run by hand,
 // after changing the list: npm run merchants. It sends nothing but the request of each home page.
 import { readFileSync } from 'node:fs'
 
-const list = readFileSync(new URL('../internal/ledger/merchants.csv', import.meta.url), 'utf8')
+const list = readFileSync(new URL('../internal/ledger/names/merchants.csv', import.meta.url), 'utf8')
 const sites = [...new Set(list.split(/\r?\n/).filter((l) => l && !l.startsWith('#')).map((l) => l.split(';')[1]))]
 const silent = []
 let ok = 0

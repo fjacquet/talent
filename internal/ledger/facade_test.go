@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +26,30 @@ func TestServiceOffersNoAccessToTheBooks(t *testing.T) {
 	for _, name := range []string{"Write", "Read", "WriteUnnumbered", "ReadUntranslated"} {
 		if _, ok := reflect.TypeFor[*Service]().MethodByName(name); ok {
 			t.Errorf("Service has a method %s", name)
+		}
+	}
+}
+
+// An interface left empty would only fail at the first request that needs it.
+func TestNewWiresEverything(t *testing.T) {
+	s := reflect.ValueOf(New(nil, time.Now)).Elem()
+	visited := map[string]bool{}
+	for i := range s.NumField() {
+		if f := s.Type().Field(i); !f.Anonymous || !strings.HasSuffix(f.Name, "Service") {
+			continue
+		}
+		domain := s.Field(i).Elem()
+		visited[domain.Type().String()] = true
+		for j := range domain.NumField() {
+			if v := domain.Field(j); v.Kind() == reflect.Interface && v.IsNil() {
+				t.Errorf("%s.%s is not filled", domain.Type(), domain.Type().Field(j).Name)
+			}
+		}
+	}
+	// A walk that finds no domain would pass whatever New leaves empty.
+	for _, name := range []string{"accounts.Service", "names.Service"} {
+		if !visited[name] {
+			t.Errorf("%s was not visited", name)
 		}
 	}
 }

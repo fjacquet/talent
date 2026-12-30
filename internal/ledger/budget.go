@@ -8,7 +8,9 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -502,7 +504,7 @@ func (s *Service) asOf(ctx context.Context, tx pgx.Tx, date terms.Date) (time.Ti
 	if date == "" {
 		return s.db.Today(ctx, tx)
 	}
-	if err := checkDate(string(date), "date"); err != nil {
+	if err := accounts.CheckDate(string(date), "date"); err != nil {
 		return time.Time{}, err
 	}
 	return time.Parse(time.DateOnly, string(date))
@@ -636,7 +638,7 @@ func (s *Service) setBudgetAccounts(ctx context.Context, tx pgx.Tx, budget uuid.
 }
 
 func dayOfDate(d terms.Date, field string) (time.Time, error) {
-	if err := checkDate(string(d), field); err != nil {
+	if err := accounts.CheckDate(string(d), field); err != nil {
 		return time.Time{}, err
 	}
 	return time.Parse(time.DateOnly, string(d))
@@ -682,7 +684,7 @@ func addBudgetLine(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency st
 		return err
 	}
 	if in.Category != nil {
-		c, err := category(ctx, tx, *in.Category)
+		c, err := names.CategoryTx(ctx, tx, *in.Category)
 		if errors.Is(err, terms.ErrNotFound) {
 			return base.Invalid("category_id")
 		} else if err != nil {

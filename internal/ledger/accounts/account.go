@@ -1,4 +1,4 @@
-package ledger
+package accounts
 
 import (
 	"cmp"
@@ -17,6 +17,7 @@ import (
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var accountTypes = []string{"current", "savings", "cash", "card", "asset", "invest", "loan"}
@@ -96,18 +97,19 @@ type Accounts struct {
 	PensionUnpriced []Unpriced    `json:"pension_unpriced,omitempty"`
 }
 
-// inTotal is whether the account a is in the total of the caller, whose view of it is v: what they
+// InTotal is whether the account a is in the total of the caller, whose view of it is v: what they
 // chose, and without a choice every account but the pension ones.
-const inTotal = "coalesce(v.in_total, a.pension IS NULL)"
+const InTotal = "coalesce(v.in_total, a.pension IS NULL)"
 
-// accounts reads in one query the accounts the caller sees, or only the one of id only.
+// AccountsTx reads in one query the accounts the caller sees, or only the one of id only.
 // The left joins leave row-level security to decide what comes back.
-func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Account, error) {
+// The caller has nothing to check: the answer holds what they read, and only that.
+func (s *Service) AccountsTx(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Account, error) {
 	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.type, a.currency, a.closed_at IS NOT NULL,
 		coalesce(x.level, 0), balance_today(a.id)::text,
 		(p.opening_balance + coalesce(c.total, 0))::text,
 		coalesce(p.iban, ''), coalesce(p.note, ''), p.opening_balance::text, coalesce(p.opening_date::text, ''),
-		coalesce(v.group_name, ''), coalesce(v.position, 0), coalesce(v.hidden, false), `+inTotal+`, coalesce(a.pension, ''),
+		coalesce(v.group_name, ''), coalesce(v.position, 0), coalesce(v.hidden, false), `+InTotal+`, coalesce(a.pension, ''),
 		l.id, coalesce(l.site, ''),
 		CASE WHEN v.minimum_currency = a.currency THEN v.minimum::text END,
 		-- The lowest that the planned operations take the balance, day by day.
@@ -139,7 +141,7 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		if err != nil {
 			return a, err
 		}
-		a.Level, a.IBANLast4 = terms.LevelNames[level], last4(iban)
+		a.Level, a.IBANLast4 = terms.LevelNames[level], Last4(iban)
 		// The books may add up to more than an amount holds: that figure is left out, not the list.
 		for text, dst := range map[*string]**money.Money{&balance: &a.Balance, cleared: &a.ClearedBalance, opening: &a.OpeningBalance} {
 			if text == nil {
@@ -171,7 +173,7 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		err = terms.ErrNotFound
 	}
 	if err == nil {
-		err = s.addValues(ctx, tx, list)
+		err = s.positions.AddValues(ctx, tx, list)
 	}
 	return list, err
 }
@@ -210,8 +212,9 @@ func (a *Account) floor(minimum, ahead *string) error {
 	return nil
 }
 
-func (s *Service) account(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Account, error) {
-	list, err := s.accounts(ctx, tx, id)
+// AccountTx is AccountsTx for one account: ErrNotFound when the caller does not see it.
+func (s *Service) AccountTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Account, error) {
+	list, err := s.AccountsTx(ctx, tx, id)
 	if err != nil {
 		return Account{}, err
 	}
@@ -221,20 +224,20 @@ func (s *Service) account(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Account
 // ListAccounts returns the accounts of who and the totals.
 func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) (err error) {
-		out.Accounts, err = s.accounts(ctx, tx, uuid.Nil())
+		out.Accounts, err = s.AccountsTx(ctx, tx, uuid.Nil())
 		return err
 	})
 	if err != nil {
 		return Accounts{}, err
 	}
-	if err := out.sum(); err != nil {
+	if err := out.Sum(); err != nil {
 		return Accounts{}, err
 	}
 	return out, nil
 }
 
-// sum fills the totals and the pension line from the accounts.
-func (l *Accounts) sum() (err error) {
+// Sum fills the totals and the pension line from the accounts.
+func (l *Accounts) Sum() (err error) {
 	l.Totals, l.TotalsOutOfRange, l.Unpriced, err = totals(l.Accounts, func(a Account) bool { return a.InTotal })
 	if err != nil {
 		return err
@@ -265,7 +268,7 @@ func totals(accounts []Account, counted func(Account) bool) (sums []money.Money,
 		}
 		base.AddTo(exact, a.Currency, balance)
 	}
-	slices.SortFunc(missing, compareUnpriced)
+	slices.SortFunc(missing, CompareUnpriced)
 	missing = slices.Compact(missing)
 	sums = []money.Money{}
 	for _, currency := range slices.Sorted(maps.Keys(exact)) {
@@ -290,6 +293,16 @@ func snapshot(a Account) map[string]any {
 		s["pension"] = a.Pension
 	}
 	return s
+}
+
+// hasOperations reports the foreign key to an account and its currency from its operations, from
+// its bank lines or from its statements.
+func hasOperations(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.ConstraintName == "operation_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "bank_line_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "statement_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "trade_space_id_holding_id_account_id_currency_fkey")
 }
 
 func checkType(t string) error {
@@ -319,7 +332,8 @@ func setPension(ctx context.Context, tx pgx.Tx, account uuid.UUID, mark string) 
 	return err
 }
 
-func checkDate(d, field string) error {
+// CheckDate refuses, naming field, what is not a day of the years that the database takes.
+func CheckDate(d, field string) error {
 	// The years are those of the date_range constraints.
 	if t, err := time.Parse(time.DateOnly, d); err != nil || t.Year() < 1900 || t.Year() > 2200 {
 		return base.Invalid(field)
@@ -327,22 +341,23 @@ func checkDate(d, field string) error {
 	return nil
 }
 
-func checkNote(n string) error {
+// CheckNote refuses a note that is too long or holds a zero byte.
+func CheckNote(n string) error {
 	if strings.ContainsRune(n, 0) || utf8.RuneCountInString(n) > 2000 {
 		return base.Invalid("note")
 	}
 	return nil
 }
 
-// check cleans what a person gives for a new account.
-func (in *AccountInput) check() (err error) {
+// Check cleans what a person gives for a new account.
+func (in *AccountInput) Check() (err error) {
 	if in.Name, err = base.CleanName(in.Name, "name"); err != nil {
 		return err
 	}
-	if in.IBAN, err = cleanIBAN(in.IBAN); err != nil {
+	if in.IBAN, err = CleanIBAN(in.IBAN); err != nil {
 		return err
 	}
-	for _, err := range []error{checkType(in.Type), checkDate(in.OpeningDate, "opening_date"), checkNote(in.Note), checkPension(in.Pension, in.Type)} {
+	for _, err := range []error{checkType(in.Type), CheckDate(in.OpeningDate, "opening_date"), CheckNote(in.Note), checkPension(in.Pension, in.Type)} {
 		if err != nil {
 			return err
 		}
@@ -358,24 +373,26 @@ func (in *AccountInput) check() (err error) {
 
 // CreateAccount makes who the holder of a new account.
 func (s *Service) CreateAccount(ctx context.Context, who store.Who, in AccountInput) (out Account, err error) {
-	if err := in.check(); err != nil {
+	if err := in.Check(); err != nil {
 		return out, err
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
-		out, err = s.addAccount(ctx, tx, seq, in)
+		out, err = s.AddAccountTx(ctx, tx, seq, in)
 		return err
 	})
 	return out, err
 }
 
-// addAccount writes a checked account and its history.
-func (s *Service) addAccount(ctx context.Context, tx pgx.Tx, seq int64, in AccountInput) (out Account, err error) {
+// AddAccountTx writes a checked account and its history, and makes the caller its holder. The caller
+// must have run in.Check, and be in the write that seq numbers; no right on an account is needed. An id
+// sent again answers with the account as it is.
+func (s *Service) AddAccountTx(ctx context.Context, tx pgx.Tx, seq int64, in AccountInput) (out Account, err error) {
 	id := in.ID
 	if id == uuid.Nil() {
 		id = uuid.NewV7()
 	} else {
 		// Sent again: the account as it is now. Anything else under this id is refused by create_account.
-		sent, err := s.account(ctx, tx, id)
+		sent, err := s.AccountTx(ctx, tx, id)
 		switch {
 		case err == nil && sent.Level == terms.LevelNames[terms.LevelHolder] && sent.Name == in.Name && sent.Type == in.Type && sent.Currency == in.Currency && sent.Pension == in.Pension:
 			return sent, nil
@@ -393,7 +410,7 @@ func (s *Service) addAccount(ctx context.Context, tx pgx.Tx, seq int64, in Accou
 			return out, err
 		}
 	}
-	if out, err = s.account(ctx, tx, id); err != nil {
+	if out, err = s.AccountTx(ctx, tx, id); err != nil {
 		return out, err
 	}
 	return out, base.Record(ctx, tx, seq, base.Change{Object: "account", ID: id, Account: id, Action: "create", After: snapshot(out)})
@@ -406,7 +423,7 @@ func (p *AccountPatch) check() (err error) {
 		}
 	}
 	if p.IBAN != nil {
-		if *p.IBAN, err = cleanIBAN(*p.IBAN); err != nil {
+		if *p.IBAN, err = CleanIBAN(*p.IBAN); err != nil {
 			return err
 		}
 	}
@@ -416,12 +433,12 @@ func (p *AccountPatch) check() (err error) {
 		}
 	}
 	if p.OpeningDate != nil {
-		if err := checkDate(*p.OpeningDate, "opening_date"); err != nil {
+		if err := CheckDate(*p.OpeningDate, "opening_date"); err != nil {
 			return err
 		}
 	}
 	if p.Note != nil {
-		if err := checkNote(*p.Note); err != nil {
+		if err := CheckNote(*p.Note); err != nil {
 			return err
 		}
 	}
@@ -450,7 +467,7 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	if err := s.db.Require(ctx, tx, id, terms.LevelHolder); err != nil {
 		return out, err
 	}
-	before, err := s.account(ctx, tx, id)
+	before, err := s.AccountTx(ctx, tx, id)
 	if err != nil {
 		return out, err
 	}
@@ -480,7 +497,7 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	if before.Closed && (opening != nil || currency != before.Currency) {
 		return out, base.Conflict("account_closed")
 	}
-	if err := positionsAllow(ctx, tx, id, p); err != nil {
+	if err := PositionsAllowTx(ctx, tx, id, p); err != nil {
 		return out, err
 	}
 	if currency != before.Currency {
@@ -501,7 +518,7 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	}
 	tag, err := tx.Exec(ctx, `UPDATE account SET name = coalesce($2, name), type = coalesce($3, type), currency = $4
 		WHERE space_id = `+base.CurSpace+` AND id = $1`, id, p.Name, p.Type, currency)
-	if base.HasOperations(err) {
+	if hasOperations(err) {
 		return out, base.Conflict("currency_frozen")
 	}
 	if err != nil {
@@ -529,7 +546,7 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 			return out, terms.ErrNotFound
 		}
 	}
-	if out, err = s.account(ctx, tx, id); err != nil {
+	if out, err = s.AccountTx(ctx, tx, id); err != nil {
 		return out, err
 	}
 	return out, base.Record(ctx, tx, seq, base.Change{Object: "account", ID: id, Account: id, Action: "update",
@@ -545,12 +562,13 @@ type OpeningChange struct {
 	WasBalance money.Money `json:"was_balance"`
 }
 
-// moveFor is for holders, as any change of an account.
-func (s *Service) moveFor(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, o OpeningChange) error {
+// MoveForTx is for holders, as any change of an account. It checks that itself, and every other rule of
+// a change: the caller has only to be in the write that seq numbers.
+func (s *Service) MoveForTx(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, o OpeningChange) error {
 	if err := s.db.Require(ctx, tx, id, terms.LevelHolder); err != nil {
 		return err
 	}
-	before, err := s.account(ctx, tx, id)
+	before, err := s.AccountTx(ctx, tx, id)
 	if err != nil {
 		return err
 	}

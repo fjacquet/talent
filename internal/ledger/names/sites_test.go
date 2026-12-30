@@ -1,4 +1,4 @@
-package ledger
+package names
 
 import (
 	"slices"
@@ -6,9 +6,18 @@ import (
 	"testing"
 )
 
+func newService(t *testing.T) *Service {
+	t.Helper()
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 // The resolver: the only place where a name becomes an address. Every name here is invented.
 func TestWhatANameMayBeTurnedInto(t *testing.T) {
-	s := New(nil, nil)
+	s := newService(t)
 	if err := s.UseMerchants([]byte("# comment\nmigros;www.migros.ch\nMigros Bank;www.migrosbank.ch\nsbb;www.sbb.ch\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +85,7 @@ func TestWhatANameMayBeTurnedInto(t *testing.T) {
 // The marks of the starting categories, as ruled.
 func TestCategoryMarks(t *testing.T) {
 	var shops, people []string
-	for _, c := range New(nil, nil).starting {
+	for _, c := range newService(t).starting {
 		if c.Shops != nil && *c.Shops {
 			shops = append(shops, c.Name)
 		}
@@ -99,7 +108,7 @@ func TestCategoryMarks(t *testing.T) {
 }
 
 func TestMerchantsFile(t *testing.T) {
-	s := New(nil, nil) // the file of the program is read, or New panics
+	s := newService(t) // the file of the program is read, or New fails
 	if len(s.merchants) < 250 {
 		t.Fatalf("%d brands", len(s.merchants))
 	}

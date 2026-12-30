@@ -13,6 +13,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -347,7 +348,7 @@ func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.
 		}
 	}
 	if day != "" {
-		if err := checkDate(string(day), "day"); err != nil {
+		if err := accounts.CheckDate(string(day), "day"); err != nil {
 			return out, err
 		}
 		if string(day) > s.db.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly) {

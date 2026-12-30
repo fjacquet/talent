@@ -1,4 +1,4 @@
-package ledger
+package names
 
 import (
 	"context"
@@ -28,7 +28,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		seen := ""
 		if !s.db.SkipAccessChecks() {
-			seen = " AND p.id IN (" + seenPayee + ")"
+			seen = " AND p.id IN (" + SeenPayee + ")"
 		}
 		// As the suggestions: the name of a common payee used out of sight alone is not listed.
 		seen += " AND (p.owner_id = " + base.CurUser + " OR EXISTS (SELECT FROM operation o WHERE o.space_id = p.space_id" +
@@ -48,13 +48,13 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 		if list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[PayeeSummary]); err != nil {
 			return err
 		}
-		all, err := loadAliases(ctx, tx)
+		all, err := LoadAliasesTx(ctx, tx)
 		if err != nil {
 			return err
 		}
-		index := byStart(all)
+		index := ByStart(all)
 		for i := range list {
-			if a := index.of(list[i].Name); a != nil {
+			if a := index.Of(list[i].Name); a != nil {
 				list[i].Alias = &a.ID
 			}
 			list[i].Key = base.LabelKey(statement.Alike(list[i].Name))

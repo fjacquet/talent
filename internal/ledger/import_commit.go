@@ -10,7 +10,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -134,7 +136,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		}
 	}
 	for _, m := range d.moves {
-		if err := s.moveOpening(ctx, tx, seq, m.account, m.balance, m.date); err != nil {
+		if err := s.MoveOpeningTx(ctx, tx, seq, m.account, m.balance, m.date); err != nil {
 			return out, err
 		}
 	}
@@ -327,7 +329,7 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 // createRows makes the new operations of rows, with their movements. The operations are gathered to
 // be inserted together.
 func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creating []*importRow,
-	payees map[*importRow]PayeeSuggestion) (err error) {
+	payees map[*importRow]names.PayeeSuggestion) (err error) {
 	for _, r := range creating {
 		if r.movement() != nil && r.amount.Amount.IsZero() {
 			if err := s.moveRow(ctx, tx, c, r, nil); err != nil {
@@ -375,7 +377,7 @@ func (s *Service) moveRow(ctx context.Context, tx pgx.Tx, c *commitRun, r *impor
 }
 
 // newOperation is the posted operation that a row makes, without its splits.
-func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importRow]PayeeSuggestion) *Operation {
+func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importRow]names.PayeeSuggestion) *Operation {
 	row := r.data.Row
 	o := &Operation{ID: uuid.NewV7(), Account: r.account, Amount: *r.amount, State: "posted", CreatedBy: who.User,
 		Version: 1, ClearedBy: &who.User, ClearedAt: &at, Original: r.original()}
@@ -534,29 +536,29 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 	return &transfer, s.apply(ctx, tx, seq, "link", cur, &next, 0)
 }
 
-// resolvePayees is resolvePayee for many rows at once.
-func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*importRow]PayeeSuggestion, error) {
-	var names []string
+// resolvePayees is ResolvePayeeTx for many rows at once.
+func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*importRow]names.PayeeSuggestion, error) {
+	var wanted []string
 	for _, r := range rows {
-		if r.payee != "" && !slices.Contains(names, r.payee) {
-			names = append(names, r.payee)
+		if r.payee != "" && !slices.Contains(wanted, r.payee) {
+			wanted = append(wanted, r.payee)
 		}
 	}
-	found := map[string]PayeeSuggestion{}
-	result, err := tx.Query(ctx, payeesByName, names)
+	found := map[string]names.PayeeSuggestion{}
+	result, err := tx.Query(ctx, names.PayeesByName, wanted)
 	if err != nil {
 		return nil, err
 	}
 	var name string
-	var p PayeeSuggestion
+	var p names.PayeeSuggestion
 	if _, err := pgx.ForEachRow(result, []any{&name, &p.ID, &p.Name}, func() error {
 		found[name] = p
 		return nil
 	}); err != nil {
 		return nil, err
 	}
-	out := map[*importRow]PayeeSuggestion{}
-	made := map[string]PayeeSuggestion{}
+	out := map[*importRow]names.PayeeSuggestion{}
+	made := map[string]names.PayeeSuggestion{}
 	var ids []uuid.UUID
 	var fresh []string
 	for _, r := range rows {
@@ -567,7 +569,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 		if !ok {
 			key := strings.ToLower(r.payee)
 			if p, ok = made[key]; !ok {
-				p = PayeeSuggestion{ID: uuid.NewV7(), Name: r.payee}
+				p = names.PayeeSuggestion{ID: uuid.NewV7(), Name: r.payee}
 				made[key] = p
 				ids, fresh = append(ids, p.ID), append(fresh, p.Name)
 			}
@@ -577,7 +579,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 	_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) SELECT "+base.CurSpace+", id, name, "+base.CurUser+
 		" FROM unnest($1::uuid[], $2::text[]) x(id, name)", ids, fresh)
 	if err == nil {
-		err = takeKnownLogos(ctx, tx, ids, fresh)
+		err = names.TakeKnownLogosTx(ctx, tx, ids, fresh)
 	}
 	return out, err
 }
@@ -639,7 +641,7 @@ func importBalances(ctx context.Context, tx pgx.Tx, d *importDraft) ([]ImportBal
 
 // importOf is the standing import that made the action seq, with the openings it moved; nil when the
 // action is not an import. An import is seen by its author only, as is their undo.
-func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []movedOpening, err error) {
+func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []accounts.MovedOpening, err error) {
 	var found uuid.UUID
 	err = tx.QueryRow(ctx, "SELECT id FROM import WHERE space_id = "+base.CurSpace+" AND seq = $1 AND state = 'done'", seq).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -648,6 +650,6 @@ func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved [
 	if err != nil {
 		return nil, nil, err
 	}
-	moved, err = openingsOf(ctx, tx, seq)
+	moved, err = accounts.OpeningsOfTx(ctx, tx, seq)
 	return &found, moved, err
 }

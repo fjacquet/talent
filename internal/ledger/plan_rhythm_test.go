@@ -57,7 +57,7 @@ func TestFixed(t *testing.T) {
 	yes, no := true, false
 	id := func() uuid.UUID { return uuid.NewV7() }
 	housing, heating, refused, garden, food, club := id(), id(), id(), id(), id(), id()
-	got := s.fixed([]Category{
+	got := s.Fixed([]Category{
 		{ID: housing, Name: "Housing"}, {ID: heating, Name: "Heating", Parent: &housing},
 		{ID: refused, Name: "Impôts", Fixed: &no}, {ID: garden, Name: "Garden", Parent: &refused},
 		{ID: food, Name: "Courses"}, {ID: club, Name: "Club", Parent: &food, Fixed: &yes},

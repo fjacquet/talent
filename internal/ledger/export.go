@@ -13,7 +13,9 @@ import (
 	"unicode"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -30,24 +32,24 @@ const (
 
 // Document is talent.json. The long lists are written one item at a time, after the others.
 type Document struct {
-	Format     string       `json:"format"`
-	Version    int          `json:"version"`
-	ExportedAt time.Time    `json:"exported_at"`
-	ExportedBy uuid.UUID    `json:"exported_by"`
-	Family     ExportFamily `json:"family"`
-	Members    []Member     `json:"members"`
+	Format     string            `json:"format"`
+	Version    int               `json:"version"`
+	ExportedAt time.Time         `json:"exported_at"`
+	ExportedBy uuid.UUID         `json:"exported_by"`
+	Family     ExportFamily      `json:"family"`
+	Members    []accounts.Member `json:"members"`
 	// Former are those who left and whose names the history still shows.
-	Former     []ExportPerson    `json:"former_members"`
-	Categories []ExportCategory  `json:"categories"`
-	Projects   []ExportProject   `json:"projects,omitempty"`
-	Known      []ExportKnownRow  `json:"known_labels"`
-	Aliases    []PayeeAlias      `json:"payee_aliases,omitempty"`
-	Sites      []ExportSite      `json:"known_sites"`
-	Payees     []ExportPayee     `json:"payees"`
-	Accounts   []ExportAccount   `json:"accounts"`
-	Imports    []ExportImport    `json:"imports"`
-	Statements []ExportStatement `json:"statements"`
-	Schedules  []ExportSchedule  `json:"schedules"`
+	Former     []ExportPerson     `json:"former_members"`
+	Categories []ExportCategory   `json:"categories"`
+	Projects   []ExportProject    `json:"projects,omitempty"`
+	Known      []ExportKnownRow   `json:"known_labels"`
+	Aliases    []names.PayeeAlias `json:"payee_aliases,omitempty"`
+	Sites      []ExportSite       `json:"known_sites"`
+	Payees     []ExportPayee      `json:"payees"`
+	Accounts   []ExportAccount    `json:"accounts"`
+	Imports    []ExportImport     `json:"imports"`
+	Statements []ExportStatement  `json:"statements"`
+	Schedules  []ExportSchedule   `json:"schedules"`
 	// Budgets are those the person sees, and Goals their own.
 	Budgets    []ExportBudget     `json:"budgets"`
 	Goals      []ExportGoal       `json:"goals"`
@@ -75,7 +77,7 @@ type ExportPerson struct {
 
 // ExportCategory adds what the search for the sites of merchants asks of a category.
 type ExportCategory struct {
-	Category
+	names.Category
 	Shops  bool `json:"shops"`
 	People bool `json:"people"`
 }
@@ -248,23 +250,23 @@ type ExportAccount struct {
 	Closed   bool      `json:"closed"`
 	Pension  string    `json:"pension,omitempty"`
 	// ClosedAt is for who reads the account, as the rest of what is private to it.
-	ClosedAt       *time.Time   `json:"closed_at,omitempty"`
-	Level          string       `json:"level"`
-	Balance        *money.Money `json:"balance,omitempty"`
-	IBAN           string       `json:"iban,omitempty"`
-	Note           string       `json:"note,omitempty"`
-	OpeningBalance *money.Money `json:"opening_balance,omitempty"`
-	OpeningDate    string       `json:"opening_date,omitempty"`
-	Group          string       `json:"group,omitempty"`
-	Position       int32        `json:"position"`
-	Hidden         bool         `json:"hidden"`
-	InTotal        bool         `json:"in_total"`
-	Minimum        *money.Money `json:"minimum,omitempty"`
-	Logo           *ExportLogo  `json:"logo,omitempty"`
-	Rights         []Right      `json:"rights"`
+	ClosedAt       *time.Time       `json:"closed_at,omitempty"`
+	Level          string           `json:"level"`
+	Balance        *money.Money     `json:"balance,omitempty"`
+	IBAN           string           `json:"iban,omitempty"`
+	Note           string           `json:"note,omitempty"`
+	OpeningBalance *money.Money     `json:"opening_balance,omitempty"`
+	OpeningDate    string           `json:"opening_date,omitempty"`
+	Group          string           `json:"group,omitempty"`
+	Position       int32            `json:"position"`
+	Hidden         bool             `json:"hidden"`
+	InTotal        bool             `json:"in_total"`
+	Minimum        *money.Money     `json:"minimum,omitempty"`
+	Logo           *ExportLogo      `json:"logo,omitempty"`
+	Rights         []accounts.Right `json:"rights"`
 	// Values and Unpriced are what the positions are worth, as the list of accounts says it.
-	Values   []money.Money `json:"values,omitempty"`
-	Unpriced []Unpriced    `json:"unpriced,omitempty"`
+	Values   []money.Money       `json:"values,omitempty"`
+	Unpriced []accounts.Unpriced `json:"unpriced,omitempty"`
 }
 
 // ExportImport is one import of the person; Rows counts its rows by what became of them.
@@ -846,7 +848,7 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 	words := exportWords[language]
 	categories, names := map[uuid.UUID]string{}, map[string]string{}
 	for _, c := range doc.Categories {
-		categories[c.ID] = cmp.Or(s.namesOf(c.Name)[language], c.Name)
+		categories[c.ID] = cmp.Or(s.NamesOf(c.Name)[language], c.Name)
 	}
 	for _, a := range doc.Accounts {
 		names[a.ID.String()] = a.Name

@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -96,7 +97,7 @@ func (h *held) worth(days []string) (values []*money.Money, known []bool) {
 // addValues gives each account of securities the value of its positions, per currency. Who reads the
 // account has it computed here, with the names; who sees its balance alone gets the totals, which the
 // database adds up.
-func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) error {
+func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []accounts.Account) error {
 	var read []uuid.UUID
 	for _, a := range list {
 		if a.Type == "invest" && a.Level != terms.LevelNames[terms.LevelBalance] {
@@ -104,7 +105,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 		}
 	}
 	// Asked only when there is something to value: an outsider's empty list has no space to read a day from.
-	if !slices.ContainsFunc(list, func(a Account) bool { return a.Type == "invest" }) {
+	if !slices.ContainsFunc(list, func(a accounts.Account) bool { return a.Type == "invest" }) {
 		return nil
 	}
 	day, err := s.latest(ctx, tx)
@@ -143,7 +144,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 						return nil
 					}
 				}
-				a.Unpriced = append(a.Unpriced, Unpriced{Currency: currency})
+				a.Unpriced = append(a.Unpriced, accounts.Unpriced{Currency: currency})
 				return nil
 			}); err != nil {
 				return err
@@ -162,17 +163,17 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 			if m, ok := sums[currency].Money(currency); ok {
 				a.Values = append(a.Values, m)
 			} else {
-				a.Unpriced = append(a.Unpriced, Unpriced{Currency: currency})
+				a.Unpriced = append(a.Unpriced, accounts.Unpriced{Currency: currency})
 			}
 		}
-		slices.SortFunc(a.Unpriced, compareUnpriced)
+		slices.SortFunc(a.Unpriced, accounts.CompareUnpriced)
 		a.Unpriced = slices.Compact(a.Unpriced)
 	}
 	return nil
 }
 
-func unpriced(a *Account, h *held) {
-	a.Unpriced = append(a.Unpriced, Unpriced{h.currency, h.name})
+func unpriced(a *accounts.Account, h *held) {
+	a.Unpriced = append(a.Unpriced, accounts.Unpriced{Currency: h.currency, Name: h.name})
 }
 
 func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
