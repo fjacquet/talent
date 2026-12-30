@@ -82,7 +82,7 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 	}
 	rows, err = tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, o.amount::text, o.currency, t.id, t.name,
 		EXISTS (SELECT FROM schedule_occurrence m JOIN schedule se ON se.space_id = m.space_id AND se.id = m.schedule_id
-		  WHERE m.space_id = o.space_id AND m.operation_id = o.id`+s.readableSeries("se")+`)
+		  WHERE m.space_id = o.space_id AND m.operation_id = o.id`+s.ReadableSeries("se")+`)
 		FROM operation o
 		JOIN payee e ON e.space_id = o.space_id AND e.id = o.payee_id
 		JOIN payee t ON t.space_id = e.space_id AND t.id = coalesce(e.merged_into, e.id)
@@ -114,7 +114,7 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 		return nil, err
 	}
 
-	list, err := s.loadSeries(ctx, tx, uuid.Nil())
+	list, err := s.LoadSeriesTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (s *Service) Regulars(ctx context.Context, who store.Who) (out RegularBook,
 		if out.Regulars, err = s.regulars(ctx, tx, today); err != nil {
 			return err
 		}
-		series, err := s.loadSeries(ctx, tx, uuid.Nil())
+		series, err := s.LoadSeriesTx(ctx, tx, uuid.Nil())
 		if err != nil {
 			return err
 		}

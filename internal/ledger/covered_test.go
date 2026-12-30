@@ -26,7 +26,7 @@ func TestNewFirstDayAfterAPayment(t *testing.T) {
 			for _, move := range []int{4, -4, half - 4, -(half - 4), half + 4, -(half + 4), step.length - 4, -(step.length - 4)} {
 				rule := Rule{Every: step.every, Unit: step.unit, Start: at(paid, move)}
 				written := slices.DeleteFunc(rule.Days(at(paid, 1), at(paid, 3*step.length)),
-					func(d terms.Date) bool { return covered(rule, []mark{{Day: paid}}, d) })
+					func(d terms.Date) bool { return covered(rule, []Mark{{Day: paid}}, d) })
 				next, after := written[0], daysApart(written[0], paid)
 				if step.every == 1 && step.unit == "month" {
 					if after <= 7 || monthsApart(paid, next) < 1 && after < 24 || monthsApart(paid, next) > 1 && daysApart(at(paid, 30), next) > 24 {
@@ -55,7 +55,7 @@ func TestFirstDayMovedByAFewDays(t *testing.T) {
 			for move := -3; move <= 3; move++ {
 				rule := Rule{Every: every, Unit: "month", Start: base.AddDays(paid, move)}
 				written := slices.DeleteFunc(rule.Days(base.AddDays(paid, 1), base.AddDays(paid, 1200)),
-					func(d terms.Date) bool { return covered(rule, []mark{{Day: paid}}, d) })
+					func(d terms.Date) bool { return covered(rule, []Mark{{Day: paid}}, d) })
 				late := daysApart(written[0], due)
 				if written[0] < due {
 					late = -late
@@ -71,11 +71,11 @@ func TestFirstDayMovedByAFewDays(t *testing.T) {
 // C3: a daily series of six years is walked day by day each hour, under the family's lock.
 func TestCoversALongDailySeries(t *testing.T) {
 	step := terms.Date("2027-01-02")
-	se := &series{Rule: Rule{Every: 1, Unit: "day", Start: "2027-01-01"}, StepFrom: &step}
+	se := &Series{Rule: Rule{Every: 1, Unit: "day", Start: "2027-01-01"}, StepFrom: &step}
 	days := se.Rule.Days(se.Rule.Start, base.AddDays(se.Rule.Start, 6*365))
-	marks := make([]mark, len(days))
+	marks := make([]Mark, len(days))
 	for i, d := range days {
-		marks[i] = mark{Day: d}
+		marks[i] = Mark{Day: d}
 	}
 	began := time.Now()
 	for _, d := range days {

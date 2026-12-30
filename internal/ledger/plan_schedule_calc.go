@@ -22,7 +22,7 @@ func daysApart(a, b terms.Date) int {
 
 // drafts are the operations of an occurrence of day, checked as far as they can be without the books:
 // one, or the two sides of a transfer.
-func drafts(se *series, day terms.Date) ([]*Operation, error) {
+func drafts(se *Series, day terms.Date) ([]*Operation, error) {
 	t := se.Template
 	if se.To != nil {
 		if t.Received == nil {
@@ -180,7 +180,7 @@ func templateFrom(ops []*Operation) (Template, error) {
 // covers is covered for the series: what was written before its step last changed was so under
 // another one, and stands for its own day alone. marks are ordered by day, and those near day alone are
 // looked at: a daily series has thousands.
-func (se *series) covers(marks []mark, day terms.Date) bool {
+func (se *Series) covers(marks []Mark, day terms.Date) bool {
 	// As far as covered can reach: 23 days within a month, else half a step.
 	reach := max(23, se.Rule.interval()/2)
 	from := base.AddDays(day, -reach)
@@ -194,9 +194,9 @@ func (se *series) covers(marks []mark, day terms.Date) bool {
 }
 
 // between are the marks of the days from from to to, both included, of marks ordered by day.
-func between(marks []mark, from, to terms.Date) []mark {
-	i, _ := slices.BinarySearchFunc(marks, from, func(m mark, d terms.Date) int { return cmp.Compare(m.Day, d) })
-	n, _ := slices.BinarySearchFunc(marks[i:], to, func(m mark, d terms.Date) int {
+func between(marks []Mark, from, to terms.Date) []Mark {
+	i, _ := slices.BinarySearchFunc(marks, from, func(m Mark, d terms.Date) int { return cmp.Compare(m.Day, d) })
+	n, _ := slices.BinarySearchFunc(marks[i:], to, func(m Mark, d terms.Date) int {
 		if m.Day <= d {
 			return -1
 		}
@@ -209,8 +209,8 @@ func between(marks []mark, from, to terms.Date) []mark {
 // occurrence under another day, which must not be there twice. Such a day is one less than half a step
 // away; at half a step or more it is written. Of a single month the calendar says it: less than 24 days
 // apart within one month, or a few days into the next one.
-func covered(rule Rule, marks []mark, day terms.Date) bool {
-	return slices.ContainsFunc(marks, func(m mark) bool {
+func covered(rule Rule, marks []Mark, day terms.Date) bool {
+	return slices.ContainsFunc(marks, func(m Mark) bool {
 		if m.Day == day {
 			return true
 		}
@@ -227,7 +227,7 @@ func covered(rule Rule, marks []mark, day terms.Date) bool {
 
 // unheld are the days of the rule from from to to, none before what the series writes from, that marks do
 // not hold.
-func (se *series) unheld(marks []mark, from, to terms.Date) []terms.Date {
+func (se *Series) unheld(marks []Mark, from, to terms.Date) []terms.Date {
 	return slices.DeleteFunc(se.Rule.Days(max(se.WriteFrom, from), to), func(d terms.Date) bool { return se.covers(marks, d) })
 }
 
@@ -236,7 +236,7 @@ func (se *series) unheld(marks []mark, from, to terms.Date) []terms.Date {
 // that one (paid, or changed or removed by hand), hold the day or, of a single month, its month.
 // It asks covered of every mark, not covers as writeDue does: a day already past is written back only when
 // no payment of any step stands for it. Stricter, so writeDue still writes what is answered here.
-func pastDay(old, cur Rule, marks []mark, today terms.Date) (terms.Date, bool) {
+func pastDay(old, cur Rule, marks []Mark, today terms.Date) (terms.Date, bool) {
 	// Further than this it is not the same occurrence as a day already past.
 	ahead := old.Days(today, base.AddDays(today, max(31, cur.interval()/2)))
 	if len(ahead) == 0 || len(between(marks, ahead[0], ahead[0])) > 0 {
@@ -250,7 +250,7 @@ func pastDay(old, cur Rule, marks []mark, today terms.Date) (terms.Date, bool) {
 		if month {
 			same = day[:7] == next[:7] || daysApart(day, next) <= 7
 		}
-		paid := month && slices.ContainsFunc(marks, func(m mark) bool { return m.Day[:7] == day[:7] })
+		paid := month && slices.ContainsFunc(marks, func(m Mark) bool { return m.Day[:7] == day[:7] })
 		if same && !paid && !covered(cur, marks, day) {
 			return day, true
 		}
@@ -260,7 +260,7 @@ func pastDay(old, cur Rule, marks []mark, today terms.Date) (terms.Date, bool) {
 
 // takenUp is cur, what old is said to become, as the series of author, with the days it writes and
 // confirms from as of today.
-func (cur series) takenUp(old *series, author uuid.UUID, today terms.Date) series {
+func (cur Series) takenUp(old *Series, author uuid.UUID, today terms.Date) Series {
 	cur.Author, cur.Version, cur.Stopped = author, old.Version+1, nil
 	// What was missed while it was stopped is not made up.
 	if old.Stopped != nil {
@@ -281,7 +281,7 @@ func (cur series) takenUp(old *series, author uuid.UUID, today terms.Date) serie
 
 // stepFrom is where the step of rule begins to count after old: today, or the day after the last
 // occurrence ahead that it does not take over.
-func stepFrom(rule, old Rule, marks []mark, today terms.Date) terms.Date {
+func stepFrom(rule, old Rule, marks []Mark, today terms.Date) terms.Date {
 	from := today
 	for _, m := range marks {
 		if m.Day >= today && !rule.takesOver(m.Day, old) {
@@ -293,7 +293,7 @@ func stepFrom(rule, old Rule, marks []mark, today terms.Date) terms.Date {
 
 // endedBefore is se as author ends it before from, and its last day. An end before the start says that
 // none is left.
-func (se series) endedBefore(from terms.Date, author uuid.UUID) (series, terms.Date) {
+func (se Series) endedBefore(from terms.Date, author uuid.UUID) (Series, terms.Date) {
 	cur, until := se, base.AddDays(from, -1)
 	if cur.Rule.Until == nil || until < *cur.Rule.Until {
 		cur.Rule.Until = new(until)
@@ -306,7 +306,7 @@ func (se series) endedBefore(from terms.Date, author uuid.UUID) (series, terms.D
 }
 
 // byDay groups marks, ordered by day, into the occurrences, each with its operations of list.
-func byDay(marks []mark, list []Operation) (days []occurrence) {
+func byDay(marks []Mark, list []Operation) (days []occurrence) {
 	at := map[uuid.UUID]*Operation{}
 	for i := range list {
 		at[list[i].ID] = &list[i]

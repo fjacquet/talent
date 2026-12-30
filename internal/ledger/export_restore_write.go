@@ -416,7 +416,7 @@ func (r *restoring) schedules() {
 	// Every series is written under who restores, who alone has a key yet: one of somebody else waits
 	// to be taken up.
 	for _, x := range d.Schedules {
-		se := x.series
+		se := x.Series
 		if se.Author != who.User && se.Stopped == nil {
 			se.Stopped = &d.ExportedAt
 		}

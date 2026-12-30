@@ -99,8 +99,8 @@ type ExportSite struct {
 
 // ExportSchedule is a repeating operation with the days that it has written.
 type ExportSchedule struct {
-	series
-	Occurrences []mark `json:"occurrences,omitempty"`
+	Series
+	Occurrences []Mark `json:"occurrences,omitempty"`
 }
 
 // ExportStatement is one check of an account against its bank, draft or validated.

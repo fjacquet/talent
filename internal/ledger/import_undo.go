@@ -250,7 +250,7 @@ func patient(ctx context.Context, tx pgx.Tx) error {
 // holds nothing while it looks. Nil for any other action.
 func (s *Service) nextImport(ctx context.Context, who store.Who) (out *UndoPreview, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		seq, err := s.nextUndoable(ctx, tx, nil)
+		seq, err := s.NextUndoableTx(ctx, tx, nil)
 		if err != nil || seq == nil {
 			return err
 		}

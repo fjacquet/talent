@@ -15,17 +15,22 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// scheduleChange is what the action seq of the caller did to a series; nil when it did nothing.
-type scheduleChange struct {
-	id            uuid.UUID
-	action        string
-	before, after seriesState
+// ScheduleChange is what the action seq of the caller did to a series.
+type ScheduleChange struct {
+	// ID is the series that the action changed.
+	ID uuid.UUID
+	// Action is what was done to the series.
+	Action string
+	// Before is the series as it was.
+	Before, after seriesState
 }
 
-func scheduleChangeOf(ctx context.Context, tx pgx.Tx, seq int64) (*scheduleChange, error) {
-	var c scheduleChange
+// ScheduleChangeOfTx is what the action seq of the caller did to a series; nil when it did nothing. It reads
+// only what the caller wrote: there is nothing to check first.
+func ScheduleChangeOfTx(ctx context.Context, tx pgx.Tx, seq int64) (*ScheduleChange, error) {
+	var c ScheduleChange
 	err := tx.QueryRow(ctx, "SELECT object_id, action, before, after FROM change_log WHERE space_id = "+base.CurSpace+
-		" AND seq = $1 AND author = "+base.CurUser+" AND object = 'schedule'", seq).Scan(&c.id, &c.action, &c.before, &c.after)
+		" AND seq = $1 AND author = "+base.CurUser+" AND object = 'schedule'", seq).Scan(&c.ID, &c.Action, &c.Before, &c.after)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -35,17 +40,19 @@ func scheduleChangeOf(ctx context.Context, tx pgx.Tx, seq int64) (*scheduleChang
 	return &c, nil
 }
 
-func (c *scheduleChange) series() *series {
+// Series is the series of the change, as it is after it or as it was before.
+func (c *ScheduleChange) Series() *Series {
 	if c.after.Series != nil {
 		return c.after.Series
 	}
-	return c.before.Series
+	return c.Before.Series
 }
 
-// nextUndoable is the number of the caller's next action to take back, older than before when given.
-// last_undoable knows the operations and the merges; a change of a series that wrote no operation is
-// found here, and what the daily task did in somebody's name is nobody's to take back.
-func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*int64, error) {
+// NextUndoableTx is the number of the caller's next action to take back, older than before when given.
+// last_undoable knows the operations and the merges; a change of a series that wrote no operation is found
+// here, and what the daily task did in somebody's name is nobody's to take back. It checks itself the rights
+// that a change of a series asks for.
+func (s *Service) NextUndoableTx(ctx context.Context, tx pgx.Tx, before *int64) (*int64, error) {
 	for {
 		var found *int64
 		if err := tx.QueryRow(ctx, `SELECT greatest(last_undoable($1), (SELECT max(c.seq) FROM change_log c
@@ -54,13 +61,13 @@ func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*
 				WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)))`, before).Scan(&found); err != nil || found == nil {
 			return nil, err
 		}
-		change, err := scheduleChangeOf(ctx, tx, *found)
+		change, err := ScheduleChangeOfTx(ctx, tx, *found)
 		if err != nil || change == nil {
 			return found, err
 		}
-		if change.action != "run" {
+		if change.Action != "run" {
 			reach := true
-			for _, account := range change.series().accounts() {
+			for _, account := range change.Series().Accounts() {
 				ok, err := s.CanEditTx(ctx, tx, account)
 				if err != nil {
 					return nil, err
@@ -75,19 +82,19 @@ func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*
 	}
 }
 
-// seriesStands reports that the series still says what the change seq left, and that no other member
-// has changed it since. Its number and the days it has got to may have moved, by a later change that was
-// itself taken back.
-func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, seq int64, c *scheduleChange) (bool, error) {
+// SeriesStandsTx reports that the series still says what the change seq left, and that no other member has
+// changed it since. Its number and the days it has got to may have moved, by a later change that was itself
+// taken back. It checks no right: c must come from ScheduleChangeOfTx.
+func (s *Service) SeriesStandsTx(ctx context.Context, tx pgx.Tx, seq int64, c *ScheduleChange) (bool, error) {
 	// What they wrote may read the same, or differ only where a category has gone since.
 	var others bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log o WHERE o.space_id = `+base.CurSpace+`
 		AND o.object = 'schedule' AND o.object_id = $1 AND o.seq > $2 AND o.author <> `+base.CurUser+`
 		AND o.action <> 'run' AND o.undoes IS NULL AND NOT EXISTS (SELECT FROM change_log u
-		  WHERE u.space_id = o.space_id AND u.undoes = o.seq))`, c.id, seq).Scan(&others); err != nil || others {
+		  WHERE u.space_id = o.space_id AND u.undoes = o.seq))`, c.ID, seq).Scan(&others); err != nil || others {
 		return false, err
 	}
-	list, err := s.loadSeries(ctx, tx, c.id)
+	list, err := s.LoadSeriesTx(ctx, tx, c.ID)
 	if err != nil {
 		return false, err
 	}
@@ -100,7 +107,7 @@ func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, seq int64, c *sch
 	// A category that is gone was replaced, by a deletion that rewrote the series: that is no change of
 	// this one to stand in the way.
 	was, now := *c.after.Series, list[0]
-	followed, err := current(ctx, tx, was.Template)
+	followed, err := CurrentTx(ctx, tx, was.Template)
 	if err != nil {
 		return false, err
 	}
@@ -113,7 +120,7 @@ func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, seq int64, c *sch
 			now.Template.Splits[i].Category = l.Category
 		}
 	}
-	says := func(se series) (string, error) {
+	says := func(se Series) (string, error) {
 		se.Version, se.Author, se.Stopped, se.WriteFrom, se.AutoFrom, se.StepFrom = 0, uuid.Nil(), nil, "", "", nil
 		b, err := json.Marshal(se, json.Deterministic(true))
 		return string(b), err
@@ -126,9 +133,10 @@ func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, seq int64, c *sch
 	return is == left, err
 }
 
-// namesGone reports that the side "before" or "after" of the action seq on a series names a category
-// that nothing is left of: of an operation the category itself, of a series what follows it.
-func namesGone(ctx context.Context, tx pgx.Tx, seq int64, side string) (yes bool, err error) {
+// NamesGoneTx reports that the side "before" or "after" of the action seq on a series names a category that
+// nothing is left of: of an operation the category itself, of a series what follows it. It checks no right:
+// seq must be an action of the caller.
+func NamesGoneTx(ctx context.Context, tx pgx.Tx, seq int64, side string) (yes bool, err error) {
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log l
 		CROSS JOIN LATERAL (SELECT CASE WHEN $2::text = 'before' THEN l.before ELSE l.after END AS data) x
 		CROSS JOIN LATERAL jsonb_array_elements(coalesce(CASE l.object WHEN 'operation' THEN x.data -> 'splits'
@@ -143,16 +151,17 @@ func namesGone(ctx context.Context, tx pgx.Tx, seq int64, side string) (yes bool
 	return yes, err
 }
 
-// writtenSince are the occurrences still planned of a series that the change c made and that are not
-// in ids, its own operations: the daily task wrote them later, and they go with the series.
-func (s *Service) writtenSince(ctx context.Context, tx pgx.Tx, c *scheduleChange, ids []uuid.UUID) (ops []*Operation, err error) {
-	marks, err := marksOf(ctx, tx, c.id)
+// WrittenSinceTx are the occurrences still planned of a series that the change c made and that are not in ids,
+// its own operations: the daily task wrote them later, and they go with the series. It checks no right: c must
+// come from ScheduleChangeOfTx.
+func (s *Service) WrittenSinceTx(ctx context.Context, tx pgx.Tx, c *ScheduleChange, ids []uuid.UUID) (ops []*Operation, err error) {
+	marks, err := MarksOfTx(ctx, tx, c.ID)
 	if err != nil {
 		return nil, err
 	}
 	// The operation that a series was made from stays.
-	marks = slices.DeleteFunc(marks, func(m mark) bool {
-		return slices.Contains(ids, m.Operation) || slices.ContainsFunc(c.after.Marks, func(x mark) bool { return x.Operation == m.Operation })
+	marks = slices.DeleteFunc(marks, func(m Mark) bool {
+		return slices.Contains(ids, m.Operation) || slices.ContainsFunc(c.after.Marks, func(x Mark) bool { return x.Operation == m.Operation })
 	})
 	days, err := s.occurrences(ctx, tx, marks)
 	if err != nil {
@@ -166,19 +175,20 @@ func (s *Service) writtenSince(ctx context.Context, tx pgx.Tx, c *scheduleChange
 	return ops, nil
 }
 
-// takeBackSeries puts the series back as it was before c, under the number next, once its operations
-// are back. Occurrences written since the change follow the series.
-func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64, c *scheduleChange) error {
+// TakeBackSeriesTx puts the series back as it was before c, under the number next, once its operations are
+// back. Occurrences written since the change follow the series. It checks no right: the caller must have run
+// SeriesStandsTx and required edit on the accounts of the series.
+func (s *Service) TakeBackSeriesTx(ctx context.Context, tx pgx.Tx, next, seq int64, c *ScheduleChange) error {
 	var who uuid.UUID
-	of := c.series()
+	of := c.Series()
 	if err := tx.QueryRow(ctx, "SELECT "+base.CurUser).Scan(&who); err != nil {
 		return err
 	}
-	was, is := c.before.Series, c.after.Series
-	var restored *series
+	was, is := c.Before.Series, c.after.Series
+	var restored *Series
 	switch {
 	case was == nil:
-		if err := dropSeries(ctx, tx, c.id); err != nil {
+		if err := dropSeries(ctx, tx, c.ID); err != nil {
 			return err
 		}
 	default:
@@ -193,19 +203,19 @@ func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64
 			x.WriteFrom = max(x.WriteFrom, today)
 		}
 		if is != nil {
-			list, err := s.loadSeries(ctx, tx, c.id)
+			list, err := s.LoadSeriesTx(ctx, tx, c.ID)
 			if err != nil || len(list) != 1 {
 				return cmp.Or(err, terms.ErrNotFound)
 			}
 			x.Version, x.Stopped = list[0].Version+1, list[0].Stopped
-			if err := removeMarks(ctx, tx, c.id, c.after.Marks); err != nil {
+			if err := removeMarks(ctx, tx, c.ID, c.after.Marks); err != nil {
 				return err
 			}
 		}
 		if err := saveSeries(ctx, tx, &x, is == nil); err != nil {
 			return err
 		}
-		if err := addMarks(ctx, tx, c.id, c.before.Marks); err != nil {
+		if err := addMarks(ctx, tx, c.ID, c.Before.Marks); err != nil {
 			return err
 		}
 		if is != nil {
@@ -217,5 +227,5 @@ func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64
 		}
 		restored = &x
 	}
-	return recordSeries(ctx, tx, next, of, "undo", seriesState{Series: is, Marks: c.after.Marks}, seriesState{Series: restored, Marks: c.before.Marks}, seq)
+	return recordSeries(ctx, tx, next, of, "undo", seriesState{Series: is, Marks: c.after.Marks}, seriesState{Series: restored, Marks: c.Before.Marks}, seq)
 }

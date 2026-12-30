@@ -252,7 +252,7 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 // unwrittenEntries adds to out, per currency, the days that the series have still to write.
 func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, day, until terms.Date,
 	out map[string][]dueEntry) error {
-	list, err := s.loadSeries(ctx, tx, uuid.Nil())
+	list, err := s.LoadSeriesTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return err
 	}
@@ -278,7 +278,7 @@ func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf ma
 	}
 	for i := range list {
 		se := &list[i]
-		marks, err := marksOf(ctx, tx, se.ID)
+		marks, err := MarksOfTx(ctx, tx, se.ID)
 		if err != nil {
 			return err
 		}

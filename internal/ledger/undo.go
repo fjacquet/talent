@@ -96,7 +96,7 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 	var refusedSeq int64
 	var before *int64
 	for {
-		found, err := s.nextUndoable(ctx, tx, before)
+		found, err := s.NextUndoableTx(ctx, tx, before)
 		if err != nil {
 			return p, 0, nil, err
 		}
@@ -124,7 +124,7 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 			// Nor can a series come back with a category that is gone.
 			for _, side := range []string{"before", "after"} {
 				if p.Schedule != nil && !stuck {
-					if stuck, err = namesGone(ctx, tx, *found, side); err != nil {
+					if stuck, err = NamesGoneTx(ctx, tx, *found, side); err != nil {
 						return p, 0, nil, err
 					}
 				}
@@ -229,10 +229,10 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 			return err
 		}
 	}
-	if change, err := scheduleChangeOf(ctx, tx, seq); err != nil {
+	if change, err := ScheduleChangeOfTx(ctx, tx, seq); err != nil {
 		return err
 	} else if change != nil {
-		if err := s.takeBackSeries(ctx, tx, next, seq, change); err != nil {
+		if err := s.TakeBackSeriesTx(ctx, tx, next, seq, change); err != nil {
 			return err
 		}
 	}
@@ -273,15 +273,15 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		return p, nil, err
 	}
 	p.Action, p.ActionRef = done.action, done.ref
-	change, err := scheduleChangeOf(ctx, tx, seq)
+	change, err := ScheduleChangeOfTx(ctx, tx, seq)
 	if err != nil {
 		return p, nil, err
 	}
 	if change != nil {
-		p.Schedule = &UndoneSchedule{ID: change.id, Action: change.action, Payee: change.series().Template.Payee,
-			Amount: change.series().Template.Amount}
+		p.Schedule = &UndoneSchedule{ID: change.ID, Action: change.Action, Payee: change.Series().Template.Payee,
+			Amount: change.Series().Template.Amount}
 		if len(done.ids) == 0 {
-			p.Action = change.action
+			p.Action = change.Action
 			if err := tx.QueryRow(ctx, "SELECT action_ref FROM change_log WHERE space_id = "+base.CurSpace+
 				" AND seq = $1 AND author = "+base.CurUser+" AND object = 'schedule'", seq).Scan(&p.ActionRef); err != nil {
 				return p, nil, err
@@ -307,7 +307,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		} else if reason != "" {
 			return block(reason)
 		}
-		accounts = append(accounts, change.series().accounts()...)
+		accounts = append(accounts, change.Series().Accounts()...)
 	}
 	// last_undoable answers only what the caller may still edit: this says it again.
 	for _, account := range accounts {
@@ -412,15 +412,15 @@ func readAction(ctx context.Context, tx pgx.Tx, seq int64) (done actionDone, err
 }
 
 // checkSeries gives why the series cannot go back to what it was before the action seq, or "".
-func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change *scheduleChange) (string, error) {
-	stands, err := s.seriesStands(ctx, tx, seq, change)
+func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change *ScheduleChange) (string, error) {
+	stands, err := s.SeriesStandsTx(ctx, tx, seq, change)
 	if err != nil {
 		return "", err
 	}
 	if !stands {
 		return "changed", nil
 	}
-	if gone, err := namesGone(ctx, tx, seq, "before"); err != nil {
+	if gone, err := NamesGoneTx(ctx, tx, seq, "before"); err != nil {
 		return "", err
 	} else if gone {
 		return "changed", nil
@@ -534,10 +534,10 @@ func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, acco
 
 // restoring completes the steps of done.ids with what each operation goes back to, and adds the removal
 // of what a new series has written since. restores is what will be there.
-func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *scheduleChange, done actionDone,
+func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *ScheduleChange, done actionDone,
 	latest map[uuid.UUID]int, steps []Reversal) (all []Reversal, restores []Operation, err error) {
-	if change != nil && change.before.Series == nil {
-		later, err := s.writtenSince(ctx, tx, change, done.ids)
+	if change != nil && change.Before.Series == nil {
+		later, err := s.WrittenSinceTx(ctx, tx, change, done.ids)
 		if err != nil {
 			return nil, nil, err
 		}

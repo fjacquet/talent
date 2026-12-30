@@ -68,7 +68,7 @@ func leewayReport(today time.Time, accounts map[string][]leewayAccount, entries 
 
 // due are the entries of the days that se has still to write, those of an account in its currency. names are
 // the payees as the books name them now.
-func (se *series) due(marks []mark, names map[uuid.UUID]string, currencyOf map[uuid.UUID]string, day, until terms.Date) (out []dueEntry, err error) {
+func (se *Series) due(marks []Mark, names map[uuid.UUID]string, currencyOf map[uuid.UUID]string, day, until terms.Date) (out []dueEntry, err error) {
 	name := se.Template.Payee
 	if se.Template.PayeeID != nil && names[*se.Template.PayeeID] != "" {
 		name = names[*se.Template.PayeeID]

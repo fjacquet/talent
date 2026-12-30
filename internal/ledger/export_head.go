@@ -124,7 +124,7 @@ func (s *Service) exportPayees(ctx context.Context, tx pgx.Tx, doc *Document, lo
 		  SELECT (side.data ->> 'payee_id')::uuid FROM change_log c CROSS JOIN LATERAL (VALUES (c.before), (c.after)) side (data)
 		  WHERE c.space_id = `+base.CurSpace+` AND c.object = 'operation'`+s.visibleHistory()+`
 		  UNION
-		  SELECT (s.template ->> 'payee_id')::uuid FROM schedule s WHERE s.space_id = `+base.CurSpace+s.readableSeries("s")+`
+		  SELECT (s.template ->> 'payee_id')::uuid FROM schedule s WHERE s.space_id = `+base.CurSpace+s.ReadableSeries("s")+`
 		  UNION
 		  SELECT coalesce(f.merged_into, f.id) FROM claim c JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
 		  WHERE c.space_id = `+base.CurSpace+s.db.Readable("c")+`
@@ -205,16 +205,16 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 // exportSchedules reads the series with the days that each has written.
 func (s *Service) exportSchedules(ctx context.Context, tx pgx.Tx, doc *Document) error {
 	doc.Schedules = []ExportSchedule{}
-	all, err := s.loadSeries(ctx, tx, uuid.Nil())
+	all, err := s.LoadSeriesTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return err
 	}
 	for _, se := range all {
-		x := ExportSchedule{series: se}
-		if x.Template, err = current(ctx, tx, se.Template); err != nil {
+		x := ExportSchedule{Series: se}
+		if x.Template, err = CurrentTx(ctx, tx, se.Template); err != nil {
 			return err
 		}
-		if x.Occurrences, err = marksOf(ctx, tx, se.ID); err != nil {
+		if x.Occurrences, err = MarksOfTx(ctx, tx, se.ID); err != nil {
 			return err
 		}
 		if x.Stopped != nil {
