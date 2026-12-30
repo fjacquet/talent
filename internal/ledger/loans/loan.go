@@ -163,7 +163,8 @@ func recordedMonths(records []loanRecord) map[string]bool {
 }
 
 // TermsTx reads the terms of the loan account, nil when none are set. It does not check rights: the
-// account must be one that the caller reads.
+// account must be one that the caller reads. Paying is only an account that the caller reads; currency is
+// that of the account.
 func (s *Service) TermsTx(ctx context.Context, tx pgx.Tx, account uuid.UUID, currency string) (*LoanTerms, error) {
 	t := &LoanTerms{}
 	var insurance string
@@ -242,7 +243,8 @@ func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min 
 	return a, s.db.Require(ctx, tx, id, min)
 }
 
-// DueOf is the capital still due on the loan account a, never less than nothing.
+// DueOf is the capital still due on the loan account a, never less than nothing. An error
+// amount_range when the balance of a is not known.
 func DueOf(a accounts.Account) (money.Money, error) {
 	if a.Balance == nil {
 		return money.Money{}, &terms.ErrRule{Code: "amount_range"}
@@ -326,7 +328,7 @@ func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a accounts.Accou
 	return list, err
 }
 
-// Check verifies the terms of a loan in currency.
+// Check verifies the terms of a loan in currency. On an interest loan it sets Count to 0.
 func (in *LoanInput) Check(currency string) error {
 	switch {
 	case in.Kind != "fixed" && in.Kind != "interest":
@@ -369,7 +371,7 @@ func (in *LoanInput) Check(currency string) error {
 	return nil
 }
 
-// SetLoan writes the terms of a loan, for who may change its account. Terms that would never repay the
+// SetLoan writes the terms of a loan, for the holder of its account. Terms that would never repay the
 // capital are kept, and the reading says so: the capital may change.
 func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID, in LoanInput) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
@@ -609,7 +611,7 @@ func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who st
 }
 
 // RecordInstalment writes one instalment in one write, so that one undo takes back both operations.
-// Sent again it answers what it wrote.
+// Sent again it answers what it wrote. It is for who may edit the loan and the paying account.
 func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account uuid.UUID, in InstalmentInput) (out Recorded, err error) {
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		a, err := s.loanAccount(ctx, tx, account, terms.LevelEdit)

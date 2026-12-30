@@ -62,13 +62,9 @@ type (
 	ClaimInput      = claims.ClaimInput
 	ClaimLink       = claims.ClaimLink
 	InstalmentInput = loans.InstalmentInput
-	LoanDue         = loans.LoanDue
 	LoanInput       = loans.LoanInput
 	LoanRate        = loans.LoanRate
-	LoanTerms       = loans.LoanTerms
-	LoanTransfer    = loans.LoanTransfer
 	LoanView        = loans.LoanView
-	Recorded        = loans.Recorded
 	Budget          = budgets.Budget
 	BudgetInput     = budgets.BudgetInput
 	BudgetPatch     = budgets.BudgetPatch

@@ -139,7 +139,8 @@ func settle(claims []Claim, parts []paidPart) error {
 	return nil
 }
 
-// NoTransfer says that the operation alias is not a side of a transfer.
+// NoTransfer is the SQL condition, beginning with AND, that the operation alias is not a side of a transfer;
+// alias goes into the SQL as is, so it is never from input.
 func NoTransfer(alias string) string {
 	return " AND NOT EXISTS (SELECT FROM split x WHERE x.space_id = " + alias + ".space_id AND x.operation_id = " +
 		alias + ".id AND x.kind = 'transfer')"
@@ -318,7 +319,8 @@ func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UU
 	return out, err
 }
 
-// SetClaim asks for an expense to be paid back, or changes what is asked.
+// SetClaim asks for an expense to be paid back, or changes what is asked, for who may edit
+// the expense.
 func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in ClaimInput) error {
 	from, err := names.CleanPayee(in.From)
 	if err != nil {
@@ -359,19 +361,21 @@ func (s *Service) changeClaim(ctx context.Context, who store.Who, id uuid.UUID, 
 	})
 }
 
-// DeleteClaim stops expecting anything. Its parts stay unread, for the claim asked again.
+// DeleteClaim stops expecting anything. Its parts stay unread, for the claim asked again. It is for who may
+// edit the expense.
 func (s *Service) DeleteClaim(ctx context.Context, who store.Who, id uuid.UUID) error {
 	return s.changeClaim(ctx, who, id, "DELETE FROM claim WHERE space_id = "+base.CurSpace+" AND operation_id = $1")
 }
 
-// CloseClaim says that the rest will not come, or takes that back.
+// CloseClaim says that the rest will not come, or takes that back, for who may edit the expense.
 func (s *Service) CloseClaim(ctx context.Context, who store.Who, id uuid.UUID, closed bool) error {
 	return s.changeClaim(ctx, who, id, "UPDATE claim SET closed_at = CASE WHEN $2 THEN coalesce(closed_at, now()) END"+
 		" WHERE space_id = "+base.CurSpace+" AND operation_id = $1", closed)
 }
 
 // SetRefund replaces what a money entry pays back. The sums are those of what the caller sees: a refusal
-// that counted more would tell that something is there.
+// that counted more would tell that something is there. It is for who may edit the money
+// entry and the accounts of the expenses.
 func (s *Service) SetRefund(ctx context.Context, who store.Who, id uuid.UUID, links []ClaimLink) error {
 	if len(links) > maxClaimLinks {
 		return base.Invalid("links")
