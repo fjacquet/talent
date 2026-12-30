@@ -12,6 +12,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/quotes"
@@ -24,6 +25,7 @@ type (
 	accountsService = accounts.Service
 	namesService    = names.Service
 	entriesService  = entries.Service
+	loansService    = loans.Service
 )
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
@@ -32,6 +34,7 @@ type Service struct {
 	*accountsService
 	*namesService
 	*entriesService
+	*loansService
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
 	// Quotes is where the closes of what is held come from; nil asks nothing outside. Log gets what fails
@@ -63,6 +66,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 		panic(err) // the files are part of the program, and a test reads them
 	}
 	s.entriesService = entries.New(books, budgetLines{s}, occurrences{s})
+	s.loansService = loans.New(books, s.accountsService, s.entriesService)
 	if s.indices, err = ReadIndices(DefaultIndices); err != nil {
 		panic(err) // the same
 	}

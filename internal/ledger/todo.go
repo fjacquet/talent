@@ -8,6 +8,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -27,7 +28,7 @@ type Todo struct {
 	// Late are the planned operations whose day is past, oldest first; a transfer once.
 	Late []entries.Operation `json:"late"`
 	// Loans have an instalment past and not recorded.
-	Loans []LoanDue `json:"loans"`
+	Loans []loans.LoanDue `json:"loans"`
 	// Claims are open and old, oldest first.
 	Claims []Claim `json:"claims"`
 }
