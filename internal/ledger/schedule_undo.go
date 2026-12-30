@@ -50,8 +50,9 @@ func (c *ScheduleChange) Series() *Series {
 
 // NextUndoableTx is the number of the caller's next action to take back, older than before when given.
 // last_undoable knows the operations and the merges; a change of a series that wrote no operation is found
-// here, and what the daily task did in somebody's name is nobody's to take back. It checks itself the rights
-// that a change of a series asks for.
+// here, and what the daily task did in somebody's name is nobody's to take back. It passes over a change of a
+// series on an account that the caller may not edit, and checks nothing else: the number it gives is no
+// permission to undo.
 func (s *Service) NextUndoableTx(ctx context.Context, tx pgx.Tx, before *int64) (*int64, error) {
 	for {
 		var found *int64
@@ -176,8 +177,9 @@ func (s *Service) WrittenSinceTx(ctx context.Context, tx pgx.Tx, c *ScheduleChan
 }
 
 // TakeBackSeriesTx puts the series back as it was before c, under the number next, once its operations are
-// back. Occurrences written since the change follow the series. It checks no right: the caller must have run
-// SeriesStandsTx and required edit on the accounts of the series.
+// back. Occurrences written since the change follow the series. It checks neither rights nor that the series
+// still stands: the caller must have had true from SeriesStandsTx and have required edit on the accounts of
+// the series.
 func (s *Service) TakeBackSeriesTx(ctx context.Context, tx pgx.Tx, next, seq int64, c *ScheduleChange) error {
 	var who uuid.UUID
 	of := c.Series()

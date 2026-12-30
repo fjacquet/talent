@@ -108,7 +108,8 @@ func rounded(r *big.Rat, currency string) *money.Money {
 }
 
 // StoredPricesTx reads those the caller reads that match condition, per holding, newest first: those given by
-// hand or by a file, and the quotes of the other days. It filters by what the caller reads itself.
+// hand or by a file, and the quotes of the other days. It filters by what the caller reads itself. condition
+// is SQL of the program, never of a request, joined by AND: an OR in it must be inside parentheses.
 func (s *Service) StoredPricesTx(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]Priced, error) {
 	where := " p WHERE p.space_id = " + base.CurSpace + s.db.Readable("p") + " AND " + condition
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text AS day, trim_scale(p.price)::text, p.source, p.currency FROM price"+where+

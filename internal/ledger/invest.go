@@ -113,7 +113,8 @@ func cleanSymbol(s string) (string, error) {
 const holdingColumns = "h.id, h.account_id, h.name, h.symbol, coalesce(h.isin, ''), h.nature, h.currency, coalesce(h.quote_symbol, '')"
 
 // HoldingsTx reads those the caller reads that match condition; it filters by what the caller reads itself. A
-// caller that changes one must require edit on its account.
+// caller that changes one must require edit on its account. condition is SQL of the program, never of a
+// request, joined by AND: an OR in it must be inside parentheses.
 func (s *Service) HoldingsTx(ctx context.Context, tx pgx.Tx, condition string, args ...any) ([]Holding, error) {
 	rows, err := tx.Query(ctx, "SELECT "+holdingColumns+" FROM holding h WHERE h.space_id = "+base.CurSpace+s.db.Readable("h")+
 		" AND "+condition+" ORDER BY h.name, h.id", args...)
@@ -136,7 +137,8 @@ func (s *Service) holding(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int)
 }
 
 // TradesTx reads those the caller reads that match condition, in the order of entry; it filters by what the
-// caller reads itself.
+// caller reads itself. condition is SQL of the program, never of a request, joined by AND: an OR in it must be
+// inside parentheses.
 func (s *Service) TradesTx(ctx context.Context, tx pgx.Tx, condition string, args ...any) ([]Trade, error) {
 	rows, err := tx.Query(ctx, `SELECT t.id, t.holding_id, t.account_id, t.day::text, t.kind, t.quantity::text, t.per::text,
 		t.amount::text, t.fee::text, t.currency, t.operation_id, t.swap_id, t.cancelled, t.version, t.entered,

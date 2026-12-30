@@ -206,8 +206,9 @@ func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 	return step, "", nil
 }
 
-// CheckTradeTx reads an action on movements and checks all of it, as check does for operations; it requires
-// edit on every account itself.
+// CheckTradeTx reads an action on movements and checks all of it, as check does for operations; a caller that
+// may not edit the accounts of the movements gets an error. An undo that is not possible is no error: see
+// p.Possible.
 func (s *Service) CheckTradeTx(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, u tradeUndo, err error) {
 	block := func(reason string) (UndoPreview, tradeUndo, error) {
 		p.Possible, p.Reason, p.Restores = false, reason, nil
@@ -278,8 +279,9 @@ func (s *Service) CheckTradeTx(ctx context.Context, tx pgx.Tx, seq int64) (p Und
 	return p, u, nil
 }
 
-// TakeBackTradeTx writes the undo of the action seq under the number next; it checks it again with
-// CheckTradeTx, rights included.
+// TakeBackTradeTx writes the undo of the action seq under the number next. It requires edit on the accounts of
+// the movements itself, through CheckTradeTx, but ignores its verdict: the caller must have run CheckTradeTx
+// and found the undo possible, else nothing is written and no error is returned.
 func (s *Service) TakeBackTradeTx(ctx context.Context, tx pgx.Tx, next, seq int64) error {
 	_, u, err := s.CheckTradeTx(ctx, tx, seq)
 	if err != nil {
