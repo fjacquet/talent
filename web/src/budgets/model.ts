@@ -6,7 +6,7 @@ type Amount = { amount: string; currency: string }
 type Figures = { amount: Amount; carried?: Amount; spent?: Amount }
 
 /** What a period allows, carried included. */
-export const room = ({ amount, carried }: Pick<Figures, 'amount' | 'carried'>) => new D(amount.amount).plus(carried?.amount ?? '0')
+const room = ({ amount, carried }: Pick<Figures, 'amount' | 'carried'>) => new D(amount.amount).plus(carried?.amount ?? '0')
 
 /** What is left once the planned is paid too: below zero, the line is over. */
 export const rest = (line: Figures & { planned?: Amount }) =>

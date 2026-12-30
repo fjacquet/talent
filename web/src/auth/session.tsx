@@ -22,7 +22,7 @@ import { onSignInElsewhere } from './tabs'
 import { chooseColor } from '../theme'
 
 export type Profile = components['schemas']['Profile']
-export type Space = components['schemas']['Space']
+type Space = components['schemas']['Space']
 
 // Without a profile, a new request would go back to the blank screen and lose what is typed.
 const whenKnown = (query: { state: { data: unknown } }) => query.state.data !== undefined

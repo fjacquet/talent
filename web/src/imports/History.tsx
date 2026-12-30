@@ -14,7 +14,7 @@ import { historyQuery } from './queries'
 import { negate } from '../operations/entry'
 
 /** The first and last day of "2026-02". */
-export function monthDays(month: string): [string, string] {
+function monthDays(month: string): [string, string] {
   const [y, m] = month.split('-').map(Number)
   return [`${month}-01`, `${month}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}`]
 }

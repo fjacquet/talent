@@ -3,13 +3,13 @@
 // every screen of the app to it.
 import { ChartColumn, Landmark, List, PiggyBank, Settings, TrendingUp, type LucideIcon } from 'lucide-react'
 
-export type AreaId = 'daily' | 'bank' | 'budget' | 'invest' | 'reports' | 'settings'
+type AreaId = 'daily' | 'bank' | 'budget' | 'invest' | 'reports' | 'settings'
 
 /** The steps of « À faire ». */
 export type Step = 'import' | 'classify' | 'check' | 'confirm' | 'loan' | 'claim' | 'budget'
 
 /** `also` are the addresses of its details. */
-export type Screen = { to: string; label: string; also?: readonly string[] }
+type Screen = { to: string; label: string; also?: readonly string[] }
 
 export type Area = { id: AreaId; to: string; label: string; icon: LucideIcon; screens: readonly Screen[]; actions: readonly Screen[]; steps: readonly Step[] }
 

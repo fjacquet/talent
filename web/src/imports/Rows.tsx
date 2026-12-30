@@ -24,7 +24,7 @@ export type Pages = { data?: { pages: { rows: Row[] }[] }; hasNextPage: boolean;
 const signed = (m: Amount, language: string) =>
   (m.amount.startsWith('-') ? '−' : '+') + formatMoney({ ...m, amount: m.amount.replace('-', '') }, language)
 
-export const rowDay = (r: Row) => r.operated_on || r.booked_on || ''
+const rowDay = (r: Row) => r.operated_on || r.booked_on || ''
 
 function dayWords(day: string, language: string) {
   const year = day.slice(0, 4) === today().slice(0, 4) ? undefined : ('numeric' as const)
@@ -50,7 +50,7 @@ function said(target: Target, books: Books, t: TFunction, language: string, held
   return t(target.operation_id ? 'importTargetTransfer' : 'importTargetPair', values)
 }
 
-export function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books; taken: Set<string>; onChoice: (row: Row, choice: Choice, byArrow: boolean) => void }) {
+function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books; taken: Set<string>; onChoice: (row: Row, choice: Choice, byArrow: boolean) => void }) {
   const { t, i18n } = useTranslation()
   const [arrow, setArrow] = useState(false)
   // An operation the row may be is shown, and is no choice.

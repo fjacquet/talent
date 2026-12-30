@@ -15,7 +15,7 @@ const ceremony = <T>(asked: Promise<T>) =>
     throw new PasskeyError(error)
   })
 
-export const assert = async (options: unknown) =>
+const assert = async (options: unknown) =>
   (await ceremony(startAuthentication({ optionsJSON: options as PublicKeyCredentialRequestOptionsJSON }))) as object as Record<string, never>
 
 export const register = async (options: unknown) =>

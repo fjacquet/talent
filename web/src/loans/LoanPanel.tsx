@@ -15,7 +15,7 @@ import type { Loan } from './model'
 import { RecordForm } from './RecordForm'
 import { TermsForm } from './TermsForm'
 
-export const loanQuery = (space: string, id: string) => ({
+const loanQuery = (space: string, id: string) => ({
   queryKey: ['loan', space, id],
   queryFn: async () => (await api.GET('/spaces/{space}/accounts/{id}/loan', { params: { path: { space, id } } })).data!,
 })

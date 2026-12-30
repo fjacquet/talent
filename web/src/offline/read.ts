@@ -5,7 +5,7 @@ import { add, D, parseMoney, type Money } from '../money/money'
 import { fold } from '../lib/fold'
 import { negate } from '../operations/entry'
 
-export type Books = components['schemas']['Copy']
+type Books = components['schemas']['Copy']
 type Profile = components['schemas']['Profile']
 
 /** The copy of one person in one space, with who they are and when the server last confirmed it. */

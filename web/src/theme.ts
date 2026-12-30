@@ -33,8 +33,6 @@ export function chooseTheme(choice: Theme) {
   paintBrowser()
 }
 
-export const color = () => (document.documentElement.dataset.color ?? 'green') as Color
-
 export function chooseColor(choice: Color) {
   choose('color', choice, 'green')
   paintBrowser()
