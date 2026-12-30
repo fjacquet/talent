@@ -17,6 +17,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // Invented data only.
@@ -346,4 +347,85 @@ func TestImportOlderFileUndoKeepsMovementsAfterTheStart(t *testing.T) {
 	}
 	b.Must(b.Securities.DeleteTrade(ctx, b.Alice, in.ID, in.Version))
 	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+}
+
+// movedBack imports a file that only moves the start of an account back, its one row left out.
+func movedBack(t *testing.T) (ledgertest.Book, uuid.UUID, imports.ImportResult) {
+	t.Helper()
+	b := investor(t)
+	in, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "Titres", Type: "invest", Currency: "CHF",
+		OpeningBalance: ledgertest.Amount("CHF", "0"), OpeningDate: "2026-03-01"})
+	b.Must(err)
+	p := b.PreviewFile(b.Alice, selma("2026-01-05,cash_transfer,1,,300,CHF,"))
+	p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &in.ID}}})
+	b.Must(err)
+	p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{
+		Rows:     []imports.RowChoice{{Position: p.Rows[0].Position, Choice: imports.Choice{Ignore: true}}},
+		Openings: []imports.OpeningChoice{{Key: p.Accounts[0].Key, Currency: "CHF", Balance: in.OpeningBalance}}})
+	b.Must(err)
+	r := b.Commit(b.Alice, p)
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), in.ID); r.Added != 0 || a.OpeningDate != "2026-01-05" {
+		t.Fatalf("result = %+v, account = %+v", r, a)
+	}
+	return b, in.ID, r
+}
+
+// undoRefused checks that the preview says why, that the undo refuses, and that it works once clear has
+// run: the account is back to its start.
+func undoRefused(t *testing.T, b ledgertest.Book, account uuid.UUID, r imports.ImportResult, start, reason, code string, clear func()) {
+	t.Helper()
+	b.Must(b.DB.App.Read(ctx, b.Alice, func(tx pgx.Tx) error {
+		var seq int64
+		if err := tx.QueryRow(ctx, "SELECT seq FROM import WHERE id = $1", r.ID).Scan(&seq); err != nil {
+			return err
+		}
+		p, _, err := b.Imports.CheckImportTx(ctx, tx, seq, r.ID)
+		if p.Possible || p.Reason != reason {
+			t.Errorf("preview = %+v", p)
+		}
+		return err
+	}))
+	ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Alice, r.ID), code)
+	clear()
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), account); a.OpeningDate != start {
+		t.Fatalf("after the undo = %+v", a)
+	}
+}
+
+// The start that an import moved cannot come back while its account is closed.
+func TestImportUndoneOnAClosedAccount(t *testing.T) {
+	b, account, r := movedBack(t)
+	b.Must(b.Accounts.CloseAccount(ctx, b.Alice, account))
+	undoRefused(t, b, account, r, "2026-03-01", "account_closed", "undo_account_closed", func() {
+		b.Must(b.Accounts.ReopenAccount(ctx, b.Alice, account))
+	})
+}
+
+// Nor past an operation entered since between the two starts.
+func TestImportUndoneWithAnOperationBeforeTheFormerStart(t *testing.T) {
+	b, account, r := movedBack(t)
+	op := b.Enter(account, "-10", "", "2026-02-01")
+	undoRefused(t, b, account, r, "2026-03-01", "account_changed", "undo_changed", func() {
+		b.Remove(b.Alice, op.ID, op.Version)
+	})
+}
+
+// Nor past the start of a statement validated since, even one that holds nothing of the import.
+func TestImportUndoneAfterAStatementBeforeTheFormerStart(t *testing.T) {
+	b := ledgertest.New(t)
+	_, first := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 10, 31, ledgertest.January))
+	account := first.Accounts[0].Account
+	_, r := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), account); r.Added != 2 || a.OpeningDate != "2026-01-01" {
+		t.Fatalf("result = %+v, account = %+v", r, a)
+	}
+	v := b.Open(account, entries.StatementInput{To: "2026-01-01", Closing: ledgertest.Amount("CHF", "1000.00")})
+	v, err := b.Entries.CloseStatement(ctx, b.Alice, v.ID)
+	b.Must(err)
+	undoRefused(t, b, account, r, "2026-01-10", "account_changed", "undo_changed", func() {
+		_, err := b.Entries.UnlockStatement(ctx, b.Alice, v.ID)
+		b.Must(err)
+	})
 }

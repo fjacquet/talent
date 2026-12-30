@@ -141,14 +141,27 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		}
 		steps = append(steps, step)
 	}
+	// A start moves back on an account that the import may have written nothing on.
+	var starts []uuid.UUID
+	var days []string
+	for _, m := range opened {
+		accounts, starts, days = append(accounts, m.Account), append(starts, m.Account), append(days, m.Before.Date)
+	}
 	var closed, moved bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM account WHERE space_id = `+base.CurSpace+`
 		  AND id = ANY($1) AND closed_at IS NOT NULL),
 		EXISTS (SELECT FROM jsonb_array_elements($2) o WHERE NOT EXISTS (
 		  SELECT FROM account a JOIN account_private x ON (x.space_id, x.account_id) = (a.space_id, a.id)
 		  WHERE a.space_id = `+base.CurSpace+` AND a.id = (o->>'account_id')::uuid AND a.currency = o->'amount'->>'currency'
-		    AND (o->>'booked_on' IS NULL OR x.opening_date <= (o->>'booked_on')::date)))`,
-		accounts, orEmpty(restoredTo)).Scan(&closed, &moved); err != nil {
+		    AND (o->>'booked_on' IS NULL OR x.opening_date <= (o->>'booked_on')::date)))
+		-- Nor past what was entered since: the operations of the import are gone or restored by then.
+		OR EXISTS (SELECT FROM unnest($3::uuid[], $4::text[]) s(account, day) JOIN operation o
+		  ON o.space_id = `+base.CurSpace+` AND o.account_id = s.account AND o.booked_on < s.day::date
+		  WHERE o.id <> ALL(coalesce($5::uuid[], '{}')))
+		-- Nor past the start of a validated statement (trigger check_opening).
+		OR EXISTS (SELECT FROM unnest($3::uuid[], $4::text[]) s(account, day) JOIN statement st
+		  ON st.space_id = `+base.CurSpace+` AND st.account_id = s.account AND st.state = 'done' AND st.from_on < s.day::date)`,
+		accounts, orEmpty(restoredTo), starts, days, ids).Scan(&closed, &moved); err != nil {
 		return p, nil, err
 	}
 	switch {
