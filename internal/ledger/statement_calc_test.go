@@ -6,11 +6,12 @@ import (
 	"uuid"
 )
 
-func TestReckonAndClosable(t *testing.T) {
+func TestTickedItemsAndClosable(t *testing.T) {
 	a, b := uuid.NewV7(), uuid.NewV7()
-	v := StatementView{Statement: Statement{Opening: francs(t, "100"), Closing: francs(t, "70")}}
-	err := v.reckon([]uuid.UUID{a, b}, map[uuid.UUID]StatementItem{a: {Ticked: true}, b: {}},
+	list, sum, gap, err := tickedItems(francs(t, "100"), francs(t, "70"), []uuid.UUID{a, b},
+		map[uuid.UUID]StatementItem{a: {Ticked: true}, b: {}},
 		[]Operation{{ID: b, Amount: francs(t, "-5")}, {ID: a, Amount: francs(t, "-30")}}, nil)
+	v := StatementView{Lines: list, Ticked: sum, Gap: gap}
 	ticked := francs(t, "-30")
 	if err != nil || len(v.Lines) != 2 || v.Lines[0].Operation.ID != a || !sameMoney(&v.Ticked, &ticked) || !v.Gap.Amount.IsZero() {
 		t.Fatalf("%+v %v", v, err)

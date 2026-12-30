@@ -126,9 +126,10 @@ func (s *Service) selection(from, to Date) (*where, error) {
 	return w, nil
 }
 
-// listQuery is what a filter asks of the database. aliasAt and splitsAt are the places of the arguments
+// listQuery is what a filter asks of the database; filter is it with the limit and the text to use. aliasAt and splitsAt are the places of the arguments
 // that only the books can give, those of Alias and of Budget.
 type listQuery struct {
+	filter            ListFilter
 	where             *where
 	source, value     string
 	lines             bool
@@ -138,8 +139,8 @@ type listQuery struct {
 	counted           string // the state that the totals add up
 }
 
-// listQuery checks the filter and builds what is asked; it puts in f the limit and the text to use.
-func (s *Service) listQuery(f *ListFilter) (q listQuery, err error) {
+// listQuery checks the filter and builds what is asked.
+func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 	if f.Limit == 0 {
 		f.Limit = defaultLimit
 	}
@@ -261,17 +262,17 @@ func (s *Service) listQuery(f *ListFilter) (q listQuery, err error) {
 	if f.Budget != nil && f.State == "planned" {
 		q.counted = "planned"
 	}
-	q.where = w
+	q.filter, q.where = f, w
 	return q, nil
 }
 
 // ListOperations gives one page of the selection, ordered by effective date then id.
 func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilter) (out Page, err error) {
-	q, err := s.listQuery(&f)
+	q, err := s.listQuery(f)
 	if err != nil {
 		return out, err
 	}
-	w := q.where
+	f, w := q.filter, q.where
 
 	out.Operations = []Operation{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
@@ -475,26 +476,27 @@ func (s *Service) Summary(ctx context.Context, who store.Who, from, to Date) (ou
 		}
 		var currency, spent, received string
 		_, err = pgx.ForEachRow(rows, []any{&currency, &spent, &received}, func() error {
-			return out.add(currency, spent, received)
+			flow, err := flowOf(currency, spent, received)
+			switch {
+			case errors.Is(err, money.ErrAmount):
+				out.OutOfRange = append(out.OutOfRange, currency)
+			case err != nil:
+				return err
+			default:
+				out.Currencies = append(out.Currencies, flow)
+			}
+			return nil
 		})
 		return err
 	})
 	return out, err
 }
 
-// add puts the figures of one currency in the summary, or names it apart when no amount can hold one.
-func (out *Summary) add(currency, spent, received string) error {
+// flowOf reads the figures of one currency.
+func flowOf(currency, spent, received string) (Flow, error) {
 	var f Flow
 	var err1, err2 error
 	f.Spent, err1 = money.Parse(spent, currency)
 	f.Received, err2 = money.Parse(received, currency)
-	switch err := errors.Join(err1, err2); {
-	case errors.Is(err, money.ErrAmount):
-		out.OutOfRange = append(out.OutOfRange, currency)
-	case err != nil:
-		return err
-	default:
-		out.Currencies = append(out.Currencies, f)
-	}
-	return nil
+	return f, errors.Join(err1, err2)
 }

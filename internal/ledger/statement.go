@@ -174,7 +174,7 @@ func (s *Service) view(ctx context.Context, tx pgx.Tx, st Statement) (out Statem
 			return out, err
 		}
 	}
-	if err := out.reckon(ids, items, ops, lines); err != nil {
+	if out.Lines, out.Ticked, out.Gap, err = tickedItems(st.Opening, st.Closing, ids, items, ops, lines); err != nil {
 		return out, err
 	}
 	if !draft {
@@ -230,34 +230,31 @@ func candidates(ctx context.Context, tx pgx.Tx, st Statement, first string) ([]u
 	return ids, items, err
 }
 
-// reckon lists the operations of ids with their bank lines, and works out what is ticked and the gap.
-func (v *StatementView) reckon(ids []uuid.UUID, items map[uuid.UUID]StatementItem, ops []Operation,
-	lines map[uuid.UUID][]LinkedLine) error {
-	ticked := money.Money{Currency: v.Opening.Currency}
+// tickedItems lists the operations of ids with their bank lines, and works out what is ticked and what is
+// left to explain between opening and closing.
+func tickedItems(opening, closing money.Money, ids []uuid.UUID, items map[uuid.UUID]StatementItem, ops []Operation,
+	lines map[uuid.UUID][]LinkedLine) (list []StatementItem, ticked, gap money.Money, err error) {
 	byID := map[uuid.UUID]Operation{}
 	for _, o := range ops {
 		byID[o.ID] = o
 	}
-	var err error
+	list, ticked = []StatementItem{}, money.Money{Currency: opening.Currency}
 	for _, id := range ids {
 		item := items[id]
 		item.Operation, item.Lines = byID[id], lines[id]
-		v.Lines = append(v.Lines, item)
+		list = append(list, item)
 		if item.Ticked {
 			if ticked, err = ticked.Add(item.Operation.Amount); err != nil {
-				return err
+				return nil, ticked, gap, err
 			}
 		}
 	}
-	explained, err := v.Opening.Add(ticked)
+	explained, err := opening.Add(ticked)
 	if err != nil {
-		return err
+		return nil, ticked, gap, err
 	}
-	if v.Gap, err = v.Closing.Add(explained.Neg()); err != nil {
-		return err
-	}
-	v.Ticked = ticked
-	return nil
+	gap, err = closing.Add(explained.Neg())
+	return list, ticked, gap, err
 }
 
 // unlinkedLines are the bank lines from first to to that no operation fully accounts for.

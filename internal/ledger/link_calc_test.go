@@ -13,14 +13,13 @@ func TestAddedToAndRecleared(t *testing.T) {
 	if err != nil || len(links) != 2 || links[1].Method != "manual" || !sameMoney(&total, &whole) {
 		t.Fatalf("%+v %s %v", links, total, err)
 	}
-	cur := Operation{Amount: whole}
-	next := cur
-	if err := recleared(&next, &cur, total, francs(t, "-6"), by, time.Time{}); err != nil || next.ClearedBy == nil {
+	next, err := recleared(Operation{Amount: whole}, whole, total, francs(t, "-6"), by, time.Time{})
+	if err != nil || next.ClearedBy == nil {
 		t.Errorf("all of it is accounted for: %v", err)
 	}
 	// It was, and a line put on it again takes it past its amount.
-	cur, next = next, next
-	if err := recleared(&next, &cur, francs(t, "-11"), francs(t, "-1"), by, time.Time{}); err != nil || next.ClearedBy != nil {
+	after, err := recleared(next, whole, francs(t, "-11"), francs(t, "-1"), by, time.Time{})
+	if err != nil || after.ClearedBy != nil || next.ClearedBy == nil {
 		t.Errorf("no longer accounted for: %v", err)
 	}
 }

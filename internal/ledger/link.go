@@ -285,9 +285,10 @@ func correct(next *Operation, c Correction) error {
 	return checkCurrency(next, c.Amount.Currency)
 }
 
-// addedTo puts amount more of a line on the links of an operation, and says what they add up to.
+// addedTo is the links of an operation with amount more of a line, and what they add up to.
 func addedTo(links []opLink, line uuid.UUID, amount money.Money, currency string) ([]opLink, money.Money, error) {
 	total := money.Money{Currency: currency}
+	links = slices.Clone(links)
 	i := slices.IndexFunc(links, func(x opLink) bool { return x.Line == line })
 	if i < 0 {
 		links, i = append(links, opLink{Line: line, Amount: "0", Method: "manual"}), len(links)
@@ -310,22 +311,22 @@ func addedTo(links []opLink, line uuid.UUID, amount money.Money, currency string
 	return links, total, nil
 }
 
-// recleared clears next once the bank accounts for all of it, and no longer when it stops doing so:
-// total is what its links add up to now, added what this linking put on them.
-func recleared(next, cur *Operation, total, added money.Money, by uuid.UUID, at time.Time) error {
+// recleared is next cleared once the bank accounts for all of it, and no longer when it stops doing so:
+// total is what its links add up to now, added what this linking put on them, was the amount before it.
+func recleared(next Operation, was, total, added money.Money, by uuid.UUID, at time.Time) (Operation, error) {
 	before, err := minus(total, added)
 	if err != nil {
-		return err
+		return next, err
 	}
 	switch {
 	case sameMoney(&total, &next.Amount):
 		if next.ClearedBy == nil {
 			next.ClearedBy, next.ClearedAt = &by, &at
 		}
-	case !before.IsZero() && sameMoney(&before, &cur.Amount):
+	case !before.IsZero() && sameMoney(&before, &was):
 		next.ClearedBy, next.ClearedAt = nil, nil
 	}
-	return nil
+	return next, nil
 }
 
 // Match links a line to operations. What it does not take is left on the line.
@@ -384,7 +385,7 @@ func (s *Service) Match(ctx context.Context, who store.Who, id uuid.UUID, in []L
 			if err != nil {
 				return err
 			}
-			if err := recleared(&next, cur, total, l.Amount, who.User, at); err != nil {
+			if next, err = recleared(next, cur.Amount, total, l.Amount, who.User, at); err != nil {
 				return err
 			}
 			// Both sides of a planned transfer happened, for who may say so of both.

@@ -1,9 +1,12 @@
 package ledger
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/money"
 )
 
 func TestListQuery(t *testing.T) {
@@ -11,8 +14,8 @@ func TestListQuery(t *testing.T) {
 	category, budget := uuid.NewV7(), uuid.NewV7()
 
 	f := ListFilter{From: "2026-01-01", Category: &category, Budget: &budget, State: "planned", Text: "a", OrAmount: "5"}
-	q, err := s.listQuery(&f)
-	if err != nil || f.Limit != defaultLimit || q.counted != "planned" || q.value != "m.amount" || !q.lines {
+	q, err := s.listQuery(f)
+	if err != nil || q.filter.Limit != defaultLimit || q.counted != "planned" || q.value != "m.amount" || !q.lines {
 		t.Fatalf("%+v %v", q, err)
 	}
 	// The date, the category, the lines of the budget, the state, the amount and the text, in that order.
@@ -34,7 +37,7 @@ func TestListQuery(t *testing.T) {
 		{ListFilter{OrAmount: "1", Cursor: "x"}, "or_amount"},
 		{ListFilter{Cursor: "x"}, "cursor"},
 	} {
-		_, err := s.listQuery(&c.f)
+		_, err := s.listQuery(c.f)
 		rule, ok := err.(*ErrRule)
 		if !ok || rule.Field != c.field {
 			t.Errorf("%+v: %v, want %s", c.f, err, c.field)
@@ -51,15 +54,13 @@ func TestCursorAfter(t *testing.T) {
 	}
 }
 
-func TestSummaryAdd(t *testing.T) {
-	var out Summary
-	if err := out.add("CHF", "12", "3"); err != nil {
-		t.Fatal(err)
+func TestFlowOf(t *testing.T) {
+	flow, err := flowOf("CHF", "12", "3")
+	spent := francs(t, "12")
+	if err != nil || !sameMoney(&flow.Spent, &spent) {
+		t.Errorf("%+v %v", flow, err)
 	}
-	if err := out.add("EUR", "1"+strings.Repeat("0", 40), "0"); err != nil {
-		t.Fatal(err)
-	}
-	if len(out.Currencies) != 1 || len(out.OutOfRange) != 1 || out.OutOfRange[0] != "EUR" {
-		t.Errorf("%+v", out)
+	if _, err := flowOf("EUR", "1"+strings.Repeat("0", 40), "0"); !errors.Is(err, money.ErrAmount) {
+		t.Errorf("more than an amount holds: %v", err)
 	}
 }

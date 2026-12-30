@@ -134,7 +134,7 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 			both.State = "posted"
 		}
 		if amount != nil && !sameMoney(amount, &cur.Amount) {
-			if err := reamountSides(cur, other, &next, &both, together, *amount); err != nil {
+			if next, both, err = reamountSides(cur, other, next, both, together, *amount); err != nil {
 				return err
 			}
 		}
@@ -184,29 +184,29 @@ func stepped(cur *Operation, action string, latest Date, by uuid.UUID, at time.T
 	return next, nil
 }
 
-// reamountSides gives next the amount that was really paid, and both too when the two sides of a
+// reamountSides is next with the amount that was really paid, and both too when the two sides of a
 // transfer happen together; other is then the side that both was made of.
-func reamountSides(cur, other, next, both *Operation, together bool, amount money.Money) error {
+func reamountSides(cur, other *Operation, next, both Operation, together bool, amount money.Money) (Operation, Operation, error) {
 	// A side that waits for its other half changes as any operation.
 	alone := cur.transferLine() == nil || cur.Transfer.State != "complete"
 	switch {
 	case amount.Currency != cur.Amount.Currency:
-		return &ErrRule{Code: "currency_mismatch"}
+		return next, both, &ErrRule{Code: "currency_mismatch"}
 	// The other sign would turn a payment, or a whole transfer, round.
 	case amount.Amount.Sign() != cur.Amount.Amount.Sign():
-		return invalid("amount")
+		return next, both, invalid("amount")
 	case alone && len(cur.Splits) != 1:
-		return &ErrRule{Code: "several_lines"}
+		return next, both, &ErrRule{Code: "several_lines"}
 	case alone:
-		reamount(next, amount)
+		reamount(&next, amount)
 	// Both sides move the same money, or the change goes through the transfer.
 	case !together || len(cur.Splits) != 1 || len(other.Splits) != 1 || other.Amount.Currency != amount.Currency:
-		return conflict("transfer_other_side")
+		return next, both, conflict("transfer_other_side")
 	default:
-		reamount(next, amount)
-		reamount(both, amount.Neg())
+		reamount(&next, amount)
+		reamount(&both, amount.Neg())
 	}
-	return nil
+	return next, both, nil
 }
 
 // stateBeforeCancel reads from the history what the cancellation replaced. An operation that came in

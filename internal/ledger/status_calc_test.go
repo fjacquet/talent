@@ -79,8 +79,7 @@ func TestReamountSides(t *testing.T) {
 		{name: "both sides", kind: "transfer", paid: "-12", together: true},
 	} {
 		cur, other := whole("-10", c.kind), whole("10", c.kind)
-		next, both := cur, other
-		err := reamountSides(&cur, &other, &next, &both, c.together, francs(t, c.paid))
+		next, both, err := reamountSides(&cur, &other, cur, other, c.together, francs(t, c.paid))
 		if code(err) != c.refused {
 			t.Errorf("%s: %q, want %q", c.name, code(err), c.refused)
 			continue
