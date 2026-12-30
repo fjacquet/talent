@@ -67,7 +67,7 @@ type Goal struct {
 
 // monthsLeft counts the monthly dates that remain until due, today excluded; one at least.
 func monthsLeft(today, due time.Time) int {
-	n := monthNumber(due) - monthNumber(today)
+	n := MonthNumber(due) - MonthNumber(today)
 	if base.AddMonths(today, n).After(due) {
 		n--
 	}
@@ -139,7 +139,7 @@ func shareOut(goals []Goal, balance apd.Decimal, past *apd.Decimal, today time.T
 		return out, nil, nil
 	}
 	currency := goals[0].Target.Currency
-	held, set, rest := asMoney(&balance, currency), asMoney(&aside, currency), asMoney(&left, currency)
+	held, set, rest := AsMoney(&balance, currency), AsMoney(&aside, currency), AsMoney(&left, currency)
 	if held == nil || set == nil || rest == nil {
 		// No amount holds the sum: the division is left unsaid, the goals are not.
 		return out, nil, nil
@@ -152,7 +152,7 @@ func shareOut(goals []Goal, balance apd.Decimal, past *apd.Decimal, today time.T
 // account holds less than was set aside.
 func (g Goal) pace(saved apd.Decimal, short bool, gained *apd.Decimal, today time.Time) (Goal, error) {
 	currency := g.Target.Currency
-	g.Saved = asMoney(&saved, currency)
+	g.Saved = AsMoney(&saved, currency)
 	var left apd.Decimal
 	if _, err := base.Sum.Sub(&left, &g.Target.Amount, &saved); err != nil {
 		return g, err
@@ -189,7 +189,7 @@ func (g Goal) pace(saved apd.Decimal, short bool, gained *apd.Decimal, today tim
 		if _, err := up.Quantize(&each, &each, zero.Amount.Exponent); err != nil {
 			return g, err
 		}
-		g.Monthly = asMoney(&each, currency)
+		g.Monthly = AsMoney(&each, currency)
 		return g, nil
 	}
 	if gained == nil || gained.Sign() <= 0 {
@@ -212,7 +212,7 @@ func (g Goal) pace(saved apd.Decimal, short bool, gained *apd.Decimal, today tim
 	if err != nil || n > 1200 {
 		return g, nil
 	}
-	day := day2date(base.AddMonths(today, int(n)))
+	day := Day2date(base.AddMonths(today, int(n)))
 	g.Arrival = &day
 	return g, nil
 }
@@ -243,11 +243,12 @@ func (g Goal) asked(whole bool, balance, start apd.Decimal, today time.Time) (*m
 	if _, err := base.Sum.Sub(&left, &first.Monthly.Amount, &gained); err != nil || left.Sign() <= 0 {
 		return nil, err
 	}
-	return asMoney(&left, g.Target.Currency), nil
+	return AsMoney(&left, g.Target.Currency), nil
 }
 
-// goals reads the goals of the caller, on the accounts they read.
-func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err error) {
+// GoalsTx reads the goals of the caller, on the accounts they read; it filters by owner and by what the caller
+// reads itself.
+func (s *Service) GoalsTx(ctx context.Context, tx pgx.Tx) (book GoalBook, err error) {
 	book = GoalBook{Goals: []Goal{}, Accounts: []GoalAccount{}}
 	today, err := s.db.Today(ctx, tx)
 	if err != nil {
@@ -379,7 +380,7 @@ func standing(goals []Goal, balance string, past *string, start string, today ti
 // GoalBook gives the goals of the caller and how their accounts are divided.
 func (s *Service) GoalBook(ctx context.Context, who store.Who) (book GoalBook, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		book, err = s.goals(ctx, tx)
+		book, err = s.GoalsTx(ctx, tx)
 		return err
 	})
 	return book, err
@@ -469,7 +470,7 @@ func (s *Service) SetGoal(ctx context.Context, who store.Who, id uuid.UUID, in G
 		if err != nil {
 			return err
 		}
-		return recordOwn(ctx, tx, seq, who, "goal", id, action, in)
+		return RecordOwnTx(ctx, tx, seq, who, "goal", id, action, in)
 	})
 	return id, err
 }
@@ -496,6 +497,6 @@ func (s *Service) DeleteGoal(ctx context.Context, who store.Who, id uuid.UUID) e
 		if err := base.One(ctx, tx, "DELETE FROM goal WHERE space_id = "+base.CurSpace+" AND id = $1", id); err != nil {
 			return err
 		}
-		return recordOwn(ctx, tx, seq, who, "goal", id, "delete", nil)
+		return RecordOwnTx(ctx, tx, seq, who, "goal", id, "delete", nil)
 	})
 }

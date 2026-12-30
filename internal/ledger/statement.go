@@ -170,7 +170,7 @@ func (s *Service) view(ctx context.Context, tx pgx.Tx, st Statement) (out Statem
 	var ops []Operation
 	var lines map[uuid.UUID][]LinkedLine
 	if len(ids) > 0 {
-		if ops, err = s.operations(ctx, tx, ids); err != nil {
+		if ops, err = s.OperationsTx(ctx, tx, ids); err != nil {
 			return out, err
 		}
 		if lines, err = linkedLines(ctx, tx, ids, currency); err != nil {
@@ -386,7 +386,7 @@ func (s *Service) OpenStatement(ctx context.Context, who store.Who, account uuid
 		if err := checkable(ctx, tx, account); err != nil {
 			return err
 		}
-		latest, err := s.latest(ctx, tx)
+		latest, err := s.LatestTx(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -587,7 +587,7 @@ func (s *Service) AdjustStatement(ctx context.Context, who store.Who, id uuid.UU
 		o := Operation{ID: uuid.NewV7(), Account: v.Account, Amount: v.Gap, OperatedOn: &day, BookedOn: &day,
 			State: "posted", CreatedBy: who.User, ClearedBy: &who.User, ClearedAt: &at, Version: 1,
 			Splits: []Split{{ID: uuid.NewV7(), Kind: "adjustment", Amount: v.Gap}}}
-		if err := s.apply(ctx, tx, seq, "create", nil, &o, 0); err != nil {
+		if err := s.ApplyTx(ctx, tx, seq, "create", nil, &o, 0); err != nil {
 			return err
 		}
 		return tick(ctx, tx, v.Statement, []uuid.UUID{o.ID}, true)
@@ -601,11 +601,12 @@ func validatedDays(ctx context.Context, tx pgx.Tx, account uuid.UUID) (from, to 
 	return from, to, err
 }
 
-// bookingLocked says before the database does that bringing an operation from current to target,
-// either nil, would change what a validated statement rests on.
-func bookingLocked(ctx context.Context, tx pgx.Tx, current, target *Operation) (bool, error) {
+// BookingLockedTx says before the database does that bringing an operation from current to target, either nil,
+// would change what a validated statement rests on. It checks no right: the caller must have required edit on
+// the accounts.
+func BookingLockedTx(ctx context.Context, tx pgx.Tx, current, target *Operation) (bool, error) {
 	if current != nil && target != nil && current.Account == target.Account && current.State == target.State &&
-		same(current.BookedOn, target.BookedOn) && base.SameMoney(&current.Amount, &target.Amount) {
+		Same(current.BookedOn, target.BookedOn) && base.SameMoney(&current.Amount, &target.Amount) {
 		return false, nil
 	}
 	// Before the first statement, what is there makes its opening; inside, nothing new enters.

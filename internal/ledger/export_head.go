@@ -124,7 +124,7 @@ func (s *Service) exportPayees(ctx context.Context, tx pgx.Tx, doc *Document, lo
 		  SELECT (side.data ->> 'payee_id')::uuid FROM change_log c CROSS JOIN LATERAL (VALUES (c.before), (c.after)) side (data)
 		  WHERE c.space_id = `+base.CurSpace+` AND c.object = 'operation'`+s.visibleHistory()+`
 		  UNION
-		  SELECT (s.template ->> 'payee_id')::uuid FROM schedule s WHERE s.space_id = `+base.CurSpace+s.readableSeries("s")+`
+		  SELECT (s.template ->> 'payee_id')::uuid FROM schedule s WHERE s.space_id = `+base.CurSpace+s.ReadableSeries("s")+`
 		  UNION
 		  SELECT coalesce(f.merged_into, f.id) FROM claim c JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
 		  WHERE c.space_id = `+base.CurSpace+s.db.Readable("c")+`
@@ -205,16 +205,16 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 // exportSchedules reads the series with the days that each has written.
 func (s *Service) exportSchedules(ctx context.Context, tx pgx.Tx, doc *Document) error {
 	doc.Schedules = []ExportSchedule{}
-	all, err := s.loadSeries(ctx, tx, uuid.Nil())
+	all, err := s.LoadSeriesTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return err
 	}
 	for _, se := range all {
-		x := ExportSchedule{series: se}
-		if x.Template, err = current(ctx, tx, se.Template); err != nil {
+		x := ExportSchedule{Series: se}
+		if x.Template, err = CurrentTx(ctx, tx, se.Template); err != nil {
 			return err
 		}
-		if x.Occurrences, err = marksOf(ctx, tx, se.ID); err != nil {
+		if x.Occurrences, err = MarksOfTx(ctx, tx, se.ID); err != nil {
 			return err
 		}
 		if x.Stopped != nil {
@@ -229,9 +229,9 @@ func (s *Service) exportSchedules(ctx context.Context, tx pgx.Tx, doc *Document)
 // exportInvestments reads the holdings, their trades and what is known of their prices.
 func (s *Service) exportInvestments(ctx context.Context, tx pgx.Tx, doc *Document) (err error) {
 	query := asking(ctx, tx, &err)
-	doc.Holdings, err = s.holdings(ctx, tx, "true")
+	doc.Holdings, err = s.HoldingsTx(ctx, tx, "true")
 	if err == nil {
-		doc.Trades, err = s.trades(ctx, tx, "true")
+		doc.Trades, err = s.TradesTx(ctx, tx, "true")
 		// The operation says what the account paid.
 		for i := range doc.Trades {
 			doc.Trades[i].Money = nil
@@ -334,7 +334,7 @@ func (s *Service) exportPlans(ctx context.Context, tx pgx.Tx, doc *Document, who
 	doc.Budgets, err = s.exportBudgets(ctx, tx, who)
 	if err == nil {
 		var book GoalBook
-		book, err = s.goals(ctx, tx)
+		book, err = s.GoalsTx(ctx, tx)
 		doc.Goals = []ExportGoal{}
 		for _, g := range book.Goals {
 			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside, g.Every, g.Anchor, g.SetOn, g.Raised, g.RaisedOn})
@@ -366,10 +366,10 @@ func (s *Service) exportChoices(ctx context.Context, tx pgx.Tx, doc *Document) (
 		WHERE i.space_id = `+base.CurSpace+` AND i.user_id = `+base.CurUser+s.db.Readable("i")+`
 		ORDER BY i.account_id, t.id`)
 	if err == nil {
-		doc.Reports, err = s.savedReports(ctx, tx)
+		doc.Reports, err = s.SavedReportsTx(ctx, tx)
 	}
 	if err == nil {
-		doc.Rules, err = rules(ctx, tx)
+		doc.Rules, err = RulesTx(ctx, tx)
 		// A rule may name an account that its author reads no longer: it is not in the export, and a
 		// family could not be made again with it.
 		doc.Rules = slices.DeleteFunc(doc.Rules, func(r ImportRule) bool {

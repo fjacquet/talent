@@ -50,8 +50,8 @@ func transferOf(id uuid.UUID, ops ...Operation) Transfer {
 	return t
 }
 
-// transferLine is the line that ties o to a transfer; an operation has at most one.
-func (o *Operation) transferLine() *Split {
+// TransferLine is the line that ties o to a transfer; an operation has at most one.
+func (o *Operation) TransferLine() *Split {
 	for i := range o.Splits {
 		if o.Splits[i].Kind == "transfer" {
 			return &o.Splits[i]
@@ -60,31 +60,32 @@ func (o *Operation) transferLine() *Split {
 	return nil
 }
 
-// departs reports the side that the money leaves. By its transfer line: the fees of an arrival may
+// Departs reports the side that the money leaves. By its transfer line: the fees of an arrival may
 // outweigh it, and its amount is then negative too.
-func departs(o *Operation) bool {
-	if l := o.transferLine(); l != nil {
+func Departs(o *Operation) bool {
+	if l := o.TransferLine(); l != nil {
 		return l.Amount.Amount.Sign() < 0
 	}
 	return o.Amount.Amount.Sign() < 0
 }
 
-// decorate sets the Transfer and the payee logo of each operation as the caller may see them now.
-func (s *Service) decorate(ctx context.Context, tx pgx.Tx, ops ...*Operation) error {
+// DecorateTx sets the Transfer and the payee logo of each operation as the caller may see them now. The
+// operations must be ones that the caller reads.
+func (s *Service) DecorateTx(ctx context.Context, tx pgx.Tx, ops ...*Operation) error {
 	if err := s.decorateTrades(ctx, tx, ops); err != nil {
 		return err
 	}
 	var ids []uuid.UUID
 	for _, o := range ops {
 		o.Transfer = nil
-		if l := o.transferLine(); l != nil {
+		if l := o.TransferLine(); l != nil {
 			ids = append(ids, *l.Transfer)
 		}
 	}
 	if err := s.payeeLogos(ctx, tx, ops); err != nil {
 		return err
 	}
-	if err := s.decorateSeries(ctx, tx, ops); err != nil {
+	if err := s.DecorateSeriesTx(ctx, tx, ops); err != nil {
 		return err
 	}
 	if len(ids) == 0 {
@@ -123,7 +124,7 @@ func (s *Service) decorate(ctx context.Context, tx pgx.Tx, ops ...*Operation) er
 		return err
 	}
 	for _, o := range ops {
-		l := o.transferLine()
+		l := o.TransferLine()
 		if l == nil {
 			continue
 		}
@@ -173,16 +174,16 @@ type TransferInput struct {
 	ReceivedNote string `json:"received_note"`
 }
 
-// positive refuses an amount that is absent, zero or negative.
-func positive(field string, m money.Money) error {
+// Positive refuses an amount that is absent, zero or negative.
+func Positive(field string, m money.Money) error {
 	if m.Currency == "" || m.Amount.Sign() <= 0 {
 		return base.Invalid(field)
 	}
 	return nil
 }
 
-// minus is a - b, in one currency.
-func minus(a, b money.Money) (money.Money, error) {
+// Minus is a - b, in one currency.
+func Minus(a, b money.Money) (money.Money, error) {
 	m, err := a.Add(b.Neg())
 	if err != nil {
 		return m, &terms.ErrRule{Code: "amount_range"}
@@ -190,8 +191,8 @@ func minus(a, b money.Money) (money.Money, error) {
 	return m, nil
 }
 
-// drafts are the two operations that in asks for.
-func (in TransferInput) drafts() (out, arrival Operation, err error) {
+// Drafts are the two operations that in asks for.
+func (in TransferInput) Drafts() (out, arrival Operation, err error) {
 	switch {
 	case in.ID == uuid.Nil():
 		return out, arrival, base.Invalid("id")
@@ -202,10 +203,10 @@ func (in TransferInput) drafts() (out, arrival Operation, err error) {
 	case in.From == in.To:
 		return out, arrival, &terms.ErrRule{Code: "transfer_accounts"}
 	}
-	if err = positive("sent", in.Sent); err != nil {
+	if err = Positive("sent", in.Sent); err != nil {
 		return
 	}
-	if err = positive("received", in.Received); err != nil {
+	if err = Positive("received", in.Received); err != nil {
 		return
 	}
 	moved := in.Sent
@@ -213,10 +214,10 @@ func (in TransferInput) drafts() (out, arrival Operation, err error) {
 		if in.Fee.Currency != in.Sent.Currency {
 			return out, arrival, &terms.ErrRule{Code: "currency_mismatch"}
 		}
-		if err = positive("fee", *in.Fee); err != nil {
+		if err = Positive("fee", *in.Fee); err != nil {
 			return
 		}
-		if moved, err = minus(in.Sent, *in.Fee); err != nil {
+		if moved, err = Minus(in.Sent, *in.Fee); err != nil {
 			return
 		}
 		if moved.Amount.Sign() <= 0 {
@@ -251,19 +252,20 @@ func (in TransferInput) drafts() (out, arrival Operation, err error) {
 // CreateTransfer enters both sides in one action. Sent again with the same content it answers the
 // transfer as it is now.
 func (s *Service) CreateTransfer(ctx context.Context, who store.Who, in TransferInput) (result Transfer, err error) {
-	out, arrival, err := in.drafts()
+	out, arrival, err := in.Drafts()
 	if err != nil {
 		return result, err
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
-		result, err = s.enterTransfer(ctx, tx, seq, who, in.ID, &out, &arrival)
+		result, err = s.EnterTransferTx(ctx, tx, seq, who, in.ID, &out, &arrival)
 		return err
 	})
 	return result, err
 }
 
-// enterTransfer writes the two drafts of the transfer id under seq, with every rule of a creation.
-func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, id uuid.UUID,
+// EnterTransferTx writes the two drafts of the transfer id under seq, with every rule of a creation; it checks
+// itself that the caller may edit both accounts.
+func (s *Service) EnterTransferTx(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, id uuid.UUID,
 	out, arrival *Operation) (result Transfer, err error) {
 	want := []*Operation{out, arrival}
 	for _, o := range want {
@@ -273,7 +275,7 @@ func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who s
 	}
 	var done []Operation
 	for _, o := range want {
-		d, err := s.replay(ctx, tx, *o)
+		d, err := s.ReplayTx(ctx, tx, *o)
 		if err != nil {
 			return result, err
 		}
@@ -297,7 +299,7 @@ func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who s
 	if used {
 		return result, base.Conflict("id_reused")
 	}
-	latest, err := s.latest(ctx, tx)
+	latest, err := s.LatestTx(ctx, tx)
 	if err != nil {
 		return result, err
 	}
@@ -306,18 +308,18 @@ func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who s
 		if err != nil {
 			return result, err
 		}
-		if err := checkCurrency(o, currency); err != nil {
+		if err := CheckCurrency(o, currency); err != nil {
 			return result, err
 		}
 		o.State, o.CreatedBy = "posted", who.User
-		if o.effective() > latest {
+		if o.Effective() > latest {
 			o.State = "planned"
 		}
-		if err := s.apply(ctx, tx, seq, "create", nil, o, 0); err != nil {
+		if err := s.ApplyTx(ctx, tx, seq, "create", nil, o, 0); err != nil {
 			return result, err
 		}
 	}
-	if err := s.decorate(ctx, tx, want...); err != nil {
+	if err := s.DecorateTx(ctx, tx, want...); err != nil {
 		return result, err
 	}
 	return transferOf(id, *out, *arrival), nil
@@ -334,17 +336,17 @@ func (s *Service) UnlinkTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		next := *cur
 		next.Version++
 		next.Splits = slices.Clone(cur.Splits)
-		l := next.transferLine()
+		l := next.TransferLine()
 		if l == nil {
 			return base.Conflict("invalid_state")
 		}
 		fresh := uuid.NewV7()
 		l.Transfer = &fresh
-		if err := s.apply(ctx, tx, seq, "unlink", cur, &next, 0); err != nil {
+		if err := s.ApplyTx(ctx, tx, seq, "unlink", cur, &next, 0); err != nil {
 			return err
 		}
 		out = next
-		return s.decorate(ctx, tx, &out)
+		return s.DecorateTx(ctx, tx, &out)
 	})
 	return out, err
 }

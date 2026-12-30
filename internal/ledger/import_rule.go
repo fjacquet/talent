@@ -73,7 +73,8 @@ const (
 	shownRuled = 100
 )
 
-func (r *ImportRule) check() error {
+// Check verifies the conditions and the outcome of a rule.
+func (r *ImportRule) Check() error {
 	r.Text = strings.TrimSpace(r.Text)
 	if n := utf8.RuneCountInString(base.LabelKey(r.Text)); !base.Searchable(r.Text) || n < 2 || utf8.RuneCountInString(r.Text) > base.MaxLabel {
 		return base.Invalid("text")
@@ -102,7 +103,8 @@ func (r *ImportRule) check() error {
 	return nil
 }
 
-func (r *ImportRule) bounds() (low, high *string, currency *string) {
+// Bounds are the amounts and the currency of the rule as its row holds them.
+func (r *ImportRule) Bounds() (low, high *string, currency *string) {
 	for _, x := range []struct {
 		m   *money.Money
 		dst **string
@@ -139,8 +141,9 @@ func (r *ImportRule) takes(account uuid.UUID, amount money.Money) bool {
 	return true
 }
 
-// rules are those of the caller, the one that wins first: the most conditions, then the newest.
-func rules(ctx context.Context, tx pgx.Tx) ([]ImportRule, error) {
+// RulesTx are those of the caller, the one that wins first: the most conditions, then the newest. It reads the
+// caller's own rules only.
+func RulesTx(ctx context.Context, tx pgx.Tx) ([]ImportRule, error) {
 	rows, err := tx.Query(ctx, `SELECT id, text, sense, coalesce(min_amount::text, ''), coalesce(max_amount::text, ''),
 		coalesce(currency, ''), account_id, payee, category_id, excluded
 		FROM import_rule WHERE space_id = `+base.CurSpace+` AND owner_id = `+base.CurUser+`
@@ -174,7 +177,7 @@ func (s *Service) ImportRules(ctx context.Context, who store.Who) (list []Import
 		if err := isMember(ctx, tx); err != nil {
 			return err
 		}
-		list, err = rules(ctx, tx)
+		list, err = RulesTx(ctx, tx)
 		return err
 	})
 	return list, err
@@ -239,7 +242,7 @@ func (r ImportRule) refile(c RuleChange, name string, category names.Category, r
 	if name != "" && !strings.EqualFold(name, c.Before.Payee) {
 		c.After.Payee = name
 	}
-	return c, c.After.Payee != c.Before.Payee || c.After.Excluded != c.Before.Excluded || !same(c.After.Category, c.Before.Category) ||
+	return c, c.After.Payee != c.Before.Payee || c.After.Excluded != c.Before.Excluded || !Same(c.After.Category, c.Before.Category) ||
 		r.Category != nil && refund != (r.Sense == "income" && category.Sense == "expense")
 }
 
@@ -381,7 +384,7 @@ func filedByHand(ctx context.Context, tx pgx.Tx, id uuid.UUID) (map[uuid.UUID]bo
 // PreviewImportRule says what saving r would change. id is that of the rule being changed, or nil.
 func (s *Service) PreviewImportRule(ctx context.Context, who store.Who, id uuid.UUID, r ImportRule) (out RulePreview, err error) {
 	out.Operations = []RuleChange{}
-	if err := r.check(); err != nil {
+	if err := r.Check(); err != nil {
 		return out, err
 	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
@@ -406,7 +409,7 @@ func (s *Service) PreviewImportRule(ctx context.Context, who store.Who, id uuid.
 // SaveImportRule makes a rule, id nil, or changes one of the caller's, and with apply changes the
 // operations it matches: one action, which its author can take back.
 func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUID, r ImportRule, apply bool) (out SavedRule, err error) {
-	if err := r.check(); err != nil {
+	if err := r.Check(); err != nil {
 		return out, err
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
@@ -414,7 +417,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		low, high, currency := r.bounds()
+		low, high, currency := r.Bounds()
 		args := []any{r.Text, r.Sense, low, high, currency, r.Account, r.Payee, r.Category, r.Excluded}
 		if id == uuid.Nil() {
 			var count int
@@ -454,14 +457,14 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		if len(changes) > maxRuled {
 			return &terms.ErrRule{Code: "too_large"}
 		}
-		if err := patient(ctx, tx); err != nil {
+		if err := PatientTx(ctx, tx); err != nil {
 			return err
 		}
 		ids, after := make([]uuid.UUID, len(changes)), map[uuid.UUID]Filing{}
 		for i, c := range changes {
 			ids[i], after[c.ID] = c.ID, c.After
 		}
-		old, err := s.operations(ctx, tx, ids)
+		old, err := s.OperationsTx(ctx, tx, ids)
 		if err != nil {
 			return err
 		}
@@ -471,7 +474,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		for i, o := range old {
 			to := after[o.ID]
 			// As apply does: the history keeps what the books hold, never what one person saw.
-			old[i].Status, old[i].Transfer, old[i].Logo, old[i].Schedule, old[i].Trade = o.label(), nil, nil, nil, nil
+			old[i].Status, old[i].Transfer, old[i].Logo, old[i].Schedule, old[i].Trade = o.Label(), nil, nil, nil, nil
 			x := old[i]
 			x.Version++
 			x.Splits = slices.Clone(o.Splits)
@@ -501,7 +504,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 }
 
 // writeFiled writes what a rule changes on plain operations, their payee and their one line, with their
-// history, as apply would one by one: thousands of them answer in the time of a few statements.
+// history, as ApplyTx would one by one: thousands of them answer in the time of a few statements.
 func writeFiled(ctx context.Context, tx pgx.Tx, seq int64, old, next []Operation) error {
 	type change struct {
 		Before Operation `json:"before"`

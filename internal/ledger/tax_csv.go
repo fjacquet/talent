@@ -10,7 +10,8 @@ import (
 	"github.com/fjacquet/talent/internal/money"
 )
 
-var taxWords = map[string]map[string]string{
+// TaxWords are the words of the tax file, by language.
+var TaxWords = map[string]map[string]string{
 	"fr": {"header": "code;rubrique;nom;détail;montant;devise", "missing": "Il manque", "late": "compte commencé le", "uncategorized": "opérations sans catégorie",
 		"unpriced": "titre sans cours", "old_price": "cours ancien du", "split": "fractionnement non saisi", "balance_only": "compte dont seul le solde est visible",
 		"interest_unknown": "intérêts du prêt inconnus", "out_of_range": "montants trop grands, absents", "provisional": "année provisoire, chiffres au",
@@ -57,7 +58,7 @@ func (c TaxCode) title(language string) string {
 // CSV writes the report one figure a line, its code first, what is missing before all, for a spreadsheet of one of
 // Languages.
 func (r TaxReport) CSV(language string) []byte {
-	words := taxWords[language]
+	words := TaxWords[language]
 	var file bytes.Buffer
 	file.WriteString("\ufeff")
 	out := csv.NewWriter(&file)

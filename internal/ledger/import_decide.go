@@ -160,7 +160,7 @@ func (r *importRow) saysNew() bool { return r.choice != nil && r.choice.New && !
 
 // parted is the number of lines of a grouped entry that is booked line by line.
 func (r *importRow) parted() int {
-	if n := len(r.data.Row.Parts); n > 1 && n <= maxSplits {
+	if n := len(r.data.Row.Parts); n > 1 && n <= MaxSplits {
 		return n
 	}
 	return 0
@@ -292,7 +292,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 			return nil, err
 		}
 	}
-	if d.own, err = rules(ctx, tx); err != nil {
+	if d.own, err = RulesTx(ctx, tx); err != nil {
 		return nil, err
 	}
 	d.names, err = names.LoadKnownTx(ctx, tx)
@@ -1091,7 +1091,7 @@ func about(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 				c.amount.Currency != r.amount.Currency || c.amount.Amount.Sign() != r.amount.Amount.Sign() || base.Apart(c.day, r.day) > 3 {
 				continue
 			}
-			gap, err := minus(*r.amount, c.amount)
+			gap, err := Minus(*r.amount, c.amount)
 			if err != nil {
 				continue
 			}

@@ -22,17 +22,20 @@ import (
 // The market indices: the same for every family, so asked once a day for all and kept in memory. What
 // goes to the source is a symbol of the list and a day.
 
+// DefaultIndices is the list of indices that the program is shipped with.
+//
 //go:embed markets.csv
-var defaultIndices []byte
+var DefaultIndices []byte
 
-type index struct {
+// Index is one market index.
+type Index struct {
 	symbol, name string
 	crypto       bool
 }
 
-// readIndices reads a list of "symbol;name" lines, with ";crypto" for what is quoted every day.
-func readIndices(file []byte) ([]index, error) {
-	var list []index
+// ReadIndices reads a list of "symbol;name" lines, with ";crypto" for what is quoted every day.
+func ReadIndices(file []byte) ([]Index, error) {
+	var list []Index
 	seen := map[string]bool{}
 	for i, line := range strings.Split(string(file), "\n") {
 		if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "#") {
@@ -44,7 +47,7 @@ func readIndices(file []byte) ([]index, error) {
 			return nil, fmt.Errorf("line %d: want a symbol, once, and a name: \"^SSMI;SMI\"", i+1)
 		}
 		seen[symbol] = true
-		list = append(list, index{symbol, name, kind == "crypto"})
+		list = append(list, Index{symbol, name, kind == "crypto"})
 	}
 	if len(list) == 0 {
 		return nil, fmt.Errorf("no index in the list")
@@ -73,8 +76,8 @@ type Markets struct {
 	Markets []Market `json:"markets"`
 }
 
-// markets is what the server remembers of the indices.
-type markets struct {
+// MarketState is what the server remembers of the indices.
+type MarketState struct {
 	mu      sync.Mutex
 	asked   string // the day of the last run
 	running bool
@@ -82,7 +85,7 @@ type markets struct {
 }
 
 // claim takes the run of a day: one at a time, one a day.
-func (m *markets) claim(day string) bool {
+func (m *MarketState) claim(day string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.running || m.asked == day {
@@ -93,7 +96,7 @@ func (m *markets) claim(day string) bool {
 }
 
 // done ends a run. What it did not get keeps its former closes.
-func (m *markets) done(got map[string][]quotes.Close) {
+func (m *MarketState) done(got map[string][]quotes.Close) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closes == nil {
@@ -105,7 +108,7 @@ func (m *markets) done(got map[string][]quotes.Close) {
 
 // askIndices gives the closes of the last month before the day of now, of those that answer with two at
 // least. A refusal stops the list.
-func askIndices(ctx context.Context, source quotes.Source, list []index, now time.Time) (map[string][]quotes.Close, error) {
+func askIndices(ctx context.Context, source quotes.Source, list []Index, now time.Time) (map[string][]quotes.Close, error) {
 	now = now.UTC()
 	today, month := now.Format(time.DateOnly), now.AddDate(0, -1, 0).Format(time.DateOnly)
 	out := map[string][]quotes.Close{}
@@ -134,7 +137,7 @@ func askIndices(ctx context.Context, source quotes.Source, list []index, now tim
 }
 
 // marketViews are the indices of the list with two closes, the last not too old, in its order.
-func marketViews(list []index, closes map[string][]quotes.Close, today string) []Market {
+func marketViews(list []Index, closes map[string][]quotes.Close, today string) []Market {
 	out := []Market{}
 	for _, x := range list {
 		c := closes[x.symbol]

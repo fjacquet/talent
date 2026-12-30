@@ -30,7 +30,7 @@ type Payment struct {
 
 // nextDue is the date every months after due, on the day of anchor when the month is long enough.
 func nextDue(anchor, due time.Time, every int) time.Time {
-	return base.AddMonths(anchor, monthNumber(due)-monthNumber(anchor)+every)
+	return base.AddMonths(anchor, MonthNumber(due)-MonthNumber(anchor)+every)
 }
 
 // provision is the goal of id with where it stands, at the version that the caller saw.
@@ -38,7 +38,7 @@ func (s *Service) provision(ctx context.Context, tx pgx.Tx, id uuid.UUID, versio
 	if err := s.hasGoal(ctx, tx, id); err != nil {
 		return Goal{}, err
 	}
-	book, err := s.goals(ctx, tx)
+	book, err := s.GoalsTx(ctx, tx)
 	if err != nil {
 		return Goal{}, err
 	}
@@ -87,7 +87,7 @@ func (s *Service) SetAsideMonth(ctx context.Context, who store.Who, id uuid.UUID
 			WHERE space_id = `+base.CurSpace+` AND id = $1`, id, g.Monthly.String(), string(today)); err != nil {
 			return err
 		}
-		return recordOwn(ctx, tx, seq, who, "goal", id, "update", map[string]any{"set_aside_added": g.Monthly})
+		return RecordOwnTx(ctx, tx, seq, who, "goal", id, "update", map[string]any{"set_aside_added": g.Monthly})
 	})
 }
 
@@ -134,10 +134,10 @@ func (s *Service) PayProvision(ctx context.Context, who store.Who, id uuid.UUID,
 		}
 		if err := base.One(ctx, tx, `UPDATE goal SET `+keepPrevious+`, set_aside = $2::text::numeric, due = $3::text::date,
 			target = CASE WHEN $4 THEN $5::text::numeric ELSE target END WHERE space_id = `+base.CurSpace+` AND id = $1`,
-			id, left.Text('f'), string(day2date(due)), in.Retarget, in.Amount.String()); err != nil {
+			id, left.Text('f'), string(Day2date(due)), in.Retarget, in.Amount.String()); err != nil {
 			return err
 		}
-		return recordOwn(ctx, tx, seq, who, "goal", id, "update", map[string]any{"paid": in.Amount})
+		return RecordOwnTx(ctx, tx, seq, who, "goal", id, "update", map[string]any{"paid": in.Amount})
 	})
 }
 
@@ -157,6 +157,6 @@ func (s *Service) UndoProvision(ctx context.Context, who store.Who, id uuid.UUID
 		if tag.RowsAffected() != 1 {
 			return base.Conflict("version_conflict")
 		}
-		return recordOwn(ctx, tx, seq, who, "goal", id, "update", map[string]any{"undone": true})
+		return RecordOwnTx(ctx, tx, seq, who, "goal", id, "update", map[string]any{"undone": true})
 	})
 }

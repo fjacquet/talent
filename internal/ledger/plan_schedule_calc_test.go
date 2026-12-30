@@ -77,7 +77,7 @@ func TestTemplateFrom(t *testing.T) {
 // What a changed series writes from, said as "writeFrom autoFrom", today being 10 March.
 func TestTakenUp(t *testing.T) {
 	month := Rule{Every: 1, Unit: "month", Start: "2027-01-15"}
-	base := series{Rule: month, WriteFrom: "2027-01-15", AutoFrom: "2027-01-15", Version: 3}
+	base := Series{Rule: month, WriteFrom: "2027-01-15", AutoFrom: "2027-01-15", Version: 3}
 	stopped, ended, auto := base, base, base
 	stopped.Stopped = new(time.Time)
 	ended.Rule.Count = 1
@@ -86,7 +86,7 @@ func TestTakenUp(t *testing.T) {
 	auto.Auto = true
 	author := uuid.NewV7()
 	for name, c := range map[string]struct {
-		old, said series
+		old, said Series
 		want      string
 	}{
 		"unchanged":      {base, base, "2027-01-15 2027-01-15"},

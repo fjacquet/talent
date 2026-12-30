@@ -15,8 +15,8 @@ import (
 
 // The states of transitions.md, and the changes between them.
 
-// effective is the day an operation counts on: of the operation, else of the booking.
-func (o *Operation) effective() terms.Date {
+// Effective is the day an operation counts on: of the operation, else of the booking.
+func (o *Operation) Effective() terms.Date {
 	if o.OperatedOn != nil {
 		return *o.OperatedOn
 	}
@@ -26,8 +26,8 @@ func (o *Operation) effective() terms.Date {
 	return ""
 }
 
-// label is computed, never stored: the first case that holds.
-func (o *Operation) label() string {
+// Label is computed, never stored: the first case that holds.
+func (o *Operation) Label() string {
 	switch {
 	case o.State == "cancelled":
 		return "cancelled"
@@ -41,9 +41,9 @@ func (o *Operation) label() string {
 	return "entered"
 }
 
-// latest is the last day a posted operation may have: tomorrow in the time zone of the space, one
-// day of margin for a phone that is wrong or abroad.
-func (s *Service) latest(ctx context.Context, tx pgx.Tx) (terms.Date, error) {
+// LatestTx is the last day a posted operation may have: tomorrow in the time zone of the space, one day of
+// margin for a phone that is wrong or abroad. It reads no account: there is no right to check.
+func (s *Service) LatestTx(ctx context.Context, tx pgx.Tx) (terms.Date, error) {
 	today, err := s.db.Today(ctx, tx)
 	if err != nil {
 		return "", err
@@ -63,8 +63,8 @@ func (s *Service) Confirm(ctx context.Context, who store.Who, id uuid.UUID, vers
 	return s.transition(ctx, who, id, version, "confirm", amount)
 }
 
-// reamount gives next the amount a of its single line.
-func reamount(next *Operation, a money.Money) {
+// Reamount gives next the amount a of its single line.
+func Reamount(next *Operation, a money.Money) {
 	next.Amount = a
 	next.Splits = slices.Clone(next.Splits)
 	next.Splits[0].Amount = a
@@ -83,13 +83,13 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 			return base.Conflict("operation_locked")
 		}
 		if action == "cancel" {
-			if locked, err := bookingLocked(ctx, tx, nil, cur); err != nil {
+			if locked, err := BookingLockedTx(ctx, tx, nil, cur); err != nil {
 				return err
 			} else if locked {
 				return base.Conflict("operation_locked")
 			}
 		}
-		latest, err := s.latest(ctx, tx)
+		latest, err := s.LatestTx(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -113,12 +113,12 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 		// Both sides of a planned transfer happen together, for who may say so of both.
 		var other *Operation
 		if action == "confirm" {
-			if other, err = s.partner(ctx, tx, cur); err != nil {
+			if other, err = s.PartnerTx(ctx, tx, cur); err != nil {
 				return err
 			}
 		}
 		var both Operation
-		together := other != nil && other.State == "planned" && other.effective() <= latest
+		together := other != nil && other.State == "planned" && other.Effective() <= latest
 		if together {
 			both = *other
 			both.Version++
@@ -129,16 +129,16 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 				return err
 			}
 		}
-		if err := s.apply(ctx, tx, seq, action, cur, &next, 0); err != nil {
+		if err := s.ApplyTx(ctx, tx, seq, action, cur, &next, 0); err != nil {
 			return err
 		}
 		if together {
-			if err := s.apply(ctx, tx, seq, action, other, &both, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, action, other, &both, 0); err != nil {
 				return err
 			}
 		}
 		out = next
-		return s.decorate(ctx, tx, &out)
+		return s.DecorateTx(ctx, tx, &out)
 	})
 	return out, base.OtherSide(err)
 }
@@ -150,7 +150,7 @@ func stepped(cur *Operation, action string, latest terms.Date, by uuid.UUID, at 
 	next.Version++
 	switch {
 	case action == "confirm" && cur.State == "planned":
-		if cur.effective() > latest {
+		if cur.Effective() > latest {
 			return next, &terms.ErrRule{Code: "date_in_future"}
 		}
 		next.State = "posted"
@@ -166,7 +166,7 @@ func stepped(cur *Operation, action string, latest terms.Date, by uuid.UUID, at 
 		next.State = "cancelled"
 	case action == "restore" && cur.State == "cancelled":
 		next.State = before
-		if cur.effective() > latest {
+		if cur.Effective() > latest {
 			next.State = "planned"
 		}
 	default:
@@ -179,7 +179,7 @@ func stepped(cur *Operation, action string, latest terms.Date, by uuid.UUID, at 
 // transfer happen together; other is then the side that both was made of.
 func reamountSides(cur, other *Operation, next, both Operation, together bool, amount money.Money) (Operation, Operation, error) {
 	// A side that waits for its other half changes as any operation.
-	alone := cur.transferLine() == nil || cur.Transfer.State != "complete"
+	alone := cur.TransferLine() == nil || cur.Transfer.State != "complete"
 	switch {
 	case amount.Currency != cur.Amount.Currency:
 		return next, both, &terms.ErrRule{Code: "currency_mismatch"}
@@ -189,13 +189,13 @@ func reamountSides(cur, other *Operation, next, both Operation, together bool, a
 	case alone && len(cur.Splits) != 1:
 		return next, both, &terms.ErrRule{Code: "several_lines"}
 	case alone:
-		reamount(&next, amount)
+		Reamount(&next, amount)
 	// Both sides move the same money, or the change goes through the transfer.
 	case !together || len(cur.Splits) != 1 || len(other.Splits) != 1 || other.Amount.Currency != amount.Currency:
 		return next, both, base.Conflict("transfer_other_side")
 	default:
-		reamount(&next, amount)
-		reamount(&both, amount.Neg())
+		Reamount(&next, amount)
+		Reamount(&both, amount.Neg())
 	}
 	return next, both, nil
 }

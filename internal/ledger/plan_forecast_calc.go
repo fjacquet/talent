@@ -70,7 +70,7 @@ func forecastLines(accounts []*flow, today, until time.Time) (out []ForecastLine
 
 // unwritten are the operations that the series has still to write from day to until, day by day. Their
 // amounts and accounts alone are sure: no name is looked up.
-func (se *series) unwritten(marks []mark, day, until terms.Date) (out []toWrite, err error) {
+func (se *Series) unwritten(marks []Mark, day, until terms.Date) (out []toWrite, err error) {
 	var ops []*Operation
 	for _, d := range se.unheld(marks, day, until) {
 		if ops == nil {
@@ -183,7 +183,7 @@ func usual(lines []past, spent bool, months int) (total *apd.Decimal, out []past
 }
 
 // writtenBy is what the series that still run on day write, in the names they were given.
-func writtenBy(list []series, day terms.Date) (out []payment, err error) {
+func writtenBy(list []Series, day terms.Date) (out []payment, err error) {
 	for i := range list {
 		se := &list[i]
 		if se.Stopped != nil || se.Rule.ended(day) {
@@ -242,7 +242,7 @@ func renamed(list []payment, now map[uuid.UUID]uuid.UUID) []payment {
 // is reports that p is on the account of x, to its payee (without one, in its categories) and of
 // about its amount.
 func (p past) is(x payment) bool {
-	if p.account != x.account || !same(p.payee, x.payee) {
+	if p.account != x.account || !Same(p.payee, x.payee) {
 		return false
 	}
 	if p.payee == nil && (len(x.categories) != len(p.categories) || slices.ContainsFunc(x.categories, func(c uuid.UUID) bool {

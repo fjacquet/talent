@@ -89,7 +89,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		if len(ids) == 0 {
 			return nil
 		}
-		out.Operations, err = s.operations(ctx, tx, ids)
+		out.Operations, err = s.OperationsTx(ctx, tx, ids)
 		return err
 	})
 	return out, err

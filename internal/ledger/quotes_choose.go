@@ -56,7 +56,7 @@ func swissGuesses(found []QuoteCandidate, currency string) (out []string) {
 
 // knownPrice is what the books say a unit of h was worth, and when: the last purchase or sale, else the
 // last price given by a file or by hand. stored is newest first; nothing after latest counts.
-func knownPrice(h Holding, trades []Trade, stored []priced, latest terms.Date) (string, terms.Date) {
+func knownPrice(h Holding, trades []Trade, stored []Priced, latest terms.Date) (string, terms.Date) {
 	past := slices.DeleteFunc(slices.Clone(trades), func(t Trade) bool { return t.Day > latest })
 	if price, day := tradePrice(past); price != "" {
 		return price, day
@@ -94,7 +94,7 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 	var list []unlisted
 	err := s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		// accounts_at: the database too says which positions this person edits.
-		held, err := s.holdings(ctx, tx, "h.isin IS NOT NULL AND h.quote_symbol IS NULL AND h.account_id IN (SELECT accounts_at(3::smallint))"+
+		held, err := s.HoldingsTx(ctx, tx, "h.isin IS NOT NULL AND h.quote_symbol IS NULL AND h.account_id IN (SELECT accounts_at(3::smallint))"+
 			" AND h.account_id IN (SELECT id FROM account WHERE space_id = "+base.CurSpace+" AND closed_at IS NULL)")
 		if err != nil || len(held) == 0 {
 			return err
@@ -103,7 +103,7 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 		for i, h := range held {
 			ids[i] = h.ID
 		}
-		trades, err := s.trades(ctx, tx, "t.holding_id = ANY($1)", ids)
+		trades, err := s.TradesTx(ctx, tx, "t.holding_id = ANY($1)", ids)
 		if err != nil {
 			return err
 		}
@@ -111,12 +111,12 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 		for _, t := range trades {
 			of[t.Holding] = append(of[t.Holding], t)
 		}
-		prices, err := s.storedPrices(ctx, tx, "p.holding_id = ANY($1)", ids)
+		prices, err := s.StoredPricesTx(ctx, tx, "p.holding_id = ANY($1)", ids)
 		if err != nil {
 			return err
 		}
 		for _, h := range held {
-			if invest.Quantities(movements(of[h.ID]), []string{"9999-12-31"})[0].Sign() == 0 {
+			if invest.Quantities(Movements(of[h.ID]), []string{"9999-12-31"})[0].Sign() == 0 {
 				continue
 			}
 			if price, on := knownPrice(h, of[h.ID], prices[h.ID], latest); price != "" {

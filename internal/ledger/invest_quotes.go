@@ -35,8 +35,8 @@ const QuoteChoices = 60
 // quoteSymbol keeps what goes into the address of a request to the symbols of the source.
 var quoteSymbol = regexp.MustCompile(`^[A-Z0-9^][A-Z0-9.=^-]{0,30}$`)
 
-// cleanQuoteSymbol reads a confirmed symbol; "-" is "no quotes for this one", empty no choice.
-func cleanQuoteSymbol(s string) (string, error) {
+// CleanQuoteSymbol reads a confirmed symbol; "-" is "no quotes for this one", empty no choice.
+func CleanQuoteSymbol(s string) (string, error) {
 	s = strings.ToUpper(strings.TrimSpace(s))
 	if s != "" && s != "-" && !quoteSymbol.MatchString(s) {
 		return "", base.Invalid("quote_symbol")
@@ -68,17 +68,19 @@ type AnnouncedSplit struct {
 	Trade   *uuid.UUID `json:"trade_id,omitempty"`
 }
 
-// splitFact is an announced split as stored, with the movement that answers to it, if one does, and the
+// SplitFact is an announced split as stored, with the movement that answers to it, if one does, and the
 // day that movement counts from, as split_matches pairs them.
-type splitFact struct {
+type SplitFact struct {
 	AnnouncedSplit
 	dismissed     bool
 	trade         *uuid.UUID
 	entered, from *terms.Date
 }
 
-// splitFacts reads those the caller reads that match condition, per holding, oldest first.
-func (s *Service) splitFacts(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]splitFact, error) {
+// SplitFactsTx reads those the caller reads that match condition, per holding, oldest first; it filters by
+// what the caller reads itself. condition is SQL of the program, never of a request, joined by AND: an OR in
+// it must be inside parentheses.
+func (s *Service) SplitFactsTx(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]SplitFact, error) {
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text, trim_scale(p.numerator)::text, trim_scale(p.denominator)::text,"+
 		" p.dismissed, m.trade, m.entered_day::text, m.counts::text FROM quote_split p"+
 		" LEFT JOIN LATERAL split_matches(p.space_id, p.holding_id) m ON m.announced = p.day"+
@@ -86,9 +88,9 @@ func (s *Service) splitFacts(ctx context.Context, tx pgx.Tx, condition string, o
 	if err != nil {
 		return nil, err
 	}
-	out := map[uuid.UUID][]splitFact{}
+	out := map[uuid.UUID][]SplitFact{}
 	var holding uuid.UUID
-	var row splitFact
+	var row SplitFact
 	_, err = pgx.ForEachRow(rows, []any{&holding, &row.Day, &row.Numerator, &row.Denominator, &row.dismissed, &row.trade,
 		&row.entered, &row.from}, func() error {
 		out[holding] = append(out[holding], row)
@@ -98,7 +100,7 @@ func (s *Service) splitFacts(ctx context.Context, tx pgx.Tx, condition string, o
 }
 
 // asSource gives each split movement the day it counts from, as valuation_facts does in the database.
-func asSource(trades []invest.Trade, announced []splitFact) []invest.Trade {
+func asSource(trades []invest.Trade, announced []SplitFact) []invest.Trade {
 	out := slices.Clone(trades)
 	for i, t := range out {
 		for _, a := range announced {
@@ -112,7 +114,7 @@ func asSource(trades []invest.Trade, announced []splitFact) []invest.Trade {
 
 // pending is the oldest announced split that is past, that nobody dismissed, and that either no movement
 // says, of a position that held units then, or one says on a day that does not count as that of the source.
-func pending(trades []invest.Trade, announced []splitFact, today string) *AnnouncedSplit {
+func pending(trades []invest.Trade, announced []SplitFact, today string) *AnnouncedSplit {
 	for _, a := range announced {
 		day := string(a.Day)
 		if a.dismissed || day > today || a.trade != nil && *a.from == a.Day {
@@ -289,7 +291,7 @@ const maxCandidates = 12
 // else by its ISIN, else by its symbol.
 func (s *Service) SuggestQuotes(ctx context.Context, who store.Who, id uuid.UUID, typed string) (out QuoteSuggestions, err error) {
 	out.Candidates = []QuoteCandidate{}
-	if typed, err = cleanQuoteSymbol(typed); err != nil || typed == "-" {
+	if typed, err = CleanQuoteSymbol(typed); err != nil || typed == "-" {
 		return out, base.Invalid("symbol")
 	}
 	var h Holding
@@ -305,7 +307,7 @@ func (s *Service) SuggestQuotes(ctx context.Context, who store.Who, id uuid.UUID
 		if currency, err = base.AccountCurrency(ctx, tx, h.Account); err != nil {
 			return err
 		}
-		trades, err := s.trades(ctx, tx, "t.holding_id = $1", id)
+		trades, err := s.TradesTx(ctx, tx, "t.holding_id = $1", id)
 		if err != nil {
 			return err
 		}
@@ -343,7 +345,7 @@ func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.
 	// "" for what is no ISIN, refused or not: it is then read as a symbol.
 	isin, _ := cleanISIN(query)
 	if isin == "" {
-		if query, err = cleanQuoteSymbol(query); err != nil || query == "" || query == "-" {
+		if query, err = CleanQuoteSymbol(query); err != nil || query == "" || query == "-" {
 			return out, base.Invalid("symbol")
 		}
 	}
@@ -398,7 +400,7 @@ func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.
 // tradePrice is the price of one unit at the last purchase or sale entered, and its day; "" without one.
 func tradePrice(trades []Trade) (string, terms.Date) {
 	for _, t := range slices.Backward(trades) {
-		m := t.movement()
+		m := t.Movement()
 		if (t.Kind == "buy" || t.Kind == "sell") && !t.Cancelled && m.Quantity.Sign() > 0 {
 			price := new(big.Rat).Quo(m.Amount, m.Quantity)
 			return strings.TrimSuffix(strings.TrimRight(price.FloatString(6), "0"), "."), t.Day

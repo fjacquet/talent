@@ -10,16 +10,18 @@ import (
 
 // What the undos of every domain share.
 
-// reversal brings one operation from what it is to what it will be, nil when it will be gone.
-type reversal struct {
-	current, target *Operation
+// Reversal brings one operation from what it is to what it will be, nil when it will be gone.
+type Reversal struct {
+	// Current and Target are the operation as it is and as it will be.
+	Current, Target *Operation
 }
 
-// clearedForGood reports that a statement has cleared an operation of the action seq, or of a later
-// one still standing, so that the action can never be undone. A statement marks without a new version:
-// the mark shows between what one standing action left and what the next one found, or what is there
-// now. No undo goes back across that gap, and unmarking by hand is undone to the mark again.
-func clearedForGood(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
+// ClearedForGoodTx reports that a statement has cleared an operation of the action seq, or of a later one
+// still standing, so that the action can never be undone. A statement marks without a new version: the mark
+// shows between what one standing action left and what the next one found, or what is there now. No undo goes
+// back across that gap, and unmarking by hand is undone to the mark again. It looks only at the operations of
+// an action that the caller wrote: there is nothing to check first.
+func ClearedForGoodTx(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM (
 		  SELECT c.after, lead(c.seq) OVER w AS later, lead(c.before->>'cleared_by') OVER w AS found, o.cleared_by
 		  FROM change_log c LEFT JOIN operation o ON o.space_id = c.space_id AND o.id = c.object_id
@@ -33,15 +35,16 @@ func clearedForGood(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err er
 	return yes, err
 }
 
-// clearedSince reports a mark that the action did not leave: a statement clears without a new
+// ClearedSince reports a mark that the action did not leave: a statement clears without a new
 // version, and what it cleared is not taken back.
-func clearedSince(current, left *Operation) bool {
+func ClearedSince(current, left *Operation) bool {
 	return current.ClearedBy != nil && (left == nil || left.ClearedBy == nil)
 }
 
-// unchangedSince reports that an object of version current still says what an action left as version
-// left: changed and changed back counts as not changed.
-func unchangedSince(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, current, left int) (bool, error) {
+// UnchangedSinceTx reports that an object of version current still says what an action left as version left:
+// changed and changed back counts as not changed. It checks no right: the object must be one that an action of
+// the caller wrote.
+func UnchangedSinceTx(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, current, left int) (bool, error) {
 	if current == left {
 		return true, nil
 	}

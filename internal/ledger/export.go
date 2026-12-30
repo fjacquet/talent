@@ -99,8 +99,8 @@ type ExportSite struct {
 
 // ExportSchedule is a repeating operation with the days that it has written.
 type ExportSchedule struct {
-	series
-	Occurrences []mark `json:"occurrences,omitempty"`
+	Series
+	Occurrences []Mark `json:"occurrences,omitempty"`
 }
 
 // ExportStatement is one check of an account against its bank, draft or validated.
@@ -423,7 +423,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 		if err != nil {
 			return err
 		}
-		if _, err := io.WriteString(f, readmes[language]); err != nil {
+		if _, err := io.WriteString(f, Readmes[language]); err != nil {
 			return err
 		}
 		if f, err = create("talent.json", zip.Deflate); err != nil {
@@ -437,7 +437,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 		}
 		for _, l := range logos {
 			var image []byte
-			if err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.readableLogo(), l.ID).Scan(&image); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.ReadableLogo(), l.ID).Scan(&image); err != nil {
 				return err
 			}
 			if f, err = create(l.File, zip.Store); err != nil {
@@ -516,12 +516,12 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 		return nil, err
 	}
 	for i := range list {
-		t, err := s.loanTerms(ctx, tx, list[i].Account, currencies[i])
+		t, err := s.LoanTermsTx(ctx, tx, list[i].Account, currencies[i])
 		if err != nil {
 			return nil, err
 		}
 		list[i].LoanTerms = *t
-		records, err := loanRecords(ctx, tx, list[i].Account)
+		records, err := LoanRecordsTx(ctx, tx, list[i].Account)
 		if err != nil {
 			return nil, err
 		}
@@ -592,15 +592,15 @@ func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClai
 }
 
 func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) ([]ExportBudget, error) {
-	list, err := s.budgets(ctx, tx, uuid.Nil())
+	list, err := s.BudgetsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err
 	}
 	out := []ExportBudget{}
 	for _, b := range list {
-		x := ExportBudget{ID: b.ID, Owner: b.Owner, Name: b.Name, Currency: b.Currency, Accounts: b.accounts, Lines: []ExportBudgetLine{}}
+		x := ExportBudget{ID: b.ID, Owner: b.Owner, Name: b.Name, Currency: b.Currency, Accounts: b.Accounts, Lines: []ExportBudgetLine{}}
 		if b.Owner == who.User {
-			shares, err := s.shares(ctx, tx, b)
+			shares, err := s.SharesTx(ctx, tx, b)
 			if err != nil {
 				return nil, err
 			}
@@ -608,19 +608,19 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 				x.SharedWith = append(x.SharedWith, share.User)
 			}
 		}
-		for _, l := range b.lines {
+		for _, l := range b.Lines {
 			line := ExportBudgetLine{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit,
-				Starts: day2date(l.starts), Carry: l.Carry, Amounts: []ExportAmount{}}
-			if l.ends != nil {
-				end := day2date(*l.ends)
+				Starts: Day2date(l.Starts), Carry: l.Carry, Amounts: []ExportAmount{}}
+			if l.Ends != nil {
+				end := Day2date(*l.Ends)
 				line.Ends = &end
 			}
-			for _, a := range l.amounts {
-				m, err := money.Parse(a.amount.Text('f'), b.Currency)
+			for _, a := range l.Amounts {
+				m, err := money.Parse(a.Amount.Text('f'), b.Currency)
 				if err != nil {
 					return nil, err
 				}
-				line.Amounts = append(line.Amounts, ExportAmount{day2date(a.from), m})
+				line.Amounts = append(line.Amounts, ExportAmount{Day2date(a.From), m})
 			}
 			x.Lines = append(x.Lines, line)
 		}
@@ -799,7 +799,7 @@ func (s *Service) eachOperation(ctx context.Context, tx pgx.Tx, accounts []Expor
 				if err != nil || len(ids) == 0 {
 					return 0, err
 				}
-				list, err := s.operations(ctx, tx, ids)
+				list, err := s.OperationsTx(ctx, tx, ids)
 				for i := 0; err == nil && i < len(list); i++ {
 					err = fn(a, &list[i])
 				}
@@ -812,7 +812,8 @@ func (s *Service) eachOperation(ctx context.Context, tx pgx.Tx, accounts []Expor
 	return nil
 }
 
-var exportWords = map[string]map[string]string{
+// ExportWords are the words of the files of an export, by language.
+var ExportWords = map[string]map[string]string{
 	"fr": {"header": "date;bénéficiaire;catégorie;note;montant;devise;état;virement vers", "planned": "prévue", "posted": "enregistrée",
 		"cancelled": "annulée", "not_shared": "compte non partagé", "awaited": "autre moitié attendue"},
 	"en": {"header": "date;payee;category;note;amount;currency;state;transfer to", "planned": "planned", "posted": "posted",
@@ -845,7 +846,7 @@ func fileName(name string, used map[string]bool) string {
 
 func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, uint16) (io.Writer, error), doc *Document,
 	language string) error {
-	words := exportWords[language]
+	words := ExportWords[language]
 	categories, names := map[uuid.UUID]string{}, map[string]string{}
 	for _, c := range doc.Categories {
 		categories[c.ID] = cmp.Or(s.NamesOf(c.Name)[language], c.Name)
@@ -901,8 +902,8 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 	return nil
 }
 
-// readmes are the notice of the ZIP, by language.
-var readmes = map[string]string{
+// Readmes are the notice of the ZIP, by language.
+var Readmes = map[string]string{
 	"fr": `Talent : export de vos données
 
 Ce qu'il y a ici

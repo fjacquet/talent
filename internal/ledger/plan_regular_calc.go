@@ -161,7 +161,7 @@ func proposed(payments map[[2]uuid.UUID][]paid, names map[uuid.UUID]string, sche
 }
 
 // yearly is what a year of the regulars and of the expense series still running on day costs, by currency.
-func yearly(regulars []Regular, list []series, day terms.Date) ([]money.Money, error) {
+func yearly(regulars []Regular, list []Series, day terms.Date) ([]money.Money, error) {
 	totals := map[string]money.Money{}
 	for _, r := range regulars {
 		if err := addMoney(totals, r.Yearly.Currency, r.Yearly); err != nil {

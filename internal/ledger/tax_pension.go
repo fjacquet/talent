@@ -83,7 +83,7 @@ func (s *Service) contributions(ctx context.Context, tx pgx.Tx, year int) ([]Con
 		     JOIN account b ON b.space_id = u.space_id AND b.id = u.account_id
 		     WHERE u.space_id = t.space_id AND u.transfer_id = t.transfer_id AND u.id <> t.id
 		       AND b.pension = '3a' AND p.state <> 'cancelled'`+s.db.Readable("u")+`)), 0)::text`+
-		counted+` JOIN account_private v3 ON v3.space_id = a.space_id AND v3.account_id = a.id
+		Counted+` JOIN account_private v3 ON v3.space_id = a.space_id AND v3.account_id = a.id
 		WHERE a.space_id = `+base.CurSpace+` AND a.pension = '3a'`+s.db.AtRead()+` ORDER BY a.name, a.id`, year)
 	if err != nil {
 		return nil, err

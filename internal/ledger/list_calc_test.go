@@ -20,8 +20,8 @@ func TestListQuery(t *testing.T) {
 		t.Fatalf("%+v %v", q, err)
 	}
 	// The date, the category, the lines of the budget, the state, the amount and the text, in that order.
-	if len(q.where.args) != 6 || q.splitsAt != 2 || q.where.args[q.splitsAt] != nil || !strings.Contains(q.source, "s.id = ANY($3)") {
-		t.Errorf("%d arguments, splits at %d: %s", len(q.where.args), q.splitsAt, q.source)
+	if len(q.where.Args) != 6 || q.splitsAt != 2 || q.where.Args[q.splitsAt] != nil || !strings.Contains(q.source, "s.id = ANY($3)") {
+		t.Errorf("%d arguments, splits at %d: %s", len(q.where.Args), q.splitsAt, q.source)
 	}
 
 	// The first refusal is told.

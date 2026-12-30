@@ -38,8 +38,8 @@ type TaxCode struct {
 	IT   string `json:"it"`
 }
 
-// taxCodes are those of the file, in the order of the return.
-var taxCodes = func() (out []TaxCode) {
+// TaxCodes are those of the file, in the order of the return.
+var TaxCodes = func() (out []TaxCode) {
 	lines, err := csv.NewReader(strings.NewReader(taxCodeFile)).ReadAll()
 	if err != nil {
 		panic(err)
@@ -52,8 +52,8 @@ var taxCodes = func() (out []TaxCode) {
 
 // taxCode is the code of a key of the file.
 func taxCode(key string) string {
-	i := slices.IndexFunc(taxCodes, func(c TaxCode) bool { return c.Key == key })
-	return taxCodes[i].Code
+	i := slices.IndexFunc(TaxCodes, func(c TaxCode) bool { return c.Key == key })
+	return TaxCodes[i].Code
 }
 
 // TaxNamed is an account or a holding that the report lacks something about.
@@ -214,7 +214,7 @@ func (s *Service) taxContributions(ctx context.Context, tx pgx.Tx, year int) ([]
 // one amount per currency. Of an expense split over several categories, no more than their part counts.
 func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, from, to terms.Date, accounts, categories []uuid.UUID) (
 	expected []money.Money, outOfRange []string, err error) {
-	list, err := s.claims(ctx, tx, uuid.Nil())
+	list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -254,7 +254,7 @@ func (t *taxSums) spoil(currency string) {
 // totals are in the order of the currencies; outOfRange are those that no amount holds.
 func (t *taxSums) totals() (list []money.Money, outOfRange []string) {
 	list = []money.Money{}
-	for _, currency := range sortedKeys(t.sums) {
+	for _, currency := range SortedKeys(t.sums) {
 		if m, ok := t.sums[currency].Money(currency); !ok {
 			outOfRange = append(outOfRange, currency)
 		} else if !t.spoilt[currency] {
@@ -276,14 +276,14 @@ type taxAccountRow struct {
 func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxReport, err error) {
 	out = TaxReport{Missing: TaxMissing{Late: []TaxNamed{}, Unpriced: []TaxNamed{}, OldPrices: []TaxNamed{}, Splits: []TaxNamed{},
 		BalanceOnly: []TaxNamed{}, InterestUnknown: []TaxNamed{}, OutOfRange: []string{}},
-		Codes: taxCodes, Totals: []TaxTotal{}, Accounts: []TaxAccount{}, Holdings: []TaxHolding{}, Debts: []TaxDebt{}, Deductions: []TaxDeduction{}, Pension: []TaxAccount{}}
+		Codes: TaxCodes, Totals: []TaxTotal{}, Accounts: []TaxAccount{}, Holdings: []TaxHolding{}, Debts: []TaxDebt{}, Deductions: []TaxDeduction{}, Pension: []TaxAccount{}}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		today, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, "SELECT a.id, a.name, a.type, a.currency, coalesce(p.opening_date::text, ''), coalesce("+
-			closedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+counted+
+			ClosedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+Counted+
 			" LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
 			" ORDER BY a.name, a.id")
 		if err != nil {
@@ -302,7 +302,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		upTo := day
 		if out.Provisional {
 			day = terms.Date(today.Format(time.DateOnly))
-			if upTo, err = s.latest(ctx, tx); err != nil {
+			if upTo, err = s.LatestTx(ctx, tx); err != nil {
 				return err
 			}
 		}
@@ -442,7 +442,7 @@ func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UU
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := tx.Query(ctx, s.balancesOf(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
+	rows, err := tx.Query(ctx, s.BalancesOf(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
 		"SELECT id, currency, balance::text FROM o", []time.Time{at}, string(upTo), accounts)
 	if err != nil {
 		return nil, nil, err
@@ -472,19 +472,19 @@ func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, open []taxAccountR
 			names[a.ID], ids = a.Name, append(ids, a.ID)
 		}
 	}
-	list, err := s.holdings(ctx, tx, "h.account_id = ANY($1)", ids)
+	list, err := s.HoldingsTx(ctx, tx, "h.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	trades, err := s.trades(ctx, tx, "t.account_id = ANY($1)", ids)
+	trades, err := s.TradesTx(ctx, tx, "t.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	prices, err := s.storedPrices(ctx, tx, "p.account_id = ANY($1)", ids)
+	prices, err := s.StoredPricesTx(ctx, tx, "p.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	splits, err := s.splitFacts(ctx, tx, "p.account_id = ANY($1)", ids)
+	splits, err := s.SplitFactsTx(ctx, tx, "p.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
@@ -514,15 +514,15 @@ func (s *Service) taxLoans(ctx context.Context, tx pgx.Tx, open []taxAccountRow,
 // account under the category of its interest.
 func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balance money.Money,
 	start, upTo terms.Date) (loan taxLoan, outOfRange []string, err error) {
-	if loan.due, err = dueOf(accounts.Account{Currency: a.Currency, Balance: &balance}); err != nil {
+	if loan.due, err = DueOf(accounts.Account{Currency: a.Currency, Balance: &balance}); err != nil {
 		return loan, nil, err
 	}
-	terms, err := s.loanTerms(ctx, tx, a.ID, a.Currency)
+	terms, err := s.LoanTermsTx(ctx, tx, a.ID, a.Currency)
 	if err != nil {
 		return loan, nil, err
 	}
 	// An insurance filed with the interest cannot be told from it.
-	if t := terms; t != nil && t.InterestCategory != nil && (t.Insurance.IsZero() || !same(t.InterestCategory, t.InsuranceCategory)) {
+	if t := terms; t != nil && t.InterestCategory != nil && (t.Insurance.IsZero() || !Same(t.InterestCategory, t.InsuranceCategory)) {
 		if outOfRange, err = s.taxLines(ctx, tx, "o.account_id", "", []uuid.UUID{a.ID}, []uuid.UUID{*t.InterestCategory}, start, upTo,
 			func(_ uuid.UUID, m money.Money) {
 				if paid := m.Neg(); !paid.IsZero() {
@@ -545,7 +545,7 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balan
 func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID,
 	categories map[string][]uuid.UUID, start, upTo terms.Date) (deductions []TaxDeduction, outOfRange []string, err error) {
 	ids, headings := []uuid.UUID{}, []string{}
-	for _, c := range taxCodes {
+	for _, c := range TaxCodes {
 		for _, id := range categories[c.Key] {
 			ids, headings = append(ids, id), append(headings, c.Key)
 		}

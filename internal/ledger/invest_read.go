@@ -74,8 +74,8 @@ type StoredPrice struct {
 	Source string     `json:"source"`
 }
 
-// priced is a stored price or a quote, with its currency.
-type priced struct {
+// Priced is a stored price or a quote, with its currency.
+type Priced struct {
 	StoredPrice
 	currency string
 }
@@ -107,9 +107,10 @@ func rounded(r *big.Rat, currency string) *money.Money {
 	return &m
 }
 
-// storedPrices reads those the caller reads that match condition, per holding, newest first: those given
-// by hand or by a file, and the quotes of the other days.
-func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]priced, error) {
+// StoredPricesTx reads those the caller reads that match condition, per holding, newest first: those given by
+// hand or by a file, and the quotes of the other days. It filters by what the caller reads itself. condition
+// is SQL of the program, never of a request, joined by AND: an OR in it must be inside parentheses.
+func (s *Service) StoredPricesTx(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]Priced, error) {
 	where := " p WHERE p.space_id = " + base.CurSpace + s.db.Readable("p") + " AND " + condition
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text AS day, trim_scale(p.price)::text, p.source, p.currency FROM price"+where+
 		" UNION ALL SELECT p.holding_id, p.day::text, trim_scale(p.price)::text, 'quote', p.currency FROM quote"+where+
@@ -118,9 +119,9 @@ func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string,
 	if err != nil {
 		return nil, err
 	}
-	out := map[uuid.UUID][]priced{}
+	out := map[uuid.UUID][]Priced{}
 	var holding uuid.UUID
-	var row priced
+	var row Priced
 	_, err = pgx.ForEachRow(rows, []any{&holding, &row.Day, &row.Price, &row.Source, &row.currency}, func() error {
 		out[holding] = append(out[holding], row)
 		return nil
@@ -128,9 +129,9 @@ func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string,
 	return out, err
 }
 
-// position computes one holding from its movements, in the order of entry, and its prices; day is the
-// last day that counts, today that of the space.
-func position(h Holding, trades []Trade, stored []priced, announced []splitFact, day, today terms.Date) (out HoldingDetail, err error) {
+// PositionOf computes one holding from its movements, in the order of entry, and its prices; day is the last
+// day that counts, today that of the space.
+func PositionOf(h Holding, trades []Trade, stored []Priced, announced []SplitFact, day, today terms.Date) (out HoldingDetail, err error) {
 	out = HoldingDetail{Position: Position{Holding: h}, Trades: append([]Trade{}, trades...), Prices: []StoredPrice{}}
 	var prices []invest.Price
 	for _, p := range stored {
@@ -146,7 +147,7 @@ func position(h Holding, trades []Trade, stored []priced, announced []splitFact,
 			prices = append(prices, x)
 		}
 	}
-	list := movements(out.Trades)
+	list := Movements(out.Trades)
 	for _, t := range out.Trades {
 		if t.Kind == "split" && !t.Cancelled && t.Day <= day {
 			out.SplitDay = max(out.SplitDay, t.Day)
@@ -208,7 +209,7 @@ func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today terms.Da
 	if err != nil {
 		return "", "", err
 	}
-	day, err = s.latest(ctx, tx)
+	day, err = s.LatestTx(ctx, tx)
 	return day, terms.Date(now.Format(time.DateOnly)), err
 }
 
@@ -233,7 +234,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 			return err
 		}
 		if account == nil {
-			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+counted+" WHERE a.space_id = "+base.CurSpace+
+			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+Counted+" WHERE a.space_id = "+base.CurSpace+
 				" AND a.type = 'invest' AND a.closed_at IS NULL")
 			if err != nil {
 				return err
@@ -251,12 +252,12 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 				return err
 			}
 		}
-		list, err := s.holdings(ctx, tx, "h.account_id = ANY($1)", accounts)
+		list, err := s.HoldingsTx(ctx, tx, "h.account_id = ANY($1)", accounts)
 		if err != nil {
 			return err
 		}
 		// All at once: a query per holding would not stay quick.
-		trades, err := s.trades(ctx, tx, "t.account_id = ANY($1)", accounts)
+		trades, err := s.TradesTx(ctx, tx, "t.account_id = ANY($1)", accounts)
 		if err != nil {
 			return err
 		}
@@ -264,16 +265,16 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 		for _, t := range trades {
 			of[t.Holding] = append(of[t.Holding], t)
 		}
-		prices, err := s.storedPrices(ctx, tx, "p.account_id = ANY($1)", accounts)
+		prices, err := s.StoredPricesTx(ctx, tx, "p.account_id = ANY($1)", accounts)
 		if err != nil {
 			return err
 		}
-		splits, err := s.splitFacts(ctx, tx, "p.account_id = ANY($1)", accounts)
+		splits, err := s.SplitFactsTx(ctx, tx, "p.account_id = ANY($1)", accounts)
 		if err != nil {
 			return err
 		}
 		for _, h := range list {
-			p, err := position(h, of[h.ID], prices[h.ID], splits[h.ID], day, today)
+			p, err := PositionOf(h, of[h.ID], prices[h.ID], splits[h.ID], day, today)
 			if err != nil {
 				return err
 			}
@@ -299,19 +300,19 @@ func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		trades, err := s.trades(ctx, tx, "t.holding_id = $1", id)
+		trades, err := s.TradesTx(ctx, tx, "t.holding_id = $1", id)
 		if err != nil {
 			return err
 		}
-		prices, err := s.storedPrices(ctx, tx, "p.holding_id = $1", id)
+		prices, err := s.StoredPricesTx(ctx, tx, "p.holding_id = $1", id)
 		if err != nil {
 			return err
 		}
-		splits, err := s.splitFacts(ctx, tx, "p.holding_id = $1", id)
+		splits, err := s.SplitFactsTx(ctx, tx, "p.holding_id = $1", id)
 		if err != nil {
 			return err
 		}
-		out, err = position(h, trades, prices[id], splits[id], day, today)
+		out, err = PositionOf(h, trades, prices[id], splits[id], day, today)
 		out.QuotesOn = s.Quotes != nil
 		out.Curve = []CurvePoint{}
 		for _, p := range invest.Curve(out.said, out.priced, string(day)) {

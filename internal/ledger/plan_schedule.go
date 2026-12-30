@@ -86,8 +86,8 @@ type Schedule struct {
 // Replayed reports that a creation was already done and nothing was written.
 func (s Schedule) Replayed() bool { return s.replayed }
 
-// series is a row of schedule, as the history and the export keep it.
-type series struct {
+// Series is a row of schedule, as the history and the export keep it.
+type Series struct {
 	ID        uuid.UUID  `json:"id"`
 	Account   uuid.UUID  `json:"account_id"`
 	To        *uuid.UUID `json:"to_account_id,omitempty"`
@@ -106,15 +106,16 @@ type series struct {
 	Version  int         `json:"version"`
 }
 
-func (se *series) accounts() []uuid.UUID {
+// Accounts are those the series writes on.
+func (se *Series) Accounts() []uuid.UUID {
 	if se.To == nil {
 		return []uuid.UUID{se.Account}
 	}
 	return []uuid.UUID{se.Account, *se.To}
 }
 
-// mark is one side of one day that a series wrote.
-type mark struct {
+// Mark is one side of one day that a series wrote.
+type Mark struct {
 	Day       terms.Date `json:"day"`
 	Account   uuid.UUID  `json:"account_id"`
 	Operation uuid.UUID  `json:"operation_id"`
@@ -124,12 +125,12 @@ type mark struct {
 // the marks that the change removed (before) or added (after).
 type seriesState struct {
 	To     *uuid.UUID `json:"to_account_id,omitempty"`
-	Series *series    `json:"schedule"`
-	Marks  []mark     `json:"marks,omitempty"`
+	Series *Series    `json:"schedule"`
+	Marks  []Mark     `json:"marks,omitempty"`
 }
 
-// readableSeries says again in SQL which series row-level security shows.
-func (s *Service) readableSeries(alias string) string {
+// ReadableSeries says again in SQL which series row-level security shows.
+func (s *Service) ReadableSeries(alias string) string {
 	if s.db.SkipAccessChecks() {
 		return ""
 	}
@@ -138,15 +139,17 @@ func (s *Service) readableSeries(alias string) string {
 		alias + ".to_account_id IN " + seen + ")"
 }
 
-func (s *Service) loadSeries(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]series, error) {
+// LoadSeriesTx reads the series that the caller sees, or only the one asked for; it filters by what the caller
+// sees itself.
+func (s *Service) LoadSeriesTx(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Series, error) {
 	rows, err := tx.Query(ctx, `SELECT s.id, s.account_id, s.to_account_id, s.author, s.template, s.every_n, s.unit,
 		s.starts_on::text, s.ends_on::text, coalesce(s.times, 0), s.tolerance::text, s.auto_confirm, s.remind_days,
 		s.write_from::text, s.auto_from::text, s.step_from::text, s.stopped_at, s.version FROM schedule s
-		WHERE s.space_id = `+base.CurSpace+` AND ($1::uuid IS NULL OR s.id = $1)`+s.readableSeries("s")+` ORDER BY s.id`, base.Optional(only))
+		WHERE s.space_id = `+base.CurSpace+` AND ($1::uuid IS NULL OR s.id = $1)`+s.ReadableSeries("s")+` ORDER BY s.id`, base.Optional(only))
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (se series, err error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (se Series, err error) {
 		err = row.Scan(&se.ID, &se.Account, &se.To, &se.Author, &se.Template, &se.Rule.Every, &se.Rule.Unit, &se.Rule.Start,
 			&se.Rule.Until, &se.Rule.Count, &se.Tolerance, &se.Auto, &se.Remind, &se.WriteFrom, &se.AutoFrom, &se.StepFrom, &se.Stopped,
 			&se.Version)
@@ -155,15 +158,15 @@ func (s *Service) loadSeries(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]
 }
 
 // ownSeries is the series of id, for who may write every account of it.
-func (s *Service) ownSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*series, error) {
-	list, err := s.loadSeries(ctx, tx, id)
+func (s *Service) ownSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Series, error) {
+	list, err := s.LoadSeriesTx(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
 	if len(list) == 0 {
 		return nil, terms.ErrNotFound
 	}
-	for _, account := range list[0].accounts() {
+	for _, account := range list[0].Accounts() {
 		if err := s.db.Require(ctx, tx, account, terms.LevelEdit); err != nil {
 			return nil, err
 		}
@@ -171,16 +174,18 @@ func (s *Service) ownSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*seri
 	return &list[0], nil
 }
 
-func marksOf(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]mark, error) {
+// MarksOfTx are the days that a series has written. It does not check rights: the caller must have seen the
+// series.
+func MarksOfTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]Mark, error) {
 	rows, err := tx.Query(ctx, "SELECT day::text, account_id, operation_id FROM schedule_occurrence WHERE space_id = "+
 		base.CurSpace+" AND schedule_id = $1 ORDER BY day, account_id", id)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[mark])
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Mark])
 }
 
-func addMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []mark) error {
+func addMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []Mark) error {
 	for _, m := range marks {
 		if _, err := tx.Exec(ctx, "INSERT INTO schedule_occurrence (space_id, schedule_id, day, account_id, operation_id) VALUES ("+
 			base.CurSpace+", $1, $2::text::date, $3, $4)", id, string(m.Day), m.Account, m.Operation); err != nil {
@@ -190,7 +195,7 @@ func addMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []mark) error 
 	return nil
 }
 
-func removeMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []mark) error {
+func removeMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []Mark) error {
 	for _, m := range marks {
 		if _, err := tx.Exec(ctx, "DELETE FROM schedule_occurrence WHERE space_id = "+base.CurSpace+
 			" AND schedule_id = $1 AND day = $2::text::date AND account_id = $3", id, string(m.Day), m.Account); err != nil {
@@ -201,7 +206,7 @@ func removeMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []mark) err
 }
 
 // saveSeries writes the row, new or changed. The policies ask that its author be who writes.
-func saveSeries(ctx context.Context, tx pgx.Tx, se *series, isNew bool) error {
+func saveSeries(ctx context.Context, tx pgx.Tx, se *Series, isNew bool) error {
 	sql := `UPDATE schedule SET author = $4, template = $5, every_n = $6, unit = $7, starts_on = $8::text::date,
 		ends_on = $9::text::date, times = nullif($10::integer, 0), tolerance = $11::text::numeric, auto_confirm = $12,
 		remind_days = $13, write_from = $14::text::date, auto_from = $15::text::date, stopped_at = $16, version = $17,
@@ -239,7 +244,7 @@ func dropSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 
 // recordSeries puts a change of the series se in the history of its account, which follows the rights
 // on it. A second account is named on both sides of the change, for the policy that asks for it too.
-func recordSeries(ctx context.Context, tx pgx.Tx, seq int64, se *series, action string, before, after seriesState,
+func recordSeries(ctx context.Context, tx pgx.Tx, seq int64, se *Series, action string, before, after seriesState,
 	undoes int64) error {
 	version := 0
 	if after.Series != nil {
@@ -250,8 +255,9 @@ func recordSeries(ctx context.Context, tx pgx.Tx, seq int64, se *series, action 
 		After: after, Version: version, Undoes: undoes})
 }
 
-// current is t as the books name things now: a category merged or replaced, a payee renamed or merged.
-func current(ctx context.Context, tx pgx.Tx, t Template) (Template, error) {
+// CurrentTx is t as the books name things now: a category merged or replaced, a payee renamed or merged. It
+// reads no account: there is no right to check.
+func CurrentTx(ctx context.Context, tx pgx.Tx, t Template) (Template, error) {
 	out, err := currentAll(ctx, tx, []Template{t})
 	if err != nil {
 		return t, err
@@ -303,10 +309,10 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 }
 
 // expected are those drafts as the books would hold them now. It writes nothing.
-func expected(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day terms.Date) ([]*Operation, error) {
+func expected(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *Series, day terms.Date) ([]*Operation, error) {
 	now := *se
 	var err error
-	if now.Template, err = current(ctx, tx, se.Template); err != nil {
+	if now.Template, err = CurrentTx(ctx, tx, se.Template); err != nil {
 		return nil, err
 	}
 	ops, err := drafts(&now, day)
@@ -320,7 +326,7 @@ func expected(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day ter
 }
 
 // wanted is expected with the payee made when there is none of that name yet.
-func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day terms.Date) ([]*Operation, error) {
+func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *Series, day terms.Date) ([]*Operation, error) {
 	ops, err := expected(ctx, tx, who, se, day)
 	if err != nil {
 		return nil, err
@@ -336,11 +342,11 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day terms
 }
 
 // writeDue writes the occurrences of se that are due within the horizon and not yet written.
-func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.UUID, se *series, today terms.Date) (added []mark, err error) {
+func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.UUID, se *Series, today terms.Date) (added []Mark, err error) {
 	if se.Stopped != nil {
 		return nil, nil
 	}
-	marks, err := marksOf(ctx, tx, se.ID)
+	marks, err := MarksOfTx(ctx, tx, se.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -354,13 +360,13 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 			if err != nil {
 				return nil, err
 			}
-			if err := checkCurrency(o, currency); err != nil {
+			if err := CheckCurrency(o, currency); err != nil {
 				return nil, err
 			}
-			if err := s.apply(ctx, tx, seq, "create", nil, o, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, "create", nil, o, 0); err != nil {
 				return nil, err
 			}
-			added = append(added, mark{day, o.Account, o.ID})
+			added = append(added, Mark{day, o.Account, o.ID})
 		}
 	}
 	return added, addMarks(ctx, tx, se.ID, added)
@@ -370,7 +376,7 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 // nil stands for one that is gone or out of sight.
 type occurrence struct {
 	day   terms.Date
-	marks []mark
+	marks []Mark
 	ops   []*Operation
 }
 
@@ -379,12 +385,12 @@ func (o occurrence) planned() bool {
 	return !slices.ContainsFunc(o.ops, func(x *Operation) bool { return x == nil || x.State != "planned" })
 }
 
-func (s *Service) occurrences(ctx context.Context, tx pgx.Tx, marks []mark) (days []occurrence, err error) {
+func (s *Service) occurrences(ctx context.Context, tx pgx.Tx, marks []Mark) (days []occurrence, err error) {
 	ids := make([]uuid.UUID, len(marks))
 	for i, m := range marks {
 		ids[i] = m.Operation
 	}
-	list, err := s.operations(ctx, tx, ids)
+	list, err := s.OperationsTx(ctx, tx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -394,8 +400,8 @@ func (s *Service) occurrences(ctx context.Context, tx pgx.Tx, marks []mark) (day
 // revise brings the occurrences still planned and not changed apart from what old wrote to what cur
 // writes, and removes those to come that cur no longer has. It answers the marks it removed.
 func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action string, undoes int64, who uuid.UUID,
-	old, cur *series, today terms.Date) (removed []mark, err error) {
-	marks, err := marksOf(ctx, tx, cur.ID)
+	old, cur *Series, today terms.Date) (removed []Mark, err error) {
+	marks, err := MarksOfTx(ctx, tx, cur.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +425,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 				continue
 			}
 			for _, op := range d.ops {
-				if err := s.apply(ctx, tx, seq, action, op, nil, undoes); err != nil {
+				if err := s.ApplyTx(ctx, tx, seq, action, op, nil, undoes); err != nil {
 					return nil, err
 				}
 			}
@@ -432,10 +438,10 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 		}
 		for _, op := range d.ops {
 			next := rewritten(op, sideOn(becomes, op.Account))
-			if unchanged(op, &next) {
+			if Unchanged(op, &next) {
 				continue
 			}
-			if err := s.apply(ctx, tx, seq, action, op, &next, undoes); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, action, op, &next, undoes); err != nil {
 				return nil, err
 			}
 		}
@@ -446,7 +452,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 // describe checks what a person says of a series and puts it into se. had is what the series, or the
 // operation it starts from, held: what is said as it was served keeps the ids it has, so that a later
 // undo of a merge or a rename still reaches it.
-func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in ScheduleInput, had *Template) error {
+func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *Series, in ScheduleInput, had *Template) error {
 	se.Template, se.Rule, se.Auto, se.Remind = in.Template, in.Rule, in.AutoConfirm, in.Remind
 	se.Template.PayeeID = nil
 	if err := checkRepeat(se.Template, se.Rule, se.Remind); err != nil {
@@ -459,7 +465,7 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 	// Refused now, not on the day the first one is written.
 	var closed bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+base.CurSpace+
-		" AND id = ANY($1) AND closed_at IS NOT NULL)", se.accounts()).Scan(&closed); err != nil {
+		" AND id = ANY($1) AND closed_at IS NOT NULL)", se.Accounts()).Scan(&closed); err != nil {
 		return err
 	}
 	if closed {
@@ -470,7 +476,7 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 		if err != nil {
 			return err
 		}
-		if err := checkCurrency(o, currency); err != nil {
+		if err := CheckCurrency(o, currency); err != nil {
 			return err
 		}
 		sum := money.Money{Currency: currency}
@@ -505,12 +511,12 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 
 // keep gives se the ids that had held for what is said unchanged, and the payee its id. payee is the
 // name as cleaned.
-func keep(ctx context.Context, tx pgx.Tx, se *series, had *Template, payee string) error {
+func keep(ctx context.Context, tx pgx.Tx, se *Series, had *Template, payee string) error {
 	t := &se.Template
 	t.Splits = slices.Clone(t.Splits)
 	t.Payee = payee
 	if had != nil {
-		now, err := current(ctx, tx, *had)
+		now, err := CurrentTx(ctx, tx, *had)
 		if err != nil {
 			return err
 		}
@@ -531,7 +537,7 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 		return out, base.Invalid("id")
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		have, err := s.loadSeries(ctx, tx, in.ID)
+		have, err := s.LoadSeriesTx(ctx, tx, in.ID)
 		if err != nil {
 			return err
 		}
@@ -544,8 +550,8 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 		if err != nil {
 			return err
 		}
-		se := &series{ID: in.ID, Account: in.Account, To: in.To, Author: who.User, AutoFrom: today, Version: 1}
-		var source []mark
+		se := &Series{ID: in.ID, Account: in.Account, To: in.To, Author: who.User, AutoFrom: today, Version: 1}
+		var source []Mark
 		var had *Template
 		if in.From != nil {
 			if source, err = s.fromOperation(ctx, tx, se, &in); err != nil {
@@ -553,7 +559,7 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 			}
 			had = &in.Template
 		}
-		for _, account := range se.accounts() {
+		for _, account := range se.Accounts() {
 			if err := s.db.Require(ctx, tx, account, terms.LevelEdit); err != nil {
 				return err
 			}
@@ -587,14 +593,14 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 
 // fromOperation takes the accounts, the template and the first day of se from the operation that in
 // names, with its other side when it is a transfer, and answers their marks.
-func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *ScheduleInput) ([]mark, error) {
-	op, err := s.visible(ctx, tx, *in.From, terms.LevelEdit)
+func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *Series, in *ScheduleInput) ([]Mark, error) {
+	op, err := s.VisibleTx(ctx, tx, *in.From, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
 	ops := []*Operation{op}
-	if line := op.transferLine(); line != nil {
-		sides, err := s.sides(ctx, tx, *line.Transfer)
+	if line := op.TransferLine(); line != nil {
+		sides, err := s.SidesTx(ctx, tx, *line.Transfer)
 		if err != nil {
 			return nil, err
 		}
@@ -603,7 +609,7 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 			return nil, base.Conflict("transfer_other_side")
 		}
 		ops = []*Operation{&sides[0], &sides[1]}
-		if !departs(ops[0]) {
+		if !Departs(ops[0]) {
 			ops[0], ops[1] = ops[1], ops[0]
 		}
 		if err := s.db.Require(ctx, tx, ops[0].Account, terms.LevelEdit); err != nil {
@@ -638,28 +644,28 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 	if len(ops) == 2 {
 		se.To = &ops[1].Account
 	}
-	in.Start = op.effective()
-	marks := make([]mark, len(ops))
+	in.Start = op.Effective()
+	marks := make([]Mark, len(ops))
 	for i, o := range ops {
-		marks[i] = mark{in.Start, o.Account, o.ID}
+		marks[i] = Mark{in.Start, o.Account, o.ID}
 	}
 	return marks, nil
 }
 
 // answer is se as the API gives it.
-func (s *Service) answer(ctx context.Context, tx pgx.Tx, se *series) (out Schedule, err error) {
+func (s *Service) answer(ctx context.Context, tx pgx.Tx, se *Series) (out Schedule, err error) {
 	today, err := s.db.Day(ctx, tx)
 	if err != nil {
 		return out, err
 	}
-	list, err := s.answers(ctx, tx, []series{*se}, base.AddDays(today, horizon))
+	list, err := s.answers(ctx, tx, []Series{*se}, base.AddDays(today, horizon))
 	if err != nil {
 		return out, err
 	}
 	return list[0], nil
 }
 
-func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until terms.Date) ([]Schedule, error) {
+func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []Series, until terms.Date) ([]Schedule, error) {
 	today, err := s.db.Day(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -683,7 +689,7 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until t
 		if se.Stopped != nil {
 			continue
 		}
-		marks, err := marksOf(ctx, tx, se.ID)
+		marks, err := MarksOfTx(ctx, tx, se.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -705,7 +711,7 @@ func (s *Service) Schedules(ctx context.Context, who store.Who, until terms.Date
 		if err != nil {
 			return err
 		}
-		all, err := s.loadSeries(ctx, tx, uuid.Nil())
+		all, err := s.LoadSeriesTx(ctx, tx, uuid.Nil())
 		if err != nil {
 			return err
 		}
@@ -743,7 +749,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		// confirmed by a person. What was missed while stopped is not.
 		if old.Stopped == nil && cur.Rule.Start != old.Rule.Start &&
 			cur.Rule.Every == old.Rule.Every && cur.Rule.Unit == old.Rule.Unit {
-			left, err := marksOf(ctx, tx, id)
+			left, err := MarksOfTx(ctx, tx, id)
 			if err != nil {
 				return err
 			}
@@ -756,7 +762,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 			// apart: the new step counts from the day after the last of them that it does not take over.
 			// shortcut: one date for all, so one taken over before another that is not is forgotten; mark
 			// each occurrence with its step if that is ever met.
-			left, err := marksOf(ctx, tx, id)
+			left, err := MarksOfTx(ctx, tx, id)
 			if err != nil {
 				return err
 			}
@@ -799,7 +805,7 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 				return err
 			}
 		}
-		marks, err := marksOf(ctx, tx, id)
+		marks, err := MarksOfTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -807,13 +813,13 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		var removed []mark
+		var removed []Mark
 		for _, d := range days {
 			if d.day < from || !d.planned() {
 				continue
 			}
 			for _, op := range d.ops {
-				if err := s.apply(ctx, tx, seq, "delete", op, nil, 0); err != nil {
+				if err := s.ApplyTx(ctx, tx, seq, "delete", op, nil, 0); err != nil {
 					return err
 				}
 			}
@@ -885,13 +891,13 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 }
 
 // confirmDue confirms what of se confirms itself by today, save the marks of added.
-func (s *Service) confirmDue(ctx context.Context, tx pgx.Tx, seq int64, se *series, added []mark, today terms.Date) (confirmed int, err error) {
-	marks, err := marksOf(ctx, tx, se.ID)
+func (s *Service) confirmDue(ctx context.Context, tx pgx.Tx, seq int64, se *Series, added []Mark, today terms.Date) (confirmed int, err error) {
+	marks, err := MarksOfTx(ctx, tx, se.ID)
 	if err != nil {
 		return confirmed, err
 	}
 	// Those written just now wait for the next run: one action writes an operation once.
-	marks = slices.DeleteFunc(marks, func(m mark) bool { return m.Day < se.AutoFrom || slices.Contains(added, m) })
+	marks = slices.DeleteFunc(marks, func(m Mark) bool { return m.Day < se.AutoFrom || slices.Contains(added, m) })
 	days, err := s.occurrences(ctx, tx, marks)
 	if err != nil {
 		return confirmed, err
@@ -902,14 +908,14 @@ func (s *Service) confirmDue(ctx context.Context, tx pgx.Tx, seq int64, se *seri
 				continue
 			}
 			// Moved to where the author may no longer write: a person confirms it, the series goes on.
-			if ok, err := s.canEdit(ctx, tx, op.Account); err != nil {
+			if ok, err := s.CanEditTx(ctx, tx, op.Account); err != nil {
 				return confirmed, err
 			} else if !ok {
 				continue
 			}
 			next := *op
 			next.Version, next.State = next.Version+1, "posted"
-			if err := s.apply(ctx, tx, seq, "confirm", op, &next, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, "confirm", op, &next, 0); err != nil {
 				return confirmed, err
 			}
 			confirmed++
@@ -937,15 +943,16 @@ func (s *Service) RunSchedules(ctx context.Context, signer *auth.Service) (writt
 	return written, confirmed, errors.Join(failed...)
 }
 
-// decorateSeries sets which occurrence each operation is, for who sees the series.
-func (s *Service) decorateSeries(ctx context.Context, tx pgx.Tx, ops []*Operation) error {
+// DecorateSeriesTx sets which occurrence each operation is, for who sees the series; it filters by that right
+// itself.
+func (s *Service) DecorateSeriesTx(ctx context.Context, tx pgx.Tx, ops []*Operation) error {
 	ids := make([]uuid.UUID, len(ops))
 	for i, o := range ops {
 		o.Schedule, ids[i] = nil, o.ID
 	}
 	rows, err := tx.Query(ctx, `SELECT m.operation_id, s.id, m.day::text, s.remind_days FROM schedule_occurrence m
 		JOIN schedule s ON s.space_id = m.space_id AND s.id = m.schedule_id
-		WHERE m.space_id = `+base.CurSpace+` AND m.operation_id = ANY($1)`+s.readableSeries("s"), ids)
+		WHERE m.space_id = `+base.CurSpace+` AND m.operation_id = ANY($1)`+s.ReadableSeries("s"), ids)
 	if err != nil {
 		return err
 	}
@@ -968,7 +975,7 @@ func (s *Service) decorateSeries(ctx context.Context, tx pgx.Tx, ops []*Operatio
 		if o.State == "planned" {
 			want, ok := writes[r.ID]
 			if !ok {
-				list, err := s.loadSeries(ctx, tx, r.ID)
+				list, err := s.LoadSeriesTx(ctx, tx, r.ID)
 				if err != nil {
 					return err
 				}

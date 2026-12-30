@@ -40,7 +40,8 @@ type SavedReport struct {
 	ReportSettings
 }
 
-func (r *ReportSettings) check() (err error) {
+// Check verifies the settings of a report.
+func (r *ReportSettings) Check() (err error) {
 	if r.Name, err = base.CleanName(r.Name, "name"); err != nil {
 		return err
 	}
@@ -78,7 +79,7 @@ func (r *ReportSettings) check() (err error) {
 
 // SaveReport keeps the settings under a name, the caller's.
 func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettings) (id uuid.UUID, err error) {
-	if err := in.check(); err != nil {
+	if err := in.Check(); err != nil {
 		return id, err
 	}
 	// Nothing chosen at all is no choice to keep.
@@ -111,7 +112,7 @@ func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettin
 			}
 		}
 		// The name alone: the history is not filtered, and accounts may be lost later.
-		return recordOwn(ctx, tx, seq, who, "report", id, "create", map[string]any{"name": in.Name})
+		return RecordOwnTx(ctx, tx, seq, who, "report", id, "create", map[string]any{"name": in.Name})
 	})
 	return id, err
 }
@@ -119,13 +120,15 @@ func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettin
 // SavedReports gives the reports of the caller by name.
 func (s *Service) SavedReports(ctx context.Context, who store.Who) (list []SavedReport, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		list, err = s.savedReports(ctx, tx)
+		list, err = s.SavedReportsTx(ctx, tx)
 		return err
 	})
 	return list, err
 }
 
-func (s *Service) savedReports(ctx context.Context, tx pgx.Tx) ([]SavedReport, error) {
+// SavedReportsTx reads the saved reports of the caller; it filters by owner and by what the caller reads
+// itself.
+func (s *Service) SavedReportsTx(ctx context.Context, tx pgx.Tx) ([]SavedReport, error) {
 	mine := ""
 	if !s.db.SkipAccessChecks() {
 		mine = " AND r.owner_id = " + base.CurUser
@@ -167,7 +170,7 @@ func (s *Service) changeReport(ctx context.Context, who store.Who, id uuid.UUID,
 		if err := base.One(ctx, tx, sql+" WHERE space_id = "+base.CurSpace+" AND id = $1"+mine, append([]any{id}, args...)...); err != nil {
 			return err
 		}
-		return recordOwn(ctx, tx, seq, who, "report", id, action, after)
+		return RecordOwnTx(ctx, tx, seq, who, "report", id, action, after)
 	})
 }
 

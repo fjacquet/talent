@@ -119,7 +119,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 			JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
 			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+base.CurUser+`
 			LEFT JOIN (SELECT b.account_id, max(coalesce(b.booked_on, b.operated_on, b.value_on)) AS last,
-				count(*) FILTER (WHERE true`+openOnly+`) AS open
+				count(*) FILTER (WHERE true`+OpenOnly+`) AS open
 				FROM bank_line b WHERE b.space_id = `+base.CurSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
 			LEFT JOIN (SELECT t.account_id, max(t.day) AS day FROM trade t
 				JOIN change_log c ON c.space_id = t.space_id AND c.object_id = t.id AND c.object = 'trade' AND c.action = 'create'
@@ -147,10 +147,10 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		for i, a := range accounts {
 			ids[i] = a.id
 		}
-		if out.Loans, err = s.loansDue(ctx, tx, ids, today); err != nil {
+		if out.Loans, err = s.LoansDueTx(ctx, tx, ids, today); err != nil {
 			return err
 		}
-		out.Claims, err = s.lateClaims(ctx, tx, ids, today)
+		out.Claims, err = s.LateClaimsTx(ctx, tx, ids, today)
 		return err
 	})
 	if err != nil {
@@ -179,7 +179,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 	}
 	out.Uncategorised.Count = page.Count
 	// shortcut: the 500 latest; page them if a family ever leaves more unconfirmed.
-	late, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "planned", To: base.AddDays(today, -1), Limit: maxLimit})
+	late, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "planned", To: base.AddDays(today, -1), Limit: MaxLimit})
 	if err != nil {
 		return out, err
 	}

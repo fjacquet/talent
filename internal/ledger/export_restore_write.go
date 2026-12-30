@@ -193,7 +193,7 @@ func (r *restoring) holdings() error {
 		if err != nil {
 			return err
 		}
-		quote, err := cleanQuoteSymbol(h.QuoteSymbol)
+		quote, err := CleanQuoteSymbol(h.QuoteSymbol)
 		if err != nil {
 			return err
 		}
@@ -242,7 +242,7 @@ func (r *restoring) operations(ctx context.Context) error {
 	d, exec := r.d, r.exec
 	analysed := false
 	for _, o := range d.Operations {
-		if err := checkDates(o.OperatedOn, o.BookedOn, o.ValueOn); err != nil {
+		if err := CheckDates(o.OperatedOn, o.BookedOn, o.ValueOn); err != nil {
 			return fmt.Errorf("operation %s: %w", o.ID, err)
 		}
 		original, originalCurrency := amountText(o.Original)
@@ -337,7 +337,7 @@ func (r *restoring) imports() {
 		}
 		// An account that no one can name: this import is never taken back, its trace being elsewhere.
 		exec("INSERT INTO import_account (space_id, import_id, key, currency) VALUES ("+base.CurSpace+
-			", $1, '"+writtenPrefix+"restored', 'CHF')", x.ID)
+			", $1, '"+WrittenPrefix+"restored', 'CHF')", x.ID)
 	}
 }
 
@@ -416,7 +416,7 @@ func (r *restoring) schedules() {
 	// Every series is written under who restores, who alone has a key yet: one of somebody else waits
 	// to be taken up.
 	for _, x := range d.Schedules {
-		se := x.series
+		se := x.Series
 		if se.Author != who.User && se.Stopped == nil {
 			se.Stopped = &d.ExportedAt
 		}
@@ -482,14 +482,14 @@ func (r *restoring) budgets() error {
 			}
 		}
 		for _, l := range x.Lines {
-			if err := checkDates(&l.Starts, l.Ends, nil); err != nil {
+			if err := CheckDates(&l.Starts, l.Ends, nil); err != nil {
 				return fmt.Errorf("budget %s: %w", x.ID, err)
 			}
 			exec(`INSERT INTO budget_line (space_id, id, budget_id, category_id, side, every, unit, starts, ends, carry)
 				VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5, $6, $7::text::date, nullif($8, '')::date, $9)`,
 				l.ID, x.ID, l.Category, l.Side, l.Every, l.Unit, string(l.Starts), l.Ends.Text(), l.Carry)
 			for _, a := range l.Amounts {
-				if err := checkDates(&a.From); err != nil {
+				if err := CheckDates(&a.From); err != nil {
 					return fmt.Errorf("budget %s: %w", x.ID, err)
 				}
 				exec("INSERT INTO budget_amount (space_id, line_id, from_on, amount) VALUES ("+base.CurSpace+
@@ -522,7 +522,7 @@ func (r *restoring) goals() error {
 			}
 			raised = new(g.Raised.String())
 		}
-		if err := checkDates(g.Anchor, g.SetOn, g.RaisedOn); err != nil {
+		if err := CheckDates(g.Anchor, g.SetOn, g.RaisedOn); err != nil {
 			return fmt.Errorf("goal %s: %w", g.ID, err)
 		}
 		exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside, every_months, due_anchor, set_on,
@@ -586,7 +586,7 @@ func (r *restoring) ignored() {
 func (r *restoring) reports() error {
 	d, exec := r.d, r.exec
 	for _, x := range d.Reports {
-		if err := x.check(); err != nil {
+		if err := x.Check(); err != nil {
 			return fmt.Errorf("report %s: %w", x.ID, err)
 		}
 		exec(`INSERT INTO saved_report (space_id, id, owner_id, name, period, back, from_on, to_on, side, grouping, compare, chosen)
@@ -607,10 +607,10 @@ func (r *restoring) rules() error {
 	// The first wins: the others are written before it, so that it stays the newest. Nothing of what was
 	// filed by hand is known again: since 0 leaves every change by hand as it is.
 	for _, x := range slices.Backward(d.Rules) {
-		if err := x.check(); err != nil {
+		if err := x.Check(); err != nil {
 			return fmt.Errorf("rule %s: %w", x.ID, err)
 		}
-		low, high, currency := x.bounds()
+		low, high, currency := x.Bounds()
 		exec(`INSERT INTO import_rule (space_id, id, owner_id, text, sense, min_amount, max_amount, currency, account_id,
 			payee, category_id, excluded, since) VALUES (`+base.CurSpace+`, $1, `+base.CurUser+`, $2, $3, $4::text::numeric,
 			$5::text::numeric, $6, $7, $8, $9, $10, 0)`, x.ID, x.Text, x.Sense, low, high, currency, x.Account, x.Payee, x.Category, x.Excluded)

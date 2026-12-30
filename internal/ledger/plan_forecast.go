@@ -138,7 +138,7 @@ func (s *Service) Forecast(ctx context.Context, who store.Who, months int) (out 
 		if err != nil {
 			return err
 		}
-		series, err := s.loadSeries(ctx, tx, uuid.Nil())
+		series, err := s.LoadSeriesTx(ctx, tx, uuid.Nil())
 		if err != nil {
 			return err
 		}
@@ -194,7 +194,7 @@ func (s *Service) flows(ctx context.Context, tx pgx.Tx) ([]*flow, error) {
 
 // planned puts on each account what is still to come: the planned operations, and the days of the
 // series that are not written. What is late, or due today, is expected tomorrow.
-func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list []series, today time.Time, until terms.Date) error {
+func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list []Series, today time.Time, until terms.Date) error {
 	of := map[uuid.UUID]*flow{}
 	for _, f := range accounts {
 		of[f.id] = f
@@ -226,14 +226,14 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 	}
 	for i := range list {
 		se := &list[i]
-		marks, err := marksOf(ctx, tx, se.ID)
+		marks, err := MarksOfTx(ctx, tx, se.ID)
 		if err != nil {
 			return err
 		}
 		if se.Stopped != nil {
 			// Counted when a day of the forecast is missing, so that the screen can say so.
 			if len(se.unheld(marks, day, until)) > 0 {
-				for _, account := range se.accounts() {
+				for _, account := range se.Accounts() {
 					if f := of[account]; f != nil {
 						f.stopped = append(f.stopped, se.ID)
 					}
@@ -277,7 +277,7 @@ type past struct {
 }
 
 // habits sets what an average day spends and receives on each account with enough history.
-func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list []series, today time.Time) error {
+func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list []Series, today time.Time) error {
 	end := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
 	ids := make([]uuid.UUID, len(accounts))
 	for i, f := range accounts {
@@ -311,12 +311,12 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 		FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-		CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
+		CROSS JOIN LATERAL (SELECT `+SpentSide+` AS spent) x
 		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.state = 'posted'
 		AND o.account_id = ANY($1) AND o.op_date >= $2::date AND o.op_date < $3::date AND o.project_id IS NULL
 		AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id)
 		AND NOT EXISTS (SELECT FROM schedule_occurrence m JOIN schedule se ON se.space_id = m.space_id AND se.id = m.schedule_id
-		  WHERE m.space_id = o.space_id AND m.operation_id = o.id`+s.readableSeries("se")+`)
+		  WHERE m.space_id = o.space_id AND m.operation_id = o.id`+s.ReadableSeries("se")+`)
 		GROUP BY o.space_id, o.id, x.spent`, ids, end.AddDate(0, -habitMonths, 0), end)
 	if err != nil {
 		return err
@@ -371,7 +371,7 @@ type payment struct {
 
 // running reads what the series now running write, as the books name it today: a payee merged, a
 // category replaced. One query for all: asking series by series costs too much.
-func (s *Service) running(ctx context.Context, tx pgx.Tx, list []series, today time.Time) (out []payment, err error) {
+func (s *Service) running(ctx context.Context, tx pgx.Tx, list []Series, today time.Time) (out []payment, err error) {
 	out, err = writtenBy(list, terms.Date(today.Format(time.DateOnly)))
 	if err != nil {
 		return nil, err

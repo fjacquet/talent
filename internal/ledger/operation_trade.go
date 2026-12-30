@@ -65,7 +65,7 @@ func guardTrade(ctx context.Context, tx pgx.Tx, action string, old, next *Operat
 		slices.Sort(out)
 		return out
 	}
-	if next == nil || next.Account != old.Account || !base.SameMoney(&next.Amount, &old.Amount) || !same(next.OperatedOn, old.OperatedOn) ||
+	if next == nil || next.Account != old.Account || !base.SameMoney(&next.Amount, &old.Amount) || !Same(next.OperatedOn, old.OperatedOn) ||
 		!base.SameMoney(next.Original, old.Original) || (next.State == "cancelled") != (old.State == "cancelled") ||
 		!slices.Equal(moved(next), moved(old)) {
 		return base.Conflict("operation_of_trade")

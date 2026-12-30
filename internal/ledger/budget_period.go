@@ -14,8 +14,10 @@ import (
 
 // budgetAmount is what a line allows in each period from the one that starts on from.
 type budgetAmount struct {
-	from   time.Time
-	amount apd.Decimal
+	// From is the day the amount applies from.
+	From time.Time
+	// Amount is what a line may spend, or expects, in one period.
+	Amount apd.Decimal
 }
 
 type budgetLine struct {
@@ -26,11 +28,12 @@ type budgetLine struct {
 	Every    int
 	Unit     string
 	Carry    bool
-	starts   time.Time
-	// ends is a day of the last period; nil without one.
-	ends *time.Time
-	// amounts is ordered by from.
-	amounts []budgetAmount
+	// Starts is the first day of the line.
+	Starts time.Time
+	// Ends is a day of the last period; nil without one.
+	Ends *time.Time
+	// Amounts is ordered by from.
+	Amounts []budgetAmount
 }
 
 // budgetEntry is what the category lines of one day add up to, for one category, side and shift.
@@ -63,18 +66,18 @@ func (l budgetLine) months() int {
 // start, so that 31 January gives 28 February and then 31 March.
 func (l budgetLine) periodStart(k int) time.Time {
 	if l.Unit == "week" {
-		return l.starts.AddDate(0, 0, 7*l.Every*k)
+		return l.Starts.AddDate(0, 0, 7*l.Every*k)
 	}
-	return base.AddMonths(l.starts, l.months()*k)
+	return base.AddMonths(l.Starts, l.months()*k)
 }
 
 // periodAt is the number of the period that holds d, negative before the start.
 func (l budgetLine) periodAt(d time.Time) int {
 	var k int
 	if l.Unit == "week" {
-		k = int(d.Sub(l.starts).Hours()/24) / (7 * l.Every)
+		k = int(d.Sub(l.Starts).Hours()/24) / (7 * l.Every)
 	} else {
-		k = ((d.Year()-l.starts.Year())*12 + int(d.Month()-l.starts.Month())) / l.months()
+		k = ((d.Year()-l.Starts.Year())*12 + int(d.Month()-l.Starts.Month())) / l.months()
 	}
 	for l.periodStart(k).After(d) {
 		k--
@@ -86,17 +89,17 @@ func (l budgetLine) periodAt(d time.Time) int {
 }
 
 func (l budgetLine) activeAt(k int) bool {
-	return k >= 0 && (l.ends == nil || !l.periodStart(k).After(*l.ends))
+	return k >= 0 && (l.Ends == nil || !l.periodStart(k).After(*l.Ends))
 }
 
 // amountAt is what period k allows.
 func (l budgetLine) amountAt(k int) (out apd.Decimal) {
 	start := l.periodStart(k)
-	for _, a := range l.amounts {
-		if a.from.After(start) {
+	for _, a := range l.Amounts {
+		if a.From.After(start) {
 			break
 		}
-		out.Set(&a.amount)
+		out.Set(&a.Amount)
 	}
 	return out
 }
@@ -121,17 +124,17 @@ func (l budgetLine) carried(k int, spent map[int]*apd.Decimal) (out apd.Decimal)
 func setAmount(l budgetLine, k int, amount apd.Decimal, scope string) []budgetAmount {
 	at := l.periodStart(k)
 	if scope == "all" {
-		return []budgetAmount{{l.starts, amount}}
+		return []budgetAmount{{l.Starts, amount}}
 	}
-	out := slices.DeleteFunc(slices.Clone(l.amounts), func(a budgetAmount) bool {
-		return a.from.Equal(at) || scope == "from" && a.from.After(at)
+	out := slices.DeleteFunc(slices.Clone(l.Amounts), func(a budgetAmount) bool {
+		return a.From.Equal(at) || scope == "from" && a.From.After(at)
 	})
 	out = append(out, budgetAmount{at, amount})
 	next := l.periodStart(k + 1)
-	if scope == "period" && !slices.ContainsFunc(out, func(a budgetAmount) bool { return a.from.Equal(next) }) {
+	if scope == "period" && !slices.ContainsFunc(out, func(a budgetAmount) bool { return a.From.Equal(next) }) {
 		out = append(out, budgetAmount{next, l.amountAt(k + 1)})
 	}
-	slices.SortFunc(out, func(a, b budgetAmount) int { return a.from.Compare(b.from) })
+	slices.SortFunc(out, func(a, b budgetAmount) int { return a.From.Compare(b.From) })
 	return out
 }
 
@@ -148,7 +151,7 @@ func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) 
 	side := sideName(e.spent)
 	for _, category := range wanted {
 		for i, l := range lines {
-			if l.Side != side || !same(l.Category, category) {
+			if l.Side != side || !Same(l.Category, category) {
 				continue
 			}
 			k := l.periodAt(e.day) + e.shift
@@ -164,8 +167,8 @@ func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) 
 	return -1, 0
 }
 
-// monthNumber counts the months, so that a shift moves to the neighbour.
-func monthNumber(d time.Time) int { return d.Year()*12 + int(d.Month()) - 1 }
+// MonthNumber counts the months, so that a shift moves to the neighbour.
+func MonthNumber(d time.Time) int { return d.Year()*12 + int(d.Month()) - 1 }
 
 // monthly gives the period of the monthly spending lines, and the lines that have it: the period most of
 // them share, the later one on a tie. None without an active one.
@@ -189,10 +192,10 @@ func monthly(lines []LineStatus) (from, to terms.Date, in []uuid.UUID) {
 // status is the line as it stands on asOf, without its figures.
 func (l budgetLine) status(asOf time.Time) LineStatus {
 	k := l.shown(asOf)
-	out := LineStatus{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit, Starts: day2date(l.starts),
-		Carry: l.Carry, Active: l.activeAt(l.periodAt(asOf)), From: day2date(l.periodStart(k)), To: day2date(l.periodStart(k+1).AddDate(0, 0, -1))}
-	if l.ends != nil {
-		end := day2date(*l.ends)
+	out := LineStatus{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit, Starts: Day2date(l.Starts),
+		Carry: l.Carry, Active: l.activeAt(l.periodAt(asOf)), From: Day2date(l.periodStart(k)), To: Day2date(l.periodStart(k+1).AddDate(0, 0, -1))}
+	if l.Ends != nil {
+		end := Day2date(*l.Ends)
 		out.Ends = &end
 	}
 	return out
@@ -206,7 +209,7 @@ func outsideDays(shown []LineStatus, asOf time.Time) (first, last time.Time) {
 		first = time.Date(asOf.Year(), asOf.Month(), 1, 0, 0, 0, 0, time.UTC)
 		return first, first.AddDate(0, 1, -1)
 	}
-	// Both are dates that day2date wrote.
+	// Both are dates that Day2date wrote.
 	first, _ = time.Parse(time.DateOnly, string(from))
 	last, _ = time.Parse(time.DateOnly, string(to))
 	return first, last
@@ -252,7 +255,7 @@ func budgetMonth(currency string, shown []LineStatus) *BudgetMonth {
 	}
 	_, _ = base.Sum.Sub(&left, &amount, &spent)
 	_, _ = base.Sum.Sub(&left, &left, &planned)
-	a, s, p, l := asMoney(&amount, currency), asMoney(&spent, currency), asMoney(&planned, currency), asMoney(&left, currency)
+	a, s, p, l := AsMoney(&amount, currency), AsMoney(&spent, currency), AsMoney(&planned, currency), AsMoney(&left, currency)
 	if a == nil || s == nil || p == nil || l == nil {
 		return nil
 	}

@@ -16,8 +16,9 @@ import (
 
 // What acts on the two sides of a transfer at once.
 
-// sides are the operations of a transfer that the caller reads, cancelled ones included.
-func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]Operation, error) {
+// SidesTx gives the operations of a transfer that the caller reads, cancelled ones included; it filters by
+// what the caller reads itself.
+func (s *Service) SidesTx(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]Operation, error) {
 	rows, err := tx.Query(ctx, `SELECT s.operation_id FROM split s WHERE s.space_id = `+base.CurSpace+
 		` AND s.transfer_id = $1`+s.db.Readable("s")+` ORDER BY s.operation_id`, transfer)
 	if err != nil {
@@ -27,11 +28,11 @@ func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]O
 	if err != nil {
 		return nil, err
 	}
-	return s.operations(ctx, tx, ids)
+	return s.OperationsTx(ctx, tx, ids)
 }
 
-// canEdit reports that the caller may edit account: out of sight and read only answer alike.
-func (s *Service) canEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
+// CanEditTx checks itself that the caller may edit account: out of sight and read only answer alike.
+func (s *Service) CanEditTx(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
 	err := s.db.Require(ctx, tx, account, terms.LevelEdit)
 	if errors.Is(err, terms.ErrNotFound) || errors.Is(err, terms.ErrForbidden) {
 		return false, nil
@@ -39,10 +40,11 @@ func (s *Service) canEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bo
 	return err == nil, err
 }
 
-// editsBoth reports that the caller may edit another side of the transfer of o, cancelled or not. It
-// answers no alike when that side is out of sight and when there is none.
-func (s *Service) editsBoth(ctx context.Context, tx pgx.Tx, o *Operation) (bool, error) {
-	list, err := s.sides(ctx, tx, *o.transferLine().Transfer)
+// EditsBothTx reports that the caller may edit another side of the transfer of o, cancelled or not; it checks
+// that right itself. It answers no alike when that side is out of sight and when there is none. The caller
+// must have seen o.
+func (s *Service) EditsBothTx(ctx context.Context, tx pgx.Tx, o *Operation) (bool, error) {
+	list, err := s.SidesTx(ctx, tx, *o.TransferLine().Transfer)
 	if err != nil {
 		return false, err
 	}
@@ -50,21 +52,22 @@ func (s *Service) editsBoth(ctx context.Context, tx pgx.Tx, o *Operation) (bool,
 		if x.ID == o.ID {
 			continue
 		}
-		if ok, err := s.canEdit(ctx, tx, x.Account); ok || err != nil {
+		if ok, err := s.CanEditTx(ctx, tx, x.Account); ok || err != nil {
 			return ok, err
 		}
 	}
 	return false, nil
 }
 
-// partner is the other live side of the transfer of o that the caller may change too: nil when there
-// is none, or when it is out of sight, out of reach, cleared, locked or on a closed account.
-func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operation, error) {
-	l := o.transferLine()
+// PartnerTx is the other live side of the transfer of o that the caller may change too, which it checks
+// itself: nil when there is none, or when it is out of sight, out of reach, cleared, locked or on a closed
+// account. The caller must have checked its right on o.
+func (s *Service) PartnerTx(ctx context.Context, tx pgx.Tx, o *Operation) (*Operation, error) {
+	l := o.TransferLine()
 	if l == nil || o.State == "cancelled" {
 		return nil, nil
 	}
-	list, err := s.sides(ctx, tx, *l.Transfer)
+	list, err := s.SidesTx(ctx, tx, *l.Transfer)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +75,7 @@ func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operat
 		if x.ID == o.ID || x.State == "cancelled" || x.StatementID != nil || x.ClearedBy != nil {
 			continue
 		}
-		if ok, err := s.canEdit(ctx, tx, x.Account); err != nil {
+		if ok, err := s.CanEditTx(ctx, tx, x.Account); err != nil {
 			return nil, err
 		} else if !ok {
 			continue
@@ -96,20 +99,20 @@ func (s *Service) removal(ctx context.Context, tx pgx.Tx, cur *Operation) ([]*Op
 		return nil, base.Conflict("invalid_state")
 	}
 	// Left out of a validated statement, it could not come back into its period.
-	if locked, err := bookingLocked(ctx, tx, nil, cur); err != nil {
+	if locked, err := BookingLockedTx(ctx, tx, nil, cur); err != nil {
 		return nil, err
 	} else if locked {
 		return nil, base.Conflict("operation_locked")
 	}
-	other, err := s.partner(ctx, tx, cur)
+	other, err := s.PartnerTx(ctx, tx, cur)
 	if err != nil || other == nil {
 		return []*Operation{cur}, err
 	}
-	if locked, err := bookingLocked(ctx, tx, nil, other); err != nil || locked {
+	if locked, err := BookingLockedTx(ctx, tx, nil, other); err != nil || locked {
 		return []*Operation{cur}, err
 	}
 	// Partly linked to the bank, it stays too.
-	if links, err := linksOf(ctx, tx, other.ID); err != nil || len(links) > 0 {
+	if links, err := LinksOfTx(ctx, tx, other.ID); err != nil || len(links) > 0 {
 		return []*Operation{cur}, err
 	}
 	return []*Operation{cur, other}, nil
@@ -126,7 +129,7 @@ func idsOf(ops []*Operation) []uuid.UUID {
 // Deletion names what DeleteOperation would delete now, and writes nothing.
 func (s *Service) Deletion(ctx context.Context, who store.Who, id uuid.UUID) (ids []uuid.UUID, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		cur, err := s.visible(ctx, tx, id, terms.LevelEdit)
+		cur, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
@@ -150,7 +153,7 @@ func (s *Service) DeleteOperation(ctx context.Context, who store.Who, id uuid.UU
 			return err
 		}
 		for _, o := range ops {
-			if err := s.apply(ctx, tx, seq, "delete", o, nil, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, "delete", o, nil, 0); err != nil {
 				return err
 			}
 		}
@@ -179,7 +182,7 @@ func (p TransferPatch) check() error {
 		m     *money.Money
 	}{{"sent", p.Sent}, {"received", p.Received}, {"fee", p.Fee.Value}} {
 		if amount.m != nil {
-			if err := positive(amount.field, *amount.m); err != nil {
+			if err := Positive(amount.field, *amount.m); err != nil {
 				return err
 			}
 		}
@@ -225,7 +228,7 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 		if i := slices.IndexFunc(out.Splits, func(l Split) bool { return l.Kind == "category" }); i >= 0 {
 			marked = out.Splits[i]
 		}
-		out.Splits = []Split{*out.transferLine()}
+		out.Splits = []Split{*out.TransferLine()}
 		if fee := p.Fee.Value; fee != nil {
 			out.Splits = append(out.Splits, Split{ID: uuid.NewV7(), Kind: "category", Category: p.FeeCategory.Value, Amount: fee.Neg(),
 				Excluded: marked.Excluded, BudgetShift: marked.BudgetShift})
@@ -243,7 +246,7 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 		}
 		return sum, nil
 	}
-	leaving, arriving := out.transferLine(), in.transferLine()
+	leaving, arriving := out.TransferLine(), in.TransferLine()
 	fees, err := others(out)
 	if err != nil {
 		return err
@@ -268,14 +271,14 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 	if back := leaving.Amount.Neg(); back.Currency == arriving.Amount.Currency && !base.SameMoney(&back, &arriving.Amount) {
 		return &terms.ErrRule{Code: "transfer_amounts"}
 	}
-	if out.Amount, err = minus(leaving.Amount, fees.Neg()); err != nil {
+	if out.Amount, err = Minus(leaving.Amount, fees.Neg()); err != nil {
 		return err
 	}
 	rest, err := others(in)
 	if err != nil {
 		return err
 	}
-	in.Amount, err = minus(arriving.Amount, rest.Neg())
+	in.Amount, err = Minus(arriving.Amount, rest.Neg())
 	return err
 }
 
@@ -286,7 +289,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		return result, err
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		list, err := s.sides(ctx, tx, id)
+		list, err := s.SidesTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -296,7 +299,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		var live []*Operation
 		var reach bool
 		for i := range list {
-			if ok, err := s.canEdit(ctx, tx, list[i].Account); err != nil {
+			if ok, err := s.CanEditTx(ctx, tx, list[i].Account); err != nil {
 				return err
 			} else if !ok {
 				continue
@@ -313,7 +316,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		if len(live) != 2 {
 			return base.Conflict("transfer_other_side")
 		}
-		if !departs(live[0]) {
+		if !Departs(live[0]) {
 			live[0], live[1] = live[1], live[0]
 		}
 		// Checked or locked, a side still takes a note.
@@ -333,7 +336,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		if err := p.amounts(&out, &in); err != nil {
 			return err
 		}
-		latest, err := s.latest(ctx, tx)
+		latest, err := s.LatestTx(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -341,7 +344,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 			next.Version++
 			if p.Date != nil {
 				next.OperatedOn = p.Date
-				if next.State == "posted" && next.effective() > latest && next.effective() != live[i].effective() {
+				if next.State == "posted" && next.Effective() > latest && next.Effective() != live[i].Effective() {
 					return &terms.ErrRule{Code: "date_in_future"}
 				}
 			}
@@ -349,15 +352,15 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 				next.Note = *note
 			}
 			// A side that nothing changes keeps its version.
-			if unchanged(live[i], next) {
+			if Unchanged(live[i], next) {
 				next.Version--
 				continue
 			}
-			if err := s.apply(ctx, tx, seq, "update", live[i], next, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, "update", live[i], next, 0); err != nil {
 				return err
 			}
 		}
-		if err := s.decorate(ctx, tx, &out, &in); err != nil {
+		if err := s.DecorateTx(ctx, tx, &out, &in); err != nil {
 			return err
 		}
 		result = transferOf(id, out, in)

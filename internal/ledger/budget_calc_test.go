@@ -10,8 +10,8 @@ import (
 // monthlyLine allows 100 a month from January 2026, and keeps what is left.
 func monthlyLine(t *testing.T) budgetLine {
 	t.Helper()
-	return budgetLine{ID: uuid.NewV7(), Side: "spent", Every: 1, Unit: "month", Carry: true, starts: day("2026-01-01"),
-		amounts: []budgetAmount{{day("2026-01-01"), dec("100")}}}
+	return budgetLine{ID: uuid.NewV7(), Side: "spent", Every: 1, Unit: "month", Carry: true, Starts: day("2026-01-01"),
+		Amounts: []budgetAmount{{day("2026-01-01"), dec("100")}}}
 }
 
 func TestWithFigures(t *testing.T) {
@@ -40,7 +40,7 @@ func TestAmountsAfter(t *testing.T) {
 	l := monthlyLine(t)
 	amount, was := francs(t, "80"), francs(t, "100")
 	got, changed, err := amountsAfter(l, 1, LinePatch{Amount: &amount, Was: &was, Scope: "from"}, "CHF")
-	if err != nil || len(got) != 2 || len(changed.Previous) != 1 || len(changed.Amounts) != 2 || len(l.amounts) != 1 {
+	if err != nil || len(got) != 2 || len(changed.Previous) != 1 || len(changed.Amounts) != 2 || len(l.Amounts) != 1 {
 		t.Fatalf("%v %+v %v", got, changed, err)
 	}
 	if got, changed, err := amountsAfter(l, 1, LinePatch{}, "CHF"); got != nil || changed != nil || err != nil {

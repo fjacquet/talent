@@ -97,11 +97,11 @@ const incomeWindow = 35
 // usualIncomes gives per currency the largest income that these accounts receive month after month: the
 // smaller of the largest of the last window and of the one before it, so that a bonus alone is none.
 func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today time.Time) (map[string]money.Money, error) {
-	day := day2date(today)
+	day := Day2date(today)
 	rows, err := tx.Query(ctx, `SELECT o.currency, least(max(o.amount) FILTER (WHERE o.op_date > $2::text::date),
 		max(o.amount) FILTER (WHERE o.op_date <= $2::text::date))::text
 		FROM operation o WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
-		AND o.amount > 0 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`+noTransfer("o")+`
+		AND o.amount > 0 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`+NoTransfer("o")+`
 		GROUP BY o.currency HAVING count(DISTINCT o.op_date > $2::text::date) = 2`,
 		accounts, string(base.AddDays(day, -incomeWindow)), string(base.AddDays(day, -2*incomeWindow)), string(day))
 	if err != nil {
@@ -168,7 +168,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 		if err != nil {
 			return err
 		}
-		book, err := s.goals(ctx, tx)
+		book, err := s.GoalsTx(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -199,7 +199,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 // dueEntries reads what is planned over the next two months on the open accounts the caller reads, per
 // currency: the planned operations, late ones too, and the days that the series have still to write.
 func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, today time.Time) (map[string][]dueEntry, error) {
-	day, until := day2date(today), day2date(base.AddMonths(today, 2))
+	day, until := Day2date(today), Day2date(base.AddMonths(today, 2))
 	out := map[string][]dueEntry{}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, o.amount::text,
 		coalesce(p.name, o.note, ''), t.transfer_id, far.account_id, coalesce(far.state = 'posted', false)
@@ -252,7 +252,7 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 // unwrittenEntries adds to out, per currency, the days that the series have still to write.
 func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, day, until terms.Date,
 	out map[string][]dueEntry) error {
-	list, err := s.loadSeries(ctx, tx, uuid.Nil())
+	list, err := s.LoadSeriesTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return err
 	}
@@ -278,7 +278,7 @@ func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf ma
 	}
 	for i := range list {
 		se := &list[i]
-		marks, err := marksOf(ctx, tx, se.ID)
+		marks, err := MarksOfTx(ctx, tx, se.ID)
 		if err != nil {
 			return err
 		}

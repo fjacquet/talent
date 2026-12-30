@@ -77,8 +77,8 @@ func (s *Service) DeleteLogo(ctx context.Context, who store.Who, of LogoOf, id u
 	}))
 }
 
-// readableLogo says again in SQL who reads a logo: who sees what carries it.
-func (s *Service) readableLogo() string {
+// ReadableLogo says again in SQL who reads a logo: who sees what carries it.
+func (s *Service) ReadableLogo() string {
 	if s.db.SkipAccessChecks() {
 		return ""
 	}
@@ -92,7 +92,7 @@ func (s *Service) readableLogo() string {
 // Logo gives the image of a logo.
 func (s *Service) Logo(ctx context.Context, who store.Who, id uuid.UUID) (image []byte, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.readableLogo(), id).Scan(&image)
+		err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.ReadableLogo(), id).Scan(&image)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return terms.ErrNotFound
 		}
@@ -114,7 +114,7 @@ func (s *Service) payeeLogos(ctx context.Context, tx pgx.Tx, ops []*Operation) e
 		return nil
 	}
 	rows, err := tx.Query(ctx, "SELECT payee_id, id FROM logo WHERE space_id = "+base.CurSpace+" AND payee_id = ANY($1)"+
-		s.readableLogo(), ids)
+		s.ReadableLogo(), ids)
 	if err != nil {
 		return err
 	}

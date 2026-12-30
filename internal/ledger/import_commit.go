@@ -69,7 +69,7 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		// next_seq has locked the space: nothing else writes these accounts until the end. Thousands of
 		// rows run their deferred checks in the COMMIT alone.
-		if err := patient(ctx, tx); err != nil {
+		if err := PatientTx(ctx, tx); err != nil {
 			return err
 		}
 		d, err := s.decide(ctx, tx)
@@ -144,7 +144,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 
 	c := &commitRun{d: d, who: who, seq: seq, at: s.db.Now().UTC().Truncate(time.Microsecond), out: out,
 		paired: map[*importRow]uuid.UUID{}}
-	if c.latest, err = s.latest(ctx, tx); err != nil {
+	if c.latest, err = s.LatestTx(ctx, tx); err != nil {
 		return c.out, err
 	}
 	if err := s.linkRows(ctx, tx, c, linking); err != nil {
@@ -166,7 +166,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	}
 	// Two files read meanwhile say nothing: what was written is checked once more, under the lock.
 	slices.SortFunc(c.moved, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-	if err := s.checkHeld(ctx, tx, slices.Compact(c.moved)...); err != nil {
+	if err := s.CheckHeldTx(ctx, tx, slices.Compact(c.moved)...); err != nil {
 		return c.out, err
 	}
 	if err := insertBankLines(ctx, tx, d.id, c.lines); err != nil {
@@ -280,7 +280,7 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 		linked[target(r)] = true
 	}
 	for _, r := range linking {
-		cur, err := s.operation(ctx, tx, target(r))
+		cur, err := s.OperationTx(ctx, tx, target(r))
 		if err != nil {
 			return err
 		}
@@ -289,10 +289,10 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 		}
 		row, next := r.data.Row, *cur
 		next.Version++
-		takeBank(&next, row.OperatedOn, row.BookedOn, row.ValueOn, terms.Date(rowDate(row)), c.latest)
+		TakeBank(&next, row.OperatedOn, row.BookedOn, row.ValueOn, terms.Date(rowDate(row)), c.latest)
 		// Only an occurrence asked about within its tolerance differs: the bank's amount is what was paid.
-		if !base.SameMoney(&next.Amount, r.amount) && len(next.Splits) == 1 && next.transferLine() == nil {
-			reamount(&next, *r.amount)
+		if !base.SameMoney(&next.Amount, r.amount) && len(next.Splits) == 1 && next.TransferLine() == nil {
+			Reamount(&next, *r.amount)
 		}
 		if next.ClearedBy == nil {
 			next.ClearedBy, next.ClearedAt = &c.who.User, &c.at
@@ -301,11 +301,11 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 		// file links is left to its row.
 		var other *Operation
 		if cur.State == "planned" {
-			if other, err = s.partner(ctx, tx, cur); err != nil {
+			if other, err = s.PartnerTx(ctx, tx, cur); err != nil {
 				return err
 			}
 		}
-		if err := s.apply(ctx, tx, c.seq, "link", cur, &next, 0); err != nil {
+		if err := s.ApplyTx(ctx, tx, c.seq, "link", cur, &next, 0); err != nil {
 			return err
 		}
 		c.line(r, cur.ID)
@@ -313,11 +313,11 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 			both := *other
 			both.Version++
 			both.State = "posted"
-			if both.effective() > c.latest {
+			if both.Effective() > c.latest {
 				day := terms.Date(rowDate(row))
 				both.OperatedOn = &day
 			}
-			if err := s.apply(ctx, tx, c.seq, "link", other, &both, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, c.seq, "link", other, &both, 0); err != nil {
 				return err
 			}
 			c.wrote(both.Account)
@@ -355,7 +355,7 @@ func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creat
 		if slices.ContainsFunc(o.Splits, func(l Split) bool { return l.Kind == "category" && l.Category == nil && !l.Excluded }) {
 			c.out.Uncategorised++
 		}
-		o.Status = o.label()
+		o.Status = o.Label()
 		c.ops = append(c.ops, o)
 		// An entry of a history is no line of a bank: the statements link to it later.
 		if c.d.history {
@@ -513,14 +513,14 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
 // join gives the transfer id that a new side takes to be the other half of the operation id: that of
 // its transfer, else a new one, which its single line takes; wrote hears of the account then.
 func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, wrote func(uuid.UUID)) (*uuid.UUID, error) {
-	cur, err := s.operation(ctx, tx, id)
+	cur, err := s.OperationTx(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
 	if cur == nil {
 		return nil, terms.ErrNotFound
 	}
-	if l := cur.transferLine(); l != nil {
+	if l := cur.TransferLine(); l != nil {
 		return l.Transfer, nil
 	}
 	if len(cur.Splits) != 1 || cur.Splits[0].Kind != "category" {
@@ -533,7 +533,7 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 	l.Kind, l.Category, l.Transfer, l.Refund, l.Excluded, l.BudgetShift = "transfer", nil, &transfer, false, false, 0
 	next.Splits = []Split{l}
 	wrote(cur.Account)
-	return &transfer, s.apply(ctx, tx, seq, "link", cur, &next, 0)
+	return &transfer, s.ApplyTx(ctx, tx, seq, "link", cur, &next, 0)
 }
 
 // resolvePayees is ResolvePayeeTx for many rows at once.
@@ -639,9 +639,10 @@ func importBalances(ctx context.Context, tx pgx.Tx, d *importDraft) ([]ImportBal
 	return out, nil
 }
 
-// importOf is the standing import that made the action seq, with the openings it moved; nil when the
-// action is not an import. An import is seen by its author only, as is their undo.
-func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []accounts.MovedOpening, err error) {
+// ImportOfTx is the standing import that made the action seq, with the openings it moved; nil when the action
+// is not an import. An import is seen by its author only, as is their undo. It checks no right on accounts:
+// CheckImportTx looks at them, and its verdict must be heeded.
+func ImportOfTx(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []accounts.MovedOpening, err error) {
 	var found uuid.UUID
 	err = tx.QueryRow(ctx, "SELECT id FROM import WHERE space_id = "+base.CurSpace+" AND seq = $1 AND state = 'done'", seq).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {

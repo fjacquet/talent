@@ -82,11 +82,11 @@ type LineAmounts struct {
 func amountList(amounts []budgetAmount, currency string) ([]LineAmount, error) {
 	out := make([]LineAmount, len(amounts))
 	for i, a := range amounts {
-		m := asMoney(&a.amount, currency)
+		m := AsMoney(&a.Amount, currency)
 		if m == nil {
 			return nil, errors.New("budget amount out of range")
 		}
-		out[i] = LineAmount{day2date(a.from), *m}
+		out[i] = LineAmount{Day2date(a.From), *m}
 	}
 	return out, nil
 }
@@ -108,7 +108,7 @@ func givenBack(l budgetLine, list []LineAmount, currency string) ([]budgetAmount
 		if err != nil {
 			return nil, err
 		}
-		if i == 0 && !from.Equal(l.starts) || i > 0 && (!from.After(out[i-1].from) || !l.periodStart(l.periodAt(from)).Equal(from)) {
+		if i == 0 && !from.Equal(l.Starts) || i > 0 && (!from.After(out[i-1].From) || !l.periodStart(l.periodAt(from)).Equal(from)) {
 			return nil, base.Invalid("amounts")
 		}
 		out[i] = budgetAmount{from, a.Amount.Amount}
@@ -179,10 +179,10 @@ type Budget struct {
 	Month *BudgetMonth `json:"month,omitempty"`
 }
 
-// seenBudget states for the budget alias b what the policies ask budgets_seen: owned, or shared with
+// SeenBudget states for the budget alias b what the policies ask budgets_seen: owned, or shared with
 // the caller, and every account of it read. It does not call that function, so that one wrong does not
 // open both.
-func (s *Service) seenBudget(b string) string {
+func (s *Service) SeenBudget(b string) string {
 	if s.db.SkipAccessChecks() {
 		return ""
 	}
@@ -199,14 +199,17 @@ type budgetRow struct {
 	Owner    uuid.UUID
 	Name     string
 	Currency string
-	accounts []uuid.UUID
-	lines    []budgetLine
+	// Accounts are those the budget counts.
+	Accounts []uuid.UUID
+	// Lines are those of the budget.
+	Lines []budgetLine
 }
 
-// budgets reads the budgets that the caller sees, or only the one asked for.
-func (s *Service) budgets(ctx context.Context, tx pgx.Tx, only uuid.UUID) (list []*budgetRow, err error) {
+// BudgetsTx reads the budgets that the caller sees, or only the one asked for; it filters by what the caller
+// sees itself.
+func (s *Service) BudgetsTx(ctx context.Context, tx pgx.Tx, only uuid.UUID) (list []*budgetRow, err error) {
 	rows, err := tx.Query(ctx, "SELECT b.id, b.owner_id, b.name, b.currency FROM budget b WHERE b.space_id = "+base.CurSpace+
-		" AND ($1 = '00000000-0000-0000-0000-000000000000'::uuid OR b.id = $1)"+s.seenBudget("b")+" ORDER BY b.name, b.id", only)
+		" AND ($1 = '00000000-0000-0000-0000-000000000000'::uuid OR b.id = $1)"+s.SeenBudget("b")+" ORDER BY b.name, b.id", only)
 	if err != nil {
 		return nil, err
 	}
@@ -230,14 +233,14 @@ func (s *Service) budgets(ctx context.Context, tx pgx.Tx, only uuid.UUID) (list 
 	}
 	var budget, account uuid.UUID
 	if _, err := pgx.ForEachRow(rows, []any{&budget, &account}, func() error {
-		at[budget].accounts = append(at[budget].accounts, account)
+		at[budget].Accounts = append(at[budget].Accounts, account)
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	lines, err := readLines(ctx, tx, ids)
 	for id, l := range lines {
-		at[id].lines = l
+		at[id].Lines = l
 	}
 	return list, err
 }
@@ -261,14 +264,14 @@ func readLines(ctx context.Context, tx pgx.Tx, budgets []uuid.UUID) (map[uuid.UU
 	var l budgetLine
 	var from time.Time
 	var amount string
-	_, err = pgx.ForEachRow(rows, []any{&budget, &l.ID, &l.Category, &l.Side, &l.Every, &l.Unit, &l.Carry, &l.starts, &l.ends, &from, &amount}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&budget, &l.ID, &l.Category, &l.Side, &l.Every, &l.Unit, &l.Carry, &l.Starts, &l.Ends, &from, &amount}, func() error {
 		lines := out[budget]
 		if n := len(lines); n == 0 || lines[n-1].ID != l.ID {
 			row := l
 			row.Category = base.Clone(l.Category)
-			if l.ends != nil {
-				end := *l.ends
-				row.ends = &end
+			if l.Ends != nil {
+				end := *l.Ends
+				row.Ends = &end
 			}
 			lines = append(lines, row)
 		}
@@ -276,7 +279,7 @@ func readLines(ctx context.Context, tx pgx.Tx, budgets []uuid.UUID) (map[uuid.UU
 		if err != nil {
 			return err
 		}
-		lines[len(lines)-1].amounts = append(lines[len(lines)-1].amounts, budgetAmount{from, *d})
+		lines[len(lines)-1].Amounts = append(lines[len(lines)-1].Amounts, budgetAmount{from, *d})
 		out[budget] = lines
 		return nil
 	})
@@ -298,7 +301,7 @@ func parentsOf(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]uuid.UUID, error) 
 // window is the days whose entries can show in the periods that hold asOf, or be carried into them,
 // a shift from a neighbouring period included.
 func window(lines []budgetLine, asOf time.Time) (from, to time.Time) {
-	month := budgetLine{Every: 1, Unit: "month", starts: time.Date(asOf.Year(), asOf.Month(), 1, 0, 0, 0, 0, time.UTC)}
+	month := budgetLine{Every: 1, Unit: "month", Starts: time.Date(asOf.Year(), asOf.Month(), 1, 0, 0, 0, 0, time.UTC)}
 	from, to = month.periodStart(-1), month.periodStart(2)
 	for _, l := range lines {
 		k := l.shown(asOf)
@@ -324,7 +327,7 @@ func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, as
 	if ids {
 		id = "s.id"
 	}
-	from, to := window(b.lines, asOf)
+	from, to := window(b.Lines, asOf)
 	if state == "planned" {
 		// However late, it is still to come.
 		from = time.Time{}
@@ -336,11 +339,11 @@ func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, as
 		FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-		CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
+		CROSS JOIN LATERAL (SELECT `+SpentSide+` AS spent) x
 		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.currency = $2 AND o.state = $5
 		AND o.project_id IS NULL
 		AND o.op_date >= $3::date AND o.op_date < $4::date
-		GROUP BY 1, 2, 3, 4, 5`, b.accounts, b.Currency, from, to, state)
+		GROUP BY 1, 2, 3, 4, 5`, b.Accounts, b.Currency, from, to, state)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -364,8 +367,8 @@ func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, as
 	return list, splits, err
 }
 
-// asMoney is nil when no amount can hold d.
-func asMoney(d *apd.Decimal, currency string) *money.Money {
+// AsMoney is nil when no amount can hold d.
+func AsMoney(d *apd.Decimal, currency string) *money.Money {
 	m, err := money.Parse(d.Text('f'), currency)
 	if err != nil {
 		return nil
@@ -373,7 +376,8 @@ func asMoney(d *apd.Decimal, currency string) *money.Money {
 	return &m
 }
 
-func day2date(t time.Time) terms.Date { return terms.Date(t.Format(time.DateOnly)) }
+// Day2date is the date of a time, without its hour.
+func Day2date(t time.Time) terms.Date { return terms.Date(t.Format(time.DateOnly)) }
 
 // shown is the period a line shows for asOf: before its start its first, after its end its last.
 func (l budgetLine) shown(asOf time.Time) int {
@@ -384,9 +388,10 @@ func (l budgetLine) shown(asOf time.Time) int {
 	return max(k, 0)
 }
 
-// countedSplits are the splits that the line of a budget counts in the period of the day; without a
-// line, those spent that no line takes, over the days of outsideDays. It is what status adds up as spent, or as planned.
-func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID, line *uuid.UUID, date terms.Date, state string) ([]uuid.UUID, error) {
+// CountedSplitsTx are the splits that the line of a budget counts in the period of the day; without a line,
+// those spent that no line takes, over the days of outsideDays. It is what status adds up as spent, or as
+// planned. It checks itself that the caller sees the budget.
+func (s *Service) CountedSplitsTx(ctx context.Context, tx pgx.Tx, budget uuid.UUID, line *uuid.UUID, date terms.Date, state string) ([]uuid.UUID, error) {
 	b, err := s.budget(ctx, tx, budget)
 	if err != nil {
 		return nil, err
@@ -397,7 +402,7 @@ func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID
 	}
 	want := -1
 	if line != nil {
-		if want = slices.IndexFunc(b.lines, func(l budgetLine) bool { return l.ID == *line }); want < 0 {
+		if want = slices.IndexFunc(b.Lines, func(l budgetLine) bool { return l.ID == *line }); want < 0 {
 			return nil, terms.ErrNotFound
 		}
 	}
@@ -406,14 +411,14 @@ func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID
 		return nil, err
 	}
 	// A list is of one period: what is carried into it need not be read. b is this call's own.
-	for i := range b.lines {
-		b.lines[i].Carry = false
+	for i := range b.Lines {
+		b.Lines[i].Carry = false
 	}
 	entries, splits, err := s.budgetEntries(ctx, tx, b, asOf, today, state, true)
 	if err != nil {
 		return nil, err
 	}
-	return splitsCounted(b.lines, parents, entries, splits, want, asOf), nil
+	return splitsCounted(b.Lines, parents, entries, splits, want, asOf), nil
 }
 
 // splitsCounted are those of splits, one per entry, that the line want counts in the period of asOf;
@@ -437,7 +442,7 @@ func splitsCounted(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries 
 
 // status computes the lines of b on the day asOf.
 func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents map[uuid.UUID]uuid.UUID, asOf, today time.Time) (out Budget, err error) {
-	out = Budget{ID: b.ID, Name: b.Name, Currency: b.Currency, Owner: b.Owner, Accounts: b.accounts, Lines: []LineStatus{}}
+	out = Budget{ID: b.ID, Name: b.Name, Currency: b.Currency, Owner: b.Owner, Accounts: b.Accounts, Lines: []LineStatus{}}
 	if out.Accounts == nil {
 		out.Accounts = []uuid.UUID{}
 	}
@@ -449,7 +454,7 @@ func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents m
 	if err != nil {
 		return out, err
 	}
-	return out.withFigures(b.lines, parents, entries, coming, asOf)
+	return out.withFigures(b.Lines, parents, entries, coming, asOf)
 }
 
 // withFigures is the budget with what its lines have on asOf, from the entries posted and those still to
@@ -467,7 +472,7 @@ func (b Budget) withFigures(lines []budgetLine, parents map[uuid.UUID]uuid.UUID,
 	}
 	first, last := outsideDays(b.Lines, asOf)
 	outside, outsidePlanned := outsideBetween(lines, parents, entries, first, last), outsideBetween(lines, parents, coming, first, last)
-	b.Outside, b.OutsidePlanned = asMoney(&outside, b.Currency), asMoney(&outsidePlanned, b.Currency)
+	b.Outside, b.OutsidePlanned = AsMoney(&outside, b.Currency), AsMoney(&outsidePlanned, b.Currency)
 	b.Month = budgetMonth(b.Currency, b.Lines)
 	return b, nil
 }
@@ -476,7 +481,7 @@ func (b Budget) withFigures(lines []budgetLine, parents map[uuid.UUID]uuid.UUID,
 func lineFigures(l budgetLine, spent, planned map[int]*apd.Decimal, currency string, asOf time.Time) (LineStatus, error) {
 	k := l.shown(asOf)
 	amount := l.amountAt(k)
-	m := asMoney(&amount, currency)
+	m := AsMoney(&amount, currency)
 	if m == nil {
 		return LineStatus{}, errors.New("budget amount out of range")
 	}
@@ -491,9 +496,9 @@ func lineFigures(l budgetLine, spent, planned map[int]*apd.Decimal, currency str
 	if _, err := base.Sum.Sub(&left, &left, &used); err != nil {
 		return v, err
 	}
-	v.Carried, v.Spent, v.Left = asMoney(&carried, currency), asMoney(&used, currency), asMoney(&left, currency)
-	v.Planned = asMoney(&toCome, currency)
-	after := slices.DeleteFunc(slices.Clone(l.amounts), func(a budgetAmount) bool { return !a.from.After(l.periodStart(k)) })
+	v.Carried, v.Spent, v.Left = AsMoney(&carried, currency), AsMoney(&used, currency), AsMoney(&left, currency)
+	v.Planned = AsMoney(&toCome, currency)
+	after := slices.DeleteFunc(slices.Clone(l.Amounts), func(a budgetAmount) bool { return !a.From.After(l.periodStart(k)) })
 	var err error
 	v.Later, err = amountList(after, currency)
 	return v, err
@@ -519,8 +524,9 @@ func (s *Service) days(ctx context.Context, tx pgx.Tx, date terms.Date) (asOf, t
 	return asOf, today, err
 }
 
-// shares gives who a budget of the caller is shared with.
-func (s *Service) shares(ctx context.Context, tx pgx.Tx, b *budgetRow) (list []BudgetShare, err error) {
+// SharesTx gives who a budget of the caller is shared with. It does not check rights: b must come from
+// BudgetsTx, and be the caller's.
+func (s *Service) SharesTx(ctx context.Context, tx pgx.Tx, b *budgetRow) (list []BudgetShare, err error) {
 	rows, err := tx.Query(ctx, "SELECT user_id FROM budget_share WHERE space_id = "+base.CurSpace+" AND budget_id = $1 ORDER BY user_id", b.ID)
 	if err != nil {
 		return nil, err
@@ -531,19 +537,19 @@ func (s *Service) shares(ctx context.Context, tx pgx.Tx, b *budgetRow) (list []B
 	}
 	var holds int
 	if err := tx.QueryRow(ctx, "SELECT count(*) FROM account_access WHERE space_id = "+base.CurSpace+
-		" AND user_id = "+base.CurUser+" AND level = 4 AND account_id = ANY($1)", b.accounts).Scan(&holds); err != nil {
+		" AND user_id = "+base.CurUser+" AND level = 4 AND account_id = ANY($1)", b.Accounts).Scan(&holds); err != nil {
 		return nil, err
 	}
 	for _, u := range users {
 		share := BudgetShare{User: u}
-		if len(b.accounts) > 0 && holds == len(b.accounts) {
+		if len(b.Accounts) > 0 && holds == len(b.Accounts) {
 			var n int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM account_access x JOIN membership m USING (space_id, user_id)
 				WHERE x.space_id = `+base.CurSpace+` AND x.user_id = $1 AND x.level >= 2 AND x.account_id = ANY($2)`,
-				u, b.accounts).Scan(&n); err != nil {
+				u, b.Accounts).Scan(&n); err != nil {
 				return nil, err
 			}
-			has := n == len(b.accounts)
+			has := n == len(b.Accounts)
 			share.Has = &has
 		}
 		list = append(list, share)
@@ -559,7 +565,7 @@ func (s *Service) Budgets(ctx context.Context, who store.Who, date terms.Date) (
 		if err != nil {
 			return err
 		}
-		list, err := s.budgets(ctx, tx, uuid.Nil())
+		list, err := s.BudgetsTx(ctx, tx, uuid.Nil())
 		if err != nil {
 			return err
 		}
@@ -573,7 +579,7 @@ func (s *Service) Budgets(ctx context.Context, who store.Who, date terms.Date) (
 				return err
 			}
 			if v.Mine = b.Owner == who.User; v.Mine {
-				if v.Shares, err = s.shares(ctx, tx, b); err != nil {
+				if v.Shares, err = s.SharesTx(ctx, tx, b); err != nil {
 					return err
 				}
 			}
@@ -589,7 +595,7 @@ func (s *Service) budget(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*budgetR
 	if id == uuid.Nil() {
 		return nil, terms.ErrNotFound
 	}
-	list, err := s.budgets(ctx, tx, id)
+	list, err := s.BudgetsTx(ctx, tx, id)
 	if err != nil || len(list) == 0 {
 		if err == nil {
 			err = terms.ErrNotFound
@@ -705,8 +711,9 @@ func addBudgetLine(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency st
 	return err
 }
 
-// recordOwn writes the history of a budget or a goal: its owner's alone.
-func recordOwn(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, object string, id uuid.UUID, action string, after any) error {
+// RecordOwnTx writes the history of a budget, a goal or a saved report: its owner's alone. It checks nothing:
+// the caller must have written the object as that of who, under the seq of its write.
+func RecordOwnTx(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, object string, id uuid.UUID, action string, after any) error {
 	return base.Record(ctx, tx, seq, base.Change{Object: object, ID: id, Owner: who.User, Action: action, After: after})
 }
 
@@ -736,7 +743,7 @@ func (s *Service) CreateBudget(ctx context.Context, who store.Who, in BudgetInpu
 				return err
 			}
 		}
-		return recordOwn(ctx, tx, seq, who, "budget", id, "create", in)
+		return RecordOwnTx(ctx, tx, seq, who, "budget", id, "create", in)
 	})
 	return id, err
 }
@@ -751,7 +758,7 @@ func (s *Service) changeBudget(ctx context.Context, who store.Who, id uuid.UUID,
 		if err := fn(tx, b); err != nil {
 			return err
 		}
-		return recordOwn(ctx, tx, seq, who, "budget", id, "update", after)
+		return RecordOwnTx(ctx, tx, seq, who, "budget", id, "update", after)
 	})
 }
 
@@ -786,14 +793,14 @@ func (s *Service) DeleteBudget(ctx context.Context, who store.Who, id uuid.UUID)
 		if err := base.One(ctx, tx, "DELETE FROM budget WHERE space_id = "+base.CurSpace+" AND id = $1", id); err != nil {
 			return err
 		}
-		return recordOwn(ctx, tx, seq, who, "budget", id, "delete", map[string]any{"name": b.Name})
+		return RecordOwnTx(ctx, tx, seq, who, "budget", id, "delete", map[string]any{"name": b.Name})
 	})
 }
 
 // AddBudgetLine adds a line to a budget.
 func (s *Service) AddBudgetLine(ctx context.Context, who store.Who, id uuid.UUID, in LineInput) error {
 	return s.changeBudget(ctx, who, id, in, func(tx pgx.Tx, b *budgetRow) error {
-		if len(b.lines) >= maxBudgetLines {
+		if len(b.Lines) >= maxBudgetLines {
 			return base.Invalid("lines")
 		}
 		return addBudgetLine(ctx, tx, id, b.Currency, in)
@@ -801,11 +808,11 @@ func (s *Service) AddBudgetLine(ctx context.Context, who store.Who, id uuid.UUID
 }
 
 func (b *budgetRow) line(id uuid.UUID) (budgetLine, error) {
-	i := slices.IndexFunc(b.lines, func(l budgetLine) bool { return l.ID == id })
+	i := slices.IndexFunc(b.Lines, func(l budgetLine) bool { return l.ID == id })
 	if i < 0 {
 		return budgetLine{}, terms.ErrNotFound
 	}
-	return b.lines[i], nil
+	return b.Lines[i], nil
 }
 
 // amountsAfter gives the amounts of l once p, seen in period k, has changed them; nil when p leaves them.
@@ -813,7 +820,7 @@ func (b *budgetRow) line(id uuid.UUID) (budgetLine, error) {
 func amountsAfter(l budgetLine, k int, p LinePatch, currency string) (amounts []budgetAmount, changed *LineAmounts, err error) {
 	switch {
 	case p.Amounts != nil:
-		held, err := amountList(l.amounts, currency)
+		held, err := amountList(l.Amounts, currency)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -829,7 +836,7 @@ func amountsAfter(l budgetLine, k int, p LinePatch, currency string) (amounts []
 		amounts = setAmount(l, k, p.Amount.Amount, p.Scope)
 		if p.Was != nil {
 			changed = &LineAmounts{}
-			if changed.Previous, err = amountList(l.amounts, currency); err != nil {
+			if changed.Previous, err = amountList(l.Amounts, currency); err != nil {
 				return nil, changed, err
 			}
 			if changed.Amounts, err = amountList(amounts, currency); err != nil {
@@ -868,9 +875,9 @@ func (s *Service) UpdateBudgetLine(ctx context.Context, who store.Who, id, line 
 		if held := l.amountAt(k); p.Was != nil && held.Cmp(&p.Was.Amount) != 0 {
 			return base.Conflict("version_conflict")
 		}
-		ends := l.ends
+		ends := l.Ends
 		if p.Ends.Present {
-			if ends, err = checkEnds(p.Ends.Value, l.starts); err != nil {
+			if ends, err = checkEnds(p.Ends.Value, l.Starts); err != nil {
 				return err
 			}
 		}
@@ -887,7 +894,7 @@ func (s *Service) UpdateBudgetLine(ctx context.Context, who store.Who, id, line 
 		}
 		for _, a := range amounts {
 			if _, err := tx.Exec(ctx, "INSERT INTO budget_amount (space_id, line_id, from_on, amount) VALUES ("+base.CurSpace+
-				", $1, $2, $3::text::numeric)", line, a.from, a.amount.Text('f')); err != nil {
+				", $1, $2, $3::text::numeric)", line, a.From, a.Amount.Text('f')); err != nil {
 				return err
 			}
 		}
@@ -942,11 +949,11 @@ type ProposedLine struct {
 // wholeMonths counts the months before month that hold all their days since first, 12 at most. A month
 // entered part of the way would lower every average: the count starts at the first whole one.
 func wholeMonths(first, month time.Time) int {
-	start := monthNumber(first)
+	start := MonthNumber(first)
 	if first.Day() > 1 {
 		start++
 	}
-	return max(min(monthNumber(month)-start, 12), 0)
+	return max(min(MonthNumber(month)-start, 12), 0)
 }
 
 // monthlyAverage is total over months, rounded to the currency.
@@ -981,7 +988,7 @@ func (s *Service) ProposeBudget(ctx context.Context, who store.Who, currency str
 		const from = ` FROM operation o
 			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-			CROSS JOIN LATERAL (SELECT ` + spentSide + ` AS spent) x
+			CROSS JOIN LATERAL (SELECT ` + SpentSide + ` AS spent) x
 			WHERE o.state = 'posted' AND o.space_id = ` + base.CurSpace + " AND o.account_id = ANY($1) AND o.currency = $2 AND o.op_date < $3::date AND o.project_id IS NULL"
 		var first *time.Time
 		if err := tx.QueryRow(ctx, "SELECT min(o.op_date)"+from+s.db.Readable("o"), accounts, currency, month).Scan(&first); err != nil {

@@ -185,7 +185,7 @@ func wealthOf(open []taxAccountRow, marked map[uuid.UUID]bool, interest map[uuid
 			sums[h.Code].spoil(h.Dividends.Currency)
 		}
 	}
-	for _, code := range sortedKeys(sums) {
+	for _, code := range SortedKeys(sums) {
 		list, over := sums[code].totals()
 		out.lacks.OutOfRange = append(out.lacks.OutOfRange, over...)
 		for _, m := range list {
@@ -206,7 +206,7 @@ func loanDebt(a taxAccountRow, l taxLoan) (debt TaxDebt, listed, unknown bool) {
 
 // taxSecurities are the holdings of the file, and the values of those of the pension accounts, which
 // are not among them. names are those of the accounts.
-func taxSecurities(list []Holding, trades []Trade, prices map[uuid.UUID][]priced, splits map[uuid.UUID][]splitFact,
+func taxSecurities(list []Holding, trades []Trade, prices map[uuid.UUID][]Priced, splits map[uuid.UUID][]SplitFact,
 	names map[uuid.UUID]string, marked map[uuid.UUID]bool, start, day, upTo terms.Date) (
 	holdings []TaxHolding, pension map[uuid.UUID][]money.Money, lacks TaxMissing, err error) {
 	of := map[uuid.UUID][]Trade{}
@@ -247,7 +247,7 @@ func taxSecurities(list []Holding, trades []Trade, prices map[uuid.UUID][]priced
 // taxSecurity is one holding over the year from start: its line, and its position at day. It is listed
 // if it is held then, was moved or brought something in; what its price lacks is then said. Of one of
 // the pension only the value is used: its rewards are not asked.
-func taxSecurity(h Holding, trades []Trade, prices []priced, splits []splitFact, pension bool,
+func taxSecurity(h Holding, trades []Trade, prices []Priced, splits []SplitFact, pension bool,
 	start, day, upTo terms.Date) (line TaxHolding, now HoldingDetail, listed bool, lacks TaxMissing, err error) {
 	// position computes from every movement given to it: those after the day are kept from it.
 	var during, before []Trade
@@ -259,11 +259,11 @@ func taxSecurity(h Holding, trades []Trade, prices []priced, splits []splitFact,
 			before = append(before, t)
 		}
 	}
-	if now, err = position(h, during, prices, splits, upTo, day); err != nil {
+	if now, err = PositionOf(h, during, prices, splits, upTo, day); err != nil {
 		return line, now, false, lacks, err
 	}
 	// Dividends add up from the first movement: those of the year are what they grew by.
-	past, err := position(h, before, prices, nil, start, start)
+	past, err := PositionOf(h, before, prices, nil, start, start)
 	if err != nil {
 		return line, now, false, lacks, err
 	}
@@ -339,8 +339,8 @@ func taxMoves(trades []Trade, start terms.Date) []TaxMove {
 func expectedBack(claims []Claim, spent map[uuid.UUID]money.Money) (expected []money.Money, outOfRange []string) {
 	var sums taxSums
 	for _, c := range claims {
-		if part, ok := spent[c.Operation]; ok && c.open() && part.Amount.Sign() > 0 {
-			sums.add(less(c.Left, part))
+		if part, ok := spent[c.Operation]; ok && c.Open() && part.Amount.Sign() > 0 {
+			sums.add(Less(c.Left, part))
 		}
 	}
 	return sums.totals()
