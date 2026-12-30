@@ -445,7 +445,7 @@ func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UU
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := tx.Query(ctx, s.BalancesOf(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
+	rows, err := tx.Query(ctx, s.BalancesOfTx(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
 		"SELECT id, currency, balance::text FROM o", []time.Time{at}, string(upTo), accounts)
 	if err != nil {
 		return nil, nil, err

@@ -291,12 +291,12 @@ func leftOut(ctx context.Context, tx pgx.Tx, day time.Time, q NetWorthQuery) (n 
 // and day k on which the account was open. Each operation is added once, to the first step that ends on
 // or after its day. The days go as dates: text would be parsed again for each operation.
 // account_private answers only to who reads the account.
-func (s *Service) balances() string { return s.BalancesOf(scope(3)) }
+func (s *Service) balances() string { return s.BalancesOfTx(scope(3)) }
 
-// BalancesOf is balances over the accounts that the condition keeps, with its parameter $3. condition is SQL
+// BalancesOfTx is balances over the accounts that the condition keeps, with its parameter $3. condition is SQL
 // of the program, never of a request: the level filter follows it with AND, so an OR in it must be inside
-// parentheses.
-func (s *Service) BalancesOf(condition string) string {
+// parentheses. It reads nothing itself: whoever runs the query must do so in the read of the caller.
+func (s *Service) BalancesOfTx(condition string) string {
 	return `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, ` + ClosedOn + ` AS closed_on` +
 		base.Counted + ` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id` + condition + s.db.AtRead() + `),
 	m AS MATERIALIZED (SELECT o.account_id,
