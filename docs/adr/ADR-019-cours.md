@@ -35,6 +35,12 @@ partager) : d'où le contrôle du cours. Le dialogue « Choisir la cotation » l
 La première version de cette règle, le même jour, ne choisissait jamais une autre monnaie. Elle est
 remplacée : le cours et la monnaie vrais sont montrés et comptés tels quels, sans aucune conversion.
 
+Yahoo Finance n'est pas un annuaire d'ISIN : sa recherche en ignore certains, même de titres qu'il cote.
+Quand elle ne donne rien pour un ISIN, le serveur le cherche chez OpenFIGI, annuaire public, gratuit et
+sans clé, qui donne ses symboles par bourse. Il garde ceux de sept bourses dont Yahoo connaît le suffixe,
+la Suisse d'abord, et demande leur cours à Yahoo. Ces symboles viennent de l'ISIN : ils valent ceux de la
+recherche. Un refus d'OpenFIGI n'arrête pas les cours.
+
 ## Conséquences
 
 - Bien : ni quantité, ni montant, ni compte, ni nom ne sort, et c'est le serveur qui demande, jamais
@@ -42,10 +48,12 @@ remplacée : le cours et la monnaie vrais sont montrés et comptés tels quels, 
 - Bien : la source et la date du cours sont affichées. Un cours saisi ou importé garde le dessus.
 - Yahoo voit l'adresse du serveur et les symboles suivis. Les trois indices partent même d'un serveur sans
   aucun titre.
+- OpenFIGI voit l'adresse du serveur et les seuls ISIN que Yahoo ignore, rien d'autre.
 - Moins bien : le service n'est pas officiel et peut changer ou refuser. Une panne laisse le dernier cours
   connu, avec sa date ; un titre sans cours a une valeur inconnue, jamais zéro.
 
 ## Alternatives écartées
 
 - Saisie et fichiers seulement : gardés, mais trop de travail pour être le seul moyen.
+- Demander chaque ISIN à OpenFIGI : plus de titres révélés à un second service, sans besoin.
 - Demander les cours depuis le navigateur : la politique CSP l'interdit, et Yahoo verrait chaque personne.

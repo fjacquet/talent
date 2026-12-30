@@ -169,7 +169,9 @@ jour. Un titre ajouté par son symbole a déjà sa cotation.
 Pour un titre détenu qui a un ISIN mais pas de cotation (importé d'un relevé, par exemple), Talent la
 choisit **de lui-même**. Quand une personne qui a le droit « Édition » ouvre les positions, il envoie
 l'ISIN à Yahoo Finance, au plus une fois par jour et par position (et de nouveau après un redémarrage).
-Il retient, dans cet ordre :
+Yahoo Finance ne connaît pas tous les ISIN, même de titres qu'il cote : dans ce cas, Talent demande les
+symboles de cet ISIN à l'annuaire public **OpenFIGI**, puis leur cours à Yahoo Finance. Un titre que Yahoo
+Finance ne cote pas du tout reste sans cours automatique. Il retient, dans cet ordre :
 
 1. une cotation dans la monnaie du titre, dont le cours au jour d'un prix connu (le dernier achat ou la
    dernière vente, sinon le dernier cours saisi ou venu d'un fichier) s'en écarte de 5 % au plus. Pour un
@@ -214,8 +216,9 @@ l'autre : un geste par titre, avec **Passer** et **Arrêter**.
   titre détenu sans cotation, les trois
   symboles fixes des [marchés](#les-marches), et une date (celle donnée à l'ajout d'un titre, ou du premier
   mouvement). Voir
-  [Vie privée](vie-privee.md#ce-qui-sort-du-serveur). La personne qui héberge peut tout éteindre ; la
-  démonstration n'appelle jamais Yahoo.
+  [Vie privée](vie-privee.md#ce-qui-sort-du-serveur). **Chez OpenFIGI** : seulement un ISIN que Yahoo ne
+  connaît pas. La personne qui héberge peut tout éteindre ; la
+  démonstration n'appelle ni l'un ni l'autre.
 
 ## Dans les totaux
 

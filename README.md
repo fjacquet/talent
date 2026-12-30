@@ -31,7 +31,8 @@ interface is in French, English, German and Italian.*
 
 > **Cours automatiques.** « Cours fournis par [Yahoo Finance](https://finance.yahoo.com/) » : le serveur
 > lui envoie le texte cherché (symbole ou ISIN) et les symboles des titres que quelqu'un a choisi de suivre,
-> avec une date, jamais une quantité, un montant ni un nom. Pour les marchés de l'accueil, il lui demande aussi, au
+> avec une date, jamais une quantité, un montant ni un nom. Un ISIN que Yahoo ne connaît pas est cherché dans
+> l'annuaire public [OpenFIGI](https://www.openfigi.com/), qui ne reçoit que lui. Pour les marchés de l'accueil, il lui demande aussi, au
 > plus une fois par jour, le SMI, le S&P 500 et le Bitcoin. Le service n'est pas officiel et Yahoo n'a aucun lien avec
 > Talent. `TALENT_QUOTES=off` l'éteint.
 

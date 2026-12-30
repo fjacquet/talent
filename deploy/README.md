@@ -202,6 +202,9 @@ Talent et au plus une fois par jour et par position. Seuls partent un symbole, u
 recherche, et une date : ni quantité, ni montant, ni nom. Yahoo voit l'adresse du serveur. Le service
 n'est pas officiel : il peut refuser ou changer ; un refus arrête les demandes jusqu'au lendemain.
 
+Un ISIN que Yahoo Finance ne connaît pas est cherché dans l'annuaire public **OpenFIGI**
+(`api.openfigi.com`, en HTTPS, sans clé), qui ne reçoit que cet ISIN et voit l'adresse du serveur.
+
 Pour tout éteindre, mettez `TALENT_QUOTES=off` dans `.env`, puis `docker compose up -d --wait`. Les cours
 déjà reçus restent, la saisie et les fichiers CSV aussi.
 
