@@ -38,174 +38,231 @@ func isTradeAction(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err err
 	return yes, err
 }
 
+// loggedObjects is what an action wrote of one kind of object, by id.
+type loggedObjects struct {
+	ids           []uuid.UUID
+	before, after map[uuid.UUID][]byte
+	versions      map[uuid.UUID]int
+	accounts      []uuid.UUID
+	// action and ref are those of the last line read.
+	action string
+	ref    uuid.UUID
+}
+
+func readLogged(ctx context.Context, tx pgx.Tx, seq int64, object string) (out loggedObjects, err error) {
+	out = loggedObjects{before: map[uuid.UUID][]byte{}, after: map[uuid.UUID][]byte{}, versions: map[uuid.UUID]int{}}
+	rows, err := tx.Query(ctx, `SELECT object_id, account_id, action, version, before::text, after::text, action_ref
+		FROM change_log WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = $2
+		ORDER BY object_id`, seq, object)
+	if err != nil {
+		return out, err
+	}
+	var id, account uuid.UUID
+	var version int
+	var b, a []byte
+	_, err = pgx.ForEachRow(rows, []any{&id, &account, &out.action, &version, &b, &a, &out.ref}, func() error {
+		if _, ok := out.versions[id]; !ok {
+			out.ids = append(out.ids, id)
+		}
+		out.versions[id], out.accounts = version, append(out.accounts, account)
+		if b != nil {
+			out.before[id] = slices.Clone(b)
+		}
+		if a != nil {
+			out.after[id] = slices.Clone(a)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// shownTrade is the movement an action is about, as it left it, else as it found it, and what the
+// preview says of it; the name of its holding is read apart.
+func shownTrade(before, after []byte) (Trade, UndoneTrade, error) {
+	var shown Trade
+	for _, raw := range [][]byte{before, after} {
+		if raw != nil {
+			if err := json.Unmarshal(raw, &shown); err != nil {
+				return Trade{}, UndoneTrade{}, err
+			}
+		}
+	}
+	short := UndoneTrade{Kind: shown.Kind, Day: shown.Day, Quantity: shown.Quantity}
+	if shown.Swap != nil {
+		short.Kind = "swap"
+	}
+	return shown, short, nil
+}
+
+// stillLeft gives the version of an object as it stands, and whether it still says what the action left:
+// there is it being there now, left the action having left it, at version.
+func stillLeft(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, current, version int,
+	there, left bool) (latest int, same bool, err error) {
+	switch {
+	case !left && !there:
+		err = tx.QueryRow(ctx, "SELECT max(version) FROM change_log WHERE space_id = "+curSpace+
+			" AND object = $1 AND object_id = $2", object, id).Scan(&current)
+	case !left || !there:
+		return 0, false, err
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	same, err = unchangedSince(ctx, tx, object, id, current, version)
+	return current, same, err
+}
+
+// checkTradeStep checks that the movement id can go back to what it was; a reason says why not. With
+// describe, it gives what the preview says of it, a reason or not.
+func (s *Service) checkTradeStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, done loggedObjects, describe bool) (
+	step tradeStep, undone *UndoneTrade, reason string, err error) {
+	list, err := s.trades(ctx, tx, "t.id = $1", id)
+	if err != nil {
+		return step, nil, "", err
+	}
+	step = tradeStep{id: id}
+	current := 0
+	if len(list) > 0 {
+		step.current, current = &list[0], list[0].Version
+	}
+	shown, short, err := shownTrade(done.before[id], done.after[id])
+	if err != nil {
+		return step, nil, "", err
+	}
+	if describe {
+		undone = &short
+		held, err := s.holdings(ctx, tx, "h.id = $1", shown.Holding)
+		if err != nil {
+			return step, undone, "", err
+		}
+		if len(held) == 0 {
+			return step, undone, "gone", nil
+		}
+		undone.Name = held[0].Name
+	}
+	latest, same, err := stillLeft(ctx, tx, "trade", id, current, done.versions[id], step.current != nil, done.after[id] != nil)
+	if err != nil {
+		return step, undone, "", err
+	}
+	if !same {
+		return step, undone, "changed", nil
+	}
+	if raw := done.before[id]; raw != nil {
+		t := &Trade{}
+		if err := json.Unmarshal(raw, t); err != nil {
+			return step, undone, "", err
+		}
+		t.Version = latest + 1
+		if held, err := s.holdings(ctx, tx, "h.id = $1", t.Holding); err != nil {
+			return step, undone, "", err
+		} else if len(held) == 0 {
+			return step, undone, "gone", nil
+		}
+		step.target = t
+	}
+	return step, undone, "", nil
+}
+
+// checkMoneyStep is checkTradeStep for the operation id of a movement.
+func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, done loggedObjects) (
+	step reversal, reason string, err error) {
+	if step.current, err = s.operation(ctx, tx, id); err != nil {
+		return step, "", err
+	}
+	current := 0
+	if step.current != nil {
+		current = step.current.Version
+		if step.current.StatementID != nil {
+			return step, "locked", nil
+		}
+	}
+	latest, same, err := stillLeft(ctx, tx, "operation", id, current, done.versions[id], step.current != nil, done.after[id] != nil)
+	if err != nil {
+		return step, "", err
+	}
+	if !same {
+		return step, "changed", nil
+	}
+	if step.current != nil {
+		// stillLeft has refused an operation that is there although the action left none.
+		left := &Operation{}
+		if err := json.Unmarshal(done.after[id], left); err != nil {
+			return step, "", err
+		}
+		if clearedSince(step.current, left) {
+			return step, "changed", nil
+		}
+	}
+	if raw := done.before[id]; raw != nil {
+		o := &Operation{}
+		if err := json.Unmarshal(raw, o); err != nil {
+			return step, "", err
+		}
+		o.Version, o.Status = latest+1, o.label()
+		step.target = o
+	}
+	if locked, err := bookingLocked(ctx, tx, step.current, step.target); err != nil {
+		return step, "", err
+	} else if locked {
+		return step, "locked", nil
+	}
+	return step, "", nil
+}
+
 // checkTrade reads an action on movements and checks all of it, as check does for operations.
 func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, u tradeUndo, err error) {
 	block := func(reason string) (UndoPreview, tradeUndo, error) {
 		p.Possible, p.Reason, p.Restores = false, reason, nil
 		return p, tradeUndo{}, nil
 	}
-	read := func(object string) (ids []uuid.UUID, before, after map[uuid.UUID][]byte, versions map[uuid.UUID]int, accounts []uuid.UUID, err error) {
-		before, after, versions = map[uuid.UUID][]byte{}, map[uuid.UUID][]byte{}, map[uuid.UUID]int{}
-		rows, err := tx.Query(ctx, `SELECT object_id, account_id, action, version, before::text, after::text, action_ref
-			FROM change_log WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = $2
-			ORDER BY object_id`, seq, object)
-		if err != nil {
-			return nil, nil, nil, nil, nil, err
-		}
-		var id, account uuid.UUID
-		var action string
-		var version int
-		var b, a []byte
-		_, err = pgx.ForEachRow(rows, []any{&id, &account, &action, &version, &b, &a, &p.ActionRef}, func() error {
-			if _, ok := versions[id]; !ok {
-				ids = append(ids, id)
-			}
-			versions[id], accounts = version, append(accounts, account)
-			if b != nil {
-				before[id] = slices.Clone(b)
-			}
-			if a != nil {
-				after[id] = slices.Clone(a)
-			}
-			if object == "trade" {
-				p.Action = action
-			}
-			return nil
-		})
-		return ids, before, after, versions, accounts, err
-	}
-	ids, before, after, versions, accounts, err := read("trade")
+	moves, err := readLogged(ctx, tx, seq, "trade")
+	p.Action, p.ActionRef = moves.action, moves.ref
 	if err != nil {
 		return p, u, err
 	}
 	// last_undoable answers only what the caller may still edit: this says it again.
-	for _, account := range accounts {
+	for _, account := range moves.accounts {
 		if err := s.require(ctx, tx, account, LevelEdit); err != nil {
 			return p, u, err
 		}
 	}
-	// now is the version of an object as it stands, and whether it still says what the action left.
-	now := func(object string, id uuid.UUID, current int, there, left bool) (latest int, same bool, err error) {
-		switch {
-		case !left && !there:
-			err = tx.QueryRow(ctx, "SELECT max(version) FROM change_log WHERE space_id = "+curSpace+
-				" AND object = $1 AND object_id = $2", object, id).Scan(&current)
-		case !left || !there:
-			return 0, false, err
+	for _, id := range moves.ids {
+		step, undone, reason, err := s.checkTradeStep(ctx, tx, id, moves, p.Trade == nil)
+		if undone != nil {
+			p.Trade = undone
 		}
-		if err != nil {
-			return 0, false, err
-		}
-		same, err = unchangedSince(ctx, tx, object, id, current, versions[id])
-		return current, same, err
-	}
-	for _, id := range ids {
-		list, err := s.trades(ctx, tx, "t.id = $1", id)
 		if err != nil {
 			return p, u, err
 		}
-		step, shown := tradeStep{id: id}, &Trade{}
-		current := 0
-		if len(list) > 0 {
-			step.current, current = &list[0], list[0].Version
-		}
-		for _, raw := range [][]byte{before[id], after[id]} {
-			if raw != nil {
-				if err := json.Unmarshal(raw, shown); err != nil {
-					return p, u, err
-				}
-			}
-		}
-		if p.Trade == nil {
-			p.Trade = &UndoneTrade{Kind: shown.Kind, Day: shown.Day, Quantity: shown.Quantity}
-			if shown.Swap != nil {
-				p.Trade.Kind = "swap"
-			}
-			held, err := s.holdings(ctx, tx, "h.id = $1", shown.Holding)
-			if err != nil {
-				return p, u, err
-			}
-			if len(held) == 0 {
-				return block("gone")
-			}
-			p.Trade.Name = held[0].Name
-		}
-		latest, same, err := now("trade", id, current, step.current != nil, after[id] != nil)
-		if err != nil {
-			return p, u, err
-		}
-		if !same {
-			return block("changed")
-		}
-		if raw := before[id]; raw != nil {
-			t := &Trade{}
-			if err := json.Unmarshal(raw, t); err != nil {
-				return p, u, err
-			}
-			t.Version = latest + 1
-			if held, err := s.holdings(ctx, tx, "h.id = $1", t.Holding); err != nil {
-				return p, u, err
-			} else if len(held) == 0 {
-				return block("gone")
-			}
-			step.target = t
+		if reason != "" {
+			return block(reason)
 		}
 		u.trades = append(u.trades, step)
 	}
 
-	ids, before, after, versions, more, err := read("operation")
+	money, err := readLogged(ctx, tx, seq, "operation")
+	if len(money.ids) > 0 {
+		p.ActionRef = money.ref
+	}
 	if err != nil {
 		return p, u, err
 	}
-	accounts = append(accounts, more...)
-	for _, id := range ids {
-		var step reversal
-		if step.current, err = s.operation(ctx, tx, id); err != nil {
-			return p, u, err
-		}
-		current := 0
-		if step.current != nil {
-			current = step.current.Version
-			if step.current.StatementID != nil {
-				return block("locked")
-			}
-		}
-		latest, same, err := now("operation", id, current, step.current != nil, after[id] != nil)
+	for _, id := range money.ids {
+		step, reason, err := s.checkMoneyStep(ctx, tx, id, money)
 		if err != nil {
 			return p, u, err
 		}
-		if !same {
-			return block("changed")
+		if reason != "" {
+			return block(reason)
 		}
-		if step.current != nil {
-			// now has refused an operation that is there although the action left none.
-			left := &Operation{}
-			if err := json.Unmarshal(after[id], left); err != nil {
-				return p, u, err
-			}
-			if clearedSince(step.current, left) {
-				return block("changed")
-			}
-		}
-		if raw := before[id]; raw != nil {
-			o := &Operation{}
-			if err := json.Unmarshal(raw, o); err != nil {
-				return p, u, err
-			}
-			o.Version, o.Status = latest+1, o.label()
-			step.target = o
-			p.Restores = append(p.Restores, *o)
-		}
-		if locked, err := bookingLocked(ctx, tx, step.current, step.target); err != nil {
-			return p, u, err
-		} else if locked {
-			return block("locked")
+		if step.target != nil {
+			p.Restores = append(p.Restores, *step.target)
 		}
 		u.operations = append(u.operations, step)
 	}
 	var closed bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+curSpace+
-		" AND id = ANY($1) AND closed_at IS NOT NULL)", accounts).Scan(&closed); err != nil {
+		" AND id = ANY($1) AND closed_at IS NOT NULL)", slices.Concat(moves.accounts, money.accounts)).Scan(&closed); err != nil {
 		return p, u, err
 	}
 	if closed {
