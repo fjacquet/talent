@@ -262,7 +262,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 	categories, payees := namedBy(list)
 	// A category becomes what follow_category says; a payee, under the caller's sight, the one it was
 	// merged into.
-	now, names := map[uuid.UUID]*uuid.UUID{}, map[uuid.UUID]string{}
+	now, called := map[uuid.UUID]*uuid.UUID{}, map[uuid.UUID]string{}
 	if len(categories)+len(payees) > 0 {
 		rows, err := tx.Query(ctx, "SELECT c, follow_category(c), '' FROM unnest($1::uuid[]) c UNION ALL "+
 			"SELECT p.id, t.id, t.name FROM payee p JOIN payee t ON t.space_id = p.space_id AND t.id = "+
@@ -274,7 +274,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 		var is *uuid.UUID
 		var name string
 		if _, err := pgx.ForEachRow(rows, []any{&was, &is, &name}, func() error {
-			now[was], names[was] = base.Clone(is), name
+			now[was], called[was] = base.Clone(is), name
 			return nil
 		}); err != nil {
 			return nil, err
@@ -283,7 +283,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 	out := slices.Clone(list)
 	for n, t := range list {
 		x := &out[n]
-		*x = followed(t, now, names)
+		*x = followed(t, now, called)
 		// Without its id, by its name; else it is still to be made.
 		if x.PayeeID == nil && x.Payee != "" {
 			var id uuid.UUID

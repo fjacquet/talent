@@ -536,14 +536,14 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 
 // resolvePayees is resolvePayee for many rows at once.
 func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*importRow]PayeeSuggestion, error) {
-	var names []string
+	var wanted []string
 	for _, r := range rows {
-		if r.payee != "" && !slices.Contains(names, r.payee) {
-			names = append(names, r.payee)
+		if r.payee != "" && !slices.Contains(wanted, r.payee) {
+			wanted = append(wanted, r.payee)
 		}
 	}
 	found := map[string]PayeeSuggestion{}
-	result, err := tx.Query(ctx, payeesByName, names)
+	result, err := tx.Query(ctx, payeesByName, wanted)
 	if err != nil {
 		return nil, err
 	}

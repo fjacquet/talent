@@ -68,7 +68,7 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 		}
 	}
 	// Equality, never "contains": a brand may be a surname.
-	brand := slices.ContainsFunc(s.merchants, func(m merchant) bool { return m.name == key })
+	brand := s.brand(key)
 	if !brand && !trades && own >= 2 || slices.ContainsFunc(strings.Fields(base.LabelKey(text)), func(w string) bool { return movesInText[w] }) {
 		return ""
 	}

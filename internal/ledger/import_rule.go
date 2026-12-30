@@ -466,7 +466,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		}
 		next := make([]Operation, len(old))
 		named := map[string]*uuid.UUID{}
-		names := map[string]string{}
+		stored := map[string]string{}
 		for i, o := range old {
 			to := after[o.ID]
 			// As apply does: the history keeps what the books hold, never what one person saw.
@@ -481,11 +481,11 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 			l.Excluded = to.Excluded
 			if to.Payee != o.Payee {
 				if _, there := named[to.Payee]; !there {
-					if named[to.Payee], names[to.Payee], err = resolvePayee(ctx, tx, to.Payee); err != nil {
+					if named[to.Payee], stored[to.Payee], err = resolvePayee(ctx, tx, to.Payee); err != nil {
 						return err
 					}
 				}
-				x.PayeeID, x.Payee = named[to.Payee], names[to.Payee]
+				x.PayeeID, x.Payee = named[to.Payee], stored[to.Payee]
 			}
 			next[i] = x
 		}
