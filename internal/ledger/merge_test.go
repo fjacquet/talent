@@ -178,6 +178,31 @@ func TestNoLogoForAMergedName(t *testing.T) {
 		t.Fatalf("logos = %+v", got)
 	}
 }
+// A merged payee keeps its logo when the target has one: who saw the payee still reads it, nobody else.
+func TestLogoLeftOnAMergedName(t *testing.T) {
+	b := newBook(t)
+	for _, account := range []uuid.UUID{b.Private, b.Joint} {
+		var payees, logos [2]uuid.UUID
+		for i, name := range []string{"Old", "Target"} {
+			in := b.spend(account, "-5.00")
+			in.Payee = name + " " + account.String()
+			payees[i] = *b.create(b.Alice, in).PayeeID
+			logo, err := b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, payees[i], "", []byte("\x89PNG"))
+			b.must(err)
+			logos[i] = logo
+		}
+		b.must(b.MergePayee(ctx, b.Alice, payees[0], payees[1]))
+		_, err := b.Logo(ctx, b.Alice, logos[0])
+		b.must(err)
+		_, err = b.Logo(ctx, b.Bruno, logos[0])
+		if account == b.Private {
+			code(t, err, "not_found")
+		} else {
+			b.must(err)
+		}
+	}
+}
+
 func TestMergingPayees(t *testing.T) {
 	b := newBook(t)
 	pay := func(account uuid.UUID, payee string) ledger.Operation {

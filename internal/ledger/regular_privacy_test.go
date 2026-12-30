@@ -96,9 +96,9 @@ func TestRegularsPrivacy(t *testing.T) {
 	}
 }
 
-// Right after an import PostgreSQL has no count of the new rows. It then crossed every payment with every
-// payee, and the time limit of the statements cut the reading.
-func TestRegularsWithoutStatistics(t *testing.T) {
+// The row-level conditions make the planner expect one row, with fresh statistics or not. It then crossed
+// every payment with every payee, and the time limit of the statements cut the reading.
+func TestRegularsWithManyPayees(t *testing.T) {
 	b := newBook(t)
 	super := func(sql string, args ...any) {
 		t.Helper()
@@ -114,5 +114,8 @@ func TestRegularsWithoutStatistics(t *testing.T) {
 		b.Alice.Space, b.Joint, b.Alice.User)
 	super("SET session_replication_role = origin")
 	_, err := b.Regulars(ctx, b.Alice)
+	b.must(err)
+	super("ANALYZE")
+	_, err = b.Regulars(ctx, b.Alice)
 	b.must(err)
 }

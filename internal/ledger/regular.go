@@ -184,8 +184,8 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 		return nil, err
 	}
 
-	// Without fresh statistics the planner expects one row and crosses all the payments with all the
-	// payees, which takes minutes. Without nested loops it joins by hash, whatever it expects.
+	// The row-level conditions make the planner expect one row, with fresh statistics or not: it crosses all
+	// the payments with all the payees. Without nested loops it joins by hash, whatever it expects.
 	if _, err := tx.Exec(ctx, "SET LOCAL enable_nestloop = off"); err != nil {
 		return nil, err
 	}
