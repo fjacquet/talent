@@ -7658,7 +7658,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The payees one made or meets in the operations one reads, by name, with their uses and category */
+        /** The payees of the operations, claims and series one reads, by name, with their uses and category */
         get: {
             parameters: {
                 query?: never;
