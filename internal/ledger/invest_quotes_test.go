@@ -160,7 +160,7 @@ func TestQuotesWaitForTheSymbol(t *testing.T) {
 	if got := f.take(); len(got) != 0 {
 		t.Fatalf("asked without quotes: %v", got)
 	}
-	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{QuoteSymbol: ledgertest.Ref("a/b")})
+	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{QuoteSymbol: ledgertest.Ptr("a/b")})
 	ledgertest.InvalidField(t, err, "quote_symbol")
 }
 
@@ -417,7 +417,7 @@ func TestSuggestQuotes(t *testing.T) {
 		t.Fatalf("%+v %v", out, got)
 	}
 	// By the ISIN, the listing in the currency of the account first, with the last price of the movements.
-	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ref("CH0000000001")})
+	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000001")})
 	b.Must(err)
 	out, err = b.SuggestQuotes(ctx, b.Alice, h.ID, "")
 	b.Must(err)
@@ -466,7 +466,7 @@ func TestSuggestQuotesTriesTheSwissExchange(t *testing.T) {
 	if got, asked := suggest(); !slices.Equal(got, []string{"SMPL.L"}) || !slices.Equal(asked, []string{"SMPL.L 2026-04-01", "search SMPL"}) {
 		t.Fatalf("%v, asked %v", got, asked)
 	}
-	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ref("CH0000000001")})
+	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000001")})
 	b.Must(err)
 	if got, asked := suggest(); !slices.Equal(got, []string{"INV.SW", "INV.L"}) ||
 		!slices.Equal(asked, []string{"INV.L 2026-04-01", "INV.SW 2026-04-01", "search CH0000000001"}) {
@@ -588,11 +588,11 @@ func TestAnnouncedSplit(t *testing.T) {
 	if detail(b, h.ID).Announced == nil {
 		t.Fatal("announced again once the movement is cancelled")
 	}
-	_, err = b.UpdateHolding(ctx, b.Chloe, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ref(ledger.Date("2026-04-13"))})
+	_, err = b.UpdateHolding(ctx, b.Chloe, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ptr(ledger.Date("2026-04-13"))})
 	if !errors.Is(err, ledger.ErrForbidden) {
 		t.Fatal(err)
 	}
-	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ref(ledger.Date("2026-04-13"))})
+	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ptr(ledger.Date("2026-04-13"))})
 	b.Must(err)
 	b = quotesFrom(b, f, "2026-04-16T10:00:00Z")
 	refresh(b)
@@ -606,7 +606,7 @@ func TestAnnouncedSplit(t *testing.T) {
 	if d := detail(b, h.ID); d.Announced != nil || !d.Quoted {
 		t.Fatalf("said again: %+v", d.Announced)
 	}
-	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ref(ledger.Date("2026-04-09"))})
+	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ptr(ledger.Date("2026-04-09"))})
 	ledgertest.InvalidField(t, err, "dismiss_split")
 }
 
