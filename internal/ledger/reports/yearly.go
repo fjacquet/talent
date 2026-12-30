@@ -1,4 +1,4 @@
-package ledger
+package reports
 
 import (
 	"context"
@@ -184,7 +184,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 		out.Day = budgets.DateOf(today)
 		end = NetWorthQuery{From: out.Day, Step: "day"}
 	}
-	if out.Flows, err = s.Summary(ctx, who, from, to); err != nil {
+	if out.Flows, err = s.entries.Summary(ctx, who, from, to); err != nil {
 		return out, err
 	}
 	if out.Categories, err = s.Spending(ctx, who, SpendingQuery{From: from, To: to, By: "category"}); err != nil {

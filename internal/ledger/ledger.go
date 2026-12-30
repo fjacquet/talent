@@ -13,6 +13,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -28,6 +29,7 @@ type (
 	loansService      = loans.Service
 	budgetsService    = budgets.Service
 	securitiesService = securities.Service
+	reportsService    = reports.Service
 )
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
@@ -40,6 +42,7 @@ type Service struct {
 	*loansService
 	*budgetsService
 	*securitiesService
+	*reportsService
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
 	db        *base.DB
@@ -64,6 +67,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 	if s.securitiesService, err = securities.New(books, s.accountsService, s.namesService, s.entriesService); err != nil {
 		panic(err) // the same
 	}
+	s.reportsService = reports.New(books, s.entriesService, s.securitiesService)
 	return s
 }
 

@@ -1,4 +1,4 @@
-package ledger
+package reports
 
 import (
 	"cmp"
@@ -301,7 +301,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 		if out.LeftOut, err = leftOut(ctx, tx, since, NetWorthQuery{}); err != nil {
 			return err
 		}
-		latest, err := s.LatestTx(ctx, tx)
+		latest, err := s.entries.LatestTx(ctx, tx)
 		if err != nil {
 			return err
 		}

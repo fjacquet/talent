@@ -14,6 +14,7 @@ The books of a space. It is being split into layered packages, held to their lay
 | `loans` | Loan accounts: terms, table, instalments recorded; the computation is in `internal/loan` |
 | `budgets` | Budgets, periods, goals, provisions, running sums |
 | `securities` | Positions, movements, quotes, market indices; the computation itself is `internal/invest` |
+| `reports` | Spending and net worth, saved reports, the year, the situation since a month |
 
 What has not moved yet is in one Go package, where the file prefix says the domain.
 
@@ -23,6 +24,5 @@ What has not moved yet is in one Go package, where the file prefix says the doma
 | `plan_` | Schedules, forecast, regular payments, what is left to spend, average month |
 | `tax_` | Tax file of a year, pension |
 | `export_` | Export as a ZIP, and reading it back |
-| `report_` | Saved reports, the year, the situation since a month |
 
 Without a prefix: undo, merge, what is left to do.

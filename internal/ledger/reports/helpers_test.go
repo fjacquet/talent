@@ -1,4 +1,4 @@
-package ledger
+package reports
 
 import (
 	"testing"

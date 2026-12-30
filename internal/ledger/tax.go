@@ -16,6 +16,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -286,7 +287,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 			return err
 		}
 		rows, err := tx.Query(ctx, "SELECT a.id, a.name, a.type, a.currency, coalesce(p.opening_date::text, ''), coalesce("+
-			ClosedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+base.Counted+
+			reports.ClosedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+base.Counted+
 			" LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
 			" ORDER BY a.name, a.id")
 		if err != nil {
@@ -445,7 +446,7 @@ func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UU
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := tx.Query(ctx, s.BalancesOf(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
+	rows, err := tx.Query(ctx, s.BalancesOfTx(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
 		"SELECT id, currency, balance::text FROM o", []time.Time{at}, string(upTo), accounts)
 	if err != nil {
 		return nil, nil, err

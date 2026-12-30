@@ -7,6 +7,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
@@ -87,6 +88,14 @@ type (
 	StoredPrice     = securities.StoredPrice
 	Trade           = securities.Trade
 	TradeInput      = securities.TradeInput
+	NetWorthQuery   = reports.NetWorthQuery
+	NetWorthReport  = reports.NetWorthReport
+	ReportSettings  = reports.ReportSettings
+	SavedReport     = reports.SavedReport
+	Section         = reports.Section
+	Situation       = reports.Situation
+	SpendingQuery   = reports.SpendingQuery
+	SpendingReport  = reports.SpendingReport
 )
 
 // Set gives a field of a patch a value; nil clears it.

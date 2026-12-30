@@ -1,6 +1,7 @@
-package ledger_test
+package reports_test
 
 import (
+	"context"
 	"errors"
 	"math/rand/v2"
 	"slices"
@@ -12,9 +13,12 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
+
+var ctx = context.Background()
 
 // report is a family with a parent category, refunds, a fee, an exchange, no category, a closed
 // account, one that Bruno does not see and one of which he sees the balance alone.
@@ -47,7 +51,7 @@ func report(t *testing.T) (b ledgertest.Book, veg, market uuid.UUID) {
 	return b, veg, market
 }
 
-func rows(list []ledger.ReportRow) (s []string) {
+func rows(list []reports.ReportRow) (s []string) {
 	for _, r := range list {
 		name := r.Name
 		if r.Direct {
@@ -63,13 +67,13 @@ func rows(list []ledger.ReportRow) (s []string) {
 
 func TestSpendingReport(t *testing.T) {
 	b, veg, market := report(t)
-	query := func(by string) ledger.SpendingQuery {
-		return ledger.SpendingQuery{From: "2026-01-01", To: "2026-12-31", By: by}
+	query := func(by string) reports.SpendingQuery {
+		return reports.SpendingQuery{From: "2026-01-01", To: "2026-12-31", By: by}
 	}
 	for _, test := range []struct {
 		name            string
 		who             store.Who
-		query           ledger.SpendingQuery
+		query           reports.SpendingQuery
 		spent, received []string
 		total           string
 	}{
@@ -79,9 +83,9 @@ func TestSpendingReport(t *testing.T) {
 		{"by payee", b.Bruno, query("payee"), []string{"Market 90.00 2", " 9.00 2"}, []string{" 20.00 1"}, "99.00"},
 		{"by account", b.Bruno, query("account"), []string{"Joint 99.00 4"}, []string{"Joint 20.00 1"}, "99.00"},
 		{"Alice sees hers", b.Alice, query("account"), []string{"Private 300.00 1", "Joint 99.00 4"}, []string{"Joint 20.00 1"}, "399.00"},
-		{"a category and its children", b.Bruno, ledger.SpendingQuery{By: "category", Category: &b.Food},
+		{"a category and its children", b.Bruno, reports.SpendingQuery{By: "category", Category: &b.Food},
 			[]string{"Food 90.00 2", "  Food (direct) 60.00 1", "  Vegetables 30.00 2"}, nil, "90.00"},
-		{"an account out of sight", b.Bruno, ledger.SpendingQuery{By: "category", Account: &b.Private}, nil, nil, ""},
+		{"an account out of sight", b.Bruno, reports.SpendingQuery{By: "category", Account: &b.Private}, nil, nil, ""},
 	} {
 		out := b.SpendingOf(test.who, test.query)
 		var spent, received []string
@@ -101,7 +105,7 @@ func TestSpendingReport(t *testing.T) {
 	if !slices.Equal(sum, []string{"CHF 99.00 20.00"}) {
 		t.Fatalf("summary = %v", sum)
 	}
-	_, err := b.Spending(ctx, b.Bruno, ledger.SpendingQuery{By: "color"})
+	_, err := b.Spending(ctx, b.Bruno, reports.SpendingQuery{By: "color"})
 	ledgertest.Code(t, err, "invalid_request")
 
 	// Each row opens the list, whose count and total are those of the row.
@@ -141,7 +145,7 @@ func TestSpendingReport(t *testing.T) {
 	ledgertest.Code(t, err, "invalid_request")
 }
 
-func worth(out ledger.NetWorthReport) (s []string) {
+func worth(out reports.NetWorthReport) (s []string) {
 	for _, c := range out.Currencies {
 		for _, p := range c.Points {
 			s = append(s, c.Currency+" "+string(p.Date)+" "+p.Balance.String())
@@ -152,7 +156,7 @@ func worth(out ledger.NetWorthReport) (s []string) {
 
 func TestNetWorth(t *testing.T) {
 	b, _, _ := report(t)
-	out, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: "2025-12-01", Step: "month"})
+	out, err := b.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{From: "2025-12-01", Step: "month"})
 	b.Must(err)
 	// Joint alone, from its opening; today's balance last. Savings is a balance only: left out.
 	want := []string{"CHF 2026-01-31 500.00", "CHF 2026-02-28 423.00", "CHF 2026-03-31 368.00", "CHF 2026-04-15 368.00"}
@@ -160,7 +164,7 @@ func TestNetWorth(t *testing.T) {
 		t.Fatalf("Bruno = %v, %d", got, out.LeftOut)
 	}
 	// Hidden accounts are neither counted nor announced.
-	if chloe, err := b.NetWorth(ctx, b.Chloe, ledger.NetWorthQuery{From: "2026-04-01", Step: "year"}); err != nil || chloe.LeftOut != 0 ||
+	if chloe, err := b.NetWorth(ctx, b.Chloe, reports.NetWorthQuery{From: "2026-04-01", Step: "year"}); err != nil || chloe.LeftOut != 0 ||
 		!slices.Equal(worth(chloe), []string{"CHF 2026-04-15 368.00"}) {
 		t.Fatalf("Chloe = %v %d %v", worth(chloe), chloe.LeftOut, err)
 	}
@@ -171,7 +175,7 @@ func TestNetWorth(t *testing.T) {
 	in.Date = "2026-03-20"
 	b.Transfer(b.Alice, in)
 	b.Must(b.CloseAccount(ctx, b.Alice, old.ID))
-	out, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-02-01", To: "2026-03-31", Step: "month"})
+	out, err = b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-02-01", To: "2026-03-31", Step: "month"})
 	b.Must(err)
 	var francs []string
 	for _, p := range worth(out) {
@@ -186,14 +190,14 @@ func TestNetWorth(t *testing.T) {
 	}
 	no := false
 	b.Must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Private, InTotal: &no}, {Account: b.Savings, InTotal: &no}}))
-	out, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-03-01", To: "2026-03-31", Step: "quarter"})
+	out, err = b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-03-01", To: "2026-03-31", Step: "quarter"})
 	b.Must(err)
 	if got := worth(out); !slices.Equal(got, []string{"CHF 2026-03-31 368.00", "EUR 2026-03-31 3053.00", "USD 2026-03-31 0.00"}) {
 		t.Fatalf("quarter = %v", got)
 	}
-	_, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "decade"})
+	_, err = b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{Step: "decade"})
 	ledgertest.Code(t, err, "invalid_request")
-	_, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-03-02", To: "2026-03-01", Step: "month"})
+	_, err = b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-03-02", To: "2026-03-01", Step: "month"})
 	ledgertest.Code(t, err, "invalid_request")
 }
 
@@ -201,7 +205,7 @@ func TestNetWorth(t *testing.T) {
 func TestNetWorthByDayAndWeek(t *testing.T) {
 	b, _, _ := report(t)
 	joint := func(from, to ledger.Date, step string) (points []string) {
-		out, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: from, To: to, Step: step})
+		out, err := b.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{From: from, To: to, Step: step})
 		b.Must(err)
 		return worth(out)
 	}
@@ -216,7 +220,7 @@ func TestNetWorthByDayAndWeek(t *testing.T) {
 	if got := joint("2026-02-27", "2026-02-28", "day"); len(got) != 2 || got[1] != "CHF 2026-02-28 423.00" {
 		t.Fatalf("two days = %v", got)
 	}
-	_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: "2020-01-01", Step: "day"})
+	_, err := b.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{From: "2020-01-01", Step: "day"})
 	ledgertest.Code(t, err, "invalid_request")
 }
 
@@ -268,7 +272,7 @@ func TestNetWorthCrossCheck(t *testing.T) {
 		}
 	}
 	for _, who := range []store.Who{b.Alice, b.Bruno, b.Chloe} {
-		out, err := b.NetWorth(ctx, who, ledger.NetWorthQuery{From: "2026-01-01", To: "2026-12-20", Step: "month"})
+		out, err := b.NetWorth(ctx, who, reports.NetWorthQuery{From: "2026-01-01", To: "2026-12-20", Step: "month"})
 		b.Must(err)
 		for _, c := range out.Currencies {
 			for i := 1; i < len(c.Points); i++ {
@@ -296,7 +300,7 @@ func TestNetWorthAutoStep(t *testing.T) {
 		b.Must(err)
 	}
 	francs := func(from, to ledger.Date) (days []ledger.Date) {
-		out, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: from, To: to, Step: "auto"})
+		out, err := b.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{From: from, To: to, Step: "auto"})
 		b.Must(err)
 		for _, p := range out.Currencies[0].Points {
 			days = append(days, p.Date)
@@ -343,7 +347,7 @@ func TestNetWorthGap(t *testing.T) {
 	b.Must(err)
 	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-05T10:00:00Z' WHERE id = $1", b.Dollars)
 	b.Must(err)
-	out, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-04-01", Step: "day"})
+	out, err := b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-04-01", Step: "day"})
 	b.Must(err)
 	for _, c := range out.Currencies {
 		if c.Currency != "USD" {
@@ -372,10 +376,10 @@ func TestNetWorthOfOneAccount(t *testing.T) {
 	coin := b.Holding(b.Alice, b.Joint, "Sample Coin", "COIN", "USD")
 	b.Trade(b.Alice, ledgertest.Deal(coin, "2026-03-02", "in", "0.5", "10.00", ""))
 	b.Must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-04-01", "30"))
-	of := func(who store.Who, account uuid.UUID) (ledger.NetWorthReport, error) {
-		return b.NetWorth(ctx, who, ledger.NetWorthQuery{Step: "auto", Account: &account})
+	of := func(who store.Who, account uuid.UUID) (reports.NetWorthReport, error) {
+		return b.NetWorth(ctx, who, reports.NetWorthQuery{Step: "auto", Account: &account})
 	}
-	ends := func(out ledger.NetWorthReport) (s []string) {
+	ends := func(out reports.NetWorthReport) (s []string) {
 		for _, c := range out.Currencies {
 			p := c.Points[len(c.Points)-1]
 			s = append(s, string(p.Date)+" "+p.Balance.String()+" "+c.Currency)
@@ -439,7 +443,7 @@ func TestNetWorthTakesTomorrowAsTheAccountsPageDoes(t *testing.T) {
 	if joint.Balance.String() != "375.00" || joint.Values[0].String() != "130.00" {
 		t.Fatalf("joint = %+v", joint)
 	}
-	ends := func(q ledger.NetWorthQuery) (s []string) {
+	ends := func(q reports.NetWorthQuery) (s []string) {
 		out, err := b.NetWorth(ctx, b.Alice, q)
 		b.Must(err)
 		for _, c := range out.Currencies {
@@ -452,18 +456,18 @@ func TestNetWorthTakesTomorrowAsTheAccountsPageDoes(t *testing.T) {
 		return s
 	}
 	for _, step := range []string{"day", "month", "auto"} {
-		if got := ends(ledger.NetWorthQuery{Step: step, Account: &b.Joint}); !slices.Equal(got, []string{"505.00 CHF"}) {
+		if got := ends(reports.NetWorthQuery{Step: step, Account: &b.Joint}); !slices.Equal(got, []string{"505.00 CHF"}) {
 			t.Fatalf("%s, joint = %v", step, got)
 		}
-		if got := ends(ledger.NetWorthQuery{Step: step, Account: &next.ID}); !slices.Equal(got, []string{"7.00 CHF"}) {
+		if got := ends(reports.NetWorthQuery{Step: step, Account: &next.ID}); !slices.Equal(got, []string{"7.00 CHF"}) {
 			t.Fatalf("%s, opening tomorrow = %v", step, got)
 		}
-		if got, want := ends(ledger.NetWorthQuery{Step: step}), ledgertest.Totals(list); !slices.Equal(got, want) {
+		if got, want := ends(reports.NetWorthQuery{Step: step}), ledgertest.Totals(list); !slices.Equal(got, want) {
 			t.Fatalf("%s, whole = %v, the accounts page says %v", step, got, want)
 		}
 	}
 	// 395 and ten units at the price of the buy.
-	if got := ends(ledger.NetWorthQuery{Step: "day", To: "2026-04-15", Account: &b.Joint}); !slices.Equal(got, []string{"495.00 CHF"}) {
+	if got := ends(reports.NetWorthQuery{Step: "day", To: "2026-04-15", Account: &b.Joint}); !slices.Equal(got, []string{"495.00 CHF"}) {
 		t.Fatalf("to today = %v", got)
 	}
 }
@@ -480,7 +484,7 @@ func TestNetWorthOfAClosedAccount(t *testing.T) {
 	b.Create(b.Alice, spend)
 	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-08T10:00:00Z' WHERE id = $1", old.ID)
 	b.Must(err)
-	line := func(q ledger.NetWorthQuery) (s []string) {
+	line := func(q reports.NetWorthQuery) (s []string) {
 		q.Account = &old.ID
 		out, err := b.NetWorth(ctx, b.Alice, q)
 		b.Must(err)
@@ -495,24 +499,24 @@ func TestNetWorthOfAClosedAccount(t *testing.T) {
 		{"day", "2026-04-06 25.00"}, {"week", "2026-03-31 40.00"}, {"month", "2026-03-31 40.00"},
 		{"quarter", "2026-03-31 40.00"}, {"auto", "2026-03-31 40.00"},
 	} {
-		got := line(ledger.NetWorthQuery{Step: test.step})
+		got := line(reports.NetWorthQuery{Step: test.step})
 		if len(got) < 2 || got[len(got)-1] != "2026-04-07 25.00" || got[len(got)-2] != test.before {
 			t.Fatalf("%s = %v", test.step, got)
 		}
 	}
 	for _, from := range []ledger.Date{"2026-04-08", "2026-04-15"} {
-		if got := line(ledger.NetWorthQuery{Step: "day", From: from}); got != nil {
+		if got := line(reports.NetWorthQuery{Step: "day", From: from}); got != nil {
 			t.Fatalf("from %s = %v", from, got)
 		}
 	}
 	// A day asked for before the closing stays the last.
-	if got := line(ledger.NetWorthQuery{Step: "day", From: "2026-04-01", To: "2026-04-02"}); !slices.Equal(got, []string{"2026-04-01 40.00", "2026-04-02 40.00"}) {
+	if got := line(reports.NetWorthQuery{Step: "day", From: "2026-04-01", To: "2026-04-02"}); !slices.Equal(got, []string{"2026-04-01 40.00", "2026-04-02 40.00"}) {
 		t.Fatalf("to = %v", got)
 	}
 }
 
 // parts says each day its balance, its part of securities and what it lacks.
-func parts(out ledger.NetWorthReport) (s []string) {
+func parts(out reports.NetWorthReport) (s []string) {
 	for _, c := range out.Currencies {
 		for _, p := range c.Points {
 			text := c.Currency + " " + string(p.Date)
@@ -545,7 +549,7 @@ func TestNetWorthTellsSecuritiesApart(t *testing.T) {
 	b.Must(b.SetPrice(ctx, b.David, h.ID, "2026-03-02", "100"))
 	b.Trade(b.David, ledgertest.Deal(h, "2026-04-02", "out", "3", "", ""))
 
-	out, err := b.NetWorth(ctx, b.David, ledger.NetWorthQuery{From: "2026-01-31", Step: "month"})
+	out, err := b.NetWorth(ctx, b.David, reports.NetWorthQuery{From: "2026-01-31", Step: "month"})
 	b.Must(err)
 	// Before the movement, without a price, valued, all sold.
 	want := []string{"CHF 2026-01-31 1000.00 -", "CHF 2026-02-28 1000.00 - Sample Fund",
@@ -572,8 +576,8 @@ func TestNetWorthOfSecuritiesAlone(t *testing.T) {
 	no := false
 	b.Must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Joint, InTotal: &no}}))
 
-	alone := func(who store.Who, from ledger.Date) ledger.NetWorthReport {
-		out, err := b.NetWorth(ctx, who, ledger.NetWorthQuery{From: from, Step: "day", Securities: true})
+	alone := func(who store.Who, from ledger.Date) reports.NetWorthReport {
+		out, err := b.NetWorth(ctx, who, reports.NetWorthQuery{From: from, Step: "day", Securities: true})
 		b.Must(err)
 		return out
 	}
@@ -598,6 +602,6 @@ func TestNetWorthOfSecuritiesAlone(t *testing.T) {
 	if got := parts(seen); !slices.Equal(got, []string{"CHF 2026-04-15 10.00 -"}) || seen.LeftOut != 1 {
 		t.Fatalf("Bruno = %q, %d", got, seen.LeftOut)
 	}
-	_, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "day", Securities: true, Account: &b.Joint})
+	_, err = b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{Step: "day", Securities: true, Account: &b.Joint})
 	ledgertest.InvalidField(t, err, "securities")
 }
