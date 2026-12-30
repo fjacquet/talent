@@ -40,7 +40,7 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 			written(t, c.Code+" "+l, title)
 		}
 	}
-	for _, words := range []map[string]map[string]string{TaxWords, exportWords} {
+	for _, words := range []map[string]map[string]string{TaxWords, ExportWords} {
 		for _, l := range terms.Languages {
 			if got, want := slices.Sorted(maps.Keys(words[l])), slices.Sorted(maps.Keys(words["fr"])); !slices.Equal(got, want) {
 				t.Errorf("%s: words %v, want %v", l, got, want)
@@ -54,7 +54,7 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 		}
 	}
 	for _, l := range terms.Languages {
-		written(t, "notice "+l, readmes[l])
+		written(t, "notice "+l, Readmes[l])
 	}
 }
 

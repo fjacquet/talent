@@ -423,7 +423,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 		if err != nil {
 			return err
 		}
-		if _, err := io.WriteString(f, readmes[language]); err != nil {
+		if _, err := io.WriteString(f, Readmes[language]); err != nil {
 			return err
 		}
 		if f, err = create("talent.json", zip.Deflate); err != nil {
@@ -812,7 +812,8 @@ func (s *Service) eachOperation(ctx context.Context, tx pgx.Tx, accounts []Expor
 	return nil
 }
 
-var exportWords = map[string]map[string]string{
+// ExportWords are the words of the files of an export, by language.
+var ExportWords = map[string]map[string]string{
 	"fr": {"header": "date;bénéficiaire;catégorie;note;montant;devise;état;virement vers", "planned": "prévue", "posted": "enregistrée",
 		"cancelled": "annulée", "not_shared": "compte non partagé", "awaited": "autre moitié attendue"},
 	"en": {"header": "date;payee;category;note;amount;currency;state;transfer to", "planned": "planned", "posted": "posted",
@@ -845,7 +846,7 @@ func fileName(name string, used map[string]bool) string {
 
 func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, uint16) (io.Writer, error), doc *Document,
 	language string) error {
-	words := exportWords[language]
+	words := ExportWords[language]
 	categories, names := map[uuid.UUID]string{}, map[string]string{}
 	for _, c := range doc.Categories {
 		categories[c.ID] = cmp.Or(s.NamesOf(c.Name)[language], c.Name)
@@ -901,8 +902,8 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 	return nil
 }
 
-// readmes are the notice of the ZIP, by language.
-var readmes = map[string]string{
+// Readmes are the notice of the ZIP, by language.
+var Readmes = map[string]string{
 	"fr": `Talent : export de vos données
 
 Ce qu'il y a ici
