@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/ledger/securities"
@@ -198,12 +199,12 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 	}
 	// An import is taken back in sets: it also leaves bank lines, may have moved an opening, and may
 	// have written movements.
-	id, moved, err := ImportOfTx(ctx, tx, seq)
+	id, moved, err := imports.ImportOfTx(ctx, tx, seq)
 	if err != nil {
 		return err
 	}
 	if id != nil {
-		if err := PatientTx(ctx, tx); err != nil {
+		if err := imports.PatientTx(ctx, tx); err != nil {
 			return err
 		}
 		return s.TakeBackImportTx(ctx, tx, next, seq, *id, moved, steps)
@@ -361,7 +362,7 @@ func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other b
 		}
 		return true, p, nil, err
 	}
-	if id, _, err := ImportOfTx(ctx, tx, seq); err != nil {
+	if id, _, err := imports.ImportOfTx(ctx, tx, seq); err != nil {
 		return false, p, nil, err
 	} else if id != nil {
 		p, steps, err = s.CheckImportTx(ctx, tx, seq, *id)

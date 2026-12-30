@@ -8,6 +8,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/plan"
@@ -371,10 +372,10 @@ func (s *Service) exportChoices(ctx context.Context, tx pgx.Tx, doc *Document) (
 		doc.Reports, err = s.SavedReportsTx(ctx, tx)
 	}
 	if err == nil {
-		doc.Rules, err = RulesTx(ctx, tx)
+		doc.Rules, err = imports.RulesTx(ctx, tx)
 		// A rule may name an account that its author reads no longer: it is not in the export, and a
 		// family could not be made again with it.
-		doc.Rules = slices.DeleteFunc(doc.Rules, func(r ImportRule) bool {
+		doc.Rules = slices.DeleteFunc(doc.Rules, func(r imports.ImportRule) bool {
 			return r.Account != nil && s.db.Require(ctx, tx, *r.Account, terms.LevelRead) != nil
 		})
 	}

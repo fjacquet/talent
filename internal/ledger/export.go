@@ -16,6 +16,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
@@ -63,7 +64,7 @@ type Document struct {
 	Claims     []ExportClaim         `json:"claims,omitempty"`
 	Ignored    []ExportIgnored       `json:"ignored_regulars,omitempty"`
 	Reports    []reports.SavedReport `json:"saved_reports"`
-	Rules      []ImportRule          `json:"import_rules"`
+	Rules      []imports.ImportRule  `json:"import_rules"`
 	Holdings   []securities.Holding  `json:"holdings,omitempty"`
 	Trades     []securities.Trade    `json:"trades,omitempty"`
 	Prices     []ExportPrice         `json:"prices,omitempty"`

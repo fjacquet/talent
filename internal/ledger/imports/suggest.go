@@ -1,4 +1,4 @@
-package ledger
+package imports
 
 import (
 	"context"
@@ -69,7 +69,7 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 		}
 	}
 	// Equality, never "contains": a brand may be a surname.
-	brand := s.Brand(key)
+	brand := s.names.Brand(key)
 	if !brand && !trades && own >= 2 || slices.ContainsFunc(strings.Fields(base.LabelKey(text)), func(w string) bool { return movesInText[w] }) {
 		return ""
 	}

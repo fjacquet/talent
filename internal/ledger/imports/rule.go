@@ -1,4 +1,4 @@
-package ledger
+package imports
 
 import (
 	"cmp"
@@ -465,7 +465,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		for i, c := range changes {
 			ids[i], after[c.ID] = c.ID, c.After
 		}
-		old, err := s.OperationsTx(ctx, tx, ids)
+		old, err := s.entries.OperationsTx(ctx, tx, ids)
 		if err != nil {
 			return err
 		}

@@ -1,4 +1,4 @@
-package ledger
+package imports
 
 import (
 	"bytes"
@@ -137,7 +137,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		}
 	}
 	for _, m := range d.moves {
-		if err := s.MoveOpeningTx(ctx, tx, seq, m.account, m.balance, m.date); err != nil {
+		if err := s.accounts.MoveOpeningTx(ctx, tx, seq, m.account, m.balance, m.date); err != nil {
 			return out, err
 		}
 	}
@@ -145,7 +145,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 
 	c := &commitRun{d: d, who: who, seq: seq, at: s.db.Now().UTC().Truncate(time.Microsecond), out: out,
 		paired: map[*importRow]uuid.UUID{}}
-	if c.latest, err = s.LatestTx(ctx, tx); err != nil {
+	if c.latest, err = s.entries.LatestTx(ctx, tx); err != nil {
 		return c.out, err
 	}
 	if err := s.linkRows(ctx, tx, c, linking); err != nil {
@@ -167,7 +167,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	}
 	// Two files read meanwhile say nothing: what was written is checked once more, under the lock.
 	slices.SortFunc(c.moved, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-	if err := s.CheckHeldTx(ctx, tx, slices.Compact(c.moved)...); err != nil {
+	if err := s.securities.CheckHeldTx(ctx, tx, slices.Compact(c.moved)...); err != nil {
 		return c.out, err
 	}
 	if err := insertBankLines(ctx, tx, d.id, c.lines); err != nil {
@@ -281,7 +281,7 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 		linked[target(r)] = true
 	}
 	for _, r := range linking {
-		cur, err := s.OperationTx(ctx, tx, target(r))
+		cur, err := s.entries.OperationTx(ctx, tx, target(r))
 		if err != nil {
 			return err
 		}
@@ -302,11 +302,11 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 		// file links is left to its row.
 		var other *entries.Operation
 		if cur.State == "planned" {
-			if other, err = s.PartnerTx(ctx, tx, cur); err != nil {
+			if other, err = s.entries.PartnerTx(ctx, tx, cur); err != nil {
 				return err
 			}
 		}
-		if err := s.ApplyTx(ctx, tx, c.seq, "link", cur, &next, 0); err != nil {
+		if err := s.entries.ApplyTx(ctx, tx, c.seq, "link", cur, &next, 0); err != nil {
 			return err
 		}
 		c.line(r, cur.ID)
@@ -318,7 +318,7 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 				day := terms.Date(rowDate(row))
 				both.OperatedOn = &day
 			}
-			if err := s.ApplyTx(ctx, tx, c.seq, "link", other, &both, 0); err != nil {
+			if err := s.entries.ApplyTx(ctx, tx, c.seq, "link", other, &both, 0); err != nil {
 				return err
 			}
 			c.wrote(both.Account)
@@ -514,7 +514,7 @@ func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []entries.S
 // join gives the transfer id that a new side takes to be the other half of the operation id: that of
 // its transfer, else a new one, which its single line takes; wrote hears of the account then.
 func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, wrote func(uuid.UUID)) (*uuid.UUID, error) {
-	cur, err := s.OperationTx(ctx, tx, id)
+	cur, err := s.entries.OperationTx(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +534,7 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 	l.Kind, l.Category, l.Transfer, l.Refund, l.Excluded, l.BudgetShift = "transfer", nil, &transfer, false, false, 0
 	next.Splits = []entries.Split{l}
 	wrote(cur.Account)
-	return &transfer, s.ApplyTx(ctx, tx, seq, "link", cur, &next, 0)
+	return &transfer, s.entries.ApplyTx(ctx, tx, seq, "link", cur, &next, 0)
 }
 
 // resolvePayees is ResolvePayeeTx for many rows at once.

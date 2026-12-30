@@ -1,4 +1,4 @@
-package ledger
+package imports
 
 import (
 	"context"
@@ -22,7 +22,7 @@ func (s *Service) previewLogos(ctx context.Context, tx pgx.Tx, p *Preview) error
 		return nil
 	}
 	rows, err := tx.Query(ctx, `SELECT p.name, logo.id FROM (`+names.PayeesByName+`) p(name, id, stored)
-		JOIN logo ON logo.space_id = `+base.CurSpace+` AND logo.payee_id = p.id`+s.ReadableLogo(), wanted)
+		JOIN logo ON logo.space_id = `+base.CurSpace+` AND logo.payee_id = p.id`+s.entries.ReadableLogo(), wanted)
 	if err != nil {
 		return err
 	}

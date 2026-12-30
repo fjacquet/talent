@@ -10,6 +10,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
@@ -34,6 +35,7 @@ type (
 	reportsService    = reports.Service
 	planService       = plan.Service
 	taxService        = tax.Service
+	importsService    = imports.Service
 )
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
@@ -49,11 +51,10 @@ type Service struct {
 	*reportsService
 	*planService
 	*taxService
+	*importsService
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
 	db        *base.DB
-	// Suggests says that an AI service is set: previews then say how many merchants it could be asked about.
-	Suggests bool
 }
 
 // New returns the service on the talent_app pool.
@@ -76,6 +77,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 	s.reportsService = reports.New(books, s.entriesService, s.securitiesService)
 	s.planService = plan.New(books, s.namesService, s.entriesService, s.budgetsService)
 	s.taxService = tax.New(books, s.namesService, s.entriesService, s.claimsService, s.loansService, s.securitiesService, s.reportsService)
+	s.importsService = imports.New(books, s.accountsService, s.namesService, s.entriesService, s.securitiesService, s.planService)
 	return s
 }
 

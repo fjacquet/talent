@@ -1,4 +1,4 @@
-package ledger_test
+package imports_test
 
 import (
 	"os"
@@ -153,7 +153,7 @@ func TestADoubtfulRowAlreadyImportedCanBeAddedAllTheSame(t *testing.T) {
 // Every decision and reason the server gives is one the contract names: the screens have a sentence
 // for each of those.
 func TestEveryReasonIsInTheContract(t *testing.T) {
-	contract, err := os.ReadFile("../../api/openapi.yaml")
+	contract, err := os.ReadFile("../../../api/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,8 +165,8 @@ func TestEveryReasonIsInTheContract(t *testing.T) {
 	var given []string
 	line := regexp.MustCompile(`(?m)^.*(\breason\b|\.reason\b|refuse\(|reject\().*$`)
 	word := regexp.MustCompile(`"([a-z_]+)"`)
-	for _, file := range []string{"import_decide.go", "import_commit.go", "import_history.go", "../../statement/camt.go", "../../statement/revolut.go",
-		"../../statement/viseca.go", "../../statement/mapped.go", "../../statement/table.go", "../../statement/securities.go", "import_securities.go", "../../statement/camtcsv.go"} {
+	for _, file := range []string{"decide.go", "commit.go", "history.go", "../../../statement/camt.go", "../../../statement/revolut.go",
+		"../../../statement/viseca.go", "../../../statement/mapped.go", "../../../statement/table.go", "../../../statement/securities.go", "securities.go", "../../../statement/camtcsv.go"} {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -218,11 +218,11 @@ func outcome(r ledger.PreviewRow) string {
 
 // The preview says it, the books hold it: every kind of row, with every kind of answer.
 func TestTheBooksHoldWhatThePreviewSays(t *testing.T) {
-	camtTest, err := os.ReadFile("../../statement/testdata/camt053.xml")
+	camtTest, err := os.ReadFile("../../../statement/testdata/camt053.xml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	visecaTest, err := os.ReadFile("../../statement/testdata/viseca.csv")
+	visecaTest, err := os.ReadFile("../../../statement/testdata/viseca.csv")
 	if err != nil {
 		t.Fatal(err)
 	}
