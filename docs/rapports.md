@@ -13,6 +13,8 @@ Voir [Se repérer](utiliser.md#se-reperer). Ils demandent le réseau.
 
 ## Dépenses et revenus
 
+![Les dépenses d'un mois par catégorie, et le diagramme d'où vient l'argent et où il va](images/rapports.webp)
+
 Choisissez une période (mois, trimestre, année, ou deux dates libres), puis les dépenses ou les
 revenus. **Affiner** change le groupement (par **catégorie**, par **tiers** ou par **compte**), la comparaison,
 les comptes et le type de graphique ; fermé, il dit ce qui est changé. Chaque devise a son propre bloc :
@@ -99,6 +101,8 @@ et blanc, avec la période et la date d'impression.
 
 ## Patrimoine net
 
+![Le patrimoine net, une courbe par devise](images/patrimoine.webp)
+
 Une [courbe](utiliser.md#lire-une-courbe) par devise donne le solde de vos comptes, valeur des titres
 comprise : un point par jour sur **1 mois** et sur **1 an** ; **Tout** part du premier compte, avec un point
 par jour, semaine, mois ou trimestre, le plus fin qui tient en 400 points. Le dernier point est aujourd'hui.
@@ -117,6 +121,8 @@ cours est nommé, jamais compté zéro.
   comptes manquent pour cette raison.
 
 ## Bilan annuel
+
+![Le bilan annuel : reçu et dépensé, patrimoine au début et à la fin, premiers tiers](images/bilan.webp)
 
 **Bilans > Bilan annuel** : une page par année, à lire ou à imprimer. Reçu, dépensé et taux
 d'épargne ; patrimoine au début et à la fin de l'année, prévoyance à part ; les cinq premiers tiers en

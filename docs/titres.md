@@ -94,6 +94,8 @@ s'annule et ne se supprime que depuis le mouvement. « Défaire » reprend les d
 
 ## Ma bourse
 
+![Ma bourse : la valeur et le gain, avec leur courbe](images/titres.webp)
+
 La page **Ma bourse** (**Placements > Ma bourse**, adresse `/portfolio` ; aussi depuis **Vérifier** et depuis
 l'accueil) réunit les positions de tous les comptes que vous lisez,
 dans le total ou non, par devise du cours. En haut, par devise, la courbe de leur valeur sur **1 mois**,

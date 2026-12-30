@@ -5,6 +5,10 @@ navigateur, sur téléphone comme sur ordinateur.
 
 *This documentation is in French. The application itself is in French, English, German and Italian.*
 
+![L'accueil de Talent sur un ordinateur](images/accueil.webp)
+
+*Toutes les captures montrent la famille fictive de la démonstration.*
+
 !!! warning "Avant la version 1"
     Des écrans peuvent encore changer. Gardez vos relevés de banque et
     vérifiez vos sauvegardes.

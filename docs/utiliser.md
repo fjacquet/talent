@@ -53,6 +53,8 @@ ordinateur, le bouton **⋯** (**Autres actions**) sur un téléphone.
 
 ## L'accueil
 
+![L'accueil sur un ordinateur : la situation par devise, le reste à vivre, la bourse, les dépenses du mois et ce qui vient](images/accueil.webp)
+
 L'accueil répond d'abord à ces questions.
 
 - **Ma situation** : le total de chaque devise, comme sur la page Comptes, et ce qu'il a fait **depuis un
@@ -87,6 +89,8 @@ gardent leur courbe. Un titre sans cours n'est pas un zéro : sa devise reste, e
 la devise du premier compte garde sa courbe. Son passé reste sur la page de ses comptes.
 
 ## Le reste à vivre
+
+![Le reste à vivre sur un téléphone, avec le calcul ligne par ligne](images/reste-a-vivre-telephone.webp){ width="300" }
 
 Sur l'accueil, sous la situation, et en tête de l'écran **Prévision** : ce qu'il reste à dépenser **jusqu'au
 prochain revenu**, et par jour. En ligne seulement. Toucher la carte ouvre le calcul, une ligne par élément.
@@ -173,6 +177,8 @@ revenu. Le titulaire du compte voit aussi le plafond des salariés affiliés à 
 
 ## Suivre le solde d'un compte
 
+![Les comptes, avec un total par devise](images/comptes.webp)
+
 La page d'un compte donne le solde, puis **Saisir une opération** et **Contrôler avec la banque** (pas pour un
 [compte de titres](controler.md)). Elle montre
 la [courbe](#lire-une-courbe) du solde (sur un téléphone, repliée sous **Évolution du solde**), comme celle du
@@ -206,6 +212,8 @@ choisir le type de graphique (**Sankey** ou **Barres**, **Cumul** ou **Par mois*
 le choix.
 
 ## Saisir une dépense ou un revenu
+
+![La saisie d'une dépense sur un téléphone : montant, tiers, catégorie, compte](images/saisie-telephone.webp){ width="300" }
 
 Touchez **+**, tapez le montant, puis le commerçant. La catégorie se propose seule quand le nom est
 [connu](categories.md). On peut calculer dans le montant, par exemple `12,50+3,80`.
@@ -293,6 +301,8 @@ reste (franchise, quote-part).
 Un remboursement arrivé sur un compte que vous ne lisez pas ne se voit pas : l'attente vous paraît ouverte.
 
 ## Retrouver une opération
+
+![La liste des opérations, par jour, avec la recherche et les filtres](images/operations.webp)
 
 La liste **Toutes les opérations** est dans **Au quotidien > Opérations** ; avec le menu simple du téléphone,
 on y va par **Chercher** ou **Tout voir** dans **Vérifier**. Sur un téléphone, les opérations à venir y tiennent

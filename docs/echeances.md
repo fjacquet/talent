@@ -15,6 +15,8 @@ Une échéance du 31 tombe le dernier jour des mois plus courts, puis revient au
 
 ## La page Échéances
 
+![Les échéances à venir et ce qui se répète](images/echeances.webp)
+
 On l'ouvre par **Budget > Échéances** (sur un téléphone, avec le menu complet) ou depuis l'accueil (**À venir**
 ou **Échéances**, « Tout voir »). En tête, la **prochaine échéance**. **Nouvelle échéance**, en haut à droite
 (sous **⋯** sur un téléphone), ouvre la saisie avec **Répéter** déjà réglé sur chaque mois. Les
