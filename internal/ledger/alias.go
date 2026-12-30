@@ -8,11 +8,12 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/statement"
 )
 
 // An alias is a name above payees: it takes those whose name begins with one of its starts, in whole
@@ -338,33 +339,4 @@ func proposeAliases(names []namedCategory, have aliases, refused []string, brand
 	}
 	slices.SortFunc(out, func(a, b AliasProposal) int { return cmp.Or(b.Count-a.Count, cmp.Compare(a.Start, b.Start)) })
 	return out[:min(maxProposals, len(out))]
-}
-
-// underAliases puts the rows of payees that one alias takes under a row of their own, a single one too: two
-// periods are then compared alike. bad gets the currencies of the sums that no amount can hold.
-func underAliases(rows map[spendingKey]ReportRow, index aliases, bad map[string]bool) (map[spendingKey]ReportRow, map[spendingKey][]ReportRow) {
-	out, children, names := map[spendingKey]ReportRow{}, map[spendingKey][]ReportRow{}, map[uuid.UUID]string{}
-	for k, row := range rows {
-		if a := index.of(row.Name); row.ID != nil && a != nil {
-			group := spendingKey{k.currency, k.spent, a.ID}
-			children[group], names[a.ID] = append(children[group], row), a.Name
-		} else {
-			out[k] = row
-		}
-	}
-	for k, list := range children {
-		var total apdSum
-		count := 0
-		for _, row := range list {
-			total.add(row.Total)
-			count += row.Count // an operation has one payee
-		}
-		sum, fits := total.money(k.currency)
-		if !fits {
-			bad[k.currency] = true
-			continue
-		}
-		out[k] = ReportRow{ID: &k.top, Name: names[k.top], Total: sum, Count: count, Alias: true}
-	}
-	return out, children
 }
