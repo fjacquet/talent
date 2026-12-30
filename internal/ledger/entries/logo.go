@@ -77,13 +77,13 @@ func (s *Service) DeleteLogo(ctx context.Context, who store.Who, of LogoOf, id u
 	}))
 }
 
-// ReadableLogo says again in SQL who reads a logo: who sees what carries it.
+// ReadableLogo says again in SQL who reads a logo: who sees what carries it. The query must name the table
+// logo; this filters no space.
 func (s *Service) ReadableLogo() string {
 	if s.db.SkipAccessChecks() {
 		return ""
 	}
 	// The payee of that logo alone, by its key: a list of all those seen calls is_member for each of them.
-	// Every query that takes this names the table logo.
 	return " AND (account_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
 		" AND user_id = " + base.CurUser + ") OR EXISTS (SELECT FROM payee p WHERE p.space_id = logo.space_id" +
 		" AND p.id = logo.payee_id AND (p.shared OR p.owner_id = " + base.CurUser + ")))"

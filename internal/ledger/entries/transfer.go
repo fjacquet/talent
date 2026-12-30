@@ -264,7 +264,8 @@ func (s *Service) CreateTransfer(ctx context.Context, who store.Who, in Transfer
 }
 
 // EnterTransferTx writes the two drafts of the transfer id under seq, with every rule of a creation; it checks
-// itself that the caller may edit both accounts.
+// itself that the caller may edit both accounts. out and arrival must come from TransferInput.Drafts with this
+// id, which is what checks amounts, sign, fee and that the two accounts differ.
 func (s *Service) EnterTransferTx(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, id uuid.UUID,
 	out, arrival *Operation) (result Transfer, err error) {
 	want := []*Operation{out, arrival}
