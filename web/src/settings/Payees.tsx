@@ -90,12 +90,14 @@ export function Payees() {
             .filter((a) => under.has(a.id) || fold(a.name).includes(fold(search.trim())))
             .map((a) => (
               <section key={a.id} aria-label={a.name}>
+                <div className="page-actions">
                 <h2>
                   {a.name} <small className="hint">{t('payeeAlias')}</small>
                 </h2>
                 <Button aria-label={`${t('edit')} : ${a.name}`} onPress={() => setDraft(a)}>
                   {t('edit')}
                 </Button>
+                </div>
                 {under.has(a.id) && (
                   <details open={!!search.trim() || undefined}>
                     <summary>{t('aliasPayees', { count: under.get(a.id)!.length })}</summary>

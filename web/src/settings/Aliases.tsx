@@ -96,10 +96,9 @@ export function Proposals({ proposals, onOpen }: { proposals: Proposal[]; onOpen
         <ul className="list" aria-label={t('aliasProposals', { count: proposals.length })}>
           {proposals.map((p) => (
             <li key={p.start}>
-              <span>
-                {p.name}
-                <small className="hint">{[...p.payees, ...(p.count > p.payees.length ? ['…'] : [])].join(' · ')}</small>
-              </span>
+              <strong>{p.name}</strong>
+              <p className="hint">{[...p.payees, ...(p.count > p.payees.length ? ['…'] : [])].join(' · ')}</p>
+              <div className="page-actions">
               <Button aria-label={`${t('aliasAccept')} : ${p.name}`} onPress={() => onOpen({ name: p.name, starts: [p.start], category_id: p.category_id })}>
                 {t('aliasAccept')}
               </Button>
@@ -116,6 +115,7 @@ export function Proposals({ proposals, onOpen }: { proposals: Proposal[]; onOpen
               >
                 {t('aliasRefuse')}
               </Button>
+              </div>
             </li>
           ))}
         </ul>
