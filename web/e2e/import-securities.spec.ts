@@ -34,7 +34,7 @@ const file = {
   ),
 }
 
-test('a file of securities: positions, movements, a sale refused, and the undo', async ({ page, server, authenticator: _ }) => {
+test('a file of securities: positions, movements, a sale refused, and the undo', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   test.setTimeout(240_000)
   await start(page, server)
   const space = await spaceId(page)

@@ -72,7 +72,7 @@ test('checking works without network', async ({ page, server, context, browser, 
   await noe.context.close()
 })
 
-test('read and add without network, sent once each, and seen elsewhere', async ({ page, server, context, browser, authenticator: _ }) => {
+test('read and add without network, sent once each, and seen elsewhere', { tag: '@essential' }, async ({ page, server, context, browser, authenticator: _ }) => {
   const { space } = await books(page, server)
   await context.setOffline(true)
   await page.reload()

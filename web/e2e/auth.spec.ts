@@ -6,7 +6,7 @@ test.use({ locale: 'fr-CH' })
 
 const myID = async (page: Page): Promise<string> => (await (await page.request.get('/api/v1/me')).json()).id
 
-test('accept invitation', async ({ page, server, authenticator }) => {
+test('accept invitation', { tag: '@essential' }, async ({ page, server, authenticator }) => {
   const link = server.talent('invite-space')
   const urls: string[] = []
   page.on('request', (request) => urls.push(`${request.url()} ${request.headers().referer ?? ''}`))
@@ -47,7 +47,7 @@ test('accept invitation', async ({ page, server, authenticator }) => {
   await expect(page.locator('.codes')).toHaveCount(0)
 })
 
-test('sign in, sign out', async ({ page, server, authenticator: _ }) => {
+test('sign in, sign out', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   await register(page, server)
   await openApp(page)
   await signOut(page)
@@ -61,7 +61,7 @@ test('sign in, sign out', async ({ page, server, authenticator: _ }) => {
   await expect(title(page, 'Famille Exemple')).toBeVisible()
 })
 
-test('recovery code', async ({ page, server, authenticator }) => {
+test('recovery code', { tag: '@essential' }, async ({ page, server, authenticator }) => {
   const [code] = await register(page, server)
   await openApp(page)
   await signOut(page)

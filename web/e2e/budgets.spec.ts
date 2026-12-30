@@ -112,7 +112,7 @@ test('budget and goal, from the past months to the operations of a line', async 
   await shot('budgets-dark')
 })
 
-test('the budget answers first, then asks for the month', async ({ page, server, authenticator: _ }) => {
+test('the budget answers first, then asks for the month', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
   const courant = (await account(page, space, 'Courant', 'CHF', '5000')).id

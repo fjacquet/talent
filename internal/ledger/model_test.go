@@ -14,6 +14,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // Well under what forty seeds gave at the least (34, 17, 4 and 15), so that none fails by chance.
@@ -63,6 +64,7 @@ type model struct {
 
 // step holds, for the operations that an action changed, what was there; nil when it was not.
 type step struct {
+	ref     uuid.UUID
 	entries map[uuid.UUID]*entry
 	facts   map[uuid.UUID]string
 }
@@ -255,18 +257,36 @@ func (m *model) both(transfer uuid.UUID, p entries.TransferPatch, currency map[u
 	m.set(in, i)
 }
 
-// check reads the books once and holds them against the model. undid says that person p
-// just undid an action: what that action had changed must be as it was before it.
-func (m *model) check(at, p int, undid bool) {
+// ofTransfer reports that an action touched a side of a transfer.
+func (m *model) ofTransfer(s step) bool {
+	for id, was := range s.entries {
+		if was != nil && was.transfer != uuid.Nil() || m.ops[id].transfer != uuid.Nil() {
+			return true
+		}
+	}
+	return false
+}
+
+// check reads the books once and holds them against the model. undid is the action that person p just
+// undid, if any: what that action had changed must be as it was before it.
+func (m *model) check(at, p int, undid uuid.UUID) {
 	t, b := m.t, m.b
 	t.Helper()
 	var last step
-	if undid {
-		if len(m.done[p]) == 0 {
+	if undid != uuid.Nil() {
+		i := slices.IndexFunc(m.done[p], func(s step) bool { return s.ref == undid })
+		if i < 0 {
 			t.Fatalf("step %d: undone, and nothing was done", at)
 		}
-		last = m.done[p][len(m.done[p])-1]
-		m.done[p] = m.done[p][:len(m.done[p])-1]
+		// The books pass over an action that they would refuse to take back: the other side of a
+		// transfer has changed since. Anything else is undone in its turn.
+		for _, passed := range m.done[p][i+1:] {
+			if !m.ofTransfer(passed) {
+				t.Fatalf("step %d: %s undone before the later %s", at, undid, passed.ref)
+			}
+		}
+		last = m.done[p][i]
+		m.done[p] = slices.Delete(m.done[p], i, i+1)
 		m.undone++
 		transfer, state := false, false
 		for id, e := range last.entries {
@@ -342,7 +362,7 @@ func (m *model) check(at, p int, undid bool) {
 			t.Fatalf("step %d: after the undo %s is %q, it was %q", at, id, content(now[id]), was)
 		}
 	}
-	changed := step{map[uuid.UUID]*entry{}, map[uuid.UUID]string{}}
+	changed := step{entries: map[uuid.UUID]*entry{}, facts: map[uuid.UUID]string{}}
 	ids := maps.Clone(m.beforeFacts)
 	maps.Copy(ids, now)
 	for id := range ids {
@@ -361,7 +381,10 @@ func (m *model) check(at, p int, undid bool) {
 			changed.entries[id] = nil
 		}
 	}
-	if !undid && len(changed.facts) > 0 {
+	if undid == uuid.Nil() && len(changed.facts) > 0 {
+		who := []store.Who{b.Alice, b.Bruno}[p]
+		b.Must(b.DB.Super.QueryRow(ctx, `SELECT action_ref FROM talent.change_log WHERE space_id = $1 AND author = $2
+			ORDER BY seq DESC LIMIT 1`, who.Space, who.User).Scan(&changed.ref))
 		m.done[p] = append(m.done[p], changed)
 	}
 	m.before, m.beforeFacts = maps.Clone(m.ops), now

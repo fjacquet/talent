@@ -2,17 +2,16 @@ GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 # The same version in ci.yml.
 GOLANGCI := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
-.PHONY: check go lint vuln security web-deps web e2e docs
+.PHONY: check go lint vuln security web-deps web e2e docs hooks
 
 check: go lint vuln security web e2e
 
-# CI cuts the two big packages over several machines: make go PKG=./internal/ledger SHARD=0 SHARDS=2
 PKG ?= ./...
-# The race detector is on; CI turns it off on pull requests (RACE=) and keeps it on main.
-RACE ?= -race
+# The race detector is on; CI keeps it for the check before a release (RACE=). It slows the tests so much
+# that two packages at a time are enough: each has its PostgreSQL.
+RACE ?= -race -p 2
 go:
-	go vet $(PKG)
-	go test $(RACE) -timeout 30m $(if $(SHARD),-run '^($(shell grep -hE '^func (Test|Example|Fuzz)' $(PKG)/*_test.go | sed 's/^func \([A-Za-z0-9_]*\).*/\1/' | sort | awk 'NR % $(SHARDS) == $(SHARD)' | paste -sd'|' -))$$') $(PKG)
+	go test $(RACE) -timeout 30m $(PKG)
 
 lint:
 	go run $(GOLANGCI) run
@@ -42,3 +41,7 @@ e2e: web-deps
 # The public site, built into site/. Needs uv.
 docs:
 	uvx --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs build --strict
+
+# Once per clone: lint and security before each push, since CI runs them before a release only.
+hooks:
+	git config core.hooksPath .githooks

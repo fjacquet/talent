@@ -13,7 +13,8 @@ test('sites and logos', async ({ page, server, authenticator: _ }) => {
   // Without a category, a name is looked up only if the list knows it: nothing leaves.
   await operation(page, space, id, '-5', 'CHF', { payee: 'Zorblat Quimper' })
   await page.goto('/settings/categories')
-  await page.getByRole('link', { name: 'Sites et logos' }).click()
+  // The menu has a link of the same name.
+  await page.locator('a.link-row', { hasText: 'Sites et logos' }).click()
   await expect(title(page, 'Sites et logos')).toBeVisible()
   await expect(page.getByText('Le serveur visitera les sites trouvés. Aucun nom n’est envoyé ailleurs.')).toBeVisible()
   await button(page, 'Chercher les sites et logos').click()

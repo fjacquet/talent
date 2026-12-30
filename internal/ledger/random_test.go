@@ -30,6 +30,12 @@ func TestRandomActions(t *testing.T) {
 		seed = s
 	}
 	t.Logf("TALENT_SEED=%d", seed)
+	t.Run("any", func(t *testing.T) { randomActions(t, seed) })
+	// An undo there passes over the last action, which the books would refuse to take back.
+	t.Run("passed over", func(t *testing.T) { randomActions(t, 18434933105113418198) })
+}
+
+func randomActions(t *testing.T, seed uint64) {
 	r := rand.New(rand.NewPCG(seed, 0))
 	b := ledgertest.New(t)
 	people := []store.Who{b.Alice, b.Bruno}
@@ -100,7 +106,7 @@ func TestRandomActions(t *testing.T) {
 		if aimed {
 			p, who, kind = 0, people[0], 8
 		}
-		var undid bool // the step undid an action
+		var undid uuid.UUID // the action that the step undid
 		switch kind {
 		case 0:
 			account := accounts[p][r.IntN(len(accounts[p]))]
@@ -178,7 +184,7 @@ func TestRandomActions(t *testing.T) {
 			told(preview)
 			var undone ledger.UndoResult
 			if undone, err = b.Undo(ctx, who, preview.ActionRef); err == nil {
-				undid = true
+				undid = undone.ActionRef
 				told(undone)
 			}
 			// What the preview allowed works.
@@ -325,7 +331,7 @@ func TestRandomActions(t *testing.T) {
 		}
 
 		if err != nil {
-			undid = false
+			undid = uuid.Nil()
 		}
 		if conflict != nil && conflict.Current != nil {
 			told(conflict.Current)

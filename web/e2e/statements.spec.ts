@@ -4,7 +4,7 @@ import { button, expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-test('check, adjust, validate, unlock', async ({ page, server, authenticator: _ }) => {
+test('check, adjust, validate, unlock', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   test.slow()
   await start(page, server)
   const space = await spaceId(page)
