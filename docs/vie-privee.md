@@ -74,8 +74,14 @@ commerce** (« Garage Dupont », ou le nom seul en un mot). Le service apprend c
 votre serveur ; ses conditions disent ce qu'il en garde.
 
 **Pour les cours des titres et de la crypto**, le serveur interroge **Yahoo Finance**. C'est allumé
-par défaut, mais rien ne part avant qu'une personne cherche une cotation : en ajoutant un titre à un
-compte, ou sur la page d'un titre. Partent alors le texte cherché (un symbole ou un ISIN, celui du titre
+par défaut.
+
+Pour [les marchés](titres.md#les-marches) de l'accueil, il demande le SMI, le S&P 500 et le Bitcoin **pour
+toutes les familles, avec ou sans titres** : au plus une fois par jour et par indice, et une fois de plus
+après un redémarrage. Seuls partent le symbole de l'indice (trois symboles fixes) et une date.
+
+Pour les titres de la famille, rien ne part avant qu'une personne cherche une cotation : en ajoutant un
+titre à un compte, ou sur la page d'un titre. Partent alors le texte cherché (un symbole ou un ISIN, celui du titre
 sur sa page) et, à l'ajout, **la date donnée avec le symbole** de la cotation choisie, pour son cours de
 ce jour-là. Ensuite, à l'ouverture de Talent et au plus une fois par jour pour chaque position détenue :
 son symbole confirmé, avec la date depuis laquelle les cours manquent (la première fois, celle du premier

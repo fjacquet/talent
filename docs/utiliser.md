@@ -32,7 +32,8 @@ Le menu du bas a deux formes. La forme **simple**, celle du départ, sert à vé
 **Accueil**, **Vérifier**, **+** (saisir), **Simuler**, **Avancé**
 
 - **Vérifier** : le total de chaque devise, **Chercher** une opération, les comptes et leurs soldes, la
-  prévoyance, **Ma bourse** et les cinq dernières opérations.
+  prévoyance, **Ma bourse** et les cinq dernières opérations. Une devise à zéro n'y a
+  [pas de ligne](#laccueil).
 - **Simuler** : l'écran **Prévision**, avec le [reste à vivre](#le-reste-a-vivre), la courbe et
   [Et si…](rapports.md#et-si). Il demande le réseau.
 
@@ -64,16 +65,27 @@ L'accueil répond d'abord à ces questions.
   qui est dépensé et ce qui est [encore prévu](budgets.md). Une ligne dépasse quand les deux ensemble
   passent son montant, report compris.
 
+- **Ma bourse** : par devise, la valeur, la variation depuis le cours précédent, la courbe d'un an et les
+  trois titres qui ont le plus bougé. Voir [Ma bourse](titres.md#sur-laccueil).
+- **Les marchés** : le SMI, le S&P 500 et le Bitcoin à leur dernière clôture. Voir
+  [Les marchés](titres.md#les-marches).
+
 Sur un téléphone, l'accueil s'arrête là, avec le lien **À faire** (« 5 choses à faire ») et, quand un rappel
-tombe, **À venir** (trois échéances au plus). Les comptes, la bourse et les dernières opérations sont dans
+tombe, **À venir** (trois échéances au plus). Les comptes et les dernières opérations sont dans
 **Vérifier**, ou dans les espaces avec le menu complet.
 
 Sur un ordinateur, les blocs disent plus : la courbe de l'année, chaque ligne de budget avec le dépensé, le
 prévu et le montant, ce qui est à mettre de côté ce mois et les remboursements attendus. S'y ajoutent les
-comptes passés sous leur [solde minimal](echeances.md#solde-minimal), la prévoyance, **Ma bourse** (les cinq
-plus grosses positions de chaque devise), les dépenses et les revenus du mois, ce qui vient dans les quinze
+comptes passés sous leur [solde minimal](echeances.md#solde-minimal), la prévoyance,
+les dépenses et les revenus du mois, ce qui vient dans les quinze
 jours et les dernières opérations. Sans réseau, **Ma situation** ne montre que le total, sans évolution, et
-les blocs du reste à vivre, du budget et de la bourse n'y sont pas.
+les blocs du reste à vivre, du budget, de la bourse et des marchés n'y sont pas.
+
+**Rien pour ce qui vaut zéro** : une devise dont le total est de zéro aujourd'hui, et où aucun compte ni
+titre compté ne vaut autre chose, n'a ni ligne, ni carte, ni courbe sur l'accueil, dans **Vérifier**, dans
+le patrimoine et dans Ma bourse. 10 000 sur un compte et 10 000 de dette font zéro mais restent affichés. Un
+titre sans cours n'est pas un zéro : sa devise reste, et le dit. Si tout est à zéro, la devise du premier
+compte reste. La page **Comptes** garde un compte à zéro, et son passé reste sur sa page.
 
 ## Le reste à vivre
 

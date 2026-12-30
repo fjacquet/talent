@@ -94,13 +94,41 @@ s'annule et ne se supprime que depuis le mouvement. « Défaire » reprend les d
 ## Ma bourse
 
 La page **Ma bourse** (**Placements > Ma bourse**, adresse `/portfolio` ; aussi depuis **Vérifier** et depuis
-l'accueil d'un ordinateur) réunit les positions de tous les comptes que vous lisez,
-dans le total ou non, par devise du cours. Pour chacune : la valeur, et le gain (valeur moins coût
+l'accueil) réunit les positions de tous les comptes que vous lisez,
+dans le total ou non, par devise du cours. En haut, par devise, la courbe de leur valeur sur **1 mois**,
+**1 an** ou **Tout**. Puis, pour chaque position : la valeur, et le gain (valeur moins coût
 restant) avec sa part du coût. Un titre sans cours n'est pas compté ; un titre dont le coût est dans une
 autre devise que son cours compte dans la valeur, pas dans le gain. La page dit les deux. Un compte dont
-vous ne voyez que le solde n'y est pas, et les positions vendues non plus. Sur ordinateur, c'est un
-tableau : touchez un titre de colonne pour trier, et encore pour inverser. Sans réseau, la page ne
-s'affiche pas.
+vous ne voyez que le solde n'y est pas, et les positions vendues non plus : une devise où tout est vendu
+disparaît. Sur ordinateur, c'est un tableau : touchez un titre de colonne pour trier, et encore pour
+inverser. Sans réseau, la page ne s'affiche pas.
+
+### Sur l'accueil
+
+Le bloc **Ma bourse** est sur l'[accueil](utiliser.md#laccueil), téléphone compris. Par devise : la valeur,
+la variation depuis le cours précédent, la courbe d'un an, puis les trois titres qui ont le plus bougé, en
+hausse ou en baisse (une flèche et un signe le disent). **Voir tout** mène à la page, qui seule donne le
+gain et toutes les positions.
+
+- **La variation ne compte que les cours** : pour chaque position détenue aujourd'hui, la quantité
+  d'aujourd'hui fois l'écart entre ses deux derniers cours, divisions de titres corrigées. Un achat n'y
+  change rien : le prix payé n'est pas un cours ici.
+- **N'y entrent pas**, ni dans les trois titres : une position sans deux cours, au dernier cours signalé
+  ancien, dont les deux cours sont trop éloignés l'un de l'autre selon la même règle, ou dont une division
+  annoncée n'est pas encore saisie (elle montrerait une fausse chute). Si aucune position n'y entre, il n'y
+  a pas de variation.
+- « Cours précédent » et non « hier » : la bourse ferme le week-end, la crypto non.
+- **La courbe dit une valeur**, pas un gain : elle monte aussi quand vous achetez. Elle garde le passé des
+  comptes clôturés, pour qu'un changement de courtier ne ressemble pas à une chute.
+
+## Les marchés
+
+Sur l'accueil, une carte montre le **SMI**, le **S&P 500** et le **Bitcoin** (en dollars) : la variation
+entre les deux dernières clôtures, en pour cent, et une petite courbe d'un mois. Ce ne sont pas des cours en
+direct : la carte dit **Dernière clôture** et sa date. Chaque famille la voit, avec ou sans titres. Un
+indice sans clôture récente n'y figure pas ; la carte manque si les cours automatiques sont éteints, sans
+réseau, ou si Yahoo Finance n'a rien donné. L'accueil n'attend pas Yahoo : la carte paraît quand les cours
+sont là.
 
 ## Les cours
 
@@ -125,7 +153,8 @@ choisie, **Voir … sur Yahoo Finance** ouvre sa page dans un autre onglet : rie
 ## Les cours automatiques
 
 Talent demande les cours à **Yahoo Finance** (« Cours fournis par Yahoo Finance »), à l'ouverture, au
-plus une fois par jour et par position, et seulement pour les titres détenus. Il n'y a rien à faire chaque
+plus une fois par jour et par position, et seulement pour les titres détenus (les trois indices des
+[marchés](#les-marches) mis à part). Il n'y a rien à faire chaque
 jour. Un titre ajouté par son symbole a déjà sa cotation. Pour les autres (saisis à la main ou
 importés), une fois par position : sur la page du titre, **Choisir la cotation**. Talent cherche par
 l'ISIN, sinon par le symbole, et montre pour chaque cotation son nom, sa place, sa monnaie et son
@@ -152,8 +181,9 @@ l'autre : un geste par titre, avec **Passer** et **Arrêter**.
   division, la valeur et le patrimoine d'avant cette date comptent les nouvelles unités aux anciens cours.
 - Le service n'est pas officiel et Yahoo n'a aucun lien avec Talent. Il peut changer, refuser ou
   s'arrêter : le dernier cours reste, avec sa date, et après un refus Talent attend le lendemain.
-- **Ce qui part chez Yahoo** : les symboles suivis, le symbole ou l'ISIN que vous cherchez, et une date
-  (celle donnée à l'ajout d'un titre, ou du premier mouvement). Voir
+- **Ce qui part chez Yahoo** : les symboles suivis, le symbole ou l'ISIN que vous cherchez, les trois
+  symboles fixes des [marchés](#les-marches), et une date (celle donnée à l'ajout d'un titre, ou du premier
+  mouvement). Voir
   [Vie privée](vie-privee.md#ce-qui-sort-du-serveur). La personne qui héberge peut tout éteindre ; la
   démonstration n'appelle jamais Yahoo.
 
