@@ -1,9 +1,40 @@
 package ledger
 
 import (
+	"context"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/fjacquet/talent/internal/quotes"
 )
+
+// exchanges is a source that knows one security on seven of them, the last alone in pounds.
+type exchanges struct{ quotes.Source }
+
+var everyExchange = []string{"I.SW", "J.SW", "I.DE", "I.AS", "I.PA", "I.MI", "I.L"}
+
+func (exchanges) Search(context.Context, string) ([]string, error) { return everyExchange, nil }
+
+func (exchanges) History(_ context.Context, symbol string, _ time.Time) (quotes.History, error) {
+	currency := "EUR"
+	if symbol == "I.L" {
+		currency = "GBP"
+	}
+	return quotes.History{Listing: quotes.Listing{Symbol: symbol, Currency: currency}, Closes: []quotes.Close{{Day: "2026-02-02", Price: "100"}}}, nil
+}
+
+// The listing in the currency of the holding is asked too, even the last of all.
+func TestEveryExchangeOfAnISINIsAsked(t *testing.T) {
+	var found QuoteSuggestions
+	s := &Service{Quotes: exchanges{}, now: time.Now}
+	if err := s.asker(context.Background(), &found, "2026-02-02").search("CH0000000001"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := chosenListing(found.Candidates, nil, "GBP", "security", "100"); got != "I.L" {
+		t.Fatalf("chose %q of %d", got, len(found.Candidates))
+	}
+}
 
 // In doubt, nothing: a wrong listing is a wrong net worth.
 func TestChosenListing(t *testing.T) {

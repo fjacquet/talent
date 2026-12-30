@@ -278,8 +278,9 @@ type QuoteSuggestions struct {
 	TradeDay   Date             `json:"trade_day,omitempty"`
 }
 
-// maxCandidates bounds what one search shows, and the requests for each list of symbols.
-const maxCandidates = 5
+// maxCandidates bounds what one search shows, and the requests for each list of symbols. It leaves room for
+// every exchange that a search by ISIN may name: the one in the currency of the holding may come last.
+const maxCandidates = 12
 
 // SuggestQuotes asks the source for the listings of a holding, for who may edit it: by the symbol typed,
 // else by its ISIN, else by its symbol.
