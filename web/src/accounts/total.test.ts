@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Account } from '../api/queries'
-import { accountTotals, heldCurrencies, heldTotals } from './total'
+import { accountTotals, heldCurrencies } from './total'
 
 const m = (amount: string, currency: string) => ({ amount, currency })
 
@@ -51,9 +51,4 @@ it('keeps a holding without a price, a value beside no money, and a balance out 
 it('keeps the currency of the first counted account when all is at zero', () => {
   expect(held(account('USD', '5.00', { closed: true }), account('SEK', '5.00', { in_total: false }), account('EUR', '0.00'), account('CHF', '0.00'))).toEqual(['EUR'])
   expect(held()).toEqual([])
-})
-
-it('gives the totals of the currencies held', () => {
-  const accounts = [account('CHF', '10.00'), account('EUR', '0.00')]
-  expect(heldTotals({ accounts, totals: [m('10.00', 'CHF'), m('0.00', 'EUR')] })).toEqual([m('10.00', 'CHF')])
 })

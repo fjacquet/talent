@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Balance } from '../accounts/Balance'
-import { heldTotals } from '../accounts/total'
+import { heldCurrencies } from '../accounts/total'
 import { api } from '../api/client'
 import type { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
@@ -61,18 +61,21 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
       ? t('sinceMonth')
       : since && t('curveSince', { day: dateText(since, i18n.language, { day: 'numeric', month: 'long' }) })
   const totals: { currency: string; amount?: string }[] = [
-    ...heldTotals(accounts),
+    ...accounts.totals,
     ...(accounts.totals_out_of_range ?? []).map((currency) => ({ currency })),
   ]
   const failed = !offline && (situation.error ?? history.error)
+  // A currency in which nothing is held says its figure, without a curve under it.
+  const held = heldCurrencies(accounts.accounts)
+  const curves = totals.filter((total) => held.has(total.currency)).length
 
   const rows = (
-    <ul className="sit-rows">
+    <ul className={curves === 1 ? 'sit-rows one' : 'sit-rows'}>
       {totals.map(({ currency, amount }) => {
         const change = !offline && since! < today ? situation.data?.currencies.find((c) => c.currency === currency)?.change : undefined
         const line = offline ? undefined : history.data?.currencies.find((l) => l.currency === currency)
         return (
-          <li key={currency}>
+          <li key={currency} className={held.has(currency) ? 'drawn' : undefined}>
             <p className="sit-figures">
               <Balance currency={currency} amount={amount} emphasis />
               {/* Its place is kept while it is on its way. */}
@@ -87,7 +90,7 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
                 </span>
               )}
             </p>
-            {!offline && (wide ? <Year line={line} /> : <Spark points={pointsOf(line)} />)}
+            {!offline && held.has(currency) && (wide ? <Year line={line} /> : <Spark points={pointsOf(line)} />)}
           </li>
         )
       })}

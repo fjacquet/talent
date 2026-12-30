@@ -109,7 +109,7 @@ courbe reste **d'une seule ligne** quand la devise n'a pas de titres sur la pér
 passent sous zéro un jour (un prêt, par exemple) : deux couches ne sauraient pas le montrer. Un titre sans
 cours est nommé, jamais compté zéro.
 
-Une devise où rien n'est détenu n'a pas de courbe : [rien pour ce qui vaut zéro](utiliser.md#laccueil).
+[Une devise où rien n'est détenu n'a pas de courbe](utiliser.md#laccueil).
 
 - Les comptes que vous avez retirés du total n'y sont pas.
 - Un compte clôturé compte tant qu'il était ouvert.

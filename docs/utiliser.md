@@ -32,8 +32,7 @@ Le menu du bas a deux formes. La forme **simple**, celle du départ, sert à vé
 **Accueil**, **Vérifier**, **+** (saisir), **Simuler**, **Avancé**
 
 - **Vérifier** : le total de chaque devise, **Chercher** une opération, les comptes et leurs soldes, la
-  prévoyance, **Ma bourse** et les cinq dernières opérations. Une devise à zéro n'y a
-  [pas de ligne](#laccueil).
+  prévoyance, **Ma bourse** et les cinq dernières opérations.
 - **Simuler** : l'écran **Prévision**, avec le [reste à vivre](#le-reste-a-vivre), la courbe et
   [Et si…](rapports.md#et-si). Il demande le réseau.
 
@@ -81,11 +80,11 @@ les dépenses et les revenus du mois, ce qui vient dans les quinze
 jours et les dernières opérations. Sans réseau, **Ma situation** ne montre que le total, sans évolution, et
 les blocs du reste à vivre, du budget, de la bourse et des marchés n'y sont pas.
 
-**Rien pour ce qui vaut zéro** : une devise dont le total est de zéro aujourd'hui, et où aucun compte ni
-titre compté ne vaut autre chose, n'a ni ligne, ni carte, ni courbe sur l'accueil, dans **Vérifier**, dans
-le patrimoine et dans Ma bourse. 10 000 sur un compte et 10 000 de dette font zéro mais restent affichés. Un
-titre sans cours n'est pas un zéro : sa devise reste, et le dit. Si tout est à zéro, la devise du premier
-compte reste. La page **Comptes** garde un compte à zéro, et son passé reste sur sa page.
+**Pas de courbe pour ce qui vaut zéro** : une devise dont le total est de zéro aujourd'hui, et où aucun
+compte ni titre compté ne vaut autre chose, n'a pas de courbe sur l'accueil, dans le patrimoine ni dans Ma
+bourse. Ses chiffres restent écrits, même à zéro. 10 000 sur un compte et 10 000 de dette font zéro mais
+gardent leur courbe. Un titre sans cours n'est pas un zéro : sa devise reste, et le dit. Si tout est à zéro,
+la devise du premier compte garde sa courbe. Son passé reste sur la page de ses comptes.
 
 ## Le reste à vivre
 

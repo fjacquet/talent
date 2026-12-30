@@ -21,8 +21,6 @@ test('a 3a account shows what was paid this year', async ({ page, server, browse
   await page.getByRole('button', { name: 'Créer le compte' }).click()
 
   await expect(page.getByRole('link', { name: /Pilier/ })).toBeVisible()
-  // Nothing on it yet: no pension line.
-  await expect(page.locator('.totals').filter({ hasText: 'Prévoyance' })).toHaveCount(0)
   const { accounts } = await call<{ accounts: { id: string; name: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)
   const pillar = accounts.find((a) => a.name === 'Pilier')!.id
   const money = { amount: '4000', currency: 'CHF' }

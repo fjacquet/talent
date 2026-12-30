@@ -187,24 +187,25 @@ test('accounts and securities in two layers', async ({ page, server, authenticat
   await accessible(page, 'a curve in two layers')
 })
 
-test('a currency at zero takes no place', async ({ page, server, authenticator: _ }) => {
+test('a currency at zero has no curve and keeps its figures', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
   await account(page, space, 'Courant', 'CHF', '1000')
   await account(page, space, 'Vacances', 'EUR', '0')
   await toScreen(page, '/')
-  await expect(page.locator('.sit-rows li')).toHaveCount(1)
-  await expect(page.locator('.sit-rows')).not.toContainText('EUR')
-  // The account keeps its place among the accounts: one enters there.
+  const rows = page.locator('.sit-rows li')
+  await expect(rows).toHaveCount(2)
+  const euros = rows.filter({ hasText: 'EUR' })
+  await expect(euros).toContainText(/0,00\sEUR/)
+  await expect(euros.locator('.spark, .year')).toHaveCount(0)
+  await expect(rows.filter({ hasText: 'CHF' }).locator('.spark')).toHaveCount(1)
   await toScreen(page, '/check')
-  await expect(page.locator('.totals')).toContainText('CHF')
-  await expect(page.locator('.totals')).not.toContainText('EUR')
+  await expect(page.locator('.totals')).toContainText(/0,00\sEUR/)
   await toScreen(page, '/reports/net-worth')
   await expect(page.locator('.history-card')).toHaveCount(1)
   await expect(page.locator('.history-card')).toContainText('CHF')
   await toScreen(page, '/accounts')
-  await expect(page.locator('.account-link').filter({ hasText: 'Vacances' })).toContainText(/0,00\sEUR/)
-  await expect(page.locator('.totals')).not.toContainText('EUR')
+  await expect(page.locator('.totals')).toContainText(/0,00\sEUR/)
 })
 
 test('no curve under two known days', async ({ page, server, authenticator: _ }) => {

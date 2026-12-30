@@ -2002,6 +2002,11 @@ h4 {
     gap: 2rem;
   }
 
+  /* The only curve takes the whole width, beside figures that have none. */
+  .sit-rows.one .drawn {
+    grid-column: 1 / -1;
+  }
+
   .home .home-col {
     padding: 0;
   }
