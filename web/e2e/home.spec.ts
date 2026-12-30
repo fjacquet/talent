@@ -24,7 +24,9 @@ async function securities(page: Page, space: string) {
   const broker = (await account(page, space, 'Courtage', 'CHF', '5000', 'invest')).id
   const holding = (await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: broker, name: 'Fonds Exemple', symbol: 'FEX', nature: 'security', currency: 'CHF' })).id
   await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day: day(), kind: 'buy', quantity: '10', amount: { amount: '1000', currency: 'CHF' } })
+  await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: day(-1), price: '125' })
   await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: day(), price: '130' })
+  return holding
 }
 
 test('an account alone: its total, no change in a month, a link to make a budget and no securities', async ({ page, server, authenticator: _ }) => {
@@ -55,17 +57,17 @@ test('the phone’s home answers and no more', async ({ page, server, authentica
   const main = page.getByRole('main')
   const headings = main.getByRole('heading', { level: 2 })
   await page.goto('/')
-  await expect(headings).toHaveText(['Ma situation', 'Mon budget'])
+  await expect(headings).toHaveText(['Ma situation', 'Mon budget', 'Ma bourse'])
 
   const series = (payee: string, start: string) =>
     call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), account_id: courant, amount: money('-30'), payee, every: 1, unit: 'month', start })
   for (const payee of ['Régie', 'Club', 'Forfait', 'Journal']) await series(payee, day())
   await series('Plus tard', day(20))
   await page.reload()
-  await expect(headings).toHaveText(['Ma situation', 'Mon budget', 'À venir'])
+  await expect(headings).toHaveText(['Ma situation', 'Mon budget', 'Ma bourse', 'À venir'])
   await expect(main.locator('.op')).toHaveCount(3)
   await expect(main).not.toContainText('Plus tard')
-  await expect(main.locator('.account-grid, .home-month, .totals, .home-market')).toHaveCount(0)
+  await expect(main.locator('.account-grid, .home-month, .totals')).toHaveCount(0)
   await expect(main.locator('.home-links')).toHaveCount(1)
   const y = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!.y
   const order = [
@@ -73,6 +75,7 @@ test('the phone’s home answers and no more', async ({ page, server, authentica
     await y(situation(page)),
     await y(main.getByRole('link', { name: /Reste à vivre/ })),
     await y(budget(page)),
+    await y(market(page)),
     await y(main.getByRole('heading', { name: 'À venir' })),
   ]
   expect(order).toEqual([...order].sort((a, b) => a - b))
@@ -102,18 +105,23 @@ test('the three blocks say their figures and each opens its page', async ({ page
   await expect(budget(page)).toContainText(amount('reste 1 170,00 CHF'))
   await expect(budget(page)).toContainText(amount('Restaurants : au-dessus de 40,00 CHF'))
   await expect(budget(page)).toContainText(amount('15,00 CHF hors budget'))
-  await expect(market(page)).toHaveCount(0)
+  await expect(market(page)).toContainText(amount('1 300,00 CHF'))
   await accessible(page, 'home')
   await page.setViewportSize({ width: 390, height: 844 })
 
   await page.goto('/check')
   await expect(page.locator('.hero .totals .money')).toHaveText(total!)
   await expect(market(page)).toContainText(amount('1 300,00 CHF'))
-  await expect(market(page)).toContainText(amount('+300,00 CHF'))
+  // 130 over 125: the move and the titles that moved, the gain on its page alone.
+  await expect(market(page)).toContainText('depuis le cours précédent')
+  await expect(market(page).locator('.mover')).toContainText(['Fonds Exemple'])
+  await expect(market(page).locator('.mover')).toContainText([/\+4,0\s%/])
+  await expect(market(page)).not.toContainText(amount('+300,00'))
   await accessible(page, 'check')
   await page.setViewportSize({ width: 390, height: 844 })
-  await market(page).locator('a.market-link').click()
+  await market(page).getByRole('link', { name: 'Tout voir : Ma bourse' }).click()
   await expect(title(page, 'Ma bourse')).toBeVisible()
+  await expect(page.locator('.market')).toContainText(amount('+300,00 CHF'))
   await page.goto('/check')
   await page.getByRole('link', { name: 'Chercher' }).click()
   await expect(page.getByRole('searchbox')).toBeFocused()
@@ -132,7 +140,7 @@ test('the three blocks say their figures and each opens its page', async ({ page
   const row = budget(page).getByRole('row', { name: /^Restaurants/ })
   await expect(row).toContainText(amount('Au-dessus de 40,00'))
   await expect(row.getByRole('cell')).toHaveText([amount('200,00'), '—', amount('160,00')])
-  await expect(market(page).locator('.position')).toContainText(['Fonds Exemple'])
+  await expect(market(page).locator('.mover')).toContainText(['Fonds Exemple'])
   await expect(page.getByRole('heading', { name: 'À venir', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: /Traiteur/ }).first()).toBeVisible()
   await accessible(page, 'home, computer')
@@ -173,4 +181,59 @@ test('a block keeps its place while it loads, says that it failed, and leaves th
   await expect(situation(page)).toContainText('L’évolution n’a pas pu être lue.')
   await expect(budget(page).getByRole('button', { name: 'Réessayer' })).toBeVisible()
   await expect(situation(page)).toContainText(amount('5 000,00 CHF'))
+})
+
+test('the securities block is on the phone with securities, says the value of its page and goes once all is sold', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '100')
+  await page.goto('/')
+  await expect(situation(page)).toBeVisible()
+  await expect(market(page)).toHaveCount(0)
+
+  const holding = await securities(page, space)
+  await page.reload()
+  await expect(market(page)).toContainText(amount('1 300,00 CHF'))
+  await expect(market(page).locator('.spark polyline')).not.toHaveCount(0)
+  await page.goto('/portfolio')
+  await expect(page.locator('.market')).toContainText(amount('1 300,00 CHF'))
+  await expect(page.getByRole('slider')).toHaveCount(1)
+  await expect(page.getByText('Cette courbe dit une valeur : elle monte aussi quand vous achetez.')).toBeVisible()
+  await accessible(page, 'portfolio with its curve')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day: day(), kind: 'sell', quantity: '10', amount: { amount: '1300', currency: 'CHF' } })
+  await page.goto('/')
+  await expect(situation(page)).toBeVisible()
+  await expect(market(page)).toHaveCount(0)
+})
+
+test('the markets appear once the server has them, and are absent when it has none or fails', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await account(page, await spaceId(page), 'Courant', 'CHF', '100')
+  const index = (symbol: string, name: string, ratio: string) => ({
+    symbol, name, ratio, day: day(-1), closes: [{ day: day(-2), price: '100' }, { day: day(-1), price: '101' }],
+  })
+  const markets = [index('^A', 'Indice un', '0.004000'), index('^B', 'Indice deux', '-0.002000'), index('C-USD', 'Indice trois', '0.021000')]
+  let asked = 0
+  await page.route('**/markets', (route) => route.fulfill({ json: asked++ ? { pending: false, markets } : { pending: true, markets: [] } }))
+  await page.goto('/')
+  const card = page.getByRole('region', { name: 'Les marchés' })
+  await expect(card).toContainText('Dernière clôture', { timeout: 15_000 })
+  await expect(card).toContainText(day(-1).split('-').reverse().join('.'))
+  await expect(card.getByRole('listitem')).toHaveText([/Indice un.*Hausse \+0,4\s%/, /Indice deux.*Baisse .0,2\s%/, /Indice trois.*\+2,1\s%/])
+  await expect(card.getByRole('link', { name: 'Cours fournis par Yahoo Finance' })).toBeVisible()
+  await accessible(page, 'home with the markets')
+
+  const problem = (status: number, code: string) => ({ status, contentType: 'application/problem+json', body: JSON.stringify({ type: 'about:blank', title: '', status, code }) })
+  for (const answer of [{ json: { pending: false, markets: [] } }, problem(500, 'internal'), problem(404, 'not_found')]) {
+    await page.unroute('**/markets')
+    await page.route('**/markets', (route) => route.fulfill(answer))
+    const read = page.waitForResponse('**/markets')
+    await page.reload()
+    await read
+    await expect(situation(page)).toBeVisible()
+    await expect(card).toHaveCount(0)
+    await expect(page.getByText('ne sont peut-être plus à jour')).toHaveCount(0)
+  }
 })

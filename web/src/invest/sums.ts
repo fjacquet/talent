@@ -9,6 +9,10 @@ export type Market = {
   gain?: string
   /** The gain over the cost of those same positions, absent when that cost is nothing. */
   share?: number
+  /** What the quantities held moved between the last two prices, over their value before; absent when not known. */
+  moved?: number
+  /** The three that moved most, either way. */
+  movers: Position[]
   unpriced: number
   withoutGain: number
   positions: Position[]
@@ -28,11 +32,16 @@ function market(currency: string, list: Position[]): Market {
   const priced = list.filter((p) => p.value)
   const gained = priced.filter((p) => p.unrealised && p.cost)
   const gain = gained.length ? sum(gained.map((p) => p.unrealised!.amount)) : undefined
+  // A move is not always in the currency of the value.
+  const moving = priced.filter((p) => p.move?.change.currency === currency)
+  const size = (p: Position) => Math.abs(Number(p.move!.ratio))
   return {
     currency,
     value: sum(priced.map((p) => p.value!.amount)),
     gain,
     share: gain === undefined ? undefined : share(gain, sum(gained.map((p) => p.cost!.amount))),
+    moved: moving.length ? share(sum(moving.map((p) => p.move!.change.amount)), sum(moving.map((p) => p.move!.before.amount))) : undefined,
+    movers: moving.filter(size).sort((a, b) => size(b) - size(a)).slice(0, 3),
     unpriced: list.length - priced.length,
     withoutGain: priced.length - gained.length,
     positions: [...list].sort(bySize),

@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import type { Account } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { D } from '../money/money'
 import { NeedsNetwork } from '../offline/Offline'
 import { Money } from '../ui/Money'
 import { Missing } from './Balance'
@@ -12,12 +13,14 @@ import { Missing } from './Balance'
 /** One sum per currency of the pension accounts that are out of the total. */
 export function PensionLine({ data }: { data: components['schemas']['Accounts'] }) {
   const { t } = useTranslation()
-  if (!data.pension?.length) return null
+  // No line for what is worth nothing; what lacks a price is still said.
+  const sums = data.pension?.filter((sum) => !new D(sum.amount).isZero()) ?? []
+  if (!sums.length && !data.pension_unpriced?.length) return null
   return (
     <div className="totals">
       <span>{t('pension')}</span>
       <span className="values">
-        {data.pension.map((sum) => (
+        {sums.map((sum) => (
           <Money key={sum.currency} value={sum.amount} currency={sum.currency} />
         ))}
         <Missing unpriced={data.pension_unpriced} />

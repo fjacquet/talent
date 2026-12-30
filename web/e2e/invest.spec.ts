@@ -195,6 +195,7 @@ test('securities: every account on one page, as rows on a phone and as a sorted 
   await expect(page.locator('.market')).toContainText(amount('+300,00 CHF'))
   await expect(page.locator('.market')).toContainText(/\+21,4\s%/)
   await expect(page.getByText('Cours fournis par Yahoo Finance')).toHaveCount(0)
+  await expect(page.getByRole('slider')).toHaveCount(1)
   await rows.first().click()
   await expect(title(page, 'Fonds Exemple')).toBeVisible()
 

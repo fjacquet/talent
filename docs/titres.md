@@ -107,7 +107,7 @@ inverser. Sans réseau, la page ne s'affiche pas.
 
 Le bloc **Ma bourse** est sur l'[accueil](utiliser.md#laccueil), téléphone compris. Par devise : la valeur,
 la variation depuis le cours précédent, la courbe d'un an, puis les trois titres qui ont le plus bougé, en
-hausse ou en baisse (une flèche et un signe le disent). **Voir tout** mène à la page, qui seule donne le
+hausse ou en baisse (une flèche et un signe le disent). **Tout voir** mène à la page, qui seule donne le
 gain et toutes les positions.
 
 - **La variation ne compte que les cours** : pour chaque position détenue aujourd'hui, la quantité
