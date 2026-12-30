@@ -85,3 +85,4 @@ nav:
           - "ADR-028 : quatre langues": adr/ADR-028-quatre-langues.md
           - "ADR-029 : projets": adr/ADR-029-projets.md
           - "ADR-030 : alias": adr/ADR-030-alias.md
+          - "ADR-031 : le grand livre en packages à couches": adr/ADR-031-grand-livre-en-packages.md
