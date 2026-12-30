@@ -29,7 +29,8 @@ func CleanPayee(name string) (string, error) {
 }
 
 // ResolvePayeeTx reuses a payee that the caller sees, else makes a private one of theirs. Row-level
-// security hides the private ones of the others, so nothing tells that they exist.
+// security hides the private ones of the others, so nothing tells that they exist. The caller gives the
+// transaction of a Write and a name that CleanPayee has accepted.
 func ResolvePayeeTx(ctx context.Context, tx pgx.Tx, name string) (*uuid.UUID, string, error) {
 	if name == "" {
 		return nil, "", nil
@@ -57,7 +58,7 @@ func PayeeByName(name string) string {
 		ORDER BY ` + payeeChoice + ` LIMIT 1`
 }
 
-// PayeesByName is payeeByName for the names of the array $1 in one join: a lookup a name scans every
+// PayeesByName is PayeeByName for the names of the array $1 in one join: a lookup a name scans every
 // payee each time. It gives the name asked, then the id and name of its payee.
 const PayeesByName = `SELECT DISTINCT ON (n.name) n.name, t.id, t.name FROM unnest($1::text[]) n(name)
 	JOIN ` + payeeTargets + ` ON p.space_id = ` + base.CurSpace + ` AND lower(p.name) = lower(n.name)
@@ -97,6 +98,8 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 	return list, err
 }
 
+// SuggestTx gives up to limit payees whose name starts with prefix, the most used first, from the
+// operations the caller reads; it checks that itself. prefix is in NFC, "" takes all, and Usual is left out.
 func (s *Service) SuggestTx(ctx context.Context, tx pgx.Tx, prefix string, limit int) ([]PayeeSuggestion, error) {
 	// Two payees may share a name: they are one suggestion.
 	rows, err := tx.Query(ctx, `WITH used AS (
@@ -125,7 +128,7 @@ func (s *Service) SuggestTx(ctx context.Context, tx pgx.Tx, prefix string, limit
 }
 
 // usual sets on each payee the median of its last 12 posted expenses that the caller reads, per
-// currency, from five of them on. Payees of one name are one, as in suggest; a merge moves operations.
+// currency, from five of them on. Payees of one name are one, as in SuggestTx; a merge moves operations.
 func (s *Service) usual(ctx context.Context, tx pgx.Tx, list []PayeeSuggestion) error {
 	of := map[string]*PayeeSuggestion{}
 	names := []string{}

@@ -17,12 +17,15 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// DefaultCategories is the starting list that comes with the program.
+//
 //go:embed categories.yaml
 var DefaultCategories []byte
 
 // The name camt-csv gives to what has no category.
 const uncategorized = "Non Classé"
 
+// StartingCategory is a category of a starting list: its name in each language and what is proposed for it.
 type StartingCategory struct {
 	Name               string
 	EN, DE, IT         string
@@ -37,7 +40,7 @@ type StartingCategory struct {
 	Fixed *bool
 }
 
-// In is the name of the category In one of Languages.
+// In is the name of the category in one of Languages.
 func (c StartingCategory) In(language string) string {
 	switch language {
 	case "en":
@@ -126,6 +129,8 @@ func CompleteCategories(file []byte) ([]StartingCategory, error) {
 	return list, nil
 }
 
+// ReadCategories reads the entries of a file in the format of categories.yaml, as they are written; the one
+// for what has no category is left out.
 func ReadCategories(file []byte) ([]StartingCategory, error) {
 	var f struct{ Categories []StartingCategory }
 	if err := yaml.Unmarshal(file, &f); err != nil {
@@ -155,6 +160,8 @@ func (s *Service) NamesOf(name string) map[string]string {
 	return nil
 }
 
+// Translate sets on each category what is computed on reading: its names in each language, its tax heading
+// and whether it is hard to change. list must hold every category, for a mother counts for her children.
 func (s *Service) Translate(list []Category) {
 	for i := range list {
 		list[i].Names = s.NamesOf(list[i].Name)

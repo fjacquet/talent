@@ -535,7 +535,7 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 	return &transfer, s.apply(ctx, tx, seq, "link", cur, &next, 0)
 }
 
-// resolvePayees is resolvePayee for many rows at once.
+// resolvePayees is ResolvePayeeTx for many rows at once.
 func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*importRow]names.PayeeSuggestion, error) {
 	var wanted []string
 	for _, r := range rows {
