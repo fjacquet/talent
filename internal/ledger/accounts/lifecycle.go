@@ -12,9 +12,6 @@ import (
 
 // CloseAccount freezes an account that is empty of money and of plans.
 func (s *Service) CloseAccount(ctx context.Context, who store.Who, id uuid.UUID) error {
-	if err := s.needPositions(); err != nil {
-		return err
-	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		if err := s.db.Require(ctx, tx, id, terms.LevelHolder); err != nil {
 			return err

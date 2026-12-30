@@ -52,8 +52,8 @@ type Service struct {
 func New(db *store.Store, now func() time.Time) *Service {
 	set := &base.Settings{}
 	books := base.New(db, now, set)
-	s := &Service{Settings: set, db: books, accountsService: accounts.New(books)}
-	s.UsePositions(positions{s})
+	s := &Service{Settings: set, db: books}
+	s.accountsService = accounts.New(books, positions{s})
 	var err error
 	if s.namesService, err = names.New(books); err != nil {
 		panic(err) // the files are part of the program, and a test reads them

@@ -9,11 +9,11 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 )
 
-// Two letters, two check digits, then 11 to 30 letters or digits. Anything of another shape is an
+// IBANShape is what an IBAN looks like. Two letters, two check digits, then 11 to 30 letters or digits. Anything of another shape is an
 // account number, kept as typed.
 var IBANShape = regexp.MustCompile(`^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$`)
 
-// What banks and web pages put between the groups.
+// Separators removes what banks and web pages put between the groups.
 var Separators = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", "-", "")
 
 // CleanIBAN normalises an IBAN and checks its digits (ISO 7064, mod 97). Empty stays empty.
