@@ -17,7 +17,7 @@ import (
 
 // Savings goals: a target that the balance of an account fills. Each is its owner's alone, and needs
 // the account to be read. Several on one account divide it by what is set aside for each: one franc
-// never counts twice. A goal that comes back every few months is a provision (budget_provision.go).
+// never counts twice. A goal that comes back every few months is a provision (provision.go).
 
 // GoalInput says what a goal is.
 type GoalInput struct {

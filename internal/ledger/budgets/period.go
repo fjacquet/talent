@@ -21,6 +21,7 @@ type Amount struct {
 	Amount apd.Decimal
 }
 
+// Line is a line of a budget as the tables hold it, with its amounts.
 type Line struct {
 	ID uuid.UUID
 	// Category is nil for the line of the others.

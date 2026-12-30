@@ -19,7 +19,7 @@ import (
 )
 
 // Budgets. A budget is seen by its owner and those it is shared with while they read all its accounts,
-// and written by its owner. Nothing of what is spent is stored: budget_period.go computes it.
+// and written by its owner. Nothing of what is spent is stored: period.go computes it.
 
 const (
 	maxBudgetAccounts = 100
