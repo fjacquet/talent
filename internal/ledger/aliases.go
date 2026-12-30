@@ -10,6 +10,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/tax"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
@@ -101,6 +102,7 @@ type (
 	Schedule        = plan.Schedule
 	ScheduleInput   = plan.ScheduleInput
 	Template        = plan.Template
+	TaxReport       = tax.TaxReport
 )
 
 // Set gives a field of a patch a value; nil clears it.
