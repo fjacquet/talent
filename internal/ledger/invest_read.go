@@ -45,6 +45,17 @@ type Position struct {
 	QuotesOn bool `json:"quotes_on,omitempty"`
 	// Announced is a split that the source says and no movement does: the value may be wrong meanwhile.
 	Announced *AnnouncedSplit `json:"announced_split,omitempty"`
+	// Move is what the quantity held today moved between the last two prices.
+	Move *Move `json:"move,omitempty"`
+}
+
+// Move is a change of value due to the price alone, in its currency; Before is the value at the price
+// before, Day that of the last one.
+type Move struct {
+	Change money.Money `json:"change"`
+	Before money.Money `json:"before"`
+	Ratio  string      `json:"ratio"`
+	Day    Date        `json:"day"`
 }
 
 // Portfolio is the positions of one account, or of all.
@@ -160,6 +171,15 @@ func position(h Holding, trades []Trade, stored []priced, announced []splitFact,
 		out.Price, out.PriceDay = invest.Text(price.Price), Date(price.Day)
 		out.Quoted, out.PriceCurrency = price.Quoted, price.Currency
 		out.Old = p.Quantity.Sign() != 0 && invest.Old(price.Day, string(today), h.Nature == "crypto")
+	}
+	// An announced split that is not entered would show a false fall.
+	if p.Quantity.Sign() != 0 && out.Announced == nil {
+		if last, before, ok := invest.Moved(said, prices, string(day), string(today), h.Nature == "crypto"); ok {
+			change, was, ratio, ok := invest.Gain(p.Quantity, last.Price, before.Price, cmp.Or(last.Currency, h.Currency))
+			if ok {
+				out.Move = &Move{change, was, ratio, Date(last.Day)}
+			}
+		}
 	}
 	switch {
 	case p.Quantity.Sign() == 0:
