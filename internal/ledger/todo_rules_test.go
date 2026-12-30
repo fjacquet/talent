@@ -5,6 +5,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -37,16 +38,16 @@ func TestAccountTasks(t *testing.T) {
 
 // A transfer late on both sides is one thing to do, said by the side that leaves.
 func TestOneByTransfer(t *testing.T) {
-	op := func(amount string, transfer *TransferRef) Operation {
+	op := func(amount string, transfer *entries.TransferRef) entries.Operation {
 		m, err := money.Parse(amount, "CHF")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Operation{ID: uuid.NewV7(), Amount: m, Transfer: transfer}
+		return entries.Operation{ID: uuid.NewV7(), Amount: m, Transfer: transfer}
 	}
-	both, alone := &TransferRef{ID: uuid.NewV7()}, &TransferRef{ID: uuid.NewV7()}
+	both, alone := &entries.TransferRef{ID: uuid.NewV7()}, &entries.TransferRef{ID: uuid.NewV7()}
 	in, rent, out, arriving := op("5", both), op("-1", nil), op("-5", both), op("7", alone)
-	got := oneByTransfer([]Operation{in, rent, out, arriving})
+	got := oneByTransfer([]entries.Operation{in, rent, out, arriving})
 	ids := []uuid.UUID{}
 	for _, o := range got {
 		ids = append(ids, o.ID)

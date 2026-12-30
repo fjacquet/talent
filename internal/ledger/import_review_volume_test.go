@@ -9,8 +9,10 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 )
 
 // A second file of 5,000 rows, on an account that holds 5,000 operations already, in a family of
@@ -18,7 +20,7 @@ import (
 // says what it would take back in less than 1 s.
 func TestImportOnAFullFamily(t *testing.T) {
 	b := ledgertest.New(t)
-	b.Must(b.SetKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "word", Sense: "both", Label: "shop", Category: b.Food}))
+	b.Must(b.Names.SetKnownLabel(ctx, b.Alice, names.KnownLabel{Kind: "word", Sense: "both", Label: "shop", Category: b.Food}))
 	file := func(ref string) []byte {
 		list := make([]ledgertest.BankEntry, 5000)
 		for i := range list {
@@ -63,7 +65,7 @@ func TestImportOnAFullFamily(t *testing.T) {
 			t.Errorf("%s took %v, budget %v", what, d, budget)
 		}
 	}
-	next := func() (u ledger.UndoPreview) {
+	next := func() (u entries.UndoPreview) {
 		timed("next undo", time.Second, func() {
 			var err error
 			u, err = b.NextUndo(ctx, b.Alice)
@@ -74,8 +76,8 @@ func TestImportOnAFullFamily(t *testing.T) {
 		}
 		return u
 	}
-	var p ledger.Preview
-	var r ledger.ImportResult
+	var p imports.Preview
+	var r imports.ImportResult
 	for _, how := range []string{"undo", "undo import"} {
 		timed("preview", 5*time.Second, func() { p = b.PreviewFile(b.Alice, file("B")) })
 		if p.Counts["new"] != 5000 {
@@ -88,7 +90,7 @@ func TestImportOnAFullFamily(t *testing.T) {
 				_, err := b.Undo(ctx, b.Alice, u.ActionRef)
 				b.Must(err)
 			} else {
-				b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+				b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
 			}
 		})
 	}

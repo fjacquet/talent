@@ -15,8 +15,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
 	"github.com/jackc/pgx/v5"
@@ -66,7 +67,7 @@ func TestChangeLogReadsBack(t *testing.T) {
 		id("01a2c79a-87be-7ca3-ab71-723b1531717f")
 	b := ledgertest.Book{T: t, DB: db, Family: testdb.Family{Alice: alice}}.At("2026-04-15T10:00:00Z")
 
-	side := func(o *ledger.Operation) string {
+	side := func(o *entries.Operation) string {
 		if o == nil {
 			return "none"
 		}
@@ -107,35 +108,35 @@ func TestChangeLogReadsBack(t *testing.T) {
 	// books says the balances of Private, Joint and Securities, then what a balance does not show: the
 	// payee of the merged operation, the series, the linked operation and what is held.
 	books := func() string {
-		list := b.Accounts(alice)
+		list := b.AccountList(alice)
 		out := []string{}
 		for _, account := range []uuid.UUID{private, joint, securities} {
 			out = append(out, ledgertest.Find(t, list, account).Balance.String())
 		}
 		gone := func(err error) {
 			t.Helper()
-			if err != nil && !errors.Is(err, ledger.ErrGone) {
+			if err != nil && !errors.Is(err, terms.ErrGone) {
 				t.Fatal(err)
 			}
 		}
 		payee := "-"
-		o, err := b.GetOperation(ctx, alice, bakery)
+		o, err := b.Entries.GetOperation(ctx, alice, bakery)
 		if gone(err); err == nil {
 			payee = o.Payee
 		}
 		series := "-"
-		schedules, err := b.Schedules(ctx, alice, "2026-05-31")
+		schedules, err := b.Plan.Schedules(ctx, alice, "2026-05-31")
 		b.Must(err)
 		for _, s := range schedules {
 			series = s.Amount.String()
 		}
 		status := "-"
-		o, err = b.GetOperation(ctx, alice, linked)
+		o, err = b.Entries.GetOperation(ctx, alice, linked)
 		if gone(err); err == nil {
 			status = o.Status
 		}
 		held := "-"
-		portfolio, err := b.Portfolio(ctx, alice, &securities)
+		portfolio, err := b.Securities.Portfolio(ctx, alice, &securities)
 		b.Must(err)
 		for _, p := range portfolio.Positions {
 			held = p.Quantity

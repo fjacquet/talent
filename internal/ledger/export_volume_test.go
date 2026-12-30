@@ -42,7 +42,7 @@ func measureExport(t *testing.T, b *ledgertest.Book, name string, who store.Who)
 	}()
 	var size counter
 	begin := time.Now()
-	b.Must(b.Export(ctx, who, "fr", io.Writer(&size)))
+	b.Must(b.Export.Export(ctx, who, "fr", io.Writer(&size)))
 	took := time.Since(begin)
 	close(done)
 	<-stopped

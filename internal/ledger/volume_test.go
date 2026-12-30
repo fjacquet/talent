@@ -16,7 +16,13 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
 	"github.com/jackc/pgx/v5"
@@ -94,9 +100,9 @@ func seedVolume(t *testing.T, b ledgertest.Book) (accounts []uuid.UUID, names []
 		}
 		operations = append(operations, []any{space, id, account, "CHF", value.String(), day, "posted", payees[p], note, author})
 		splits = append(splits, []any{space, uuid.NewV7(), id, account, "CHF", value.String(), "category", b.Food})
-		d := ledger.Date(day.Format(time.DateOnly))
-		snapshot, err := json.Marshal(ledger.Operation{ID: id, Account: account, Amount: value, OperatedOn: &d, Payee: names[p],
-			PayeeID: &payees[p], State: "posted", Status: "entered", CreatedBy: author, Version: 1, Splits: []ledger.Split{}})
+		d := terms.Date(day.Format(time.DateOnly))
+		snapshot, err := json.Marshal(entries.Operation{ID: id, Account: account, Amount: value, OperatedOn: &d, Payee: names[p],
+			PayeeID: &payees[p], State: "posted", Status: "entered", CreatedBy: author, Version: 1, Splits: []entries.Split{}})
 		b.Must(err)
 		history = append(history, []any{space, int64(i + 1), "operation", id, account, "create", author, string(snapshot), 1})
 	}
@@ -148,87 +154,93 @@ func TestVolume(t *testing.T) {
 			t.Errorf("%s takes %v, more than %v", name, worst, budget)
 		}
 	}
-	list := func(f ledger.ListFilter) func() error {
-		return func() error { _, err := b.ListOperations(ctx, b.Bruno, f); return err }
+	list := func(f entries.ListFilter) func() error {
+		return func() error { _, err := b.Entries.ListOperations(ctx, b.Bruno, f); return err }
 	}
 	measureExport(t, &b, "of all 100 000 operations", b.Alice)
 	measureExport(t, &b, "of the operations Bruno reads", b.Bruno)
-	first, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{})
+	first, err := b.Entries.ListOperations(ctx, b.Bruno, entries.ListFilter{})
 	b.Must(err)
 	t.Logf("Bruno reads %d operations", first.Count)
-	aYear := ledger.Date(time.Now().AddDate(-1, 0, 0).Format(time.DateOnly))
-	measure("list, first page", list(ledger.ListFilter{}))
-	measure("list, next page", list(ledger.ListFilter{Cursor: first.NextCursor}))
-	measure("list of one account", list(ledger.ListFilter{Account: &accounts[1]}))
-	measure("list of one month", list(ledger.ListFilter{From: "2024-03-01", To: "2024-03-31"}))
-	measure("list of one category", list(ledger.ListFilter{Category: &b.Food}))
-	measure("text search, many matches", list(ledger.ListFilter{Text: "epicerie"}))
-	measure("text search, in the notes", list(ledger.ListFilter{Text: "recu n° 999"}))
-	measure("text search, no match", list(ledger.ListFilter{Text: "introuvable"}))
-	measure("amount over, many matches", list(ledger.ListFilter{AmountGt: "50"}))
-	measure("text and amount", list(ledger.ListFilter{Text: "epicerie", AmountGte: "100", AmountLte: "200"}))
-	measure("text or exact amount", list(ledger.ListFilter{Text: "49.90", OrAmount: "49.90"}))
-	measure("summary, all years", func() error { _, err := b.Summary(ctx, b.Bruno, "", ""); return err })
-	measure("summary, one month", func() error { _, err := b.Summary(ctx, b.Bruno, "2024-03-01", "2024-03-31"); return err })
+	aYear := terms.Date(time.Now().AddDate(-1, 0, 0).Format(time.DateOnly))
+	measure("list, first page", list(entries.ListFilter{}))
+	measure("list, next page", list(entries.ListFilter{Cursor: first.NextCursor}))
+	measure("list of one account", list(entries.ListFilter{Account: &accounts[1]}))
+	measure("list of one month", list(entries.ListFilter{From: "2024-03-01", To: "2024-03-31"}))
+	measure("list of one category", list(entries.ListFilter{Category: &b.Food}))
+	measure("text search, many matches", list(entries.ListFilter{Text: "epicerie"}))
+	measure("text search, in the notes", list(entries.ListFilter{Text: "recu n° 999"}))
+	measure("text search, no match", list(entries.ListFilter{Text: "introuvable"}))
+	measure("amount over, many matches", list(entries.ListFilter{AmountGt: "50"}))
+	measure("text and amount", list(entries.ListFilter{Text: "epicerie", AmountGte: "100", AmountLte: "200"}))
+	measure("text or exact amount", list(entries.ListFilter{Text: "49.90", OrAmount: "49.90"}))
+	measure("summary, all years", func() error { _, err := b.Entries.Summary(ctx, b.Bruno, "", ""); return err })
+	measure("summary, one month", func() error { _, err := b.Entries.Summary(ctx, b.Bruno, "2024-03-01", "2024-03-31"); return err })
 	for _, by := range []string{"category", "payee", "account"} {
 		measure("spending by "+by+", all years", func() error {
-			_, err := b.Spending(ctx, b.Bruno, ledger.SpendingQuery{By: by})
+			_, err := b.Reports.Spending(ctx, b.Bruno, reports.SpendingQuery{By: by})
 			return err
 		})
 	}
 	measure("spending by category, one month", func() error {
-		_, err := b.Spending(ctx, b.Bruno, ledger.SpendingQuery{From: "2024-03-01", To: "2024-03-31", By: "category"})
+		_, err := b.Reports.Spending(ctx, b.Bruno, reports.SpendingQuery{From: "2024-03-01", To: "2024-03-31", By: "category"})
 		return err
 	})
 	measure("net worth by month, six years", func() error {
-		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: "2021-01-01", Step: "month"})
+		_, err := b.Reports.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{From: "2021-01-01", Step: "month"})
 		return err
 	})
-	measure("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "week"}); return err })
+	measure("net worth by week", func() error {
+		_, err := b.Reports.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{Step: "week"})
+		return err
+	})
 	measure("net worth by day over a year", func() error {
-		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: aYear, Step: "day"})
+		_, err := b.Reports.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{From: aYear, Step: "day"})
 		return err
 	})
-	measure("net worth, all", func() error { _, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "auto"}); return err })
+	measure("net worth, all", func() error {
+		_, err := b.Reports.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{Step: "auto"})
+		return err
+	})
 	measure("one account, all", func() error {
-		_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{Step: "auto", Account: &accounts[1]})
+		_, err := b.Reports.NetWorth(ctx, b.Bruno, reports.NetWorthQuery{Step: "auto", Account: &accounts[1]})
 		return err
 	})
-	measure("situation", func() error { _, err := b.Situation(ctx, b.Bruno); return err })
+	measure("situation", func() error { _, err := b.Reports.Situation(ctx, b.Bruno); return err })
 	measure("running total of a category, a year", func() error {
-		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{From: aYear, Category: &b.Food, Side: "spent", Currency: "CHF"})
+		_, err := b.Budgets.RunningTotal(ctx, b.Bruno, budgets.RunningQuery{From: aYear, Category: &b.Food, Side: "spent", Currency: "CHF"})
 		return err
 	})
 	measure("running total of a category, all", func() error {
-		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{Category: &b.Food, Side: "spent", Currency: "CHF"})
+		_, err := b.Budgets.RunningTotal(ctx, b.Bruno, budgets.RunningQuery{Category: &b.Food, Side: "spent", Currency: "CHF"})
 		return err
 	})
-	measure("list behind a report row", list(ledger.ListFilter{Category: &b.Food, Subcategories: true, Side: "spent", State: "posted"}))
-	measure("payee suggestions, no prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, ""); return err })
-	measure("payee suggestions, prefix", func() error { _, err := b.SuggestPayees(ctx, b.Bruno, "epi"); return err })
-	measure("accounts with balances", func() error { _, err := b.ListAccounts(ctx, b.Bruno); return err })
-	measure("one operation", func() error { _, err := b.GetOperation(ctx, b.Bruno, target); return err })
+	measure("list behind a report row", list(entries.ListFilter{Category: &b.Food, Subcategories: true, Side: "spent", State: "posted"}))
+	measure("payee suggestions, no prefix", func() error { _, err := b.Names.SuggestPayees(ctx, b.Bruno, ""); return err })
+	measure("payee suggestions, prefix", func() error { _, err := b.Names.SuggestPayees(ctx, b.Bruno, "epi"); return err })
+	measure("accounts with balances", func() error { _, err := b.Accounts.ListAccounts(ctx, b.Bruno); return err })
+	measure("one operation", func() error { _, err := b.Entries.GetOperation(ctx, b.Bruno, target); return err })
 	measure("history of an operation", func() error { _, err := b.History(ctx, b.Bruno, target); return err })
 	measure("undo preview", func() error { _, err := b.NextUndo(ctx, b.Bruno); return err })
 	measure("create with a payee", func() error {
 		in := b.Spend(accounts[0], "-1.00")
 		in.Payee = names[1]
-		_, err := b.CreateOperation(ctx, b.Bruno, in)
+		_, err := b.Entries.CreateOperation(ctx, b.Bruno, in)
 		return err
 	})
 	measure("create with a new payee", func() error {
 		in := b.Spend(accounts[0], "-1.00")
 		in.Payee = uuid.NewV7().String()
-		_, err := b.CreateOperation(ctx, b.Bruno, in)
+		_, err := b.Entries.CreateOperation(ctx, b.Bruno, in)
 		return err
 	})
 	measure("create a transfer", func() error {
-		_, err := b.CreateTransfer(ctx, b.Bruno, ledgertest.Chf(accounts[0], accounts[1], "1.00"))
+		_, err := b.Entries.CreateTransfer(ctx, b.Bruno, ledgertest.Chf(accounts[0], accounts[1], "1.00"))
 		return err
 	})
 	// The copy of a device: its own limit, as it is asked at most once a minute.
 	begin := time.Now()
-	books, err := b.Copy(ctx, b.Bruno)
+	books, err := b.Export.Copy(ctx, b.Bruno)
 	b.Must(err)
 	took := time.Since(begin)
 	body, err := json.Marshal(books)
@@ -255,7 +267,7 @@ func TestVolumeBudgets(t *testing.T) {
 	accounts, _, _ := seedVolume(t, b)
 	var categories []uuid.UUID
 	for i := range 30 {
-		c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "C" + strconv.Itoa(i), Sense: "expense"})
+		c, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: "C" + strconv.Itoa(i), Sense: "expense"})
 		b.Must(err)
 		categories = append(categories, c.ID)
 	}
@@ -272,18 +284,18 @@ func TestVolumeBudgets(t *testing.T) {
 	b.Must(err)
 	_, err = b.DB.Super.Exec(ctx, "VACUUM ANALYZE")
 	b.Must(err)
-	var lines []ledger.LineInput
+	var lines []budgets.LineInput
 	for _, c := range append(categories[:20], uuid.Nil()) {
 		id := &c
 		if c == uuid.Nil() {
 			id = nil
 		}
-		lines = append(lines, ledger.LineInput{Category: id, Side: "spent", Amount: ledgertest.Amount("CHF", "1000"), Every: 1, Unit: "month",
-			Starts: ledger.Date(fmt.Sprintf("%d-01-01", year)), Carry: true})
+		lines = append(lines, budgets.LineInput{Category: id, Side: "spent", Amount: ledgertest.Amount("CHF", "1000"), Every: 1, Unit: "month",
+			Starts: terms.Date(fmt.Sprintf("%d-01-01", year)), Carry: true})
 	}
-	id, err := b.CreateBudget(ctx, b.Bruno, ledger.BudgetInput{Name: "All", Currency: "CHF", Accounts: accounts[:15], Lines: lines})
+	id, err := b.Budgets.CreateBudget(ctx, b.Bruno, budgets.BudgetInput{Name: "All", Currency: "CHF", Accounts: accounts[:15], Lines: lines})
 	b.Must(err)
-	day := ledger.Date(fmt.Sprintf("%d-12-15", year))
+	day := terms.Date(fmt.Sprintf("%d-12-15", year))
 	var line uuid.UUID
 	measure := func(name string, f func() error) {
 		t.Helper()
@@ -299,18 +311,18 @@ func TestVolumeBudgets(t *testing.T) {
 		}
 	}
 	measure("budgets, a year carried over", func() error {
-		list, err := b.Budgets(ctx, b.Bruno, day)
+		list, err := b.Budgets.Budgets(ctx, b.Bruno, day)
 		if err == nil {
 			line = list[0].Lines[0].ID
 		}
 		return err
 	})
 	measure("running total of a budget line", func() error {
-		_, err := b.RunningTotal(ctx, b.Bruno, ledger.RunningQuery{Budget: &id, Line: &line, Date: day})
+		_, err := b.Budgets.RunningTotal(ctx, b.Bruno, budgets.RunningQuery{Budget: &id, Line: &line, Date: day})
 		return err
 	})
 	measure("list of a budget line", func() error {
-		_, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Budget: &id, Line: &line, Date: day})
+		_, err := b.Entries.ListOperations(ctx, b.Bruno, entries.ListFilter{Budget: &id, Line: &line, Date: day})
 		return err
 	})
 }
@@ -348,14 +360,14 @@ func TestVolumeForecast(t *testing.T) {
 		}
 	}
 	measure("forecast, twelve months", func() {
-		r, err := b.Forecast(ctx, b.Bruno, 12)
+		r, err := b.Plan.Forecast(ctx, b.Bruno, 12)
 		b.Must(err)
 		if len(r.Lines) != 16 || r.Lines[0].Habits == nil {
 			t.Fatalf("lines = %d", len(r.Lines))
 		}
 	})
 	measure("series, two years ahead", func() {
-		list, err := b.Schedules(ctx, b.Bruno, ledger.Date(time.Now().AddDate(2, 0, 0).Format(time.DateOnly)))
+		list, err := b.Plan.Schedules(ctx, b.Bruno, terms.Date(time.Now().AddDate(2, 0, 0).Format(time.DateOnly)))
 		b.Must(err)
 		if len(list) != 200 {
 			t.Fatalf("series = %d", len(list))
@@ -386,19 +398,19 @@ func TestVolumeRules(t *testing.T) {
 		{"a payee seen often", "epicerie 40", true, false},
 		{"more than one save takes", "rie", false, true},
 	} {
-		rule := ledger.ImportRule{Text: c.text, Sense: "expense", Category: &b.Fees}
+		rule := imports.ImportRule{Text: c.text, Sense: "expense", Category: &b.Fees}
 		measure("preview, "+c.name, func() {
-			p, err := b.PreviewImportRule(ctx, b.Alice, uuid.Nil(), rule)
+			p, err := b.Imports.PreviewImportRule(ctx, b.Alice, uuid.Nil(), rule)
 			b.Must(err)
 			t.Logf("%d operations", p.Count)
 			if p.TooMany != c.tooMany || len(p.Operations) > 100 {
 				t.Fatalf("too many %v, %d shown", p.TooMany, len(p.Operations))
 			}
 		})
-		var saved ledger.SavedRule
+		var saved imports.SavedRule
 		measure("save, "+c.name, func() {
 			var err error
-			saved, err = b.SaveImportRule(ctx, b.Alice, uuid.Nil(), rule, c.apply)
+			saved, err = b.Imports.SaveImportRule(ctx, b.Alice, uuid.Nil(), rule, c.apply)
 			b.Must(err)
 		})
 		// The undo goes one by one: said, not held to the second. It is what limits a save to 1000.
@@ -412,7 +424,7 @@ func TestVolumeRules(t *testing.T) {
 			t.Logf("undo of %d: preview %v, undo %v", saved.Changed, looked, time.Since(begin)-looked)
 		}
 		measure("save again, "+c.name, func() {
-			_, err := b.SaveImportRule(ctx, b.Alice, saved.Rule.ID, saved.Rule, c.apply)
+			_, err := b.Imports.SaveImportRule(ctx, b.Alice, saved.Rule.ID, saved.Rule, c.apply)
 			b.Must(err)
 		})
 	}
@@ -428,7 +440,7 @@ func TestVolumeByID(t *testing.T) {
 	begin := time.Now()
 	var n int
 	b.Must(b.DB.App.Read(ctx, b.Alice, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT id FROM "+ledger.IDsInOrder+" ORDER BY n) q", ids).Scan(&n)
+		return tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT id FROM "+entries.IDsInOrder+" ORDER BY n) q", ids).Scan(&n)
 	}))
 	if took := time.Since(begin); n != len(ids) || took > 300*time.Millisecond {
 		t.Errorf("%d ids in order in %v", n, took)

@@ -9,8 +9,10 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -61,24 +63,24 @@ func listing(symbol, currency string, closes ...string) quotes.History {
 
 func quotesFrom(b ledgertest.Book, f *fakeSource, instant string) ledgertest.Book {
 	b = b.At(instant)
-	b.Quotes = f
+	b.Securities.Quotes = f
 	return b
 }
 
 func refresh(b ledgertest.Book) {
-	b.RefreshQuotes()
-	b.WaitQuotes()
+	b.Securities.RefreshQuotes()
+	b.Securities.WaitQuotes()
 }
 
 func confirm(b ledgertest.Book, id uuid.UUID, symbol string) {
 	b.T.Helper()
-	_, err := b.UpdateHolding(ctx, b.Alice, id, ledger.HoldingPatch{QuoteSymbol: &symbol})
+	_, err := b.Securities.UpdateHolding(ctx, b.Alice, id, securities.HoldingPatch{QuoteSymbol: &symbol})
 	b.Must(err)
 }
 
-func detail(b ledgertest.Book, id uuid.UUID) ledger.HoldingDetail {
+func detail(b ledgertest.Book, id uuid.UUID) securities.HoldingDetail {
 	b.T.Helper()
-	d, err := b.HoldingDetail(ctx, b.Alice, id)
+	d, err := b.Securities.HoldingDetail(ctx, b.Alice, id)
 	b.Must(err)
 	return d
 }
@@ -88,7 +90,7 @@ const today = "2026-04-15T10:00:00Z"
 // lastWorth is the last point of the net worth in each currency.
 func lastWorth(b ledgertest.Book) map[string]*apd.Decimal {
 	b.T.Helper()
-	worth, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-04-01", Step: "month"})
+	worth, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-04-01", Step: "month"})
 	b.Must(err)
 	out := map[string]*apd.Decimal{}
 	for _, c := range worth.Currencies {
@@ -132,7 +134,7 @@ func TestPositionMove(t *testing.T) {
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-04-14", "buy", "1", "90.00", ""))
 	confirm(b, h.ID, "AAA")
 	refresh(b)
-	check := func(m *ledger.Move) {
+	check := func(m *securities.Move) {
 		t.Helper()
 		if m == nil || m.Change.Amount.Text('f') != "6.00" || m.Before.Amount.Text('f') != "300.00" ||
 			m.Ratio != "0.020000" || m.Day != "2026-04-14" {
@@ -141,7 +143,7 @@ func TestPositionMove(t *testing.T) {
 	}
 	check(detail(b, h.ID).Move)
 	for _, account := range []*uuid.UUID{&b.Joint, nil} {
-		list, err := b.Portfolio(ctx, b.Alice, account)
+		list, err := b.Securities.Portfolio(ctx, b.Alice, account)
 		b.Must(err)
 		check(list.Positions[0].Move)
 	}
@@ -165,7 +167,7 @@ func TestAnnouncedSplit(t *testing.T) {
 	confirm(b, h.ID, "AAA")
 	refresh(b)
 	// The one before the first movement is of no concern.
-	want := ledger.AnnouncedSplit{Day: "2026-04-13", Numerator: "4", Denominator: "1"}
+	want := securities.AnnouncedSplit{Day: "2026-04-13", Numerator: "4", Denominator: "1"}
 	d := detail(b, h.ID)
 	if d.Announced == nil || *d.Announced != want || d.Value.Amount.Text('f') != "1000.00" {
 		t.Fatalf("announced = %+v %+v", d.Announced, d.Position)
@@ -174,7 +176,7 @@ func TestAnnouncedSplit(t *testing.T) {
 	if d.Move != nil {
 		t.Fatalf("move = %+v", d.Move)
 	}
-	list, err := b.Portfolio(ctx, b.Alice, &b.Joint)
+	list, err := b.Securities.Portfolio(ctx, b.Alice, &b.Joint)
 	b.Must(err)
 	if list.Positions[0].Announced == nil {
 		t.Fatal("not on the account")
@@ -190,14 +192,14 @@ func TestAnnouncedSplit(t *testing.T) {
 		t.Fatalf("move after the split = %+v", d.Move)
 	}
 	// The days between too, for a reader and for the balance level.
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelBalance))
 	for _, who := range []store.Who{b.Alice, b.Bruno} {
-		if v := ledgertest.Find(t, b.Accounts(who), b.Joint).Values; len(v) != 1 || v[0].Amount.Text('f') != "4000.00" {
+		if v := ledgertest.Find(t, b.AccountList(who), b.Joint).Values; len(v) != 1 || v[0].Amount.Text('f') != "4000.00" {
 			t.Fatalf("values = %v", v)
 		}
 	}
 	at := func(day string) string {
-		worth, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-04-01", To: ledger.Date(day), Step: "month"})
+		worth, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-04-01", To: terms.Date(day), Step: "month"})
 		b.Must(err)
 		for _, c := range worth.Currencies {
 			if c.Currency == "CHF" {
@@ -212,16 +214,16 @@ func TestAnnouncedSplit(t *testing.T) {
 	}
 
 	// "It is not so": hidden for good.
-	_, err = b.TransitionTrade(ctx, b.Alice, entered.ID, 1, "cancel")
+	_, err = b.Securities.TransitionTrade(ctx, b.Alice, entered.ID, 1, "cancel")
 	b.Must(err)
 	if detail(b, h.ID).Announced == nil {
 		t.Fatal("announced again once the movement is cancelled")
 	}
-	_, err = b.UpdateHolding(ctx, b.Chloe, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ptr(ledger.Date("2026-04-13"))})
-	if !errors.Is(err, ledger.ErrForbidden) {
+	_, err = b.Securities.UpdateHolding(ctx, b.Chloe, h.ID, securities.HoldingPatch{DismissSplit: ledgertest.Ptr(terms.Date("2026-04-13"))})
+	if !errors.Is(err, terms.ErrForbidden) {
 		t.Fatal(err)
 	}
-	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ptr(ledger.Date("2026-04-13"))})
+	_, err = b.Securities.UpdateHolding(ctx, b.Alice, h.ID, securities.HoldingPatch{DismissSplit: ledgertest.Ptr(terms.Date("2026-04-13"))})
 	b.Must(err)
 	b = quotesFrom(b, f, "2026-04-16T10:00:00Z")
 	refresh(b)
@@ -235,12 +237,12 @@ func TestAnnouncedSplit(t *testing.T) {
 	if d := detail(b, h.ID); d.Announced != nil || !d.Quoted {
 		t.Fatalf("said again: %+v", d.Announced)
 	}
-	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{DismissSplit: ledgertest.Ptr(ledger.Date("2026-04-09"))})
+	_, err = b.Securities.UpdateHolding(ctx, b.Alice, h.ID, securities.HoldingPatch{DismissSplit: ledgertest.Ptr(terms.Date("2026-04-09"))})
 	ledgertest.InvalidField(t, err, "dismiss_split")
 }
 
 // splitBook holds 10 units bought for 4000, quoted 400 and then 100, with the splits the source says.
-func splitBook(t *testing.T, splits ...quotes.Split) (ledgertest.Book, ledger.Holding) {
+func splitBook(t *testing.T, splits ...quotes.Split) (ledgertest.Book, securities.Holding) {
 	base, h := ledgertest.InvestBook(t)
 	history := listing("AAA", "CHF", "2026-04-10", "400", "2026-04-14", "100")
 	history.Splits = splits
@@ -252,16 +254,16 @@ func splitBook(t *testing.T, splits ...quotes.Split) (ledgertest.Book, ledger.Ho
 }
 
 // agree gives the value that the page of the position, the account and the net worth all say.
-func agree(b ledgertest.Book, h ledger.Holding) string {
+func agree(b ledgertest.Book, h securities.Holding) string {
 	b.T.Helper()
 	d := detail(b, h.ID)
-	values := ledgertest.Find(b.T, b.Accounts(b.Alice), h.Account).Values
-	cash := ledgertest.Find(b.T, b.Accounts(b.Alice), h.Account).Balance.Amount
+	values := ledgertest.Find(b.T, b.AccountList(b.Alice), h.Account).Values
+	cash := ledgertest.Find(b.T, b.AccountList(b.Alice), h.Account).Balance.Amount
 	net := new(apd.Decimal)
 	worth := lastWorth(b)["CHF"]
 	// The joint account is the only one in francs that this book changes: its net worth, less the money
 	// of every account in francs, is the value of the position.
-	for _, a := range b.Accounts(b.Alice).Accounts {
+	for _, a := range b.AccountList(b.Alice).Accounts {
 		if a.Currency == "CHF" && a.Balance != nil {
 			_, err := apd.BaseContext.WithPrecision(38).Add(net, net, &a.Balance.Amount)
 			b.Must(err)
@@ -299,7 +301,7 @@ func TestSplitEnteredAcrossAMovement(t *testing.T) {
 				t.Fatalf("announced = %+v", said)
 			}
 			// Corrected to the day of the source, it is said.
-			_, err := b.UpdateTrade(ctx, b.Alice, split.ID, 1, ledgertest.Deal(h, "2026-04-13", "split", "4", "", ""))
+			_, err := b.Securities.UpdateTrade(ctx, b.Alice, split.ID, 1, ledgertest.Deal(h, "2026-04-13", "split", "4", "", ""))
 			b.Must(err)
 			if d := detail(b, h.ID); d.Announced != nil {
 				t.Fatalf("still said: %+v", d.Announced)

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 )
 
 // Invented data only.
@@ -70,9 +70,9 @@ func TestCamtCSVWithoutReferenceAsks(t *testing.T) {
 
 func TestCamtCSVCategory(t *testing.T) {
 	b := ledgertest.New(t)
-	list, err := b.Categories(ctx, b.Alice)
+	list, err := b.Names.Categories(ctx, b.Alice)
 	b.Must(err)
-	food := list[slices.IndexFunc(list, func(c ledger.Category) bool { return c.ID == b.Food })].Name
+	food := list[slices.IndexFunc(list, func(c names.Category) bool { return c.ID == b.Food })].Name
 	p := b.PreviewFile(b.Alice, camtcsvFile(strings.ToUpper(food), ledgertest.January[:1]))
 	if p.Format != "camt-csv" || p.Rows[0].Category == nil || *p.Rows[0].Category != b.Food {
 		t.Fatalf("a known category = %+v", p.Rows[0])

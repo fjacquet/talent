@@ -11,8 +11,12 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
 )
@@ -21,7 +25,7 @@ import (
 
 func count(b ledgertest.Book, who store.Who, account uuid.UUID) int {
 	b.T.Helper()
-	page, err := b.ListOperations(ctx, who, ledger.ListFilter{Account: &account})
+	page, err := b.Entries.ListOperations(ctx, who, entries.ListFilter{Account: &account})
 	b.Must(err)
 	return page.Count
 }
@@ -36,7 +40,7 @@ func Test02SameFileTwice(t *testing.T) {
 	if r.Added != 3 || len(r.Accounts) != 1 || b.Balance(b.Alice, account) != "1150.00" || count(b, b.Alice, account) != 3 {
 		t.Fatalf("first = %+v", r)
 	}
-	op := b.Accounts(b.Alice)
+	op := b.AccountList(b.Alice)
 	if a := ledgertest.Find(t, op, account); a.IBANLast4 != "2957" || a.OpeningBalance.String() != "1000.00" || a.OpeningDate != "2026-01-01" {
 		t.Fatalf("account = %+v", a)
 	}
@@ -46,13 +50,13 @@ func Test02SameFileTwice(t *testing.T) {
 	if r.Added != 0 || r.Known != 3 || count(b, b.Alice, account) != 3 {
 		t.Fatalf("second = %+v", r)
 	}
-	list, err := b.Imports(ctx, b.Alice)
+	list, err := b.Imports.Imports(ctx, b.Alice)
 	b.Must(err)
 	if len(list) != 2 || list[0].Known != 3 || list[1].Added != 3 {
 		t.Fatalf("imports = %+v", list)
 	}
 	// Nothing was added by the second: undoing it takes nothing away, and frees nothing.
-	b.Must(b.UndoImport(ctx, b.Alice, list[0].ID))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, list[0].ID))
 	if count(b, b.Alice, account) != 3 {
 		t.Fatal("undoing an import of known rows removed something")
 	}
@@ -83,7 +87,7 @@ func Test03RevolutExchangeInBothOrders(t *testing.T) {
 			}
 			var ids []uuid.UUID
 			for _, a := range accounts {
-				page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Account: &a})
+				page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Account: &a})
 				b.Must(err)
 				if page.Count != 1 || page.Operations[0].Transfer == nil || page.Operations[0].Transfer.State != "complete" {
 					t.Fatalf("operations = %+v", page.Operations)
@@ -109,7 +113,7 @@ func Test07UnreadableRowIsRejectedWithItsReason(t *testing.T) {
 	r := b.Commit(b.Alice, p)
 	ledgertest.Golden(t, r)
 	// The grouped bankEntry keeps one line per payment.
-	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Account: p.Accounts[0].Account})
+	page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Account: p.Accounts[0].Account})
 	b.Must(err)
 	if r.Added != 2 || r.Rejected != 3 || r.Ignored != 1 || len(page.Operations[0].Splits) != 2 || r.Uncategorised != 2 {
 		t.Fatalf("result = %+v, %+v", r, page.Operations)
@@ -125,7 +129,7 @@ func Test13TypedThenImportedExistsOnceAndKeepsItsCategory(t *testing.T) {
 	in.OperatedOn, in.Payee, in.Note = ledgertest.Date("2026-01-01"), "The shop", "bread"
 	typed := b.Create(b.Alice, in)
 
-	p, err := b.CurrentPreview(ctx, b.Alice)
+	p, err := b.Imports.CurrentPreview(ctx, b.Alice)
 	b.Must(err)
 	ledgertest.Want(t, ledgertest.Decisions(p), "link:match")
 	if p.Rows[0].Targets[0].Operation == nil || *p.Rows[0].Targets[0].Operation != typed.ID {
@@ -139,18 +143,18 @@ func Test13TypedThenImportedExistsOnceAndKeepsItsCategory(t *testing.T) {
 		t.Fatalf("linked = %+v", got)
 	}
 	// The link holds: neither unclear nor delete.
-	_, err = b.Transition(ctx, b.Alice, got.ID, got.Version, "unclear")
+	_, err = b.Entries.Transition(ctx, b.Alice, got.ID, got.Version, "unclear")
 	ledgertest.Code(t, err, "operation_linked")
-	_, err = b.DeleteOperation(ctx, b.Alice, got.ID, got.Version)
+	_, err = b.Entries.DeleteOperation(ctx, b.Alice, got.ID, got.Version)
 	ledgertest.Code(t, err, "invalid_state")
 	other := ledgertest.Amount("CHF", "-51.00")
-	_, err = b.UpdateOperation(ctx, b.Alice, got.ID, got.Version, ledger.OperationPatch{Amount: &other})
+	_, err = b.Entries.UpdateOperation(ctx, b.Alice, got.ID, got.Version, entries.OperationPatch{Amount: &other})
 	ledgertest.Code(t, err, "operation_linked")
 	// Nor does its account go, or change currency, though it holds nothing but the line.
-	ledgertest.Code(t, b.DeleteAccount(ctx, b.Alice, account, false), "account_in_use")
+	ledgertest.Code(t, b.Accounts.DeleteAccount(ctx, b.Alice, account, false), "account_in_use")
 	// An operation that goes leaves no line behind: undo first, then both may.
 	eur := "EUR"
-	_, err = b.UpdateAccount(ctx, b.Alice, account, ledger.AccountPatch{Currency: &eur})
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, account, accounts.AccountPatch{Currency: &eur})
 	ledgertest.Code(t, err, "currency_frozen")
 }
 
@@ -187,7 +191,7 @@ func Test15TwoIdenticalLinesStayTwo(t *testing.T) {
 	if p.NeedsMapping == nil || len(p.NeedsMapping.Header) != 4 || p.Digest != "" {
 		t.Fatalf("an unknown layout = %+v", p)
 	}
-	if _, err := b.CurrentPreview(ctx, b.Alice); !errors.Is(err, ledger.ErrNotFound) {
+	if _, err := b.Imports.CurrentPreview(ctx, b.Alice); !errors.Is(err, terms.ErrNotFound) {
 		t.Fatalf("nothing is stored: %v", err)
 	}
 	p = b.Onto(b.Alice, b.PreviewCSV(b.Alice, file), b.Joint)
@@ -220,7 +224,7 @@ func TestOpeningMovesBackOnlyWithTheProofOfTheFile(t *testing.T) {
 	_, r = b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100100, 1, 31, all))
 	ledgertest.Golden(t, r)
 	account := *p.Accounts[0].Account
-	if a := ledgertest.Find(t, b.Accounts(b.Alice), account); a.OpeningDate != "2026-01-01" || r.Added != 3 {
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), account); a.OpeningDate != "2026-01-01" || r.Added != 3 {
 		t.Fatalf("account = %+v, %+v", a, r)
 	}
 }
@@ -233,16 +237,16 @@ func Test28UndoIsRefusedOnceSomeoneChangedAnOperation(t *testing.T) {
 	b.Exec(b.Alice, "INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, 3)",
 		b.Alice.Space, account, b.Bruno.User)
 	r := b.Commit(b.Alice, p)
-	page, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Account: &account})
+	page, err := b.Entries.ListOperations(ctx, b.Bruno, entries.ListFilter{Account: &account})
 	b.Must(err)
 	note := "mine"
-	b.Patch(b.Bruno, page.Operations[0].ID, page.Operations[0].Version, ledger.OperationPatch{Note: &note})
-	ledgertest.Code(t, b.UndoImport(ctx, b.Alice, r.ID), "undo_changed")
+	b.Patch(b.Bruno, page.Operations[0].ID, page.Operations[0].Version, entries.OperationPatch{Note: &note})
+	ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Alice, r.ID), "undo_changed")
 	if count(b, b.Alice, account) != 3 {
 		t.Fatal("something was removed")
 	}
 	// Another's import is not to be seen.
-	ledgertest.Code(t, b.UndoImport(ctx, b.Bruno, r.ID), "not_found")
+	ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Bruno, r.ID), "not_found")
 }
 
 func Test29OverlappingExportsNeitherOmitNorDouble(t *testing.T) {
@@ -268,7 +272,7 @@ func Test29OverlappingExportsNeitherOmitNorDouble(t *testing.T) {
 			var again [][]byte
 			for _, f := range pending {
 				p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, f))
-				var rows []ledger.RowChoice
+				var rows []imports.RowChoice
 				for _, row := range p.Rows {
 					if row.Decision == "check" {
 						t.Fatalf("round %d: a question on %+v", round, row)
@@ -319,7 +323,7 @@ func Test31TwoImportsOfOneFileCountEachRowOnce(t *testing.T) {
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
 	for i := range whos {
-		wg.Go(func() { _, errs[i] = b.CommitImport(ctx, whos[i], digests[i]) })
+		wg.Go(func() { _, errs[i] = b.Imports.CommitImport(ctx, whos[i], digests[i]) })
 	}
 	wg.Wait()
 	loser := 0
@@ -328,11 +332,11 @@ func Test31TwoImportsOfOneFileCountEachRowOnce(t *testing.T) {
 	}
 	ledgertest.Code(t, errs[1-loser], "")
 	ledgertest.Code(t, errs[loser], "preview_changed")
-	var conflict *ledger.ErrConflict
+	var conflict *terms.ErrConflict
 	if !errors.As(errs[loser], &conflict) {
 		t.Fatal(errs[loser])
 	}
-	ledgertest.Want(t, ledgertest.Decisions(conflict.Current.(ledger.Preview)), "known", "known", "known")
+	ledgertest.Want(t, ledgertest.Decisions(conflict.Current.(imports.Preview)), "known", "known", "known")
 	if count(b, b.Alice, account) != 3 {
 		t.Fatal(count(b, b.Alice, account))
 	}
@@ -346,16 +350,16 @@ func TestOtherHalfOfATransfer(t *testing.T) {
 	// The other file: the same amount the other way, and nothing that names a category.
 	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanOther, 0, 1, 31, in)))
 	ledgertest.Want(t, ledgertest.Decisions(p), "check:same_amount")
-	_, err := b.CommitImport(ctx, b.Alice, p.Digest)
+	_, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest)
 	ledgertest.Code(t, err, "import_unresolved")
-	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Transfer: p.Rows[0].Targets[0].Operation}})
+	p = b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Transfer: p.Rows[0].Targets[0].Operation}})
 	r := b.Commit(b.Alice, p)
 	ledgertest.Golden(t, r)
 	op := b.Get(b.Alice, *p.Rows[0].Targets[0].Operation)
 	if op.Transfer == nil || op.Transfer.State != "complete" || r.Awaiting != 0 {
 		t.Fatalf("op = %+v", op)
 	}
-	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
 	if op = b.Get(b.Alice, op.ID); op.Transfer != nil {
 		t.Fatalf("still a transfer: %+v", op)
 	}
@@ -375,7 +379,7 @@ func TestCardPaymentAwaitsThenTakesItsOtherHalf(t *testing.T) {
 	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half")
 	r = b.Commit(b.Alice, p)
 	ledgertest.Golden(t, r)
-	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Account: p.Accounts[0].Account})
+	page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Account: p.Accounts[0].Account})
 	b.Must(err)
 	if page.Operations[0].Transfer == nil || page.Operations[0].Transfer.State != "complete" {
 		t.Fatalf("op = %+v", page.Operations[0])
@@ -384,7 +388,7 @@ func TestCardPaymentAwaitsThenTakesItsOtherHalf(t *testing.T) {
 
 func TestCategoryOfAnImportedRow(t *testing.T) {
 	b := ledgertest.New(t)
-	_, err := b.ImportKnown(ctx, b.Alice, ledger.KnownFiles{Debtors: "Shop One: Food"})
+	_, err := b.Names.ImportKnown(ctx, b.Alice, names.KnownFiles{Debtors: "Shop One: Food"})
 	b.Must(err)
 	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January)))
 	if p.Rows[0].Category == nil || *p.Rows[0].Category != b.Food || p.Rows[1].Category != nil {
@@ -392,9 +396,9 @@ func TestCategoryOfAnImportedRow(t *testing.T) {
 	}
 	payee := "Baker"
 	p = b.Choose(b.Alice,
-		ledger.RowChoice{Position: 1, Choice: ledger.Choice{Category: ledger.Set[uuid.UUID](nil)}},
-		ledger.RowChoice{Position: 2, Choice: ledger.Choice{Category: ledger.Set(&b.Fees), Payee: &payee}},
-		ledger.RowChoice{Position: 3, Choice: ledger.Choice{Ignore: true}})
+		imports.RowChoice{Position: 1, Choice: imports.Choice{Category: entries.Set[uuid.UUID](nil)}},
+		imports.RowChoice{Position: 2, Choice: imports.Choice{Category: entries.Set(&b.Fees), Payee: &payee}},
+		imports.RowChoice{Position: 3, Choice: imports.Choice{Ignore: true}})
 	if p.Rows[0].Category != nil || *p.Rows[1].Category != b.Fees || p.Rows[1].Payee != "Baker" {
 		t.Fatalf("rows = %+v", p.Rows)
 	}
@@ -417,7 +421,7 @@ func TestSearchReadsWhatTheBankWrote(t *testing.T) {
 		t.Fatalf("payee = %q", p.Rows[0].Payee)
 	}
 	found := func(who store.Who, text string) int {
-		page, err := b.ListOperations(ctx, who, ledger.ListFilter{Text: text})
+		page, err := b.Entries.ListOperations(ctx, who, entries.ListFilter{Text: text})
 		b.Must(err)
 		return page.Count
 	}
@@ -472,19 +476,19 @@ func TestImportsKnowNothingOfWhatTheCallerDoesNotEdit(t *testing.T) {
 					t.Fatalf("target = %+v", row.Targets)
 				}
 			}
-			_, err := b.ChooseImport(ctx, b.Bruno, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+			_, err := b.Imports.ChooseImport(ctx, b.Bruno, imports.ImportChoices{Accounts: []imports.AccountChoice{
 				{Key: p.Accounts[0].Key, Currency: "CHF", Account: &secret}}})
 			ledgertest.Code(t, err, "not_found")
-			_, err = b.CommitImport(ctx, b.Bruno, p.Digest)
+			_, err = b.Imports.CommitImport(ctx, b.Bruno, p.Digest)
 			ledgertest.Code(t, err, "import_unresolved")
 		})
 	}
 	// A preview is its author's.
-	b.Must(b.DropPreview(ctx, b.Bruno))
-	if _, err := b.CurrentPreview(ctx, b.Chloe); !errors.Is(err, ledger.ErrNotFound) {
+	b.Must(b.Imports.DropPreview(ctx, b.Bruno))
+	if _, err := b.Imports.CurrentPreview(ctx, b.Chloe); !errors.Is(err, terms.ErrNotFound) {
 		t.Fatal(err)
 	}
-	if list, err := b.Imports(ctx, b.Bruno); err != nil || len(list) != 0 {
+	if list, err := b.Imports.Imports(ctx, b.Bruno); err != nil || len(list) != 0 {
 		t.Fatal(list, err)
 	}
 }
@@ -495,15 +499,15 @@ func TestImportRowCap(t *testing.T) {
 	for i := range list {
 		list[i] = ledgertest.BankEntry{Day: 1, Cents: -100, Ref: fmt.Sprintf("R%d", i), Info: "shop"}
 	}
-	_, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f", Data: ledgertest.Camt(ledgertest.IbanJoint, 0, 1, 31, list)})
-	var rule *ledger.ErrRule
+	_, err := b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f", Data: ledgertest.Camt(ledgertest.IbanJoint, 0, 1, 31, list)})
+	var rule *terms.ErrRule
 	if !errors.As(err, &rule) || rule.Code != "too_large" {
 		t.Fatalf("err = %v", err)
 	}
 	b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 0, 1, 31, list[:5000]))
 
 	// Too long is not a wrong mapping.
-	_, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv",
+	_, err = b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f.csv",
 		Data: []byte("D;A;T\n" + strings.Repeat("01.01.2026;1;a\n", 5001)),
 		Mapping: &statement.Mapping{Encoding: "utf-8", Separator: ";", Header: true, Date: 1, Amount: 2, Text: 3,
 			DateFormat: "02.01.2006", Decimal: ".", Money: "CHF"}})
@@ -512,13 +516,13 @@ func TestImportRowCap(t *testing.T) {
 	}
 
 	// Nor is one endless line, before the columns are known.
-	_, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: []byte("a;b\n" + strings.Repeat(";", 70_000))})
+	_, err = b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f.csv", Data: []byte("a;b\n" + strings.Repeat(";", 70_000))})
 	if !errors.As(err, &rule) || rule.Code != "too_large" {
 		t.Fatalf("line: err = %v", err)
 	}
 
 	// With the columns given too: a file that cannot be guessed is one whose lines are not counted.
-	_, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv",
+	_, err = b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f.csv",
 		Data: []byte(strings.Repeat("x", 70_000) + "\nD;A;T\n01.01.2026;1;a\n"),
 		Mapping: &statement.Mapping{Encoding: "utf-8", Separator: ";", Skip: 1, Header: true, Date: 1, Amount: 2, Text: 3,
 			DateFormat: "02.01.2006", Decimal: ".", Money: "CHF"}})
@@ -572,6 +576,6 @@ func TestRankAboveAnUndoneOneIsFound(t *testing.T) {
 	both := ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 5, append(first, ledgertest.BankEntry{Day: 5, Cents: -2000, Ref: "X", Info: "shop"}))
 	p, _ := b.Load(b.Alice, both)
 	ledgertest.Want(t, ledgertest.Decisions(p), "known", "new")
-	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
 	ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, both)), "new", "known")
 }

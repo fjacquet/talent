@@ -10,8 +10,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -37,7 +38,7 @@ type entry struct {
 	cents    int64
 	state    string
 	cleared  bool
-	day      ledger.Date
+	day      terms.Date
 	payee    string
 	transfer uuid.UUID
 	// moved is the transfer line, signed: negative where the money leaves.
@@ -89,9 +90,9 @@ func (m *model) set(id uuid.UUID, e entry) {
 }
 
 // The days of the test are past, or 2150.
-func future(d ledger.Date) bool { return d >= "2150" }
+func future(d terms.Date) bool { return d >= "2150" }
 
-func (m *model) enter(id, account uuid.UUID, amount int64, day ledger.Date, payee string, transfer uuid.UUID) {
+func (m *model) enter(id, account uuid.UUID, amount int64, day terms.Date, payee string, transfer uuid.UUID) {
 	state := "posted"
 	if future(day) {
 		state = "planned"
@@ -101,7 +102,7 @@ func (m *model) enter(id, account uuid.UUID, amount int64, day ledger.Date, paye
 }
 
 // enterTransfer adds both sides, as asked.
-func (m *model) enterTransfer(in ledger.TransferInput) {
+func (m *model) enterTransfer(in entries.TransferInput) {
 	var fee int64
 	if in.Fee != nil {
 		fee = cents(*in.Fee)
@@ -127,7 +128,7 @@ func (m *model) hasOther(p int, id uuid.UUID) bool {
 	return false
 }
 
-func (m *model) patch(at, p int, id uuid.UUID, patch ledger.OperationPatch) {
+func (m *model) patch(at, p int, id uuid.UUID, patch entries.OperationPatch) {
 	m.t.Helper()
 	e := m.ops[id]
 	if patch.Account != nil && *patch.Account != e.account {
@@ -214,7 +215,7 @@ func (m *model) unlink(id uuid.UUID) {
 
 // both changes the two sides: sent includes the fee and stays when the fee alone changes, and what
 // arrives then follows in one currency. currency tells the currencies of the accounts apart.
-func (m *model) both(transfer uuid.UUID, p ledger.TransferPatch, currency map[uuid.UUID]string) {
+func (m *model) both(transfer uuid.UUID, p entries.TransferPatch, currency map[uuid.UUID]string) {
 	var out, in uuid.UUID
 	for id, e := range m.ops {
 		switch {
@@ -285,7 +286,7 @@ func (m *model) check(at, p int, undid bool) {
 		}
 	}
 
-	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Limit: 500})
+	page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Limit: 500})
 	b.Must(err)
 	if page.NextCursor != "" {
 		t.Fatalf("step %d: more operations than one page", at)
@@ -327,7 +328,7 @@ func (m *model) check(at, p int, undid bool) {
 	if len(now) != len(m.ops) {
 		t.Fatalf("step %d: %d operations, want %d", at, len(now), len(m.ops))
 	}
-	for _, a := range b.Accounts(b.Alice).Accounts {
+	for _, a := range b.AccountList(b.Alice).Accounts {
 		if cents(*a.Balance) != balances[a.ID] {
 			t.Fatalf("step %d: balance of %s is %s, want %d cents", at, a.Name, a.Balance, balances[a.ID])
 		}

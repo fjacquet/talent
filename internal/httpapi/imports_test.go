@@ -127,7 +127,7 @@ func TestImportRowsByPage(t *testing.T) {
 
 func TestImportsAreLimited(t *testing.T) {
 	w, ann, path, _ := importWorld(t)
-	for i := range imports {
+	for i := range importLimit {
 		if res := ann.do("POST", path, upload("f", nil)); res.Code != 422 {
 			t.Fatalf("file %d: %d %s", i, res.Code, res.Body)
 		}

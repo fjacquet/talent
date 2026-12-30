@@ -6,8 +6,11 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -31,7 +34,7 @@ func TestDigestNamesWhatWouldBeWritten(t *testing.T) {
 	b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 1, nil))
 	first := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, []ledgertest.BankEntry{{Day: 2, Cents: -500, Ref: "A", Info: "shop"}}))
 	second := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, []ledgertest.BankEntry{{Day: 2, Cents: -999900, Ref: "A", Info: "shop"}}))
-	_, err := b.CommitImport(ctx, b.Alice, first.Digest)
+	_, err := b.Imports.CommitImport(ctx, b.Alice, first.Digest)
 	ledgertest.Code(t, err, "preview_changed")
 	// The same file read again is another preview: what was shown is not what is there.
 	third := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, []ledgertest.BankEntry{{Day: 2, Cents: -999900, Ref: "A", Info: "shop"}}))
@@ -48,20 +51,20 @@ func TestAnOlderRowLeftOutLeavesTheOpening(t *testing.T) {
 	// Both older rows prove the balance of day 1, so long as both are written.
 	p := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
 	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "known")
-	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Ignore: true}})
+	p = b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Ignore: true}})
 	ledgertest.Want(t, ledgertest.Decisions(p), "rejected:before_opening", "rejected:before_opening", "known")
 	res := b.Commit(b.Alice, p)
-	a := ledgertest.Find(t, b.Accounts(b.Alice), account)
+	a := ledgertest.Find(t, b.AccountList(b.Alice), account)
 	if res.Added != 0 || a.OpeningDate != "2026-01-10" || b.Balance(b.Alice, account) != balance {
 		t.Fatalf("result = %+v, account = %+v", res, a)
 	}
 	// Answered again, the proof comes back.
 	b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
-	b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Ignore: true}})
-	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1})
+	b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Ignore: true}})
+	p = b.Choose(b.Alice, imports.RowChoice{Position: 1})
 	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "known")
 	b.Commit(b.Alice, p)
-	if ledgertest.Find(t, b.Accounts(b.Alice), account).OpeningDate != "2026-01-01" || b.Balance(b.Alice, account) != balance {
+	if ledgertest.Find(t, b.AccountList(b.Alice), account).OpeningDate != "2026-01-01" || b.Balance(b.Alice, account) != balance {
 		t.Fatal("the opening did not move, or the balance of today did")
 	}
 }
@@ -70,7 +73,7 @@ func TestAnOlderRowLeftOutLeavesTheOpening(t *testing.T) {
 // preview, though each holds what would match.
 func TestPreviewIgnoresWhatTheCallerDoesNotEdit(t *testing.T) {
 	b := ledgertest.New(t)
-	grant(b, b.Joint, b.Bruno, ledger.LevelRead)
+	grant(b, b.Joint, b.Bruno, terms.LevelRead)
 	mine := b.NewAccount(b.Bruno, "Mine", ledgertest.IbanOther, "1000.00")
 	file := ledgertest.Camt(ledgertest.IbanOther, 100000, 1, 31, []ledgertest.BankEntry{{Day: 2, Cents: -5000, Ref: "R1", Info: "Order"}, {Day: 5, Cents: 7000, Ref: "R2", Info: "Order"}})
 	shown := func() string {
@@ -94,7 +97,7 @@ func TestPreviewIgnoresWhatTheCallerDoesNotEdit(t *testing.T) {
 	if after := shown(); after != before {
 		t.Fatalf("\n%s\nbecame\n%s", before, after)
 	}
-	p, err := b.CurrentPreview(ctx, b.Bruno)
+	p, err := b.Imports.CurrentPreview(ctx, b.Bruno)
 	b.Must(err)
 	if p.Accounts[0].Account == nil || *p.Accounts[0].Account != mine {
 		t.Fatalf("account = %+v", p.Accounts[0])
@@ -139,8 +142,8 @@ func TestLinkingASideOfAPlannedTransferPostsBoth(t *testing.T) {
 			b := ledgertest.New(t)
 			mine := b.NewAccount(b.Bruno, "Mine", ledgertest.IbanOther, "0")
 			// Alice may give the other side to Bruno, or keep it.
-			grant(b, mine, b.Alice, ledger.LevelEdit)
-			tr, err := b.CreateTransfer(ctx, b.Alice, ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(),
+			grant(b, mine, b.Alice, terms.LevelEdit)
+			tr, err := b.Entries.CreateTransfer(ctx, b.Alice, entries.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(),
 				From: b.Joint, To: mine, Sent: ledgertest.Amount("CHF", "20.00"), Received: ledgertest.Amount("CHF", "20.00"), Date: "2026-01-05"})
 			b.Must(err)
 			_, err = b.DB.Super.Exec(ctx, "UPDATE talent.operation SET state = 'planned'")
@@ -151,7 +154,7 @@ func TestLinkingASideOfAPlannedTransferPostsBoth(t *testing.T) {
 			p := b.PreviewFile(b.Bruno, ledgertest.Camt(ledgertest.IbanOther, 0, 1, 31, []ledgertest.BankEntry{{Day: 5, Cents: 2000, Ref: "R1", Info: "Order"}}))
 			ledgertest.Want(t, ledgertest.Decisions(p), "link:match")
 			r := b.Commit(b.Bruno, p)
-			var out ledger.Operation
+			var out entries.Operation
 			for _, o := range tr.Operations {
 				if o.Account == b.Joint {
 					out = b.Get(b.Alice, o.ID)
@@ -160,7 +163,7 @@ func TestLinkingASideOfAPlannedTransferPostsBoth(t *testing.T) {
 			if wantState := map[bool]string{true: "posted", false: "planned"}[edits]; out.State != wantState {
 				t.Fatalf("other side = %s, want %s", out.State, wantState)
 			}
-			b.Must(b.UndoImport(ctx, b.Bruno, r.ID))
+			b.Must(b.Imports.UndoImport(ctx, b.Bruno, r.ID))
 			for _, o := range tr.Operations {
 				if got := b.Get(b.Alice, o.ID); got.State != "planned" {
 					t.Fatalf("after undo: %+v", got)
@@ -174,13 +177,13 @@ func TestAccountMadeForAPocketIsFoundAgain(t *testing.T) {
 	b := ledgertest.New(t)
 	file := revolut("Card Payment,Current,2026-01-05 10:00:00,2026-01-05 10:00:00,Coffee,-4.50,0.00,CHF,COMPLETED,95.50")
 	made := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, file))
-	b.Must(b.DropPreview(ctx, b.Alice))
+	b.Must(b.Imports.DropPreview(ctx, b.Alice))
 	p := b.PreviewFile(b.Alice, file)
 	if p.Accounts[0].Account == nil || *p.Accounts[0].Account != *made.Accounts[0].Account {
 		t.Fatalf("account = %+v", p.Accounts[0])
 	}
 	// Who only edits it has a pocket of the same name of their own: it is not taken for theirs.
-	grant(b, *made.Accounts[0].Account, b.Bruno, ledger.LevelEdit)
+	grant(b, *made.Accounts[0].Account, b.Bruno, terms.LevelEdit)
 	if p := b.PreviewFile(b.Bruno, file); p.Accounts[0].Account != nil {
 		t.Fatalf("Bruno's pocket = %+v", p.Accounts[0])
 	}
@@ -195,19 +198,19 @@ func TestUndoneImportDoesNotNameTheAccount(t *testing.T) {
 	if p.Accounts[0].Account == nil || *p.Accounts[0].Account != a {
 		t.Fatalf("not undone: %+v", p.Accounts[0])
 	}
-	b.Must(b.DropPreview(ctx, b.Alice))
-	list, err := b.Imports(ctx, b.Alice)
+	b.Must(b.Imports.DropPreview(ctx, b.Alice))
+	list, err := b.Imports.Imports(ctx, b.Alice)
 	b.Must(err)
-	b.Must(b.UndoImport(ctx, b.Alice, list[0].ID))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, list[0].ID))
 	if p := b.PreviewCSV(b.Alice, file); p.Accounts[0].Account != nil {
 		t.Fatalf("undone: %+v", p.Accounts[0])
 	}
 }
 
 // createFor is the choice of a new account for the first key of a preview.
-func createFor(p ledger.Preview) ledger.AccountChoice {
-	return ledger.AccountChoice{Key: p.Accounts[0].Key, Currency: p.Accounts[0].Currency,
-		Create: &ledger.NewAccount{Name: "B", Type: "current"}}
+func createFor(p imports.Preview) imports.AccountChoice {
+	return imports.AccountChoice{Key: p.Accounts[0].Key, Currency: p.Accounts[0].Currency,
+		Create: &imports.NewAccount{Name: "B", Type: "current"}}
 }
 
 func TestAChosenAccountCanBeReplacedByANewOne(t *testing.T) {
@@ -218,7 +221,7 @@ func TestAChosenAccountCanBeReplacedByANewOne(t *testing.T) {
 	if p.Accounts[0].Suggested == nil {
 		t.Fatalf("nothing suggested: %+v", p.Accounts[0])
 	}
-	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p)}})
+	p, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{createFor(p)}})
 	b.Must(err)
 	made := p.Accounts[0].Account
 	if made == nil || *made == a {
@@ -242,11 +245,11 @@ func TestAnAccountTheFileNamesIsNotMadeAgain(t *testing.T) {
 	b := ledgertest.New(t)
 	b.NewAccount(b.Alice, "A", ledgertest.IbanJoint, "0")
 	p := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
-	_, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p)}})
+	_, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{createFor(p)}})
 	ledgertest.InvalidField(t, err, "accounts")
 
 	p = b.PreviewCSV(b.Alice, ledgertest.BankCSV("02.01.2026;Shop;-5.00;CHF"))
-	_, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{createFor(p), createFor(p)}})
+	_, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{createFor(p), createFor(p)}})
 	ledgertest.InvalidField(t, err, "accounts")
 }
 
@@ -256,11 +259,11 @@ func TestACategoryDeletedSinceTheChoiceIsNoChoice(t *testing.T) {
 	b.Must(err)
 	b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, data))
 	b.Choose(b.Alice,
-		ledger.RowChoice{Position: 1, Choice: ledger.Choice{Category: ledger.Set(&b.Fees)}},
-		ledger.RowChoice{Position: 2, Choice: ledger.Choice{Category: ledger.Set(&b.Fees)}})
+		imports.RowChoice{Position: 1, Choice: imports.Choice{Category: entries.Set(&b.Fees)}},
+		imports.RowChoice{Position: 2, Choice: imports.Choice{Category: entries.Set(&b.Fees)}})
 	_, err = b.DB.Super.Exec(ctx, "DELETE FROM talent.category WHERE id = $1", b.Fees)
 	b.Must(err)
-	p, err := b.CurrentPreview(ctx, b.Alice)
+	p, err := b.Imports.CurrentPreview(ctx, b.Alice)
 	b.Must(err)
 	if r := b.Commit(b.Alice, p); r.Added != 2 || r.Uncategorised != 2 {
 		t.Fatalf("result = %+v", r)
@@ -274,14 +277,14 @@ func TestACreationSentAgainMakesOneAccount(t *testing.T) {
 	choice := createFor(p)
 	choice.Create.ID = uuid.NewV7()
 	for range 2 {
-		got, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{choice}})
+		got, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{choice}})
 		b.Must(err)
 		if made := got.Accounts[0].Account; made == nil || *made != choice.Create.ID {
 			t.Fatalf("account = %+v", got.Accounts[0])
 		}
 	}
 	var n int
-	list, err := b.ListAccounts(ctx, b.Alice)
+	list, err := b.Accounts.ListAccounts(ctx, b.Alice)
 	b.Must(err)
 	for _, a := range list.Accounts {
 		if a.Name == "B" {
@@ -292,10 +295,10 @@ func TestACreationSentAgainMakesOneAccount(t *testing.T) {
 		t.Fatalf("%d accounts", n)
 	}
 	// Another person's id answers as at the creation of an account.
-	_, err = b.CreateAccount(ctx, b.Bruno, ledger.AccountInput{ID: choice.Create.ID, Name: "B", Type: "current", Currency: "CHF",
+	_, err = b.Accounts.CreateAccount(ctx, b.Bruno, accounts.AccountInput{ID: choice.Create.ID, Name: "B", Type: "current", Currency: "CHF",
 		OpeningBalance: ledgertest.Amount("CHF", "0"), OpeningDate: "2026-01-01"})
 	q := b.PreviewCSV(b.Bruno, ledgertest.BankCSV("03.01.2026;Shop;-6.00;CHF"))
-	_, got := b.ChooseImport(ctx, b.Bruno, ledger.ImportChoices{Accounts: []ledger.AccountChoice{choice}})
+	_, got := b.Imports.ChooseImport(ctx, b.Bruno, imports.ImportChoices{Accounts: []imports.AccountChoice{choice}})
 	if q.ID == uuid.Nil() || err == nil || got == nil || got.Error() != err.Error() {
 		t.Fatalf("got %v, at creation %v", got, err)
 	}

@@ -26,10 +26,10 @@ func TestLeewayOfWhatIsRead(t *testing.T) {
 	b.Add(b.Joint, "2026-04-20", "-800.00", &b.Food)
 
 	for _, skip := range []bool{false, true} {
-		b.Service.SkipAccessChecks = skip
+		b.Service.SetSkipAccessChecks(skip)
 		figure := func(who store.Who) (string, string) {
 			t.Helper()
-			out, err := b.Leeway(ctx, who)
+			out, err := b.Plan.Leeway(ctx, who)
 			b.Must(err)
 			c := out.Currencies[0] // CHF comes first
 			text, err := json.Marshal(out)
@@ -59,16 +59,16 @@ func TestLeewayOfWhatIsRead(t *testing.T) {
 	}
 
 	// Bruno confirms what arrives on the joint account: Alice's side stays planned, and nothing is counted twice.
-	b.Service.SkipAccessChecks = false
+	b.Service.SetSkipAccessChecks(false)
 	later := b.At("2026-04-19T10:00:00Z")
 	confirmed(later, b.Bruno, moved.Operations[1].ID)
-	out, err := later.Leeway(ctx, b.Alice)
+	out, err := later.Plan.Leeway(ctx, b.Alice)
 	b.Must(err)
 	if got := out.Currencies[0].Left.String(); got != "2600.00" {
 		t.Errorf("with one side of the transfer confirmed: %s", got)
 	}
 	confirmed(later, b.Alice, moved.Operations[0].ID)
-	out, err = later.Leeway(ctx, b.Alice)
+	out, err = later.Plan.Leeway(ctx, b.Alice)
 	b.Must(err)
 	if got := out.Currencies[0].Left.String(); got != "2600.00" {
 		t.Errorf("with both: %s", got)
@@ -79,6 +79,6 @@ func TestLeewayOfWhatIsRead(t *testing.T) {
 func confirmed(b ledgertest.Book, who store.Who, id uuid.UUID) {
 	b.T.Helper()
 	op := b.Get(who, id)
-	_, err := b.Confirm(ctx, who, id, op.Version, nil)
+	_, err := b.Entries.Confirm(ctx, who, id, op.Version, nil)
 	b.Must(err)
 }

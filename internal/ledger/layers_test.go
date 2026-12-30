@@ -12,7 +12,7 @@ import (
 )
 
 // mayImport is the table of the packages under internal/ledger, "ledger" being the root. It is
-// transitive: what a package may import, those above it may too. Not all of them exist yet.
+// transitive: what a package may import, those above it may too.
 var mayImport = map[string][]string{
 	"terms":         nil,
 	"internal/base": {"terms"},

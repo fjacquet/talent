@@ -34,7 +34,7 @@ func TestRestoresAnOlderExport(t *testing.T) {
 	_, err = ledger.ImportExport(ctx, signer, b.Service, bytes.NewReader(file), int64(len(file)))
 	b.Must(err)
 
-	list := b.Accounts(alice)
+	list := b.AccountList(alice)
 	var balances []string
 	for _, a := range list.Accounts {
 		balances = append(balances, a.Name+" "+a.Type+" "+a.Balance.String()+" "+a.Currency)

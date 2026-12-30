@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -13,18 +13,18 @@ import (
 const chosenISIN = "CH0000000001"
 
 // chooseBook holds 10 units of a fund bought at 10 CHF, with an ISIN and no listing.
-func chooseBook(t *testing.T, f *fakeSource) (ledgertest.Book, ledger.Holding) {
+func chooseBook(t *testing.T, f *fakeSource) (ledgertest.Book, securities.Holding) {
 	base, h := ledgertest.InvestBook(t)
 	b := quotesFrom(base, f, today)
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "100.00", ""))
-	h, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr(chosenISIN)})
+	h, err := b.Securities.UpdateHolding(ctx, b.Alice, h.ID, securities.HoldingPatch{ISIN: ledgertest.Ptr(chosenISIN)})
 	b.Must(err)
 	return b, h
 }
 
 func chooseListings(b ledgertest.Book, who store.Who) {
-	b.ChooseQuotes(who)
-	b.WaitQuotes()
+	b.Securities.ChooseQuotes(who)
+	b.Securities.WaitQuotes()
 }
 
 func fundSource(currency string) *fakeSource {
@@ -126,7 +126,7 @@ func TestNobodyElseAsksForAPosition(t *testing.T) {
 	for _, skip := range []bool{false, true} {
 		f := fundSource("CHF")
 		b, h := chooseBook(t, f)
-		b.SkipAccessChecks = skip
+		b.SetSkipAccessChecks(skip)
 		// A member who only reads.
 		chooseListings(b, b.Chloe)
 		if got := f.take(); len(got) != 0 {
@@ -135,7 +135,7 @@ func TestNobodyElseAsksForAPosition(t *testing.T) {
 		confirm(b, h.ID, "-")
 		hidden := b.Holding(b.Alice, b.Invest(b.Private), "Hidden", "HID", "CHF")
 		b.Trade(b.Alice, ledgertest.Deal(hidden, "2026-02-02", "buy", "1", "10.00", ""))
-		_, err := b.UpdateHolding(ctx, b.Alice, hidden.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr(chosenISIN)})
+		_, err := b.Securities.UpdateHolding(ctx, b.Alice, hidden.ID, securities.HoldingPatch{ISIN: ledgertest.Ptr(chosenISIN)})
 		b.Must(err)
 		chooseListings(b, b.Bruno)
 		if got := f.take(); len(got) != 0 {
@@ -150,13 +150,13 @@ func TestARefusalStopsTheChoice(t *testing.T) {
 	b, h := chooseBook(t, f)
 	other := b.Holding(b.Alice, b.Joint, "Other", "OTH", "CHF")
 	b.Trade(b.Alice, ledgertest.Deal(other, "2026-02-02", "buy", "1", "10.00", ""))
-	_, err := b.UpdateHolding(ctx, b.Alice, other.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000002")})
+	_, err := b.Securities.UpdateHolding(ctx, b.Alice, other.ID, securities.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000002")})
 	b.Must(err)
 	chooseListings(b, b.Alice)
 	if got := f.take(); len(got) != 1 {
 		t.Fatalf("asked %v", got)
 	}
-	if _, err := b.SuggestQuotes(ctx, b.Alice, h.ID, "INV.SW"); err != ledger.ErrQuotesRefused {
+	if _, err := b.Securities.SuggestQuotes(ctx, b.Alice, h.ID, "INV.SW"); err != securities.ErrQuotesRefused {
 		t.Fatal(err)
 	}
 }

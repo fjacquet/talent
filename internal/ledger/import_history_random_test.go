@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/jackc/pgx/v5"
 )
@@ -98,18 +98,18 @@ func playRun(b ledgertest.Book, run int, r *rand.Rand) (asked, right bool) {
 
 	for _, data := range files {
 		bank := data[0] == '<'
-		var p ledger.Preview
+		var p imports.Preview
 		if bank {
 			p = b.PreviewFile(b.Alice, data)
 		} else {
 			p = b.HistoryPreview(b.Alice, data)
 		}
-		var in ledger.ImportChoices
+		var in imports.ImportChoices
 		for _, a := range p.Accounts {
-			in.Accounts = append(in.Accounts, ledger.AccountChoice{Key: a.Key, Currency: a.Currency, Account: &account})
+			in.Accounts = append(in.Accounts, imports.AccountChoice{Key: a.Key, Currency: a.Currency, Account: &account})
 		}
 		var err error
-		p, err = b.ChooseImport(ctx, b.Alice, in)
+		p, err = b.Imports.ChooseImport(ctx, b.Alice, in)
 		b.Must(err)
 		if p.Counts["rejected"] > 0 {
 			b.T.Fatalf("run %d: %q", run, ledgertest.Decisions(p))
@@ -119,7 +119,7 @@ func playRun(b ledgertest.Book, run int, r *rand.Rand) (asked, right bool) {
 		if p.Counts["check"] > 0 {
 			movementOf = movements(b, account)
 		}
-		var answers []ledger.RowChoice
+		var answers []imports.RowChoice
 		taken := map[uuid.UUID]bool{}
 		for _, row := range p.Rows {
 			if row.Decision != "check" {
@@ -130,18 +130,18 @@ func playRun(b ledgertest.Book, run int, r *rand.Rand) (asked, right bool) {
 			if bank {
 				own = row.Text[len("BANK "):]
 			}
-			c := ledger.Choice{New: true}
+			c := imports.Choice{New: true}
 			for _, x := range row.Targets {
 				switch {
 				case x.Kind == "link" && movementOf[*x.Operation] == own && !taken[*x.Operation]:
-					c, taken[*x.Operation] = ledger.Choice{Link: x.Operation}, true
+					c, taken[*x.Operation] = imports.Choice{Link: x.Operation}, true
 				case x.Kind == "same" && bank && x.LineDate != "":
 					// Taken by another line: added.
 				case x.Kind == "same" && movementOf[*x.Operation] == own:
-					c = ledger.Choice{Ignore: true}
+					c = imports.Choice{Ignore: true}
 				}
 			}
-			answers = append(answers, ledger.RowChoice{Position: row.Position, Choice: c})
+			answers = append(answers, imports.RowChoice{Position: row.Position, Choice: c})
 		}
 		if len(answers) > 0 {
 			p = b.Choose(b.Alice, answers...)

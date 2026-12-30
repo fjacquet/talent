@@ -8,9 +8,10 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -29,7 +30,7 @@ func spent(b ledgertest.Book, account uuid.UUID, day, total, payee string, exclu
 
 func forecast(b ledgertest.Book, who store.Who, months int) plan.ForecastReport {
 	b.T.Helper()
-	out, err := b.Forecast(ctx, who, months)
+	out, err := b.Plan.Forecast(ctx, who, months)
 	b.Must(err)
 	return out
 }
@@ -134,11 +135,11 @@ func TestForecastMonthEndsAndSeriesThatEnd(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2026-11-30")
 	b.Series(b.Alice, b.Rent(b.Joint, "2026-12-31"))
 	short := b.Rent(b.Private, "2026-12-31")
-	until := ledger.Date("2027-01-31")
+	until := terms.Date("2027-01-31")
 	short.Until = &until
 	b.Series(b.Alice, short)
 	for months, want := range map[int]struct {
-		until ledger.Date
+		until terms.Date
 		joint string
 	}{3: {"2027-02-28", "-300.00"}, 6: {"2027-05-30", "-500.00"}, 12: {"2027-11-30", "-1200.00"}} {
 		r := forecast(b, b.Alice, months)
@@ -152,16 +153,16 @@ func TestForecastMonthEndsAndSeriesThatEnd(t *testing.T) {
 			t.Errorf("%d: ended series planned = %s", months, got)
 		}
 	}
-	_, err := b.Forecast(ctx, b.Alice, 4)
+	_, err := b.Plan.Forecast(ctx, b.Alice, 4)
 	ledgertest.Code(t, err, "invalid_request")
 }
 
 func TestForecastCurrenciesAndMinimum(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-10")
 	floor := ledgertest.Amount("CHF", "600.00")
-	b.Must(b.SetMinimum(ctx, b.Alice, b.Joint, &floor))
+	b.Must(b.Accounts.SetMinimum(ctx, b.Alice, b.Joint, &floor))
 	floor = ledgertest.Amount("CHF", "900.00")
-	b.Must(b.SetMinimum(ctx, b.Alice, b.Private, &floor))
+	b.Must(b.Accounts.SetMinimum(ctx, b.Alice, b.Private, &floor))
 	b.Series(b.Alice, b.Rent(b.Private, "2027-01-15")) // 1000, then 900 on 15 January and 800 on 15 February
 	r := forecast(b, b.Alice, 3)
 	// Already below: today.
@@ -282,7 +283,7 @@ func TestForecastWrittenBySeries(t *testing.T) {
 		for _, o := range list {
 			if o.State == "planned" && string(*o.OperatedOn) <= "2026-"+m+"-02" {
 				paid := ledgertest.Amount("CHF", "-160.00")
-				_, err := b.Confirm(ctx, b.Alice, o.ID, o.Version, &paid)
+				_, err := b.Entries.Confirm(ctx, b.Alice, o.ID, o.Version, &paid)
 				b.Must(err)
 			}
 		}
@@ -309,10 +310,10 @@ func TestForecastSeriesStartingLater(t *testing.T) {
 func TestForecastStoppedSeries(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
 	b.Series(b.Bruno, b.Rent(b.Joint, "2027-01-02"))
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelRead))
 	signer, err := auth.New(b.DB.Auth, "http://localhost", time.Now)
 	b.Must(err)
-	_, _, _ = b.RunSchedules(ctx, signer)
+	_, _, _ = b.Plan.RunSchedules(ctx, signer)
 	r := forecast(b, b.Alice, 12)
 	l := lineOf(t, r, "CHF", b.Joint)
 	// The two already written stay planned; no later day is counted.
@@ -332,7 +333,7 @@ func TestForecastBelowDecidedByHabits(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-10")
 	monthly(b, b.Joint, "-10.00", "Grocer") // 440 left
 	floor := ledgertest.Amount("CHF", "400.00")
-	b.Must(b.SetMinimum(ctx, b.Alice, b.Joint, &floor))
+	b.Must(b.Accounts.SetMinimum(ctx, b.Alice, b.Joint, &floor))
 	l := lineOf(t, forecast(b, b.Alice, 12), "CHF", b.Joint)
 	// 440 - 60 × 123 / 184 is the first figure under 400: the exact one, not the rounded one.
 	if l.Below != "2027-05-13" || !l.BelowAbout {
@@ -349,7 +350,7 @@ func TestForecastBelowDecidedByHabits(t *testing.T) {
 func TestForecastTradesAndTotal(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-10")
 	kind := "invest"
-	_, err := b.UpdateAccount(ctx, b.Alice, b.Joint, ledger.AccountPatch{Type: &kind})
+	_, err := b.Accounts.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{Type: &kind})
 	b.Must(err)
 	h := b.Holding(b.Alice, b.Joint, "Sample Fund", "SMPL", "CHF")
 	for _, m := range []string{"07", "08", "09", "10", "11", "12"} {
@@ -360,7 +361,7 @@ func TestForecastTradesAndTotal(t *testing.T) {
 		t.Fatalf("habits = %+v", l.Habits)
 	}
 	before := lineOf(t, forecast(b, b.Alice, 3), "CHF", uuid.Nil()).Today
-	b.Must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Private, InTotal: new(false)}}))
+	b.Must(b.Accounts.SetView(ctx, b.Alice, []accounts.View{{Account: b.Private, InTotal: new(false)}}))
 	after := lineOf(t, forecast(b, b.Alice, 3), "CHF", uuid.Nil()).Today
 	if before.String() == after.String() {
 		t.Fatalf("total still %s", after)
@@ -377,7 +378,7 @@ func TestForecastSmallEstimates(t *testing.T) {
 	b, _ = ledgertest.Clocked(t, "2027-01-10")
 	monthly(b, b.Joint, "-56.40", "Grocer") // 161.60 left
 	floor := ledgertest.Amount("CHF", "0.00")
-	b.Must(b.SetMinimum(ctx, b.Alice, b.Joint, &floor))
+	b.Must(b.Accounts.SetMinimum(ctx, b.Alice, b.Joint, &floor))
 	l := lineOf(t, forecast(b, b.Alice, 3), "CHF", b.Joint)
 	// Under the minimum, the lowest point is rounded away from it.
 	if l.End.String() != "-3.92" || l.Lowest.Balance.String() != "-10.00" {
@@ -389,7 +390,7 @@ func TestForecastLowestUnderMinimum(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-10")
 	monthly(b, b.Joint, "-9.00", "Grocer") // 446 left, 419.59 in three months
 	floor := ledgertest.Amount("CHF", "420.00")
-	b.Must(b.SetMinimum(ctx, b.Alice, b.Joint, &floor))
+	b.Must(b.Accounts.SetMinimum(ctx, b.Alice, b.Joint, &floor))
 	l := lineOf(t, forecast(b, b.Alice, 3), "CHF", b.Joint)
 	if l.Lowest.Balance.String() != "410.00" || l.End.String() != "420.00" {
 		t.Fatalf("lowest = %s, end = %s", l.Lowest.Balance, l.End)
@@ -402,10 +403,10 @@ func TestForecastStoppedSeriesWithoutDay(t *testing.T) {
 	rent := b.Rent(b.Joint, "2027-07-20")
 	rent.Unit = "year"
 	b.Series(b.Bruno, rent)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelRead))
 	signer, err := auth.New(b.DB.Auth, "http://localhost", time.Now)
 	b.Must(err)
-	_, _, _ = b.RunSchedules(ctx, signer)
+	_, _, _ = b.Plan.RunSchedules(ctx, signer)
 	for months, want := range map[int]int{3: 0, 12: 1} {
 		if n := lineOf(t, forecast(b, b.Alice, months), "CHF", b.Joint).Stopped; n != want {
 			t.Errorf("%d months: %d stopped", months, n)

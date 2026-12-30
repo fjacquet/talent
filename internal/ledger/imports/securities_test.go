@@ -6,8 +6,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 // Invented data only.
@@ -35,7 +37,7 @@ var quarter = []string{
 // held is the quantity of each position of an account, by name.
 func held(b ledgertest.Book, account uuid.UUID) map[string]string {
 	b.T.Helper()
-	p, err := b.Portfolio(ctx, b.Alice, &account)
+	p, err := b.Securities.Portfolio(ctx, b.Alice, &account)
 	b.Must(err)
 	out := map[string]string{}
 	for _, x := range p.Positions {
@@ -59,7 +61,7 @@ func TestImportSecurities(t *testing.T) {
 	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
 	_, err := b.DB.Super.Exec(ctx, "DELETE FROM talent.category")
 	b.Must(err)
-	b.Must(b.SeedCategories(ctx, b.Alice, "fr"))
+	b.Must(b.Names.SeedCategories(ctx, b.Alice, "fr"))
 	p := b.PreviewFile(b.Alice, selma(quarter...))
 	if len(p.Accounts) != 1 || p.Accounts[0].Suggested.Type != "invest" || !p.Securities {
 		t.Fatalf("accounts = %+v", p.Accounts)
@@ -121,9 +123,9 @@ func TestImportSaleOfMoreThanHeld(t *testing.T) {
 // What was entered by hand is not entered again: joined when certain, asked when in doubt.
 func TestImportOfWhatWasEnteredByHand(t *testing.T) {
 	b, h := ledgertest.InvestBook(t)
-	b.Must(b.SeedCategories(ctx, b.Alice, "fr"))
+	b.Must(b.Names.SeedCategories(ctx, b.Alice, "fr"))
 	isin := fundA
-	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: &isin})
+	_, err := b.Securities.UpdateHolding(ctx, b.Alice, h.ID, securities.HoldingPatch{ISIN: &isin})
 	b.Must(err)
 	sure := b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "2", "20.00", "1.00"))
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-10", "buy", "1", "10.00", ""))
@@ -133,7 +135,7 @@ func TestImportOfWhatWasEnteredByHand(t *testing.T) {
 		"2026-02-11,trade,3,"+fundA+",-10,CHF,1",
 		"2026-02-20,trade,4,"+fundA+",-30,CHF,3"))
 	if p.Accounts[0].Account == nil {
-		p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+		p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{
 			{Key: p.Accounts[0].Key, Currency: "CHF", Account: &b.Joint}}})
 		b.Must(err)
 	}
@@ -142,30 +144,30 @@ func TestImportOfWhatWasEnteredByHand(t *testing.T) {
 	if len(p.Positions) != 0 || p.Rows[0].Trade.Name != "Sample Fund" {
 		t.Fatalf("positions = %+v, row = %+v", p.Positions, p.Rows[0].Trade)
 	}
-	p = b.Choose(b.Alice, ledger.RowChoice{Position: p.Rows[1].Position, Choice: ledger.Choice{Link: p.Rows[1].Targets[0].Operation}})
+	p = b.Choose(b.Alice, imports.RowChoice{Position: p.Rows[1].Position, Choice: imports.Choice{Link: p.Rows[1].Targets[0].Operation}})
 	b.Commit(b.Alice, p)
 	wantHeld(t, held(b, b.Joint), "Sample Fund", "6")
 	if b.TradeOf(sure.ID).Version != 1 {
 		t.Fatal("the movement entered by hand changed")
 	}
 	// Taking the import back leaves what was entered by hand.
-	list, err := b.Imports(ctx, b.Alice)
+	list, err := b.Imports.Imports(ctx, b.Alice)
 	b.Must(err)
-	b.Must(b.UndoImport(ctx, b.Alice, list[0].ID))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, list[0].ID))
 	wantHeld(t, held(b, b.Joint), "Sample Fund", "3")
 }
 
 func TestImportNeedsAnAccountOfSecurities(t *testing.T) {
 	b := ledgertest.New(t)
 	p := b.PreviewFile(b.Alice, selma(quarter[1]))
-	_, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+	_, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{
 		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &b.Joint}}})
-	var rule *ledger.ErrRule
+	var rule *terms.ErrRule
 	if !errors.As(err, &rule) || rule.Code != "not_invest" {
 		t.Fatalf("error = %v", err)
 	}
-	_, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
-		{Key: p.Accounts[0].Key, Currency: "CHF", Create: &ledger.NewAccount{Name: "X", Type: "current"}}}})
+	_, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Create: &imports.NewAccount{Name: "X", Type: "current"}}}})
 	if !errors.As(err, &rule) || rule.Code != "not_invest" {
 		t.Fatalf("error = %v", err)
 	}
@@ -184,7 +186,7 @@ func TestImportCrypto(t *testing.T) {
 	}
 	wantHeld(t, held(b, account), "BTC", "0.002000000000000001")
 	ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, file)), "known", "known")
-	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
 	if len(held(b, account)) != 0 {
 		t.Fatalf("left: %v", held(b, account))
 	}

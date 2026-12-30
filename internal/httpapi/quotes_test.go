@@ -10,7 +10,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -30,23 +31,23 @@ func TestReadingStartsTheQuotes(t *testing.T) {
 	for _, path := range []string{"/spaces/{space}/accounts", "/spaces/{space}/accounts/{joint}/portfolio", "/spaces/{space}/holdings/{jointHolding}"} {
 		s := newStage(t, false)
 		source := &countedQuotes{}
-		s.ledger.Quotes = source
+		s.ledger.Securities.Quotes = source
 		var alice store.Who
 		if err := s.db.Super.QueryRow(context.Background(), "SELECT space_id, user_id FROM talent.account_access WHERE account_id = $1",
 			s.values["private"]).Scan(&alice.Space, &alice.User); err != nil {
 			t.Fatal(err)
 		}
 		symbol := "HID2"
-		if _, err := s.ledger.UpdateHolding(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]),
-			ledger.HoldingPatch{QuoteSymbol: &symbol}); err != nil {
+		if _, err := s.ledger.Securities.UpdateHolding(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]),
+			securities.HoldingPatch{QuoteSymbol: &symbol}); err != nil {
 			t.Fatal(err)
 		}
-		s.ledger.WaitQuotes()
+		s.ledger.Securities.WaitQuotes()
 		if source.asked.Load() != 0 {
 			t.Fatal("asked before any reading")
 		}
 		res := s.clients[holder].do("GET", s.fill(path, holder), "")
-		s.ledger.WaitQuotes()
+		s.ledger.Securities.WaitQuotes()
 		if res.Code != http.StatusOK || source.asked.Load() != 1 {
 			t.Errorf("%s: %d, asked %d times", path, res.Code, source.asked.Load())
 		}
@@ -67,7 +68,7 @@ func TestQuotesAreRateLimited(t *testing.T) {
 	c.want(c.do("POST", s.fill("/spaces/{space}/accounts/{joint}/quote-search", holder), `{"query":"AAA"}`), http.StatusTooManyRequests)
 	// What asks nothing outside is not counted.
 	c.want(c.do("PATCH", path, `{"name":"Renamed"}`), http.StatusOK)
-	s.ledger.WaitQuotes()
+	s.ledger.Securities.WaitQuotes()
 }
 
 // An export brings no more chosen listings than a person may choose in an hour.
@@ -80,12 +81,12 @@ func TestRestoreLimitsTheListings(t *testing.T) {
 	}
 	for i := range quoteRequests + 5 {
 		symbol := "S" + strconv.Itoa(i)
-		h, err := s.ledger.CreateHolding(context.Background(), alice, ledger.Holding{ID: uuid.NewV7(),
+		h, err := s.ledger.Securities.CreateHolding(context.Background(), alice, securities.Holding{ID: uuid.NewV7(),
 			Account: uuid.MustParse(s.values["private"]), Name: symbol, Symbol: symbol, Nature: "security", Currency: "CHF"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.ledger.UpdateHolding(context.Background(), alice, h.ID, ledger.HoldingPatch{QuoteSymbol: &symbol}); err != nil {
+		if _, err := s.ledger.Securities.UpdateHolding(context.Background(), alice, h.ID, securities.HoldingPatch{QuoteSymbol: &symbol}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -110,7 +111,7 @@ func (splitQuotes) History(_ context.Context, symbol string, _ time.Time) (quote
 // The whole of a candidate, as the description of the API says it.
 func TestSearchFromAnAccount(t *testing.T) {
 	s := newStage(t, false)
-	s.ledger.Quotes = splitQuotes{}
+	s.ledger.Securities.Quotes = splitQuotes{}
 	c := s.clients[holder]
 	res := c.do("POST", s.fill("/spaces/{space}/accounts/{joint}/quote-search", holder), `{"query":"AAA","day":"2026-03-01"}`)
 	c.want(res, http.StatusOK)
@@ -136,23 +137,23 @@ func TestReadingPositionsChoosesListings(t *testing.T) {
 		"/spaces/{space}/holdings/{jointHolding}": 1} {
 		s := newStage(t, false)
 		source := &searchedQuotes{}
-		s.ledger.Quotes = source
+		s.ledger.Securities.Quotes = source
 		var alice store.Who
 		if err := s.db.Super.QueryRow(context.Background(), "SELECT space_id, user_id FROM talent.account_access WHERE account_id = $1",
 			s.values["private"]).Scan(&alice.Space, &alice.User); err != nil {
 			t.Fatal(err)
 		}
 		isin := "CH0000000001"
-		if _, err := s.ledger.UpdateHolding(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]),
-			ledger.HoldingPatch{ISIN: &isin}); err != nil {
+		if _, err := s.ledger.Securities.UpdateHolding(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]),
+			securities.HoldingPatch{ISIN: &isin}); err != nil {
 			t.Fatal(err)
 		}
 		// A listing is judged by a price of the books: without one nothing is searched.
-		if err := s.ledger.SetPrice(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]), "2026-02-02", "2"); err != nil {
+		if err := s.ledger.Securities.SetPrice(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]), "2026-02-02", "2"); err != nil {
 			t.Fatal(err)
 		}
 		res := s.clients[holder].do("GET", s.fill(path, holder), "")
-		s.ledger.WaitQuotes()
+		s.ledger.Securities.WaitQuotes()
 		if res.Code != http.StatusOK || source.searched.Load() != want {
 			t.Errorf("%s: %d, searched %d times", path, res.Code, source.searched.Load())
 		}
@@ -171,8 +172,8 @@ func TestHoldingSaysItsMove(t *testing.T) {
 	// Yesterday and today, whatever the real day: an old price has no move.
 	now := time.Now().UTC()
 	for i, price := range []string{"2", "3"} {
-		day := ledger.Date(now.AddDate(0, 0, i-1).Format(time.DateOnly))
-		if err := s.ledger.SetPrice(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]), day, price); err != nil {
+		day := terms.Date(now.AddDate(0, 0, i-1).Format(time.DateOnly))
+		if err := s.ledger.Securities.SetPrice(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]), day, price); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -180,5 +181,5 @@ func TestHoldingSaysItsMove(t *testing.T) {
 	if got["move"] == nil {
 		t.Errorf("no move: %v", got)
 	}
-	s.ledger.WaitQuotes()
+	s.ledger.Securities.WaitQuotes()
 }

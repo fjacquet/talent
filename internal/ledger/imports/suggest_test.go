@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 )
 
 // Every text of the review of this feature, all invented, and what leaves for it. Unmarked: the file does
@@ -62,9 +62,9 @@ func TestSuggestionsSendMerchantsOfCardPaymentsAlone(t *testing.T) {
 		}
 	}
 	b := ledgertest.New(t)
-	b.Service.Suggests = true
+	b.Service.Imports.Suggests = true
 	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, ledgertest.Camt("CH9300762011623852957", 1000000, 1, 28, entries)))
-	q, err := b.Question(ctx, b.Alice)
+	q, err := b.Imports.Question(ctx, b.Alice)
 	b.Must(err)
 	slices.Sort(want)
 	got := slices.Sorted(slices.Values(q.Merchants))
@@ -76,9 +76,9 @@ func TestSuggestionsSendMerchantsOfCardPaymentsAlone(t *testing.T) {
 // A CSV whose columns the person mapped says nothing of how a row was paid.
 func TestSuggestionsSendNothingOfAMappedCSV(t *testing.T) {
 	b := ledgertest.New(t)
-	b.Service.Suggests = true
+	b.Service.Imports.Suggests = true
 	p := b.Onto(b.Alice, b.PreviewCSV(b.Alice, ledgertest.BankCSV("05.01.2026;PMT CARTE Boulangerie Modele;-12,00;CHF")), b.Joint)
-	q, err := b.Question(ctx, b.Alice)
+	q, err := b.Imports.Question(ctx, b.Alice)
 	b.Must(err)
 	if p.Suggest != 0 || len(q.Merchants) != 0 {
 		t.Fatalf("%d %q", p.Suggest, q.Merchants)
@@ -87,8 +87,8 @@ func TestSuggestionsSendNothingOfAMappedCSV(t *testing.T) {
 
 func TestSuggestionsOfferStartingCategoriesAlone(t *testing.T) {
 	b := ledgertest.New(t)
-	make := func(name string) ledger.Category {
-		c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: "expense"})
+	make := func(name string) names.Category {
+		c, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: name, Sense: "expense"})
 		b.Must(err)
 		return c
 	}
@@ -101,8 +101,8 @@ func TestSuggestionsOfferStartingCategoriesAlone(t *testing.T) {
 	make("Courses") // the same name twice: the first counts
 	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, ledgertest.Camt("CH9300762011623852957", 1000000, 1, 28, []ledgertest.BankEntry{
 		{Day: 2, Cents: -500, Ref: "A", Info: "PMT CARTE Boulangerie Modele"}, {Day: 3, Cents: -600, Ref: "B", Info: "PMT CARTE Pizzeria Modele"}})))
-	b.Service.Suggests = true
-	q, err := b.Question(ctx, b.Alice)
+	b.Service.Imports.Suggests = true
+	q, err := b.Imports.Question(ctx, b.Alice)
 	b.Must(err)
 	// "Food" is the English name of a starting category, "Fees" of none.
 	if !slices.Equal(q.Categories, []string{"Food", "Courses"}) {

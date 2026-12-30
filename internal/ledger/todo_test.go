@@ -6,7 +6,11 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -23,11 +27,11 @@ func TestTodo(t *testing.T) {
 	// Lines of the file that no operation takes.
 	b.Exec(b.Alice, "DELETE FROM allocation")
 
-	day := func(account uuid.UUID, on, amount string, change ...func(*ledger.SplitInput)) {
+	day := func(account uuid.UUID, on, amount string, change ...func(*entries.SplitInput)) {
 		b.T.Helper()
 		in := b.Spend(account, amount)
 		in.OperatedOn = ledgertest.Date(on)
-		in.Splits = []ledger.SplitInput{{Amount: in.Amount}}
+		in.Splits = []entries.SplitInput{{Amount: in.Amount}}
 		for _, c := range change {
 			c(&in.Splits[0])
 		}
@@ -35,7 +39,7 @@ func TestTodo(t *testing.T) {
 	}
 	day(b.Joint, "2025-03-15", "-1.00") // twelve months ago to the day
 	day(b.Joint, "2025-03-14", "-2.00") // older
-	day(b.Joint, "2026-03-01", "-3.00", func(s *ledger.SplitInput) { s.Excluded = true })
+	day(b.Joint, "2026-03-01", "-3.00", func(s *entries.SplitInput) { s.Excluded = true })
 	day(b.Private, "2026-03-01", "-4.00")
 	// Planned ahead, then past: late. One of today is not.
 	before := b.At("2026-02-01T10:00:00Z")
@@ -82,7 +86,7 @@ func TestTodo(t *testing.T) {
 			}
 			for _, x := range got.Lines {
 				lines = append(lines, x.Account)
-				list, err := b.BankLines(ctx, c.who, x.Account)
+				list, err := b.Entries.BankLines(ctx, c.who, x.Account)
 				b.Must(err)
 				if x.Count != len(list) || x.Count == 0 {
 					t.Errorf("%d lines said, %d on the page", x.Count, len(list))
@@ -99,19 +103,19 @@ func TestTodo(t *testing.T) {
 				}
 				return
 			}
-			list := func(f ledger.ListFilter) ledger.Page {
-				page, err := b.ListOperations(ctx, c.who, f)
+			list := func(f entries.ListFilter) entries.Page {
+				page, err := b.Entries.ListOperations(ctx, c.who, f)
 				b.Must(err)
 				return page
 			}
 			u := got.Uncategorised
-			page := list(ledger.ListFilter{Only: "uncategorised", State: "posted", From: u.From, Among: u.Accounts})
+			page := list(entries.ListFilter{Only: "uncategorised", State: "posted", From: u.From, Among: u.Accounts})
 			// The two of the file, the old one of the joint account, and Alice's own.
 			want := map[int]int{1: 2, 2: 4}[len(c.accounts)]
 			if u.From != "2025-03-15" || u.Count != page.Count || u.Count != want {
 				t.Errorf("uncategorised from %s: %d said, %d listed, want %d", u.From, u.Count, page.Count, want)
 			}
-			late := list(ledger.ListFilter{State: "planned", To: "2026-03-14", Among: u.Accounts})
+			late := list(entries.ListFilter{State: "planned", To: "2026-03-14", Among: u.Accounts})
 			if len(got.Late) != late.Count || late.Count != len(c.accounts) {
 				t.Errorf("late: %d said, %d listed", len(got.Late), late.Count)
 			}
@@ -127,9 +131,9 @@ func TestTodo(t *testing.T) {
 		return n
 	}
 	for i, to := range []string{"2026-01-31", "2026-02-28"} {
-		v, err := b.OpenStatement(ctx, b.Alice, b.Savings, ledger.StatementInput{To: to, Closing: ledgertest.Amount("CHF", "2000.00")})
+		v, err := b.Entries.OpenStatement(ctx, b.Alice, b.Savings, entries.StatementInput{To: to, Closing: ledgertest.Amount("CHF", "2000.00")})
 		b.Must(err)
-		_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+		_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 		b.Must(err)
 		if want := 1 - i; savings() != want {
 			t.Errorf("validated to %s: %d asked", to, savings())
@@ -151,7 +155,7 @@ func TestTodoImportedMovements(t *testing.T) {
 		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+
 		`BTC,Récompense de staking,"0,000000000000000001",,,,"20 janv. 2026, 10:00:00"`+"\n"))
 	account := *first.Accounts[0].Account
-	last := func(want ledger.Date) {
+	last := func(want terms.Date) {
 		t.Helper()
 		out, err := b.Todo(ctx, b.Alice)
 		b.Must(err)
@@ -161,7 +165,7 @@ func TestTodoImportedMovements(t *testing.T) {
 	}
 	last("2026-01-20")
 	// Another member who may write it is told the same, from a file that also wrote operations.
-	b.Must(b.SetAccess(ctx, b.Alice, account, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, account, b.Bruno.User, terms.LevelEdit))
 	theirs, err := b.Todo(ctx, b.Bruno)
 	b.Must(err)
 	if len(theirs.Imports) != 1 || theirs.Imports[0].Last != "2026-01-20" {
@@ -172,7 +176,7 @@ func TestTodoImportedMovements(t *testing.T) {
 		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+
 		`BTC,Récompense de staking,"0,000000000000000002",,,,"10 févr. 2026, 10:00:00"`+"\n"))
 	if p.Accounts[0].Account == nil {
-		p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+		p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{
 			{Key: p.Accounts[0].Key, Currency: p.Accounts[0].Currency, Account: &account}}})
 		b.Must(err)
 	}
@@ -180,7 +184,7 @@ func TestTodoImportedMovements(t *testing.T) {
 	last("2026-02-10")
 	var holding uuid.UUID
 	b.Must(b.DB.Super.QueryRow(ctx, "SELECT id FROM talent.holding WHERE account_id = $1", account).Scan(&holding))
-	_, err = b.CreateTrade(ctx, b.Alice, ledger.TradeInput{ID: uuid.NewV7(), Holding: holding, Day: "2026-03-01",
+	_, err = b.Securities.CreateTrade(ctx, b.Alice, securities.TradeInput{ID: uuid.NewV7(), Holding: holding, Day: "2026-03-01",
 		Kind: "reward", Quantity: "1"})
 	b.Must(err)
 	last("2026-02-10")

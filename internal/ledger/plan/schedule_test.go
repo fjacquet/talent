@@ -9,16 +9,18 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
 
 // ctx is the context of these tests.
 var ctx = context.Background()
 
-func wantWritten(b ledgertest.Book, account uuid.UUID, want ...string) []ledger.Operation {
+func wantWritten(b ledgertest.Book, account uuid.UUID, want ...string) []entries.Operation {
 	b.T.Helper()
 	list, got := b.Occurrences(b.Alice, account)
 	if !slices.Equal(got, want) {
@@ -29,7 +31,7 @@ func wantWritten(b ledgertest.Book, account uuid.UUID, want ...string) []ledger.
 
 func run(b ledgertest.Book, who store.Who, id uuid.UUID) (int, int) {
 	b.T.Helper()
-	w, c, err := b.RunSchedule(ctx, who, id)
+	w, c, err := b.Plan.RunSchedule(ctx, who, id)
 	b.Must(err)
 	return w, c
 }
@@ -45,9 +47,9 @@ func TestLot2Test2EndOfMonth(t *testing.T) {
 	at("2027-03-01")
 	run(b, b.Alice, s.ID)
 	wantWritten(b, b.Joint, "2027-01-31 planned -100.00", "2027-02-28 planned -100.00", "2027-03-31 planned -100.00")
-	list, err := b.Schedules(ctx, b.Alice, "2027-07-01")
+	list, err := b.Plan.Schedules(ctx, b.Alice, "2027-07-01")
 	b.Must(err)
-	if want := []ledger.Date{"2027-04-30", "2027-05-31", "2027-06-30"}; !slices.Equal(list[0].Later, want) {
+	if want := []terms.Date{"2027-04-30", "2027-05-31", "2027-06-30"}; !slices.Equal(list[0].Later, want) {
 		t.Fatalf("later = %v", list[0].Later)
 	}
 }
@@ -63,10 +65,10 @@ func TestLot2Test3SeriesChange(t *testing.T) {
 	run(b, b.Alice, s.ID)
 	ops, _ = b.Occurrences(b.Alice, b.Joint)
 	apartAmount := ledgertest.Amount("CHF", "-111.00")
-	b.Patch(b.Alice, ops[1].ID, 1, ledger.OperationPatch{Amount: &apartAmount})
+	b.Patch(b.Alice, ops[1].ID, 1, entries.OperationPatch{Amount: &apartAmount})
 	in.Amount = ledgertest.Amount("CHF", "-120.00")
 	in.Splits[0].Amount = in.Amount
-	_, err := b.UpdateSchedule(ctx, b.Alice, s.ID, s.Version, in)
+	_, err := b.Plan.UpdateSchedule(ctx, b.Alice, s.ID, s.Version, in)
 	b.Must(err)
 	got := wantWritten(b, b.Joint, "2027-01-01 posted -100.00", "2027-02-01 planned -111.00", "2027-03-01 planned -120.00")
 	// The one changed apart still says which day it is.
@@ -84,7 +86,7 @@ func TestScheduleRunTwice(t *testing.T) {
 	total := make(chan int, 4)
 	for range 4 {
 		wg.Go(func() {
-			w, _, err := b.RunSchedule(ctx, b.Alice, s.ID)
+			w, _, err := b.Plan.RunSchedule(ctx, b.Alice, s.ID)
 			if err != nil {
 				t.Error(err)
 			}
@@ -113,22 +115,22 @@ func TestScheduleOfSomebodyWhoLeft(t *testing.T) {
 	b, at := ledgertest.Clocked(t, "2027-01-01")
 	in := b.Rent(b.Joint, "2027-01-01")
 	s := b.Series(b.Bruno, in)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelRead))
 	at("2027-06-10")
-	if _, _, err := b.RunSchedule(ctx, b.Bruno, s.ID); err == nil {
+	if _, _, err := b.Plan.RunSchedule(ctx, b.Bruno, s.ID); err == nil {
 		t.Fatal("ran without the right")
 	}
 	// Given back, it stays stopped until somebody takes it up.
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelEdit))
 	if w, _ := run(b, b.Bruno, s.ID); w != 0 {
 		t.Fatal("ran while stopped")
 	}
-	list, err := b.Schedules(ctx, b.Alice, "")
+	list, err := b.Plan.Schedules(ctx, b.Alice, "")
 	b.Must(err)
 	if !list[0].Stopped || len(list[0].Later) != 0 {
 		t.Fatalf("list = %+v", list[0])
 	}
-	taken, err := b.UpdateSchedule(ctx, b.Alice, s.ID, list[0].Version, in)
+	taken, err := b.Plan.UpdateSchedule(ctx, b.Alice, s.ID, list[0].Version, in)
 	b.Must(err)
 	if taken.Stopped {
 		t.Fatal("still stopped")
@@ -160,7 +162,7 @@ func TestScheduleDeleteFollowing(t *testing.T) {
 	s := b.Series(b.Alice, b.Rent(b.Joint, "2027-01-01"))
 	ops, _ := b.Occurrences(b.Alice, b.Joint)
 	b.Move(b.Alice, ops[0], "confirm")
-	b.Must(b.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, "2027-01-01"))
+	b.Must(b.Plan.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, "2027-01-01"))
 	wantWritten(b, b.Joint, "2027-01-01 posted -100.00")
 	if w, _ := run(b, b.Alice, s.ID); w != 0 {
 		t.Fatal("written again")
@@ -192,16 +194,16 @@ func TestScheduleOfTransfers(t *testing.T) {
 	s := b.Series(b.Alice, in)
 	wantWritten(b, b.Private, "2027-01-05 planned -50.00", "2027-02-05 planned -50.00")
 	wantWritten(b, b.Joint, "2027-01-05 planned 50.00", "2027-02-05 planned 50.00")
-	list, err := b.Schedules(ctx, b.Bruno, "")
+	list, err := b.Plan.Schedules(ctx, b.Bruno, "")
 	b.Must(err)
 	ops, _ := b.Occurrences(b.Bruno, b.Joint)
 	if len(list) != 0 || ops[0].Schedule != nil {
 		t.Fatalf("seen through one side: %+v %+v", list, ops[0].Schedule)
 	}
-	_, err = b.UpdateSchedule(ctx, b.Bruno, s.ID, 1, in)
+	_, err = b.Plan.UpdateSchedule(ctx, b.Bruno, s.ID, 1, in)
 	ledgertest.Code(t, err, "not_found")
 	in.Amount, in.Received = ledgertest.Amount("CHF", "60.00"), ledgertest.Ptr(ledgertest.Amount("CHF", "60.00"))
-	_, err = b.UpdateSchedule(ctx, b.Alice, s.ID, 1, in)
+	_, err = b.Plan.UpdateSchedule(ctx, b.Alice, s.ID, 1, in)
 	b.Must(err)
 	wantWritten(b, b.Joint, "2027-01-05 planned 60.00", "2027-02-05 planned 60.00")
 }
@@ -219,7 +221,7 @@ func TestScheduleFromOperation(t *testing.T) {
 		t.Fatalf("series = %+v", s)
 	}
 	in.ID = uuid.NewV7()
-	_, err := b.CreateSchedule(ctx, b.Alice, in)
+	_, err := b.Plan.CreateSchedule(ctx, b.Alice, in)
 	ledgertest.Code(t, err, "already_repeated")
 }
 
@@ -231,7 +233,7 @@ func TestScheduleNewDay(t *testing.T) {
 	ops, _ := b.Occurrences(b.Alice, b.Joint)
 	b.Move(b.Alice, ops[0], "confirm")
 	in.Start = "2027-01-05"
-	_, err := b.UpdateSchedule(ctx, b.Alice, s.ID, s.Version, in)
+	_, err := b.Plan.UpdateSchedule(ctx, b.Alice, s.ID, s.Version, in)
 	b.Must(err)
 	wantWritten(b, b.Joint, "2027-01-01 posted -100.00", "2027-02-05 planned -100.00")
 }
@@ -241,7 +243,7 @@ func TestUndoSchedule(t *testing.T) {
 	in := b.Rent(b.Joint, "2027-01-01")
 	s := b.Series(b.Alice, in)
 	in.Amount, in.Splits[0].Amount = ledgertest.Amount("CHF", "-150.00"), ledgertest.Amount("CHF", "-150.00")
-	s, err := b.UpdateSchedule(ctx, b.Alice, s.ID, s.Version, in)
+	s, err := b.Plan.UpdateSchedule(ctx, b.Alice, s.ID, s.Version, in)
 	b.Must(err)
 	// What the server writes in her name is not hers to take back.
 	at("2027-02-20")
@@ -256,7 +258,7 @@ func TestUndoSchedule(t *testing.T) {
 	// Then the creation: everything still planned goes, what the task wrote included.
 	b.MustUndo(b.Alice)
 	wantWritten(b, b.Joint)
-	list, err := b.Schedules(ctx, b.Alice, "")
+	list, err := b.Plan.Schedules(ctx, b.Alice, "")
 	b.Must(err)
 	if len(list) != 0 {
 		t.Fatalf("list = %+v", list)
@@ -266,20 +268,20 @@ func TestUndoSchedule(t *testing.T) {
 func TestUndoEndOfSchedule(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
 	s := b.Series(b.Alice, b.Rent(b.Joint, "2027-01-01"))
-	b.Must(b.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, "2027-01-01"))
+	b.Must(b.Plan.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, "2027-01-01"))
 	wantWritten(b, b.Joint)
 	b.MustUndo(b.Alice)
 	wantWritten(b, b.Joint, "2027-01-01 planned -100.00", "2027-02-01 planned -100.00")
 	// An end far ahead writes no operation, and can still be taken back.
-	list, err := b.Schedules(ctx, b.Alice, "")
+	list, err := b.Plan.Schedules(ctx, b.Alice, "")
 	b.Must(err)
-	b.Must(b.DeleteSchedule(ctx, b.Alice, s.ID, list[0].Version, "2027-08-01"))
+	b.Must(b.Plan.DeleteSchedule(ctx, b.Alice, s.ID, list[0].Version, "2027-08-01"))
 	p := b.Next(b.Alice)
 	if p.Schedule == nil || p.Operation != nil {
 		t.Fatalf("next = %+v", p)
 	}
 	b.MustUndo(b.Alice)
-	list, err = b.Schedules(ctx, b.Alice, "")
+	list, err = b.Plan.Schedules(ctx, b.Alice, "")
 	b.Must(err)
 	if list[0].Until != nil {
 		t.Fatalf("until = %v", *list[0].Until)
@@ -291,7 +293,7 @@ func TestConfirmWithAnotherAmount(t *testing.T) {
 	b.Series(b.Alice, b.Rent(b.Joint, "2027-01-01"))
 	ops, _ := b.Occurrences(b.Alice, b.Joint)
 	paid := ledgertest.Amount("CHF", "-104.50")
-	op, err := b.Confirm(ctx, b.Alice, ops[0].ID, 1, &paid)
+	op, err := b.Entries.Confirm(ctx, b.Alice, ops[0].ID, 1, &paid)
 	b.Must(err)
 	if op.State != "posted" || op.Amount.String() != "-104.50" || op.Splits[0].Amount.String() != "-104.50" {
 		t.Fatalf("op = %+v", op)
@@ -308,9 +310,9 @@ func TestRunSchedules(t *testing.T) {
 	b.Must(err)
 	b.Series(b.Alice, b.Rent(b.Joint, "2027-01-01"))
 	stopped := b.Series(b.Bruno, b.Rent(b.Joint, "2027-01-02"))
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelRead))
 	at("2027-03-01")
-	w, c, err := b.RunSchedules(ctx, signer)
+	w, c, err := b.Plan.RunSchedules(ctx, signer)
 	b.Must(err)
 	if w != 2 || c != 0 {
 		t.Fatalf("written = %d, confirmed = %d", w, c)
@@ -348,7 +350,7 @@ func TestImportMeetsSchedule(t *testing.T) {
 		if row.Decision != "check" || row.Reason != c.reason || len(row.Targets) != 1 {
 			t.Fatalf("row = %+v", row)
 		}
-		p = b.Choose(b.Alice, ledger.RowChoice{Position: row.Position, Choice: ledger.Choice{Link: row.Targets[0].Operation}})
+		p = b.Choose(b.Alice, imports.RowChoice{Position: row.Position, Choice: imports.Choice{Link: row.Targets[0].Operation}})
 		b.Commit(b.Alice, p)
 	}
 	wantWritten(b, b.Joint, "2026-01-05 posted -104.00")
@@ -375,7 +377,7 @@ func TestScheduleFollowsMergeAndClosing(t *testing.T) {
 	idle.Amount, idle.Splits = ledgertest.Amount("EUR", "-1.00"), nil
 	b.Series(b.Alice, idle)
 	b.Exec(b.Alice, "UPDATE account SET closed_at = now() WHERE id = $1", b.Euros)
-	all, err := b.Schedules(ctx, b.Alice, "")
+	all, err := b.Plan.Schedules(ctx, b.Alice, "")
 	b.Must(err)
 	for _, x := range all {
 		if x.Stopped != (x.Account == b.Euros) {

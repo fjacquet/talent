@@ -8,8 +8,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -73,24 +73,24 @@ func listing(symbol, currency string, closes ...string) quotes.History {
 
 func quotesFrom(b ledgertest.Book, f *fakeSource, instant string) ledgertest.Book {
 	b = b.At(instant)
-	b.Quotes = f
+	b.Securities.Quotes = f
 	return b
 }
 
 func refresh(b ledgertest.Book) {
-	b.RefreshQuotes()
-	b.WaitQuotes()
+	b.Securities.RefreshQuotes()
+	b.Securities.WaitQuotes()
 }
 
 func confirm(b ledgertest.Book, id uuid.UUID, symbol string) {
 	b.T.Helper()
-	_, err := b.UpdateHolding(ctx, b.Alice, id, ledger.HoldingPatch{QuoteSymbol: &symbol})
+	_, err := b.Securities.UpdateHolding(ctx, b.Alice, id, securities.HoldingPatch{QuoteSymbol: &symbol})
 	b.Must(err)
 }
 
-func detail(b ledgertest.Book, id uuid.UUID) ledger.HoldingDetail {
+func detail(b ledgertest.Book, id uuid.UUID) securities.HoldingDetail {
 	b.T.Helper()
-	d, err := b.HoldingDetail(ctx, b.Alice, id)
+	d, err := b.Securities.HoldingDetail(ctx, b.Alice, id)
 	b.Must(err)
 	return d
 }
@@ -103,7 +103,7 @@ func coin(symbol, currency string, closes ...string) quotes.History {
 	return h
 }
 
-func symbols(list []ledger.QuoteCandidate) (out []string) {
+func symbols(list []securities.QuoteCandidate) (out []string) {
 	for _, c := range list {
 		out = append(out, c.Symbol)
 	}
@@ -111,7 +111,7 @@ func symbols(list []ledger.QuoteCandidate) (out []string) {
 }
 
 // splitBook holds 10 units bought for 4000, quoted 400 and then 100, with the splits the source says.
-func splitBook(t *testing.T, splits ...quotes.Split) (ledgertest.Book, ledger.Holding) {
+func splitBook(t *testing.T, splits ...quotes.Split) (ledgertest.Book, securities.Holding) {
 	base, h := ledgertest.InvestBook(t)
 	history := listing("AAA", "CHF", "2026-04-10", "400", "2026-04-14", "100")
 	history.Splits = splits
@@ -124,11 +124,11 @@ func splitBook(t *testing.T, splits ...quotes.Split) (ledgertest.Book, ledger.Ho
 
 var fourForOne = quotes.Split{Day: "2026-04-13", Numerator: "4", Denominator: "1"}
 
-func position(b ledgertest.Book, who store.Who, account, holding uuid.UUID) ledger.Position {
+func position(b ledgertest.Book, who store.Who, account, holding uuid.UUID) securities.Position {
 	b.T.Helper()
-	p, err := b.Portfolio(ctx, who, &account)
+	p, err := b.Securities.Portfolio(ctx, who, &account)
 	b.Must(err)
-	i := slices.IndexFunc(p.Positions, func(x ledger.Position) bool { return x.ID == holding })
+	i := slices.IndexFunc(p.Positions, func(x securities.Position) bool { return x.ID == holding })
 	if i < 0 {
 		b.T.Fatal("no position")
 	}

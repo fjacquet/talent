@@ -8,7 +8,10 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -25,7 +28,7 @@ func books(b ledgertest.Book) (state string) {
 
 func category(b ledgertest.Book, name, sense string, parent *uuid.UUID) uuid.UUID {
 	b.T.Helper()
-	c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: sense, Parent: parent})
+	c, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: name, Sense: sense, Parent: parent})
 	b.Must(err)
 	return c.ID
 }
@@ -38,7 +41,7 @@ func Test34MergingCategoriesTellsNothingAndComesBack(t *testing.T) {
 	hidden := b.Create(b.Alice, b.Spend(b.Private, "-20.00"))
 	child := category(b, "Snacks", "expense", &b.Food)
 	other := category(b, "Groceries", "expense", nil)
-	b.Must(b.SetKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "name", Sense: "expense", Label: "Corner", Category: b.Food}))
+	b.Must(b.Names.SetKnownLabel(ctx, b.Alice, names.KnownLabel{Kind: "name", Sense: "expense", Label: "Corner", Category: b.Food}))
 
 	p, err := b.PreviewCategoryMerge(ctx, b.Bruno, b.Food, other)
 	b.Must(err)
@@ -73,7 +76,7 @@ func Test34MergingCategoriesTellsNothingAndComesBack(t *testing.T) {
 
 	// What changed since stays as it is now, and blocks nothing (test 34).
 	b.Must(b.MergeCategory(ctx, b.Bruno, b.Food, other))
-	b.Patch(b.Alice, hidden.ID, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &child, Amount: ledgertest.Amount("CHF", "-20.00")}}})
+	b.Patch(b.Alice, hidden.ID, 1, entries.OperationPatch{Splits: []entries.SplitInput{{Category: &child, Amount: ledgertest.Amount("CHF", "-20.00")}}})
 	b.MustUndo(b.Bruno)
 	if got := b.Get(b.Alice, hidden.ID); *got.Splits[0].Category != child {
 		t.Fatalf("a later change was taken back: %+v", got)
@@ -100,7 +103,7 @@ func Test34UndoingAMergeAnswersTheSame(t *testing.T) {
 		case "deleted":
 			b.Remove(b.Alice, hidden.ID, 1)
 		case "reclassified":
-			b.Patch(b.Alice, hidden.ID, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-20.00")}}})
+			b.Patch(b.Alice, hidden.ID, 1, entries.OperationPatch{Splits: []entries.SplitInput{{Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-20.00")}}})
 		}
 		next, err := b.NextUndo(ctx, b.Bruno)
 		b.Must(err)
@@ -124,7 +127,7 @@ func Test34UndoingAMergeAnswersTheSame(t *testing.T) {
 // A merge that nothing of one's own can take back is passed over, as transitions.md says.
 func TestMergeMergedAgainIsPassedOver(t *testing.T) {
 	b := ledgertest.New(t)
-	pay := func(who store.Who, account uuid.UUID, payee string) ledger.Operation {
+	pay := func(who store.Who, account uuid.UUID, payee string) entries.Operation {
 		in := b.Spend(account, "-5.00")
 		in.Payee = payee
 		return b.Create(who, in)
@@ -143,7 +146,7 @@ func TestMergeMergedAgainIsPassedOver(t *testing.T) {
 // Every name made common by a merge is private again once it is taken back.
 func TestUndoingAMergeHidesEarlierNamesAgain(t *testing.T) {
 	b := ledgertest.New(t)
-	pay := func(account uuid.UUID, payee string) ledger.Operation {
+	pay := func(account uuid.UUID, payee string) entries.Operation {
 		in := b.Spend(account, "-5.00")
 		in.Payee = payee
 		return b.Create(b.Alice, in)
@@ -162,18 +165,18 @@ func TestUndoingAMergeHidesEarlierNamesAgain(t *testing.T) {
 // A screen opened before a merge gives a logo to the old payee: nothing takes it, and the undo works.
 func TestNoLogoForAMergedName(t *testing.T) {
 	b := ledgertest.New(t)
-	pay := func(payee string) ledger.Operation {
+	pay := func(payee string) entries.Operation {
 		in := b.Spend(b.Private, "-5.00")
 		in.Payee = payee
 		return b.Create(b.Alice, in)
 	}
 	old, target := pay("Old"), pay("Target")
-	first, err := b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
+	first, err := b.Entries.SetLogo(ctx, b.Alice, entries.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
 	b.Must(err)
 	b.Must(b.MergePayee(ctx, b.Alice, *old.PayeeID, *target.PayeeID))
-	_, err = b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
+	_, err = b.Entries.SetLogo(ctx, b.Alice, entries.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
 	ledgertest.Code(t, err, "not_found")
-	b.Must(b.ChooseLogos(ctx, b.Alice, []ledger.LogoChoice{{Key: "old", Payees: []uuid.UUID{*old.PayeeID}, Site: "example.org", Image: []byte("\x89PNG")}}))
+	b.Must(b.Names.ChooseLogos(ctx, b.Alice, []names.LogoChoice{{Key: "old", Payees: []uuid.UUID{*old.PayeeID}, Site: "example.org", Image: []byte("\x89PNG")}}))
 	b.MustUndo(b.Alice)
 	if got := b.Get(b.Alice, old.ID); got.Logo == nil || *got.Logo != first || b.Get(b.Alice, target.ID).Logo != nil {
 		t.Fatalf("logos = %+v", got)
@@ -189,14 +192,14 @@ func TestLogoLeftOnAMergedName(t *testing.T) {
 			in := b.Spend(account, "-5.00")
 			in.Payee = name + " " + account.String()
 			payees[i] = *b.Create(b.Alice, in).PayeeID
-			logo, err := b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, payees[i], "", []byte("\x89PNG"))
+			logo, err := b.Entries.SetLogo(ctx, b.Alice, entries.PayeeLogo, payees[i], "", []byte("\x89PNG"))
 			b.Must(err)
 			logos[i] = logo
 		}
 		b.Must(b.MergePayee(ctx, b.Alice, payees[0], payees[1]))
-		_, err := b.Logo(ctx, b.Alice, logos[0])
+		_, err := b.Entries.Logo(ctx, b.Alice, logos[0])
 		b.Must(err)
-		_, err = b.Logo(ctx, b.Bruno, logos[0])
+		_, err = b.Entries.Logo(ctx, b.Bruno, logos[0])
 		if account == b.Private {
 			ledgertest.Code(t, err, "not_found")
 		} else {
@@ -207,7 +210,7 @@ func TestLogoLeftOnAMergedName(t *testing.T) {
 
 func TestMergingPayees(t *testing.T) {
 	b := ledgertest.New(t)
-	pay := func(account uuid.UUID, payee string) ledger.Operation {
+	pay := func(account uuid.UUID, payee string) entries.Operation {
 		in := b.Spend(account, "-5.00")
 		in.Payee = payee
 		return b.Create(b.Alice, in)
@@ -215,12 +218,12 @@ func TestMergingPayees(t *testing.T) {
 	common := pay(b.Joint, "Coop")
 	mine := pay(b.Private, "COOP-2231 MONTREUX")
 	secret := pay(b.Private, "My own")
-	list, err := b.PayeeList(ctx, b.Alice)
+	list, err := b.Names.PayeeList(ctx, b.Alice)
 	b.Must(err)
 	if len(list) != 3 || list[0].Key != list[1].Key || list[0].Uses != 1 || *list[0].Category != b.Food {
 		t.Fatalf("list = %+v", list)
 	}
-	brunos, err := b.PayeeList(ctx, b.Bruno)
+	brunos, err := b.Names.PayeeList(ctx, b.Bruno)
 	b.Must(err)
 	if len(brunos) != 1 {
 		t.Fatalf("Bruno sees %+v", brunos)
@@ -234,7 +237,7 @@ func TestMergingPayees(t *testing.T) {
 	if p.Operations != 1 || !p.BecomesShared {
 		t.Fatalf("preview = %+v", p)
 	}
-	_, err = b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *mine.PayeeID, "", []byte("\x89PNG"))
+	_, err = b.Entries.SetLogo(ctx, b.Alice, entries.PayeeLogo, *mine.PayeeID, "", []byte("\x89PNG"))
 	b.Must(err)
 	before := books(b)
 	b.Must(b.MergePayee(ctx, b.Alice, *mine.PayeeID, *common.PayeeID))
@@ -255,9 +258,9 @@ func TestMergingPayees(t *testing.T) {
 	if o := b.Create(b.Bruno, again); !o.Replayed() {
 		t.Fatalf("replay = %+v", o)
 	}
-	list, err = b.PayeeList(ctx, b.Alice)
+	list, err = b.Names.PayeeList(ctx, b.Alice)
 	b.Must(err)
-	if len(list) != 2 || slices.ContainsFunc(list, func(s ledger.PayeeSummary) bool { return s.ID == *mine.PayeeID }) {
+	if len(list) != 2 || slices.ContainsFunc(list, func(s names.PayeeSummary) bool { return s.ID == *mine.PayeeID }) {
 		t.Fatalf("list = %+v", list)
 	}
 	b.MustUndo(b.Alice)
@@ -269,13 +272,13 @@ func TestMergingPayees(t *testing.T) {
 	}
 
 	// An older undo that would bring a merged payee back goes to its target.
-	b.Patch(b.Alice, secret.ID, 1, ledger.OperationPatch{Payee: new("Elsewhere")})
+	b.Patch(b.Alice, secret.ID, 1, entries.OperationPatch{Payee: new("Elsewhere")})
 	shop := pay(b.Joint, "Coop shop")
 	b.Must(b.MergePayee(ctx, b.Bruno, *shop.PayeeID, *common.PayeeID))
 	b.Move(b.Alice, b.Get(b.Alice, shop.ID), "clear")
 	b.MustUndo(b.Alice)
 	b.MustUndo(b.Alice) // the creation of shop
-	b.Patch(b.Alice, secret.ID, 2, ledger.OperationPatch{Payee: new("Coop")})
+	b.Patch(b.Alice, secret.ID, 2, entries.OperationPatch{Payee: new("Coop")})
 	b.Must(b.RenamePayee(ctx, b.Alice, *common.PayeeID, "Coop City"))
 	if b.Get(b.Bruno, common.ID).Payee != "Coop City" {
 		t.Fatal("not renamed")
@@ -285,15 +288,15 @@ func TestMergingPayees(t *testing.T) {
 // A payee whose logo was refused for good takes none from the one merged into it.
 func TestRefusedLogoStaysRefused(t *testing.T) {
 	b := ledgertest.New(t)
-	pay := func(payee string) ledger.Operation {
+	pay := func(payee string) entries.Operation {
 		in := b.Spend(b.Private, "-5.00")
 		in.Payee = payee
 		return b.Create(b.Alice, in)
 	}
 	old, target := pay("Old"), pay("Target")
-	_, err := b.SetLogo(ctx, b.Alice, ledger.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
+	_, err := b.Entries.SetLogo(ctx, b.Alice, entries.PayeeLogo, *old.PayeeID, "", []byte("\x89PNG"))
 	b.Must(err)
-	b.Must(b.ChooseLogos(ctx, b.Alice, []ledger.LogoChoice{{Key: "target", Payees: []uuid.UUID{*target.PayeeID}}}))
+	b.Must(b.Names.ChooseLogos(ctx, b.Alice, []names.LogoChoice{{Key: "target", Payees: []uuid.UUID{*target.PayeeID}}}))
 	b.Must(b.MergePayee(ctx, b.Alice, *old.PayeeID, *target.PayeeID))
 	if got := b.Get(b.Alice, target.ID); got.Logo != nil {
 		t.Fatalf("a refused logo came back: %+v", got)
@@ -306,9 +309,9 @@ func TestPreviewOfACategoryMergeSaysWhatBecomesOfBudgetLines(t *testing.T) {
 	other := category(b.Book, "Groceries", "expense", nil)
 	yearly := ledgertest.Envelope(&other, "spent", "900.00")
 	yearly.Every, yearly.Unit = 1, "year"
-	b.Budget(b.Alice, []ledger.LineInput{ledgertest.Envelope(&b.Food, "spent", "100.00"), ledgertest.Envelope(&other, "spent", "50.00")}, b.Joint)
-	_, err := b.CreateBudget(ctx, b.Alice, ledger.BudgetInput{Name: "Mine", Currency: "CHF", Accounts: []uuid.UUID{b.Private},
-		Lines: []ledger.LineInput{ledgertest.Envelope(&b.Food, "spent", "100.00"), yearly}})
+	b.Budget(b.Alice, []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "100.00"), ledgertest.Envelope(&other, "spent", "50.00")}, b.Joint)
+	_, err := b.Budgets.CreateBudget(ctx, b.Alice, budgets.BudgetInput{Name: "Mine", Currency: "CHF", Accounts: []uuid.UUID{b.Private},
+		Lines: []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "100.00"), yearly}})
 	b.Must(err)
 	budgetBooks := func() (state string) {
 		for _, table := range []string{"category", "budget_line", "budget_amount", "merge", "change_log", "space"} {

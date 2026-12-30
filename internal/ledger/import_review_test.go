@@ -6,8 +6,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -33,28 +34,28 @@ func TestUndoImportIsAllOrNothing(t *testing.T) {
 			// One export of two accounts: the shared one and one of Bruno's own.
 			file = []byte("Date;Libellé;Montant;Devise;Compte\n02.01.2026;Shop;-5.00;CHF;shared\n03.01.2026;Shop;-6.00;CHF;mine\n")
 		}
-		shared := b.Accounts(b.Alice).Accounts
+		shared := b.AccountList(b.Alice).Accounts
 		var account uuid.UUID
 		for _, a := range shared {
 			if a.IBANLast4 == "2957" {
 				account = a.ID
 			}
 		}
-		grant(b, account, b.Bruno, ledger.LevelEdit)
-		var p ledger.Preview
+		grant(b, account, b.Bruno, terms.LevelEdit)
+		var p imports.Preview
 		if own {
 			mine := b.NewAccount(b.Bruno, "Mine", "", "0")
 			p = b.PreviewCSV(b.Bruno, file)
-			var in ledger.ImportChoices
+			var in imports.ImportChoices
 			for _, a := range p.Accounts {
 				to := mine
 				if a.Key == "•••• ared" {
 					to = account
 				}
-				in.Accounts = append(in.Accounts, ledger.AccountChoice{Key: a.Key, Currency: a.Currency, Account: &to})
+				in.Accounts = append(in.Accounts, imports.AccountChoice{Key: a.Key, Currency: a.Currency, Account: &to})
 			}
 			var err error
-			p, err = b.ChooseImport(ctx, b.Bruno, in)
+			p, err = b.Imports.ChooseImport(ctx, b.Bruno, in)
 			b.Must(err)
 		} else {
 			p = b.PreviewFile(b.Bruno, file)
@@ -62,16 +63,16 @@ func TestUndoImportIsAllOrNothing(t *testing.T) {
 		r := b.Commit(b.Bruno, p)
 		before := count(b, b.Alice, account)
 		revoke(b, account, b.Bruno)
-		ledgertest.Code(t, b.UndoImport(ctx, b.Bruno, r.ID), "undo_blocked")
-		list, err := b.Imports(ctx, b.Bruno)
+		ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Bruno, r.ID), "undo_blocked")
+		list, err := b.Imports.Imports(ctx, b.Bruno)
 		b.Must(err)
 		next, err := b.NextUndo(ctx, b.Bruno)
 		b.Must(err)
 		if len(list) != 1 || count(b, b.Alice, account) != before || next.Possible {
 			t.Fatalf("own=%t: %d imports, %d operations, next %+v", own, len(list), count(b, b.Alice, account), next)
 		}
-		grant(b, account, b.Bruno, ledger.LevelEdit)
-		b.Must(b.UndoImport(ctx, b.Bruno, r.ID))
+		grant(b, account, b.Bruno, terms.LevelEdit)
+		b.Must(b.Imports.UndoImport(ctx, b.Bruno, r.ID))
 		if count(b, b.Alice, account) != 0 {
 			t.Fatal("not undone once the right is back")
 		}

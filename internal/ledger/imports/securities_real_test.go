@@ -10,8 +10,9 @@ import (
 	"testing"
 
 	"github.com/fjacquet/talent/internal/invest"
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/statement"
 )
 
@@ -70,15 +71,15 @@ func TestRealSecuritiesImport(t *testing.T) {
 	}
 	check := func(who string) {
 		for _, f := range files {
-			p, err := b.PreviewImport(ctx, b.David, ledger.ImportFile{Name: "file", Data: f.data})
+			p, err := b.Imports.PreviewImport(ctx, b.David, imports.ImportFile{Name: "file", Data: f.data})
 			b.Must(err)
 			p = b.MakeAccounts(b.David, p)
-			var answers []ledger.RowChoice
+			var answers []imports.RowChoice
 			for _, row := range p.Rows {
 				if row.Decision == "check" {
 					add(f.format, who+"asked "+row.Reason, 1)
 					// A doubt is another movement here: the files are the only source.
-					answers = append(answers, ledger.RowChoice{Position: row.Position, Choice: ledger.Choice{New: true}})
+					answers = append(answers, imports.RowChoice{Position: row.Position, Choice: imports.Choice{New: true}})
 				}
 				if row.Decision == "rejected" {
 					add(f.format, who+"rejected "+row.Reason, 1)
@@ -87,7 +88,7 @@ func TestRealSecuritiesImport(t *testing.T) {
 			if len(answers) > 0 {
 				p = b.Choose(b.David, answers...)
 			}
-			r, err := b.CommitImport(ctx, b.David, p.Digest)
+			r, err := b.Imports.CommitImport(ctx, b.David, p.Digest)
 			b.Must(err)
 			add(f.format, who+"added", r.Added)
 			add(f.format, who+"known", r.Known)
@@ -100,22 +101,22 @@ func TestRealSecuritiesImport(t *testing.T) {
 	all := func(sql string) int { return b.RowCount(sql) }
 	t.Logf("securities: positions %d, traded %d", all("SELECT count(*) FROM talent.holding WHERE isin IS NOT NULL"),
 		all("SELECT count(DISTINCT holding_id) FROM talent.trade t JOIN talent.holding h ON h.id = t.holding_id WHERE h.isin IS NOT NULL AND t.kind IN ('buy', 'sell')"))
-	accounts := b.Accounts(b.David)
+	accounts := b.AccountList(b.David)
 	for _, account := range accounts.Accounts {
 		if account.Type != "invest" {
 			continue
 		}
-		p, err := b.Portfolio(ctx, b.David, &account.ID)
+		p, err := b.Securities.Portfolio(ctx, b.David, &account.ID)
 		b.Must(err)
-		var held, sold, negative, securities int
+		var held, sold, negative, counted int
 		for _, x := range p.Positions {
-			d, err := b.HoldingDetail(ctx, b.David, x.ID)
+			d, err := b.Securities.HoldingDetail(ctx, b.David, x.ID)
 			b.Must(err)
 			q, _ := new(big.Rat).SetString(x.Quantity)
 			switch {
 			case q.Sign() > 0:
 				held++
-			case slices.ContainsFunc(d.Trades, func(t ledger.Trade) bool { return t.Kind == "sell" }):
+			case slices.ContainsFunc(d.Trades, func(t securities.Trade) bool { return t.Kind == "sell" }):
 				sold++
 			}
 			var days []string
@@ -131,9 +132,9 @@ func TestRealSecuritiesImport(t *testing.T) {
 					negative++
 				}
 			}
-			securities++
+			counted++
 		}
-		t.Logf("an account: positions %d, held %d, sold entirely %d, days negative %d, cash below zero %v", securities, held, sold,
+		t.Logf("an account: positions %d, held %d, sold entirely %d, days negative %d, cash below zero %v", counted, held, sold,
 			negative, strings.HasPrefix(account.Balance.String(), "-"))
 	}
 }

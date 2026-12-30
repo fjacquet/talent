@@ -6,9 +6,12 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -55,27 +58,27 @@ func TestBudgetCountsEachLineOnce(t *testing.T) {
 	b.Add(b.Joint, "2026-04-03", "10.00", &b.Veg) // refund
 	b.Add(b.Joint, "2026-04-04", "-7.00", nil)
 	b.Add(b.Joint, "2026-04-05", "-25.00", &b.Fees)
-	b.Add(b.Joint, "2026-04-06", "-500.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
-	b.Add(b.Joint, "2026-04-07", "-5.00", nil, func(l *ledger.SplitInput) { l.Kind = "adjustment" })
+	b.Add(b.Joint, "2026-04-06", "-500.00", &b.Food, func(l *entries.SplitInput) { l.Excluded = true })
+	b.Add(b.Joint, "2026-04-07", "-5.00", nil, func(l *entries.SplitInput) { l.Kind = "adjustment" })
 	b.Add(b.Joint, "2150-04-01", "-900.00", &b.Food)   // planned
 	b.Add(b.Private, "2026-04-08", "-300.00", &b.Food) // not of the budget
 	b.Transfer(b.Alice, ledgertest.Chf(b.Joint, b.Savings, "50.00"))
 	b.Add(b.Joint, "2026-03-31", "-3.00", &b.Food)
-	b.Add(b.Joint, "2026-03-30", "-11.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
-	b.Add(b.Joint, "2026-05-01", "-13.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = -1 })
-	b.Add(b.Joint, "2026-04-30", "-17.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.Add(b.Joint, "2026-03-30", "-11.00", &b.Food, func(l *entries.SplitInput) { l.BudgetShift = 1 })
+	b.Add(b.Joint, "2026-05-01", "-13.00", &b.Food, func(l *entries.SplitInput) { l.BudgetShift = -1 })
+	b.Add(b.Joint, "2026-04-30", "-17.00", &b.Food, func(l *entries.SplitInput) { l.BudgetShift = 1 })
 
 	id := b.Budget(b.Alice, []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "400.00")}, b.Joint)
 	// 60 + 40 - 10 + 11 shifted in + 13 shifted in; 7 and 25 have no line.
 	expect(t, spentBy(b, "2026-04-15"), map[string]string{"food": "114.00", "outside": "32.00"})
-	b.Must(b.AddBudgetLine(ctx, b.Alice, id, ledgertest.Envelope(&b.Veg, "spent", "50.00")))
-	b.Must(b.AddBudgetLine(ctx, b.Alice, id, ledgertest.Envelope(nil, "spent", "100.00")))
+	b.Must(b.Budgets.AddBudgetLine(ctx, b.Alice, id, ledgertest.Envelope(&b.Veg, "spent", "50.00")))
+	b.Must(b.Budgets.AddBudgetLine(ctx, b.Alice, id, ledgertest.Envelope(nil, "spent", "100.00")))
 	expect(t, spentBy(b, "2026-04-15"), map[string]string{"food": "84.00", "veg": "30.00", "others": "32.00", "outside": "0.00"})
 	expect(t, spentBy(b, "2026-03-15"), map[string]string{"food": "3.00", "veg": "0.00", "others": "0.00", "outside": "0.00"})
 	expect(t, spentBy(b, "2026-05-15"), map[string]string{"food": "17.00", "veg": "0.00", "others": "0.00", "outside": "0.00"})
-	ledgertest.Code(t, b.AddBudgetLine(ctx, b.Alice, id, ledgertest.Envelope(&b.Veg, "spent", "1.00")), "budget_line_taken")
+	ledgertest.Code(t, b.Budgets.AddBudgetLine(ctx, b.Alice, id, ledgertest.Envelope(&b.Veg, "spent", "1.00")), "budget_line_taken")
 	// A line for a sense that the category cannot have would never count.
-	ledgertest.Code(t, b.AddBudgetLine(ctx, b.Alice, id, ledgertest.Envelope(&b.Salary, "spent", "1.00")), "invalid_request")
+	ledgertest.Code(t, b.Budgets.AddBudgetLine(ctx, b.Alice, id, ledgertest.Envelope(&b.Salary, "spent", "1.00")), "invalid_request")
 }
 
 // Carried over without end, the rest and the excess; an amount changed for one period, from one on, or
@@ -107,7 +110,7 @@ func TestBudgetCarryAndAmounts(t *testing.T) {
 	change := func(a, scope, day string) {
 		t.Helper()
 		m := ledgertest.Amount("CHF", a)
-		_, err := b.UpdateBudgetLine(ctx, b.Alice, id, lineID, budgets.LinePatch{Amount: &m, Scope: scope, Date: ledger.Date(day)})
+		_, err := b.Budgets.UpdateBudgetLine(ctx, b.Alice, id, lineID, budgets.LinePatch{Amount: &m, Scope: scope, Date: terms.Date(day)})
 		b.Must(err)
 	}
 	change("200.00", "", "2026-03-20") // from now on
@@ -127,7 +130,7 @@ func TestBudgetSharing(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
 	id := b.Budget(b.Alice, []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "400.00")}, b.Joint, b.Savings)
 	b.Add(b.Joint, "2026-04-01", "-60.00", &b.Food)
-	b.Must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User, b.Chloe.User}))
+	b.Must(b.Budgets.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User, b.Chloe.User}))
 	// Bruno reads the joint account and not the savings.
 	if got := b.Seen(b.Bruno, ""); len(got) != 0 {
 		t.Fatalf("Bruno sees %+v", got)
@@ -142,7 +145,7 @@ func TestBudgetSharing(t *testing.T) {
 	if h := has(); h[b.Bruno.User] || h[b.Chloe.User] {
 		t.Fatalf("has = %v", h)
 	}
-	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelRead))
 	got := b.Seen(b.Bruno, "")
 	if len(got) != 1 || got[0].Mine || got[0].Shares != nil || got[0].Lines[0].Spent.String() != "60.00" {
 		t.Fatalf("Bruno sees %+v", got)
@@ -151,15 +154,15 @@ func TestBudgetSharing(t *testing.T) {
 		t.Error("the owner does not see that Bruno has it")
 	}
 	// Who sees it does not change it.
-	ledgertest.Code(t, b.DeleteBudget(ctx, b.Bruno, id), "forbidden")
-	ledgertest.Code(t, b.AddBudgetLine(ctx, b.Bruno, id, ledgertest.Envelope(nil, "spent", "1.00")), "forbidden")
-	ledgertest.Code(t, b.DeleteBudget(ctx, b.Chloe, id), "not_found")
+	ledgertest.Code(t, b.Budgets.DeleteBudget(ctx, b.Bruno, id), "forbidden")
+	ledgertest.Code(t, b.Budgets.AddBudgetLine(ctx, b.Bruno, id, ledgertest.Envelope(nil, "spent", "1.00")), "forbidden")
+	ledgertest.Code(t, b.Budgets.DeleteBudget(ctx, b.Chloe, id), "not_found")
 
-	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelBalance))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelBalance))
 	if got := b.Seen(b.Bruno, ""); len(got) != 0 {
 		t.Fatalf("after the right is gone, Bruno sees %+v", got)
 	}
-	ledgertest.Code(t, b.DeleteBudget(ctx, b.Bruno, id), "not_found")
+	ledgertest.Code(t, b.Budgets.DeleteBudget(ctx, b.Bruno, id), "not_found")
 }
 
 // Merged or deleted, a category takes its lines of budgets along, those of others included, and the
@@ -189,14 +192,14 @@ func TestBudgetFollowsCategories(t *testing.T) {
 	b.Must(err)
 	expect(t, amounts(), map[string]string{"food": "400.00 60.00", "fees": "30.00 25.00"})
 
-	other, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Bank", Sense: "expense"})
+	other, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: "Bank", Sense: "expense"})
 	b.Must(err)
-	b.Must(b.DeleteCategory(ctx, b.Bruno, b.Fees, &other.ID))
+	b.Must(b.Names.DeleteCategory(ctx, b.Bruno, b.Fees, &other.ID))
 	got := b.Seen(b.Alice, "")[0]
 	if len(got.Lines) != 2 || got.Lines[0].Spent.String() == got.Lines[1].Spent.String() {
 		t.Fatalf("after a replacement: %+v", got.Lines)
 	}
-	b.Must(b.DeleteCategory(ctx, b.Bruno, other.ID, nil))
+	b.Must(b.Names.DeleteCategory(ctx, b.Bruno, other.ID, nil))
 	got = b.Seen(b.Alice, "")[0]
 	if len(got.Lines) != 1 || got.Outside.String() != "25.00" {
 		t.Fatalf("after a deletion: %+v, outside %s", got.Lines, got.Outside)
@@ -207,7 +210,7 @@ func TestBudgetFollowsCategories(t *testing.T) {
 func TestBudgetProposal(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
 	propose := func() budgets.BudgetProposal {
-		out, err := b.ProposeBudget(ctx, b.Alice, "CHF", []uuid.UUID{b.Joint})
+		out, err := b.Budgets.ProposeBudget(ctx, b.Alice, "CHF", []uuid.UUID{b.Joint})
 		b.Must(err)
 		return out
 	}
@@ -222,12 +225,12 @@ func TestBudgetProposal(t *testing.T) {
 	if p.Months != 3 || len(p.Lines) != 1 || *p.Lines[0].Category != b.Food || p.Lines[0].Amount.String() != "66.67" {
 		t.Fatalf("three months: %+v", p)
 	}
-	_, err := b.ProposeBudget(ctx, b.Chloe, "CHF", []uuid.UUID{b.Private})
+	_, err := b.Budgets.ProposeBudget(ctx, b.Chloe, "CHF", []uuid.UUID{b.Private})
 	ledgertest.Code(t, err, "not_found")
 }
 
 func Goals(b ledgertest.Book, ctx context.Context, who store.Who) ([]budgets.Goal, error) {
-	out, err := b.GoalBook(ctx, who)
+	out, err := b.Budgets.GoalBook(ctx, who)
 	return out.Goals, err
 }
 
@@ -235,7 +238,7 @@ func TestGoals(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
 	b.Add(b.Joint, "2026-03-10", "300.00", &b.Salary)
 	in := budgets.GoalInput{Name: "Trip", Account: b.Joint, Target: ledgertest.Amount("CHF", "1800.00"), Due: ledgertest.Date("2026-07-31")}
-	id, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), in)
+	id, err := b.Budgets.SetGoal(ctx, b.Alice, uuid.Nil(), in)
 	b.Must(err)
 	goals := func(who store.Who) []budgets.Goal {
 		out, err := Goals(b.Book, ctx, who)
@@ -248,7 +251,7 @@ func TestGoals(t *testing.T) {
 		t.Fatalf("goal = %+v", g)
 	}
 	in.Due = nil
-	_, err = b.SetGoal(ctx, b.Alice, id, in)
+	_, err = b.Budgets.SetGoal(ctx, b.Alice, id, in)
 	b.Must(err)
 	// 300 gained in three months: ten months for the 1000 that are left.
 	if g := goals(b.Alice)[0]; g.Monthly != nil || g.Arrival == nil || *g.Arrival != "2027-02-15" {
@@ -257,10 +260,10 @@ func TestGoals(t *testing.T) {
 	if got := goals(b.Bruno); len(got) != 0 {
 		t.Fatalf("Bruno sees %+v", got)
 	}
-	ledgertest.Code(t, b.DeleteGoal(ctx, b.Bruno, id), "not_found")
-	b.Must(b.DeleteGoal(ctx, b.Alice, id))
+	ledgertest.Code(t, b.Budgets.DeleteGoal(ctx, b.Bruno, id), "not_found")
+	b.Must(b.Budgets.DeleteGoal(ctx, b.Alice, id))
 	in.Account, in.Target = b.Private, ledgertest.Amount("EUR", "10.00")
-	_, err = b.SetGoal(ctx, b.Alice, uuid.Nil(), in)
+	_, err = b.Budgets.SetGoal(ctx, b.Alice, uuid.Nil(), in)
 	ledgertest.Code(t, err, "currency_mismatch")
 }
 
@@ -270,20 +273,20 @@ func TestExcludedLines(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
 	op := b.Add(b.Joint, "2026-04-01", "-60.00", &b.Food)
 	before := b.Balance(b.Alice, b.Joint)
-	split := []ledger.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-60.00"), Excluded: true, BudgetShift: -1}}
-	got := b.Patch(b.Alice, op.ID, op.Version, ledger.OperationPatch{Splits: split})
+	split := []entries.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-60.00"), Excluded: true, BudgetShift: -1}}
+	got := b.Patch(b.Alice, op.ID, op.Version, entries.OperationPatch{Splits: split})
 	if !got.Splits[0].Excluded || got.Splits[0].BudgetShift != -1 || !b.Get(b.Alice, op.ID).Splits[0].Excluded {
 		t.Fatalf("splits = %+v", got.Splits)
 	}
 	if b.Balance(b.Alice, b.Joint) != before {
 		t.Errorf("balance changed")
 	}
-	sum, err := b.Summary(ctx, b.Alice, "2026-01-01", "2026-12-31")
+	sum, err := b.Entries.Summary(ctx, b.Alice, "2026-01-01", "2026-12-31")
 	b.Must(err)
-	report := b.SpendingOf(b.Alice, ledger.SpendingQuery{By: "category"})
-	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Side: "spent"})
+	report := b.SpendingOf(b.Alice, reports.SpendingQuery{By: "category"})
+	page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Side: "spent"})
 	b.Must(err)
-	all, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Category: &b.Food})
+	all, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Category: &b.Food})
 	b.Must(err)
 	if len(sum.Currencies) != 0 || len(report.Currencies) != 0 || page.Count != 0 || all.Count != 1 {
 		t.Errorf("summary %+v, report %+v, list of the side %d, of the category %d", sum, report, page.Count, all.Count)
@@ -295,7 +298,7 @@ func TestExcludedLines(t *testing.T) {
 	if l := b.Get(b.Alice, op.ID).Splits[0]; l.Excluded || l.BudgetShift != 0 {
 		t.Errorf("after the undo: %+v", l)
 	}
-	_, err = b.UpdateOperation(ctx, b.Alice, op.ID, 3, ledger.OperationPatch{Splits: []ledger.SplitInput{
+	_, err = b.Entries.UpdateOperation(ctx, b.Alice, op.ID, 3, entries.OperationPatch{Splits: []entries.SplitInput{
 		{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-60.00"), BudgetShift: 2}}})
 	ledgertest.Code(t, err, "invalid_request")
 }
@@ -307,17 +310,17 @@ func TestBudgetLineOpensWhatItCounts(t *testing.T) {
 	b.Book = b.At("2026-06-15T10:00:00Z")
 	b.Add(b.Joint, "2026-04-01", "-60.00", &b.Food)
 	b.Add(b.Joint, "2026-04-02", "-40.00", &b.Veg)
-	b.Add(b.Joint, "2026-03-30", "-11.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
-	b.Add(b.Joint, "2026-04-30", "-17.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
-	b.Add(b.Joint, "2026-04-06", "-500.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
+	b.Add(b.Joint, "2026-03-30", "-11.00", &b.Food, func(l *entries.SplitInput) { l.BudgetShift = 1 })
+	b.Add(b.Joint, "2026-04-30", "-17.00", &b.Food, func(l *entries.SplitInput) { l.BudgetShift = 1 })
+	b.Add(b.Joint, "2026-04-06", "-500.00", &b.Food, func(l *entries.SplitInput) { l.Excluded = true })
 	b.Add(b.Joint, "2026-04-07", "-25.00", &b.Fees)
 	b.Add(b.Private, "2026-04-08", "-300.00", &b.Food)
 	carried := ledgertest.Envelope(&b.Food, "spent", "400.00")
 	carried.Carry = true
 	id := b.Budget(b.Alice, []budgets.LineInput{carried, ledgertest.Envelope(&b.Veg, "spent", "50.00")}, b.Joint)
 	lines := b.Seen(b.Alice, "2026-04-15")[0].Lines
-	list := func(who store.Who, line *uuid.UUID) (ledger.Page, error) {
-		return b.ListOperations(ctx, who, ledger.ListFilter{Budget: &id, Line: line, Date: "2026-04-15"})
+	list := func(who store.Who, line *uuid.UUID) (entries.Page, error) {
+		return b.Entries.ListOperations(ctx, who, entries.ListFilter{Budget: &id, Line: line, Date: "2026-04-15"})
 	}
 	for _, l := range lines {
 		page, err := list(b.Alice, &l.ID)
@@ -345,7 +348,7 @@ func TestEndedBudgetLine(t *testing.T) {
 	id := b.Budget(b.Alice, []budgets.LineInput{line}, b.Joint)
 	for _, day := range []string{"2026-02-15", "2026-03-15", "2026-04-15", "2026-06-15"} {
 		l := b.Seen(b.Alice, day)[0].Lines[0]
-		page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, Line: &l.ID, Date: ledger.Date(day)})
+		page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Budget: &id, Line: &l.ID, Date: terms.Date(day)})
 		b.Must(err)
 		if l.From != "2026-02-01" || l.To != "2026-02-28" || l.Spent.String() != "70.00" || l.Left.String() != "30.00" || page.Count != 1 {
 			t.Errorf("%s: %s to %s, spent %s, left %s, %d listed", day, l.From, l.To, l.Spent, l.Left, page.Count)
@@ -358,7 +361,7 @@ func TestBudgetProposalOrderAndFirstMonth(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
 	b.Book = b.At("2026-06-15T10:00:00Z")
 	propose := func() budgets.BudgetProposal {
-		out, err := b.ProposeBudget(ctx, b.Alice, "CHF", []uuid.UUID{b.Joint})
+		out, err := b.Budgets.ProposeBudget(ctx, b.Alice, "CHF", []uuid.UUID{b.Joint})
 		b.Must(err)
 		return out
 	}
@@ -389,7 +392,7 @@ func TestBudgetAmountBeforeTheStart(t *testing.T) {
 	line.Starts = "2026-07-01"
 	id := b.Budget(b.Alice, []budgets.LineInput{line}, b.Joint)
 	m := ledgertest.Amount("CHF", "70.00")
-	_, err := b.UpdateBudgetLine(ctx, b.Alice, id, b.Seen(b.Alice, "")[0].Lines[0].ID, budgets.LinePatch{Amount: &m, Scope: "period"})
+	_, err := b.Budgets.UpdateBudgetLine(ctx, b.Alice, id, b.Seen(b.Alice, "")[0].Lines[0].ID, budgets.LinePatch{Amount: &m, Scope: "period"})
 	b.Must(err)
 	for day, want := range map[string]string{"2026-07-15": "70.00", "2026-08-15": "100.00"} {
 		if got := b.Seen(b.Alice, day)[0].Lines[0].Amount.String(); got != want {
@@ -405,14 +408,14 @@ func TestBudgetLineFollowsTheSense(t *testing.T) {
 	b.Budget(b.Alice, []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "400.00")}, b.Joint)
 	check := func(sense, side, spent string) {
 		t.Helper()
-		_, err := b.UpdateCategory(ctx, b.Alice, b.Food, ledger.CategoryPatch{Sense: &sense})
+		_, err := b.Names.UpdateCategory(ctx, b.Alice, b.Food, names.CategoryPatch{Sense: &sense})
 		b.Must(err)
 		if l := b.Seen(b.Alice, "")[0].Lines[0]; l.Side != side || l.Spent.String() != spent {
 			t.Errorf("%s: line of %s with %s, want %s with %s", sense, l.Side, l.Spent, side, spent)
 		}
 	}
 	both := "both"
-	_, err := b.UpdateCategory(ctx, b.Alice, b.Veg, ledger.CategoryPatch{Sense: &both})
+	_, err := b.Names.UpdateCategory(ctx, b.Alice, b.Veg, names.CategoryPatch{Sense: &both})
 	b.Must(err)
 	// What was spent in a category of income is what it received, less.
 	check("income", "received", "-60.00")
@@ -422,14 +425,14 @@ func TestBudgetLineFollowsTheSense(t *testing.T) {
 // An owner who loses a right on an account of their budget loses the budget, and finds it with the right.
 func TestBudgetOwnerLosesARight(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelHolder))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelHolder))
 	id := b.Budget(b.Bruno, []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "400.00")}, b.Joint)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelBalance))
 	if got := b.Seen(b.Bruno, ""); len(got) != 0 {
 		t.Fatalf("Bruno sees %+v", got)
 	}
-	ledgertest.Code(t, b.DeleteBudget(ctx, b.Bruno, id), "not_found")
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	ledgertest.Code(t, b.Budgets.DeleteBudget(ctx, b.Bruno, id), "not_found")
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelRead))
 	if got := b.Seen(b.Bruno, ""); len(got) != 1 {
 		t.Fatalf("with the right again, Bruno sees %+v", got)
 	}
@@ -469,7 +472,7 @@ func TestBudgetMergeOfDifferentPeriods(t *testing.T) {
 func TestBudgetCheckedTwice(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
 	id := b.Budget(b.Alice, []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "400.00")}, b.Joint, b.Savings)
-	b.Must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
+	b.Must(b.Budgets.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
 	refused := func(when string) {
 		t.Helper()
 		// Bruno is ticked and does not read the savings; Chloe is not ticked.
@@ -477,13 +480,13 @@ func TestBudgetCheckedTwice(t *testing.T) {
 			if got := b.Seen(who, ""); len(got) != 0 {
 				t.Errorf("%s: %+v", when, got)
 			}
-			_, err := b.ListOperations(ctx, who, ledger.ListFilter{Budget: &id})
+			_, err := b.Entries.ListOperations(ctx, who, entries.ListFilter{Budget: &id})
 			ledgertest.Code(t, err, "not_found")
 		}
 	}
-	b.SkipAccessChecks = true
+	b.SetSkipAccessChecks(true)
 	refused("without the Go checks")
-	b.SkipAccessChecks = false
+	b.SetSkipAccessChecks(false)
 	_, err := b.DB.Super.Exec(ctx, `CREATE OR REPLACE FUNCTION talent.budgets_seen() RETURNS SETOF uuid
 		LANGUAGE sql STABLE SECURITY DEFINER SET search_path = talent, pg_temp AS 'SELECT id FROM budget'`)
 	b.Must(err)
@@ -498,15 +501,15 @@ func TestTransferFeeKeepsItsMarks(t *testing.T) {
 	in.Fee, in.FeeCategory, in.Received = &fee, &b.Fees, ledgertest.Amount("CHF", "48.00")
 	b.Transfer(b.Alice, in)
 	out := b.Get(b.Alice, in.OutID)
-	var lines []ledger.SplitInput
+	var lines []entries.SplitInput
 	for _, l := range out.Splits {
-		lines = append(lines, ledger.SplitInput{Kind: l.Kind, Category: l.Category, Amount: l.Amount,
+		lines = append(lines, entries.SplitInput{Kind: l.Kind, Category: l.Category, Amount: l.Amount,
 			Excluded: l.Kind == "category"})
 	}
-	out = b.Patch(b.Alice, out.ID, out.Version, ledger.OperationPatch{Splits: lines})
+	out = b.Patch(b.Alice, out.ID, out.Version, entries.OperationPatch{Splits: lines})
 	more := ledgertest.Amount("CHF", "3.00")
-	_, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{out.Version, b.Get(b.Alice, in.InID).Version},
-		ledger.TransferPatch{Fee: ledger.Set(&more), FeeCategory: ledger.Set(&b.Fees)})
+	_, err := b.Entries.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{out.Version, b.Get(b.Alice, in.InID).Version},
+		entries.TransferPatch{Fee: entries.Set(&more), FeeCategory: entries.Set(&b.Fees)})
 	b.Must(err)
 	for _, l := range b.Get(b.Alice, in.OutID).Splits {
 		if l.Kind == "category" && (!l.Excluded || l.Amount.String() != "-3.00") {
@@ -519,7 +522,7 @@ func TestTransferFeeKeepsItsMarks(t *testing.T) {
 // and can be deleted.
 func TestGoalOfAnAccountOfAnotherCurrency(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
-	id, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), budgets.GoalInput{Name: "Trip", Account: b.Savings, Target: ledgertest.Amount("CHF", "100.00"), Due: ledgertest.Date("2026-12-31")})
+	id, err := b.Budgets.SetGoal(ctx, b.Alice, uuid.Nil(), budgets.GoalInput{Name: "Trip", Account: b.Savings, Target: ledgertest.Amount("CHF", "100.00"), Due: ledgertest.Date("2026-12-31")})
 	b.Must(err)
 	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.account SET currency = 'EUR' WHERE id = $1", b.Savings)
 	b.Must(err)
@@ -528,11 +531,11 @@ func TestGoalOfAnAccountOfAnotherCurrency(t *testing.T) {
 	if len(goals) != 1 || goals[0].Saved != nil || goals[0].Monthly != nil || goals[0].Arrival != nil || goals[0].Reached {
 		t.Fatalf("goals = %+v", goals)
 	}
-	b.Must(b.DeleteGoal(ctx, b.Alice, id))
+	b.Must(b.Budgets.DeleteGoal(ctx, b.Alice, id))
 }
 
 // planned writes an operation that is still to come, as the day of the instant sees it.
-func planned(b ledgertest.BudgetBook, written, day, total string, category *uuid.UUID, change ...func(*ledger.SplitInput)) ledger.Operation {
+func planned(b ledgertest.BudgetBook, written, day, total string, category *uuid.UUID, change ...func(*entries.SplitInput)) entries.Operation {
 	b.T.Helper()
 	b.Book = b.At(written)
 	op := b.Add(b.Joint, day, total, category, change...)
@@ -595,8 +598,8 @@ func TestBudgetPlanned(t *testing.T) {
 	if plan(b, "").Lines[0].Amount.String() != "1500.00" {
 		line = plan(b, "").Lines[1].ID
 	}
-	list := func(state string, line *uuid.UUID) ledger.Page {
-		page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, Line: line, State: state})
+	list := func(state string, line *uuid.UUID) entries.Page {
+		page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Budget: &id, Line: line, State: state})
 		b.Must(err)
 		return page
 	}
@@ -607,7 +610,7 @@ func TestBudgetPlanned(t *testing.T) {
 		t.Errorf("list without state = %d %v", p.Count, p.Totals)
 	}
 
-	_, err := b.Confirm(ctx, b.Alice, late.ID, late.Version, nil)
+	_, err := b.Entries.Confirm(ctx, b.Alice, late.ID, late.Version, nil)
 	b.Must(err)
 	rentAndFood(t, plan(b, ""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
 
@@ -615,19 +618,19 @@ func TestBudgetPlanned(t *testing.T) {
 	in := ledgertest.Chf(b.Joint, b.Savings, "50.00")
 	in.Date = "2026-04-20"
 	b.Transfer(b.Alice, in)
-	planned(b, today, "2026-04-20", "-7.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
-	planned(b, today, "2026-04-20", "-5.00", nil, func(l *ledger.SplitInput) { l.Kind = "adjustment" })
+	planned(b, today, "2026-04-20", "-7.00", &b.Food, func(l *entries.SplitInput) { l.Excluded = true })
+	planned(b, today, "2026-04-20", "-5.00", nil, func(l *entries.SplitInput) { l.Kind = "adjustment" })
 	b.Book = b.At(today)
 	rentAndFood(t, plan(b, ""), "0.00 1500.00 1500.00", "400.00 0.00 200.00", "2100.00 400.00 1500.00 200.00", "0.00")
 
 	// Shifted, it waits for the next period; late, one shifted back counts today.
-	planned(b, today, "2026-04-20", "-100.00", &b.Fees, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	planned(b, today, "2026-04-20", "-100.00", &b.Fees, func(l *entries.SplitInput) { l.BudgetShift = 1 })
 	planned(b, today, "2026-04-21", "-90.00", nil)
-	planned(b, "2026-03-01T10:00:00Z", "2026-03-20", "-30.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = -1 })
+	planned(b, "2026-03-01T10:00:00Z", "2026-03-20", "-30.00", &b.Food, func(l *entries.SplitInput) { l.BudgetShift = -1 })
 	b.Book = b.At(today)
 	rentAndFood(t, plan(b, ""), "0.00 1500.00 1500.00", "400.00 30.00 200.00", "2100.00 400.00 1530.00 170.00", "90.00")
 	rentAndFood(t, plan(b, "2026-05-15"), "0.00 100.00 1500.00", "0.00 0.00 600.00", "2100.00 0.00 100.00 2000.00", "0.00")
-	if p, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, State: "planned"}); err != nil || p.Count != 1 || p.Totals[0].String() != "-90.00" {
+	if p, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Budget: &id, State: "planned"}); err != nil || p.Count != 1 || p.Totals[0].String() != "-90.00" {
 		t.Errorf("outside planned = %d %v %v", p.Count, p.Totals, err)
 	}
 }
@@ -644,7 +647,7 @@ func TestBudgetPlannedShiftedLate(t *testing.T) {
 	} {
 		b := ledgertest.NewBudgetBook(t)
 		b.Budget(b.Alice, []budgets.LineInput{ledgertest.Envelope(&b.Fees, "spent", "1500.00")}, b.Joint)
-		next := func(l *ledger.SplitInput) { l.BudgetShift = 1 }
+		next := func(l *entries.SplitInput) { l.BudgetShift = 1 }
 		planned(b, "2026-03-01T10:00:00Z", test.day, "-1500.00", &b.Fees, next)
 		planned(b, "2026-03-01T10:00:00Z", test.day, "-7.00", nil, next)
 		b.Book = b.At(test.seen)
@@ -658,19 +661,19 @@ func TestBudgetPlannedShiftedLate(t *testing.T) {
 // Without a right on every account there is no budget, so nothing planned either.
 func TestBudgetPlannedIsHidden(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelRead))
 	id := b.Budget(b.Alice, []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "400.00")}, b.Joint, b.Savings)
 	b.Add(b.Savings, "2026-04-25", "-60.00", &b.Food)
-	b.Must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
+	b.Must(b.Budgets.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
 	if got := b.Seen(b.Bruno, ""); len(got) != 1 || got[0].Month.Planned.String() != "60.00" {
 		t.Fatalf("Bruno sees %+v", got)
 	}
-	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelBalance))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelBalance))
 	if got := b.Seen(b.Bruno, ""); len(got) != 0 {
 		t.Fatalf("after the right is gone, Bruno sees %+v", got)
 	}
 	line := b.Seen(b.Alice, "")[0].Lines[0].ID
-	_, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Budget: &id, Line: &line, State: "planned"})
+	_, err := b.Entries.ListOperations(ctx, b.Bruno, entries.ListFilter{Budget: &id, Line: &line, State: "planned"})
 	ledgertest.Code(t, err, "not_found")
 }
 
@@ -684,7 +687,7 @@ func TestBudgetOutsideFollowsThePeriod(t *testing.T) {
 	id := b.Budget(b.Alice, []budgets.LineInput{line}, b.Joint)
 	b.Add(b.Joint, "2026-03-24", "-1.00", &b.Fees)
 	b.Add(b.Joint, "2026-03-25", "-2.00", &b.Fees)
-	b.Add(b.Joint, "2026-02-26", "-4.00", &b.Fees, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.Add(b.Joint, "2026-02-26", "-4.00", &b.Fees, func(l *entries.SplitInput) { l.BudgetShift = 1 })
 	planned(b, today, "2026-04-24", "-8.00", &b.Fees)
 	planned(b, today, "2026-04-25", "-16.00", &b.Fees)
 	b.Book = b.At(today)
@@ -693,7 +696,7 @@ func TestBudgetOutsideFollowsThePeriod(t *testing.T) {
 		t.Errorf("month = %+v, outside %s, planned %s", v.Month, v.Outside, v.OutsidePlanned)
 	}
 	for state, want := range map[string]string{"": "-6.00", "planned": "-8.00"} {
-		p, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Budget: &id, State: state})
+		p, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Budget: &id, State: state})
 		if err != nil || len(p.Totals) != 1 || p.Totals[0].String() != want {
 			t.Errorf("list %q = %v %v, want %s", state, p.Totals, err, want)
 		}
@@ -707,7 +710,7 @@ func TestBudgetLineAmountWas(t *testing.T) {
 	line := b.Seen(b.Alice, "")[0].Lines[0].ID
 	change := func(to, was string) error {
 		m, w := ledgertest.Amount("CHF", to), ledgertest.Amount("CHF", was)
-		_, err := b.UpdateBudgetLine(ctx, b.Alice, id, line, budgets.LinePatch{Amount: &m, Was: &w, Date: "2026-04-15"})
+		_, err := b.Budgets.UpdateBudgetLine(ctx, b.Alice, id, line, budgets.LinePatch{Amount: &m, Was: &w, Date: "2026-04-15"})
 		return err
 	}
 	b.Must(change("500.00", "400.00"))
@@ -721,16 +724,16 @@ func TestBudgetLineAmountWas(t *testing.T) {
 // and only while nothing else has moved them.
 func TestBudgetLineAmountsGivenBack(t *testing.T) {
 	b := ledgertest.NewBudgetBook(t)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelRead))
 	id := b.Budget(b.Alice, []budgets.LineInput{ledgertest.Envelope(&b.Food, "spent", "400.00")}, b.Joint)
-	b.Must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
+	b.Must(b.Budgets.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
 	line := b.Seen(b.Alice, "")[0].Lines[0].ID
 	change := func(who store.Who, p budgets.LinePatch) (*budgets.LineAmounts, error) {
-		return b.UpdateBudgetLine(ctx, who, id, line, p)
+		return b.Budgets.UpdateBudgetLine(ctx, who, id, line, p)
 	}
 	set := func(day, to, was string) (*budgets.LineAmounts, error) {
 		m, w := ledgertest.Amount("CHF", to), ledgertest.Amount("CHF", was)
-		return change(b.Alice, budgets.LinePatch{Amount: &m, Was: &w, Date: ledger.Date(day)})
+		return change(b.Alice, budgets.LinePatch{Amount: &m, Was: &w, Date: terms.Date(day)})
 	}
 	figures := func() (out string) {
 		for _, day := range []string{"2026-04-15", "2026-07-15"} {

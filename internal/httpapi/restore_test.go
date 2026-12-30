@@ -14,6 +14,8 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/export"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -99,14 +101,14 @@ func TestRestoreFinishes(t *testing.T) {
 // The link alone failing: the error says how to get one.
 func TestRestoreNamesTheWayToALink(t *testing.T) {
 	s := restorable(t)
-	export := s.export(t, holder, "fr")
+	zipped := s.export(t, holder, "fr")
 	other := newWorld(t)
 	other.superExec("REVOKE INSERT ON talent.invitation FROM talent_auth")
-	var d ledger.Document
-	if err := json.Unmarshal([]byte(unzip(t, export)["talent.json"]), &d); err != nil {
+	var d export.Document
+	if err := json.Unmarshal([]byte(unzip(t, zipped)["talent.json"]), &d); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := other.restore(export); err == nil || !strings.Contains(err.Error(), "invite-recovery "+d.ExportedBy.String()) {
+	if _, err := other.restore(zipped); err == nil || !strings.Contains(err.Error(), "invite-recovery "+d.ExportedBy.String()) {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -125,8 +127,8 @@ func TestRestoreSecondTry(t *testing.T) {
 	if _, err := other.restore(second); err == nil || !strings.Contains(err.Error(), "other people") {
 		t.Fatalf("other people: %v", err)
 	}
-	drop := func(export []byte) error {
-		return ledger.DropRestore(context.Background(), other.svc, bytes.NewReader(export), int64(len(export)))
+	drop := func(zipped []byte) error {
+		return export.DropRestore(context.Background(), other.svc, bytes.NewReader(zipped), int64(len(zipped)))
 	}
 	if err := drop(first); err != nil {
 		t.Fatal(err)
@@ -196,15 +198,15 @@ func header(width, height uint32) string {
 }
 
 func TestReadExportBounds(t *testing.T) {
-	export := restorable(t).export(t, holder, "fr")
+	zipped := restorable(t).export(t, holder, "fr")
 	read := func(data []byte) error {
-		_, err := ledger.ReadExport(bytes.NewReader(data), int64(len(data)))
+		_, err := export.ReadExport(bytes.NewReader(data), int64(len(data)))
 		return err
 	}
-	if err := read(export); err != nil {
+	if err := read(zipped); err != nil {
 		t.Fatal(err)
 	}
-	huge := rezip(t, export, func(files map[string]string) {
+	huge := rezip(t, zipped, func(files map[string]string) {
 		for name := range files {
 			if strings.HasPrefix(name, "logos/") {
 				files[name] = header(60_000, 60_000)
@@ -215,7 +217,7 @@ func TestReadExportBounds(t *testing.T) {
 		t.Error("a picture of 60 000 pixels a side is read")
 	}
 	counted := func(n int) []byte {
-		return rezip(t, export, func(files map[string]string) {
+		return rezip(t, zipped, func(files map[string]string) {
 			var d map[string]any
 			if err := json.Unmarshal([]byte(files["talent.json"]), &d); err != nil {
 				t.Fatal(err)
@@ -450,13 +452,13 @@ func TestRestoreBudgets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := s.ledger.CreateBudget(ctx, bruno, ledger.BudgetInput{Name: "His", Currency: "CHF",
+	id, err := s.ledger.Budgets.CreateBudget(ctx, bruno, budgets.BudgetInput{Name: "His", Currency: "CHF",
 		Accounts: []uuid.UUID{uuid.MustParse(s.values["joint"])},
-		Lines:    []ledger.LineInput{{Side: "spent", Amount: amount, Every: 2, Unit: "week", Starts: "2026-01-05", Carry: true}}})
+		Lines:    []budgets.LineInput{{Side: "spent", Amount: amount, Every: 2, Unit: "week", Starts: "2026-01-05", Carry: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ledger.ShareBudget(ctx, bruno, id, []uuid.UUID{alice.User}); err != nil {
+	if err := s.ledger.Budgets.ShareBudget(ctx, bruno, id, []uuid.UUID{alice.User}); err != nil {
 		t.Fatal(err)
 	}
 	export := s.export(t, holder, "fr")

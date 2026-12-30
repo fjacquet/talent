@@ -6,8 +6,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 const (
@@ -32,7 +34,7 @@ var quarter = []string{
 // held is the quantity of each position of an account, by name.
 func held(b ledgertest.Book, account uuid.UUID) map[string]string {
 	b.T.Helper()
-	p, err := b.Portfolio(ctx, b.Alice, &account)
+	p, err := b.Securities.Portfolio(ctx, b.Alice, &account)
 	b.Must(err)
 	out := map[string]string{}
 	for _, x := range p.Positions {
@@ -56,13 +58,13 @@ func TestImportSecuritiesUndone(t *testing.T) {
 	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
 	p, r := b.Load(b.Alice, selma(quarter...))
 	account := *p.Accounts[0].Account
-	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
 	if count(b, b.Alice, account) != 0 || len(held(b, account)) != 0 || b.Balance(b.Alice, account) != "0.00" {
 		t.Fatalf("left: %v, %d operations", held(b, account), count(b, b.Alice, account))
 	}
 
 	// An import taken back no longer says which account the file is of: it is chosen again.
-	again := func() (ledger.Preview, ledger.ImportResult) {
+	again := func() (imports.Preview, imports.ImportResult) {
 		p := b.Onto(b.Alice, b.PreviewFile(b.Alice, selma(quarter...)), account)
 		return p, b.Commit(b.Alice, p)
 	}
@@ -79,21 +81,21 @@ func TestImportSecuritiesUndone(t *testing.T) {
 
 	// A position that a later movement uses stays; a sale that rests on the import keeps it whole.
 	_, r = again()
-	portfolio, err := b.Portfolio(ctx, b.Alice, &account)
+	portfolio, err := b.Securities.Portfolio(ctx, b.Alice, &account)
 	b.Must(err)
-	var a ledger.Holding
+	var a securities.Holding
 	for _, x := range portfolio.Positions {
 		if x.Name == fundA {
 			a = x.Holding
 		}
 	}
 	sale := b.Trade(b.Alice, ledgertest.Deal(a, "2026-04-02", "sell", "1", "110.00", ""))
-	var refused *ledger.ErrConflict
-	if err := b.UndoImport(ctx, b.Alice, r.ID); !errors.As(err, &refused) || refused.Code != "undo_changed" {
+	var refused *terms.ErrConflict
+	if err := b.Imports.UndoImport(ctx, b.Alice, r.ID); !errors.As(err, &refused) || refused.Code != "undo_changed" {
 		t.Fatalf("error = %v", err)
 	}
-	b.Must(b.DeleteTrade(ctx, b.Alice, sale.ID, sale.Version))
+	b.Must(b.Securities.DeleteTrade(ctx, b.Alice, sale.ID, sale.Version))
 	b.Trade(b.Alice, ledgertest.Deal(a, "2026-04-02", "buy", "1", "110.00", ""))
-	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
 	wantHeld(t, held(b, account), fundA, "1")
 }

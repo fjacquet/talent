@@ -17,7 +17,16 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/claims"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
+	"github.com/fjacquet/talent/internal/ledger/loans"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/testdb"
@@ -61,8 +70,8 @@ func (noQuotes) History(context.Context, string, time.Time) (quotes.History, err
 func newStage(t *testing.T, skipChecks bool) *stage {
 	t.Helper()
 	w := newWorld(t)
-	w.ledger.SkipAccessChecks = skipChecks
-	w.ledger.Quotes = noQuotes{}
+	w.ledger.SetSkipAccessChecks(skipChecks)
+	w.ledger.Securities.Quotes = noQuotes{}
 	f := testdb.Seed(t, w.db)
 	ctx := context.Background()
 	space := f.Alice.Space
@@ -149,7 +158,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	super("UPDATE talent.account SET type = 'invest' WHERE id IN ($1, $2)", f.Private, f.Joint)
 	holding := func(account uuid.UUID, name, symbol string) string {
 		t.Helper()
-		h, err := w.ledger.CreateHolding(ctx, f.Alice, ledger.Holding{ID: uuid.NewV7(), Account: account, Name: name,
+		h, err := w.ledger.Securities.CreateHolding(ctx, f.Alice, securities.Holding{ID: uuid.NewV7(), Account: account, Name: name,
 			Symbol: symbol, Nature: "security", Currency: "CHF"})
 		if err != nil {
 			t.Fatal(err)
@@ -162,7 +171,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := w.ledger.CreateTrade(ctx, f.Alice, ledger.TradeInput{ID: uuid.NewV7(), Holding: uuid.MustParse(id),
+		out, err := w.ledger.Securities.CreateTrade(ctx, f.Alice, securities.TradeInput{ID: uuid.NewV7(), Holding: uuid.MustParse(id),
 			Day: "2026-02-01", Kind: "in", Quantity: "3", Amount: &cost})
 		if err != nil {
 			t.Fatal(err)
@@ -173,14 +182,14 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	emptyHolding := holding(f.Joint, "Hidden-holding-3", "HID3")
 	privateTrade, jointTrade := held(privateHolding), held(jointHolding)
 	// A price to remove, on the empty position: it values nothing.
-	if err := w.ledger.SetPrice(ctx, f.Alice, uuid.MustParse(emptyHolding), "2026-02-02", "2"); err != nil {
+	if err := w.ledger.Securities.SetPrice(ctx, f.Alice, uuid.MustParse(emptyHolding), "2026-02-02", "2"); err != nil {
 		t.Fatal(err)
 	}
 	s.secrets[0].more = append(s.secrets[0].more, "Hidden-holding-1", "HID1", privateHolding, privateTrade)
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-holding-2", "HID2", jointHolding, jointTrade, "Hidden-holding-3", emptyHolding)
 	// Through the service, so that they have a history. Private last: the next that Alice can undo.
 	ops := map[string]string{}
-	day := ledger.Date("2026-02-01")
+	day := terms.Date("2026-02-01")
 	// An exchange from an account of Alice alone to the shared one: 60.44 EUR and 1.33 of fee leave.
 	transfer, out, in := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	chf := func(a string) money.Money {
@@ -196,12 +205,12 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err1 != nil || err2 != nil {
 		t.Fatal(err1, err2)
 	}
-	if _, err := w.ledger.CreateTransfer(ctx, f.Alice, ledger.TransferInput{ID: transfer, OutID: out, InID: in,
+	if _, err := w.ledger.Entries.CreateTransfer(ctx, f.Alice, entries.TransferInput{ID: transfer, OutID: out, InID: in,
 		From: f.Euros, To: f.Joint, Sent: sent, Received: chf("58.19"), Fee: &fee, Date: day, Note: "hidden-note-created"}); err != nil {
 		t.Fatal(err)
 	}
 	note, payee := "hidden-note-transfer", "Hidden-payee-4"
-	if _, err := w.ledger.UpdateOperation(ctx, f.Alice, out, 1, ledger.OperationPatch{Note: &note, Payee: &payee}); err != nil {
+	if _, err := w.ledger.Entries.UpdateOperation(ctx, f.Alice, out, 1, entries.OperationPatch{Note: &note, Payee: &payee}); err != nil {
 		t.Fatal(err)
 	}
 	s.secrets[3].payee = payee
@@ -215,16 +224,16 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		name     string
 		from     uuid.UUID
 		to       *uuid.UUID
-		template ledger.Template
+		template plan.Template
 	}{
-		{"privateSeries", f.Private, nil, ledger.Template{Amount: chf("-17.31"), Payee: "Hidden-series-private"}},
-		{"jointSeries", f.Joint, nil, ledger.Template{Amount: chf("-18.31"), Payee: "Hidden-series-joint"}},
-		{"transferSeries", f.Private, &f.Joint, ledger.Template{Amount: chf("19.31"), Received: ptr(chf("19.31")), Note: "hidden-note-series"}},
+		{"privateSeries", f.Private, nil, plan.Template{Amount: chf("-17.31"), Payee: "Hidden-series-private"}},
+		{"jointSeries", f.Joint, nil, plan.Template{Amount: chf("-18.31"), Payee: "Hidden-series-joint"}},
+		{"transferSeries", f.Private, &f.Joint, plan.Template{Amount: chf("19.31"), Received: ptr(chf("19.31")), Note: "hidden-note-series"}},
 	} {
 		id := uuid.NewV7()
 		series[x.name] = id.String()
-		if _, err := w.ledger.CreateSchedule(ctx, f.Alice, ledger.ScheduleInput{ID: id, Account: x.from, To: x.to,
-			Template: x.template, Rule: ledger.Rule{Every: 1, Unit: "month", Start: "2100-01-01"}}); err != nil {
+		if _, err := w.ledger.Plan.CreateSchedule(ctx, f.Alice, plan.ScheduleInput{ID: id, Account: x.from, To: x.to,
+			Template: x.template, Rule: plan.Rule{Every: 1, Unit: "month", Start: "2100-01-01"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -240,21 +249,21 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		amount      string
 	}{{jointSpent, f.Joint, "-5.00"}, {jointRefund, f.Joint, "5.00"}, {hiddenRefund, f.Private, "2.00"},
 		{uuid.NewV7(), f.Private, "-2.00"}} {
-		if _, err := w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: x.id, Account: x.account,
+		if _, err := w.ledger.Entries.CreateOperation(ctx, f.Alice, entries.OperationInput{ID: x.id, Account: x.account,
 			Amount: chf(x.amount), OperatedOn: &day}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := w.ledger.SetClaim(ctx, f.Alice, jointSpent, ledger.ClaimInput{Amount: chf("5.00")}); err != nil {
+	if err := w.ledger.Claims.SetClaim(ctx, f.Alice, jointSpent, claims.ClaimInput{Amount: chf("5.00")}); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.ledger.SetRefund(ctx, f.Alice, hiddenRefund,
-		[]ledger.ClaimLink{{Operation: jointSpent, Amount: chf("2.00")}}); err != nil {
+	if err := w.ledger.Claims.SetRefund(ctx, f.Alice, hiddenRefund,
+		[]claims.ClaimLink{{Operation: jointSpent, Amount: chf("2.00")}}); err != nil {
 		t.Fatal(err)
 	}
 	// Paid from the private account, which only Alice may learn of.
-	if err := w.ledger.SetLoan(ctx, f.Alice, loanID, ledger.LoanInput{Kind: "fixed", Every: 1, FirstOn: "2026-02-01", Count: 10,
-		Insurance: chf("0.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "1.5"}}, Paying: ledger.Set(&f.Private)}); err != nil {
+	if err := w.ledger.Loans.SetLoan(ctx, f.Alice, loanID, loans.LoanInput{Kind: "fixed", Every: 1, FirstOn: "2026-02-01", Count: 10,
+		Insurance: chf("0.00"), Rates: []loans.LoanRate{{From: "2026-01-01", Rate: "1.5"}}, Paying: entries.Set(&f.Private)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, i := range []int{1, 2, 0} {
@@ -265,8 +274,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		}
 		id := uuid.NewV7()
 		ops[x.id] = id.String()
-		_, err = w.ledger.CreateOperation(ctx, f.Alice, ledger.OperationInput{ID: id, Account: uuid.MustParse(x.id), Amount: m,
-			OperatedOn: &day, Payee: x.payee, Splits: []ledger.SplitInput{{Category: &f.Food, Amount: m}}})
+		_, err = w.ledger.Entries.CreateOperation(ctx, f.Alice, entries.OperationInput{ID: id, Account: uuid.MustParse(x.id), Amount: m,
+			OperatedOn: &day, Payee: x.payee, Splits: []entries.SplitInput{{Category: &f.Food, Amount: m}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -274,8 +283,8 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	// A budget on the shared account, shared with those who read it, one on the private one, and a goal.
 	budgetOf := func(name string, account uuid.UUID) (uuid.UUID, string) {
 		t.Helper()
-		id, err := w.ledger.CreateBudget(ctx, f.Alice, ledger.BudgetInput{Name: name, Currency: "CHF", Accounts: []uuid.UUID{account},
-			Lines: []ledger.LineInput{{Category: &f.Food, Side: "spent", Amount: chf("500.00"), Every: 1, Unit: "month", Starts: "2026-01-01"}}})
+		id, err := w.ledger.Budgets.CreateBudget(ctx, f.Alice, budgets.BudgetInput{Name: name, Currency: "CHF", Accounts: []uuid.UUID{account},
+			Lines: []budgets.LineInput{{Category: &f.Food, Side: "spent", Amount: chf("500.00"), Every: 1, Unit: "month", Starts: "2026-01-01"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -287,26 +296,26 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	budget, budgetLine := budgetOf("Hidden-budget", f.Joint)
 	privateBudget, _ := budgetOf("Hidden-budget-private", f.Private)
-	if err := w.ledger.ShareBudget(ctx, f.Alice, budget, []uuid.UUID{f.Bruno.User, f.Chloe.User}); err != nil {
+	if err := w.ledger.Budgets.ShareBudget(ctx, f.Alice, budget, []uuid.UUID{f.Bruno.User, f.Chloe.User}); err != nil {
 		t.Fatal(err)
 	}
 	// The goal is a provision, paid once: its gestures have something to do, and to take back.
-	aside, due, every := chf("322.09"), ledger.Date("2027-01-31"), 12
-	goal, err := w.ledger.SetGoal(ctx, f.Alice, uuid.Nil(), ledger.GoalInput{Name: "Hidden-goal", Account: f.Joint, Target: chf("90000.00"),
-		SetAside: ledger.Set(&aside), Due: &due, Every: ledger.Set(&every)})
+	aside, due, every := chf("322.09"), terms.Date("2027-01-31"), 12
+	goal, err := w.ledger.Budgets.SetGoal(ctx, f.Alice, uuid.Nil(), budgets.GoalInput{Name: "Hidden-goal", Account: f.Joint, Target: chf("90000.00"),
+		SetAside: entries.Set(&aside), Due: &due, Every: entries.Set(&every)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.ledger.PayProvision(ctx, f.Alice, goal, ledger.Payment{Version: 1, Amount: chf("1.00")}); err != nil {
+	if err := w.ledger.Budgets.PayProvision(ctx, f.Alice, goal, budgets.Payment{Version: 1, Amount: chf("1.00")}); err != nil {
 		t.Fatal(err)
 	}
 	// The project is known to the family; what the private account spent on it is not.
-	project, err := w.ledger.CreateProject(ctx, f.Alice, ledger.ProjectInput{Name: "Hidden-space project", Amount: chf("70000.00")})
+	project, err := w.ledger.Entries.CreateProject(ctx, f.Alice, entries.ProjectInput{Name: "Hidden-space project", Amount: chf("70000.00")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// An alias is known to the family; which payees it takes is not.
-	alias, err := w.ledger.CreateAlias(ctx, f.Alice, ledger.AliasInput{Name: "Family alias", Starts: []string{"hidden payee"}})
+	alias, err := w.ledger.Names.CreateAlias(ctx, f.Alice, names.AliasInput{Name: "Family alias", Starts: []string{"hidden payee"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +324,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		t.Fatal(err)
 	}
 	back := 0
-	saved, err := w.ledger.SaveReport(ctx, f.Alice, ledger.ReportSettings{Name: "Hidden-report", Period: "month", Back: &back,
+	saved, err := w.ledger.Reports.SaveReport(ctx, f.Alice, reports.ReportSettings{Name: "Hidden-report", Period: "month", Back: &back,
 		Side: "spent", By: "category", Accounts: &[]uuid.UUID{f.Joint, f.Private}})
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +332,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-report", saved.String())
 	s.secrets[1].more = append(s.secrets[1].more, "Hidden-budget\"", budget.String(), goal.String(), "321.09")
 	s.secrets[0].more = append(s.secrets[0].more, "Hidden-budget-private", privateBudget.String())
-	rule, err := w.ledger.SaveImportRule(ctx, f.Alice, uuid.Nil(), ledger.ImportRule{Text: "Hidden-rule", Sense: "expense",
+	rule, err := w.ledger.Imports.SaveImportRule(ctx, f.Alice, uuid.Nil(), imports.ImportRule{Text: "Hidden-rule", Sense: "expense",
 		Account: &f.Private, Payee: "Hidden-ruled"}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -338,16 +347,16 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		return id
 	}
 	privatePayee, sharedPayee := payeeOf(ops[f.Private.String()]), payeeOf(ops[f.Joint.String()])
-	setLogo := func(of ledger.LogoOf, id string) string {
+	setLogo := func(of entries.LogoOf, id string) string {
 		t.Helper()
-		logo, err := w.ledger.SetLogo(ctx, f.Alice, of, uuid.MustParse(id), "", []byte("\x89PNG"))
+		logo, err := w.ledger.Entries.SetLogo(ctx, f.Alice, of, uuid.MustParse(id), "", []byte("\x89PNG"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return logo.String()
 	}
-	privateLogo, jointLogo := setLogo(ledger.AccountLogo, f.Private.String()), setLogo(ledger.AccountLogo, f.Joint.String())
-	payeeLogo, sharedLogo := setLogo(ledger.PayeeLogo, privatePayee), setLogo(ledger.PayeeLogo, sharedPayee)
+	privateLogo, jointLogo := setLogo(entries.AccountLogo, f.Private.String()), setLogo(entries.AccountLogo, f.Joint.String())
+	payeeLogo, sharedLogo := setLogo(entries.PayeeLogo, privatePayee), setLogo(entries.PayeeLogo, sharedPayee)
 	// secrets[0] is the private account, secrets[1] the shared one.
 	s.secrets[0].logo, s.secrets[1].logo = privateLogo, jointLogo
 	s.secrets[0].more = append(s.secrets[0].more, payeeLogo)
@@ -357,24 +366,24 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	// An import of Alice, then her preview. The first only holds a row of nothing, so that it leaves the
 	// books, their history and her next undo as they are.
-	preview := func(name, amount string) ledger.Preview {
+	preview := func(name, amount string) imports.Preview {
 		t.Helper()
-		p, err := w.ledger.PreviewImport(ctx, f.Alice, ledger.ImportFile{Name: name,
+		p, err := w.ledger.Imports.PreviewImport(ctx, f.Alice, imports.ImportFile{Name: name,
 			Data: camtFile(s.secrets[0].iban, "2026-02-05", amount, "Hidden-text")})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return p
 	}
-	done, err := w.ledger.CommitImport(ctx, f.Alice, preview("Hidden-import", "0.00").Digest)
+	done, err := w.ledger.Imports.CommitImport(ctx, f.Alice, preview("Hidden-import", "0.00").Digest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	pending := preview("Hidden-preview", "-3.00")
 	s.secrets[0].more = append(s.secrets[0].more, "Hidden-import", "Hidden-preview", "Hidden-text", done.ID.String(), pending.ID.String())
-	open := func(account uuid.UUID, to, closing string) ledger.StatementView {
+	open := func(account uuid.UUID, to, closing string) entries.StatementView {
 		t.Helper()
-		v, err := w.ledger.OpenStatement(ctx, f.Alice, account, ledger.StatementInput{To: to, Closing: chf(closing)})
+		v, err := w.ledger.Entries.OpenStatement(ctx, f.Alice, account, entries.StatementInput{To: to, Closing: chf(closing)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -382,7 +391,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	}
 	validate := func(account uuid.UUID, closing string) string {
 		t.Helper()
-		v, err := w.ledger.CloseStatement(ctx, f.Alice, open(account, "2026-01-31", closing).ID)
+		v, err := w.ledger.Entries.CloseStatement(ctx, f.Alice, open(account, "2026-01-31", closing).ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -522,8 +531,8 @@ func (s *stage) copy(t *testing.T) *stage {
 	t.Helper()
 	c := *s
 	c.world = worldOn(t, s.db.Copy(t), s.now)
-	c.ledger.SkipAccessChecks = s.ledger.SkipAccessChecks
-	c.ledger.Quotes = s.ledger.Quotes
+	c.ledger.SetSkipAccessChecks(s.ledger.SkipAccessChecks())
+	c.ledger.Securities.Quotes = s.ledger.Securities.Quotes
 	for i, from := range s.clients {
 		to := *from
 		to.w, to.cookies = c.world, maps.Clone(from.cookies)

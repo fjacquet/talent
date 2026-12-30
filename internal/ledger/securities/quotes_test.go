@@ -7,8 +7,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/quotes"
 )
 
@@ -49,11 +51,11 @@ func TestQuotesWaitForTheSymbol(t *testing.T) {
 		t.Fatalf("asked twice a day: %v", got)
 	}
 	// A price typed wins over the quote of the same day, and gives way when removed.
-	b.Must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", "20"))
+	b.Must(b.Securities.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", "20"))
 	if d := detail(b, h.ID); d.Price != "20" || d.Quoted || d.Value.Amount.Text('f') != "200.00" {
 		t.Fatalf("typed = %+v", d.Position)
 	}
-	b.Must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", ""))
+	b.Must(b.Securities.SetPrice(ctx, b.Alice, h.ID, "2026-04-14", ""))
 	// The next day, from the last quote on, which may have been taken during the day.
 	b = quotesFrom(b, f, "2026-04-16T10:00:00Z")
 	f.listings["SMPL.SW"] = listing("SMPL.SW", "CHF", "2026-04-14", "13", "2026-04-15", "14")
@@ -75,7 +77,7 @@ func TestQuotesWaitForTheSymbol(t *testing.T) {
 	if got := f.take(); len(got) != 0 {
 		t.Fatalf("asked without quotes: %v", got)
 	}
-	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{QuoteSymbol: ledgertest.Ptr("a/b")})
+	_, err := b.Securities.UpdateHolding(ctx, b.Alice, h.ID, securities.HoldingPatch{QuoteSymbol: ledgertest.Ptr("a/b")})
 	ledgertest.InvalidField(t, err, "quote_symbol")
 }
 
@@ -102,10 +104,10 @@ func TestTwoServersAskOnce(t *testing.T) {
 	b, other := quotesFrom(base, f, today), quotesFrom(base, f, today)
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "100.00", ""))
 	confirm(b, h.ID, "AAA")
-	b.RefreshQuotes()
-	other.RefreshQuotes()
-	b.WaitQuotes()
-	other.WaitQuotes()
+	b.Securities.RefreshQuotes()
+	other.Securities.RefreshQuotes()
+	b.Securities.WaitQuotes()
+	other.Securities.WaitQuotes()
 	if got := f.take(); len(got) != 1 {
 		t.Fatalf("asked %v", got)
 	}
@@ -146,7 +148,7 @@ func TestOneBrokenSymbolDoesNotStopTheOthers(t *testing.T) {
 	f := &fakeSource{broken: map[string]bool{"AAA": true}, listings: map[string]quotes.History{"BBB": listing("BBB", "CHF", "2026-04-14", "2")}}
 	b := quotesFrom(base, f, today)
 	other := b.Holding(b.Alice, b.Joint, "Other", "BBB", "CHF")
-	for i, x := range []ledger.Holding{h, other} {
+	for i, x := range []securities.Holding{h, other} {
 		b.Trade(b.Alice, ledgertest.Deal(x, "2026-02-02", "buy", "1", "1.00", ""))
 		confirm(b, x.ID, []string{"AAA", "BBB"}[i])
 	}
@@ -214,7 +216,7 @@ func TestARefusalStopsUntilTheNextDay(t *testing.T) {
 		"AAA": listing("AAA", "CHF", "2026-04-14", "1"), "BBB": listing("BBB", "CHF", "2026-04-14", "2")}}
 	b := quotesFrom(base, f, today)
 	other := b.Holding(b.Alice, b.Joint, "Other", "BBB", "CHF")
-	for i, x := range []ledger.Holding{h, other} {
+	for i, x := range []securities.Holding{h, other} {
 		b.Trade(b.Alice, ledgertest.Deal(x, "2026-02-02", "buy", "1", "1.00", ""))
 		confirm(b, x.ID, []string{"AAA", "BBB"}[i])
 	}
@@ -225,8 +227,8 @@ func TestARefusalStopsUntilTheNextDay(t *testing.T) {
 	f.refuse = false
 	confirm(b, h.ID, "BBB")
 	refresh(b)
-	_, err := b.SuggestQuotes(ctx, b.Alice, h.ID, "AAA")
-	if got := f.take(); len(got) != 0 || !errors.Is(err, ledger.ErrQuotesRefused) {
+	_, err := b.Securities.SuggestQuotes(ctx, b.Alice, h.ID, "AAA")
+	if got := f.take(); len(got) != 0 || !errors.Is(err, securities.ErrQuotesRefused) {
 		t.Fatalf("asked %v after a refusal, %v", got, err)
 	}
 	// The day after: all again.
@@ -254,21 +256,21 @@ func TestQuoteInAnotherCurrency(t *testing.T) {
 		t.Fatalf("detail = %+v", d.Position)
 	}
 	// The curve keeps to the currency of the last price: the purchase in francs is not on it.
-	if want := []ledger.CurvePoint{{Day: "2026-03-02", Price: "8"}}; !slices.Equal(d.Curve, want) {
+	if want := []securities.CurvePoint{{Day: "2026-03-02", Price: "8"}}; !slices.Equal(d.Curve, want) {
 		t.Fatalf("curve = %v", d.Curve)
 	}
 	// A typed price of the day of a quote wins, for a reader and for the balance level.
-	b.Must(b.SetPrice(ctx, b.Alice, h.ID, "2026-03-02", "9"))
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
-	for _, list := range []ledger.Accounts{b.Accounts(b.Alice), b.Accounts(b.Bruno)} {
+	b.Must(b.Securities.SetPrice(ctx, b.Alice, h.ID, "2026-03-02", "9"))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelBalance))
+	for _, list := range []accounts.Accounts{b.AccountList(b.Alice), b.AccountList(b.Bruno)} {
 		values := ledgertest.Find(t, list, b.Joint).Values
 		if len(values) != 1 || values[0].Currency != "CHF" || values[0].Amount.Text('f') != "99.00" {
 			t.Fatalf("typed = %v", values)
 		}
 	}
-	b.Must(b.SetPrice(ctx, b.Alice, h.ID, "2026-03-02", ""))
+	b.Must(b.Securities.SetPrice(ctx, b.Alice, h.ID, "2026-03-02", ""))
 	// Who sees the balance alone gets the same total, which the database adds up.
-	for _, list := range []ledger.Accounts{b.Accounts(b.Alice), b.Accounts(b.Bruno)} {
+	for _, list := range []accounts.Accounts{b.AccountList(b.Alice), b.AccountList(b.Bruno)} {
 		values := ledgertest.Find(t, list, b.Joint).Values
 		if len(values) != 1 || values[0].Currency != "EUR" || values[0].Amount.Text('f') != "88.00" {
 			t.Fatalf("values = %v", values)
@@ -289,36 +291,36 @@ func TestSuggestQuotes(t *testing.T) {
 	b := quotesFrom(base, f, today)
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "101.00", "2.00"))
 	// By the symbol when there is no ISIN.
-	out, err := b.SuggestQuotes(ctx, b.Alice, h.ID, "")
+	out, err := b.Securities.SuggestQuotes(ctx, b.Alice, h.ID, "")
 	b.Must(err)
 	if got := f.take(); len(out.Candidates) != 1 || out.Candidates[0].Symbol != "SMPL.L" || !slices.Contains(got, "search SMPL") {
 		t.Fatalf("%+v %v", out, got)
 	}
 	// By the ISIN, the listing in the currency of the account first, with the last price of the movements.
-	_, err = b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000001")})
+	_, err = b.Securities.UpdateHolding(ctx, b.Alice, h.ID, securities.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000001")})
 	b.Must(err)
-	out, err = b.SuggestQuotes(ctx, b.Alice, h.ID, "")
+	out, err = b.Securities.SuggestQuotes(ctx, b.Alice, h.ID, "")
 	b.Must(err)
 	got := f.take()
-	want := ledger.QuoteCandidate{Symbol: "INV.SW", Name: "Name of INV.SW", Exchange: "Example", Currency: "CHF", Price: "9", Day: "2026-04-14", Nature: "security"}
+	want := securities.QuoteCandidate{Symbol: "INV.SW", Name: "Name of INV.SW", Exchange: "Example", Currency: "CHF", Price: "9", Day: "2026-04-14", Nature: "security"}
 	if len(out.Candidates) != 2 || out.Candidates[0] != want || out.TradePrice != "10.1" || out.TradeDay != "2026-02-02" ||
 		!slices.Contains(got, "search CH0000000001") || slices.Contains(got, "search SMPL") {
 		t.Fatalf("%+v %v", out, got)
 	}
 	// Typed by hand: that one.
-	out, err = b.SuggestQuotes(ctx, b.Alice, h.ID, "typed")
+	out, err = b.Securities.SuggestQuotes(ctx, b.Alice, h.ID, "typed")
 	b.Must(err)
 	if got := f.take(); len(out.Candidates) != 1 || out.Candidates[0].Symbol != "TYPED" || len(got) != 1 {
 		t.Fatalf("%+v %v", out, got)
 	}
 	// Who may not edit asks nothing outside; who may not know learns nothing.
-	_, err = b.SuggestQuotes(ctx, b.Chloe, h.ID, "")
-	if !errors.Is(err, ledger.ErrForbidden) {
+	_, err = b.Securities.SuggestQuotes(ctx, b.Chloe, h.ID, "")
+	if !errors.Is(err, terms.ErrForbidden) {
 		t.Fatal(err)
 	}
 	hidden := b.Holding(b.Alice, b.Invest(b.Private), "Hidden", "HID", "CHF")
-	_, err = b.SuggestQuotes(ctx, b.Bruno, hidden.ID, "")
-	if !errors.Is(err, ledger.ErrNotFound) || len(f.take()) != 0 {
+	_, err = b.Securities.SuggestQuotes(ctx, b.Bruno, hidden.ID, "")
+	if !errors.Is(err, terms.ErrNotFound) || len(f.take()) != 0 {
 		t.Fatal(err)
 	}
 }
@@ -336,7 +338,7 @@ func TestSuggestQuotesTriesTheSwissExchange(t *testing.T) {
 	b := quotesFrom(base, f, today)
 	suggest := func() ([]string, []string) {
 		t.Helper()
-		out, err := b.SuggestQuotes(ctx, b.Alice, h.ID, "")
+		out, err := b.Securities.SuggestQuotes(ctx, b.Alice, h.ID, "")
 		b.Must(err)
 		return symbols(out.Candidates), f.take()
 	}
@@ -344,7 +346,7 @@ func TestSuggestQuotesTriesTheSwissExchange(t *testing.T) {
 	if got, asked := suggest(); !slices.Equal(got, []string{"SMPL.L"}) || !slices.Equal(asked, []string{"SMPL.L 2026-04-01", "search SMPL"}) {
 		t.Fatalf("%v, asked %v", got, asked)
 	}
-	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000001")})
+	_, err := b.Securities.UpdateHolding(ctx, b.Alice, h.ID, securities.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000001")})
 	b.Must(err)
 	if got, asked := suggest(); !slices.Equal(got, []string{"INV.SW", "INV.L"}) ||
 		!slices.Equal(asked, []string{"INV.L 2026-04-01", "INV.SW 2026-04-01", "search CH0000000001"}) {
@@ -366,7 +368,7 @@ func TestQuotesOff(t *testing.T) {
 	if d := detail(b, h.ID); d.QuotesOn || d.Quoted {
 		t.Fatalf("detail = %+v", d.Position)
 	}
-	if _, err := b.SuggestQuotes(ctx, b.Alice, h.ID, ""); !errors.Is(err, ledger.ErrNotFound) {
+	if _, err := b.Securities.SuggestQuotes(ctx, b.Alice, h.ID, ""); !errors.Is(err, terms.ErrNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -427,15 +429,15 @@ func TestFindListings(t *testing.T) {
 		f.listings[s] = listing(s, "CHF")
 	}
 	b := quotesFrom(base, f, today)
-	find := func(query string) []ledger.QuoteCandidate {
+	find := func(query string) []securities.QuoteCandidate {
 		t.Helper()
-		out, err := b.FindListings(ctx, b.Alice, b.Joint, query, "")
+		out, err := b.Securities.FindListings(ctx, b.Alice, b.Joint, query, "")
 		b.Must(err)
 		return out.Candidates
 	}
 	// A symbol may be a coin and a listed fund: both, each with its nature, the account's currency first.
 	got := find(" btc ")
-	want := ledger.QuoteCandidate{Symbol: "BTC-CHF", Name: "Bitcoin", Exchange: "Example", Currency: "CHF", Price: "8",
+	want := securities.QuoteCandidate{Symbol: "BTC-CHF", Name: "Bitcoin", Exchange: "Example", Currency: "CHF", Price: "8",
 		Day: "2026-04-14", Nature: "crypto"}
 	if !slices.Equal(symbols(got), []string{"BTC-CHF", "BTC-USD", "BTC"}) || got[0] != want || got[1].Nature != "crypto" ||
 		got[2].Nature != "security" || got[2].Name != "Name of BTC" {
@@ -469,28 +471,28 @@ func TestFindListings(t *testing.T) {
 	f.take()
 
 	// Who may not edit asks nothing outside; who may not know learns nothing.
-	if _, err := b.FindListings(ctx, b.Chloe, b.Joint, "BTC", ""); !errors.Is(err, ledger.ErrForbidden) {
+	if _, err := b.Securities.FindListings(ctx, b.Chloe, b.Joint, "BTC", ""); !errors.Is(err, terms.ErrForbidden) {
 		t.Fatal(err)
 	}
 	for _, account := range []uuid.UUID{b.Private, uuid.NewV7()} {
-		if _, err := b.FindListings(ctx, b.Bruno, account, "BTC", ""); !errors.Is(err, ledger.ErrNotFound) {
+		if _, err := b.Securities.FindListings(ctx, b.Bruno, account, "BTC", ""); !errors.Is(err, terms.ErrNotFound) {
 			t.Fatal(err)
 		}
 	}
 	for _, query := range []string{"", "-", "a b"} {
-		_, err := b.FindListings(ctx, b.Alice, b.Joint, query, "")
+		_, err := b.Securities.FindListings(ctx, b.Alice, b.Joint, query, "")
 		ledgertest.InvalidField(t, err, "symbol")
 	}
-	_, err := b.FindListings(ctx, b.Alice, b.Joint, "BTC", "yesterday")
+	_, err := b.Securities.FindListings(ctx, b.Alice, b.Joint, "BTC", "yesterday")
 	ledgertest.InvalidField(t, err, "day")
 	if asked := f.take(); len(asked) != 0 {
 		t.Fatalf("asked %v", asked)
 	}
 	f.refuse = true
-	if _, err := b.FindListings(ctx, b.Alice, b.Joint, "BTC", ""); !errors.Is(err, ledger.ErrQuotesRefused) || len(f.take()) != 1 {
+	if _, err := b.Securities.FindListings(ctx, b.Alice, b.Joint, "BTC", ""); !errors.Is(err, securities.ErrQuotesRefused) || len(f.take()) != 1 {
 		t.Fatal(err)
 	}
-	if _, err := b.FindListings(ctx, b.Alice, b.Joint, "BTC", ""); !errors.Is(err, ledger.ErrQuotesRefused) || len(f.take()) != 0 {
+	if _, err := b.Securities.FindListings(ctx, b.Alice, b.Joint, "BTC", ""); !errors.Is(err, securities.ErrQuotesRefused) || len(f.take()) != 0 {
 		t.Fatal(err)
 	}
 }
@@ -509,9 +511,9 @@ func TestFindListingsOnADay(t *testing.T) {
 		"SPLIT": split,
 	}}
 	b := quotesFrom(base, f, today)
-	on := func(symbol string, day ledger.Date) ledger.QuoteCandidate {
+	on := func(symbol string, day terms.Date) securities.QuoteCandidate {
 		t.Helper()
-		out, err := b.FindListings(ctx, b.Alice, b.Joint, symbol, day)
+		out, err := b.Securities.FindListings(ctx, b.Alice, b.Joint, symbol, day)
 		b.Must(err)
 		if len(out.Candidates) != 1 {
 			t.Fatalf("%+v", out)
@@ -529,7 +531,7 @@ func TestFindListingsOnADay(t *testing.T) {
 	if c := on("AAA", "2026-03-09"); c.Price != "12" || c.Day != "2026-03-02" {
 		t.Fatalf("seven days = %+v", c)
 	}
-	for _, day := range []ledger.Date{"2026-03-10", "2026-02-25"} {
+	for _, day := range []terms.Date{"2026-03-10", "2026-02-25"} {
 		if c := on("AAA", day); c.Price != "" || c.Day != "" || c.Split {
 			t.Fatalf("%s = %+v", day, c)
 		}
@@ -549,7 +551,7 @@ func TestFindListingsOnADay(t *testing.T) {
 		t.Fatalf("tomorrow = %+v", c)
 	}
 	f.take()
-	_, err := b.FindListings(ctx, b.Alice, b.Joint, "AAA", "2026-04-17")
+	_, err := b.Securities.FindListings(ctx, b.Alice, b.Joint, "AAA", "2026-04-17")
 	ledgertest.InvalidField(t, err, "day")
 	if asked := f.take(); len(asked) != 0 {
 		t.Fatalf("asked %v", asked)

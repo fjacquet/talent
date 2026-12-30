@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
@@ -17,11 +17,11 @@ func TestDeleteAccountWithAllItHolds(t *testing.T) {
 	data := ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January)
 	p, first := b.Load(b.Alice, data)
 	account := *p.Accounts[0].Account
-	_, err := b.CreateTransfer(ctx, b.Alice, ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(),
+	_, err := b.Entries.CreateTransfer(ctx, b.Alice, entries.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(),
 		From: account, To: b.Joint, Sent: ledgertest.Amount("CHF", "20.00"), Received: ledgertest.Amount("CHF", "20.00"), Date: "2026-02-05"})
 	b.Must(err)
 	balance := func() string {
-		for _, a := range b.Accounts(b.Alice).Accounts {
+		for _, a := range b.AccountList(b.Alice).Accounts {
 			if a.ID == b.Joint {
 				return a.Balance.String()
 			}
@@ -29,8 +29,8 @@ func TestDeleteAccountWithAllItHolds(t *testing.T) {
 		return "gone"
 	}
 	before := balance()
-	ledgertest.Code(t, b.DeleteAccount(ctx, b.Bruno, account, true), "not_found")
-	b.Must(b.DeleteAccount(ctx, b.Alice, account, true))
+	ledgertest.Code(t, b.Accounts.DeleteAccount(ctx, b.Bruno, account, true), "not_found")
+	b.Must(b.Accounts.DeleteAccount(ctx, b.Alice, account, true))
 	for _, table := range []string{"operation", "split", "bank_line", "allocation"} {
 		if n := b.RowCount("SELECT count(*) FROM talent."+table+" WHERE account_id = $1", account); n != 0 {
 			t.Errorf("%d rows left in %s", n, table)
@@ -45,7 +45,7 @@ func TestDeleteAccountWithAllItHolds(t *testing.T) {
 		}
 	}
 	// The list of the imports, and what it had kept of the file, went along.
-	if list, err := b.Imports(ctx, b.Alice); err != nil || len(list) != 0 {
+	if list, err := b.Imports.Imports(ctx, b.Alice); err != nil || len(list) != 0 {
 		t.Errorf("imports left: %+v %v", list, err)
 	}
 	if n := b.RowCount("SELECT count(*) FROM talent.import_row"); n != 0 {

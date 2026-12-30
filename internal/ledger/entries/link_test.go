@@ -17,16 +17,16 @@ func imported(b ledgertest.Book, rows ...string) []entries.OpenLine {
 	b.T.Helper()
 	p := b.Onto(b.Alice, b.PreviewCSV(b.Alice, ledgertest.BankCSV(rows...)), b.Joint)
 	b.Commit(b.Alice, p)
-	page, err := b.ListOperations(ctx, b.Alice, entries.ListFilter{Account: &b.Joint})
+	page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Account: &b.Joint})
 	b.Must(err)
 	for _, o := range page.Operations {
 		got := b.Get(b.Alice, o.ID)
 		if got.Bank == nil {
 			continue
 		}
-		got, err := b.Detach(ctx, b.Alice, got.ID, got.Version)
+		got, err := b.Entries.Detach(ctx, b.Alice, got.ID, got.Version)
 		b.Must(err)
-		_, err = b.DeleteOperation(ctx, b.Alice, got.ID, got.Version)
+		_, err = b.Entries.DeleteOperation(ctx, b.Alice, got.ID, got.Version)
 		b.Must(err)
 	}
 	return openLines(b, b.Alice)
@@ -34,14 +34,14 @@ func imported(b ledgertest.Book, rows ...string) []entries.OpenLine {
 
 func openLines(b ledgertest.Book, who store.Who) []entries.OpenLine {
 	b.T.Helper()
-	list, err := b.BankLines(ctx, who, b.Joint)
+	list, err := b.Entries.BankLines(ctx, who, b.Joint)
 	b.Must(err)
 	return list
 }
 
 func match(b ledgertest.Book, line uuid.UUID, links ...entries.LineLink) entries.MatchResult {
 	b.T.Helper()
-	r, err := b.Match(ctx, b.Alice, line, links)
+	r, err := b.Entries.Match(ctx, b.Alice, line, links)
 	b.Must(err)
 	return r
 }
@@ -82,16 +82,16 @@ func TestLinesAndOperationsByHand(t *testing.T) {
 	if part.Status != "entered" || part.Bank == nil || part.Bank.Left.String() != "-30.00" {
 		t.Fatalf("partial = %+v %+v", part, part.Bank)
 	}
-	v, err := b.BankLine(ctx, b.Alice, lines[2].ID)
+	v, err := b.Entries.BankLine(ctx, b.Alice, lines[2].ID)
 	b.Must(err)
 	i := slices.IndexFunc(v.Candidates, func(c entries.Candidate) bool { return c.Operation.ID == y.ID })
 	if i < 0 || v.Candidates[i].Left.String() != "-30.00" {
 		t.Fatalf("candidates = %+v", v.Candidates)
 	}
 	// More than a line holds, or than an operation does, is refused.
-	_, err = b.Match(ctx, b.Alice, lines[2].ID, []entries.LineLink{on(part, "-31.00")})
+	_, err = b.Entries.Match(ctx, b.Alice, lines[2].ID, []entries.LineLink{on(part, "-31.00")})
 	ledgertest.Code(t, err, "allocation_sum")
-	_, err = b.Match(ctx, b.Alice, lines[2].ID, []entries.LineLink{on(z, "-30.00"), on(part, "-30.00"), on(b.Enter(b.Joint, "-9.00", "2026-01-06", ""), "-9.00")})
+	_, err = b.Entries.Match(ctx, b.Alice, lines[2].ID, []entries.LineLink{on(z, "-30.00"), on(part, "-30.00"), on(b.Enter(b.Joint, "-9.00", "2026-01-06", ""), "-9.00")})
 	ledgertest.Code(t, err, "allocation_sum")
 	match(b, lines[2].ID, on(part, "-30.00"), on(z, "-30.00"))
 	if got := b.Get(b.Alice, y.ID); got.Status != "cleared" || len(got.Bank.Lines) != 2 || len(openLines(b, b.Alice)) != 0 {
@@ -110,24 +110,24 @@ func TestLinesAndOperationsByHand(t *testing.T) {
 func TestDetachAndUndo(t *testing.T) {
 	b := ledgertest.New(t)
 	lines := imported(b, "05.01.2026;Shop;-20.00;CHF")
-	op, err := b.OperationFromLine(ctx, b.Alice, lines[0].ID, entries.FromLineInput{Category: &b.Food, Payee: "Shop"})
+	op, err := b.Entries.OperationFromLine(ctx, b.Alice, lines[0].ID, entries.FromLineInput{Category: &b.Food, Payee: "Shop"})
 	b.Must(err)
 	if op.Status != "cleared" || b.Balance(b.Alice, b.Joint) != "480.00" || len(openLines(b, b.Alice)) != 0 {
 		t.Fatalf("from line = %+v", op)
 	}
-	_, err = b.OperationFromLine(ctx, b.Alice, lines[0].ID, entries.FromLineInput{})
+	_, err = b.Entries.OperationFromLine(ctx, b.Alice, lines[0].ID, entries.FromLineInput{})
 	ledgertest.Code(t, err, "line_linked")
 	// Undoing the creation removes the operation and frees the line; again after it.
 	b.MustUndo(b.Alice)
 	if len(openLines(b, b.Alice)) != 1 || b.Balance(b.Alice, b.Joint) != "500.00" {
 		t.Fatal("creation not undone")
 	}
-	op, err = b.OperationFromLine(ctx, b.Alice, lines[0].ID, entries.FromLineInput{})
+	op, err = b.Entries.OperationFromLine(ctx, b.Alice, lines[0].ID, entries.FromLineInput{})
 	b.Must(err)
 
-	_, err = b.Detach(ctx, b.Chloe, op.ID, op.Version)
+	_, err = b.Entries.Detach(ctx, b.Chloe, op.ID, op.Version)
 	ledgertest.Code(t, err, "forbidden")
-	got, err := b.Detach(ctx, b.Bruno, op.ID, op.Version)
+	got, err := b.Entries.Detach(ctx, b.Bruno, op.ID, op.Version)
 	b.Must(err)
 	if got.Status != "entered" || len(openLines(b, b.Alice)) != 1 || b.Balance(b.Alice, b.Joint) != "480.00" {
 		t.Fatalf("detached = %+v", got)
@@ -143,12 +143,12 @@ func TestLinkWithAnotherAmount(t *testing.T) {
 	b := ledgertest.New(t)
 	move := ledgertest.Chf(b.Savings, b.Joint, "500.00")
 	move.Date = "2026-01-04"
-	_, err := b.CreateTransfer(ctx, b.Alice, move)
+	_, err := b.Entries.CreateTransfer(ctx, b.Alice, move)
 	b.Must(err)
 	lines := imported(b, "05.01.2026;Wire;495.00;CHF")
 	in := b.Get(b.Alice, move.InID)
 	// Changing what the other account sends is refused: the fee is a line of its own.
-	_, err = b.Match(ctx, b.Alice, lines[0].ID, []entries.LineLink{{Operation: in.ID, Version: in.Version, Amount: ledgertest.Amount("CHF", "495.00"),
+	_, err = b.Entries.Match(ctx, b.Alice, lines[0].ID, []entries.LineLink{{Operation: in.ID, Version: in.Version, Amount: ledgertest.Amount("CHF", "495.00"),
 		Correct: &entries.Correction{Amount: ledgertest.Amount("CHF", "495.00")}}})
 	ledgertest.Code(t, err, "transfer_other_side")
 	savings := b.Balance(b.Alice, b.Savings)
@@ -176,10 +176,10 @@ func TestSplitInTwo(t *testing.T) {
 	op = b.Get(b.Alice, op.ID)
 	match(b, lines[1].ID, on(op, "-150.00"))
 	op = b.Get(b.Alice, op.ID)
-	_, err := b.SplitOperation(ctx, b.Alice, op.ID, op.Version, []uuid.UUID{lines[0].ID, lines[1].ID})
+	_, err := b.Entries.SplitOperation(ctx, b.Alice, op.ID, op.Version, []uuid.UUID{lines[0].ID, lines[1].ID})
 	ledgertest.Code(t, err, "invalid_request")
 
-	parts, err := b.SplitOperation(ctx, b.Alice, op.ID, op.Version, []uuid.UUID{lines[1].ID})
+	parts, err := b.Entries.SplitOperation(ctx, b.Alice, op.ID, op.Version, []uuid.UUID{lines[1].ID})
 	b.Must(err)
 	first, second := b.Get(b.Alice, parts[0].ID), b.Get(b.Alice, parts[1].ID)
 	if first.Amount.String() != "-150.00" || second.Amount.String() != "-150.00" || first.Status != "cleared" ||
@@ -193,8 +193,8 @@ func TestSplitInTwo(t *testing.T) {
 	if len(v.Lines) != 1 || v.Lines[0].Partial {
 		t.Fatalf("statement = %+v", v)
 	}
-	b.Must(b.DropStatement(ctx, b.Alice, v.ID))
-	_, err = b.Detach(ctx, b.Alice, first.ID, first.Version)
+	b.Must(b.Entries.DropStatement(ctx, b.Alice, v.ID))
+	_, err = b.Entries.Detach(ctx, b.Alice, first.ID, first.Version)
 	b.Must(err)
 	b.MustUndo(b.Alice)
 	if p := b.Next(b.Alice); p.Action != "split" || !p.Possible {
@@ -202,7 +202,7 @@ func TestSplitInTwo(t *testing.T) {
 	}
 	b.MustUndo(b.Alice)
 	back := b.Get(b.Alice, op.ID)
-	_, err = b.GetOperation(ctx, b.Alice, second.ID)
+	_, err = b.Entries.GetOperation(ctx, b.Alice, second.ID)
 	if err == nil || back.Amount.String() != "-300.00" || len(back.Splits) != 2 || len(back.Bank.Lines) != 2 ||
 		b.Balance(b.Alice, b.Joint) != "200.00" {
 		t.Fatalf("back = %+v %+v", back, back.Bank)
@@ -213,22 +213,22 @@ func TestSplitInTwo(t *testing.T) {
 func TestLinkRefusals(t *testing.T) {
 	b := ledgertest.New(t)
 	lines := imported(b, "05.01.2026;Shop;-20.00;CHF")
-	_, err := b.BankLines(ctx, b.David, b.Joint)
+	_, err := b.Entries.BankLines(ctx, b.David, b.Joint)
 	ledgertest.Code(t, err, "not_found")
-	_, err = b.OperationFromLine(ctx, b.Chloe, lines[0].ID, entries.FromLineInput{})
+	_, err = b.Entries.OperationFromLine(ctx, b.Chloe, lines[0].ID, entries.FromLineInput{})
 	ledgertest.Code(t, err, "forbidden")
 	other := b.Enter(b.Private, "-20.00", "2026-01-05", "")
-	_, err = b.Match(ctx, b.Alice, lines[0].ID, []entries.LineLink{on(other, "-20.00")})
+	_, err = b.Entries.Match(ctx, b.Alice, lines[0].ID, []entries.LineLink{on(other, "-20.00")})
 	ledgertest.Code(t, err, "not_found")
 	op := b.Enter(b.Joint, "-20.00", "2026-01-05", "")
 	match(b, lines[0].ID, on(op, "-20.00"))
 	v := b.Open(b.Joint, ledgertest.January31("480.00"))
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	op = b.Get(b.Alice, op.ID)
-	_, err = b.Detach(ctx, b.Alice, op.ID, op.Version)
+	_, err = b.Entries.Detach(ctx, b.Alice, op.ID, op.Version)
 	ledgertest.Code(t, err, "operation_locked")
-	_, err = b.SplitOperation(ctx, b.Alice, op.ID, op.Version, []uuid.UUID{lines[0].ID})
+	_, err = b.Entries.SplitOperation(ctx, b.Alice, op.ID, op.Version, []uuid.UUID{lines[0].ID})
 	ledgertest.Code(t, err, "operation_locked")
 	p, err := b.NextUndo(ctx, b.Alice)
 	b.Must(err)
@@ -248,11 +248,11 @@ func TestSplitAnAwaitedTransfer(t *testing.T) {
 		match(b, l.ID, on(b.Get(b.Alice, move.OutID), "-150.00"))
 	}
 	out := b.Get(b.Alice, move.OutID)
-	_, err := b.SplitOperation(ctx, b.Alice, out.ID, out.Version, []uuid.UUID{lines[1].ID})
+	_, err := b.Entries.SplitOperation(ctx, b.Alice, out.ID, out.Version, []uuid.UUID{lines[1].ID})
 	ledgertest.Code(t, err, "split_transfer")
-	out, err = b.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
+	out, err = b.Entries.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
 	b.Must(err)
-	parts, err := b.SplitOperation(ctx, b.Alice, out.ID, out.Version, []uuid.UUID{lines[1].ID})
+	parts, err := b.Entries.SplitOperation(ctx, b.Alice, out.ID, out.Version, []uuid.UUID{lines[1].ID})
 	b.Must(err)
 	first, second := b.Get(b.Alice, parts[0].ID), b.Get(b.Alice, parts[1].ID)
 	if first.Amount.String() != "-150.00" || second.Amount.String() != "-150.00" || second.Transfer == nil ||
@@ -263,7 +263,7 @@ func TestSplitAnAwaitedTransfer(t *testing.T) {
 	if len(v.Lines) != 1 || v.Lines[0].Partial {
 		t.Fatalf("statement = %+v", v)
 	}
-	b.Must(b.DropStatement(ctx, b.Alice, v.ID))
+	b.Must(b.Entries.DropStatement(ctx, b.Alice, v.ID))
 	b.MustUndo(b.Alice)
 	if got := b.Get(b.Alice, out.ID); got.Amount.String() != "-300.00" || len(got.Bank.Lines) != 2 {
 		t.Fatalf("back = %+v", got)
@@ -317,9 +317,9 @@ func TestMatchCorrectsAwaitingSide(t *testing.T) {
 		l.Correct = &entries.Correction{Amount: ledgertest.Amount("CHF", "-310.00")}
 		return l
 	}
-	_, err := b.Match(ctx, b.Alice, lines[0].ID, []entries.LineLink{correction()})
+	_, err := b.Entries.Match(ctx, b.Alice, lines[0].ID, []entries.LineLink{correction()})
 	ledgertest.Code(t, err, "transfer_other_side")
-	out, err = b.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
+	out, err = b.Entries.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
 	b.Must(err)
 	got := match(b, lines[0].ID, correction()).Operations[0]
 	if b.Shape(got) != "transfer -310.00" || got.Status != "cleared" || got.Transfer.State != "awaiting" {

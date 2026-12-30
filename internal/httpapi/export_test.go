@@ -19,6 +19,9 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/export"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -77,7 +80,7 @@ func TestExportHoldsNothingHidden(t *testing.T) {
 			}
 			s.t = t
 			s.leaks(t, person, body)
-			var d ledger.Document
+			var d export.Document
 			if err := json.Unmarshal([]byte(files["talent.json"]), &d); err != nil {
 				t.Fatalf("%s: %v", personNames[person], err)
 			}
@@ -161,8 +164,8 @@ func TestExportForms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	day := ledger.Date("2026-02-02")
-	if _, err := s.ledger.CreateOperation(ctx, alice, ledger.OperationInput{ID: uuid.NewV7(), Account: uuid.MustParse(s.values["private"]),
+	day := terms.Date("2026-02-02")
+	if _, err := s.ledger.Entries.CreateOperation(ctx, alice, entries.OperationInput{ID: uuid.NewV7(), Account: uuid.MustParse(s.values["private"]),
 		Amount: m, OperatedOn: &day, Payee: "=HYPERLINK(1)", Note: "+1;\"two\""}); err != nil {
 		t.Fatal(err)
 	}

@@ -5,8 +5,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -15,7 +18,7 @@ func TestAliasIsTheFamilysAndItsPayeesAreThoseInSight(t *testing.T) {
 	b.Paid(b.Alice, b.Joint, "-10.00", "Modele Sion")
 	b.Paid(b.Alice, b.Joint, "-20.00", "Modele Bulle")
 	b.Paid(b.Alice, b.Private, "-40.00", "Modele Secret")
-	id, err := b.CreateAlias(ctx, b.Alice, ledger.AliasInput{Name: "Modele", Starts: []string{"modele"}, Category: &b.Food})
+	id, err := b.Names.CreateAlias(ctx, b.Alice, names.AliasInput{Name: "Modele", Starts: []string{"modele"}, Category: &b.Food})
 	b.Must(err)
 
 	for _, c := range []struct {
@@ -23,49 +26,49 @@ func TestAliasIsTheFamilysAndItsPayeesAreThoseInSight(t *testing.T) {
 		total string
 		count int
 	}{{b.Alice, "70.00", 3}, {b.Bruno, "30.00", 2}} {
-		r, err := b.Spending(ctx, c.who, ledger.SpendingQuery{By: "payee"})
+		r, err := b.Reports.Spending(ctx, c.who, reports.SpendingQuery{By: "payee"})
 		b.Must(err)
 		row := r.Currencies[0].Spent.Rows[0]
 		if !row.Alias || *row.ID != id || row.Total.String() != c.total || len(row.Children) != c.count {
 			t.Errorf("%+v", row)
 		}
-		page, err := b.ListOperations(ctx, c.who, ledger.ListFilter{Alias: &id, From: "2000-01-01"})
+		page, err := b.Entries.ListOperations(ctx, c.who, entries.ListFilter{Alias: &id, From: "2000-01-01"})
 		b.Must(err)
 		if page.Count != c.count {
 			t.Errorf("%d operations, want %d", page.Count, c.count)
 		}
 	}
-	g, err := b.GuessCategory(ctx, b.Bruno, "MODELE 9 AIGLE")
+	g, err := b.Names.GuessCategory(ctx, b.Bruno, "MODELE 9 AIGLE")
 	b.Must(err)
 	if g.Expense == nil || *g.Expense != b.Food {
 		t.Error("the category of the alias is not proposed")
 	}
-	if list, _, err := b.Aliases(ctx, b.David); err == nil && len(list) != 0 {
+	if list, _, err := b.Names.Aliases(ctx, b.David); err == nil && len(list) != 0 {
 		t.Error("another family reads it")
 	}
 
-	var rule *ledger.ErrRule
-	if _, err := b.CreateAlias(ctx, b.Bruno, ledger.AliasInput{Name: "Again", Starts: []string{"MODELE"}}); !errors.As(err, &rule) || rule.Code != "alias_start_taken" {
+	var rule *terms.ErrRule
+	if _, err := b.Names.CreateAlias(ctx, b.Bruno, names.AliasInput{Name: "Again", Starts: []string{"MODELE"}}); !errors.As(err, &rule) || rule.Code != "alias_start_taken" {
 		t.Errorf("one start in two aliases: %v", err)
 	}
-	b.Must(b.UpdateAlias(ctx, b.Bruno, id, ledger.AliasInput{Name: "Other", Starts: []string{"modele", "autre"}, Category: &b.Food}))
+	b.Must(b.Names.UpdateAlias(ctx, b.Bruno, id, names.AliasInput{Name: "Other", Starts: []string{"modele", "autre"}, Category: &b.Food}))
 	// The category goes on to the one that replaces it.
-	b.Must(b.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
-	list, _, err := b.Aliases(ctx, b.Alice)
+	b.Must(b.Names.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
+	list, _, err := b.Names.Aliases(ctx, b.Alice)
 	b.Must(err)
 	if len(list) != 1 || list[0].Name != "Other" || !slices.Equal(list[0].Starts, []string{"modele", "autre"}) || list[0].Category == nil || *list[0].Category != b.Fees {
 		t.Errorf("%+v", list)
 	}
-	into, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Into", Sense: "expense"})
+	into, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: "Into", Sense: "expense"})
 	b.Must(err)
 	b.Must(b.MergeCategory(ctx, b.Alice, b.Fees, into.ID))
-	list, _, err = b.Aliases(ctx, b.Alice)
+	list, _, err = b.Names.Aliases(ctx, b.Alice)
 	b.Must(err)
 	if len(list) != 1 || list[0].Category == nil || *list[0].Category != into.ID {
 		t.Errorf("after the merge of its category: %+v", list)
 	}
-	b.Must(b.DeleteAlias(ctx, b.Bruno, id))
-	if err := b.DeleteAlias(ctx, b.Bruno, id); !errors.Is(err, ledger.ErrNotFound) {
+	b.Must(b.Names.DeleteAlias(ctx, b.Bruno, id))
+	if err := b.Names.DeleteAlias(ctx, b.Bruno, id); !errors.Is(err, terms.ErrNotFound) {
 		t.Error(err)
 	}
 }
@@ -77,14 +80,14 @@ func TestAliasProposalsAreOfOnePerson(t *testing.T) {
 		b.Paid(b.Alice, b.Private, "-1.00", name)
 	}
 	proposed := func(who store.Who) int {
-		_, list, err := b.Aliases(ctx, who)
+		_, list, err := b.Names.Aliases(ctx, who)
 		b.Must(err)
 		return len(list)
 	}
 	if proposed(b.Alice) != 1 || proposed(b.Bruno) != 0 {
 		t.Fatal(proposed(b.Alice), proposed(b.Bruno))
 	}
-	b.Must(b.RefuseAlias(ctx, b.Alice, "modele"))
+	b.Must(b.Names.RefuseAlias(ctx, b.Alice, "modele"))
 	if proposed(b.Alice) != 0 {
 		t.Error("it is proposed again")
 	}

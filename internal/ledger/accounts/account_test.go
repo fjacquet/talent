@@ -26,7 +26,7 @@ func TestTotalsPerCurrency(t *testing.T) {
 	b.Operation(b.Joint, "CHF", "-100.00", "planned", false, nil, nil)
 	b.Operation(b.Joint, "CHF", "-200.00", "cancelled", false, nil, nil)
 
-	list := b.Accounts(b.Alice)
+	list := b.AccountList(b.Alice)
 	joint := ledgertest.Find(t, list, b.Joint)
 	if joint.Balance.String() != "489.00" || joint.ClearedBalance.String() != "490.00" || joint.Level != "holder" {
 		t.Fatalf("joint = %s cleared %s level %s", joint.Balance, joint.ClearedBalance, joint.Level)
@@ -37,19 +37,19 @@ func TestTotalsPerCurrency(t *testing.T) {
 	}
 
 	// Excluded from the total by its owner's arrangement, and closed.
-	b.Must(b.SetView(ctx, b.Alice, []accounts.View{{Account: b.Private, InTotal: new(false)}}))
-	b.Must(b.CloseAccount(ctx, b.Alice, b.Dollars))
-	if want := []string{"2489.00 CHF", "3000.00 EUR"}; !slices.Equal(ledgertest.Totals(b.Accounts(b.Alice)), want) {
-		t.Fatalf("totals = %v", ledgertest.Totals(b.Accounts(b.Alice)))
+	b.Must(b.Accounts.SetView(ctx, b.Alice, []accounts.View{{Account: b.Private, InTotal: new(false)}}))
+	b.Must(b.Accounts.CloseAccount(ctx, b.Alice, b.Dollars))
+	if want := []string{"2489.00 CHF", "3000.00 EUR"}; !slices.Equal(ledgertest.Totals(b.AccountList(b.Alice)), want) {
+		t.Fatalf("totals = %v", ledgertest.Totals(b.AccountList(b.Alice)))
 	}
 	// Hiding is for display only; in_total is true unless said otherwise.
-	b.Must(b.SetView(ctx, b.Alice, []accounts.View{{Account: b.Private, Hidden: true}}))
-	if want := []string{"3489.00 CHF", "3000.00 EUR"}; !slices.Equal(ledgertest.Totals(b.Accounts(b.Alice)), want) {
-		t.Fatalf("totals = %v", ledgertest.Totals(b.Accounts(b.Alice)))
+	b.Must(b.Accounts.SetView(ctx, b.Alice, []accounts.View{{Account: b.Private, Hidden: true}}))
+	if want := []string{"3489.00 CHF", "3000.00 EUR"}; !slices.Equal(ledgertest.Totals(b.AccountList(b.Alice)), want) {
+		t.Fatalf("totals = %v", ledgertest.Totals(b.AccountList(b.Alice)))
 	}
 
 	// The balance level: the balance, and nothing of what is private.
-	savings := ledgertest.Find(t, b.Accounts(b.Bruno), b.Savings)
+	savings := ledgertest.Find(t, b.AccountList(b.Bruno), b.Savings)
 	if savings.Balance.String() != "2000.00" || savings.ClearedBalance != nil || savings.IBANLast4 != "" || savings.OpeningBalance != nil {
 		t.Fatalf("savings = %+v", savings)
 	}
@@ -58,11 +58,11 @@ func TestTotalsPerCurrency(t *testing.T) {
 // Sharing an account with a huge balance must not take away the other's list.
 func TestFigureOutOfRange(t *testing.T) {
 	b := ledgertest.New(t)
-	huge, err := b.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "999999999999999.00"))
+	huge, err := b.Accounts.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "999999999999999.00"))
 	b.Must(err)
 	b.Operation(huge.ID, "CHF", "1.00", "posted", true, nil, nil)
-	b.Must(b.SetAccess(ctx, b.Alice, huge.ID, b.Bruno.User, 2))
-	list := b.Accounts(b.Bruno)
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, huge.ID, b.Bruno.User, 2))
+	list := b.AccountList(b.Bruno)
 	a := ledgertest.Find(t, list, huge.ID)
 	if a.Balance != nil || a.ClearedBalance != nil || !a.BalanceOutOfRange || a.OpeningBalance == nil {
 		t.Fatalf("account = %+v", a)
@@ -72,11 +72,11 @@ func TestFigureOutOfRange(t *testing.T) {
 		t.Fatalf("totals = %v, out of range %v", ledgertest.Totals(list), list.TotalsOutOfRange)
 	}
 	// Each figure in range, their sum not; the other currencies keep their total.
-	b.Must(b.SetAccess(ctx, b.Alice, huge.ID, b.Bruno.User, 0))
-	b.Must(b.SetAccess(ctx, b.Alice, b.Euros, b.Bruno.User, 2))
-	big, err := b.CreateAccount(ctx, b.Bruno, ledgertest.Cash("CHF", "999999999999999.00"))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, huge.ID, b.Bruno.User, 0))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Euros, b.Bruno.User, 2))
+	big, err := b.Accounts.CreateAccount(ctx, b.Bruno, ledgertest.Cash("CHF", "999999999999999.00"))
 	b.Must(err)
-	list = b.Accounts(b.Bruno)
+	list = b.AccountList(b.Bruno)
 	if a := ledgertest.Find(t, list, big.ID); a.Balance == nil || a.BalanceOutOfRange {
 		t.Fatalf("account = %+v", a)
 	}
@@ -89,64 +89,64 @@ func TestCurrencyFrozen(t *testing.T) {
 	b := ledgertest.New(t)
 	usd, jpy := "USD", "JPY"
 	// Without operations it may change; the opening amount keeps its figures.
-	a, err := b.UpdateAccount(ctx, b.Alice, b.Savings, accounts.AccountPatch{Currency: &jpy})
+	a, err := b.Accounts.UpdateAccount(ctx, b.Alice, b.Savings, accounts.AccountPatch{Currency: &jpy})
 	b.Must(err)
 	if a.Currency != "JPY" || a.OpeningBalance.String() != "2000" {
 		t.Fatalf("account = %+v", a)
 	}
 	// A given opening balance replaces it, whatever its decimals.
 	m, _ := money.Parse("5.50", "USD")
-	a, err = b.UpdateAccount(ctx, b.Alice, b.Savings, accounts.AccountPatch{Currency: &usd, OpeningBalance: &m})
+	a, err = b.Accounts.UpdateAccount(ctx, b.Alice, b.Savings, accounts.AccountPatch{Currency: &usd, OpeningBalance: &m})
 	b.Must(err)
 	if a.OpeningBalance.String() != "5.50" {
 		t.Fatalf("account = %+v", a)
 	}
-	_, err = b.UpdateAccount(ctx, b.Alice, b.Savings, accounts.AccountPatch{Currency: &jpy})
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, b.Savings, accounts.AccountPatch{Currency: &jpy})
 	ledgertest.Code(t, err, "amount_scale")
 
 	b.Operation(b.Joint, "CHF", "-1.00", "planned", false, nil, nil)
-	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{Currency: &usd})
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{Currency: &usd})
 	ledgertest.Code(t, err, "currency_frozen")
 }
 
 func TestDeleteUsedAccount(t *testing.T) {
 	b := ledgertest.New(t)
 	b.Operation(b.Joint, "CHF", "-1.00", "cancelled", false, nil, nil)
-	ledgertest.Code(t, b.DeleteAccount(ctx, b.Alice, b.Joint, false), "account_in_use")
-	b.Must(b.DeleteAccount(ctx, b.Alice, b.Savings, false))
-	ledgertest.Code(t, b.DeleteAccount(ctx, b.Alice, b.Savings, false), "not_found")
+	ledgertest.Code(t, b.Accounts.DeleteAccount(ctx, b.Alice, b.Joint, false), "account_in_use")
+	b.Must(b.Accounts.DeleteAccount(ctx, b.Alice, b.Savings, false))
+	ledgertest.Code(t, b.Accounts.DeleteAccount(ctx, b.Alice, b.Savings, false), "not_found")
 }
 
 func TestCloseNeedsZeroBalance(t *testing.T) {
 	b := ledgertest.New(t)
-	ledgertest.Code(t, b.CloseAccount(ctx, b.Alice, b.Joint), "balance_not_zero")
+	ledgertest.Code(t, b.Accounts.CloseAccount(ctx, b.Alice, b.Joint), "balance_not_zero")
 	b.Operation(b.Joint, "CHF", "-500.00", "posted", false, nil, nil)
 	// Planned operations would stay stuck: the database refuses to touch them once closed.
 	planned := b.Operation(b.Joint, "CHF", "-1.00", "planned", false, nil, nil)
-	ledgertest.Code(t, b.CloseAccount(ctx, b.Alice, b.Joint), "has_planned_operations")
+	ledgertest.Code(t, b.Accounts.CloseAccount(ctx, b.Alice, b.Joint), "has_planned_operations")
 	b.Exec(b.Alice, "DELETE FROM operation WHERE id = $1", planned)
-	b.Must(b.CloseAccount(ctx, b.Alice, b.Joint))
-	ledgertest.Code(t, b.CloseAccount(ctx, b.Alice, b.Joint), "account_closed")
+	b.Must(b.Accounts.CloseAccount(ctx, b.Alice, b.Joint))
+	ledgertest.Code(t, b.Accounts.CloseAccount(ctx, b.Alice, b.Joint), "account_closed")
 	// The balance of a closed account stays zero.
 	m, _ := money.Parse("1.00", "CHF")
-	_, err := b.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{OpeningBalance: &m})
+	_, err := b.Accounts.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{OpeningBalance: &m})
 	ledgertest.Code(t, err, "account_closed")
-	b.Must(b.ReopenAccount(ctx, b.Alice, b.Joint))
-	ledgertest.Code(t, b.ReopenAccount(ctx, b.Alice, b.Joint), "account_open")
-	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{OpeningBalance: &m})
+	b.Must(b.Accounts.ReopenAccount(ctx, b.Alice, b.Joint))
+	ledgertest.Code(t, b.Accounts.ReopenAccount(ctx, b.Alice, b.Joint), "account_open")
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{OpeningBalance: &m})
 	b.Must(err)
 }
 
 func TestAccountViewIsPersonal(t *testing.T) {
 	b := ledgertest.New(t)
 	order := func(who store.Who) (ids []uuid.UUID) {
-		for _, a := range b.Accounts(who).Accounts {
+		for _, a := range b.AccountList(who).Accounts {
 			ids = append(ids, a.ID)
 		}
 		return ids
 	}
 	before := order(b.Bruno)
-	b.Must(b.SetView(ctx, b.Alice, []accounts.View{
+	b.Must(b.Accounts.SetView(ctx, b.Alice, []accounts.View{
 		{Account: b.Savings, Group: "Pots", Position: -2, Hidden: true, InTotal: new(false)},
 		{Account: b.Joint, Position: -1},
 	}))
@@ -154,23 +154,23 @@ func TestAccountViewIsPersonal(t *testing.T) {
 	if got[0] != b.Savings || got[1] != b.Joint {
 		t.Fatalf("order = %v", got)
 	}
-	if a := ledgertest.Find(t, b.Accounts(b.Alice), b.Savings); a.Group != "Pots" || !a.Hidden || a.InTotal {
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), b.Savings); a.Group != "Pots" || !a.Hidden || a.InTotal {
 		t.Fatalf("savings = %+v", a)
 	}
 	if !slices.Equal(order(b.Bruno), before) {
 		t.Fatal("Bruno's order changed")
 	}
-	if a := ledgertest.Find(t, b.Accounts(b.Bruno), b.Savings); a.Group != "" || a.Hidden || !a.InTotal {
+	if a := ledgertest.Find(t, b.AccountList(b.Bruno), b.Savings); a.Group != "" || a.Hidden || !a.InTotal {
 		t.Fatalf("Bruno's savings = %+v", a)
 	}
 	// The whole arrangement is replaced.
-	b.Must(b.SetView(ctx, b.Alice, nil))
-	if a := ledgertest.Find(t, b.Accounts(b.Alice), b.Savings); a.Group != "" || a.Hidden || !a.InTotal {
+	b.Must(b.Accounts.SetView(ctx, b.Alice, nil))
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), b.Savings); a.Group != "" || a.Hidden || !a.InTotal {
 		t.Fatalf("savings = %+v", a)
 	}
 	// A hidden account and one that does not exist: the same answer.
 	for _, id := range []uuid.UUID{b.Private, uuid.NewV7()} {
-		ledgertest.Code(t, b.SetView(ctx, b.Bruno, []accounts.View{{Account: id}}), "not_found")
+		ledgertest.Code(t, b.Accounts.SetView(ctx, b.Bruno, []accounts.View{{Account: id}}), "not_found")
 	}
 }
 
@@ -178,12 +178,12 @@ func TestSameIBANElsewhere(t *testing.T) {
 	b := ledgertest.New(t)
 	in := ledgertest.Cash("CHF", "0")
 	in.IBAN = "ch93 0076 2011 6238 5295 7"
-	first, err := b.CreateAccount(ctx, b.Alice, in)
+	first, err := b.Accounts.CreateAccount(ctx, b.Alice, in)
 	b.Must(err)
 	if first.IBANLast4 != "2957" {
 		t.Fatalf("iban_last4 = %q", first.IBANLast4)
 	}
-	second, err := b.CreateAccount(ctx, b.Bruno, in)
+	second, err := b.Accounts.CreateAccount(ctx, b.Bruno, in)
 	b.Must(err)
 	out, err := json.Marshal(second)
 	b.Must(err)
@@ -209,7 +209,7 @@ func TestSameIBANElsewhere(t *testing.T) {
 		"CH94\u00a00076\u202f2011-6238-5295-7": false,
 	} {
 		in.IBAN = number
-		_, err := b.CreateAccount(ctx, b.Alice, in)
+		_, err := b.Accounts.CreateAccount(ctx, b.Alice, in)
 		var rule *terms.ErrRule
 		if ok != (err == nil) || !ok && (!errors.As(err, &rule) || rule.Field != "iban") {
 			t.Errorf("%q: %v", number, err)
@@ -223,7 +223,7 @@ func TestOpeningDateRange(t *testing.T) {
 	for _, day := range []string{"1899-12-31", "2201-01-01"} {
 		in := ledgertest.Cash("CHF", "0")
 		in.OpeningDate = day
-		_, err := b.CreateAccount(ctx, b.Alice, in)
+		_, err := b.Accounts.CreateAccount(ctx, b.Alice, in)
 		ledgertest.Code(t, err, "invalid_request")
 	}
 }
@@ -235,7 +235,7 @@ func TestShareAccountSharesPayees(t *testing.T) {
 	b.Operation(b.Private, "CHF", "-1.00", "posted", false, payee, nil)
 	b.Operation(b.Private, "CHF", "-2.00", "posted", false, payee, nil)
 	preview := func() int {
-		n, err := b.SharePreview(ctx, b.Alice, b.Private)
+		n, err := b.Accounts.SharePreview(ctx, b.Alice, b.Private)
 		b.Must(err)
 		return n
 	}
@@ -248,11 +248,11 @@ func TestShareAccountSharesPayees(t *testing.T) {
 	if preview() != 1 || sees() != 0 {
 		t.Fatal("before sharing")
 	}
-	b.Must(b.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, 1))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, 1))
 	if preview() != 1 || sees() != 0 {
 		t.Fatal("the balance level shares no payee")
 	}
-	b.Must(b.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, 2))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, 2))
 	if preview() != 0 || sees() != 1 {
 		t.Fatal("after sharing")
 	}
@@ -260,9 +260,9 @@ func TestShareAccountSharesPayees(t *testing.T) {
 
 func TestAccessChangesAreRecorded(t *testing.T) {
 	b := ledgertest.New(t)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Chloe.User, 3))
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Chloe.User, 3)) // no change, no line
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Chloe.User, 0))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Chloe.User, 3))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Chloe.User, 3)) // no change, no line
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Chloe.User, 0))
 	history := func(who store.Who) (s string) {
 		b.Must(b.DB.App.Read(ctx, who, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `SELECT coalesce(string_agg((before->>'level') || '>' || (after->>'level'), ' ' ORDER BY seq), '')
@@ -277,33 +277,33 @@ func TestAccessChangesAreRecorded(t *testing.T) {
 	if got := history(b.Bruno); got != "" {
 		t.Fatalf("Bruno reads %q", got)
 	}
-	ledgertest.Code(t, b.SetAccess(ctx, b.Alice, b.Joint, b.Alice.User, 0), "last_holder")
-	ledgertest.Code(t, b.SetAccess(ctx, b.Alice, b.Joint, b.Alice.User, 3), "last_holder")
-	ledgertest.Code(t, b.SetAccess(ctx, b.Alice, b.Joint, b.David.User, 2), "not_found")
+	ledgertest.Code(t, b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Alice.User, 0), "last_holder")
+	ledgertest.Code(t, b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Alice.User, 3), "last_holder")
+	ledgertest.Code(t, b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.David.User, 2), "not_found")
 	// A holder may step down once there is another.
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 4))
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Alice.User, 0))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 4))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Alice.User, 0))
 }
 
 // Without the Go checks the database refuses on its own, and David gets nothing with a guessed id.
 func TestOutsiderAndSkippedChecks(t *testing.T) {
 	b := ledgertest.New(t)
 	for _, skip := range []bool{false, true} {
-		b.SkipAccessChecks = skip
+		b.SetSkipAccessChecks(skip)
 		want := "not_found"
 		if skip {
 			want = "account_closed" // the update touches no row
 		}
-		ledgertest.Code(t, b.CloseAccount(ctx, b.David, b.Savings), want)
-		ledgertest.Code(t, b.DeleteAccount(ctx, b.David, b.Joint, false), "not_found")
-		ledgertest.Code(t, b.SetAccess(ctx, b.David, b.Joint, b.David.User, 4), "not_found")
-		_, err := b.SharePreview(ctx, b.David, b.Joint)
+		ledgertest.Code(t, b.Accounts.CloseAccount(ctx, b.David, b.Savings), want)
+		ledgertest.Code(t, b.Accounts.DeleteAccount(ctx, b.David, b.Joint, false), "not_found")
+		ledgertest.Code(t, b.Accounts.SetAccess(ctx, b.David, b.Joint, b.David.User, 4), "not_found")
+		_, err := b.Accounts.SharePreview(ctx, b.David, b.Joint)
 		ledgertest.Code(t, err, "not_found")
-		_, err = b.Access(ctx, b.David, b.Joint)
+		_, err = b.Accounts.Access(ctx, b.David, b.Joint)
 		ledgertest.Code(t, err, "not_found")
 	}
-	b.SkipAccessChecks = false
-	ledgertest.Code(t, b.DeleteAccount(ctx, b.Bruno, b.Joint, false), "forbidden")
+	b.SetSkipAccessChecks(false)
+	ledgertest.Code(t, b.Accounts.DeleteAccount(ctx, b.Bruno, b.Joint, false), "forbidden")
 }
 
 // The id comes from the browser, which may not know that its first sending arrived.
@@ -311,9 +311,9 @@ func TestAccountSentTwice(t *testing.T) {
 	b := ledgertest.New(t)
 	in := ledgertest.Cash("CHF", "500")
 	in.ID = uuid.NewV7()
-	first, err := b.CreateAccount(ctx, b.Alice, in)
+	first, err := b.Accounts.CreateAccount(ctx, b.Alice, in)
 	b.Must(err)
-	again, err := b.CreateAccount(ctx, b.Alice, in)
+	again, err := b.Accounts.CreateAccount(ctx, b.Alice, in)
 	b.Must(err)
 	if first.ID != in.ID || again.ID != in.ID {
 		t.Fatalf("ids %v and %v, want %v", first.ID, again.ID, in.ID)
@@ -321,11 +321,11 @@ func TestAccountSentTwice(t *testing.T) {
 	other := in
 	other.Name = "Another"
 	var conflict *terms.ErrConflict
-	if _, err := b.CreateAccount(ctx, b.Alice, other); !errors.As(err, &conflict) || conflict.Code != "id_unavailable" {
+	if _, err := b.Accounts.CreateAccount(ctx, b.Alice, other); !errors.As(err, &conflict) || conflict.Code != "id_unavailable" {
 		t.Fatalf("another account under the same id: %v", err)
 	}
 	// To who does not hold it, the id answers like any id in use.
-	if _, err := b.CreateAccount(ctx, b.Bruno, in); !errors.As(err, &conflict) || conflict.Code != "id_unavailable" {
+	if _, err := b.Accounts.CreateAccount(ctx, b.Bruno, in); !errors.As(err, &conflict) || conflict.Code != "id_unavailable" {
 		t.Fatalf("the id of another: %v", err)
 	}
 }
