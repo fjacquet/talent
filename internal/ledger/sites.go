@@ -12,10 +12,11 @@ import (
 	"unicode"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/logo"
-	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/fjacquet/talent/internal/logo"
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // The sites and logos of merchants. A name can be that of a person: it is turned into an address here
@@ -508,3 +509,6 @@ func importSites(ctx context.Context, tx pgx.Tx, labels, sites []string) error {
 		  image = CASE WHEN known_site.site = excluded.site THEN known_site.image END`, labels, sites)
 	return err
 }
+
+// Words that say money went to or came from somebody rather than a shop.
+var moves = set("virement virt vir twint paypal transfer transfert ueberweisung überweisung uberweisung bonifico revolut to from")

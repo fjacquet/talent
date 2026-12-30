@@ -8,9 +8,10 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
-	"github.com/jackc/pgx/v5"
 )
 
 // What is asked of an AI service to suggest categories: the names of merchants and the names of
@@ -20,9 +21,6 @@ const (
 	maxAsked    = 100
 	maxMerchant = 60
 )
-
-// Words that say money went to or came from somebody rather than a shop.
-var moves = set("virement virt vir twint paypal transfer transfert ueberweisung überweisung uberweisung bonifico revolut to from")
 
 // The same in the text of the bank, which the name of the payee may have lost.
 var movesInText = set("virement virt vir twint transfer transfert ueberweisung uberweisung bonifico")

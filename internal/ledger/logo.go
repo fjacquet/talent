@@ -5,8 +5,9 @@ import (
 	"errors"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // Logos are no part of the books: they are written without next_seq and leave no history.
@@ -19,12 +20,6 @@ const (
 	AccountLogo LogoOf = "account_id"
 	PayeeLogo   LogoOf = "payee_id"
 )
-
-// seenPayee says again in SQL which payees row-level security shows.
-const seenPayee = "SELECT id FROM payee WHERE space_id = " + curSpace + " AND (shared OR owner_id = " + curUser + ")"
-
-// ownName leaves out the payees that were merged into another: they are only names of it now.
-const ownName = " AND merged_into IS NULL"
 
 // mayChangeLogo asks what a change of the name asks: holder for an account, sight for a payee.
 func (s *Service) mayChangeLogo(ctx context.Context, tx pgx.Tx, of LogoOf, id uuid.UUID) error {
