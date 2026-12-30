@@ -532,7 +532,7 @@ func priorRecords(records []loanRecord, day terms.Date, x instalment) (written [
 
 // checkPaid checks all that was paid into a loan in currency, of which spent is spent.
 func checkPaid(currency string, paid, spent money.Money) error {
-	if err := entries.Positive("paid", paid); err != nil {
+	if err := entries.RequirePositive("paid", paid); err != nil {
 		return err
 	}
 	if paid.Currency != currency {

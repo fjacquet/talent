@@ -602,8 +602,8 @@ func validatedDays(ctx context.Context, tx pgx.Tx, account uuid.UUID) (from, to 
 }
 
 // BookingLockedTx says before the database does that bringing an operation from current to target, either nil,
-// would change what a validated statement rests on. It checks no right: the caller must have required edit on
-// the accounts.
+// would change what a validated statement rests on. It gives a verdict, no refusal, and checks no right: the
+// caller must have required edit on the accounts.
 func BookingLockedTx(ctx context.Context, tx pgx.Tx, current, target *Operation) (bool, error) {
 	if current != nil && target != nil && current.Account == target.Account && current.State == target.State &&
 		Same(current.BookedOn, target.BookedOn) && base.SameMoney(&current.Amount, &target.Amount) {

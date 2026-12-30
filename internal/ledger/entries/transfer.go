@@ -174,8 +174,8 @@ type TransferInput struct {
 	ReceivedNote string `json:"received_note"`
 }
 
-// Positive refuses an amount that is absent, zero or negative.
-func Positive(field string, m money.Money) error {
+// RequirePositive refuses an amount that is absent, zero or negative.
+func RequirePositive(field string, m money.Money) error {
 	if m.Currency == "" || m.Amount.Sign() <= 0 {
 		return base.Invalid(field)
 	}
@@ -203,10 +203,10 @@ func (in TransferInput) Drafts() (out, arrival Operation, err error) {
 	case in.From == in.To:
 		return out, arrival, &terms.ErrRule{Code: "transfer_accounts"}
 	}
-	if err = Positive("sent", in.Sent); err != nil {
+	if err = RequirePositive("sent", in.Sent); err != nil {
 		return
 	}
-	if err = Positive("received", in.Received); err != nil {
+	if err = RequirePositive("received", in.Received); err != nil {
 		return
 	}
 	moved := in.Sent
@@ -214,7 +214,7 @@ func (in TransferInput) Drafts() (out, arrival Operation, err error) {
 		if in.Fee.Currency != in.Sent.Currency {
 			return out, arrival, &terms.ErrRule{Code: "currency_mismatch"}
 		}
-		if err = Positive("fee", *in.Fee); err != nil {
+		if err = RequirePositive("fee", *in.Fee); err != nil {
 			return
 		}
 		if moved, err = Minus(in.Sent, *in.Fee); err != nil {
