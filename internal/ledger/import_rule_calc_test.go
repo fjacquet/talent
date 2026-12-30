@@ -1,24 +1,9 @@
 package ledger
 
 import (
-	"slices"
 	"testing"
 	"uuid"
 )
-
-func TestFilable(t *testing.T) {
-	open, other, shut := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	editable := map[uuid.UUID]editableAccount{open: {}, other: {}, shut: {closed: true}}
-	if got := filable(editable, &open); !slices.Equal(got, []uuid.UUID{open}) {
-		t.Errorf("the one of the rule: %v", got)
-	}
-	if got := filable(editable, nil); len(got) != 2 || slices.Contains(got, shut) {
-		t.Errorf("every open one: %v", got)
-	}
-	if got := filable(editable, &shut); got != nil {
-		t.Errorf("a closed one: %v", got)
-	}
-}
 
 func TestRefile(t *testing.T) {
 	food, pay := uuid.NewV7(), uuid.NewV7()

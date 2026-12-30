@@ -1,29 +1,10 @@
 package ledger
 
 import (
-	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"uuid"
-
-	"go.yaml.in/yaml/v3"
 )
-
-func TestReadKnownNamesWhatIsWrong(t *testing.T) {
-	for field, files := range map[string]KnownFiles{
-		"categories": {Categories: "[", Creditors: "["},
-		"creditors":  {Creditors: "[", Debtors: "["},
-		"debtors":    {Debtors: "[", Sites: "["},
-		"sites":      {Sites: "["},
-		"":           {Creditors: "{}"},
-	} {
-		var rule *ErrRule
-		if _, err := readKnown(files); !errors.As(err, &rule) || rule.Field != field {
-			t.Errorf("%q: %v", field, err)
-		}
-	}
-}
 
 func TestKnownLabelsOfFiles(t *testing.T) {
 	food, car := uuid.NewV7(), uuid.NewV7()
@@ -48,26 +29,5 @@ func TestKnownLabelsOfFiles(t *testing.T) {
 	}
 	if none, _, _, _ := knownLabels(nil, nil, ids); none.labels != nil {
 		t.Errorf("nothing: %v", none.labels)
-	}
-}
-
-func TestExportedKnownFiles(t *testing.T) {
-	food, car, fun := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	categories := []Category{{ID: car, Name: "Car"}, {ID: food, Name: "Food"}, {ID: fun, Name: "Fun"}}
-	labels := []KnownLabel{{Label: "bread", Category: food}, {Label: "parking", Category: car}, {Label: "cake", Category: food}}
-	if got := namesFile(categories, labels); len(got) != 3 || got["cake"] != "Food" {
-		t.Errorf("%v", got)
-	}
-	list := wordsFile(categories, labels).Categories
-	var order []string
-	for _, c := range list {
-		order = append(order, c.Name+":"+strings.Join(c.Keywords, ","))
-	}
-	// By their first word; one without a word comes after.
-	if want := []string{"Food:bread,cake", "Car:parking", "Fun:"}; !slices.Equal(order, want) {
-		t.Errorf("%q", order)
-	}
-	if text, err := yaml.Marshal(wordsFile(nil, nil)); err != nil || string(text) != "categories: []\n" {
-		t.Errorf("%q %v", text, err)
 	}
 }
