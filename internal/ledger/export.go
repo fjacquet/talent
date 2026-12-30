@@ -19,6 +19,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -103,8 +104,8 @@ type ExportSite struct {
 
 // ExportSchedule is a repeating operation with the days that it has written.
 type ExportSchedule struct {
-	Series
-	Occurrences []Mark `json:"occurrences,omitempty"`
+	plan.Series
+	Occurrences []plan.Mark `json:"occurrences,omitempty"`
 }
 
 // ExportStatement is one check of an account against its bank, draft or validated.

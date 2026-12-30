@@ -10,6 +10,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -212,10 +213,10 @@ func (s *Service) exportSchedules(ctx context.Context, tx pgx.Tx, doc *Document)
 	}
 	for _, se := range all {
 		x := ExportSchedule{Series: se}
-		if x.Template, err = CurrentTx(ctx, tx, se.Template); err != nil {
+		if x.Template, err = plan.CurrentTx(ctx, tx, se.Template); err != nil {
 			return err
 		}
-		if x.Occurrences, err = MarksOfTx(ctx, tx, se.ID); err != nil {
+		if x.Occurrences, err = plan.MarksOfTx(ctx, tx, se.ID); err != nil {
 			return err
 		}
 		if x.Stopped != nil {

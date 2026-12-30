@@ -1,4 +1,4 @@
-package ledger
+package plan
 
 // « Défaire » for a series: the change of the series is taken back with the operations it wrote.
 
@@ -70,7 +70,7 @@ func (s *Service) NextUndoableTx(ctx context.Context, tx pgx.Tx, before *int64) 
 		if change.Action != "run" {
 			reach := true
 			for _, account := range change.Series().Accounts() {
-				ok, err := s.CanEditTx(ctx, tx, account)
+				ok, err := s.entries.CanEditTx(ctx, tx, account)
 				if err != nil {
 					return nil, err
 				}

@@ -1,4 +1,4 @@
-package ledger
+package plan
 
 import (
 	"context"
@@ -92,7 +92,7 @@ func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, 
 		if err != nil {
 			return err
 		}
-		out, err = rhythmReport(month, flows, first, sums, categories, s.Fixed(categories))
+		out, err = rhythmReport(month, flows, first, sums, categories, s.names.Fixed(categories))
 		return err
 	})
 	return out, err

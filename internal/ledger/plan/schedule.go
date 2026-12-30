@@ -1,4 +1,4 @@
-package ledger
+package plan
 
 // Repeating operations (design/echeances-budgets.md). A series writes its near occurrences as ordinary
 // planned operations; schedule_occurrence keeps which day of which series each one is.
@@ -364,7 +364,7 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 			if err := entries.CheckCurrency(o, currency); err != nil {
 				return nil, err
 			}
-			if err := s.ApplyTx(ctx, tx, seq, "create", nil, o, 0); err != nil {
+			if err := s.entries.ApplyTx(ctx, tx, seq, "create", nil, o, 0); err != nil {
 				return nil, err
 			}
 			added = append(added, Mark{day, o.Account, o.ID})
@@ -391,7 +391,7 @@ func (s *Service) occurrences(ctx context.Context, tx pgx.Tx, marks []Mark) (day
 	for i, m := range marks {
 		ids[i] = m.Operation
 	}
-	list, err := s.OperationsTx(ctx, tx, ids)
+	list, err := s.entries.OperationsTx(ctx, tx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +426,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 				continue
 			}
 			for _, op := range d.ops {
-				if err := s.ApplyTx(ctx, tx, seq, action, op, nil, undoes); err != nil {
+				if err := s.entries.ApplyTx(ctx, tx, seq, action, op, nil, undoes); err != nil {
 					return nil, err
 				}
 			}
@@ -442,7 +442,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 			if entries.Unchanged(op, &next) {
 				continue
 			}
-			if err := s.ApplyTx(ctx, tx, seq, action, op, &next, undoes); err != nil {
+			if err := s.entries.ApplyTx(ctx, tx, seq, action, op, &next, undoes); err != nil {
 				return nil, err
 			}
 		}
@@ -595,13 +595,13 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 // fromOperation takes the accounts, the template and the first day of se from the operation that in
 // names, with its other side when it is a transfer, and answers their marks.
 func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *Series, in *ScheduleInput) ([]Mark, error) {
-	op, err := s.VisibleTx(ctx, tx, *in.From, terms.LevelEdit)
+	op, err := s.entries.VisibleTx(ctx, tx, *in.From, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
 	ops := []*entries.Operation{op}
 	if line := op.TransferLine(); line != nil {
-		sides, err := s.SidesTx(ctx, tx, *line.Transfer)
+		sides, err := s.entries.SidesTx(ctx, tx, *line.Transfer)
 		if err != nil {
 			return nil, err
 		}
@@ -820,7 +820,7 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 				continue
 			}
 			for _, op := range d.ops {
-				if err := s.ApplyTx(ctx, tx, seq, "delete", op, nil, 0); err != nil {
+				if err := s.entries.ApplyTx(ctx, tx, seq, "delete", op, nil, 0); err != nil {
 					return err
 				}
 			}
@@ -909,14 +909,14 @@ func (s *Service) confirmDue(ctx context.Context, tx pgx.Tx, seq int64, se *Seri
 				continue
 			}
 			// Moved to where the author may no longer write: a person confirms it, the series goes on.
-			if ok, err := s.CanEditTx(ctx, tx, op.Account); err != nil {
+			if ok, err := s.entries.CanEditTx(ctx, tx, op.Account); err != nil {
 				return confirmed, err
 			} else if !ok {
 				continue
 			}
 			next := *op
 			next.Version, next.State = next.Version+1, "posted"
-			if err := s.ApplyTx(ctx, tx, seq, "confirm", op, &next, 0); err != nil {
+			if err := s.entries.ApplyTx(ctx, tx, seq, "confirm", op, &next, 0); err != nil {
 				return confirmed, err
 			}
 			confirmed++
