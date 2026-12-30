@@ -29,7 +29,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [httpapi, ledger, rest]
+        # The two packages with most tests are cut over several machines: shard is from 0 to shards-1.
+        include:
+          - { part: httpapi, shard: 0, shards: 3 }
+          - { part: httpapi, shard: 1, shards: 3 }
+          - { part: httpapi, shard: 2, shards: 3 }
+          - { part: ledger, shard: 0, shards: 2 }
+          - { part: ledger, shard: 1, shards: 2 }
+          - { part: rest }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +46,7 @@ jobs:
         with:
           go-version-file: go.mod
       - if: matrix.part != 'rest'
-        run: make go PKG=./internal/${{ matrix.part }}
+        run: make go PKG=./internal/${{ matrix.part }} SHARD=${{ matrix.shard }} SHARDS=${{ matrix.shards }}
       # A new package comes here by itself.
       - if: matrix.part == 'rest'
         run: make go PKG="$(go list ./... | grep -vE '/internal/(httpapi|ledger)$' | tr '\n' ' ')"
