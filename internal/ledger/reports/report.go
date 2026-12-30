@@ -1,4 +1,4 @@
-package ledger
+package reports
 
 import (
 	"cmp"
@@ -83,7 +83,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 	default:
 		return out, base.Invalid("by")
 	}
-	w, err := s.Selection(q.From, q.To)
+	w, err := s.entries.Selection(q.From, q.To)
 	if err != nil {
 		return out, err
 	}
@@ -329,7 +329,7 @@ func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (m
 	}); err != nil {
 		return nil, nil, err
 	}
-	of, err := s.FactsTx(ctx, tx, slices.Collect(maps.Keys(open)))
+	of, err := s.sec.FactsTx(ctx, tx, slices.Collect(maps.Keys(open)))
 	return open, of, err
 }
 
@@ -356,7 +356,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		// the last step, still dated today, does too.
 		upTo := days[len(days)-1].Format(time.DateOnly)
 		if toNow {
-			day, err := s.LatestTx(ctx, tx)
+			day, err := s.entries.LatestTx(ctx, tx)
 			if err != nil {
 				return err
 			}
