@@ -1,4 +1,4 @@
-package ledger_test
+package imports_test
 
 import (
 	"fmt"
