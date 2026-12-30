@@ -19,7 +19,7 @@ import { Field } from '../ui/Field'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
-import { averageText, decimalText, ownText, parseDecimal, readAs } from './format'
+import { averageText, decimalText, ownText, parseDecimal, priceText, readAs } from './format'
 import { PriceCurve } from './PriceCurve'
 import { QuoteCard, QuoteSource, SplitWarning } from './Quotes'
 import { holdingQuery, type Holding } from './queries'
@@ -57,7 +57,7 @@ function Details({ holding: h, editable, account }: { holding: Holding; editable
     ['quantity', ownText(h.quantity, i18n.language)],
     ['averageCost', h.average_cost ? `${averageText(h.average_cost, i18n.language)} ${h.currency}` : '—'],
     ['cost', money(h.cost)],
-    ['lastPrice', h.price ? [price(h.price, h.price_currency), writtenDate(h.price_day!), h.old_price && t('oldPrice')].filter(Boolean).join(' · ') : t('noPrice')],
+    ['lastPrice', h.price ? [`${priceText(h.price, i18n.language)} ${h.price_currency ?? h.currency}`, writtenDate(h.price_day!), h.old_price && t('oldPrice')].filter(Boolean).join(' · ') : t('noPrice')],
     ['unrealised', money(h.unrealised, true)],
     ['realised', money(h.realised, true)],
     ['dividends', money(h.dividends)],

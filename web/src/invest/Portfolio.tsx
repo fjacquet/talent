@@ -18,9 +18,9 @@ import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
 import { AddHolding } from './AddHolding'
-import { decimalText, firstOf, ownText } from './format'
+import { firstOf, ownText, priceText } from './format'
 import { portfolioQuery, type Position } from './queries'
-import { QuoteQueue, QuoteSource, SplitWarning } from './Quotes'
+import { ChooseListings, QuoteSource, SplitWarning } from './Quotes'
 import { readText } from '../imports/upload'
 
 export function Portfolio({ account }: { account: Account }) {
@@ -28,13 +28,9 @@ export function Portfolio({ account }: { account: Account }) {
   const { space } = useSession()
   const query = useQuery(portfolioQuery(space.id, account.id))
   const [dialog, setDialog] = useState<'holding' | 'prices'>()
-  // Taken when the button is pressed: the list changes under a choice.
-  const [queue, setQueue] = useState<Position[]>()
   const editable = canEdit(account)
   // The day of the latest quote that the list shows, when it shows one.
   const quoted = query.data?.flatMap((p) => (p.quoted ? [p.price_day!] : [])).sort().at(-1)
-  // Held, asked for when a listing is chosen, and none chosen yet.
-  const undecided = query.data?.filter((p) => p.quotes_on && !p.quote_symbol && /[1-9]/.test(p.quantity)) ?? []
   return (
     <section aria-labelledby="positions">
       <h2 id="positions">{t('positions')}</h2>
@@ -46,7 +42,7 @@ export function Portfolio({ account }: { account: Account }) {
               {t('newTrade')}
             </Link>
           )}
-          {undecided.length > 0 && <Button onPress={() => setQueue(undecided)}>{t('quoteChooseAll', { n: undecided.length })}</Button>}
+          <ChooseListings positions={query.data ?? []} />
           <Button onPress={() => setDialog('holding')}>
             <Plus aria-hidden="true" />
             {t('newHolding')}
@@ -74,7 +70,6 @@ export function Portfolio({ account }: { account: Account }) {
         </ul>
       )}
       {quoted && <QuoteSource day={quoted} />}
-      {queue && <QuoteQueue positions={queue} onClose={() => setQueue(undefined)} />}
       {dialog === 'holding' && query.data && <AddHolding account={account} positions={query.data} onClose={() => setDialog(undefined)} />}
       {dialog === 'prices' && <ImportPrices onClose={() => setDialog(undefined)} />}
     </section>
@@ -94,7 +89,7 @@ export function Row({ position: p, account }: { position: Position; account?: st
         {[
           account,
           `${ownText(p.quantity, i18n.language)} ${p.symbol}`,
-          p.price && `${decimalText(p.price, i18n.language, 2)} ${p.price_currency ?? p.currency}, ${writtenDate(p.price_day!)}`,
+          p.price && `${priceText(p.price, i18n.language)} ${p.price_currency ?? p.currency}, ${writtenDate(p.price_day!)}`,
           p.old_price && t('oldPrice'),
         ]
           .filter(Boolean)

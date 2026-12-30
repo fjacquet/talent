@@ -1818,6 +1818,8 @@
   "marketShares": "Répartition",
   "marketGains": "Gains",
   "marketOthers": "Autres ({{n}})",
+  "marketUndecided_one": "{{count}} titre sans cotation choisie : son cours reste celui du dernier relevé.",
+  "marketUndecided_other": "{{count}} titres sans cotation choisie : leur cours reste celui du dernier relevé.",
   "noMarket": "Aucune position dans vos comptes de titres et crypto.",
   "mySituation": "Ma situation",
   "sinceMonth": "depuis un mois",

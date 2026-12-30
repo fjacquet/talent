@@ -14,13 +14,13 @@ import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending, Stale } from '../ui/Pending'
 import { useWide } from '../ui/useWide'
-import { averageText, decimalText, ownText } from './format'
+import { averageText, ownText, priceText } from './format'
 import { MarketCurve } from './MarketCurve'
 import { MarketValue } from './MarketValue'
 import { Breakdown } from './Breakdown'
 import { Row } from './Portfolio'
 import { allPositionsQuery, type Position } from './queries'
-import { QuoteSource, SplitWarning } from './Quotes'
+import { ChooseListings, QuoteSource, SplitWarning } from './Quotes'
 import { markets, share, type Market } from './sums'
 
 function Share({ of }: { of: number }) {
@@ -98,7 +98,7 @@ const columns: Column[] = [
     cell: (p, c) =>
       p.price && (
         <>
-          {`${decimalText(p.price, c.language, 2)} ${p.price_currency ?? p.currency}`}
+          {`${priceText(p.price, c.language)} ${p.price_currency ?? p.currency}`}
           <span className="hint">{[writtenDate(p.price_day!), p.old_price && c.oldPrice].filter(Boolean).join(' · ')}</span>
         </>
       ),
@@ -176,6 +176,7 @@ export function AllPositions() {
       ) : (
         <>
           {!shown.length && <p className="card">{t('noMarket')}</p>}
+          <ChooseListings positions={list.filter(editable)} said />
           {shown.map((m) => (
             <section key={m.currency} aria-labelledby={`market-${m.currency}`}>
               <h2 id={`market-${m.currency}`}>{m.currency}</h2>

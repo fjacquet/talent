@@ -1818,6 +1818,8 @@
   "marketShares": "Allocation",
   "marketGains": "Gains",
   "marketOthers": "Others ({{n}})",
+  "marketUndecided_one": "{{count}} security without a chosen listing: its price stays that of the last statement.",
+  "marketUndecided_other": "{{count}} securities without a chosen listing: their price stays that of the last statement.",
   "noMarket": "No position in your securities and crypto accounts.",
   "mySituation": "Where I stand",
   "sinceMonth": "over a month",

@@ -106,7 +106,10 @@ inverser. Sans réseau, la page ne s'affiche pas.
 À partir de deux positions, deux cartes la complètent : **Répartition** donne la part de chacune dans la
 valeur (les dix plus grosses, les autres ensemble), **Gains** met les gains à droite de zéro et les pertes à
 gauche, sur la même échelle. Montants masqués, les parts restent et les barres des gains ne sont plus
-dessinées.
+dessinées. Les prix unitaires s'affichent avec quatre décimales au plus (six chiffres sous 1).
+
+Quand des titres de comptes que vous pouvez modifier n'ont pas de [cotation](#les-cours-automatiques), la
+page le dit : **Choisir les cours** les prend l'un après l'autre.
 
 ### Sur l'accueil
 

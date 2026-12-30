@@ -225,4 +225,15 @@ test('securities: every account on one page, as rows on a phone and as a sorted 
   await page.reload()
   await expect(names).toHaveText(['Société Exemple', 'Fonds Exemple'])
   await check(page, 'portfolio')
+
+  // Without quotes the server offers nothing: said here as one with quotes would.
+  const choose = page.getByRole('button', { name: 'Choisir les cours (2)' })
+  await expect(choose).toHaveCount(0)
+  await page.route('**/spaces/*/portfolio', async (route) => {
+    const json = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...json, positions: json.positions.map((p: object) => ({ ...p, quotes_on: true })) } })
+  })
+  await page.reload()
+  await choose.click()
+  await expect(page.getByRole('dialog')).toContainText('Choisir la cotation')
 })

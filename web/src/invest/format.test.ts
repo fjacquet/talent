@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atPrice, averageText, decimalText, firstOf, parseDecimal, proposed, readAs } from './format'
+import { atPrice, averageText, decimalText, firstOf, parseDecimal, priceText, proposed, readAs } from './format'
 
 describe('parseDecimal', () => {
   it('reads what is typed, with a comma or a point', () => {
@@ -57,4 +57,11 @@ it('shows an average cost with the decimals of a price, and the digits that a sm
   expect(averageText('0.5', 'fr')).toBe('0,50')
   expect(averageText('0.999999999999', 'en')).toBe('1.00')
   expect(averageText('0', 'en')).toBe('0.00')
+})
+
+it('shows a last price with four decimals at most, hidden amounts or not', () => {
+  expect(priceText('74.143333333333', 'en')).toBe('74.1433')
+  expect(priceText('96.1', 'en')).toBe('96.10')
+  expect(priceText('12345.678901', 'en')).toBe('12,345.6789')
+  expect(priceText('0.000012345678912', 'en')).toBe('0.0000123457')
 })
