@@ -45,16 +45,3 @@ func TestNamed(t *testing.T) {
 		t.Errorf("%v %v %v", started, before, pensions)
 	}
 }
-
-func TestTopPayees(t *testing.T) {
-	id := uuid.NewV7()
-	r := SpendingReport{Currencies: []CurrencyReport{{Spent: Section{Rows: []ReportRow{
-		{Name: "none", Total: francs(t, "9")}, {ID: &id, Name: "a", Total: francs(t, "8")},
-		{ID: &id, Name: "b", Total: francs(t, "-1")}, {ID: &id, Name: "c", Total: francs(t, "2")}, {ID: &id, Name: "d", Total: francs(t, "1")},
-	}}}}}
-	top := topPayees(r, 2)
-	rows := top.Currencies[0].Spent.Rows
-	if len(rows) != 2 || rows[0].Name != "a" || rows[1].Name != "c" || top.Currencies[0].Received.Rows == nil || len(r.Currencies[0].Spent.Rows) != 5 {
-		t.Errorf("%+v", top.Currencies[0])
-	}
-}

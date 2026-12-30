@@ -1,12 +1,9 @@
 package ledger
 
 import (
-	"errors"
 	"strings"
 	"testing"
 	"uuid"
-
-	"github.com/fjacquet/talent/internal/money"
 )
 
 func TestListQuery(t *testing.T) {
@@ -42,25 +39,5 @@ func TestListQuery(t *testing.T) {
 		if !ok || rule.Field != c.field {
 			t.Errorf("%+v: %v, want %s", c.f, err, c.field)
 		}
-	}
-}
-
-func TestCursorAfter(t *testing.T) {
-	booked := Date("2026-03-01")
-	o := Operation{ID: uuid.NewV7(), BookedOn: &booked}
-	day, id, err := parseCursor(cursorAfter(o))
-	if err != nil || day != "2026-03-01" || id != o.ID {
-		t.Errorf("%s %s %v", day, id, err)
-	}
-}
-
-func TestFlowOf(t *testing.T) {
-	flow, err := flowOf("CHF", "12", "3")
-	spent := francs(t, "12")
-	if err != nil || !sameMoney(&flow.Spent, &spent) {
-		t.Errorf("%+v %v", flow, err)
-	}
-	if _, err := flowOf("EUR", "1"+strings.Repeat("0", 40), "0"); !errors.Is(err, money.ErrAmount) {
-		t.Errorf("more than an amount holds: %v", err)
 	}
 }

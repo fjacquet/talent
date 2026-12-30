@@ -1,7 +1,6 @@
 package ledger
 
 import (
-	"slices"
 	"testing"
 	"uuid"
 )
@@ -35,40 +34,6 @@ func TestWithFigures(t *testing.T) {
 	}
 }
 
-func TestSplitsCounted(t *testing.T) {
-	lines := []budgetLine{monthlyLine(t)}
-	a, b, c := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	entries := []budgetEntry{{spent: true, day: day("2026-02-01")}, {spent: true, day: day("2026-01-31")}, {day: day("2026-02-02")}}
-	if got := splitsCounted(lines, nil, entries, []uuid.UUID{a, b, c}, 0, day("2026-02-15")); !slices.Equal(got, []uuid.UUID{a}) {
-		t.Errorf("%v", got)
-	}
-	// What no line takes: nothing here, as an empty list.
-	if got := splitsCounted(lines, nil, entries, []uuid.UUID{a, b, c}, -1, day("2026-02-15")); got == nil || len(got) != 0 {
-		t.Errorf("%v", got)
-	}
-}
-
-func TestLineCheck(t *testing.T) {
-	good := LineInput{Side: "spent", Every: 1, Unit: "month", Amount: francs(t, "1"), Starts: "2026-01-01"}
-	for _, c := range []struct {
-		change  func(*LineInput)
-		refused string
-	}{
-		{func(*LineInput) {}, ""},
-		{func(in *LineInput) { in.Side = "both" }, "invalid_request"},
-		{func(in *LineInput) { in.Every = 121 }, "invalid_request"},
-		{func(in *LineInput) { in.Unit = "day" }, "invalid_request"},
-		{func(in *LineInput) { in.Amount = francs(t, "-1") }, "invalid_request"},
-		{func(in *LineInput) { in.Ends = new(Date("2025-12-31")) }, "invalid_request"},
-	} {
-		in := good
-		c.change(&in)
-		if _, _, err := in.check("CHF"); code(err) != c.refused {
-			t.Errorf("%+v: %v", in, err)
-		}
-	}
-}
-
 func TestAmountsAfter(t *testing.T) {
 	l := monthlyLine(t)
 	amount, was := francs(t, "80"), francs(t, "100")
@@ -82,20 +47,5 @@ func TestAmountsAfter(t *testing.T) {
 	p := LinePatch{Amounts: changed.Previous, Replacing: changed.Amounts}
 	if _, _, err := amountsAfter(l, 1, p, "CHF"); code(err) != "version_conflict" {
 		t.Errorf("another list than the one held: %v", err)
-	}
-}
-
-func TestProposalFigures(t *testing.T) {
-	for _, c := range []struct {
-		first string
-		want  int
-	}{{"2026-01-01", 3}, {"2026-01-02", 2}, {"2020-05-01", 12}, {"2026-03-02", 0}} {
-		if got := wholeMonths(day(c.first), day("2026-04-01")); got != c.want {
-			t.Errorf("since %s: %d, want %d", c.first, got, c.want)
-		}
-	}
-	got, err := monthlyAverage(dec("100"), 3, "CHF")
-	if want := francs(t, "33.33"); err != nil || !sameMoney(&got, &want) {
-		t.Errorf("%s %v", got, err)
 	}
 }

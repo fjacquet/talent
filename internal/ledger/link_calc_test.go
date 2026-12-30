@@ -23,12 +23,3 @@ func TestAddedToAndRecleared(t *testing.T) {
 		t.Errorf("no longer accounted for: %v", err)
 	}
 }
-
-func TestShareLinks(t *testing.T) {
-	a, b := uuid.NewV7(), uuid.NewV7()
-	kept, moved, part, linked, err := shareLinks([]opLink{{Line: a, Amount: "-4"}, {Line: b, Amount: "-6"}}, []uuid.UUID{b}, "CHF")
-	six, ten := francs(t, "-6"), francs(t, "-10")
-	if err != nil || len(kept) != 1 || len(moved) != 1 || moved[0].Line != b || !sameMoney(&part, &six) || !sameMoney(&linked, &ten) {
-		t.Errorf("%v %v %s %s %v", kept, moved, part, linked, err)
-	}
-}

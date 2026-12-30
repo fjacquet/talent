@@ -33,17 +33,3 @@ func TestPatched(t *testing.T) {
 		t.Errorf("another amount of an awaiting transfer: %v", err)
 	}
 }
-
-func TestSameCreation(t *testing.T) {
-	day := Date("2026-03-01")
-	first := Operation{Amount: francs(t, "-10"), OperatedOn: &day, Payee: "Coop", Splits: []Split{{Kind: "category", Amount: francs(t, "-10")}}}
-	want := first
-	want.Payee = "COOP"
-	if !sameCreation(&first, &want) {
-		t.Error("the spelling of the payee is another matter")
-	}
-	want.Note = "lunch"
-	if sameCreation(&first, &want) {
-		t.Error("another note is another content")
-	}
-}

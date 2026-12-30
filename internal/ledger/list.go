@@ -139,6 +139,68 @@ type listQuery struct {
 	counted           string // the state that the totals add up
 }
 
+// money keeps the operations of the currency and the amounts that the filter asks.
+func (w *where) money(f ListFilter) error {
+	for _, c := range []struct{ code, field string }{{f.Currency, "currency"}, {f.AmountCurrency, "amount_currency"}} {
+		if c.code != "" {
+			if _, err := money.Parse("0", c.code); err != nil {
+				return invalid(c.field)
+			}
+			w.add("o.currency = ?", c.code)
+		}
+	}
+	for _, a := range []struct{ value, field, compare string }{
+		{f.AmountGt, "amount_gt", ">"}, {f.AmountGte, "amount_gte", ">="},
+		{f.AmountLt, "amount_lt", "<"}, {f.AmountLte, "amount_lte", "<="},
+	} {
+		if a.value != "" {
+			if !unsigned.MatchString(a.value) {
+				return invalid(a.field)
+			}
+			w.add("abs(o.amount) "+a.compare+" ?::text::numeric", a.value)
+		}
+	}
+	return nil
+}
+
+// onlyCondition is the condition of what an import leaves to do, or of the entries that no statement holds.
+func onlyCondition(only string) (string, error) {
+	switch only {
+	case "":
+		return "", nil
+	case "uncategorised":
+		return " AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
+			" AND x.kind = 'category' AND x.category_id IS NULL AND NOT x.excluded)", nil
+	case "awaiting":
+		return " AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
+			" AND x.kind = 'transfer' AND transfer_state(x.transfer_id) = 'awaiting')", nil
+	case "unmatched":
+		return " AND o.state <> 'cancelled' AND EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id" +
+			" AND h.operation_id = o.id) AND NOT EXISTS (SELECT FROM allocation a WHERE a.space_id = o.space_id AND a.operation_id = o.id)", nil
+	}
+	return "", invalid("only")
+}
+
+// search keeps the operations that hold text, or are of the amount orAmount.
+func (w *where) search(text, orAmount string) error {
+	exactly := ""
+	if orAmount != "" {
+		if text == "" || !unsigned.MatchString(orAmount) {
+			return invalid("or_amount")
+		}
+		w.args = append(w.args, orAmount)
+		exactly = " OR abs(o.amount) = $" + strconv.Itoa(len(w.args)) + "::text::numeric"
+	}
+	if text != "" {
+		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+curSpace+" AND strpos("+fold("name")+", "+fold("?")+
+			") > 0) OR strpos("+fold("o.note")+", "+fold("?")+") > 0"+
+			// What the bank wrote holds the town and the number of the shop, which the name of the payee leaves out.
+			" OR o.id IN (SELECT a.operation_id FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id"+
+			" WHERE a.space_id = "+curSpace+" AND strpos("+fold("l.text || ' ' || coalesce(l.payee, '')")+", "+fold("?")+") > 0)"+exactly+")", text)
+	}
+	return nil
+}
+
 // listQuery checks the filter and builds what is asked.
 func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 	if f.Limit == 0 {
@@ -175,24 +237,8 @@ func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 	if f.NoPayee {
 		w.sql.WriteString(" AND o.payee_id IS NULL")
 	}
-	for _, c := range []struct{ code, field string }{{f.Currency, "currency"}, {f.AmountCurrency, "amount_currency"}} {
-		if c.code != "" {
-			if _, err := money.Parse("0", c.code); err != nil {
-				return q, invalid(c.field)
-			}
-			w.add("o.currency = ?", c.code)
-		}
-	}
-	for _, a := range []struct{ value, field, compare string }{
-		{f.AmountGt, "amount_gt", ">"}, {f.AmountGte, "amount_gte", ">="},
-		{f.AmountLt, "amount_lt", "<"}, {f.AmountLte, "amount_lte", "<="},
-	} {
-		if a.value != "" {
-			if !unsigned.MatchString(a.value) {
-				return q, invalid(a.field)
-			}
-			w.add("abs(o.amount) "+a.compare+" ?::text::numeric", a.value)
-		}
+	if err := w.money(f); err != nil {
+		return q, err
 	}
 	// With a category or a side, the sums are those of its lines and not of the whole operations.
 	q.source, q.value = "operation o", "o.amount"
@@ -222,34 +268,13 @@ func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 	default:
 		return q, invalid("state")
 	}
-	switch f.Only {
-	case "":
-	case "uncategorised":
-		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
-			" AND x.kind = 'category' AND x.category_id IS NULL AND NOT x.excluded)")
-	case "awaiting":
-		w.sql.WriteString(" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id" +
-			" AND x.kind = 'transfer' AND transfer_state(x.transfer_id) = 'awaiting')")
-	case "unmatched":
-		w.sql.WriteString(" AND o.state <> 'cancelled' AND EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id" +
-			" AND h.operation_id = o.id) AND NOT EXISTS (SELECT FROM allocation a WHERE a.space_id = o.space_id AND a.operation_id = o.id)")
-	default:
-		return q, invalid("only")
+	only, err := onlyCondition(f.Only)
+	if err != nil {
+		return q, err
 	}
-	exactly := ""
-	if f.OrAmount != "" {
-		if f.Text == "" || !unsigned.MatchString(f.OrAmount) {
-			return q, invalid("or_amount")
-		}
-		w.args = append(w.args, f.OrAmount)
-		exactly = " OR abs(o.amount) = $" + strconv.Itoa(len(w.args)) + "::text::numeric"
-	}
-	if f.Text != "" {
-		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+curSpace+" AND strpos("+fold("name")+", "+fold("?")+
-			") > 0) OR strpos("+fold("o.note")+", "+fold("?")+") > 0"+
-			// What the bank wrote holds the town and the number of the shop, which the name of the payee leaves out.
-			" OR o.id IN (SELECT a.operation_id FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id"+
-			" WHERE a.space_id = "+curSpace+" AND strpos("+fold("l.text || ' ' || coalesce(l.payee, '')")+", "+fold("?")+") > 0)"+exactly+")", f.Text)
+	w.sql.WriteString(only)
+	if err := w.search(f.Text, f.OrAmount); err != nil {
+		return q, err
 	}
 	if f.Cursor != "" {
 		if q.day, q.last, err = parseCursor(f.Cursor); err != nil {

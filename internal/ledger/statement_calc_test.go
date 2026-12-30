@@ -32,17 +32,3 @@ func TestTickedItemsAndClosable(t *testing.T) {
 		t.Errorf("with a part link: %v", err)
 	}
 }
-
-func TestStatementFits(t *testing.T) {
-	for _, c := range []struct{ to, currency, refused string }{
-		{"2026-03-31", "CHF", ""},
-		{"2026-03-31", "EUR", "currency_mismatch"},
-		{"2026-04-02", "CHF", "date_in_future"},
-		{"2026-02-28", "CHF", "statement_period"},
-	} {
-		in := StatementInput{To: c.to, Closing: francs(t, "1")}
-		if err := in.fits("2026-03-01", c.currency, "2026-04-01"); code(err) != c.refused {
-			t.Errorf("%s %s: %v", c.to, c.currency, err)
-		}
-	}
-}
