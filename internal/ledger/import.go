@@ -708,43 +708,8 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 			return err
 		}
 		before := d.preview().Rows
-		made := map[[2]string]bool{} // the keys given a new account by this request
-		for _, c := range in.Accounts {
-			i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
-			if i < 0 || (c.Account == nil) == (c.Create == nil) {
-				return invalid("accounts")
-			}
-			a := d.accounts[i]
-			var id uuid.UUID
-			if c.Account != nil {
-				id = *c.Account
-				to, ok := d.editable[id]
-				if !ok {
-					return ErrNotFound
-				}
-				if securitiesFormats[d.format] != "" && !to.invest {
-					return &ErrRule{Code: "not_invest", Field: "accounts"}
-				}
-				if to.currency != a.currency {
-					return &ErrRule{Code: "currency_mismatch", Field: "accounts"}
-				}
-			} else {
-				// What the file itself names is not made again, nor a key sent twice.
-				if d.namedByFile(a) || made[[2]string{a.key, a.currency}] {
-					return invalid("accounts")
-				}
-				if securitiesFormats[d.format] != "" && c.Create.Type != "invest" {
-					return &ErrRule{Code: "not_invest", Field: "accounts"}
-				}
-				if id, err = s.accountFor(ctx, tx, seq, d, a, *c.Create); err != nil {
-					return err
-				}
-				made[[2]string{a.key, a.currency}] = true
-			}
-			if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+curSpace+
-				" AND import_id = $2 AND key = $3 AND currency = $4", id, d.id, a.key, a.currency); err != nil {
-				return err
-			}
+		if err := s.chooseAccounts(ctx, tx, seq, d, in.Accounts); err != nil {
+			return err
 		}
 		if len(in.Accounts) > 0 {
 			if d, err = s.decide(ctx, tx); err != nil {
@@ -767,48 +732,15 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 				return err
 			}
 		}
-		given := map[int]bool{}
-		for _, c := range in.Rows {
-			if c.Position < 1 || c.Position > len(d.rows) || given[c.Position] {
-				return invalid("rows")
-			}
-			if p := c.Choice.Payee; p != nil {
-				clean, err := cleanPayee(*p)
-				if err != nil {
-					return err
-				}
-				c.Choice.Payee = &clean
-			}
-			if id := c.Choice.Category.Value; id != nil {
-				if _, err := category(ctx, tx, *id); err != nil {
-					return invalid("category_id")
-				}
-			}
-			given[c.Position] = true
-			if _, err := tx.Exec(ctx, "UPDATE import_row SET choice = $1 WHERE space_id = "+curSpace+
-				" AND import_id = $2 AND position = $3", c.Choice, d.id, c.Position); err != nil {
-				return err
-			}
+		given, err := d.answerRows(ctx, tx, in.Rows)
+		if err != nil {
+			return err
 		}
 		if d, err = s.decide(ctx, tx); err != nil {
 			return err
 		}
-		// Two rows never take one operation.
-		taken := map[uuid.UUID]bool{}
-		for _, r := range d.rows {
-			if given[r.position] && r.refused {
-				return invalid("rows")
-			}
-			if c := r.choice; c != nil {
-				for _, id := range []*uuid.UUID{c.Link, c.Transfer} {
-					if id != nil {
-						if taken[*id] {
-							return invalid("rows")
-						}
-						taken[*id] = true
-					}
-				}
-			}
+		if d.refusesAnswers(given) {
+			return invalid("rows")
 		}
 		out = d.preview()
 		if err := s.previewLogos(ctx, tx, &out); err != nil {
@@ -818,21 +750,141 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 		if len(in.Accounts)+len(in.Categories)+len(in.Openings) > 0 {
 			return d.save(ctx, tx, nil)
 		}
-		changed := map[int]bool{}
-		for i, row := range out.Rows {
-			was, now := before[i], row
-			was.Logo, now.Logo = nil, nil
-			if !given[row.Position] && reflect.DeepEqual(was, now) {
-				continue
-			}
-			changed[row.Position] = true
-			out.Changed = append(out.Changed, row)
-			// A list of one decision, or of the doubts, gains or loses this row.
-			out.Moved = out.Moved || was.Decision != now.Decision || now.Decision == "known" && was.Reason != now.Reason
-		}
+		var changed map[int]bool
+		out.Changed, changed, out.Moved = changedRows(before, out.Rows, given)
 		return d.save(ctx, tx, changed)
 	})
 	return out, err
+}
+
+// chooseAccounts gives each key of the choices its account, chosen or made.
+func (s *Service) chooseAccounts(ctx context.Context, tx pgx.Tx, seq int64, d *importDraft, choices []AccountChoice) error {
+	made := map[[2]string]bool{} // the keys given a new account by this request
+	for _, c := range choices {
+		i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
+		if i < 0 || (c.Account == nil) == (c.Create == nil) {
+			return invalid("accounts")
+		}
+		a := d.accounts[i]
+		var id uuid.UUID
+		if c.Account != nil {
+			id = *c.Account
+			if err := d.canTake(a, id); err != nil {
+				return err
+			}
+		} else {
+			if err := d.canMake(a, made[[2]string{a.key, a.currency}], c.Create.Type); err != nil {
+				return err
+			}
+			var err error
+			if id, err = s.accountFor(ctx, tx, seq, d, a, *c.Create); err != nil {
+				return err
+			}
+			made[[2]string{a.key, a.currency}] = true
+		}
+		if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+curSpace+
+			" AND import_id = $2 AND key = $3 AND currency = $4", id, d.id, a.key, a.currency); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// canTake says why the account id cannot take the rows of a, or nil.
+func (d *importDraft) canTake(a *importAccount, id uuid.UUID) error {
+	to, ok := d.editable[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if securitiesFormats[d.format] != "" && !to.invest {
+		return &ErrRule{Code: "not_invest", Field: "accounts"}
+	}
+	if to.currency != a.currency {
+		return &ErrRule{Code: "currency_mismatch", Field: "accounts"}
+	}
+	return nil
+}
+
+// canMake says why no account of this type is made for a, or nil. made reports that this request has
+// made one already.
+func (d *importDraft) canMake(a *importAccount, made bool, accountType string) error {
+	// What the file itself names is not made again, nor a key sent twice.
+	if d.namedByFile(a) || made {
+		return invalid("accounts")
+	}
+	if securitiesFormats[d.format] != "" && accountType != "invest" {
+		return &ErrRule{Code: "not_invest", Field: "accounts"}
+	}
+	return nil
+}
+
+// answerRows stores the choices of rows, and gives the positions answered.
+func (d *importDraft) answerRows(ctx context.Context, tx pgx.Tx, choices []RowChoice) (map[int]bool, error) {
+	given := map[int]bool{}
+	for _, c := range choices {
+		if c.Position < 1 || c.Position > len(d.rows) || given[c.Position] {
+			return nil, invalid("rows")
+		}
+		if p := c.Choice.Payee; p != nil {
+			clean, err := cleanPayee(*p)
+			if err != nil {
+				return nil, err
+			}
+			c.Choice.Payee = &clean
+		}
+		if id := c.Choice.Category.Value; id != nil {
+			if _, err := category(ctx, tx, *id); err != nil {
+				return nil, invalid("category_id")
+			}
+		}
+		given[c.Position] = true
+		if _, err := tx.Exec(ctx, "UPDATE import_row SET choice = $1 WHERE space_id = "+curSpace+
+			" AND import_id = $2 AND position = $3", c.Choice, d.id, c.Position); err != nil {
+			return nil, err
+		}
+	}
+	return given, nil
+}
+
+// refusesAnswers reports that an answer just given does not fit its row, or that two rows take one
+// operation.
+func (d *importDraft) refusesAnswers(given map[int]bool) bool {
+	taken := map[uuid.UUID]bool{}
+	for _, r := range d.rows {
+		if given[r.position] && r.refused {
+			return true
+		}
+		if c := r.choice; c != nil {
+			for _, id := range []*uuid.UUID{c.Link, c.Transfer} {
+				if id != nil {
+					if taken[*id] {
+						return true
+					}
+					taken[*id] = true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// changedRows are the rows that an answer of rows alone changed: those answered and those that read
+// otherwise, their logo aside. at holds their positions; moved reports that one of them left its
+// decision.
+func changedRows(before, after []PreviewRow, given map[int]bool) (rows []PreviewRow, at map[int]bool, moved bool) {
+	at = map[int]bool{}
+	for i, row := range after {
+		was, now := before[i], row
+		was.Logo, now.Logo = nil, nil
+		if !given[row.Position] && reflect.DeepEqual(was, now) {
+			continue
+		}
+		at[row.Position] = true
+		rows = append(rows, row)
+		// A list of one decision, or of the doubts, gains or loses this row.
+		moved = moved || was.Decision != now.Decision || now.Decision == "known" && was.Reason != now.Reason
+	}
+	return rows, at, moved
 }
 
 // accountFor makes the account of a key of the file, with what the file says of it.
