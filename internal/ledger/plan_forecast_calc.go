@@ -73,48 +73,21 @@ func forecastLines(accounts []*flow, today, until time.Time) (out []ForecastLine
 	return out, outOfRange, nil
 }
 
-// expect puts on the accounts of of what se has still to write from day to until; a stopped series is
-// only counted on them.
-func (se *series) expect(of map[uuid.UUID]*flow, marks []mark, day, until Date) error {
-	tomorrow := addDays(day, 1)
-	if se.Stopped != nil {
-		// Counted when a day of the forecast is missing, so that the screen can say so.
-		if slices.ContainsFunc(se.Rule.Days(max(se.WriteFrom, day), until), func(d Date) bool { return !se.covers(marks, d) }) {
-			for _, account := range se.accounts() {
-				if f := of[account]; f != nil {
-					f.stopped = append(f.stopped, se.ID)
-				}
-			}
-		}
-		return nil
-	}
-	return se.unwritten(marks, day, until, func(d Date, o *Operation) {
-		// An account that changed currency since makes the series write nothing.
-		if f := of[o.Account]; f != nil && f.currency == o.Amount.Currency {
-			f.plan(max(d, tomorrow), o.Amount)
-		}
-	})
-}
-
-// unwritten calls each with the operations that the series has still to write from day to until. Their
+// unwritten are the operations that the series has still to write from day to until, day by day. Their
 // amounts and accounts alone are sure: no name is looked up.
-func (se *series) unwritten(marks []mark, day, until Date, each func(Date, *Operation)) error {
+func (se *series) unwritten(marks []mark, day, until Date) (out []toWrite, err error) {
 	var ops []*Operation
-	for _, d := range se.Rule.Days(se.WriteFrom, until) {
-		if d < day || se.covers(marks, d) {
-			continue
-		}
+	for _, d := range se.unheld(marks, day, until) {
 		if ops == nil {
-			var err error
 			if ops, err = drafts(se, d); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		for _, o := range ops {
-			each(d, o)
+			out = append(out, toWrite{d, o.Account, o.Amount})
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // wholeMonthFrom is the first day of the first month that a history begun on day has whole.
@@ -125,43 +98,43 @@ func wholeMonthFrom(day time.Time) time.Time {
 	return day
 }
 
-// average sets what an average day spends and receives on the account, from its payments of the whole
-// months between start and end. With fewer than habitFewest of them there is none.
-func (f *flow) average(lines []past, start, end time.Time) error {
+// habitsOf is what an average day spends and receives, from the payments of the whole months between start
+// and end. With fewer than habitFewest of them there is none.
+func habitsOf(lines []past, start, end time.Time) (out averageDay, err error) {
 	if window := end.AddDate(0, -habitMonths, 0); start.Before(window) {
 		start = window
 	}
 	months := (end.Year()-start.Year())*12 + int(end.Month()-start.Month())
 	if months < habitFewest {
-		return nil
+		return out, nil
 	}
 	days := apd.New(int64(end.Sub(start)/(24*time.Hour)), 0)
-	f.months = months
-	f.spent, f.received = new(apd.Decimal), new(apd.Decimal)
+	out.months = months
+	out.spent, out.received = new(apd.Decimal), new(apd.Decimal)
 	for _, side := range []struct {
 		spent bool
 		rate  *apd.Decimal
-	}{{true, f.spent}, {false, f.received}} {
-		sum, out, err := usual(lines, side.spent, months)
-		f.leftOut = append(f.leftOut, out...)
+	}{{true, out.spent}, {false, out.received}} {
+		sum, oneOffs, err := usual(lines, side.spent, months)
+		out.leftOut = append(out.leftOut, oneOffs...)
 		if err != nil {
-			return err
+			return averageDay{}, err
 		}
 		if _, err := exact.Quo(side.rate, sum, days); err != nil {
-			return err
+			return averageDay{}, err
 		}
 		for _, p := range lines {
-			if p.spent != side.spent || p.ends == "" || slices.ContainsFunc(out, func(o past) bool { return o.id == p.id }) {
+			if p.spent != side.spent || p.ends == "" || slices.ContainsFunc(oneOffs, func(o past) bool { return o.id == p.id }) {
 				continue
 			}
 			d := drop{from: p.ends, spent: p.spent}
 			if _, err := exact.Quo(&d.rate, &p.sum, days); err != nil {
-				return err
+				return averageDay{}, err
 			}
-			f.drops = append(f.drops, d)
+			out.drops = append(out.drops, d)
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // usual adds up one side without its one-offs, which it also answers: an operation larger than an
@@ -252,20 +225,23 @@ func writtenBy(list []series, day Date) (out []payment, err error) {
 	return out, nil
 }
 
-// rename gives the payments the payees and categories that theirs have become.
-func rename(out []payment, now map[uuid.UUID]uuid.UUID) {
+// renamed are the payments under the payees and categories that theirs have become.
+func renamed(list []payment, now map[uuid.UUID]uuid.UUID) []payment {
+	out := slices.Clone(list)
 	for i := range out {
 		if id := out[i].payee; id != nil {
 			if to, ok := now[*id]; ok {
 				out[i].payee = &to
 			}
 		}
+		out[i].categories = slices.Clone(out[i].categories)
 		for j, c := range out[i].categories {
 			if to, ok := now[c]; ok {
 				out[i].categories[j] = to
 			}
 		}
 	}
+	return out
 }
 
 // is reports that p is on the account of x, to its payee (without one, in its categories) and of
@@ -352,7 +328,11 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 			into  *money.Money
 		}{{true, spent, &spentSoFar, &habit.Spent}, {false, received, &receivedSoFar, &habit.Received}} {
 			if k > 0 {
-				if err := addDay(side.sum, side.rate, drops, side.spent, date); err != nil {
+				gone, err := rateOn(side.rate, drops, side.spent, date)
+				if err != nil {
+					return line, err
+				}
+				if _, err := exact.Add(side.sum, side.sum, gone); err != nil {
 					return line, err
 				}
 			}
@@ -445,18 +425,18 @@ func together(group []*flow) (all flow, without int, err error) {
 	return all, without, nil
 }
 
-// addDay adds to sum one average day of a side, less what the series begun by date have taken over.
-func addDay(sum, rate *apd.Decimal, drops []drop, spent bool, date Date) error {
-	day := new(apd.Decimal).Set(rate)
+// rateOn is what one average day of a side does on date: rate, less what the series begun by then have
+// taken over.
+func rateOn(rate *apd.Decimal, drops []drop, spent bool, date Date) (*apd.Decimal, error) {
+	out := new(apd.Decimal).Set(rate)
 	for _, d := range drops {
 		if d.spent == spent && d.from <= date {
-			if _, err := exact.Sub(day, day, &d.rate); err != nil {
-				return err
+			if _, err := exact.Sub(out, out, &d.rate); err != nil {
+				return nil, err
 			}
 		}
 	}
-	_, err := exact.Add(sum, sum, day)
-	return err
+	return out, nil
 }
 
 // toCents rounds a sum of average days to the currency.
@@ -493,6 +473,7 @@ func exceptional(currency string, list []past) (*Exceptional, error) {
 	if len(list) == 0 {
 		return nil, nil
 	}
+	list = slices.Clone(list)
 	slices.SortStableFunc(list, func(a, b past) int { return cmp.Compare(a.day, b.day) })
 	out := &Exceptional{}
 	var spent, received apdSum

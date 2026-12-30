@@ -280,8 +280,12 @@ func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf ma
 		if err != nil {
 			return err
 		}
-		if err := se.due(marks, names, currencyOf, day, until, out); err != nil {
+		entries, err := se.due(marks, names, currencyOf, day, until)
+		if err != nil {
 			return err
+		}
+		for _, e := range entries {
+			out[e.amount.Currency] = append(out[e.amount.Currency], e)
 		}
 	}
 	return nil

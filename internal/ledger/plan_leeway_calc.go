@@ -42,7 +42,7 @@ func leewayAccounts(flows []*flow) (accounts map[string][]leewayAccount, currenc
 func leewayReport(today time.Time, accounts map[string][]leewayAccount, entries map[string][]dueEntry, goals []Goal,
 	usual map[string]money.Money, arrived map[string]map[uuid.UUID]money.Money, regular []Regular,
 	outOfRange []string) (out LeewayReport, err error) {
-	out = LeewayReport{Currencies: []Leeway{}, OutOfRange: outOfRange}
+	out = LeewayReport{Currencies: []Leeway{}, OutOfRange: slices.Clone(outOfRange)}
 	for _, currency := range slices.Sorted(maps.Keys(accounts)) {
 		// A balance left out would make the others say too much or too little.
 		if slices.Contains(out.OutOfRange, currency) {
@@ -64,31 +64,34 @@ func leewayReport(today time.Time, accounts map[string][]leewayAccount, entries 
 	return out, nil
 }
 
-// due adds to out, per currency, the days that se has still to write. names are the payees as the books
-// name them now.
-func (se *series) due(marks []mark, names map[uuid.UUID]string, currencyOf map[uuid.UUID]string, day, until Date,
-	out map[string][]dueEntry) error {
+// due are the entries of the days that se has still to write, those of an account in its currency. names are
+// the payees as the books name them now.
+func (se *series) due(marks []mark, names map[uuid.UUID]string, currencyOf map[uuid.UUID]string, day, until Date) (out []dueEntry, err error) {
 	name := se.Template.Payee
 	if se.Template.PayeeID != nil && names[*se.Template.PayeeID] != "" {
 		name = names[*se.Template.PayeeID]
 	}
-	return se.unwritten(marks, day, until, func(d Date, o *Operation) {
-		currency := currencyOf[o.Account]
-		if currency != o.Amount.Currency {
-			return
+	coming, err := se.unwritten(marks, day, until)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range coming {
+		if currencyOf[w.account] != w.amount.Currency {
+			continue
 		}
-		e := dueEntry{account: o.Account, on: d, amount: o.Amount, name: cmp.Or(name, se.Template.Note)}
+		e := dueEntry{account: w.account, on: w.on, amount: w.amount, name: cmp.Or(name, se.Template.Note)}
 		if se.To != nil {
 			e.transfer, e.other = true, *se.To
-			if o.Account == *se.To {
+			if w.account == *se.To {
 				e.other = se.Account
 			}
 		}
 		if se.Stopped != nil {
 			e.stopped = se.ID
 		}
-		out[currency] = append(out[currency], e)
-	})
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 // unscheduled adds up what these regular payments, which no series holds, still take from the accounts

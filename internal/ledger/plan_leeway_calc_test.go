@@ -49,11 +49,11 @@ func TestSeriesDue(t *testing.T) {
 	currencyOf := map[uuid.UUID]string{from: "CHF", to: "CHF"}
 	rule := Rule{Every: 1, Unit: "month", Start: "2027-03-15"}
 	said := func(se series, names map[uuid.UUID]string) (out []string) {
-		got := map[string][]dueEntry{}
-		if err := se.due(nil, names, currencyOf, "2027-03-10", "2027-03-31", got); err != nil {
+		got, err := se.due(nil, names, currencyOf, "2027-03-10", "2027-03-31")
+		if err != nil {
 			t.Fatal(err)
 		}
-		for _, e := range got["CHF"] {
+		for _, e := range got {
 			out = append(out, fmt.Sprintf("%s %s %s %t %t %t", e.name, e.on, e.amount, e.transfer, e.other == from,
 				e.stopped != uuid.Nil()))
 		}

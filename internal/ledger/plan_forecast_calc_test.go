@@ -82,44 +82,41 @@ func TestForecastLines(t *testing.T) {
 	}
 }
 
-// What a series expects, said as "day:amount" then how often it is counted as stopped. Today is 10 March.
-func TestSeriesExpect(t *testing.T) {
+// What a series has still to write from 10 March, said as "day amount" a side.
+func TestSeriesUnwritten(t *testing.T) {
 	account := uuid.NewV7()
-	se := &series{ID: uuid.NewV7(), Account: account, WriteFrom: "2027-03-01",
+	se := series{Account: account, WriteFrom: "2027-03-01",
 		Rule: Rule{Every: 1, Unit: "month", Start: "2027-03-15"}, Template: Template{Amount: calcMoney(t, "-10", "CHF")}}
-	late, stopped := *se, *se
-	late.Rule.Start = "2027-03-10"
-	stopped.Stopped = new(time.Time)
-	written := []mark{{Day: "2027-03-15"}, {Day: "2027-04-15"}}
+	later := se
+	later.WriteFrom = "2027-04-01"
 	for name, c := range map[string]struct {
-		se       *series
-		currency string
-		marks    []mark
-		want     string
+		se    series
+		marks []mark
+		want  string
 	}{
-		"to come":                  {se, "CHF", nil, "map[2027-03-15:-10.00 2027-04-15:-10.00] 0"},
-		"due today is tomorrow's":  {&late, "CHF", nil, "map[2027-03-11:-10.00 2027-04-10:-10.00] 0"},
-		"written already":          {se, "CHF", written, "map[] 0"},
-		"the account changed":      {se, "EUR", nil, "map[] 0"},
-		"stopped is only counted":  {&stopped, "CHF", nil, "map[] 1"},
-		"stopped with nothing due": {&stopped, "CHF", written, "map[] 0"},
+		"to come":               {se, nil, "[2027-03-15 -10.00 2027-04-15 -10.00]"},
+		"written already":       {se, []mark{{Day: "2027-03-15"}}, "[2027-04-15 -10.00]"},
+		"nothing before it may": {later, nil, "[2027-04-15 -10.00]"},
 	} {
-		f := &flow{id: account, currency: c.currency, planned: map[Date]*apdSum{}}
-		if err := c.se.expect(map[uuid.UUID]*flow{account: f}, c.marks, "2027-03-10", "2027-04-30"); err != nil {
+		got, err := c.se.unwritten(c.marks, "2027-03-10", "2027-04-30")
+		if err != nil {
 			t.Fatal(name, err)
 		}
-		planned := map[Date]string{}
-		for day, sum := range f.planned {
-			planned[day] = sum.sum.Text('f')
+		said := []string{}
+		for _, w := range got {
+			if w.account != account {
+				t.Error(name, w.account)
+			}
+			said = append(said, fmt.Sprint(w.on, " ", w.amount))
 		}
-		if got := fmt.Sprint(planned, " ", len(f.stopped)); got != c.want {
-			t.Errorf("%s: got %s, want %s", name, got, c.want)
+		if fmt.Sprint(said) != c.want {
+			t.Errorf("%s: got %v, want %s", name, said, c.want)
 		}
 	}
 }
 
 // The average day of the months from the first whole one, and what a series to come takes over from it.
-func TestFlowAverage(t *testing.T) {
+func TestHabitsOf(t *testing.T) {
 	end := calcDay(t, "2027-04-01")
 	number := func(s string) (d apd.Decimal) {
 		if _, _, err := exact.SetString(&d, s); err != nil {
@@ -153,8 +150,8 @@ func TestFlowAverage(t *testing.T) {
 				lines = append(lines, p)
 			}
 		}
-		f := &flow{}
-		if err := f.average(lines, wholeMonthFrom(calcDay(t, c.begun)), end); err != nil {
+		f, err := habitsOf(lines, wholeMonthFrom(calcDay(t, c.begun)), end)
+		if err != nil {
 			t.Fatal(name, err)
 		}
 		got := fmt.Sprint(f.months, " - -")
@@ -171,7 +168,7 @@ func TestFlowAverage(t *testing.T) {
 }
 
 // What running series write, then under the names those have now.
-func TestWrittenByAndRename(t *testing.T) {
+func TestWrittenByAndRenamed(t *testing.T) {
 	old, merged, category, replaced := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	of := func(start Date, amount, tolerance string) series {
 		return series{Tolerance: tolerance, Rule: Rule{Every: 1, Unit: "month", Start: start},
@@ -184,7 +181,11 @@ func TestWrittenByAndRename(t *testing.T) {
 	if err != nil || len(out) != 2 {
 		t.Fatal(out, err)
 	}
-	rename(out, map[uuid.UUID]uuid.UUID{old: merged, category: replaced})
+	given := out
+	out = renamed(given, map[uuid.UUID]uuid.UUID{old: merged, category: replaced})
+	if *given[0].payee != old || given[0].categories[0] != category {
+		t.Error("the payments given were changed")
+	}
 	for i, want := range []string{"10.000 ", "25 2027-04-01"} {
 		x := out[i]
 		if got := fmt.Sprint(x.margin.Text('f'), " ", x.from); got != want || *x.payee != merged || x.categories[0] != replaced {

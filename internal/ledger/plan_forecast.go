@@ -84,17 +84,22 @@ type ForecastReport struct {
 // flow is what moves one account: its balance today, what is planned per day, and what an average day
 // spends and receives, nil when the history is too short.
 type flow struct {
-	id              uuid.UUID
-	name, currency  string
-	kind            string
-	inTotal         bool
-	today           apd.Decimal
-	planned         map[Date]*apdSum
+	id             uuid.UUID
+	name, currency string
+	kind           string
+	inTotal        bool
+	today          apd.Decimal
+	planned        map[Date]*apdSum
+	averageDay
+	minimum *money.Money
+	stopped []uuid.UUID
+}
+
+// averageDay is what the history of an account says of its days.
+type averageDay struct {
 	spent, received *apd.Decimal
 	months          int
-	minimum         *money.Money
 	leftOut         []past
-	stopped         []uuid.UUID
 	drops           []drop
 }
 
@@ -215,11 +220,36 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 		if err != nil {
 			return err
 		}
-		if err := se.expect(of, marks, day, until); err != nil {
+		if se.Stopped != nil {
+			// Counted when a day of the forecast is missing, so that the screen can say so.
+			if len(se.unheld(marks, day, until)) > 0 {
+				for _, account := range se.accounts() {
+					if f := of[account]; f != nil {
+						f.stopped = append(f.stopped, se.ID)
+					}
+				}
+			}
+			continue
+		}
+		coming, err := se.unwritten(marks, day, until)
+		if err != nil {
 			return err
+		}
+		for _, w := range coming {
+			// An account that changed currency since makes the series write nothing.
+			if f := of[w.account]; f != nil && f.currency == w.amount.Currency {
+				f.plan(max(w.on, tomorrow), w.amount)
+			}
 		}
 	}
 	return nil
+}
+
+// toWrite is one side of a day that a series has still to write.
+type toWrite struct {
+	on      Date
+	account uuid.UUID
+	amount  money.Money
 }
 
 // past is one operation of the months that habits are read from, as far as one side of it counts.
@@ -309,7 +339,7 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 
 	for _, f := range accounts {
 		if start, ok := since[f.id]; ok {
-			if err := f.average(lines[f.id], start, end); err != nil {
+			if f.averageDay, err = habitsOf(lines[f.id], start, end); err != nil {
 				return err
 			}
 		}
@@ -359,6 +389,5 @@ func (s *Service) running(ctx context.Context, tx pgx.Tx, list []series, today t
 	}); err != nil {
 		return nil, err
 	}
-	rename(out, now)
-	return out, nil
+	return renamed(out, now), nil
 }
