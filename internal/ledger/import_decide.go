@@ -268,81 +268,14 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if d.editable, err = s.editableAccounts(ctx, tx); err != nil {
 		return nil, err
 	}
-	chosen, err := s.lastChosen(ctx, tx, d.format, d.source)
-	if err != nil {
+	if err := s.loadAccounts(ctx, tx, d); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT key, currency, account_id, coalesce(opening::text, ''), coalesce(closing::text, ''),
-		coalesce(from_on::text, ''), coalesce(to_on::text, '') FROM import_account
-		WHERE space_id = `+curSpace+` AND import_id = $1 ORDER BY key, currency`, d.id)
-	if err != nil {
-		return nil, err
-	}
-	var a importAccount
-	var opening, closing string
-	used := map[string]bool{}
-	if _, err := pgx.ForEachRow(rows, []any{&a.key, &a.currency, &a.account, &opening, &closing, &a.from, &a.to}, func() error {
-		x := a
-		x.masked = maskKey(d.shownAs(), x.key, used, x.currency)
-		if m, err := money.Parse(opening, x.currency); err == nil {
-			x.opening = &m
-		}
-		if m, err := money.Parse(closing, x.currency); err == nil {
-			x.closing = &m
-		}
-		if x.account != nil {
-			if e, ok := d.editable[*x.account]; !ok || e.currency != x.currency || securitiesFormats[d.format] != "" && !e.invest {
-				x.account = nil
-			}
-		}
-		if x.account == nil {
-			x.account = matchAccount(d.editable, d.format, x.key, x.currency, chosen[[2]string{x.key, x.currency}])
-		}
-		d.accounts = append(d.accounts, &x)
-		a = importAccount{}
-		return nil
-	}); err != nil {
+	if err := d.loadRows(ctx, tx); err != nil {
 		return nil, err
 	}
 
-	rows, err = tx.Query(ctx, "SELECT position, data, choice FROM import_row WHERE space_id = "+curSpace+
-		" AND import_id = $1 ORDER BY position", d.id)
-	if err != nil {
-		return nil, err
-	}
-	var position int
-	var data, choice []byte
-	if _, err := pgx.ForEachRow(rows, []any{&position, &data, &choice}, func() error {
-		r := &importRow{position: position}
-		if err := json.Unmarshal(data, &r.data); err != nil {
-			return err
-		}
-		if choice != nil {
-			if err := json.Unmarshal(choice, &r.given); err != nil {
-				return err
-			}
-		}
-		for _, x := range d.accounts {
-			if r.data.Row != nil && x.key == r.data.Key && x.currency == r.data.Currency {
-				r.acct = x
-				if x.account != nil {
-					r.account = *x.account
-				}
-				if r.data.Name != "" && x.name == "" {
-					x.name = r.data.Name
-				}
-			}
-		}
-		if r.data.Row != nil && r.acct == nil {
-			r.data.Rejected = "currency"
-		}
-		d.rows = append(d.rows, r)
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-
-	rows, err = tx.Query(ctx, selectCategories+" ORDER BY id")
+	rows, err := tx.Query(ctx, selectCategories+" ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -351,13 +284,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	s.translate(list)
-	d.ordered = list
-	for _, c := range list {
-		d.categories[c.ID] = c
-		if c.Icon == "receipt" && d.fees == uuid.Nil() {
-			d.fees = c.ID
-		}
-	}
+	d.setCategories(list)
 	if s.Suggests {
 		if d.members, err = memberWords(ctx, tx); err != nil {
 			return nil, err
@@ -368,6 +295,105 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	}
 	d.names, err = loadKnown(ctx, tx)
 	return d, err
+}
+
+// loadAccounts reads the keys of the preview, each with the account it goes to.
+func (s *Service) loadAccounts(ctx context.Context, tx pgx.Tx, d *importDraft) error {
+	chosen, err := s.lastChosen(ctx, tx, d.format, d.source)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT key, currency, account_id, coalesce(opening::text, ''), coalesce(closing::text, ''),
+		coalesce(from_on::text, ''), coalesce(to_on::text, '') FROM import_account
+		WHERE space_id = `+curSpace+` AND import_id = $1 ORDER BY key, currency`, d.id)
+	if err != nil {
+		return err
+	}
+	var a importAccount
+	var opening, closing string
+	used := map[string]bool{}
+	_, err = pgx.ForEachRow(rows, []any{&a.key, &a.currency, &a.account, &opening, &closing, &a.from, &a.to}, func() error {
+		d.addAccount(a, opening, closing, used, chosen)
+		a = importAccount{}
+		return nil
+	})
+	return err
+}
+
+// addAccount completes a key as stored: its mask, its balances, and its account. The one stored stays
+// while it still takes the file; else it is matched again.
+func (d *importDraft) addAccount(x importAccount, opening, closing string, used map[string]bool, chosen map[[2]string]uuid.UUID) {
+	x.masked = maskKey(d.shownAs(), x.key, used, x.currency)
+	if m, err := money.Parse(opening, x.currency); err == nil {
+		x.opening = &m
+	}
+	if m, err := money.Parse(closing, x.currency); err == nil {
+		x.closing = &m
+	}
+	if x.account != nil {
+		if e, ok := d.editable[*x.account]; !ok || e.currency != x.currency || securitiesFormats[d.format] != "" && !e.invest {
+			x.account = nil
+		}
+	}
+	if x.account == nil {
+		x.account = matchAccount(d.editable, d.format, x.key, x.currency, chosen[[2]string{x.key, x.currency}])
+	}
+	d.accounts = append(d.accounts, &x)
+}
+
+func (d *importDraft) loadRows(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, "SELECT position, data, choice FROM import_row WHERE space_id = "+curSpace+
+		" AND import_id = $1 ORDER BY position", d.id)
+	if err != nil {
+		return err
+	}
+	var position int
+	var data, choice []byte
+	_, err = pgx.ForEachRow(rows, []any{&position, &data, &choice}, func() error {
+		r := &importRow{position: position}
+		if err := json.Unmarshal(data, &r.data); err != nil {
+			return err
+		}
+		if choice != nil {
+			if err := json.Unmarshal(choice, &r.given); err != nil {
+				return err
+			}
+		}
+		d.addRow(r)
+		return nil
+	})
+	return err
+}
+
+// addRow gives a row the account of its key. A row whose key has none is of a currency the books do
+// not know.
+func (d *importDraft) addRow(r *importRow) {
+	for _, x := range d.accounts {
+		if r.data.Row != nil && x.key == r.data.Key && x.currency == r.data.Currency {
+			r.acct = x
+			if x.account != nil {
+				r.account = *x.account
+			}
+			if r.data.Name != "" && x.name == "" {
+				x.name = r.data.Name
+			}
+		}
+	}
+	if r.data.Row != nil && r.acct == nil {
+		r.data.Rejected = "currency"
+	}
+	d.rows = append(d.rows, r)
+}
+
+// setCategories takes the categories of the family, by id. That of fees is the first with its icon.
+func (d *importDraft) setCategories(list []Category) {
+	d.ordered = list
+	for _, c := range list {
+		d.categories[c.ID] = c
+		if c.Icon == "receipt" && d.fees == uuid.Nil() {
+			d.fees = c.ID
+		}
+	}
 }
 
 // read sets the figures of a row, or rejects it.
@@ -1360,42 +1386,12 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if err != nil {
 		return nil, err
 	}
-	var payees []string
-	for _, r := range d.rows {
-		r.read()
-		if r.amount == nil || r.decision == "rejected" {
-			continue
-		}
-		r.payee = plainText(r.data.Row.Payee, 100)
-		if r.given != nil && r.given.Payee != nil {
-			r.payee = *r.given.Payee
-		}
-		r.known = d.guess(r.data.Row.Text, r.data.Row.Payee, *r.amount)
-		d.ruleFor(r)
-		if r.rule != nil && r.rule.Payee != "" && (r.given == nil || r.given.Payee == nil) {
-			r.payee = r.rule.Payee
-		}
-		if r.payee != "" {
-			payees = append(payees, strings.ToLower(r.payee), strings.ToLower(statement.Alike(r.payee)))
-		}
-	}
+	payees := d.readRows()
 	held, err := s.fingerprints(ctx, tx, d)
 	if err != nil {
 		return nil, err
 	}
-	// A closed account takes nothing.
-	for _, r := range d.rows {
-		if r.account == uuid.Nil() || !d.editable[r.account].closed {
-			continue
-		}
-		switch r.decision {
-		case "new":
-			r.decision, r.reason = "rejected", "account_closed"
-		case "known":
-			// Nothing to offer: it could not be added.
-			r.reason, r.spare = "", ""
-		}
-	}
+	d.closedTakeNothing()
 	list, err := s.candidates(ctx, tx, d)
 	if err != nil {
 		return nil, err
@@ -1415,35 +1411,12 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 			return nil, err
 		}
 	}
-	// Held on a doubt, and added all the same.
-	for _, r := range d.rows {
-		if r.spare != "" && r.given != nil && r.given.New {
-			r.decision, r.fingerprint = "new", r.spare
-		}
-	}
+	d.addSpares()
 	used, err := s.usedFor(ctx, tx, payees)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range d.rows {
-		r.fits()
-		if r.open() {
-			d.propose(r, used)
-			if sec := r.data.Row.Security; sec != nil {
-				if sec.Kind != "" {
-					r.category = nil
-				} else if _, chosen := d.chosenCategory(r.given); !chosen && sec.Charge != "" {
-					r.category = s.chargeCategory(d, sec.Charge)
-				}
-			}
-		}
-	}
-	// Halves of the file, one of which is said to be no transfer, are not a pair.
-	for _, r := range d.rows {
-		if p := r.pair; p != nil && (r.refuses() || p.refuses()) {
-			unpair(r)
-		}
-	}
+	s.applyChoices(d, used)
 	d.validated()
 	// Last: whether an opening moves depends on the answers.
 	d.openings()
@@ -1459,15 +1432,94 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		d.planCategories()
 	}
 	if s.Suggests {
-		var merchants []string
-		for _, x := range s.askable(d) {
-			if !slices.Contains(merchants, x.merchant) {
-				merchants = append(merchants, x.merchant)
-			}
-		}
-		d.suggestable = len(merchants)
+		d.suggestable = countMerchants(s.askable(d))
 	}
 	return d, nil
+}
+
+// readRows reads each row, and gives it its payee, what is known of it and its rule. It returns the
+// names whose last category is to be looked up.
+func (d *importDraft) readRows() (payees []string) {
+	for _, r := range d.rows {
+		r.read()
+		if r.amount == nil || r.decision == "rejected" {
+			continue
+		}
+		r.payee = plainText(r.data.Row.Payee, 100)
+		if r.given != nil && r.given.Payee != nil {
+			r.payee = *r.given.Payee
+		}
+		r.known = d.guess(r.data.Row.Text, r.data.Row.Payee, *r.amount)
+		d.ruleFor(r)
+		if r.rule != nil && r.rule.Payee != "" && (r.given == nil || r.given.Payee == nil) {
+			r.payee = r.rule.Payee
+		}
+		if r.payee != "" {
+			payees = append(payees, strings.ToLower(r.payee), strings.ToLower(statement.Alike(r.payee)))
+		}
+	}
+	return payees
+}
+
+// closedTakeNothing rejects what a closed account would get.
+func (d *importDraft) closedTakeNothing() {
+	for _, r := range d.rows {
+		if r.account == uuid.Nil() || !d.editable[r.account].closed {
+			continue
+		}
+		switch r.decision {
+		case "new":
+			r.decision, r.reason = "rejected", "account_closed"
+		case "known":
+			// Nothing to offer: it could not be added.
+			r.reason, r.spare = "", ""
+		}
+	}
+}
+
+// addSpares makes new again the rows held on a doubt that are added all the same.
+func (d *importDraft) addSpares() {
+	for _, r := range d.rows {
+		if r.spare != "" && r.given != nil && r.given.New {
+			r.decision, r.fingerprint = "new", r.spare
+		}
+	}
+}
+
+// applyChoices applies the choices to the rows and proposes what they leave open. used is the last category
+// of each payee.
+func (s *Service) applyChoices(d *importDraft, used map[string]uuid.UUID) {
+	for _, r := range d.rows {
+		r.fits()
+		if !r.open() {
+			continue
+		}
+		d.propose(r, used)
+		if sec := r.data.Row.Security; sec != nil {
+			if sec.Kind != "" {
+				r.category = nil
+			} else if _, chosen := d.chosenCategory(r.given); !chosen && sec.Charge != "" {
+				r.category = s.chargeCategory(d, sec.Charge)
+			}
+		}
+	}
+	// Halves of the file, one of which is said to be no transfer, are not a pair.
+	for _, r := range d.rows {
+		if p := r.pair; p != nil && (r.refuses() || p.refuses()) {
+			unpair(r)
+		}
+	}
+}
+
+// countMerchants counts the merchants of list, each once.
+func countMerchants(list []asked) int {
+	var names []string
+	for _, x := range list {
+		if !slices.Contains(names, x.merchant) {
+			names = append(names, x.merchant)
+		}
+	}
+	return len(names)
 }
 
 // namedByFile says that the file itself names an account the caller edits: none is made in its place.
