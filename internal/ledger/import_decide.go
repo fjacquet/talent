@@ -1172,15 +1172,13 @@ func (r *importRow) fits() {
 }
 
 // propose fills the payee and the category: the choice, else the CSV's when the family has one of
-// that name, else the last one used for the payee, else what the known names and words say.
+// that name, else the last one used for the payee, else what the known names and words say, else the last one used for the
+// chain of the payee.
 func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 	row := r.data.Row
 	sense := senseOf(*r.amount)
-	// A shop without a use of its own takes that of the chain: "Coop" for "Coop-2231 Montreux".
-	for _, name := range []string{statement.Alike(r.payee), r.payee} {
-		if id, ok := used[strings.ToLower(name)]; ok {
-			r.category = &id
-		}
+	if id, ok := used[strings.ToLower(r.payee)]; ok {
+		r.category = &id
 	}
 	if row.Category != "" {
 		want := labelKey(row.Category)
@@ -1193,6 +1191,10 @@ func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 	}
 	if r.category == nil {
 		r.category = r.known
+	}
+	// Else that of the chain: "Coop" for "Coop-2231 Montreux".
+	if id, ok := used[strings.ToLower(statement.Alike(r.payee))]; ok && r.category == nil {
+		r.category = &id
 	}
 	// A rule of the caller wins over the file, the last use and the known names.
 	if r.rule != nil && r.rule.Category != nil {

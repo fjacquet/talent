@@ -162,7 +162,7 @@
   "error_undo_blocked": "This cannot be undone: things have changed since. Correct it by hand.",
   "error_undo_outdated": "Your last action is no longer the one shown. Look again before undoing it.",
   "error_version_conflict": "Changed in the meantime: nothing was written. Open it again to see the new version.",
-  "error_site_invalid": "This site name is not valid. Enter it like “example.org”, without “https://”.",
+  "error_site_invalid": "This site address is not valid. For example “example.org”.",
   "error_logo_not_found": "No logo was found on this site. Try another name or send an image.",
   "error_image_invalid": "This image is not accepted. Send a PNG, JPEG, GIF or WebP image of at most 512 KB and 1024 pixels a side.",
   "error_amount_scale": "This amount has too many decimals for its currency. Correct it.",

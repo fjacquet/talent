@@ -22,11 +22,12 @@ vous n'avez rien choisi pour elle. Cette marque sert à la [part déjà engagée
 ## Fusionner deux catégories
 
 Ouvrez une catégorie, puis **Fusionner avec…**. Tout ce qu'elle contient passe dans l'autre : les
-opérations, les noms connus et les sous-catégories. Une dépense ne se fusionne pas dans un revenu.
+opérations, les noms connus, les alias et les sous-catégories. Une dépense ne se fusionne pas dans un revenu.
 L'aperçu compte les opérations que vous voyez, « et peut-être d'autres, non visibles ». Pour chaque budget
 que vous voyez et qui a une ligne sur les deux catégories, il dit si leurs montants sont additionnés (même
 période) ou si la ligne de la catégorie qui reste est seule gardée. **Défaire**
-remet ce qui est encore là où la fusion l'a mis ; ce qui a changé depuis reste comme maintenant.
+remet ce qui est encore là où la fusion l'a mis ; ce qui a changé depuis reste comme maintenant. Seule la catégorie
+proposée d'un [alias](#les-alias) ne revient pas : remettez-la dans l'alias.
 
 ## Les tiers
 
@@ -76,7 +77,8 @@ Pour proposer une catégorie, Talent regarde dans cet ordre :
 5. une famille de noms : si au moins trois noms connus commencent pareil et que neuf sur dix ont la même
    catégorie, une succursale jamais vue la reçoit aussi. Pour une exception, ajoutez son nom : il passe avant ;
 6. un mot-clé présent en entier : « bar » ne trouve pas « barbier ». Si plusieurs mots conviennent, le
-   premier de la liste gagne. La ville à la fin du texte ne compte pas.
+   premier de la liste gagne. La ville à la fin du texte ne compte pas ;
+7. la dernière catégorie de l'enseigne : celle de « Coop » pour « Coop-2231 Montreux ».
 
 À l'import d'un CSV qui a une colonne de catégorie, une catégorie du même nom passe avant tout.
 
@@ -175,7 +177,7 @@ serveur l'a demandée.
 Vous cochez, corrigez une adresse, ou choisissez **Ne plus proposer**, puis **Appliquer la sélection**.
 Le choix vaut pour toute la famille quand le nom est connu ou le commerçant commun ; pour un commerçant
 de vos seuls comptes privés, il ne vaut que pour lui et n'est écrit nulle part où les autres lisent.
-Un commerçant créé ensuite sous un nom qui a son logo le reçoit sans rien demander. C'est aussi vrai d'un
+Un commerçant créé ensuite sous un nom qui a son logo, ou dans une enseigne qui a le sien, le reçoit sans rien demander. C'est aussi vrai d'un
 import de relevé, dont l'aperçu montre les logos des commerçants déjà connus.
 
 Vous pouvez relancer la recherche quand vous voulez. Quatre sites sont visités à la fois ; seule la

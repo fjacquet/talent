@@ -306,7 +306,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		t.Fatal(err)
 	}
 	// An alias is known to the family; which payees it takes is not.
-	alias, err := w.ledger.CreateAlias(ctx, f.Alice, ledger.AliasInput{Name: "Modele", Starts: []string{"modele"}})
+	alias, err := w.ledger.CreateAlias(ctx, f.Alice, ledger.AliasInput{Name: "Family alias", Starts: []string{"hidden payee"}})
 	if err != nil {
 		t.Fatal(err)
 	}

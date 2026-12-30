@@ -106,14 +106,15 @@ func files(m map[string][]byte) http.Handler {
 
 func TestSite(t *testing.T) {
 	for in, want := range map[string]string{"example.org": "example.org", " WWW.Example.ORG ": "www.example.org",
-		"a-b.example.co": "a-b.example.co", "xn--bcher-kva.example": "xn--bcher-kva.example"} {
+		"a-b.example.co": "a-b.example.co", "xn--bcher-kva.example": "xn--bcher-kva.example",
+		"https://example.org/": "example.org", "HTTP://www.example.org/fr?a=b#c": "www.example.org", "example.org/x": "example.org"} {
 		if got, err := Site(in); err != nil || got != want {
 			t.Errorf("Site(%q) = %q, %v, want %q", in, got, err, want)
 		}
 	}
 	for _, in := range []string{"", "localhost", "intranet", "a.localhost", "db.internal", "printer.local", "DB.INTERNAL",
-		"127.0.0.1", "10.0.0.1", "[::1]", "::1", "0x7f.0.0.1", "1.2.3", "example.org.", "example.org:443", "example.org/x",
-		"https://example.org", "user@example.org", "exa mple.org", "-a.example", "a..example", "bücher.example",
+		"127.0.0.1", "10.0.0.1", "[::1]", "::1", "0x7f.0.0.1", "1.2.3", "example.org.", "example.org:443", "https://", "https://127.0.0.1/", "http://localhost/x", "ftp://example.org",
+		"https://example.org@10.0.0.1/", "https://user@example.org/", "https://example.org:8443/", "user@example.org", "exa mple.org", "-a.example", "a..example", "bücher.example",
 		strings.Repeat("a", 64) + ".example", strings.Repeat("abcdefgh.", 30) + "example"} {
 		if got, err := Site(in); !errors.Is(err, ErrSite) {
 			t.Errorf("Site(%q) = %q, %v, want ErrSite", in, got, err)

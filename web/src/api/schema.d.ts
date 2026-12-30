@@ -10919,7 +10919,7 @@ export interface components {
         Logo: {
             content: {
                 "application/json": {
-                    /** @description A DNS name with a dot, such as example.org */
+                    /** @description A DNS name with a dot, such as example.org, or an address that holds one */
                     site?: string;
                     image?: string;
                 };

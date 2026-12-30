@@ -69,7 +69,7 @@ var trade = set("chez the au aux boulangerie boucherie pharmacie restaurant cafe
 var particles = set("de du des d le la les l van von der den da di del y et und")
 
 // Alone, these name no one in particular: a guess from one would be another's site.
-var generic = set("commune ville paiement achat twint paypal")
+var generic = set("commune ville paiement achat twint paypal rue avenue route place facture loyer")
 
 func set(words string) map[string]bool {
 	out := map[string]bool{}
@@ -304,15 +304,29 @@ func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, 
 		if err != nil {
 			return err
 		}
-		var site string
-		var image bool
-		_, err = pgx.ForEachRow(rows, []any{&key, &site, &image}, func() error {
-			if n := names[key]; n != nil {
-				n.stored, n.image, n.refused = site, image, site == ""
-			}
+		type keptSite struct {
+			site  string
+			image bool
+		}
+		sites := map[string]keptSite{}
+		var k keptSite
+		if _, err := pgx.ForEachRow(rows, []any{&key, &k.site, &k.image}, func() error {
+			sites[key] = k
 			return nil
-		})
-		return err
+		}); err != nil {
+			return err
+		}
+		for key, n := range names {
+			k, there := sites[key]
+			if !there {
+				// What is kept for the chain holds for a shop without a site of its own.
+				k, there = sites[cleanKey(n.w.Name)]
+			}
+			if there {
+				n.stored, n.image, n.refused = k.site, k.image, k.site == ""
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -384,15 +398,16 @@ func (s *Service) ChooseLogos(ctx context.Context, who store.Who, choices []Logo
 	}))
 }
 
-// takeKnownLogos gives new payees the logo that the family keeps for their name.
+// takeKnownLogos gives new payees the logo that the family keeps for their name, else for that of their chain.
 func takeKnownLogos(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, names []string) error {
-	keys := make([]string, len(names))
+	keys, chains := make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {
-		keys[i] = labelKey(name)
+		keys[i], chains[i] = labelKey(name), cleanKey(name)
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO logo (space_id, id, payee_id, site, image)
-		SELECT k.space_id, uuidv7(), x.id, k.site, k.image FROM unnest($1::uuid[], $2::text[]) x(id, label)
-		JOIN known_site k ON k.space_id = `+curSpace+` AND k.label = x.label AND k.image IS NOT NULL`, ids, keys)
+		SELECT k.space_id, uuidv7(), x.id, k.site, k.image FROM unnest($1::uuid[], $2::text[], $3::text[]) x(id, label, chain)
+		JOIN LATERAL (SELECT * FROM known_site WHERE space_id = `+curSpace+` AND label IN (x.label, x.chain)
+		  ORDER BY label <> x.label LIMIT 1) k ON k.image IS NOT NULL`, ids, keys, chains)
 	return err
 }
 

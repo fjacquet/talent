@@ -316,6 +316,10 @@ func TestCleanPayee(t *testing.T) {
 	for in, want := range map[string]string{
 		"COOP-2231 MONTREUX":          "Coop-2231 Montreux",
 		"MODELE 4029357733 AMSTERDAM": "Modele",
+		"LOYER-2026 JANVIER":          "Loyer",
+		"FACTURE 12345 MARS":          "Facture",
+		"FACTURE 12345 MARSENS":       "Facture 12345 Marsens",
+		"CLUB-2027 COTISATION":        "Club",
 		"COOP PRONTO 3499":            "Coop Pronto",
 		"PMT CARTE MIGROS  LAUSANNE":  "Migros Lausanne",
 		"SHELL 45210":                 "Shell",

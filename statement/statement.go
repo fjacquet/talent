@@ -306,6 +306,11 @@ var (
 	// A number after a name, with the place that may follow it. With a place and short, it is that of a shop;
 	// else it may be a reference, another one on each payment.
 	shopNumber = regexp.MustCompile(`^(.*\p{L}{2}.*?)(?:-(\d{2,})|\s+(\d{4,}))([\s,]+[\p{L}. -]+)?$`)
+	// Not a shop but a period, a year or before the name of a month: the same payment has another each time.
+	dated = regexp.MustCompile(`(?i)^(?:20[23]\d|\d+[\s,.-]+(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre|` +
+		`january|february|march|april|may|june|july|august|september|october|november|december|` +
+		`januar|februar|märz|maerz|juni|juli|oktober|dezember|` +
+		`gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|dicembre))(?:[^\p{L}\d]|$)`)
 	// the same where more may be lost: names are compared by it, never written
 	anyNumber = regexp.MustCompile(`^(.*?\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})\b.*$`)
 	// The town and the country that a card payment writes after the name. A closed list: SA, AG, CO, SE and LI are
@@ -371,7 +376,7 @@ func CleanPayee(text string) string {
 		s = t
 	}
 	s = intermediary.ReplaceAllString(s, "$1")
-	if m := shopNumber.FindStringSubmatch(s); m != nil && (m[4] == "" || len(m[2]+m[3]) > 5) {
+	if m := shopNumber.FindStringSubmatch(s); m != nil && (m[4] == "" || len(m[2]+m[3]) > 5 || dated.MatchString(m[2]+m[3]+m[4])) {
 		s = strings.TrimSpace(m[1])
 	}
 	if strings.ContainsFunc(s, unicode.IsUpper) && !strings.ContainsFunc(s, unicode.IsLower) {

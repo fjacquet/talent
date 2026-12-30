@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -51,7 +52,8 @@ const (
 )
 
 // moveAliases gives the aliases of a category $1 that goes the one $2 that replaces it, or none.
-const moveAliases = "UPDATE payee_alias SET category_id = $2 WHERE space_id = " + curSpace + " AND category_id = $1"
+const moveAliases = "UPDATE payee_alias SET category_id = $2 WHERE space_id = " + curSpace + " AND category_id = $1" +
+	" AND ($2::uuid IS NULL OR EXISTS (SELECT FROM category WHERE space_id = " + curSpace + " AND id = $2))"
 
 // aliases finds the alias by its starts.
 type aliases map[string]*PayeeAlias
@@ -296,11 +298,12 @@ func proposeAliases(names []namedCategory, have aliases, refused []string, brand
 	}
 	families := map[string]*family{}
 	for _, n := range names {
+		n.Name = statement.CleanPayee(n.Name) // as guess reads it
 		if have.of(n.Name) != nil {
 			continue
 		}
 		words := strings.Fields(cleanKey(n.Name))
-		if len(words) == 0 || utf8.RuneCountInString(words[0]) < 3 || trade[words[0]] || generic[words[0]] || particles[words[0]] || titles[words[0]] {
+		if len(words) == 0 || utf8.RuneCountInString(words[0]) < 3 || trade[words[0]] || generic[words[0]] || moves[words[0]] || particles[words[0]] || titles[words[0]] {
 			continue
 		}
 		f := families[words[0]]
@@ -326,7 +329,7 @@ func proposeAliases(names []namedCategory, have aliases, refused []string, brand
 	for _, f := range families {
 		start := strings.Join(f.start, " ")
 		if len(f.names) < leastForFamily || slices.Contains(refused, start) ||
-			!brand(start) && !slices.ContainsFunc(f.names, func(n string) bool { return !personLike(n) }) {
+			!brand(start) && slices.ContainsFunc(f.names, personLike) {
 			continue
 		}
 		slices.Sort(f.names)

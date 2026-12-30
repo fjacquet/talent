@@ -2303,7 +2303,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, required: [start], properties: { start: { type: string, maxLength: 200 } } }
+            schema: { type: object, additionalProperties: false, required: [start], properties: { start: { type: string, maxLength: 100 } } }
       responses:
         "204": { description: Kept }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -3576,7 +3576,7 @@ components:
             type: object
             additionalProperties: false
             properties:
-              site: { type: string, maxLength: 253, description: "A DNS name with a dot, such as example.org" }
+              site: { type: string, maxLength: 2000, description: "A DNS name with a dot, such as example.org, or an address that holds one" }
               image: { type: string, contentEncoding: base64 }
     Token:
       required: true
@@ -4513,7 +4513,7 @@ components:
       required: [name, starts]
       properties:
         name: { type: string, maxLength: 100 }
-        starts: { type: array, minItems: 1, maxItems: 20, items: { type: string, maxLength: 200 }, description: "Kept without case, accents nor signs; one start is in one alias" }
+        starts: { type: array, minItems: 1, maxItems: 20, items: { type: string, maxLength: 100 }, description: "Kept without case, accents nor signs; one start is in one alias" }
         category_id: { type: [string, "null"], format: uuid }
     AliasProposal:
       type: object

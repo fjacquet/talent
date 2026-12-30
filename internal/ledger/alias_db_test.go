@@ -55,6 +55,14 @@ func TestAliasIsTheFamilysAndItsPayeesAreThoseInSight(t *testing.T) {
 	if len(list) != 1 || list[0].Name != "Other" || !slices.Equal(list[0].Starts, []string{"modele", "autre"}) || list[0].Category == nil || *list[0].Category != b.Fees {
 		t.Errorf("%+v", list)
 	}
+	into, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Into", Sense: "expense"})
+	b.must(err)
+	b.must(b.MergeCategory(ctx, b.Alice, b.Fees, into.ID))
+	list, _, err = b.Aliases(ctx, b.Alice)
+	b.must(err)
+	if len(list) != 1 || list[0].Category == nil || *list[0].Category != into.ID {
+		t.Errorf("after the merge of its category: %+v", list)
+	}
 	b.must(b.DeleteAlias(ctx, b.Bruno, id))
 	if err := b.DeleteAlias(ctx, b.Bruno, id); !errors.Is(err, ledger.ErrNotFound) {
 		t.Error(err)

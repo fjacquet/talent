@@ -75,7 +75,7 @@ export function Payees() {
       </Link>
       {!query.data || !categories.data || !aliases.data ? (
         <Pending queries={[query, categories, aliases]} />
-      ) : query.data.length === 0 ? (
+      ) : query.data.length === 0 && aliases.data.aliases.length === 0 ? (
         <p className="card">{t('payeesNone')}</p>
       ) : (
         <>
@@ -83,7 +83,7 @@ export function Payees() {
             <span>{t('payeesSearch')}</span>
             <input type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
           </label>
-          {shown.length === 0 && <p className="card">{t('noMatch')}</p>}
+          {shown.length === 0 && !aliases.data.aliases.some((a) => fold(a.name).includes(fold(search.trim()))) && <p className="card">{t('noMatch')}</p>}
           {!search.trim() && <Proposals proposals={aliases.data.proposals} onOpen={setDraft} />}
           {aliases.data.aliases
             // One without payee in sight is still there to change.
@@ -116,7 +116,7 @@ export function Payees() {
           {rest.length > 0 && list(rest, t('payees'))}
         </>
       )}
-      {draft && <AliasForm key={draft.id ?? draft.name} alias={draft} payees={query.data?.map((p) => p.name) ?? []} onClose={() => setDraft(undefined)} />}
+      {draft && <AliasForm key={draft.id ?? draft.name} alias={draft} others={aliases.data?.aliases.filter((a) => a.id !== draft.id).flatMap((a) => a.starts) ?? []} payees={query.data?.map((p) => p.name) ?? []} onClose={() => setDraft(undefined)} />}
       {current && <Editor key={current.id} payee={current} all={query.data!} usual={usual(current)} onClose={() => setOpen(undefined)} />}
     </Page>
   )

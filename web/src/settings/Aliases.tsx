@@ -17,7 +17,7 @@ import { begins, startsOf, type Proposal } from './payeeAlias'
 
 export type Draft = { id?: string; name: string; starts: string[]; category_id?: string }
 
-export function AliasForm({ alias, payees, onClose }: { alias: Draft; payees: string[]; onClose: () => void }) {
+export function AliasForm({ alias, others, payees, onClose }: { alias: Draft; others: string[]; payees: string[]; onClose: () => void }) {
   const { t } = useTranslation()
   const { space } = useSession()
   const refresh = useRefresh()
@@ -28,7 +28,7 @@ export function AliasForm({ alias, payees, onClose }: { alias: Draft; payees: st
   const [category, setCategory] = useState(alias.category_id ?? '')
   const [deleting, setDeleting] = useState(false)
   const starts = startsOf(text)
-  const taken = payees.filter((p) => begins(p, starts))
+  const taken = payees.filter((p) => begins(p, starts, others))
   if (deleting) {
     return (
       <Confirm

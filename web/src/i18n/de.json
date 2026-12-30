@@ -162,7 +162,7 @@
   "error_undo_blocked": "Rückgängig machen nicht möglich: Inzwischen hat sich etwas geändert. Korrigieren Sie von Hand.",
   "error_undo_outdated": "Ihre letzte Aktion ist nicht mehr die angezeigte. Sehen Sie nochmals nach, bevor Sie sie rückgängig machen.",
   "error_version_conflict": "Inzwischen geändert: Nichts wurde geschrieben. Öffnen Sie erneut, um die neue Version zu sehen.",
-  "error_site_invalid": "Dieser Name einer Website ist ungültig. Geben Sie ihn wie «example.org» ein, ohne «https://».",
+  "error_site_invalid": "Diese Adresse einer Website ist ungültig. Zum Beispiel «example.org».",
   "error_logo_not_found": "Auf dieser Website wurde kein Logo gefunden. Versuchen Sie einen anderen Namen oder senden Sie ein Bild.",
   "error_image_invalid": "Dieses Bild wird nicht akzeptiert. Senden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild mit höchstens 512 KB und 1024 Pixeln Seitenlänge.",
   "error_amount_scale": "Dieser Betrag hat zu viele Nachkommastellen für die Währung. Korrigieren Sie ihn.",
