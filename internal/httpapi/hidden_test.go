@@ -106,7 +106,7 @@ func answers(t *testing.T, person, hidden int) string {
 	call("PATCH", "/spaces/{space}/operations/"+id, `{"version":1,"note":"n"}`)
 	for _, path := range []string{"/members", "/accounts", "/categories", "/operations", "/operations/" + id, "/operations/" + id + "/history",
 		"/payees?prefix=a", "/summary?from=2026-01-01", "/reports/spending?by=category", "/reports/spending?by=payee",
-		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12",
+		"/reports/spending?by=account", "/reports/net-worth?step=month&from=2026-01-01", "/reports/net-worth?step=month&from=2026-01-01&securities=true", "/reports/forecast?months=12",
 		"/operations?category=none&side=spent", "/operations?payee=none&side=received",
 		"/operations?text=1&or_amount=1&amount_currency=CHF", "/operations?amount_gte=1&amount_lte=1", "/copy",
 		"/reports/net-worth?step=auto&account=" + account,
@@ -138,7 +138,7 @@ func answers(t *testing.T, person, hidden int) string {
 	call("PUT", "/spaces/{space}/holdings/"+holding+"/prices", `{"day":"2026-02-02","price":"3"}`)
 	call("POST", "/spaces/{space}/prices", `{"data":"symbol;day;price;currency\nHID1;2026-02-03;4;CHF\n"}`)
 	for _, path := range []string{"/accounts", "/accounts/" + invest + "/portfolio", "/holdings/" + holding,
-		"/reports/net-worth?step=month&from=2026-01-01", "/reports/forecast?months=12", "/reports/net-worth?step=auto&account=" + invest,
+		"/reports/net-worth?step=month&from=2026-01-01", "/reports/net-worth?step=month&from=2026-01-01&securities=true", "/reports/forecast?months=12", "/reports/net-worth?step=auto&account=" + invest,
 		"/reports/situation", "/portfolio", "/todo"} {
 		call("GET", "/spaces/{space}"+path, "")
 	}

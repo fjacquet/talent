@@ -4572,9 +4572,11 @@ export interface paths {
                 query: {
                     /** @description That account alone, in the total or not; 404 when one does not read it */
                     account?: string;
+                    /** @description The value of the positions alone, without any money: every account of securities one reads, in the total or not, a closed one until the day before its closing. Not with account */
+                    securities?: "true";
                     /** @description auto: the finest of day, week, month and quarter that keeps at most 400 points */
                     step: "day" | "week" | "month" | "quarter" | "year" | "auto";
-                    /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks */
+                    /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts of the line; at most 400 days or weeks */
                     from?: string;
                     /** @description Absent or later than today: today. Only when absent does the last point also take in what is dated tomorrow, as balances do */
                     to?: string;
@@ -9198,12 +9200,14 @@ export interface components {
                     date: string;
                     /** @description Absent when nothing of the currency is known: positions without any price and no money, or no account open on that day */
                     balance?: components["schemas"]["Money"];
+                    /** @description The part of balance made of positions, zero once all is sold. Absent when no position is valued on that day, and with securities=true, where balance is that part */
+                    securities?: components["schemas"]["Money"];
                     /** @description Holdings without a price on that day, not counted */
                     unpriced?: string[];
                 }[];
             }[];
             out_of_range?: string[];
-            /** @description Accounts of which one sees the balance alone */
+            /** @description Accounts of which one sees the balance alone; with securities=true, those of securities */
             left_out: number;
         };
         UndoPreview: {

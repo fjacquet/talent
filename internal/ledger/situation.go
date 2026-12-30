@@ -241,7 +241,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 			since = today
 		}
 		out.Since = Date(since.Format(time.DateOnly))
-		if out.LeftOut, err = leftOut(ctx, tx, since, nil); err != nil {
+		if out.LeftOut, err = leftOut(ctx, tx, since, NetWorthQuery{}); err != nil {
 			return err
 		}
 		latest, err := s.latest(ctx, tx)
@@ -280,7 +280,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 			return err
 		}
 
-		open, of, err := s.securities(ctx, tx, nil)
+		open, of, err := s.securities(ctx, tx, NetWorthQuery{})
 		if err != nil {
 			return err
 		}

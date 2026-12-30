@@ -1969,8 +1969,9 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: account, in: query, schema: { type: string, format: uuid }, description: "That account alone, in the total or not; 404 when one does not read it" }
+        - { name: securities, in: query, schema: { type: string, enum: ["true"] }, description: "The value of the positions alone, without any money: every account of securities one reads, in the total or not, a closed one until the day before its closing. Not with account" }
         - { name: step, in: query, required: true, schema: { type: string, enum: [day, week, month, quarter, year, auto] }, description: "auto: the finest of day, week, month and quarter that keeps at most 400 points" }
-        - { name: from, in: query, schema: { type: string, format: date }, description: "Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks" }
+        - { name: from, in: query, schema: { type: string, format: date }, description: "Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts of the line; at most 400 days or weeks" }
         - { name: to, in: query, schema: { type: string, format: date }, description: "Absent or later than today: today. Only when absent does the last point also take in what is dated tomorrow, as balances do" }
       responses:
         "200":
@@ -4591,9 +4592,10 @@ components:
                   properties:
                     date: { type: string, format: date }
                     balance: { $ref: "#/components/schemas/Money", description: "Absent when nothing of the currency is known: positions without any price and no money, or no account open on that day" }
+                    securities: { $ref: "#/components/schemas/Money", description: "The part of balance made of positions, zero once all is sold. Absent when no position is valued on that day, and with securities=true, where balance is that part" }
                     unpriced: { type: array, items: { type: string }, description: "Holdings without a price on that day, not counted" }
         out_of_range: { type: array, items: { type: string } }
-        left_out: { type: integer, description: Accounts of which one sees the balance alone }
+        left_out: { type: integer, description: "Accounts of which one sees the balance alone; with securities=true, those of securities" }
     UndoPreview:
       type: object
       additionalProperties: false
