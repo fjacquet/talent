@@ -5,14 +5,13 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 	"go.yaml.in/yaml/v3"
-	"golang.org/x/text/unicode/norm"
+
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // KnownFiles are the three files of camt-csv and sites.yaml, as they are; each may be absent. Creditors name who
@@ -40,25 +39,9 @@ type KnownResult struct {
 }
 
 const (
-	maxLabel   = 200
 	maxWritten = 400
 	shownKnown = 50
 )
-
-// labelKey writes a text of a bank for comparison: words in lower case, without accents or signs.
-func labelKey(text string) string {
-	var b strings.Builder
-	for _, r := range norm.NFKD.String(text) {
-		switch {
-		case unicode.Is(unicode.Mn, r):
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			b.WriteRune(unicode.ToLower(r))
-		default:
-			b.WriteByte(' ')
-		}
-	}
-	return strings.Join(strings.Fields(b.String()), " ")
-}
 
 type knownKey struct{ kind, sense, label string }
 

@@ -50,12 +50,6 @@ func sideName(spent bool) string {
 	return "received"
 }
 
-// addMonths keeps the day, or takes the last one of a month that is too short.
-func addMonths(d time.Time, n int) time.Time {
-	first := time.Date(d.Year(), d.Month()+time.Month(n), 1, 0, 0, 0, 0, time.UTC)
-	return first.AddDate(0, 0, min(d.Day(), first.AddDate(0, 1, -1).Day())-1)
-}
-
 func (l budgetLine) months() int {
 	if l.Unit == "year" {
 		return 12 * l.Every

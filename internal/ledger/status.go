@@ -6,23 +6,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 // The states of transitions.md, and the changes between them.
-
-// Date is a civil day, "2026-03-31", without any time zone.
-type Date string
-
-// text is the day, or "" when there is none.
-func (d *Date) text() string {
-	if d == nil {
-		return ""
-	}
-	return string(*d)
-}
 
 // effective is the day an operation counts on: of the operation, else of the booking.
 func (o *Operation) effective() Date {

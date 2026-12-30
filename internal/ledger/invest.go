@@ -12,10 +12,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 // The holdings of an account and their movements. A movement and its money operation are written,
@@ -1148,88 +1149,6 @@ func (s *Service) ImportPrices(ctx context.Context, who store.Who, data string) 
 		return writeImported(ctx, tx, seq, priced, prices)
 	})
 	return out, err
-}
-
-// TradeRef is how an operation shows the movement it is the money of. Computed for who asks and never
-// kept in the history.
-type TradeRef struct {
-	ID      uuid.UUID `json:"id"`
-	Holding uuid.UUID `json:"holding_id"`
-	Name    string    `json:"name"`
-	Kind    string    `json:"kind"`
-}
-
-func (s *Service) decorateTrades(ctx context.Context, tx pgx.Tx, ops []*Operation) error {
-	ids := make([]uuid.UUID, len(ops))
-	for i, o := range ops {
-		o.Trade, ids[i] = nil, o.ID
-	}
-	rows, err := tx.Query(ctx, `SELECT t.operation_id, t.id, t.holding_id, h.name, t.kind FROM trade t
-		JOIN holding h ON h.space_id = t.space_id AND h.id = t.holding_id
-		WHERE t.space_id = `+curSpace+" AND t.operation_id = ANY($1)"+s.readable("t"), ids)
-	if err != nil {
-		return err
-	}
-	of := map[uuid.UUID]*TradeRef{}
-	var op uuid.UUID
-	var r TradeRef
-	if _, err := pgx.ForEachRow(rows, []any{&op, &r.ID, &r.Holding, &r.Name, &r.Kind}, func() error {
-		ref := r
-		of[op] = &ref
-		return nil
-	}); err != nil {
-		return err
-	}
-	for _, o := range ops {
-		o.Trade = of[o.ID]
-	}
-	return nil
-}
-
-// guardTrade refuses to change, outside its movement, what an operation of a movement says. A bank link,
-// a clearing, a statement, a payee and a note act on it as on any other; a link keeps the day of the
-// movement, the day of the bank being that of the booking.
-func guardTrade(ctx context.Context, tx pgx.Tx, action string, old, next *Operation) error {
-	var owned bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+curSpace+" AND operation_id = $1)",
-		old.ID).Scan(&owned); err != nil || !owned {
-		return err
-	}
-	if next != nil && action != "update" && action != "undo" {
-		next.OperatedOn = old.OperatedOn
-	}
-	// What each line moves; the categories of a dividend are free.
-	moved := func(o *Operation) (out []string) {
-		for _, l := range o.Splits {
-			out = append(out, l.Kind+" "+l.Amount.String())
-		}
-		slices.Sort(out)
-		return out
-	}
-	if next == nil || next.Account != old.Account || !sameMoney(&next.Amount, &old.Amount) || !same(next.OperatedOn, old.OperatedOn) ||
-		!sameMoney(next.Original, old.Original) || (next.State == "cancelled") != (old.State == "cancelled") ||
-		!slices.Equal(moved(next), moved(old)) {
-		return conflict("operation_of_trade")
-	}
-	return nil
-}
-
-// positionsAllow refuses a change of an account that its movements forbid: another type while it has
-// holdings, an opening after one of them.
-func positionsAllow(ctx context.Context, tx pgx.Tx, account uuid.UUID, p AccountPatch) error {
-	var holdings, early bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM holding WHERE space_id = "+curSpace+" AND account_id = $1),"+
-		" EXISTS (SELECT FROM trade WHERE space_id = "+curSpace+" AND account_id = $1 AND day < $2::text::date)",
-		account, p.OpeningDate).Scan(&holdings, &early); err != nil {
-		return err
-	}
-	switch {
-	case holdings && p.Type != nil && *p.Type != "invest":
-		return conflict("has_positions")
-	case early:
-		return &ErrRule{Code: "before_opening"}
-	}
-	return nil
 }
 
 // holdsPositions reports a quantity that is left in an account.

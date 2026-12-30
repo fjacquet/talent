@@ -11,10 +11,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -82,17 +83,6 @@ type Schedule struct {
 // Replayed reports that a creation was already done and nothing was written.
 func (s Schedule) Replayed() bool { return s.replayed }
 
-// ScheduleRef says which occurrence of which series an operation is. It is computed for who asks and
-// never kept in the history.
-type ScheduleRef struct {
-	ID uuid.UUID `json:"id"`
-	// Day is the day of the rule, which the operation may have left.
-	Day    Date `json:"day"`
-	Remind int  `json:"remind_days"`
-	// Apart: still planned, and no longer what the series writes.
-	Apart bool `json:"apart,omitempty"`
-}
-
 // series is a row of schedule, as the history and the export keep it.
 type series struct {
 	ID        uuid.UUID  `json:"id"`
@@ -133,12 +123,6 @@ type seriesState struct {
 	To     *uuid.UUID `json:"to_account_id,omitempty"`
 	Series *series    `json:"schedule"`
 	Marks  []mark     `json:"marks,omitempty"`
-}
-
-// day is today as a Date.
-func (s *Service) day(ctx context.Context, tx pgx.Tx) (Date, error) {
-	t, err := s.today(ctx, tx)
-	return Date(t.Format(time.DateOnly)), err
 }
 
 // readableSeries says again in SQL which series row-level security shows.

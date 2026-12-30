@@ -7,9 +7,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/money"
-	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // The history of the operations, and taking back one's own actions.
@@ -76,60 +76,10 @@ func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (lis
 	return list, err
 }
 
-// UndoOperation is the operation an undo acts on, in short.
-type UndoOperation struct {
-	ID      uuid.UUID   `json:"id"`
-	Account uuid.UUID   `json:"account_id"`
-	Amount  money.Money `json:"amount"`
-	Payee   string      `json:"payee,omitempty"`
-	Date    Date        `json:"date"`
-}
-
-// UndoPreview is the next action the caller can take back. Without ActionRef there is none. Reason says
-// in general terms why it is not possible.
-type UndoPreview struct {
-	ActionRef uuid.UUID      `json:"action_ref,omitzero"`
-	Action    string         `json:"action,omitempty"`
-	Possible  bool           `json:"possible"`
-	Reason    string         `json:"reason,omitempty"`
-	Operation *UndoOperation `json:"operation,omitempty"`
-	// Import is set when the action is an import: the undo takes back all of it, not only Operation.
-	Import *UndoneImport `json:"import,omitempty"`
-	// Schedule is set when the action is on a series, which goes back with what it wrote.
-	Schedule *UndoneSchedule `json:"schedule,omitempty"`
-	// Merge is set when the action is a merge.
-	Merge *UndoneMerge `json:"merge,omitempty"`
-	// Trade is set when the action is on a movement of securities.
-	Trade *UndoneTrade `json:"trade,omitempty"`
-	// Restores is what will be there after the undo, one per operation; an operation that will
-	// disappear is not in it.
-	Restores []Operation `json:"restores,omitempty"`
-}
-
-// UndoneImport is the import an undo would take back.
-type UndoneImport struct {
-	ID         uuid.UUID `json:"id"`
-	FileName   string    `json:"file_name"`
-	Operations int       `json:"operations"`
-}
-
-// UndoneSchedule is the series an undo acts on, in short. Action is "create", "update" or "delete".
-type UndoneSchedule struct {
-	ID     uuid.UUID   `json:"id"`
-	Action string      `json:"action"`
-	Payee  string      `json:"payee,omitempty"`
-	Amount money.Money `json:"amount"`
-}
-
 // UndoResult is what an undo left; an operation that it removed is not in it.
 type UndoResult struct {
 	ActionRef  uuid.UUID   `json:"action_ref"`
 	Operations []Operation `json:"operations"`
-}
-
-// reversal brings one operation from what it is to what it will be, nil when it will be gone.
-type reversal struct {
-	current, target *Operation
 }
 
 // plan finds the next action to undo, under the number seq. next is the number that write gave: the
@@ -231,24 +181,6 @@ func confirmedByServer(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err
 		JOIN change_log run ON run.space_id = later.space_id AND run.seq = later.seq AND run.object = 'schedule'
 		  AND run.action = 'run'
 		WHERE mine.space_id = `+curSpace+` AND mine.seq = $1 AND mine.object = 'operation')`, seq).Scan(&yes)
-	return yes, err
-}
-
-// clearedForGood reports that a statement has cleared an operation of the action seq, or of a later
-// one still standing, so that the action can never be undone. A statement marks without a new version:
-// the mark shows between what one standing action left and what the next one found, or what is there
-// now. No undo goes back across that gap, and unmarking by hand is undone to the mark again.
-func clearedForGood(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM (
-		  SELECT c.after, lead(c.seq) OVER w AS later, lead(c.before->>'cleared_by') OVER w AS found, o.cleared_by
-		  FROM change_log c LEFT JOIN operation o ON o.space_id = c.space_id AND o.id = c.object_id
-		  WHERE c.space_id = `+curSpace+` AND c.object = 'operation' AND c.seq >= $1 AND c.undoes IS NULL
-		    AND c.object_id IN (SELECT object_id FROM change_log WHERE space_id = `+curSpace+`
-		      AND seq = $1 AND author = `+curUser+` AND object = 'operation')
-		    AND NOT EXISTS (SELECT FROM change_log u WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)
-		  WINDOW w AS (PARTITION BY c.object_id ORDER BY c.seq, c.version, c.after IS NULL DESC)) x
-		WHERE x.after IS NOT NULL AND x.after->>'cleared_by' IS NULL
-		  AND CASE WHEN x.later IS NULL THEN x.cleared_by IS NOT NULL ELSE x.found IS NOT NULL END)`, seq).Scan(&yes)
 	return yes, err
 }
 
@@ -621,51 +553,6 @@ func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *scheduleChan
 		}
 	}
 	return steps, restores, nil
-}
-
-// clearedSince reports a mark that the action did not leave: a statement clears without a new
-// version, and what it cleared is not taken back.
-func clearedSince(current, left *Operation) bool {
-	return current.ClearedBy != nil && (left == nil || left.ClearedBy == nil)
-}
-
-// unchangedSince reports that an object of version current still says what an action left as version
-// left: changed and changed back counts as not changed.
-func unchangedSince(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, current, left int) (bool, error) {
-	if current == left {
-		return true, nil
-	}
-	effective, err := effectiveVersion(ctx, tx, object, id, current)
-	return err == nil && effective == left, err
-}
-
-// effectiveVersion follows the undos back: what an undo left is what the action it undid had found, so
-// an operation that was changed and changed back counts as not changed. 0 when the history is out of sight.
-func effectiveVersion(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, version int) (int, error) {
-	rows, err := tx.Query(ctx, `SELECT seq, version, coalesce(undoes, 0), coalesce((before->>'version')::int, 0)
-		FROM change_log WHERE space_id = `+curSpace+` AND object = $2 AND object_id = $1`, id, object)
-	if err != nil {
-		return 0, err
-	}
-	undid, found := map[int]int64{}, map[int64]int{}
-	var seq, undoes int64
-	var v, was int
-	_, err = pgx.ForEachRow(rows, []any{&seq, &v, &undoes, &was}, func() error {
-		undid[v] = undoes
-		if was > 0 {
-			found[seq] = was
-		}
-		return nil
-	})
-	// Each step goes to an older version.
-	for err == nil && undid[version] != 0 {
-		was, ok := found[undid[version]]
-		if !ok || was >= version {
-			return 0, nil
-		}
-		version = was
-	}
-	return version, err
 }
 
 // errDiscard rolls a preview back.

@@ -9,20 +9,14 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/money"
-	"github.com/jackc/pgx/v5"
 )
 
 // What the positions add to the accounts, the totals and the net worth. Each position is valued in the
 // currency of its last price and rounded there; nothing is converted.
-
-// Unpriced names what a figure lacks, for want of a price: a holding to who reads its account, else no
-// more than the currency.
-type Unpriced struct {
-	Currency string `json:"currency"`
-	Name     string `json:"name,omitempty"`
-}
 
 // held is one holding as valuation_facts gives it.
 type held struct {
@@ -158,7 +152,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 			switch values, known := h.worth([]string{string(day)}); {
 			case !known[0]:
 			case values[0] == nil:
-				a.unpriced(h)
+				unpriced(a, h)
 			default:
 				add(*values[0])
 			}
@@ -176,12 +170,8 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 	return nil
 }
 
-func (a *Account) unpriced(h *held) {
+func unpriced(a *Account, h *held) {
 	a.Unpriced = append(a.Unpriced, Unpriced{h.currency, h.name})
-}
-
-func compareUnpriced(a, b Unpriced) int {
-	return cmp.Or(cmp.Compare(a.Currency, b.Currency), cmp.Compare(a.Name, b.Name))
 }
 
 func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }

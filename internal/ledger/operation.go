@@ -9,9 +9,10 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 // Operation is what the API answers and what the history keeps: everything needed to bring it back.
@@ -165,10 +166,6 @@ func sameLines(a, b []Split) bool {
 
 func same[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }
 
-func sameMoney(a, b *money.Money) bool {
-	return a == b || a != nil && b != nil && a.Currency == b.Currency && a.String() == b.String()
-}
-
 // draft is the operation that in asks for, before the books are consulted.
 func (in OperationInput) draft() (o Operation, err error) {
 	switch {
@@ -202,14 +199,6 @@ func checkCurrency(o *Operation, currency string) error {
 		return &ErrRule{Code: "currency_mismatch"}
 	}
 	return nil
-}
-
-func accountCurrency(ctx context.Context, tx pgx.Tx, account uuid.UUID) (currency string, err error) {
-	err = tx.QueryRow(ctx, "SELECT currency FROM account WHERE space_id = "+curSpace+" AND id = $1", account).Scan(&currency)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrNotFound
-	}
-	return currency, err
 }
 
 // CreateOperation enters one operation. Sent again with the same content it answers the operation as
