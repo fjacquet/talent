@@ -12,6 +12,7 @@ import (
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -172,7 +173,7 @@ func changes(then, now []part) []SituationLine {
 
 // entered says that securities of h were entered or taken out by hand after since, up to upTo: what
 // that changes is neither gain nor loss, and nothing is estimated.
-func entered(h *Held, since, upTo string) bool {
+func entered(h *securities.Held, since, upTo string) bool {
 	return slices.ContainsFunc(h.Trades, func(t invest.Trade) bool {
 		return t.Day > since && t.Day <= upTo && (t.Kind == "in" || t.Kind == "out")
 	})
@@ -234,7 +235,7 @@ func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]str
 // holdingParts gives what each holding is worth on the two days, now and then; currencies are those of
 // the accounts, in which their buys and sales were paid. An account closed by the first day, or opened
 // after upTo, has none.
-func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*Held, currencies map[uuid.UUID]string,
+func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*securities.Held, currencies map[uuid.UUID]string,
 	paid map[string]movement, days []string, upTo string) (now, then []part) {
 	for account, holdings := range of {
 		// The positions of an account closed since are empty today.

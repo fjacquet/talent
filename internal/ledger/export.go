@@ -14,9 +14,12 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -52,23 +55,23 @@ type Document struct {
 	Statements []ExportStatement  `json:"statements"`
 	Schedules  []ExportSchedule   `json:"schedules"`
 	// Budgets are those the person sees, and Goals their own.
-	Budgets    []ExportBudget      `json:"budgets"`
-	Goals      []ExportGoal        `json:"goals"`
-	Loans      []ExportLoan        `json:"loans,omitempty"`
-	Claims     []ExportClaim       `json:"claims,omitempty"`
-	Ignored    []ExportIgnored     `json:"ignored_regulars,omitempty"`
-	Reports    []SavedReport       `json:"saved_reports"`
-	Rules      []ImportRule        `json:"import_rules"`
-	Holdings   []Holding           `json:"holdings,omitempty"`
-	Trades     []Trade             `json:"trades,omitempty"`
-	Prices     []ExportPrice       `json:"prices,omitempty"`
-	Quotes     []ExportQuote       `json:"quotes,omitempty"`
-	Splits     []ExportSplit       `json:"quote_splits,omitempty"`
-	Operations []entries.Operation `json:"operations,omitempty"`
-	BankLines  []ExportBankLine    `json:"bank_lines,omitempty"`
-	Links      []ExportAllocation  `json:"allocations,omitempty"`
-	Entries    []ExportEntry       `json:"history_entries,omitempty"`
-	History    []ExportChange      `json:"history,omitempty"`
+	Budgets    []ExportBudget       `json:"budgets"`
+	Goals      []ExportGoal         `json:"goals"`
+	Loans      []ExportLoan         `json:"loans,omitempty"`
+	Claims     []ExportClaim        `json:"claims,omitempty"`
+	Ignored    []ExportIgnored      `json:"ignored_regulars,omitempty"`
+	Reports    []SavedReport        `json:"saved_reports"`
+	Rules      []ImportRule         `json:"import_rules"`
+	Holdings   []securities.Holding `json:"holdings,omitempty"`
+	Trades     []securities.Trade   `json:"trades,omitempty"`
+	Prices     []ExportPrice        `json:"prices,omitempty"`
+	Quotes     []ExportQuote        `json:"quotes,omitempty"`
+	Splits     []ExportSplit        `json:"quote_splits,omitempty"`
+	Operations []entries.Operation  `json:"operations,omitempty"`
+	BankLines  []ExportBankLine     `json:"bank_lines,omitempty"`
+	Links      []ExportAllocation   `json:"allocations,omitempty"`
+	Entries    []ExportEntry        `json:"history_entries,omitempty"`
+	History    []ExportChange       `json:"history,omitempty"`
 }
 
 type ExportPerson struct {
@@ -170,7 +173,7 @@ type ExportGoal struct {
 // ExportLoan is the terms of a loan account, with what recorded its instalments.
 type ExportLoan struct {
 	Account uuid.UUID `json:"account_id"`
-	LoanTerms
+	loans.LoanTerms
 	Records []ExportInstalment `json:"records,omitempty"`
 }
 
@@ -517,12 +520,12 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 		return nil, err
 	}
 	for i := range list {
-		t, err := s.LoanTermsTx(ctx, tx, list[i].Account, currencies[i])
+		t, err := s.TermsTx(ctx, tx, list[i].Account, currencies[i])
 		if err != nil {
 			return nil, err
 		}
 		list[i].LoanTerms = *t
-		records, err := LoanRecordsTx(ctx, tx, list[i].Account)
+		records, err := loans.LoanRecordsTx(ctx, tx, list[i].Account)
 		if err != nil {
 			return nil, err
 		}
@@ -611,9 +614,9 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 		}
 		for _, l := range b.Lines {
 			line := ExportBudgetLine{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit,
-				Starts: Day2date(l.Starts), Carry: l.Carry, Amounts: []ExportAmount{}}
+				Starts: budgets.DateOf(l.Starts), Carry: l.Carry, Amounts: []ExportAmount{}}
 			if l.Ends != nil {
-				end := Day2date(*l.Ends)
+				end := budgets.DateOf(*l.Ends)
 				line.Ends = &end
 			}
 			for _, a := range l.Amounts {
@@ -621,7 +624,7 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 				if err != nil {
 					return nil, err
 				}
-				line.Amounts = append(line.Amounts, ExportAmount{Day2date(a.From), m})
+				line.Amounts = append(line.Amounts, ExportAmount{budgets.DateOf(a.From), m})
 			}
 			x.Lines = append(x.Lines, line)
 		}

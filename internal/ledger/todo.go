@@ -6,8 +6,10 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -27,9 +29,9 @@ type Todo struct {
 	// Late are the planned operations whose day is past, oldest first; a transfer once.
 	Late []entries.Operation `json:"late"`
 	// Loans have an instalment past and not recorded.
-	Loans []LoanDue `json:"loans"`
+	Loans []loans.LoanDue `json:"loans"`
 	// Claims are open and old, oldest first.
-	Claims []Claim `json:"claims"`
+	Claims []claims.Claim `json:"claims"`
 }
 
 // ImportDue is an account whose latest bank line or imported movement, of the day Last, is old.
@@ -151,7 +153,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		if out.Loans, err = s.LoansDueTx(ctx, tx, ids, today); err != nil {
 			return err
 		}
-		out.Claims, err = s.LateClaimsTx(ctx, tx, ids, today)
+		out.Claims, err = s.LateTx(ctx, tx, ids, today)
 		return err
 	})
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -86,7 +87,7 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 		FROM operation o
 		JOIN payee e ON e.space_id = o.space_id AND e.id = o.payee_id
 		JOIN payee t ON t.space_id = e.space_id AND t.id = coalesce(e.merged_into, e.id)
-		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.state = 'posted' AND o.amount < 0`+NoTransfer("o")+`
+		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.state = 'posted' AND o.amount < 0`+claims.NoTransfer("o")+`
 		AND NOT EXISTS (SELECT FROM trade r WHERE r.space_id = o.space_id AND r.operation_id = o.id)
 		AND o.op_date BETWEEN $1::date AND $2::date
 		ORDER BY o.op_date, o.id`, today.AddDate(0, -regularHistory, 0), today)

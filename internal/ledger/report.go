@@ -12,9 +12,11 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -237,8 +239,8 @@ func bySize(a, b ReportRow) int {
 
 // NetWorthLine is the history of one currency.
 type NetWorthLine struct {
-	Currency string          `json:"currency"`
-	Points   []NetWorthPoint `json:"points"`
+	Currency string                  `json:"currency"`
+	Points   []budgets.NetWorthPoint `json:"points"`
 }
 
 // NetWorthReport says in LeftOut how many of the accounts the caller sees have no history for them.
@@ -312,7 +314,7 @@ func (s *Service) BalancesOf(condition string) string {
 
 // securities reads the accounts of securities of the line that the caller reads, with their opening day
 // and their closing day, "" when open, and what their positions are computed from.
-func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (map[uuid.UUID][2]string, map[uuid.UUID][]*Held, error) {
+func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (map[uuid.UUID][2]string, map[uuid.UUID][]*securities.Held, error) {
 	rows, err := tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+ClosedOn+"::text, '')"+base.Counted+
 		" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(1)+s.db.AtRead()+" AND a.type = 'invest'", q.Account)
 	if err != nil {
@@ -560,7 +562,7 @@ type valuation struct {
 
 // valuations gives what the holdings were worth on each day of texts on which their account, opened and
 // closed as open says, was there; the last day takes what is dated up to upTo.
-func valuations(of map[uuid.UUID][]*Held, open map[uuid.UUID][2]string, texts []string, upTo string) (out []valuation) {
+func valuations(of map[uuid.UUID][]*securities.Held, open map[uuid.UUID][2]string, texts []string, upTo string) (out []valuation) {
 	// The day that each step takes things up to.
 	until := slices.Clone(texts)
 	until[len(until)-1] = upTo
@@ -610,9 +612,9 @@ func netPointsOf(cash []cashSum, held []valuation, securities bool) netPoints {
 // netWorthLines makes the line of each currency from its points, over the days of texts, and names apart
 // the currencies with a figure that no amount can hold.
 func netWorthLines(points netPoints, texts []string) ([]NetWorthLine, []string) {
-	lines, bad := map[string][]NetWorthPoint{}, map[string]bool{}
+	lines, bad := map[string][]budgets.NetWorthPoint{}, map[string]bool{}
 	for currency, byDay := range points {
-		held := SortedKeys(byDay)
+		held := securities.SortedKeys(byDay)
 		for _, day := range texts {
 			// A step between two figures on which no account was open is a point without one.
 			if day < held[0] || day > held[len(held)-1] {
@@ -622,7 +624,7 @@ func netWorthLines(points netPoints, texts []string) ([]NetWorthLine, []string) 
 			if p == nil {
 				p = &netPoint{}
 			}
-			point := NetWorthPoint{Date: terms.Date(day)}
+			point := budgets.NetWorthPoint{Date: terms.Date(day)}
 			for _, figure := range []struct {
 				there bool
 				sum   *base.ApdSum

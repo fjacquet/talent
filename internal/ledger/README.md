@@ -10,17 +10,19 @@ The books of a space. It is being split into layered packages, held to their lay
 | `accounts` | Accounts, rights, members, opening, closing, IBAN |
 | `names` | Categories, payees, their aliases, the names the family knows, sites and logos of merchants |
 | `entries` | Operations, transfers, statuses, lists, bank links, statements, projects, what every undo shares |
+| `claims` | Expected refunds: what is asked back of expenses, and the money entries that paid it |
+| `loans` | Loan accounts: terms, table, instalments recorded; the computation is in `internal/loan` |
+| `budgets` | Budgets, periods, goals, provisions, running sums |
+| `securities` | Positions, movements, quotes, market indices; the computation itself is `internal/invest` |
 
 What has not moved yet is in one Go package, where the file prefix says the domain.
 
 | Prefix | Domain |
 |---|---|
 | `import_` | Bank and securities files, history of another application, merchant suggestions |
-| `invest_` | Positions, movements, quotes, market indices |
-| `budget_` | Budgets, periods, goals, provisions, running sums |
 | `plan_` | Schedules, forecast, regular payments, what is left to spend, average month |
 | `tax_` | Tax file of a year, pension |
 | `export_` | Export as a ZIP, and reading it back |
 | `report_` | Saved reports, the year, the situation since a month |
 
-Without a prefix: loans, claims, undo, merge, what is left to do.
+Without a prefix: undo, merge, what is left to do.

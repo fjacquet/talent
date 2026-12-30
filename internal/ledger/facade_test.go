@@ -41,13 +41,14 @@ func TestNewWiresEverything(t *testing.T) {
 		domain := s.Field(i).Elem()
 		visited[domain.Type().String()] = true
 		for j := range domain.NumField() {
-			if v := domain.Field(j); v.Kind() == reflect.Interface && v.IsNil() {
+			// A public one may stay nil: no Quotes asks nothing outside.
+			if v := domain.Field(j); v.Kind() == reflect.Interface && !domain.Type().Field(j).IsExported() && v.IsNil() {
 				t.Errorf("%s.%s is not filled", domain.Type(), domain.Type().Field(j).Name)
 			}
 		}
 	}
 	// A walk that finds no domain would pass whatever New leaves empty.
-	for _, name := range []string{"accounts.Service", "names.Service", "entries.Service"} {
+	for _, name := range []string{"accounts.Service", "names.Service", "entries.Service", "claims.Service", "loans.Service", "budgets.Service", "securities.Service"} {
 		if !visited[name] {
 			t.Errorf("%s was not visited", name)
 		}

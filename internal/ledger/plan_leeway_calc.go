@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -41,7 +42,7 @@ func leewayAccounts(flows []*flow) (accounts map[string][]leewayAccount, currenc
 }
 
 // leewayReport gives the figure of each currency of the accounts, save those in outOfRange.
-func leewayReport(today time.Time, accounts map[string][]leewayAccount, entries map[string][]dueEntry, goals []Goal,
+func leewayReport(today time.Time, accounts map[string][]leewayAccount, entries map[string][]dueEntry, goals []budgets.Goal,
 	usual map[string]money.Money, arrived map[string]map[uuid.UUID]money.Money, regular []Regular,
 	outOfRange []string) (out LeewayReport, err error) {
 	out = LeewayReport{Currencies: []Leeway{}, OutOfRange: slices.Clone(outOfRange)}
@@ -109,7 +110,7 @@ func (l Leeway) unscheduled(regular []Regular, accounts []leewayAccount) (*Unsch
 		if err != nil {
 			return nil, err
 		}
-		for k, on := 0, r.Next; l.before(on); on = Day2date(Rule{Every: r.Every, Unit: "month"}.nth(next, k)) {
+		for k, on := 0, r.Next; l.before(on); on = budgets.DateOf(Rule{Every: r.Every, Unit: "month"}.nth(next, k)) {
 			if out == nil {
 				out = &Unscheduled{About: money.Money{Currency: l.Currency}}
 			}
@@ -166,12 +167,12 @@ func (l Leeway) with(items ...LeewayItem) (_ Leeway, err error) {
 // two months worth at least half the usual one, or without a past half the largest. A refund planned alone
 // is no salary, and a bonus to come hides none. nil when none is planned.
 func incomeRunTo(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry, usual money.Money) (*LeewayIncome, error) {
-	day := Day2date(today)
+	day := budgets.DateOf(today)
 	var incomes []dueEntry
 	largest := *new(apd.Decimal).Set(&usual.Amount)
 	for _, e := range entries {
 		if counted[e.account] && e.stopped == uuid.Nil() && !e.transfer && e.amount.Amount.Sign() > 0 &&
-			e.on > day && e.on <= Day2date(base.AddMonths(today, 2)) {
+			e.on > day && e.on <= budgets.DateOf(base.AddMonths(today, 2)) {
 			incomes = append(incomes, e)
 			if usual.IsZero() && e.amount.Amount.Cmp(&largest) > 0 {
 				largest.Set(&e.amount.Amount)
@@ -205,8 +206,8 @@ type leewayPlan struct {
 // planned sorts out the entries, given by day: what is taken off before the income, what comes late, what
 // covers a goal and the fees of the transfers between two accounts counted. zero is of their currency.
 func (l Leeway) planned(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry, zero money.Money) (out leewayPlan, err error) {
-	day := Day2date(today)
-	monthEnd := Day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
+	day := budgets.DateOf(today)
+	monthEnd := budgets.DateOf(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
 	out = leewayPlan{late: []LeewayIncome{}, covering: map[uuid.UUID]money.Money{}, bills: map[string]money.Money{}}
 	stopped := map[uuid.UUID]bool{}
 	for _, e := range entries {
@@ -274,7 +275,7 @@ func (l Leeway) transferFees(counted map[uuid.UUID]bool, entries []dueEntry, zer
 
 // goalItems gives the lines of the goals of one currency, what they keep and then what they still ask.
 // covering, bills and arrived are what may cover a goal: each is used up once across the goals.
-func goalItems(currency string, goals []Goal, counted map[uuid.UUID]bool, covering map[uuid.UUID]money.Money,
+func goalItems(currency string, goals []budgets.Goal, counted map[uuid.UUID]bool, covering map[uuid.UUID]money.Money,
 	bills map[string]money.Money, arrived map[uuid.UUID]money.Money, zero money.Money) (_ []LeewayItem, err error) {
 	covering, bills, arrived = maps.Clone(covering), maps.Clone(bills), maps.Clone(arrived)
 	// A transfer that has arrived covers the effort of the goals with an amount of their own, until the
@@ -356,7 +357,7 @@ func perDay(today time.Time, until terms.Date, income bool, left, zero money.Mon
 		if _, err := down.Quantize(&quo, &quo, zero.Amount.Exponent); err != nil {
 			return 0, nil, err
 		}
-		each = AsMoney(&quo, left.Currency)
+		each = budgets.AsMoney(&quo, left.Currency)
 	}
 	return days, each, nil
 }
@@ -364,9 +365,9 @@ func perDay(today time.Time, until terms.Date, income bool, left, zero money.Mon
 // leeway computes the figure of one currency. accounts are those counted, entries what is planned in
 // that currency on any account, goals those of the caller, usual the income they are used to, if known,
 // and arrived what transfers brought this month to the accounts of goals that are not counted.
-func leeway(currency string, today time.Time, accounts []leewayAccount, entries []dueEntry, goals []Goal, usual money.Money,
+func leeway(currency string, today time.Time, accounts []leewayAccount, entries []dueEntry, goals []budgets.Goal, usual money.Money,
 	arrived map[uuid.UUID]money.Money) (out Leeway, err error) {
-	monthEnd := Day2date(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
+	monthEnd := budgets.DateOf(time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC))
 	zero, err := money.Parse("0", currency)
 	if err != nil {
 		return out, err

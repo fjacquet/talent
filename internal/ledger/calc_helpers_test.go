@@ -1,26 +1,28 @@
 package ledger
 
 import (
-	"errors"
 	"testing"
+	"time"
 
-	"github.com/fjacquet/talent/internal/ledger/terms"
+	"github.com/cockroachdb/apd/v3"
+
 	"github.com/fjacquet/talent/internal/money"
 )
 
-// code is the refusal that err holds, "" for none.
-func code(err error) string {
-	var rule *terms.ErrRule
-	var clash *terms.ErrConflict
-	switch {
-	case errors.As(err, &rule):
-		return rule.Code
-	case errors.As(err, &clash):
-		return clash.Code
-	case err != nil:
-		return err.Error()
+func day(s string) time.Time {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		panic(err)
 	}
-	return ""
+	return t
+}
+
+func dec(s string) apd.Decimal {
+	d, _, err := apd.NewFromString(s)
+	if err != nil {
+		panic(err)
+	}
+	return *d
 }
 
 func francs(t *testing.T, amount string) money.Money {
