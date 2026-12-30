@@ -71,6 +71,7 @@ func (a AliasIndex) Of(name string) *PayeeAlias {
 	return nil
 }
 
+// ByStart indexes the aliases of list by each of their starts.
 func ByStart(list []PayeeAlias) AliasIndex {
 	out := AliasIndex{}
 	for i := range list {
@@ -81,6 +82,7 @@ func ByStart(list []PayeeAlias) AliasIndex {
 	return out
 }
 
+// LoadAliasesTx reads the aliases of the space, by name. They are the family's: there is no right to check.
 func LoadAliasesTx(ctx context.Context, tx pgx.Tx) ([]PayeeAlias, error) {
 	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.starts, a.category_id, coalesce(c.sense, '')
 		FROM payee_alias a LEFT JOIN category c ON c.space_id = a.space_id AND c.id = a.category_id
@@ -300,7 +302,7 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 	}
 	families := map[string]*family{}
 	for _, n := range names {
-		n.Name = statement.CleanPayee(n.Name) // as guess reads it
+		n.Name = statement.CleanPayee(n.Name) // as Guess reads it
 		if have.Of(n.Name) != nil {
 			continue
 		}
@@ -342,5 +344,5 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 	return out[:min(maxProposals, len(out))]
 }
 
-// Words that say money went to or came from somebody rather than a shop.
+// Moves are words that say money went to or came from somebody rather than a shop.
 var Moves = WordSet("virement virt vir twint paypal transfer transfert ueberweisung überweisung uberweisung bonifico revolut to from")

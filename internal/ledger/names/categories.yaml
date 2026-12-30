@@ -8,8 +8,8 @@
 #           A category of that name, in any of the four, shows in the language of each person: so none of them
 #           is an everyday word of another language, which a family may have given to a category of its own.
 #   sense   expense, income or both (default: expense)
-#   icon    see Icons in internal/ledger/category.go (default: tag)
-#   color   see Colors in internal/ledger/category.go (default: slate)
+#   icon    see Icons in internal/ledger/names/category.go (default: tag)
+#   color   see Colors in internal/ledger/names/category.go (default: slate)
 #   shops   names filed here are shops as a rule: the search for logos may guess their site
 #   people  names filed here may be persons: they are never turned into an address
 #   dividends    the category a dividend is filed under

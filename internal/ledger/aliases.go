@@ -29,7 +29,6 @@ type (
 	LogoChoice      = names.LogoChoice
 	PayeeSuggestion = names.PayeeSuggestion
 	PayeeSummary    = names.PayeeSummary
-	UnknownLabel    = names.UnknownLabel
 	Wanted          = names.Wanted
 )
 
