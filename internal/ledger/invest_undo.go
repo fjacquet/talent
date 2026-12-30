@@ -240,15 +240,15 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 		u.trades = append(u.trades, step)
 	}
 
-	money, err := readLogged(ctx, tx, seq, "operation")
-	if len(money.ids) > 0 {
-		p.ActionRef = money.ref
+	ops, err := readLogged(ctx, tx, seq, "operation")
+	if len(ops.ids) > 0 {
+		p.ActionRef = ops.ref
 	}
 	if err != nil {
 		return p, u, err
 	}
-	for _, id := range money.ids {
-		step, reason, err := s.checkMoneyStep(ctx, tx, id, money)
+	for _, id := range ops.ids {
+		step, reason, err := s.checkMoneyStep(ctx, tx, id, ops)
 		if err != nil {
 			return p, u, err
 		}
@@ -262,7 +262,7 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 	}
 	var closed bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+curSpace+
-		" AND id = ANY($1) AND closed_at IS NOT NULL)", slices.Concat(moves.accounts, money.accounts)).Scan(&closed); err != nil {
+		" AND id = ANY($1) AND closed_at IS NOT NULL)", slices.Concat(moves.accounts, ops.accounts)).Scan(&closed); err != nil {
 		return p, u, err
 	}
 	if closed {
