@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Lint and Semgrep on what is pushed, when it holds code. Set by: make hooks
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+while read -r _ sha _ _; do
+  [[ $sha =~ ^0+$ ]] && continue # a branch that is deleted
+  files=$(git diff --name-only "origin/main...$sha")
+  [ -n "$files" ] || continue
+  if .github/changed.sh <<<"$files" | grep -qx code=true; then
+    exec make -j2 lint security
+  fi
+done

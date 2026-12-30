@@ -1,24 +1,30 @@
 name: ci
 
-# A pull request is checked once, not again for its push; main publishes the image.
+# A content is checked once, for what it changes: in its pull request, not again on main, which only
+# publishes the image. Before a release, by hand on main, everything runs: gh workflow run ci
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  # After a merge whose content already passed in its pull request, most checks are not run again.
-  # The Go and browser tests are: on main they run whole, the Go ones with the race detector, which
-  # pull requests leave out. Pull requests run the browser tests only when the screens or the API change.
-  tested:
+  changes:
     runs-on: ubuntu-latest
     outputs:
+      go: ${{ steps.files.outputs.go }}
+      code: ${{ steps.files.outputs.code }}
+      deploy: ${{ steps.files.outputs.deploy }}
       already: ${{ steps.look.outputs.already }}
-      screens: ${{ steps.screens.outputs.changed }}
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -27,31 +33,30 @@ jobs:
           persist-credentials: false
       - id: look
         uses: fjacquet/ci/actions/already-checked@101145c5b993e21a8c42aa53b71b95134936595b # main, 2026-12-28
-      - id: screens
-        if: github.event_name == 'pull_request'
+      - id: files
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          LIST: >-
+            ${{ github.event_name == 'pull_request' && format('pulls/{0}/files', github.event.pull_request.number)
+            || github.event_name == 'push' && format('compare/{0}...{1}', github.event.before, github.sha) || '' }}
         run: |
-          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
-          if grep -qE '^(web/|api/|internal/httpapi/|cmd/|\.github/workflows/ci\.yml$)' <<<"$files"; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
+          # No list, by hand or for want of an answer, or one that may be cut: everything is checked.
+          files=$([ -z "$LIST" ] || gh api --paginate "repos/$GITHUB_REPOSITORY/$LIST" \
+            --jq '(.files? // .)[] | .filename, (.previous_filename // empty)') || files=
+          [ "$(wc -l <<<"$files")" -lt 300 ] || files=
+          .github/changed.sh <<<"$files" | tee -a "$GITHUB_OUTPUT"
 
   go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.already != 'true'
     strategy:
       fail-fast: false
       matrix:
-        # The two packages with most tests are cut over several machines: shard is from 0 to shards-1.
-        # The domains of the ledger, one package each, share a machine.
+        # A new package comes to one of these by itself.
         include:
-          - { part: httpapi, shard: 0, shards: 3 }
-          - { part: httpapi, shard: 1, shards: 3 }
-          - { part: httpapi, shard: 2, shards: 3 }
-          - { part: ledger, shard: 0, shards: 2 }
-          - { part: ledger, shard: 1, shards: 2 }
-          - { part: domains }
-          - { part: rest }
+          - { part: httpapi, packages: /internal/httpapi$ }
+          - { part: ledger, packages: /internal/ledger($|/) }
+          - { part: rest, packages: /internal/(httpapi$|ledger($|/)), invert: -v }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,114 +65,48 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - if: matrix.shards
-        run: make go PKG=./internal/${{ matrix.part }} SHARD=${{ matrix.shard }} SHARDS=${{ matrix.shards }} RACE=${{ github.event_name == 'push' && '-race' || '' }}
-      # A new package comes to one of these two by itself.
-      - if: matrix.part == 'domains'
-        run: make go PKG="$(go list ./internal/ledger/... | grep -v '/internal/ledger$' | tr '\n' ' ')" RACE=${{ github.event_name == 'push' && '-race' || '' }}
-      - if: matrix.part == 'rest'
-        run: make go PKG="$(go list ./... | grep -vE '/internal/(httpapi$|ledger($|/))' | tr '\n' ' ')" RACE=${{ github.event_name == 'push' && '-race' || '' }}
+      - env:
+          RACE: ${{ github.event_name == 'workflow_dispatch' && '-race -p 2' || '' }}
+        run: make go RACE="$RACE" PKG="$(go list ./... | grep ${{ matrix.invert }} -E '${{ matrix.packages }}' | tr '\n' ' ')"
 
-  lint:
-    needs: tested
-    if: needs.tested.outputs.already != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      # Published ready to run: `make lint` compiles it.
-      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
-        with:
-          version: v2.16.0
-
-  security:
-    needs: tested
-    if: needs.tested.outputs.already != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: make security
-
-  vuln:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-      - run: make vuln
-
+  # The essential flows in the browser, tagged @essential; all of them before a release.
   web:
-    needs: tested
-    if: needs.tested.outputs.already != 'true'
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.already != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["--shard=1/2", "--shard=2/2"]' || '["--grep=@essential"]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: make web
-
-  e2e:
-    needs: tested
-    if: github.event_name == 'push' || needs.tested.outputs.screens == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: web/package-lock.json
       # Without --with-deps: the runner has the libraries, and the fonts it adds took up to 15 minutes.
-      - run: cd web && npm ci && npx playwright install chromium
-      - run: cd web && npm run e2e -- --shard=${{ matrix.shard }}/4
+      - run: cd web && npx playwright install --only-shell chromium
+      - run: cd web && npx playwright test ${{ matrix.tests }}
       # What the page showed: a failure seen only here cannot be guessed.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-${{ matrix.shard }}
+          name: e2e-${{ strategy.job-index }}
           path: web/test-results
+          if-no-files-found: ignore
           retention-days: 7
 
-  image:
-    needs: tested
-    if: needs.tested.outputs.already != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: deploy/test-image.sh
-
-  backup:
-    needs: tested
-    if: needs.tested.outputs.already != 'true'
+  # The image installed, updated and rolled back, then backed up and restored.
+  deploy:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true' && needs.changes.outputs.already != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -176,6 +115,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - run: deploy/test-image.sh
       - name: Install restic 0.20.0
         run: |
           mkdir "$RUNNER_TEMP/restic" && cd "$RUNNER_TEMP/restic"
@@ -186,11 +126,61 @@ jobs:
           echo "$PWD" >> "$GITHUB_PATH"
       - run: deploy/test-backup.sh
 
-  # Separate from "image", so that only this job, on main, can write packages.
+  # On each push these run on the machine of who pushes: make hooks.
+  static:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: make lint
+      - run: go vet -tags volume ./...
+      - run: make security
+      - run: make vuln
+
+  codeql:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, go, javascript-typescript]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+      - if: matrix.language == 'go'
+        run: go build ./...
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  # Separate from "deploy", so that only this job, on main, can write packages.
   publish:
-    # A check skipped because it had passed on the branch is no obstacle; one that failed is.
-    if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [tested, go, lint, security, vuln, web, e2e, image, backup]
+    # A check that was not needed is no obstacle; one that failed is.
+    if: >-
+      ${{ !failure() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && needs.changes.outputs.code == 'true' }}
+    needs: [changes, go, web, deploy, static, codeql]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -206,6 +196,8 @@ jobs:
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # A release checks again a content whose image is there already.
+          if docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA" >/dev/null 2>&1; then exit; fi
           # The default builder cannot make an image for two platforms.
           docker buildx create --use
           docker buildx build --platform linux/amd64,linux/arm64 --push \

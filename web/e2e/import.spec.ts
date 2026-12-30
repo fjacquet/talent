@@ -37,7 +37,7 @@ async function withDoubt(page: Page, space: string, courant: string) {
   )
 }
 
-test('a known account, a doubt, the balances, the bank text, the same file twice', async ({ page, server, authenticator: _ }) => {
+test('a known account, a doubt, the balances, the bank text, the same file twice', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   test.slow()
   const { space, courant } = await books(page, server)
   const file = await withDoubt(page, space, courant)
@@ -299,7 +299,7 @@ test('a transfer over two files, chosen together and read in the order of their 
   expect(list.operations.map((o) => o.transfer?.state)).toEqual(['complete', 'complete'])
 })
 
-test('taking an import back, and a refusal', async ({ page, server, authenticator: _ }) => {
+test('taking an import back, and a refusal', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   test.slow()
   const { space } = await books(page, server)
   const file = camt('mois.xml', iban, [[3, '-10.00', 'Kiosque'], [2, '-20.00', 'Librairie']])

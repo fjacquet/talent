@@ -15,7 +15,7 @@ async function fillAccount(page: Page, name: string, balance: string, currency =
   await button(page, 'Créer le compte').click()
 }
 
-test('first account', async ({ page, server, authenticator: _ }) => {
+test('first account', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   await expect(page.getByText('Votre famille est créée')).toBeVisible()
   await page.getByRole('link', { name: 'Créer un compte' }).click()

@@ -5,7 +5,7 @@ import { button, demo, expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
-test('export my data', async ({ page, server, authenticator: _ }) => {
+test('export my data', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
   const courant = (await account(page, space, 'Courant', 'CHF', '1000')).id

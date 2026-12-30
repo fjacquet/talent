@@ -34,7 +34,7 @@ async function give(page: Page, name: string, level: string, warns = false) {
   await expect(dialog(page)).toHaveCount(0)
 }
 
-test('invite, join a second family, share at each level, withdraw, leave', async ({ page, server, browser, authenticator: _ }) => {
+test('invite, join a second family, share at each level, withdraw, leave', { tag: '@essential' }, async ({ page, server, browser, authenticator: _ }) => {
   test.slow()
   await start(page, server)
   const space = await spaceId(page)

@@ -291,7 +291,7 @@ test('date shortcuts and arrows', async ({ page, server, authenticator: _ }) => 
   await expect(page.getByText('Cette date n’est pas lisible.')).toBeVisible()
 })
 
-test('known payee under ten seconds', async ({ page, server, authenticator: _ }) => {
+test('known payee under ten seconds', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   const { space, commun, c } = await books(page, server)
   await operation(page, space, commun, '-20', 'CHF', { payee: 'Boulangerie', category: c['Alimentation'] })
   await open(page)
@@ -312,7 +312,7 @@ test('known payee under ten seconds', async ({ page, server, authenticator: _ })
   await expect(title(page, 'Famille Exemple')).toBeVisible()
 })
 
-test('editing', async ({ page, server, authenticator: _ }) => {
+test('editing', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   const { space, courant, commun, c } = await books(page, server)
   const op = await operation(page, space, courant, '-20', 'CHF', { payee: 'Kiosque', category: c['Santé'], date: day(-3) })
   await page.goto(`/operations/${op.id}/edit`)

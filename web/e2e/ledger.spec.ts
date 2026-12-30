@@ -32,7 +32,7 @@ async function list(page: Page) {
   await expect(title(page, 'Toutes les opérations')).toBeVisible()
 }
 
-test('list by day', async ({ page, server, authenticator: _ }) => {
+test('list by day', { tag: '@essential' }, async ({ page, server, authenticator: _ }) => {
   const { space, courant, euros, c } = await books(page, server)
   await operation(page, space, courant, '-14.80', 'CHF', { payee: 'Boulangerie Dubois', category: c['Alimentation'] })
   await operation(page, space, courant, '-40', 'CHF', { payee: 'Librairie Plume', category: c['Cadeaux'], date: day(-1) })
@@ -142,7 +142,7 @@ test('a split under a category filter adds the matching lines', async ({ page, s
   await expect(summary(page)).toContainText(amount('−30,00 CHF'))
 })
 
-test('private transfer', async ({ page, server, browser, authenticator: _ }) => {
+test('private transfer', { tag: '@essential' }, async ({ page, server, browser, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
   const secret = (await account(page, space, 'Cagnotte secrète', 'CHF', '900', 'savings')).id
@@ -205,7 +205,7 @@ test('delete', async ({ page, server, authenticator: _ }) => {
   await expect(rows(page)).toHaveCount(0)
 })
 
-test('undo', async ({ page, server, browser, authenticator: _ }) => {
+test('undo', { tag: '@essential' }, async ({ page, server, browser, authenticator: _ }) => {
   const { space, courant } = await books(page, server)
   const op = await operation(page, space, courant, '-20', 'CHF', { payee: 'Marché du Pont' })
   await page.clock.install()
