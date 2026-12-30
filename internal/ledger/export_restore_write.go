@@ -11,6 +11,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -194,13 +195,13 @@ func (r *restoring) holdings() error {
 		if err != nil {
 			return err
 		}
-		quote, err := CleanQuoteSymbol(h.QuoteSymbol)
+		quote, err := securities.CleanQuoteSymbol(h.QuoteSymbol)
 		if err != nil {
 			return err
 		}
 		// The listings beyond the limit are left to choose again.
 		if quote != "" && quote != "-" {
-			if chosen++; chosen > QuoteChoices {
+			if chosen++; chosen > securities.QuoteChoices {
 				quote = ""
 			}
 		}

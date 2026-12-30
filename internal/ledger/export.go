@@ -19,6 +19,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -54,23 +55,23 @@ type Document struct {
 	Statements []ExportStatement  `json:"statements"`
 	Schedules  []ExportSchedule   `json:"schedules"`
 	// Budgets are those the person sees, and Goals their own.
-	Budgets    []ExportBudget      `json:"budgets"`
-	Goals      []ExportGoal        `json:"goals"`
-	Loans      []ExportLoan        `json:"loans,omitempty"`
-	Claims     []ExportClaim       `json:"claims,omitempty"`
-	Ignored    []ExportIgnored     `json:"ignored_regulars,omitempty"`
-	Reports    []SavedReport       `json:"saved_reports"`
-	Rules      []ImportRule        `json:"import_rules"`
-	Holdings   []Holding           `json:"holdings,omitempty"`
-	Trades     []Trade             `json:"trades,omitempty"`
-	Prices     []ExportPrice       `json:"prices,omitempty"`
-	Quotes     []ExportQuote       `json:"quotes,omitempty"`
-	Splits     []ExportSplit       `json:"quote_splits,omitempty"`
-	Operations []entries.Operation `json:"operations,omitempty"`
-	BankLines  []ExportBankLine    `json:"bank_lines,omitempty"`
-	Links      []ExportAllocation  `json:"allocations,omitempty"`
-	Entries    []ExportEntry       `json:"history_entries,omitempty"`
-	History    []ExportChange      `json:"history,omitempty"`
+	Budgets    []ExportBudget       `json:"budgets"`
+	Goals      []ExportGoal         `json:"goals"`
+	Loans      []ExportLoan         `json:"loans,omitempty"`
+	Claims     []ExportClaim        `json:"claims,omitempty"`
+	Ignored    []ExportIgnored      `json:"ignored_regulars,omitempty"`
+	Reports    []SavedReport        `json:"saved_reports"`
+	Rules      []ImportRule         `json:"import_rules"`
+	Holdings   []securities.Holding `json:"holdings,omitempty"`
+	Trades     []securities.Trade   `json:"trades,omitempty"`
+	Prices     []ExportPrice        `json:"prices,omitempty"`
+	Quotes     []ExportQuote        `json:"quotes,omitempty"`
+	Splits     []ExportSplit        `json:"quote_splits,omitempty"`
+	Operations []entries.Operation  `json:"operations,omitempty"`
+	BankLines  []ExportBankLine     `json:"bank_lines,omitempty"`
+	Links      []ExportAllocation   `json:"allocations,omitempty"`
+	Entries    []ExportEntry        `json:"history_entries,omitempty"`
+	History    []ExportChange       `json:"history,omitempty"`
 }
 
 type ExportPerson struct {

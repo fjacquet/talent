@@ -16,6 +16,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -256,7 +257,7 @@ func (t *taxSums) spoil(currency string) {
 // totals are in the order of the currencies; outOfRange are those that no amount holds.
 func (t *taxSums) totals() (list []money.Money, outOfRange []string) {
 	list = []money.Money{}
-	for _, currency := range SortedKeys(t.sums) {
+	for _, currency := range securities.SortedKeys(t.sums) {
 		if m, ok := t.sums[currency].Money(currency); !ok {
 			outOfRange = append(outOfRange, currency)
 		} else if !t.spoilt[currency] {

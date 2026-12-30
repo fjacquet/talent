@@ -9,6 +9,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -206,7 +207,7 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 		}
 		return s.TakeBackImportTx(ctx, tx, next, seq, *id, moved, steps)
 	}
-	if yes, err := IsTradeActionTx(ctx, tx, seq); err != nil {
+	if yes, err := securities.IsTradeActionTx(ctx, tx, seq); err != nil {
 		return err
 	} else if yes {
 		return s.TakeBackTradeTx(ctx, tx, next, seq)
@@ -365,7 +366,7 @@ func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other b
 		p, steps, err = s.CheckImportTx(ctx, tx, seq, *id)
 		return true, p, steps, err
 	}
-	if yes, err := IsTradeActionTx(ctx, tx, seq); err != nil {
+	if yes, err := securities.IsTradeActionTx(ctx, tx, seq); err != nil {
 		return false, p, nil, err
 	} else if yes {
 		p, u, err := s.CheckTradeTx(ctx, tx, seq)

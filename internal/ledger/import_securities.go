@@ -17,6 +17,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
@@ -47,7 +48,7 @@ type PreviewTrade struct {
 
 // importPosition is the position of rows of the file: one of the books, or one to create.
 type importPosition struct {
-	Holding
+	securities.Holding
 	acct *importAccount
 	new  bool
 	// what the file calls it, "" when it says no name
@@ -69,7 +70,7 @@ func (r *importRow) trading() bool {
 }
 
 // trade is the movement of r, without its ids.
-func (r *importRow) trade(currency string) (t Trade, err error) {
+func (r *importRow) trade(currency string) (t securities.Trade, err error) {
 	m, row := r.movement(), r.data.Row
 	q, err := invest.Decimal(m.Quantity.String(), invest.QuantityDecimals)
 	if err != nil {
@@ -79,7 +80,7 @@ func (r *importRow) trade(currency string) (t Trade, err error) {
 	if err != nil {
 		return t, err
 	}
-	t = Trade{Day: terms.Date(row.OperatedOn), Kind: m.Kind, Quantity: invest.Text(q), Amount: zero, Fee: zero, Version: 1}
+	t = securities.Trade{Day: terms.Date(row.OperatedOn), Kind: m.Kind, Quantity: invest.Text(q), Amount: zero, Fee: zero, Version: 1}
 	if m.Kind != "reward" {
 		// The money before its fee or tax: the price of a buy or a sale, the gross of a dividend.
 		t.Amount = *r.moved
@@ -130,14 +131,14 @@ func (s *Service) positions(ctx context.Context, tx pgx.Tx, d *importDraft) erro
 			p = &importPosition{acct: r.acct, named: names[m.ISIN]}
 			i := -1
 			if r.account != uuid.Nil() {
-				same := func(match func(Holding) bool) int {
-					return slices.IndexFunc(held, func(h Holding) bool {
+				same := func(match func(securities.Holding) bool) int {
+					return slices.IndexFunc(held, func(h securities.Holding) bool {
 						return h.Account == r.account && h.Currency == r.acct.currency && match(h)
 					})
 				}
-				i = same(func(h Holding) bool { return m.ISIN != "" && h.ISIN == m.ISIN })
+				i = same(func(h securities.Holding) bool { return m.ISIN != "" && h.ISIN == m.ISIN })
 				if i < 0 {
-					i = same(func(h Holding) bool { return h.Symbol == m.Symbol && (h.ISIN == "" || m.ISIN == "") })
+					i = same(func(h securities.Holding) bool { return h.Symbol == m.Symbol && (h.ISIN == "" || m.ISIN == "") })
 				}
 			}
 			switch {
@@ -156,7 +157,7 @@ func (s *Service) positions(ctx context.Context, tx pgx.Tx, d *importDraft) erro
 					nature = "crypto"
 				}
 				p.new = true
-				p.Holding = Holding{ID: uuid.NewV7(), Account: r.account, Name: name, Symbol: m.Symbol, ISIN: m.ISIN,
+				p.Holding = securities.Holding{ID: uuid.NewV7(), Account: r.account, Name: name, Symbol: m.Symbol, ISIN: m.ISIN,
 					Nature: nature, Currency: r.acct.currency}
 			}
 			found[k] = p
@@ -208,7 +209,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 	}
 	taken := map[uuid.UUID]bool{}
 	// same reports the movements of the books that r may be.
-	same := func(r *importRow) (out []Trade) {
+	same := func(r *importRow) (out []securities.Trade) {
 		t, err := r.trade(r.acct.currency)
 		if err != nil || r.holding == nil {
 			return nil
@@ -223,7 +224,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		}
 		return out
 	}
-	exact := func(r *importRow, x Trade) bool {
+	exact := func(r *importRow, x securities.Trade) bool {
 		return string(x.Day) == r.data.Row.OperatedOn && (x.Money == nil && r.amount.Amount.IsZero() || x.Money != nil && base.SameMoney(x.Money, r.amount))
 	}
 	// The certain ones first: a doubt takes nothing from them.
@@ -233,7 +234,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		if r.movement() == nil || r.account == uuid.Nil() || r.decision != "new" {
 			continue
 		}
-		var sure []Trade
+		var sure []securities.Trade
 		for _, x := range same(r) {
 			if exact(r, x) {
 				sure = append(sure, x)
@@ -278,7 +279,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 	return nil
 }
 
-func tradeTarget(kind string, x Trade, r *importRow) ImportTarget {
+func tradeTarget(kind string, x securities.Trade, r *importRow) ImportTarget {
 	return ImportTarget{Kind: kind, Operation: x.Operation, Account: &r.account, Amount: *x.Money, Date: string(x.Day)}
 }
 
@@ -297,7 +298,7 @@ func (s *Service) sellWhatIsHeld(ctx context.Context, tx pgx.Tx, d *importDraft)
 			if err != nil {
 				return err
 			}
-			held = Movements(list)
+			held = securities.Movements(list)
 		}
 		for _, r := range of[p] {
 			t, err := r.trade(p.Currency)
@@ -356,7 +357,7 @@ func addPosition(ctx context.Context, tx pgx.Tx, seq int64, p *importPosition) e
 }
 
 // nameHolding changes a name, with its history.
-func nameHolding(ctx context.Context, tx pgx.Tx, h Holding, name, action string, seq, undoes int64) error {
+func nameHolding(ctx context.Context, tx pgx.Tx, h securities.Holding, name, action string, seq, undoes int64) error {
 	next := h
 	next.Name = name
 	tag, err := tx.Exec(ctx, "UPDATE holding SET name = $2 WHERE space_id = "+base.CurSpace+" AND id = $1", h.ID, name)
@@ -402,7 +403,7 @@ func (s *Service) writeMovement(ctx context.Context, tx pgx.Tx, seq int64, r *im
 	if err := s.InsertTradeTx(ctx, tx, t); err != nil {
 		return uuid.Nil(), err
 	}
-	return p.ID, RecordTradeTx(ctx, tx, seq, "create", nil, &t, 0)
+	return p.ID, securities.RecordTradeTx(ctx, tx, seq, "create", nil, &t, 0)
 }
 
 // movementLines are the lines of the money of a movement that the import writes.
@@ -411,7 +412,7 @@ func (s *Service) movementLines(ctx context.Context, tx pgx.Tx, r *importRow) ([
 	if err != nil {
 		return nil, err
 	}
-	return s.MoneyLinesTx(ctx, tx, DraftTrade{Rows: []Trade{t}, Paid: r.amount, Account: r.account}, nil)
+	return s.MoneyLinesTx(ctx, tx, securities.DraftTrade{Rows: []securities.Trade{t}, Paid: r.amount, Account: r.account}, nil)
 }
 
 // chargeCategory is that of money alone of a file of securities.
@@ -438,10 +439,10 @@ func (s *Service) chargeCategory(d *importDraft, charge string) *uuid.UUID {
 
 // importedTrades are the movements and the positions that an import wrote, to take back with it.
 type importedTrades struct {
-	trades  []Trade
+	trades  []securities.Trade
 	created []uuid.UUID
-	renamed []Holding // as they were
-	renames []string  // what the import called them
+	renamed []securities.Holding // as they were
+	renames []string             // what the import called them
 }
 
 // checkImportedTrades reads them and reports whether they can go: none changed since, and no later
@@ -458,7 +459,7 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 	var version int
 	versions := map[uuid.UUID]int{}
 	var ids []uuid.UUID
-	var was, is Holding
+	var was, is securities.Holding
 	_, err = pgx.ForEachRow(rows, []any{&object, &id, &action, &version, &before, &after}, func() error {
 		switch {
 		case object == "trade":
@@ -494,7 +495,7 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 			return u, false, err
 		}
 		var closed bool
-		if err := NotClosedTx(ctx, tx, t.Account); errors.As(err, new(*terms.ErrConflict)) {
+		if err := securities.NotClosedTx(ctx, tx, t.Account); errors.As(err, new(*terms.ErrConflict)) {
 			closed = true
 		} else if err != nil {
 			return u, false, err
@@ -511,8 +512,8 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 		if err != nil {
 			return u, false, err
 		}
-		list = slices.DeleteFunc(list, func(t Trade) bool { return versions[t.ID] != 0 })
-		if _, err := invest.Compute(Movements(list), nil); errors.Is(err, invest.ErrOversold) {
+		list = slices.DeleteFunc(list, func(t securities.Trade) bool { return versions[t.ID] != 0 })
+		if _, err := invest.Compute(securities.Movements(list), nil); errors.Is(err, invest.ErrOversold) {
 			return u, false, nil
 		} else if err != nil {
 			return u, false, err
@@ -532,10 +533,10 @@ func (s *Service) takeBackTrades(ctx context.Context, tx pgx.Tx, next, seq int64
 		return base.Conflict("undo_changed")
 	}
 	for i := range u.trades {
-		if err := DeleteTradeTx(ctx, tx, u.trades[i].ID); err != nil {
+		if err := securities.DeleteTradeTx(ctx, tx, u.trades[i].ID); err != nil {
 			return err
 		}
-		if err := RecordTradeTx(ctx, tx, next, "undo", &u.trades[i], nil, seq); err != nil {
+		if err := securities.RecordTradeTx(ctx, tx, next, "undo", &u.trades[i], nil, seq); err != nil {
 			return err
 		}
 	}

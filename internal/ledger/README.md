@@ -13,13 +13,13 @@ The books of a space. It is being split into layered packages, held to their lay
 | `claims` | Expected refunds: what is asked back of expenses, and the money entries that paid it |
 | `loans` | Loan accounts: terms, table, instalments recorded; the computation is in `internal/loan` |
 | `budgets` | Budgets, periods, goals, provisions, running sums |
+| `securities` | Positions, movements, quotes, market indices; the computation itself is `internal/invest` |
 
 What has not moved yet is in one Go package, where the file prefix says the domain.
 
 | Prefix | Domain |
 |---|---|
 | `import_` | Bank and securities files, history of another application, merchant suggestions |
-| `invest_` | Positions, movements, quotes, market indices |
 | `plan_` | Schedules, forecast, regular payments, what is left to spend, average month |
 | `tax_` | Tax file of a year, pension |
 | `export_` | Export as a ZIP, and reading it back |

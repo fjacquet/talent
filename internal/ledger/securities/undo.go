@@ -1,4 +1,4 @@
-package ledger
+package securities
 
 import (
 	"context"
@@ -164,7 +164,7 @@ func (s *Service) checkTradeStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 // checkMoneyStep is checkTradeStep for the operation id of a movement.
 func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, done loggedObjects) (
 	step entries.Reversal, reason string, err error) {
-	if step.Current, err = s.OperationTx(ctx, tx, id); err != nil {
+	if step.Current, err = s.entries.OperationTx(ctx, tx, id); err != nil {
 		return step, "", err
 	}
 	current := 0
@@ -271,7 +271,7 @@ func (s *Service) CheckTradeTx(ctx context.Context, tx pgx.Tx, seq int64) (p ent
 	if u.openings, err = accounts.OpeningsOfTx(ctx, tx, seq); err != nil {
 		return p, u, err
 	}
-	if stands, err := s.OpeningStandsTx(ctx, tx, u.openings); err != nil {
+	if stands, err := s.accounts.OpeningStandsTx(ctx, tx, u.openings); err != nil {
 		return p, u, err
 	} else if !stands {
 		return block("account_changed")
@@ -310,7 +310,7 @@ func (s *Service) TakeBackTradeTx(ctx context.Context, tx pgx.Tx, next, seq int6
 		}
 	}
 	for _, step := range u.Operations {
-		if err := s.ApplyOwnedTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
+		if err := s.entries.ApplyOwnedTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
 			return err
 		}
 	}
@@ -319,7 +319,7 @@ func (s *Service) TakeBackTradeTx(ctx context.Context, tx pgx.Tx, next, seq int6
 		if err := accounts.PositionsAllowTx(ctx, tx, m.Account, accounts.AccountPatch{OpeningDate: &m.Before.Date}); err != nil {
 			return err
 		}
-		if err := s.MoveOpeningTx(ctx, tx, next, m.Account, m.Before.Balance, m.Before.Date); err != nil {
+		if err := s.accounts.MoveOpeningTx(ctx, tx, next, m.Account, m.Before.Balance, m.Before.Date); err != nil {
 			return err
 		}
 	}
