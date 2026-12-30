@@ -336,11 +336,11 @@ func taxMoves(trades []Trade, start terms.Date) []TaxMove {
 
 // expectedBack is what the open claims still expect of the expenses in spent, one amount per currency.
 // Of an expense split over several categories, no more than their part counts.
-func expectedBack(claims []Claim, spent map[uuid.UUID]money.Money) (expected []money.Money, outOfRange []string) {
+func expectedBack(list []Claim, spent map[uuid.UUID]money.Money) (expected []money.Money, outOfRange []string) {
 	var sums taxSums
-	for _, c := range claims {
+	for _, c := range list {
 		if part, ok := spent[c.Operation]; ok && c.Open() && part.Amount.Sign() > 0 {
-			sums.add(Less(c.Left, part))
+			sums.add(Smaller(c.Left, part))
 		}
 	}
 	return sums.totals()

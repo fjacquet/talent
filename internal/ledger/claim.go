@@ -87,8 +87,8 @@ type paidPart struct {
 	entry money.Money
 }
 
-// Less is the smaller of two amounts in one currency.
-func Less(a, b money.Money) money.Money {
+// Smaller is the smaller of two amounts in one currency.
+func Smaller(a, b money.Money) money.Money {
 	if a.Amount.Cmp(&b.Amount) <= 0 {
 		return a
 	}
@@ -117,7 +117,7 @@ func settle(claims []Claim, parts []paidPart) error {
 		if err != nil {
 			return err
 		}
-		p.Amount = Less(p.Amount, Less(rest, left))
+		p.Amount = Smaller(p.Amount, Smaller(rest, left))
 		if p.Amount.Amount.Sign() <= 0 {
 			continue
 		}
@@ -475,9 +475,9 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *entri
 	return s.ApplyTx(ctx, tx, seq, "update", o, &next, 0)
 }
 
-// LateClaimsTx are the open claims of the accounts ids that have waited long, among those that the caller
+// OpenTx are the open claims of the accounts ids that have waited long, among those that the caller
 // reads.
-func (s *Service) LateClaimsTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
+func (s *Service) OpenTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
 	list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err

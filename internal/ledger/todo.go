@@ -151,7 +151,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		if out.Loans, err = s.LoansDueTx(ctx, tx, ids, today); err != nil {
 			return err
 		}
-		out.Claims, err = s.LateClaimsTx(ctx, tx, ids, today)
+		out.Claims, err = s.OpenTx(ctx, tx, ids, today)
 		return err
 	})
 	if err != nil {
