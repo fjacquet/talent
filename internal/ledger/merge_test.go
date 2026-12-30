@@ -178,6 +178,7 @@ func TestNoLogoForAMergedName(t *testing.T) {
 		t.Fatalf("logos = %+v", got)
 	}
 }
+
 // A merged payee keeps its logo when the target has one: who saw the payee still reads it, nobody else.
 func TestLogoLeftOnAMergedName(t *testing.T) {
 	b := newBook(t)
