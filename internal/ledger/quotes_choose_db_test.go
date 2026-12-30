@@ -51,12 +51,56 @@ func TestListingChosenByItself(t *testing.T) {
 	}
 }
 
-func TestNoListingChosenInDoubt(t *testing.T) {
+// The ISIN gives a listing in dollars alone; the same root on the Swiss exchange is kept when its price
+// agrees, in francs, with what the books say.
+func TestListingGuessedOnTheSwissExchange(t *testing.T) {
+	for name, x := range map[string]struct{ currency, price, want string }{
+		"agrees":     {"CHF", "10.2", "INV.SW"},
+		"another":    {"CHF", "20", "INV.L"},
+		"in dollars": {"USD", "10", "INV.L"},
+		"nothing":    {"", "", "INV.L"},
+	} {
+		f := &fakeSource{found: map[string][]string{chosenISIN: {"INV.L"}}, listings: map[string]quotes.History{
+			"INV.L": listing("INV.L", "USD", "2026-02-02", "13", "2026-04-14", "14")}}
+		if x.currency != "" {
+			f.listings["INV.SW"] = listing("INV.SW", x.currency, "2026-02-02", x.price)
+		}
+		b, h := chooseBook(t, f)
+		b.chooseListings(b.Alice)
+		asked := f.take()
+		if d := b.detail(h.ID); d.QuoteSymbol != x.want {
+			t.Fatalf("%s: %+v, asked %v", name, d.Position, asked)
+		}
+		if !slices.Contains(asked, "INV.SW 2026-01-25") || !slices.Contains(asked, "search "+chosenISIN) {
+			t.Fatalf("%s: asked %v", name, asked)
+		}
+	}
+}
+
+// Its price and currency are counted as they are, without a gain across two.
+func TestListingInAnotherCurrency(t *testing.T) {
 	f := fundSource("USD")
 	b, h := chooseBook(t, f)
 	b.chooseListings(b.Alice)
+	// INV.SW answers in dollars, and there is no other root to try.
+	if got := f.take(); !slices.Equal(got, []string{"INV.SW 2026-01-25", "INV.SW 2026-02-01", "search " + chosenISIN}) {
+		t.Fatalf("asked %v", got)
+	}
+	d := b.detail(h.ID)
+	if d.QuoteSymbol != "INV.SW" || d.Price != "11" || d.PriceCurrency != "USD" || d.Value.Currency != "USD" || d.Unrealised != nil {
+		t.Fatalf("detail = %+v", d.Position)
+	}
+}
+
+func TestNoListingChosenInDoubt(t *testing.T) {
+	f := fundSource("USD")
+	coin := f.listings["INV.SW"]
+	coin.Crypto = true
+	f.listings["INV.SW"] = coin
+	b, h := chooseBook(t, f)
+	b.chooseListings(b.Alice)
 	if d := b.detail(h.ID); d.QuoteSymbol != "" || d.Quoted {
-		t.Fatalf("another currency: %+v", d.Position)
+		t.Fatalf("another nature: %+v", d.Position)
 	}
 	f.take()
 	// Once a day for a position.

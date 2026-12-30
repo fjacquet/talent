@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/big"
 	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -12,24 +13,43 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The listing of a position that has an ISIN is chosen by the server when there is no doubt. A wrong one
-// is a wrong net worth: in doubt, none.
+// The listing of a position that has an ISIN is chosen by the server. A wrong one is a wrong net worth: it
+// is either a listing that the ISIN itself gives, or a guess whose price agrees. Else none.
 
 // chosenListing is the first candidate of the currency and nature of the holding whose close is within
-// 5 % of price, that known from the books for the day the candidates were asked for.
-func chosenListing(candidates []QuoteCandidate, currency, nature, price string) (string, bool) {
+// 5 % of price, that known from the books for the day the candidates were asked for. Else it is the first
+// that the search by ISIN gave, whatever its currency: the ISIN proves it, a guessed one proves nothing.
+func chosenListing(byISIN, guessed []QuoteCandidate, currency, nature, price string) (string, bool) {
 	known, ok := new(big.Rat).SetString(price)
 	if !ok || known.Sign() <= 0 {
 		return "", false
 	}
 	most := new(big.Rat).Mul(known, big.NewRat(5, 100))
-	for _, c := range candidates {
+	for _, c := range slices.Concat(byISIN, guessed) {
 		last, ok := new(big.Rat).SetString(c.Price)
 		if ok && !c.Split && c.Currency == currency && c.Nature == nature && last.Sub(last, known).Abs(last).Cmp(most) <= 0 {
 			return c.Symbol, true
 		}
 	}
+	if len(byISIN) > 0 {
+		if c := byISIN[0]; c.Price != "" && !c.Split && c.Nature == nature {
+			return c.Symbol, true
+		}
+	}
 	return "", false
+}
+
+// swissGuesses are the symbols to try for a holding in francs when nothing found is in francs: the search
+// by ISIN gives one listing only, and the Swiss one often has the same root. The root alone proves nothing.
+func swissGuesses(found []QuoteCandidate, currency string) (out []string) {
+	if currency != "CHF" || slices.ContainsFunc(found, func(c QuoteCandidate) bool { return c.Currency == currency }) {
+		return nil
+	}
+	for _, c := range found {
+		root, _, _ := strings.Cut(c.Symbol, ".")
+		out = append(out, root+".SW")
+	}
+	return out
 }
 
 // knownPrice is what the books say a unit of h was worth, and when: the last purchase or sale, else the
@@ -123,10 +143,15 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 		}
 		var found QuoteSuggestions
 		// Only a refusal is an error here, and it stops the run.
-		if err := s.asker(ctx, &found, x.on).search(x.ISIN); err != nil {
+		a := s.asker(ctx, &found, x.on)
+		if err := a.search(x.ISIN); err != nil {
 			return err
 		}
-		symbol, ok := chosenListing(found.Candidates, x.Currency, x.Nature, x.price)
+		byISIN := len(found.Candidates)
+		if err := a.swiss(x.Currency); err != nil {
+			return err
+		}
+		symbol, ok := chosenListing(found.Candidates[:byISIN], found.Candidates[byISIN:], x.Currency, x.Nature, x.price)
 		if !ok {
 			continue
 		}

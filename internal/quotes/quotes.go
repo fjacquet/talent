@@ -1,10 +1,12 @@
 // Package quotes asks Yahoo Finance for the symbols and the daily closes of securities and crypto. The
 // service is unofficial: it may change or refuse at any time, so what uses it only needs Source.
 //
-// What leaves is a symbol, an ISIN or a day, and nothing else: no cookie, one fixed host.
+// What leaves is a symbol, an ISIN or a day, and nothing else: no cookie, two fixed hosts. The second is
+// OpenFIGI, a public directory, which gets only an ISIN that Yahoo Finance does not know.
 package quotes
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/x509"
@@ -14,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,7 +67,8 @@ type Source interface {
 }
 
 const (
-	host = "query1.finance.yahoo.com"
+	host      = "query1.finance.yahoo.com"
+	directory = "api.openfigi.com"
 	// maxBytes holds decades of daily prices.
 	maxBytes = 8 << 20
 	budget   = 10 * time.Second
@@ -73,6 +77,13 @@ const (
 
 // minor are the hundredths that some exchanges quote in, and their currency.
 var minor = map[string]string{"GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "ILS"}
+
+var isin = regexp.MustCompile(`^[A-Z]{2}[A-Z0-9]{9}[0-9]$`)
+
+// places are the exchanges of the directory whose symbols the source knows too, with its suffix, in the
+// order to try.
+var places = []struct{ code, suffix string }{{"SE", ".SW"}, {"GY", ".DE"}, {"NA", ".AS"}, {"FP", ".PA"}, {"IM", ".MI"},
+	{"LN", ".L"}, {"US", ""}}
 
 // Client is the Source of the server. Its fields are seams for the tests of this package: the zero
 // value is what the server uses.
@@ -96,8 +107,14 @@ func (c *Client) client() *http.Client {
 	}
 }
 
-// get reads one JSON answer into out, after its turn.
+// get asks the source of the quotes.
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
+	u := url.URL{Scheme: "https", Host: cmp.Or(c.host, host), Path: path, RawQuery: query.Encode()}
+	return c.ask(ctx, http.MethodGet, u.String(), nil, out)
+}
+
+// ask reads one JSON answer into out, after its turn.
+func (c *Client) ask(ctx context.Context, method, address string, body []byte, out any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	select {
@@ -108,12 +125,14 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 	defer func() { c.last = time.Now() }()
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	u := url.URL{Scheme: "https", Host: cmp.Or(c.host, host), Path: path, RawQuery: query.Encode()}
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	r, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(body))
 	if err != nil {
 		return ErrFailed
 	}
 	r.Header.Set("User-Agent", "Mozilla/5.0 (compatible)")
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
 	res, err := c.client().Do(r)
 	if err != nil {
 		return ErrFailed
@@ -129,7 +148,8 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 	return nil
 }
 
-// Search gives the symbols that the service finds for query, its best first.
+// Search gives the symbols that the service finds for query, its best first. It does not know every ISIN,
+// even of what it quotes: the directory is asked for those.
 func (c *Client) Search(ctx context.Context, query string) ([]string, error) {
 	var answer struct {
 		Quotes []struct {
@@ -143,7 +163,32 @@ func (c *Client) Search(ctx context.Context, query string) ([]string, error) {
 			out = append(out, q.Symbol)
 		}
 	}
+	if err == nil && len(out) == 0 && isin.MatchString(query) {
+		return c.lookUp(ctx, query)
+	}
 	return out, err
+}
+
+// lookUp gives the symbols that the directory has for an ISIN. Its refusal is not one of the source of the
+// quotes: it is a plain failure, which stops nothing else.
+func (c *Client) lookUp(ctx context.Context, code string) (out []string, err error) {
+	var answer []struct {
+		Data []struct{ Ticker, ExchCode string }
+	}
+	body, err := json.Marshal([]map[string]string{{"idType": "ID_ISIN", "idValue": code}})
+	if err != nil || c.ask(ctx, http.MethodPost, "https://"+cmp.Or(c.host, directory)+"/v3/mapping", body, &answer) != nil {
+		return nil, ErrFailed
+	}
+	for _, p := range places {
+		for _, a := range answer {
+			for _, d := range a.Data {
+				if s := d.Ticker + p.suffix; d.ExchCode == p.code && d.Ticker != "" && !slices.Contains(out, s) {
+					out = append(out, s)
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // History asks for the closes of symbol from a day on, with the splits of the same answer.

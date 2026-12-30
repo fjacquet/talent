@@ -83,7 +83,9 @@ après un redémarrage. Seuls partent le symbole de l'indice (trois symboles fix
 Pour un titre détenu qui a un ISIN mais pas de cotation, **son ISIN part sans qu'on appuie sur un
 bouton**, pour [choisir sa cotation](titres.md#les-cours-automatiques) : quand une personne qui a le droit
 « Édition » sur le compte ouvre les positions, au plus une fois par jour et par position (et de nouveau
-après un redémarrage), avec la date d'un prix connu. **Pas de cours pour ce titre** l'arrête.
+après un redémarrage), avec la date d'un prix connu. **Pas de cours pour ce titre** l'arrête. Pour un titre
+en francs sans réponse en francs, le serveur demande aussi le même code à la bourse suisse (suivi de `.SW`),
+de lui-même comme dans « Choisir la cotation ».
 
 Pour les autres titres, rien ne part avant qu'une personne cherche une cotation : en ajoutant un
 titre à un compte, ou sur la page d'un titre. Partent alors le texte cherché (un symbole ou un ISIN, celui du titre
@@ -93,7 +95,12 @@ son symbole confirmé, avec la date depuis laquelle les cours manquent (la premi
 mouvement ; toujours un jour plus tôt). Jamais une quantité,
 un montant, un compte, un nom de personne ni de famille. Yahoo voit l'adresse du serveur et peut donc
 savoir quels titres y sont suivis. Le service n'est pas officiel, et Yahoo n'a aucun lien avec Talent.
-La personne qui héberge l'éteint avec le réglage `TALENT_QUOTES=off`.
+
+Quand Yahoo ne connaît pas un ISIN, le serveur le cherche chez **OpenFIGI**, un annuaire public des titres,
+pour en trouver le symbole : de lui-même pour un titre détenu sans cotation, ou quand vous cherchez cet
+ISIN. Seul l'ISIN part, sans date ni rien d'autre. OpenFIGI voit l'adresse du serveur.
+
+La personne qui héberge éteint les deux avec le réglage `TALENT_QUOTES=off`.
 
 **Un assistant IA**, si la personne qui héberge l'a permis (`TALENT_MCP=on`) et si vous créez un jeton :
 ses questions reçoivent ce que vous voyez, **montants, libellés et notes compris**, et l'envoient au

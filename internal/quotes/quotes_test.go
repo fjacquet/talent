@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -77,6 +78,43 @@ func TestSearchGivesTheSymbols(t *testing.T) {
 	}
 	if asked.URL.Path != "/v1/finance/search" || asked.URL.Query().Get("q") != "CH0000000001" {
 		t.Fatalf("asked %s", asked.URL)
+	}
+}
+
+// An ISIN that the source does not know is looked up in the directory, which gets the ISIN alone. A symbol
+// never goes there, and a refusal of the directory is not one of the source.
+func TestUnknownISINIsLookedUp(t *testing.T) {
+	const listed = `[{"data":[{"ticker":"INVB","exchCode":"LN"},{"ticker":"INVD","exchCode":"GY"},{"ticker":"INVXEUR","exchCode":"XA"},
+		{"ticker":"INVA","exchCode":"SE"},{"ticker":"INVA","exchCode":"SE"},{"ticker":"INVU","exchCode":"US"}]}]`
+	for name, x := range map[string]struct {
+		query, answer string
+		status        int
+		want          []string
+		err           error
+		sent          []string
+	}{
+		"listed":  {"CH0000000001", listed, 200, []string{"INVA.SW", "INVD.DE", "INVB.L", "INVU"}, nil, []string{`[{"idType":"ID_ISIN","idValue":"CH0000000001"}]`}},
+		"unknown": {"CH0000000001", `[{"warning":"No identifier found."}]`, 200, nil, nil, []string{`[{"idType":"ID_ISIN","idValue":"CH0000000001"}]`}},
+		"refused": {"CH0000000001", ``, 429, nil, ErrFailed, []string{`[{"idType":"ID_ISIN","idValue":"CH0000000001"}]`}},
+		"symbol":  {"INVA", listed, 200, nil, nil, nil},
+	} {
+		var sent []string
+		got, err := source(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v3/mapping" {
+				w.Write([]byte(`{"quotes":[]}`))
+				return
+			}
+			b, _ := io.ReadAll(r.Body)
+			sent = append(sent, string(b))
+			if r.Method != http.MethodPost || r.URL.RawQuery != "" || r.Header.Get("Content-Type") != "application/json" {
+				t.Errorf("%s: sent %s %s %v", name, r.Method, r.URL, r.Header)
+			}
+			w.WriteHeader(x.status)
+			w.Write([]byte(x.answer))
+		}).Search(context.Background(), x.query)
+		if !slices.Equal(got, x.want) || err != x.err || !slices.Equal(sent, x.sent) {
+			t.Errorf("%s: %v %v, sent %v", name, got, err, sent)
+		}
 	}
 }
 

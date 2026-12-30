@@ -278,8 +278,9 @@ type QuoteSuggestions struct {
 	TradeDay   Date             `json:"trade_day,omitempty"`
 }
 
-// maxCandidates bounds what one search shows, and the requests for each list of symbols.
-const maxCandidates = 5
+// maxCandidates bounds what one search shows, and the requests for each list of symbols. It leaves room for
+// every exchange that a search by ISIN may name: the one in the currency of the holding may come last.
+const maxCandidates = 12
 
 // SuggestQuotes asks the source for the listings of a holding, for who may edit it: by the symbol typed,
 // else by its ISIN, else by its symbol.
@@ -323,7 +324,9 @@ func (s *Service) SuggestQuotes(ctx context.Context, who store.Who, id uuid.UUID
 			err = search(typed)
 		}
 	} else if err = search(h.ISIN); err == nil {
-		err = search(h.Symbol)
+		if err = a.swiss(h.Currency); err == nil {
+			err = search(h.Symbol)
+		}
 	}
 	currencyFirst(out.Candidates, currency)
 	return out, err
@@ -464,6 +467,16 @@ func (a asker) search(query string) error {
 		return a.refused(err)
 	}
 	return a.listings(symbols...)
+}
+
+// swiss adds, to what a search by ISIN found, the guesses of the Swiss exchange that answer in the
+// currency of the holding.
+func (a asker) swiss(currency string) error {
+	n := len(a.out.Candidates)
+	err := a.listings(swissGuesses(a.out.Candidates, currency)...)
+	kept := slices.DeleteFunc(a.out.Candidates[n:], func(c QuoteCandidate) bool { return c.Currency != currency })
+	a.out.Candidates = a.out.Candidates[:n+len(kept)]
+	return err
 }
 
 // listings asks for each symbol not asked yet: its last close, or that of the day of the search.

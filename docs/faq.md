@@ -61,9 +61,11 @@ refaites votre changement s'il est encore utile.
 L'interface ne charge rien d'un autre site. Le serveur, lui, peut contacter :
 
 - **Yahoo Finance**, pour les cours de vos titres et de votre crypto : le texte cherché, un symbole ou un ISIN, et
-  une date. L'ISIN d'un titre détenu sans cotation part de lui-même, pour la choisir. Jamais une quantité, un montant ni un nom. Au plus une fois par jour, il lui demande aussi le SMI,
+  une date. L'ISIN d'un titre détenu sans cotation part de lui-même, pour la choisir, avec au besoin le code de la même cotation en Suisse. Jamais une quantité, un montant ni un nom. Au plus une fois par jour, il lui demande aussi le SMI,
   le S&P 500 et le Bitcoin, pour toutes les familles, avec ou sans titres : seuls partent un symbole et une
   date. La personne qui héberge peut tout éteindre (`TALENT_QUOTES=off`) ;
+- **OpenFIGI**, un annuaire public des titres : seulement un ISIN que Yahoo Finance ne connaît pas, pour en trouver le
+  symbole. Le même réglage l'éteint ;
 - **un service d'IA**, seulement si la personne qui héberge en a réglé un : des noms de commerçants, sur demande ;
 - **des sites, pour un logo**.
 

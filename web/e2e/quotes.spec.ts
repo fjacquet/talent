@@ -102,6 +102,8 @@ test('quotes: the listing is chosen once, the source is named, another currency 
 
   await page.goto(`/accounts/${id}`)
   await expect(page.getByRole('link', { name: 'Cours fournis par Yahoo Finance' })).toBeVisible()
+  // The list says why the position has no gain.
+  await expect(page.getByText('Coût en CHF, cours en EUR : aucun gain n’est calculé.')).toBeVisible()
   // No picture here: the totals above come from the server of the test, which has no quote.
   await accessible(page, 'quoted-account')
 })
