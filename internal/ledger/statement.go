@@ -160,11 +160,44 @@ func (s *Service) view(ctx context.Context, tx pgx.Tx, st Statement) (out Statem
 	out = StatementView{Statement: st, Lines: []StatementItem{}, Unlinked: []UnlinkedLine{}}
 	currency := st.Opening.Currency
 
+	ids, items, err := candidates(ctx, tx, st, first)
+	if err != nil {
+		return out, err
+	}
+	var ops []Operation
+	var lines map[uuid.UUID][]LinkedLine
+	if len(ids) > 0 {
+		if ops, err = s.operations(ctx, tx, ids); err != nil {
+			return out, err
+		}
+		if lines, err = linkedLines(ctx, tx, ids, currency); err != nil {
+			return out, err
+		}
+	}
+	if err := out.reckon(ids, items, ops, lines); err != nil {
+		return out, err
+	}
+	if !draft {
+		err = tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT FROM statement x WHERE x.space_id = s.space_id
+			AND x.account_id = s.account_id AND (x.state = 'draft' OR x.to_on > s.to_on))
+			AND EXISTS (SELECT FROM account_access y JOIN account a ON a.space_id = y.space_id AND a.id = y.account_id
+				WHERE y.space_id = s.space_id AND y.account_id = s.account_id AND y.user_id = `+curUser+`
+				AND y.level >= 4 AND a.closed_at IS NULL)
+			FROM statement s WHERE s.space_id = `+curSpace+` AND s.id = $1`, st.ID).Scan(&out.CanUnlock)
+		return out, err
+	}
+	out.Unlinked, err = unlinkedLines(ctx, tx, st.Account, first, st.To, currency)
+	return out, err
+}
+
+// candidates are the operations of st with what is said of each: whether it is ticked, and whether it
+// must be split first. first bounds those of a draft.
+func candidates(ctx context.Context, tx pgx.Tx, st Statement, first string) ([]uuid.UUID, map[uuid.UUID]StatementItem, error) {
 	// shortcut: every candidate in one answer; page them when an account gets thousands unchecked.
 	query := `SELECT o.id, true, false FROM operation o WHERE o.space_id = ` + curSpace + ` AND o.statement_id = $1
 		ORDER BY o.book_date DESC, o.id DESC`
 	args := []any{st.ID}
-	if draft {
+	if st.State == "draft" {
 		// Without a choice, what the bank links is ticked; where no bank states anything, everything.
 		query = `SELECT o.id,
 			coalesce(t.ticked, a.type IN ('cash', 'asset') OR coalesce(l.lines, 0) > 0),
@@ -184,80 +217,71 @@ func (s *Service) view(ctx context.Context, tx pgx.Tx, st Statement) (out Statem
 	}
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
-		return out, err
+		return nil, nil, err
 	}
 	var ids []uuid.UUID
 	var id uuid.UUID
 	var item StatementItem
 	items := map[uuid.UUID]StatementItem{}
-	if _, err := pgx.ForEachRow(rows, []any{&id, &item.Ticked, &item.Partial}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &item.Ticked, &item.Partial}, func() error {
 		ids, items[id] = append(ids, id), item
 		return nil
-	}); err != nil {
-		return out, err
+	})
+	return ids, items, err
+}
+
+// reckon lists the operations of ids with their bank lines, and works out what is ticked and the gap.
+func (v *StatementView) reckon(ids []uuid.UUID, items map[uuid.UUID]StatementItem, ops []Operation,
+	lines map[uuid.UUID][]LinkedLine) error {
+	ticked := money.Money{Currency: v.Opening.Currency}
+	byID := map[uuid.UUID]Operation{}
+	for _, o := range ops {
+		byID[o.ID] = o
 	}
-	ticked := money.Money{Currency: currency}
-	if len(ids) > 0 {
-		ops, err := s.operations(ctx, tx, ids)
-		if err != nil {
-			return out, err
-		}
-		byID := map[uuid.UUID]Operation{}
-		for _, o := range ops {
-			byID[o.ID] = o
-		}
-		lines, err := linkedLines(ctx, tx, ids, currency)
-		if err != nil {
-			return out, err
-		}
-		for _, id := range ids {
-			item := items[id]
-			item.Operation, item.Lines = byID[id], lines[id]
-			out.Lines = append(out.Lines, item)
-			if item.Ticked {
-				if ticked, err = ticked.Add(item.Operation.Amount); err != nil {
-					return out, err
-				}
+	var err error
+	for _, id := range ids {
+		item := items[id]
+		item.Operation, item.Lines = byID[id], lines[id]
+		v.Lines = append(v.Lines, item)
+		if item.Ticked {
+			if ticked, err = ticked.Add(item.Operation.Amount); err != nil {
+				return err
 			}
 		}
 	}
-	explained, err := st.Opening.Add(ticked)
+	explained, err := v.Opening.Add(ticked)
 	if err != nil {
-		return out, err
+		return err
 	}
-	if out.Gap, err = st.Closing.Add(explained.Neg()); err != nil {
-		return out, err
+	if v.Gap, err = v.Closing.Add(explained.Neg()); err != nil {
+		return err
 	}
-	out.Ticked = ticked
+	v.Ticked = ticked
+	return nil
+}
 
-	if !draft {
-		err = tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT FROM statement x WHERE x.space_id = s.space_id
-			AND x.account_id = s.account_id AND (x.state = 'draft' OR x.to_on > s.to_on))
-			AND EXISTS (SELECT FROM account_access y JOIN account a ON a.space_id = y.space_id AND a.id = y.account_id
-				WHERE y.space_id = s.space_id AND y.account_id = s.account_id AND y.user_id = `+curUser+`
-				AND y.level >= 4 AND a.closed_at IS NULL)
-			FROM statement s WHERE s.space_id = `+curSpace+` AND s.id = $1`, st.ID).Scan(&out.CanUnlock)
-		return out, err
-	}
-	rows, err = tx.Query(ctx, `SELECT b.id, coalesce(b.booked_on, b.operated_on, b.value_on)::text, b.amount::text,
+// unlinkedLines are the bank lines from first to to that no operation fully accounts for.
+func unlinkedLines(ctx context.Context, tx pgx.Tx, account uuid.UUID, first, to, currency string) ([]UnlinkedLine, error) {
+	rows, err := tx.Query(ctx, `SELECT b.id, coalesce(b.booked_on, b.operated_on, b.value_on)::text, b.amount::text,
 		(b.amount - coalesce((SELECT sum(x.amount) FROM allocation x WHERE x.space_id = b.space_id AND x.line_id = b.id), 0))::text, b.text
 		FROM bank_line b WHERE b.space_id = `+curSpace+` AND b.account_id = $1
 		AND coalesce(b.booked_on, b.operated_on, b.value_on) BETWEEN $2::text::date AND $3::text::date
 		AND b.amount <> coalesce((SELECT sum(x.amount) FROM allocation x WHERE x.space_id = b.space_id AND x.line_id = b.id), 0)
-		ORDER BY 2, b.id`, st.Account, first, st.To)
+		ORDER BY 2, b.id`, account, first, to)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
+	list := []UnlinkedLine{}
 	var line UnlinkedLine
 	var amount, left string
 	_, err = pgx.ForEachRow(rows, []any{&line.ID, &line.Date, &amount, &left, &line.Text}, func() error {
 		var err1, err2 error
 		line.Amount, err1 = money.Parse(amount, currency)
 		line.Left, err2 = money.Parse(left, currency)
-		out.Unlinked = append(out.Unlinked, line)
+		list = append(list, line)
 		return errors.Join(err1, err2)
 	})
-	return out, err
+	return list, err
 }
 
 // Statements lists the statements of an account, for who reads it.
@@ -330,6 +354,19 @@ func checkable(ctx context.Context, tx pgx.Tx, account uuid.UUID) error {
 	return err
 }
 
+// fits says whether a draft may start on from and end as asked, in the currency of the account.
+func (in StatementInput) fits(from, currency string, latest Date) error {
+	switch {
+	case in.Closing.Currency != currency:
+		return &ErrRule{Code: "currency_mismatch"}
+	case Date(in.To) > latest:
+		return &ErrRule{Code: "date_in_future"}
+	case in.To < from:
+		return &ErrRule{Code: "statement_period", Field: "to_on"}
+	}
+	return nil
+}
+
 // OpenStatement starts the draft of an account, one at most.
 func (s *Service) OpenStatement(ctx context.Context, who store.Who, account uuid.UUID, in StatementInput) (out StatementView, err error) {
 	if err := checkDate(in.To, "to_on"); err != nil {
@@ -350,15 +387,11 @@ func (s *Service) OpenStatement(ctx context.Context, who store.Who, account uuid
 			return err
 		}
 		latest, err := s.latest(ctx, tx)
-		switch {
-		case err != nil:
+		if err != nil {
 			return err
-		case in.Closing.Currency != opening.Currency:
-			return &ErrRule{Code: "currency_mismatch"}
-		case Date(in.To) > latest:
-			return &ErrRule{Code: "date_in_future"}
-		case in.To < from:
-			return &ErrRule{Code: "statement_period", Field: "to_on"}
+		}
+		if err := in.fits(from, opening.Currency, latest); err != nil {
+			return err
 		}
 		st := Statement{ID: uuid.NewV7(), Account: account, State: "draft", From: from, To: in.To, Opening: opening, Closing: in.Closing}
 		_, err = tx.Exec(ctx, `INSERT INTO statement (space_id, id, account_id, currency, state, from_on, to_on, opening, closing, author)
@@ -431,25 +464,33 @@ func (s *Service) Tick(ctx context.Context, who store.Who, id uuid.UUID, operati
 	})
 }
 
+// closable gives the operations that validating v locks, or why it may not be.
+func (v StatementView) closable() (ids []uuid.UUID, err error) {
+	for _, i := range v.Lines {
+		if !i.Ticked {
+			continue
+		}
+		if i.Partial {
+			return nil, conflict("statement_partial")
+		}
+		ids = append(ids, i.Operation.ID)
+	}
+	switch {
+	case len(v.Unlinked) > 0:
+		return nil, conflict("statement_lines")
+	case !v.Gap.Amount.IsZero():
+		return nil, conflict("statement_gap")
+	}
+	return ids, nil
+}
+
 // CloseStatement validates a draft with no gap: what is ticked is locked from here on. Nothing is
 // rounded off or left aside: a gap, an unexplained bank line or a part link refuses the whole.
 func (s *Service) CloseStatement(ctx context.Context, who store.Who, id uuid.UUID) (StatementView, error) {
 	return s.onStatement(ctx, who, id, LevelEdit, "draft", func(tx pgx.Tx, seq int64, v StatementView) error {
-		var ids []uuid.UUID
-		for _, i := range v.Lines {
-			if !i.Ticked {
-				continue
-			}
-			if i.Partial {
-				return conflict("statement_partial")
-			}
-			ids = append(ids, i.Operation.ID)
-		}
-		switch {
-		case len(v.Unlinked) > 0:
-			return conflict("statement_lines")
-		case !v.Gap.Amount.IsZero():
-			return conflict("statement_gap")
+		ids, err := v.closable()
+		if err != nil {
+			return err
 		}
 		if len(ids) > 0 {
 			// Kept for the draft that unlocking would make of it.
