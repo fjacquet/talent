@@ -1,0 +1,12 @@
+# Who carries a payment for somebody else. Followed by a star in the text of a bank, the name goes and
+# what comes after the star is the real payee: "PayPal *Dropbox" is Dropbox.
+# Not here: a shop that names its own product after the star, as Google or OpenAI do.
+gumroad
+hp
+lw
+nyx
+paddle.net
+paypal
+sns
+sumup
+wal

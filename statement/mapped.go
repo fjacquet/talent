@@ -216,7 +216,7 @@ func parseMapped(b *builder, data []byte, m *Mapping) error {
 		day := date.Format(time.DateOnly)
 		entries = append(entries, entry{cell(m.Account), Row{
 			Line: rec.line, Ref: cell(m.Ref), OperatedOn: day, BookedOn: day, Amount: amount, Currency: cur,
-			Payee: CleanPayee(payee), Text: text, Category: cell(m.Category), Note: cell(m.Note),
+			Payee: CleanPayee(payee), Named: unsaid(payee, text), Text: text, Category: cell(m.Category), Note: cell(m.Note),
 		}})
 		return nil
 	}); err != nil {

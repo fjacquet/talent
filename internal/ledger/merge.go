@@ -90,7 +90,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			return err
 		}
 		for i := range list {
-			list[i].Key = labelKey(statement.CleanPayee(list[i].Name))
+			list[i].Key = labelKey(statement.Alike(list[i].Name))
 		}
 		return nil
 	})

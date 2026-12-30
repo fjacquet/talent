@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -231,7 +232,7 @@ func bankLines(r *importRow, operation uuid.UUID, source string) []bankLine {
 	row := r.data.Row
 	l := bankLine{ID: uuid.NewV7(), Account: r.account, Operation: operation, Currency: r.amount.Currency,
 		Amount: r.amount.String(), OperatedOn: row.OperatedOn, BookedOn: row.BookedOn, ValueOn: row.ValueOn, At: row.At,
-		Text: plainText(row.Text, 2000), Payee: plainText(row.Payee, 2000), Fingerprint: r.fingerprint, Source: source}
+		Text: plainText(row.Text, 2000), Payee: plainText(cmp.Or(row.Named, row.Payee), 2000), Fingerprint: r.fingerprint, Source: source}
 	text := func(m *money.Money) *string {
 		if m == nil {
 			return nil

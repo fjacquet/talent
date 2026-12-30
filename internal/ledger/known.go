@@ -184,29 +184,6 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 	return out, err
 }
 
-// Guess is the category that a text calls for, in each direction.
-type Guess struct {
-	Expense *uuid.UUID `json:"expense,omitempty"`
-	Income  *uuid.UUID `json:"income,omitempty"`
-}
-
-// GuessCategory looks for the whole text among the known names, then for a known word in it.
-func (s *Service) GuessCategory(ctx context.Context, who store.Who, text string) (g Guess, err error) {
-	if !searchable(text) {
-		return g, invalid("prefix")
-	}
-	find := func(sense string) string {
-		return `(SELECT k.category_id FROM known_label k JOIN category c ON c.space_id = k.space_id AND c.id = k.category_id
-			WHERE k.space_id = ` + curSpace + ` AND (k.kind = 'name' AND k.sense = '` + sense + `' AND k.label = $1
-				OR k.kind = 'word' AND c.sense IN ('` + sense + `', 'both') AND strpos(' ' || $1 || ' ', ' ' || k.label || ' ') > 0)
-			ORDER BY k.kind, k.position LIMIT 1)`
-	}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "SELECT "+find("expense")+", "+find("income"), labelKey(text)).Scan(&g.Expense, &g.Income)
-	})
-	return g, err
-}
-
 // KnownLabel is a whole name in one direction, or a word, for which Sense is "both".
 type KnownLabel struct {
 	Kind     string    `json:"kind"`

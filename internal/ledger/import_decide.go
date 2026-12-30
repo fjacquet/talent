@@ -175,24 +175,6 @@ type openingMove struct {
 	date, oldDate string
 }
 
-type knownRule struct {
-	kind, sense, label, categorySense string
-	category                          uuid.UUID
-}
-
-// guessKnown is GuessCategory on labels loaded once: the whole text among the names, else a word in it.
-func guessKnown(rules []knownRule, text, sense string) *uuid.UUID {
-	key := labelKey(text)
-	spaced := " " + key + " "
-	for _, k := range rules { // names first, then by position
-		if k.kind == "name" && k.sense == sense && k.label == key ||
-			k.kind == "word" && (k.categorySense == sense || k.categorySense == "both") && strings.Contains(spaced, " "+k.label+" ") {
-			return &k.category
-		}
-	}
-	return nil
-}
-
 type importDraft struct {
 	id, fees         uuid.UUID
 	format, fileName string
@@ -206,7 +188,7 @@ type importDraft struct {
 	earlier          map[string]string // starts moved back, as answered
 	categories       map[uuid.UUID]Category
 	ordered          []Category // by id
-	rules            []knownRule
+	names            *knownNames
 	own              []ImportRule    // those of the caller, the winner first
 	members          map[string]bool // words of the names of the family, when suggestions are offered
 	suggestable      int             // merchants without category, when suggestions are offered
@@ -383,23 +365,8 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if d.own, err = rules(ctx, tx); err != nil {
 		return nil, err
 	}
-	return d, d.loadRules(ctx, tx)
-}
-
-// loadRules loads the known labels, in the order GuessCategory takes them.
-func (d *importDraft) loadRules(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, `SELECT k.kind, k.sense, k.label, c.sense, k.category_id
-		FROM known_label k JOIN category c ON c.space_id = k.space_id AND c.id = k.category_id
-		WHERE k.space_id = `+curSpace+` ORDER BY k.kind, k.position, k.label`)
-	if err != nil {
-		return err
-	}
-	var k knownRule
-	_, err = pgx.ForEachRow(rows, []any{&k.kind, &k.sense, &k.label, &k.categorySense, &k.category}, func() error {
-		d.rules = append(d.rules, k)
-		return nil
-	})
-	return err
+	d.names, err = loadKnown(ctx, tx)
+	return d, err
 }
 
 // read sets the figures of a row, or rejects it.
@@ -1245,7 +1212,7 @@ func (d *importDraft) ruleFor(r *importRow) {
 		if x.Category != nil && x.Sense == "expense" && d.categories[*x.Category].Sense == "income" {
 			continue
 		}
-		if r.account != uuid.Nil() && x.matches(labelKey(x.Text), r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee) {
+		if r.account != uuid.Nil() && x.matches(labelKey(x.Text), r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee, r.data.Row.Named) {
 			r.rule = &d.own[i]
 			return
 		}
@@ -1273,10 +1240,7 @@ func (d *importDraft) chosenCategory(c *Choice) (*uuid.UUID, bool) {
 }
 
 func (d *importDraft) guess(text, payee string, m money.Money) *uuid.UUID {
-	if id := guessKnown(d.rules, text, senseOf(m)); id != nil {
-		return id
-	}
-	return guessKnown(d.rules, payee, senseOf(m))
+	return d.names.guess(senseOf(m), text, payee)
 }
 
 // usedFor is the category of the last operation of each payee, by name in lower case, when that one had

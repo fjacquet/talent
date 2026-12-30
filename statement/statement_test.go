@@ -323,10 +323,57 @@ func TestCleanPayee(t *testing.T) {
 		"PMT CARTE":                  "Pmt Carte",
 		"1234":                       "1234",
 		"":                           "",
+
+		"coop pronto lausanne":           "coop pronto lausanne", // a town is kept: it says which shop
+		"Coop Pronto, Montreux CH":       "Coop Pronto, Montreux CH",
+		"Paddle.net* n8n cloud1":         "n8n cloud1",
+		"SumUp  *Le Modele":              "Le Modele",
+		"PMT CARTE PAYPAL *DROPBOX":      "Dropbox",
+		"PayPal *":                       "PayPal *",
+		"PayPal *4029357733":             "PayPal *4029357733",
+		"PAYPAL ****1234":                "Paypal",
+		"1234XXXXXX5678 PAYPAL *DROPBOX": "Dropbox",
+		"Google *YouTube":                "Google *YouTube",
 	} {
 		if got := CleanPayee(in); got != want {
 			t.Errorf("CleanPayee(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestAlike(t *testing.T) {
+	for in, want := range map[string]string{
+		"COOP PRONTO 3521, Montreux CH":     "Coop Pronto",
+		"Coop Pronto, Montreux CH":          "Coop Pronto",
+		"coop-2199 sion city nf, sion ch":   "coop",
+		"coop pronto 4107 biel/":            "coop pronto",
+		"Digitec Galaxus, 8005 Zurich CH":   "Digitec Galaxus",
+		"Paddle.net* n8n cloud1, Lisboa PT": "n8n cloud1",
+		"Zurich Assurances":                 "Zurich Assurances",
+		"Dupont, Jean":                      "Dupont, Jean",
+		"Dupont, Martin SA":                 "Dupont, Martin SA",
+		"Meier, Sohn AG":                    "Meier, Sohn AG",
+		"Dupont, Jean Li":                   "Dupont, Jean Li",
+		"3211 Modele Sport":                 "3211 Modele Sport",
+		"":                                  "",
+	} {
+		if got := Alike(in); got != want {
+			t.Errorf("Alike(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A name that only its own column holds is kept as the file writes it.
+func TestNamedKeepsWhatTheTextLacks(t *testing.T) {
+	m := basic
+	m.Payee, m.Text = 3, 4
+	r, err := Parse(context.Background(), "csv", strings.NewReader("D;A;P;T\n01.02.2026;-1;PayPal *Modele;Achat en ligne\n01.02.2026;-1;Modele;Achat MODELE Sion\n"), &m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := r.Statements[0].Rows
+	if rows[0].Payee != "Modele" || rows[0].Named != "PayPal *Modele" || rows[1].Named != "" {
+		t.Errorf("%+v", rows)
 	}
 }
 

@@ -226,7 +226,10 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	}
 	if f.Text != "" {
 		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+curSpace+" AND strpos("+fold("name")+", "+fold("?")+
-			") > 0) OR strpos("+fold("o.note")+", "+fold("?")+") > 0"+exactly+")", f.Text)
+			") > 0) OR strpos("+fold("o.note")+", "+fold("?")+") > 0"+
+			// What the bank wrote holds the town and the number of the shop, which the name of the payee leaves out.
+			" OR o.id IN (SELECT a.operation_id FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id"+
+			" WHERE a.space_id = "+curSpace+" AND strpos("+fold("l.text || ' ' || coalesce(l.payee, '')")+", "+fold("?")+") > 0)"+exactly+")", f.Text)
 	}
 	var day string
 	var last uuid.UUID

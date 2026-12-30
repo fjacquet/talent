@@ -47,8 +47,13 @@ Pour proposer une catégorie, Talent regarde dans cet ordre :
 
 1. la catégorie de la dernière opération que vous voyez chez ce tiers, si elle n'en avait qu'une ;
 2. un nom connu identique, sans tenir compte des majuscules, des accents ni de la ponctuation ;
-3. un mot-clé présent en entier : « bar » ne trouve pas « barbier ». Si plusieurs mots conviennent, le
-   premier de la liste gagne.
+3. un nom connu qui se lit pareil sans le numéro du magasin, la ville ni l'intermédiaire de paiement :
+   « Coop Pronto 1234, Sion CH » vaut « Coop Pronto », et « PayPal *Dropbox » vaut « Dropbox ». C'est une
+   comparaison : le texte de la banque reste entier sur l'opération, et la recherche le lit ;
+4. une famille de noms : si au moins trois noms connus commencent pareil et que neuf sur dix ont la même
+   catégorie, une succursale jamais vue la reçoit aussi. Pour une exception, ajoutez son nom : il passe avant ;
+5. un mot-clé présent en entier : « bar » ne trouve pas « barbier ». Si plusieurs mots conviennent, le
+   premier de la liste gagne. La ville à la fin du texte ne compte pas.
 
 À l'import d'un CSV qui a une colonne de catégorie, une catégorie du même nom passe avant tout.
 

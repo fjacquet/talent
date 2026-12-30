@@ -55,7 +55,7 @@ func parseViseca(b *builder, data []byte) error {
 		if merchant == "" {
 			merchant = details
 		}
-		row.Payee = CleanPayee(merchant)
+		row.Payee, row.Named = CleanPayee(merchant), unsaid(merchant, row.Text)
 		if name := get("MerchantName"); name != "" && issuer.IsPositive() {
 			row.Merchant = shopName(name, details)
 		}
