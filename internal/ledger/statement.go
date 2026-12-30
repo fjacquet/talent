@@ -319,6 +319,17 @@ func (s *Service) GetStatement(ctx context.Context, who store.Who, id uuid.UUID)
 	return out, err
 }
 
+// An account of securities shows a value at its bank, not the balance of its money: nothing new is checked
+// there. Call it after the rights, so that an account out of sight stays not found.
+func checkable(ctx context.Context, tx pgx.Tx, account uuid.UUID) error {
+	var kind string
+	err := tx.QueryRow(ctx, "SELECT type FROM account WHERE space_id = "+curSpace+" AND id = $1", account).Scan(&kind)
+	if err == nil && kind == "invest" {
+		err = &ErrRule{Code: "statement_securities"}
+	}
+	return err
+}
+
 // OpenStatement starts the draft of an account, one at most.
 func (s *Service) OpenStatement(ctx context.Context, who store.Who, account uuid.UUID, in StatementInput) (out StatementView, err error) {
 	if err := checkDate(in.To, "to_on"); err != nil {
@@ -333,6 +344,9 @@ func (s *Service) OpenStatement(ctx context.Context, who store.Who, account uuid
 		}
 		from, opening, _, err := next(ctx, tx, account)
 		if err != nil {
+			return err
+		}
+		if err := checkable(ctx, tx, account); err != nil {
 			return err
 		}
 		latest, err := s.latest(ctx, tx)
@@ -521,6 +535,9 @@ func (s *Service) DropStatement(ctx context.Context, who store.Who, id uuid.UUID
 // for the figure that was seen.
 func (s *Service) AdjustStatement(ctx context.Context, who store.Who, id uuid.UUID, amount money.Money) (StatementView, error) {
 	return s.onStatement(ctx, who, id, LevelEdit, "draft", func(tx pgx.Tx, seq int64, v StatementView) error {
+		if err := checkable(ctx, tx, v.Account); err != nil {
+			return err
+		}
 		if v.Gap.Amount.IsZero() || !sameMoney(&v.Gap, &amount) {
 			return conflict("statement_changed")
 		}

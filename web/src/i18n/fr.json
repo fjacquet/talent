@@ -1215,6 +1215,7 @@
   "error_statement_locked": "Ce relevé est validé : un titulaire doit d’abord le déverrouiller.",
   "error_statement_not_last": "Déverrouillez d’abord le relevé le plus récent.",
   "error_statement_period": "Ce relevé doit finir après le précédent.",
+  "error_statement_securities": "Un compte de titres ne se contrôle pas avec la banque : elle montre une valeur, pas un solde.",
   "error_period_locked": "La date comptable tombe dans une période déjà vérifiée avec la banque. Changez la date ou faites déverrouiller le relevé.",
   "error_opening_locked": "Un relevé validé s’appuie sur le solde de départ : il ne peut plus changer.",
   "importRejected_period_locked": "dans une période déjà vérifiée avec la banque",

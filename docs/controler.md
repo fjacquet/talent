@@ -6,6 +6,11 @@ d'édition sur le compte.
 La page [À faire](utiliser.md) signale le dernier mois entier qui n'est pas contrôlé, sur un compte déjà
 contrôlé une fois ou alimenté par des fichiers, et les lignes de banque à relier.
 
+Un [compte de titres](titres.md) n'a pas ce contrôle : sa banque montre une valeur, titres compris, et non le
+solde de son argent. L'écart obtenu n'aurait rien dit, et un ajustement aurait inventé de l'argent. Ses lignes
+de banque se relient comme les autres. Un relevé déjà commencé ou validé sur un tel compte reste
+accessible depuis sa page, pour l'abandonner ou le déverrouiller.
+
 ## Faire le contrôle
 
 1. Ouvrez le compte, puis **Contrôler avec la banque**. Ou passez par **Banque > Contrôler** : l'écran liste

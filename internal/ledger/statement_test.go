@@ -1,6 +1,7 @@
 package ledger_test
 
 import (
+	"errors"
 	"math/rand/v2"
 	"os"
 	"slices"
@@ -37,6 +38,51 @@ func (b book) open(account uuid.UUID, in ledger.StatementInput) ledger.Statement
 	v, err := b.OpenStatement(ctx, b.Alice, account, in)
 	b.must(err)
 	return v
+}
+
+// openedBefore opens a draft on an account of securities as if it had not been one yet, which is how one
+// that exists got there.
+func (b book) openedBefore(account uuid.UUID, in ledger.StatementInput) ledger.StatementView {
+	b.t.Helper()
+	b.setType(account, "current")
+	v := b.open(account, in)
+	b.setType(account, "invest")
+	return v
+}
+
+func (b book) setType(account uuid.UUID, kind string) {
+	b.t.Helper()
+	_, err := b.db.Super.Exec(ctx, "UPDATE talent.account SET type = $2 WHERE id = $1", account, kind)
+	b.must(err)
+}
+
+// No new check of an account of securities; one that exists is still dropped or unlocked.
+func TestNoStatementForSecurities(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		t.Run("skip="+strconv.FormatBool(skip), func(t *testing.T) {
+			b := newBook(t)
+			b.SkipAccessChecks = skip
+			b.setType(b.Joint, "invest")
+			_, err := b.OpenStatement(ctx, b.Alice, b.Joint, january31("500.00"))
+			code(t, err, "statement_securities")
+			// Who may not see the account learns nothing of its type.
+			b.setType(b.Private, "invest")
+			_, err = b.OpenStatement(ctx, b.Bruno, b.Private, january31("0"))
+			if !errors.Is(err, ledger.ErrNotFound) {
+				t.Errorf("out of sight: %v", err)
+			}
+			v := b.openedBefore(b.Joint, january31("510.00"))
+			_, err = b.AdjustStatement(ctx, b.Alice, v.ID, v.Gap)
+			code(t, err, "statement_securities")
+			b.must(b.DropStatement(ctx, b.Alice, v.ID))
+			v = b.openedBefore(b.Joint, january31("500.00"))
+			_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+			b.must(err)
+			_, err = b.UnlockStatement(ctx, b.Alice, v.ID)
+			b.must(err)
+			b.must(b.DropStatement(ctx, b.Alice, v.ID))
+		})
+	}
 }
 
 // The joint account opens at 500.00 on 2026-01-01.

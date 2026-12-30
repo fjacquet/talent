@@ -70,8 +70,9 @@ touche Entrée. Il propose le montant au dernier cours connu : rien n'est repris
 Si le titre est coté dans une autre devise que le compte, saisissez aussi ce que le compte a payé ou
 reçu : Talent ne convertit jamais.
 
-Un achat, une vente ou un dividende créent une opération sur le compte. Elle se pointe, se contrôle
-avec la banque et se relie à une ligne de banque comme les autres, mais elle ne se modifie, ne
+Un achat, une vente ou un dividende créent une opération sur le compte. Elle se pointe
+et se relie à une ligne de banque comme les autres (un compte de titres ne se
+[contrôle pas avec la banque](controler.md)), mais elle ne se modifie, ne
 s'annule et ne se supprime que depuis le mouvement. « Défaire » reprend les deux ensemble.
 
 - Un achat ou une vente n'est **ni une dépense ni un revenu**.

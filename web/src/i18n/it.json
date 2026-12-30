@@ -1215,6 +1215,7 @@
   "error_statement_locked": "Questo estratto è convalidato: prima un titolare deve sbloccarlo.",
   "error_statement_not_last": "Sblocchi prima l’estratto più recente.",
   "error_statement_period": "Questo estratto deve terminare dopo il precedente.",
+  "error_statement_securities": "Un conto titoli non si controlla con la banca: questa mostra un valore, non un saldo.",
   "error_period_locked": "La data contabile cade in un periodo già verificato con la banca. Cambi la data o faccia sbloccare l’estratto.",
   "error_opening_locked": "Un estratto convalidato si basa sul saldo iniziale: questo non può più cambiare.",
   "importRejected_period_locked": "in un periodo già verificato con la banca",

@@ -1215,6 +1215,7 @@
   "error_statement_locked": "Dieser Auszug ist bestätigt: Ein Inhaber muss ihn zuerst entsperren.",
   "error_statement_not_last": "Entsperren Sie zuerst den neuesten Auszug.",
   "error_statement_period": "Dieser Auszug muss nach dem vorherigen enden.",
+  "error_statement_securities": "Ein Wertschriftenkonto wird nicht mit der Bank abgeglichen: Sie zeigt einen Wert, keinen Saldo.",
   "error_period_locked": "Das Buchungsdatum liegt in einem bereits mit der Bank geprüften Zeitraum. Ändern Sie das Datum oder lassen Sie den Auszug entsperren.",
   "error_opening_locked": "Ein bestätigter Auszug stützt sich auf den Anfangssaldo: Dieser lässt sich nicht mehr ändern.",
   "importRejected_period_locked": "in einem bereits mit der Bank geprüften Zeitraum",

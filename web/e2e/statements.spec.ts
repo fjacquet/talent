@@ -90,3 +90,35 @@ test('check, adjust, validate, unlock', async ({ page, server, authenticator: _ 
   await expect(page.getByText('Aucun relevé validé pour ce compte.')).toBeVisible()
   expect((await call<{ statements: unknown[] }>(page, 'GET', `/spaces/${space}/accounts/${courant}/statements`)).statements).toEqual([])
 })
+
+test('an account of securities has no check with the bank, but what exists is still undone', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courtier', 'CHF', '1000')).id
+  await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { type: 'invest' })
+  const link = page.getByRole('link', { name: 'Contrôler avec la banque' })
+  const sentence = page.getByText('Un compte de titres ne se contrôle pas avec la banque')
+
+  await page.goto(`/accounts/${id}`)
+  await expect(title(page, 'Courtier')).toBeVisible()
+  await expect(link).toHaveCount(0)
+  await page.goto('/bank/control')
+  await expect(title(page, 'Contrôler')).toBeVisible()
+  await expect(page.locator('main').getByText('Courtier')).toHaveCount(0)
+  await page.goto(`/accounts/${id}/statements`)
+  await expect(sentence).toBeVisible()
+  await expect(button(page, 'Commencer le contrôle')).toHaveCount(0)
+
+  // One begun before the account was of securities.
+  await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { type: 'current' })
+  await call(page, 'POST', `/spaces/${space}/accounts/${id}/statements`, { to_on: day(0), closing: { amount: '900', currency: 'CHF' } })
+  await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { type: 'invest' })
+  await page.goto(`/accounts/${id}`)
+  await link.click()
+  await page.getByRole('link', { name: 'Reprendre le relevé' }).click()
+  await expect(page.locator('.statement-gap')).toContainText('−100,00')
+  await expect(page.getByRole('button', { name: /^Créer un ajustement/ })).toHaveCount(0)
+  await button(page, 'Abandonner ce relevé').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Abandonner ce relevé' }).click()
+  await expect(sentence).toBeVisible()
+})
