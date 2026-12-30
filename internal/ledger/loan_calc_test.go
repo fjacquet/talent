@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"errors"
 	"testing"
 	"uuid"
 )
@@ -22,6 +23,19 @@ func TestPriorRecords(t *testing.T) {
 		written, stale, err := priorRecords([]loanRecord{c.record}, "2030-01-01", x)
 		if len(written) != c.written || len(stale) != c.stale || (err != nil) != c.refused {
 			t.Errorf("%+v: %v %v %v", c.record, written, stale, err)
+		}
+	}
+}
+
+// Both parts wrong: the answer names the first, every time.
+func TestInstalmentOfNamesTheSameField(t *testing.T) {
+	terms := LoanTerms{FirstOn: "2030-01-31", Every: 1, Count: 12}
+	in := InstalmentInput{Day: "2030-01-31", Date: "2030-01-31"}
+	for range 50 {
+		_, err := instalmentOf(terms, "CHF", "2030-01-01", in)
+		var rule *ErrRule
+		if !errors.As(err, &rule) || rule.Field != "interest" {
+			t.Fatalf("err = %#v", err)
 		}
 	}
 }

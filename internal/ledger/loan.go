@@ -481,9 +481,12 @@ func instalmentOf(t LoanTerms, currency string, opened Date, in InstalmentInput)
 	if err := checkDate(string(in.Date), "date"); err != nil {
 		return out, err
 	}
-	for field, m := range map[string]money.Money{"interest": in.Interest, "insurance": in.Insurance} {
-		if err := checkAmount(m, currency); err != nil {
-			return out, &ErrRule{Code: "invalid_request", Field: field}
+	for _, part := range []struct {
+		field string
+		m     money.Money
+	}{{"interest", in.Interest}, {"insurance", in.Insurance}} {
+		if err := checkAmount(part.m, currency); err != nil {
+			return out, &ErrRule{Code: "invalid_request", Field: part.field}
 		}
 	}
 	if out.spent, err = in.Interest.Add(in.Insurance); err != nil {

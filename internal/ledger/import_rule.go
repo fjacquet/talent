@@ -78,9 +78,12 @@ func (r *ImportRule) check() error {
 	if r.Sense != "expense" && r.Sense != "income" {
 		return invalid("sense")
 	}
-	for field, m := range map[string]*money.Money{"min": r.Min, "max": r.Max} {
-		if m != nil && m.Amount.Sign() < 0 {
-			return invalid(field)
+	for _, bound := range []struct {
+		field string
+		m     *money.Money
+	}{{"min", r.Min}, {"max", r.Max}} {
+		if bound.m != nil && bound.m.Amount.Sign() < 0 {
+			return invalid(bound.field)
 		}
 	}
 	if r.Min != nil && r.Max != nil && (r.Min.Currency != r.Max.Currency || r.Min.Amount.Cmp(&r.Max.Amount) > 0) {

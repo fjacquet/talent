@@ -78,21 +78,24 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, errors.New("TALENT_DEMO is only for a server on one's own machine: TALENT_ORIGIN must be http://localhost[:port]")
 	}
 
-	for name, dst := range map[string]*string{
-		"TALENT_DATABASE_URL":      &c.DatabaseURL,
-		"TALENT_AUTH_DATABASE_URL": &c.AuthDatabaseURL,
-		"TALENT_MIGRATE_URL":       &c.MigrateURL,
-		"TALENT_AI_KEY":            &c.AIKey,
+	for _, secret := range []struct {
+		name string
+		dst  *string
+	}{
+		{"TALENT_DATABASE_URL", &c.DatabaseURL},
+		{"TALENT_AUTH_DATABASE_URL", &c.AuthDatabaseURL},
+		{"TALENT_MIGRATE_URL", &c.MigrateURL},
+		{"TALENT_AI_KEY", &c.AIKey},
 	} {
-		*dst = getenv(name)
-		if path := getenv(name + "_FILE"); path != "" {
+		*secret.dst = getenv(secret.name)
+		if path := getenv(secret.name + "_FILE"); path != "" {
 			b, err := os.ReadFile(path)
 			if err != nil {
-				return Config{}, fmt.Errorf("%s_FILE: %w", name, err)
+				return Config{}, fmt.Errorf("%s_FILE: %w", secret.name, err)
 			}
-			*dst = strings.TrimRight(string(b), "\r\n")
-			if *dst == "" {
-				return Config{}, fmt.Errorf("%s_FILE: the file is empty", name)
+			*secret.dst = strings.TrimRight(string(b), "\r\n")
+			if *secret.dst == "" {
+				return Config{}, fmt.Errorf("%s_FILE: the file is empty", secret.name)
 			}
 		}
 	}
