@@ -28,7 +28,9 @@ async function books(page: Page, server: Parameters<typeof start>[1]) {
   await operation(page, space, courant, '-1850', 'CHF', { category: c['Logement'], date: day() })
   await operation(page, space, courant, '-240', 'CHF', { category: c['Loisirs'], date: day() })
   await operation(page, space, courant, '-35', 'CHF', { category: c['Sport'], date: day() })
-  await operation(page, space, courant, '-180', 'CHF', { category: c['Alimentation'], date: day(2) })
+  // Only a day to come is written as planned, and it stays so when brought back to today, in this month even on its last day.
+  const planned = await operation(page, space, courant, '-180', 'CHF', { category: c['Alimentation'], date: day(2) })
+  await call(page, 'PATCH', `/spaces/${space}/operations/${planned.id}`, { version: planned.version, operated_on: day() })
   const line = (category_id: string, value: string, more: object = {}) => ({
     category_id, side: 'spent', amount: { amount: value, currency: 'CHF' }, every: 1, unit: 'month', starts_on: firstOf(3), ends_on: null, carry: false, ...more,
   })
