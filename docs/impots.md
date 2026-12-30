@@ -16,6 +16,8 @@ italien, chaque titre est suivi du titre français, celui du formulaire, entre p
 
 ## Lire le dossier
 
+![Le dossier impôts : ce qui manque, puis les chiffres par code vaudois](images/impots.webp)
+
 **Il manque** vient en premier : comptes commencés en cours d'année, opérations sans catégorie, titres
 sans cours ou au cours ancien, comptes dont vous ne voyez que le solde, prêts dont les intérêts ne sont
 pas connus. Tant que cette liste n'est pas vide, les chiffres peuvent être incomplets.

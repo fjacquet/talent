@@ -11,6 +11,8 @@ viennent d'abord : celles qui dépassent, puis la plus grande part utilisée, pr
 
 ## Un budget
 
+![Le budget du mois : ce qui est dépensé, ce qui reste, ce qui est engagé et ce qu'il faut mettre de côté](images/budgets.webp)
+
 **Nouveau budget** demande un nom, les comptes comptés (tous d'une même devise) et des lignes. Chaque
 ligne porte une catégorie, un montant et une période : semaine, mois, trimestre, semestre ou année.
 

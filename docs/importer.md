@@ -145,6 +145,8 @@ possible sans lui.
 
 ## Vérifier
 
+![L'aperçu d'un relevé : trois opérations à ajouter, deux déjà saisies](images/importer.webp)
+
 Seuls les doutes demandent une réponse : deux saisies possibles pour la même ligne, un virement entre
 vos comptes, une opération peut-être déjà venue d'un autre fichier. Le reste est listé par jour. Sur
 une ligne nouvelle, vous pouvez changer la catégorie, refuser une liaison ou un virement proposé, ou ne

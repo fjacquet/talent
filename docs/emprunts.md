@@ -26,6 +26,8 @@ ceux qui le voient.
 
 ## Le tableau
 
+![Un emprunt : le capital restant dû, la prochaine échéance et le tableau](images/emprunt.webp)
+
 La page montre le capital restant dû, la prochaine échéance avec ses parts, la fin prévue, les intérêts
 encore à payer et le tableau des échéances. Le tableau part toujours du **solde réel** : si la banque a
 compté autrement, la suite se recalcule. La dernière échéance absorbe les arrondis.
