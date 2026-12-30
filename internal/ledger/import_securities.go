@@ -1,7 +1,6 @@
 package ledger
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -278,9 +277,7 @@ func tradeTarget(kind string, x Trade, r *importRow) ImportTarget {
 	return ImportTarget{Kind: kind, Operation: x.Operation, Account: &r.account, Amount: *x.Money, Date: string(x.Day)}
 }
 
-// sellWhatIsHeld rejects the sales that would take, at any date, more than what is held. One walk back
-// gives the room that each moment leaves, one walk forward takes the sales of the file in their order:
-// computing the history again for each sale does not end in time on a long holding.
+// sellWhatIsHeld rejects the sales that would take, at any date, more than what is held.
 func (s *Service) sellWhatIsHeld(ctx context.Context, tx pgx.Tx, d *importDraft) error {
 	of := map[*importPosition][]*importRow{}
 	for _, r := range d.rows {
@@ -289,82 +286,23 @@ func (s *Service) sellWhatIsHeld(ctx context.Context, tx pgx.Tx, d *importDraft)
 		}
 	}
 	for _, p := range d.positions {
-		type step struct {
-			day, kind string
-			q, per    *big.Rat
-			sale      *importRow // of the file
-		}
-		var steps []step
+		var held, asked []invest.Trade
 		if !p.new {
 			list, err := s.trades(ctx, tx, "t.holding_id = $1", p.ID)
 			if err != nil {
 				return err
 			}
-			for _, m := range movements(list) {
-				steps = append(steps, step{day: m.Day, kind: m.Kind, q: m.Quantity, per: m.Per})
-			}
+			held = movements(list)
 		}
 		for _, r := range of[p] {
 			t, err := r.trade(p.Currency)
 			if err != nil {
 				return err
 			}
-			m := step{day: string(t.Day), kind: t.Kind, q: t.movement().Quantity}
-			if m.kind == "sell" {
-				m.sale = r
-			}
-			steps = append(steps, m)
+			asked = append(asked, t.movement())
 		}
-		// The order of invest: a split, what comes in, what goes out.
-		rank := func(kind string) int {
-			switch kind {
-			case "split":
-				return 0
-			case "sell", "out", "fee":
-				return 2
-			}
-			return 1
-		}
-		slices.SortStableFunc(steps, func(a, b step) int {
-			return cmp.Or(strings.Compare(a.day, b.day), rank(a.kind)-rank(b.kind))
-		})
-		// held after each step without the sales of the file.
-		held, q := make([]*big.Rat, len(steps)), new(big.Rat)
-		for i, m := range steps {
-			switch {
-			case m.sale != nil:
-			case m.kind == "split":
-				q.Mul(q, m.q).Quo(q, m.per)
-			case rank(m.kind) == 2:
-				q.Sub(q, m.q)
-			case m.kind != "dividend":
-				q.Add(q, m.q)
-			}
-			held[i] = new(big.Rat).Set(q)
-		}
-		// room is what may be taken at a step: the least held from there on, in the units of that step.
-		room := make([]*big.Rat, len(steps))
-		var least *big.Rat
-		for i := len(steps) - 1; i >= 0; i-- {
-			if least == nil || held[i].Cmp(least) < 0 {
-				least = held[i]
-			}
-			room[i] = least
-			if m := steps[i]; m.kind == "split" {
-				least = new(big.Rat).Quo(new(big.Rat).Mul(least, m.per), m.q)
-			}
-		}
-		taken := new(big.Rat)
-		for i, m := range steps {
-			switch {
-			case m.kind == "split":
-				taken.Mul(taken, m.q).Quo(taken, m.per)
-			case m.sale == nil:
-			case new(big.Rat).Add(taken, m.q).Cmp(room[i]) > 0:
-				m.sale.refuse("oversold")
-			default:
-				taken.Add(taken, m.q)
-			}
+		for _, i := range invest.Oversold(held, asked) {
+			of[p][i].refuse("oversold")
 		}
 	}
 	return nil
