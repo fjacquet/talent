@@ -285,10 +285,7 @@ func (s *Service) replay(ctx context.Context, tx pgx.Tx, want Operation) (*Opera
 	if err != nil {
 		return nil, err
 	}
-	// The payee kept the spelling of the one that was reused.
-	if first.Account != want.Account || !sameMoney(&first.Amount, &want.Amount) || !same(first.OperatedOn, want.OperatedOn) ||
-		!same(first.BookedOn, want.BookedOn) || !same(first.ValueOn, want.ValueOn) ||
-		first.Note != want.Note || !sameMoney(first.Original, want.Original) || !same(first.Project, want.Project) || !sameLines(first.Splits, want.Splits) {
+	if !sameCreation(first, &want) {
 		return nil, conflict("id_reused")
 	}
 	// The payee may have been sent under a name that has since been merged into another.
@@ -304,6 +301,14 @@ func (s *Service) replay(ctx context.Context, tx pgx.Tx, want Operation) (*Opera
 	}
 	cur.replayed = true
 	return cur, nil
+}
+
+// sameCreation reports that want asks for what was first entered, the payee aside: it kept the spelling
+// of the one that was reused.
+func sameCreation(first, want *Operation) bool {
+	return first.Account == want.Account && sameMoney(&first.Amount, &want.Amount) && same(first.OperatedOn, want.OperatedOn) &&
+		same(first.BookedOn, want.BookedOn) && same(first.ValueOn, want.ValueOn) && first.Note == want.Note &&
+		sameMoney(first.Original, want.Original) && same(first.Project, want.Project) && sameLines(first.Splits, want.Splits)
 }
 
 // GetOperation answers one operation to who reads its account.
@@ -375,6 +380,47 @@ func keepTransfer(split []Split, line *Split) error {
 	return nil
 }
 
+// patched is cur with the dates, account, amount and lines that p names; split is p.Splits as lines.
+// What needs the books is left to the caller.
+func patched(cur *Operation, p OperationPatch, split []Split) (Operation, error) {
+	next := *cur
+	next.Version++
+	next.OperatedOn, next.BookedOn, next.ValueOn = p.OperatedOn.or(cur.OperatedOn), p.BookedOn.or(cur.BookedOn), p.ValueOn.or(cur.ValueOn)
+	next.Original = p.Original.or(cur.Original)
+	if next.effective() == "" {
+		return next, invalid("operated_on")
+	}
+	if p.Account != nil {
+		next.Account = *p.Account
+	}
+	if p.Amount != nil {
+		next.Amount = *p.Amount
+	}
+	line := cur.transferLine()
+	if split != nil {
+		given := slices.Clone(split)
+		if err := keepTransfer(given, line); err != nil {
+			return next, err
+		}
+		if !sameLines(given, cur.Splits) {
+			next.Splits = given
+		}
+	} else if p.Amount != nil && len(cur.Splits) == 1 {
+		next.Splits = slices.Clone(cur.Splits)
+		next.Splits[0].Amount = next.Amount
+	}
+	// Another amount of the transfer goes through both sides. A cancelled side may come back into
+	// its transfer, so its amount stays too; an awaiting one may stop being a transfer.
+	if line != nil {
+		now := next.transferLine()
+		if (now == nil && cur.Transfer.State == "complete") || (now != nil && !sameMoney(&now.Amount, &line.Amount) &&
+			(cur.Transfer.State == "complete" || cur.State == "cancelled")) {
+			return next, conflict("transfer_other_side")
+		}
+	}
+	return next, nil
+}
+
 // UpdateOperation changes an operation of version version. Who may change what follows its state:
 // the database refuses on a locked one anything but the payee, the note and the categories.
 func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UUID, version int, p OperationPatch) (out Operation, err error) {
@@ -403,41 +449,11 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 		if err != nil {
 			return err
 		}
-		next := *cur
-		next.Version++
-		next.OperatedOn, next.BookedOn, next.ValueOn = p.OperatedOn.or(cur.OperatedOn), p.BookedOn.or(cur.BookedOn), p.ValueOn.or(cur.ValueOn)
-		next.Original = p.Original.or(cur.Original)
-		if next.effective() == "" {
-			return invalid("operated_on")
-		}
-		if p.Account != nil {
-			next.Account = *p.Account
-		}
-		if p.Amount != nil {
-			next.Amount = *p.Amount
+		next, err := patched(cur, p, split)
+		if err != nil {
+			return err
 		}
 		line := cur.transferLine()
-		if split != nil {
-			given := slices.Clone(split)
-			if err := keepTransfer(given, line); err != nil {
-				return err
-			}
-			if !sameLines(given, cur.Splits) {
-				next.Splits = given
-			}
-		} else if p.Amount != nil && len(cur.Splits) == 1 {
-			next.Splits = slices.Clone(cur.Splits)
-			next.Splits[0].Amount = next.Amount
-		}
-		// Another amount of the transfer goes through both sides. A cancelled side may come back into
-		// its transfer, so its amount stays too; an awaiting one may stop being a transfer.
-		if line != nil {
-			now := next.transferLine()
-			if (now == nil && cur.Transfer.State == "complete") || (now != nil && !sameMoney(&now.Amount, &line.Amount) &&
-				(cur.Transfer.State == "complete" || cur.State == "cancelled")) {
-				return conflict("transfer_other_side")
-			}
-		}
 		// Another account is another end for the transfer, now or once a cancelled side comes back.
 		if line != nil && next.Account != cur.Account {
 			if both, err := s.editsBoth(ctx, tx, cur); err != nil {
