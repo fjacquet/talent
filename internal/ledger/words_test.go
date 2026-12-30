@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
@@ -19,7 +20,7 @@ func written(t *testing.T, what, text string) {
 }
 
 func TestEveryWordIsInEveryLanguage(t *testing.T) {
-	list, err := ReadCategories(DefaultCategories)
+	list, err := names.ReadCategories(names.DefaultCategories)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 
 // A file of the server's own that has only French names.
 func TestCategoriesOfAFileFallBackOnItsName(t *testing.T) {
-	list, err := CompleteCategories([]byte("categories:\n  - name: Jardin\n"))
+	list, err := names.CompleteCategories([]byte("categories:\n  - name: Jardin\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
