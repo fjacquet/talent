@@ -973,16 +973,10 @@ type looseLine struct {
 	source, fingerprint string
 }
 
-// link is step 4: an operation of the same account and amount, not linked, three days apart at most.
-func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool) (claimed map[uuid.UUID]bool) {
-	same := map[amountKey][]*candidate{}
-	for _, c := range list {
-		k := amountKey{account: c.account, amount: c.amount.String()}
-		same[k] = append(same[k], c)
-	}
-	claimed = map[uuid.UUID]bool{}
-	// The accounts and amounts that a history made entries of, still unlinked: linked in lots.
-	entries, rows := map[amountKey][]*candidate{}, map[amountKey][]*importRow{}
+// inLots gives the accounts and amounts that a history made entries of, still unlinked, each with all
+// its free operations: they are linked in lots.
+func inLots(same map[amountKey][]*candidate) map[amountKey][]*candidate {
+	entries := map[amountKey][]*candidate{}
 	for k, all := range same {
 		var free []*candidate
 		for _, c := range all {
@@ -994,6 +988,45 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 			entries[k] = free
 		}
 	}
+	return entries
+}
+
+// near reports an operation of the amount of r that may be its movement by its day.
+func (d *importDraft) near(r *importRow, c *candidate) bool {
+	// The money of a movement is not a deposit or a fee.
+	return apart(c.day, r.day) <= 3 && !(c.trade && securitiesFormats[d.format] != "")
+}
+
+// otherSource reports that the books hold a line for the amount and day of r, from another kind of
+// file, that this one does not name: it may be the same movement, which no fingerprint can tell. same
+// are the operations of its amount, held the fingerprints of this file that the books hold.
+func (d *importDraft) otherSource(r *importRow, same []*candidate, held map[string]bool) bool {
+	for _, c := range same {
+		if !d.near(r, c) {
+			continue
+		}
+		for i, f := range c.fingerprints {
+			if !held[f] && c.sources[i] != d.source {
+				return true
+			}
+		}
+	}
+	// A line that was detached is the same question: its operation is free again.
+	return slices.ContainsFunc(d.loose, func(l looseLine) bool {
+		return l.account == r.account && l.amount == r.amount.String() && apart(l.day, r.day) <= 3 &&
+			!held[l.fingerprint] && l.source != d.source
+	})
+}
+
+// link is step 4: an operation of the same account and amount, not linked, three days apart at most.
+func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool) (claimed map[uuid.UUID]bool) {
+	same := map[amountKey][]*candidate{}
+	for _, c := range list {
+		k := amountKey{account: c.account, amount: c.amount.String()}
+		same[k] = append(same[k], c)
+	}
+	claimed = map[uuid.UUID]bool{}
+	entries, rows := inLots(same), map[amountKey][]*importRow{}
 	var keys []amountKey
 	elsewhere := map[*importRow]bool{}
 	for _, r := range d.rows {
@@ -1003,30 +1036,15 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 		k := amountKey{account: r.account, amount: r.amount.String()}
 		// One of the entries may be this row: decided with the others of its amount.
 		lot := slices.ContainsFunc(entries[k], func(c *candidate) bool { return apart(c.day, r.day) <= 3 })
-		other := false
-		for _, c := range same[k] {
-			// The money of a movement is not a deposit or a fee.
-			if apart(c.day, r.day) > 3 || c.trade && securitiesFormats[d.format] != "" {
-				continue
-			}
-			if len(c.fingerprints) == 0 {
-				if !c.locked && !lot {
+		if !lot {
+			for _, c := range same[k] {
+				if d.near(r, c) && len(c.fingerprints) == 0 && !c.locked {
 					r.targets = append(r.targets, c.target("link"))
 					claimed[c.id] = true
 				}
-				continue
-			}
-			// The books hold a line for this amount and day, from another kind of file, that this one
-			// does not name: it may be the same movement, which no fingerprint can tell.
-			for i, f := range c.fingerprints {
-				other = other || !held[r.account][f] && c.sources[i] != d.source
 			}
 		}
-		// A line that was detached is the same question: its operation is free again.
-		for _, l := range d.loose {
-			other = other || l.account == r.account && l.amount == r.amount.String() && apart(l.day, r.day) <= 3 &&
-				!held[r.account][l.fingerprint] && l.source != d.source
-		}
+		other := d.otherSource(r, same[k], held[r.account])
 		switch {
 		case lot:
 			if rows[k] == nil {
@@ -1137,6 +1155,12 @@ func nearHistory(d *importDraft, list []*candidate) {
 
 // halves is step 5: the other side of a transfer or of an exchange, on another account.
 func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
+	shared(halvesInBooks(d, list, claimed), "transfer")
+	halvesInFile(d)
+}
+
+// halvesInBooks offers each row the operations that may be its other side, and returns the rows asked.
+func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) (asked []*importRow) {
 	// Incomplete transfers by what their line moves, plain operations by their amount, and the
 	// incomplete ones again by the second of their bank line, for exchanges.
 	moving, plain, at := map[amountKey][]*candidate{}, map[amountKey][]*candidate{}, map[string][]*candidate{}
@@ -1155,7 +1179,6 @@ func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 			plain[k] = append(plain[k], c)
 		}
 	}
-	var asked []*importRow
 	for _, r := range d.rows {
 		row := r.data.Row
 		if r.decision != "new" || r.account == uuid.Nil() || r.movement() != nil || len(row.Parts) > 0 || r.moved.Amount.IsZero() {
@@ -1200,9 +1223,12 @@ func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 		}
 		asked = append(asked, r)
 	}
-	shared(asked, "transfer")
+	return asked
+}
 
-	// Both halves in the file: rows that the bank marks, one and only one for each other.
+// halvesInFile pairs the rows of the file that are both halves: rows that the bank marks, one and only
+// one for each other.
+func halvesInFile(d *importDraft) {
 	type half struct{ kind, at, currency, amount string }
 	var free []*importRow
 	groups := map[half][]*importRow{}
