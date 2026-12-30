@@ -9,6 +9,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/securities"
@@ -339,7 +340,7 @@ func (r *restoring) imports() {
 		}
 		// An account that no one can name: this import is never taken back, its trace being elsewhere.
 		exec("INSERT INTO import_account (space_id, import_id, key, currency) VALUES ("+base.CurSpace+
-			", $1, '"+WrittenPrefix+"restored', 'CHF')", x.ID)
+			", $1, '"+imports.WrittenPrefix+"restored', 'CHF')", x.ID)
 	}
 }
 
