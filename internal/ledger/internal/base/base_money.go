@@ -1,6 +1,7 @@
-package ledger
+package base
 
 import (
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -10,7 +11,7 @@ func SameMoney(a, b *money.Money) bool {
 
 func CheckAmount(m money.Money, currency string) error {
 	if m.Currency != currency {
-		return &ErrRule{Code: "currency_mismatch"}
+		return &terms.ErrRule{Code: "currency_mismatch"}
 	}
 	if m.Amount.Sign() < 0 {
 		return Invalid("amount")

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/jackc/pgx/v5"
 )
@@ -12,9 +14,9 @@ import (
 // BankText is what the bank said of an operation that a line of its statement is linked to. The file and
 // its day are for the person who imported it alone: an import is private to its author.
 type BankText struct {
-	Text     string `json:"text"`
-	FileName string `json:"file_name,omitempty"`
-	Date     Date   `json:"date,omitempty"`
+	Text     string     `json:"text"`
+	FileName string     `json:"file_name,omitempty"`
+	Date     terms.Date `json:"date,omitempty"`
 	// Left is what no line accounts for; Lines are those linked, oldest first.
 	Left  money.Money  `json:"left"`
 	Lines []LinkedLine `json:"lines"`
@@ -24,7 +26,7 @@ type BankText struct {
 // Total what the whole line says.
 type LinkedLine struct {
 	ID     uuid.UUID   `json:"id"`
-	Date   Date        `json:"date"`
+	Date   terms.Date  `json:"date"`
 	Amount money.Money `json:"amount"`
 	Total  money.Money `json:"total"`
 	Text   string      `json:"text"`
@@ -41,7 +43,7 @@ func bankText(ctx context.Context, tx pgx.Tx, o Operation) (*BankText, error) {
 		FROM allocation a
 		JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
 		LEFT JOIN import i ON i.space_id = l.space_id AND i.id = l.import_id
-		WHERE a.space_id = `+CurSpace+` AND a.operation_id = $1
+		WHERE a.space_id = `+base.CurSpace+` AND a.operation_id = $1
 		ORDER BY a.at, a.line_id LIMIT 1`, operation).Scan(&out.Text, &out.FileName, &out.Date)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -66,7 +68,7 @@ func bankText(ctx context.Context, tx pgx.Tx, o Operation) (*BankText, error) {
 func linkedLines(ctx context.Context, tx pgx.Tx, operations []uuid.UUID, currency string) (map[uuid.UUID][]LinkedLine, error) {
 	rows, err := tx.Query(ctx, `SELECT a.operation_id, l.id, coalesce(l.booked_on, l.operated_on, l.value_on)::text, a.amount::text, l.amount::text, `+bankSaid+`
 		FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
-		WHERE a.space_id = `+CurSpace+` AND a.operation_id = ANY($1) ORDER BY 3, l.id`, operations)
+		WHERE a.space_id = `+base.CurSpace+` AND a.operation_id = ANY($1) ORDER BY 3, l.id`, operations)
 	if err != nil {
 		return nil, err
 	}

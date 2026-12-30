@@ -6,6 +6,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -31,14 +33,14 @@ type Todo struct {
 
 // ImportDue is an account whose latest bank line or imported movement, of the day Last, is old.
 type ImportDue struct {
-	Account uuid.UUID `json:"account_id"`
-	Last    Date      `json:"last"`
+	Account uuid.UUID  `json:"account_id"`
+	Last    terms.Date `json:"last"`
 }
 
 // Uncategorised is what the list of operations counts, posted since From, in Accounts.
 type Uncategorised struct {
 	Count    int         `json:"count"`
-	From     Date        `json:"from"`
+	From     terms.Date  `json:"from"`
 	Accounts []uuid.UUID `json:"account_ids"`
 }
 
@@ -58,19 +60,19 @@ type LinesDue struct {
 type todoAccount struct {
 	id uuid.UUID
 	// lastLine is the day of the latest thing that a file brought.
-	lastLine, validated, opened Date
+	lastLine, validated, opened terms.Date
 	open                        int
 	// securities: its bank shows a value, not a balance to check.
 	securities bool
 }
 
 // accountTasks says, on today, which accounts to import, to check with the bank and to link.
-func accountTasks(today Date, accounts []todoAccount) (imports []ImportDue, statements []StatementDue, lines []LinesDue) {
+func accountTasks(today terms.Date, accounts []todoAccount) (imports []ImportDue, statements []StatementDue, lines []LinesDue) {
 	imports, statements, lines = []ImportDue{}, []StatementDue{}, []LinesDue{}
 	// The last day of the last whole month.
-	end := AddDays(today[:8]+"01", -1)
+	end := base.AddDays(today[:8]+"01", -1)
 	for _, a := range accounts {
-		if a.lastLine != "" && a.lastLine < AddDays(today, -staleDays) {
+		if a.lastLine != "" && a.lastLine < base.AddDays(today, -staleDays) {
 			imports = append(imports, ImportDue{a.id, a.lastLine})
 		}
 		// Nobody has to check: only what was checked before, or is fed by files.
@@ -99,7 +101,7 @@ func oneByTransfer(late []Operation) []Operation {
 
 // Todo reads what is left to do on the open accounts that who may write.
 func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error) {
-	var today Date
+	var today terms.Date
 	var accounts []todoAccount
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if today, err = s.db.Day(ctx, tx); err != nil {
@@ -113,24 +115,24 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		rows, err := tx.Query(ctx, `SELECT a.id, coalesce(greatest(l.last, m.day)::text, ''), coalesce(st.to_on::text, ''),
 			p.opening_date::text, coalesce(l.open, 0), a.type = 'invest'
 			FROM account a
-			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+CurUser+` AND x.level >= $1
+			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+base.CurUser+` AND x.level >= $1
 			JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
-			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+CurUser+`
+			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+base.CurUser+`
 			LEFT JOIN (SELECT b.account_id, max(coalesce(b.booked_on, b.operated_on, b.value_on)) AS last,
 				count(*) FILTER (WHERE true`+openOnly+`) AS open
-				FROM bank_line b WHERE b.space_id = `+CurSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
+				FROM bank_line b WHERE b.space_id = `+base.CurSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
 			LEFT JOIN (SELECT t.account_id, max(t.day) AS day FROM trade t
 				JOIN change_log c ON c.space_id = t.space_id AND c.object_id = t.id AND c.object = 'trade' AND c.action = 'create'
-				WHERE t.space_id = `+CurSpace+` AND NOT t.cancelled AND c.seq IN (
-					SELECT seq FROM import WHERE space_id = `+CurSpace+` AND state = 'done'
+				WHERE t.space_id = `+base.CurSpace+` AND NOT t.cancelled AND c.seq IN (
+					SELECT seq FROM import WHERE space_id = `+base.CurSpace+` AND state = 'done'
 					UNION SELECT o.seq FROM change_log o JOIN allocation x ON x.space_id = o.space_id
 						AND x.operation_id = o.object_id AND x.method = 'import'
-					WHERE o.space_id = `+CurSpace+` AND o.object = 'operation' AND o.action = 'create')
+					WHERE o.space_id = `+base.CurSpace+` AND o.object = 'operation' AND o.action = 'create')
 				GROUP BY t.account_id) m ON m.account_id = a.id
-			LEFT JOIN (SELECT account_id, max(to_on) AS to_on FROM statement WHERE space_id = `+CurSpace+`
+			LEFT JOIN (SELECT account_id, max(to_on) AS to_on FROM statement WHERE space_id = `+base.CurSpace+`
 				AND state = 'done' GROUP BY account_id) st ON st.account_id = a.id
-			WHERE a.space_id = `+CurSpace+` AND a.closed_at IS NULL
-			ORDER BY coalesce(v.position, 0), a.name, a.id`, LevelEdit)
+			WHERE a.space_id = `+base.CurSpace+` AND a.closed_at IS NULL
+			ORDER BY coalesce(v.position, 0), a.name, a.id`, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
@@ -159,7 +161,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 	if err != nil {
 		return out, err
 	}
-	out.Uncategorised = Uncategorised{From: Date(t.AddDate(-1, 0, 0).Format(time.DateOnly)), Accounts: []uuid.UUID{}}
+	out.Uncategorised = Uncategorised{From: terms.Date(t.AddDate(-1, 0, 0).Format(time.DateOnly)), Accounts: []uuid.UUID{}}
 	out.Late = []Operation{}
 	for _, a := range accounts {
 		out.Uncategorised.Accounts = append(out.Uncategorised.Accounts, a.id)
@@ -177,7 +179,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 	}
 	out.Uncategorised.Count = page.Count
 	// shortcut: the 500 latest; page them if a family ever leaves more unconfirmed.
-	late, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "planned", To: AddDays(today, -1), Limit: maxLimit})
+	late, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "planned", To: base.AddDays(today, -1), Limit: maxLimit})
 	if err != nil {
 		return out, err
 	}

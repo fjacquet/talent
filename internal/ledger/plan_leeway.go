@@ -6,6 +6,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -18,7 +20,7 @@ import (
 type LeewayIncome struct {
 	Amount    money.Money `json:"amount"`
 	Name      string      `json:"name"`
-	Date      Date        `json:"date"`
+	Date      terms.Date  `json:"date"`
 	Operation *uuid.UUID  `json:"operation_id,omitempty"`
 }
 
@@ -28,7 +30,7 @@ type LeewayItem struct {
 	Kind      string      `json:"kind"`
 	Amount    money.Money `json:"amount"`
 	Name      string      `json:"name,omitempty"`
-	Date      Date        `json:"date,omitempty"`
+	Date      terms.Date  `json:"date,omitempty"`
 	Account   *uuid.UUID  `json:"account_id,omitempty"`
 	Operation *uuid.UUID  `json:"operation_id,omitempty"`
 	Goal      *uuid.UUID  `json:"goal_id,omitempty"`
@@ -44,7 +46,7 @@ type Unscheduled struct {
 type Leeway struct {
 	Currency string `json:"currency"`
 	// Until is the day of Income, or without one the last day of the month.
-	Until  Date          `json:"until"`
+	Until  terms.Date    `json:"until"`
 	Income *LeewayIncome `json:"income,omitempty"`
 	// LateIncome was due today or before and is not confirmed: neither counted nor run to.
 	LateIncome []LeewayIncome `json:"late_income"`
@@ -80,7 +82,7 @@ type dueEntry struct {
 	// done: the other side has happened. pair names the transfer of a written operation.
 	done   bool
 	pair   uuid.UUID
-	on     Date
+	on     terms.Date
 	amount money.Money
 	name   string
 	// operation is nil for a day not written.
@@ -98,10 +100,10 @@ func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.U
 	day := day2date(today)
 	rows, err := tx.Query(ctx, `SELECT o.currency, least(max(o.amount) FILTER (WHERE o.op_date > $2::text::date),
 		max(o.amount) FILTER (WHERE o.op_date <= $2::text::date))::text
-		FROM operation o WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		FROM operation o WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.amount > 0 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`+noTransfer("o")+`
 		GROUP BY o.currency HAVING count(DISTINCT o.op_date > $2::text::date) = 2`,
-		accounts, string(AddDays(day, -incomeWindow)), string(AddDays(day, -2*incomeWindow)), string(day))
+		accounts, string(base.AddDays(day, -incomeWindow)), string(base.AddDays(day, -2*incomeWindow)), string(day))
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +126,7 @@ func (s *Service) arrived(ctx context.Context, tx pgx.Tx, goals []Goal, counted 
 		}
 	}
 	rows, err := tx.Query(ctx, `SELECT o.account_id, o.currency, sum(o.amount)::text FROM operation o
-		WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN date_trunc('month', $2::date)::date AND $2::date
 		AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id AND x.kind = 'transfer')
 		GROUP BY 1, 2 HAVING sum(o.amount) > 0`, ids, today)
@@ -197,7 +199,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 // dueEntries reads what is planned over the next two months on the open accounts the caller reads, per
 // currency: the planned operations, late ones too, and the days that the series have still to write.
 func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, today time.Time) (map[string][]dueEntry, error) {
-	day, until := day2date(today), day2date(AddMonths(today, 2))
+	day, until := day2date(today), day2date(base.AddMonths(today, 2))
 	out := map[string][]dueEntry{}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, o.amount::text,
 		coalesce(p.name, o.note, ''), t.transfer_id, far.account_id, coalesce(far.state = 'posted', false)
@@ -209,14 +211,14 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 		LEFT JOIN LATERAL (SELECT x.account_id, x.state FROM split l JOIN operation x ON x.space_id = l.space_id AND x.id = l.operation_id
 		  WHERE l.space_id = o.space_id AND l.transfer_id = t.transfer_id AND l.operation_id <> o.id
 		  AND x.state <> 'cancelled'`+s.db.Readable("x")+` LIMIT 1) far ON true
-		WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.state = 'planned' AND o.op_date <= $1::text::date
+		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.state = 'planned' AND o.op_date <= $1::text::date
 		ORDER BY o.op_date, o.id`, string(until))
 	if err != nil {
 		return nil, err
 	}
 	var id, account uuid.UUID
 	var far, pair *uuid.UUID
-	var on Date
+	var on terms.Date
 	var amount, name string
 	var done bool
 	if _, err := pgx.ForEachRow(rows, []any{&id, &account, &on, &amount, &name, &pair, &far, &done}, func() error {
@@ -248,7 +250,7 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 }
 
 // unwrittenEntries adds to out, per currency, the days that the series have still to write.
-func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, day, until Date,
+func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, day, until terms.Date,
 	out map[string][]dueEntry) error {
 	list, err := s.loadSeries(ctx, tx, uuid.Nil())
 	if err != nil {
@@ -262,7 +264,7 @@ func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf ma
 	}
 	names := map[uuid.UUID]string{}
 	rows, err := tx.Query(ctx, `SELECT y.id, p.name FROM payee y JOIN payee p ON p.space_id = y.space_id
-		AND p.id = coalesce(y.merged_into, y.id) WHERE y.space_id = `+CurSpace+` AND y.id = ANY($1)`, payees)
+		AND p.id = coalesce(y.merged_into, y.id) WHERE y.space_id = `+base.CurSpace+` AND y.id = ANY($1)`, payees)
 	if err != nil {
 		return err
 	}

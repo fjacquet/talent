@@ -5,6 +5,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -24,7 +25,7 @@ func (s *Service) decorateTrades(ctx context.Context, tx pgx.Tx, ops []*Operatio
 	}
 	rows, err := tx.Query(ctx, `SELECT t.operation_id, t.id, t.holding_id, h.name, t.kind FROM trade t
 		JOIN holding h ON h.space_id = t.space_id AND h.id = t.holding_id
-		WHERE t.space_id = `+CurSpace+" AND t.operation_id = ANY($1)"+s.db.Readable("t"), ids)
+		WHERE t.space_id = `+base.CurSpace+" AND t.operation_id = ANY($1)"+s.db.Readable("t"), ids)
 	if err != nil {
 		return err
 	}
@@ -49,7 +50,7 @@ func (s *Service) decorateTrades(ctx context.Context, tx pgx.Tx, ops []*Operatio
 // movement, the day of the bank being that of the booking.
 func guardTrade(ctx context.Context, tx pgx.Tx, action string, old, next *Operation) error {
 	var owned bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+CurSpace+" AND operation_id = $1)",
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+base.CurSpace+" AND operation_id = $1)",
 		old.ID).Scan(&owned); err != nil || !owned {
 		return err
 	}
@@ -64,10 +65,10 @@ func guardTrade(ctx context.Context, tx pgx.Tx, action string, old, next *Operat
 		slices.Sort(out)
 		return out
 	}
-	if next == nil || next.Account != old.Account || !SameMoney(&next.Amount, &old.Amount) || !same(next.OperatedOn, old.OperatedOn) ||
-		!SameMoney(next.Original, old.Original) || (next.State == "cancelled") != (old.State == "cancelled") ||
+	if next == nil || next.Account != old.Account || !base.SameMoney(&next.Amount, &old.Amount) || !same(next.OperatedOn, old.OperatedOn) ||
+		!base.SameMoney(next.Original, old.Original) || (next.State == "cancelled") != (old.State == "cancelled") ||
 		!slices.Equal(moved(next), moved(old)) {
-		return Conflict("operation_of_trade")
+		return base.Conflict("operation_of_trade")
 	}
 	return nil
 }

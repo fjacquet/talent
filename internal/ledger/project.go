@@ -5,6 +5,8 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -47,10 +49,10 @@ type storedProject struct {
 
 func storedAs(ctx context.Context, tx pgx.Tx, id uuid.UUID) (p storedProject, err error) {
 	var amount, currency string
-	err = tx.QueryRow(ctx, "SELECT name, amount::text, currency, closed_at IS NOT NULL FROM project WHERE space_id = "+CurSpace+
+	err = tx.QueryRow(ctx, "SELECT name, amount::text, currency, closed_at IS NOT NULL FROM project WHERE space_id = "+base.CurSpace+
 		" AND id = $1", id).Scan(&p.Name, &amount, &currency, &p.Closed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return p, ErrNotFound
+		return p, terms.ErrNotFound
 	}
 	if err == nil {
 		p.Amount, err = money.Parse(amount, currency)
@@ -68,7 +70,7 @@ func (s *Service) Projects(ctx context.Context, who store.Who) (list []Project, 
 			FROM project p LEFT JOIN LATERAL (SELECT o.id, o.state, l.amount FROM operation o
 			  JOIN split l ON l.space_id = o.space_id AND l.operation_id = o.id AND l.kind = 'category'
 			  WHERE o.space_id = p.space_id AND o.project_id = p.id AND o.state <> 'cancelled'`+s.db.Readable("o")+`) x ON true
-			WHERE p.space_id = `+CurSpace+` GROUP BY p.space_id, p.id ORDER BY p.closed_at IS NOT NULL, p.name, p.id`)
+			WHERE p.space_id = `+base.CurSpace+` GROUP BY p.space_id, p.id ORDER BY p.closed_at IS NOT NULL, p.name, p.id`)
 		if err != nil {
 			return err
 		}
@@ -101,27 +103,27 @@ func (s *Service) Projects(ctx context.Context, who store.Who) (list []Project, 
 
 // CreateProject adds a project.
 func (s *Service) CreateProject(ctx context.Context, who store.Who, in ProjectInput) (id uuid.UUID, err error) {
-	if in.Name, err = CleanName(in.Name, "name"); err != nil {
+	if in.Name, err = base.CleanName(in.Name, "name"); err != nil {
 		return id, err
 	}
 	if in.Amount.Currency == "" || in.Amount.Amount.Sign() <= 0 {
-		return id, Invalid("amount")
+		return id, base.Invalid("amount")
 	}
 	id = uuid.NewV7()
 	return id, s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		_, err := tx.Exec(ctx, "INSERT INTO project (space_id, id, name, amount, currency) VALUES ("+CurSpace+", $1, $2, $3::text::numeric, $4)",
+		_, err := tx.Exec(ctx, "INSERT INTO project (space_id, id, name, amount, currency) VALUES ("+base.CurSpace+", $1, $2, $3::text::numeric, $4)",
 			id, in.Name, in.Amount.String(), in.Amount.Currency)
 		if err != nil {
 			return err
 		}
-		return Record(ctx, tx, seq, Change{Object: "project", ID: id, Action: "create", After: storedProject{Name: in.Name, Amount: in.Amount}})
+		return base.Record(ctx, tx, seq, base.Change{Object: "project", ID: id, Action: "create", After: storedProject{Name: in.Name, Amount: in.Amount}})
 	})
 }
 
 // UpdateProject renames a project, changes its amount, ends it or takes it up again.
 func (s *Service) UpdateProject(ctx context.Context, who store.Who, id uuid.UUID, p ProjectPatch) (err error) {
 	if p.Name != nil {
-		if *p.Name, err = CleanName(*p.Name, "name"); err != nil {
+		if *p.Name, err = base.CleanName(*p.Name, "name"); err != nil {
 			return err
 		}
 	}
@@ -136,7 +138,7 @@ func (s *Service) UpdateProject(ctx context.Context, who store.Who, id uuid.UUID
 		}
 		if p.Amount != nil {
 			if p.Amount.Currency != before.Amount.Currency || p.Amount.Amount.Sign() <= 0 {
-				return Invalid("amount")
+				return base.Invalid("amount")
 			}
 			after.Amount = *p.Amount
 		}
@@ -144,12 +146,12 @@ func (s *Service) UpdateProject(ctx context.Context, who store.Who, id uuid.UUID
 			after.Closed = *p.Closed
 		}
 		_, err = tx.Exec(ctx, `UPDATE project SET name = $2, amount = $3::text::numeric,
-			closed_at = CASE WHEN $4 THEN coalesce(closed_at, now()) END WHERE space_id = `+CurSpace+` AND id = $1`,
+			closed_at = CASE WHEN $4 THEN coalesce(closed_at, now()) END WHERE space_id = `+base.CurSpace+` AND id = $1`,
 			id, after.Name, after.Amount.String(), after.Closed)
 		if err != nil {
 			return err
 		}
-		return Record(ctx, tx, seq, Change{Object: "project", ID: id, Action: "update", Before: before, After: after})
+		return base.Record(ctx, tx, seq, base.Change{Object: "project", ID: id, Action: "update", Before: before, After: after})
 	})
 }
 
@@ -160,10 +162,10 @@ func (s *Service) DeleteProject(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM project WHERE space_id = "+CurSpace+" AND id = $1", id); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM project WHERE space_id = "+base.CurSpace+" AND id = $1", id); err != nil {
 			return err
 		}
-		return Record(ctx, tx, seq, Change{Object: "project", ID: id, Action: "delete", Before: before})
+		return base.Record(ctx, tx, seq, base.Change{Object: "project", ID: id, Action: "delete", Before: before})
 	})
 }
 
@@ -174,12 +176,12 @@ func checkProject(ctx context.Context, tx pgx.Tx, o *Operation) error {
 	}
 	p, err := storedAs(ctx, tx, *o.Project)
 	switch {
-	case errors.Is(err, ErrNotFound) || err == nil && o.transferLine() != nil:
-		return Invalid("project_id")
+	case errors.Is(err, terms.ErrNotFound) || err == nil && o.transferLine() != nil:
+		return base.Invalid("project_id")
 	case err != nil:
 		return err
 	case p.Amount.Currency != o.Amount.Currency:
-		return &ErrRule{Code: "currency_mismatch", Field: "project_id"}
+		return &terms.ErrRule{Code: "currency_mismatch", Field: "project_id"}
 	}
 	return nil
 }
@@ -198,17 +200,17 @@ type Filings struct {
 // refuses the whole, as does one with several lines, whose categories are not for one choice to replace.
 func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) (changed int, err error) {
 	if len(f.Operations) == 0 || len(f.Operations) > maxFiled {
-		return 0, Invalid("operation_ids")
+		return 0, base.Invalid("operation_ids")
 	}
 	if f.Category.Present == f.Project.Present {
-		return 0, Invalid("category_id")
+		return 0, base.Invalid("category_id")
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		changed = 0
 		var to Category
 		if f.Category.Value != nil {
-			if to, err = category(ctx, tx, *f.Category.Value); errors.Is(err, ErrNotFound) {
-				return Invalid("category_id")
+			if to, err = category(ctx, tx, *f.Category.Value); errors.Is(err, terms.ErrNotFound) {
+				return base.Invalid("category_id")
 			} else if err != nil {
 				return err
 			}
@@ -223,14 +225,14 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 		}
 		for _, id := range f.Operations {
 			if !seen[id] {
-				return ErrNotFound
+				return terms.ErrNotFound
 			}
 		}
 		allowed := map[uuid.UUID]bool{}
 		for i := range list {
 			cur := &list[i]
 			if !allowed[cur.Account] {
-				if err := s.db.Require(ctx, tx, cur.Account, LevelEdit); err != nil {
+				if err := s.db.Require(ctx, tx, cur.Account, terms.LevelEdit); err != nil {
 					return err
 				}
 				allowed[cur.Account] = true
@@ -244,7 +246,7 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 				}
 			} else {
 				if len(cur.Splits) != 1 || cur.Splits[0].Kind != "category" {
-					return Invalid("operation_ids")
+					return base.Invalid("operation_ids")
 				}
 				line := cur.Splits[0]
 				line.Category = f.Category.Value

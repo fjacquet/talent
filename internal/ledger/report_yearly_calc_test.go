@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 func TestChooseYear(t *testing.T) {
@@ -24,7 +26,7 @@ func TestChooseYear(t *testing.T) {
 }
 
 func TestNamed(t *testing.T) {
-	account := func(name string, opened Date, total, retirement bool) yearAccount {
+	account := func(name string, opened terms.Date, total, retirement bool) yearAccount {
 		return yearAccount{YearAccount{ID: uuid.NewV7(), Name: name, Opened: opened}, total, retirement}
 	}
 	started, before, pensions := named([]yearAccount{

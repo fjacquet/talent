@@ -5,9 +5,10 @@ import (
 	"errors"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // Logos are no part of the books: they are written without next_seq and leave no history.
@@ -23,13 +24,13 @@ const (
 
 // mayChangeLogo asks what a change of the name asks: holder for an account, sight for a payee.
 func (s *Service) mayChangeLogo(ctx context.Context, tx pgx.Tx, of LogoOf, id uuid.UUID) error {
-	sql := "SELECT EXISTS (SELECT FROM account WHERE space_id = " + CurSpace + " AND id = $1)"
+	sql := "SELECT EXISTS (SELECT FROM account WHERE space_id = " + base.CurSpace + " AND id = $1)"
 	if of == AccountLogo {
-		if err := s.db.Require(ctx, tx, id, LevelHolder); err != nil {
+		if err := s.db.Require(ctx, tx, id, terms.LevelHolder); err != nil {
 			return err
 		}
 	} else {
-		sql = "SELECT EXISTS (SELECT FROM payee WHERE space_id = " + CurSpace + " AND id = $1" + ownName + ")"
+		sql = "SELECT EXISTS (SELECT FROM payee WHERE space_id = " + base.CurSpace + " AND id = $1" + ownName + ")"
 		if !s.SkipAccessChecks {
 			sql = "SELECT $1 IN (" + seenPayee + ownName + ")"
 		}
@@ -39,7 +40,7 @@ func (s *Service) mayChangeLogo(ctx context.Context, tx pgx.Tx, of LogoOf, id uu
 		return err
 	}
 	if !seen {
-		return ErrNotFound
+		return terms.ErrNotFound
 	}
 	return nil
 }
@@ -52,11 +53,11 @@ func (s *Service) MayChangeLogo(ctx context.Context, who store.Who, of LogoOf, i
 // SetLogo puts image, a PNG, in the place of the logo there may be, and gives its new id.
 func (s *Service) SetLogo(ctx context.Context, who store.Who, of LogoOf, id uuid.UUID, site string, image []byte) (uuid.UUID, error) {
 	logo := uuid.NewV7()
-	err := Translate(s.db.WriteUnnumbered(ctx, who, func(tx pgx.Tx) error {
+	err := base.Translate(s.db.WriteUnnumbered(ctx, who, func(tx pgx.Tx) error {
 		if err := s.mayChangeLogo(ctx, tx, of, id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "INSERT INTO logo (space_id, id, "+string(of)+", site, image) VALUES ("+CurSpace+
+		_, err := tx.Exec(ctx, "INSERT INTO logo (space_id, id, "+string(of)+", site, image) VALUES ("+base.CurSpace+
 			", $1, $2, nullif($3, ''), $4) ON CONFLICT (space_id, "+string(of)+
 			") DO UPDATE SET id = excluded.id, site = excluded.site, image = excluded.image", logo, id, site, image)
 		return err
@@ -66,11 +67,11 @@ func (s *Service) SetLogo(ctx context.Context, who store.Who, of LogoOf, id uuid
 
 // DeleteLogo removes the logo, if there is one.
 func (s *Service) DeleteLogo(ctx context.Context, who store.Who, of LogoOf, id uuid.UUID) error {
-	return Translate(s.db.WriteUnnumbered(ctx, who, func(tx pgx.Tx) error {
+	return base.Translate(s.db.WriteUnnumbered(ctx, who, func(tx pgx.Tx) error {
 		if err := s.mayChangeLogo(ctx, tx, of, id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "DELETE FROM logo WHERE space_id = "+CurSpace+" AND "+string(of)+" = $1", id)
+		_, err := tx.Exec(ctx, "DELETE FROM logo WHERE space_id = "+base.CurSpace+" AND "+string(of)+" = $1", id)
 		return err
 	}))
 }
@@ -82,17 +83,17 @@ func (s *Service) readableLogo() string {
 	}
 	// The payee of that logo alone, by its key: a list of all those seen calls is_member for each of them.
 	// Every query that takes this names the table logo.
-	return " AND (account_id IN (SELECT account_id FROM account_access WHERE space_id = " + CurSpace +
-		" AND user_id = " + CurUser + ") OR EXISTS (SELECT FROM payee p WHERE p.space_id = logo.space_id" +
-		" AND p.id = logo.payee_id AND (p.shared OR p.owner_id = " + CurUser + ")))"
+	return " AND (account_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
+		" AND user_id = " + base.CurUser + ") OR EXISTS (SELECT FROM payee p WHERE p.space_id = logo.space_id" +
+		" AND p.id = logo.payee_id AND (p.shared OR p.owner_id = " + base.CurUser + ")))"
 }
 
 // Logo gives the image of a logo.
 func (s *Service) Logo(ctx context.Context, who store.Who, id uuid.UUID) (image []byte, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+CurSpace+" AND id = $1"+s.readableLogo(), id).Scan(&image)
+		err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.readableLogo(), id).Scan(&image)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return err
 	})
@@ -111,7 +112,7 @@ func (s *Service) payeeLogos(ctx context.Context, tx pgx.Tx, ops []*Operation) e
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, "SELECT payee_id, id FROM logo WHERE space_id = "+CurSpace+" AND payee_id = ANY($1)"+
+	rows, err := tx.Query(ctx, "SELECT payee_id, id FROM logo WHERE space_id = "+base.CurSpace+" AND payee_id = ANY($1)"+
 		s.readableLogo(), ids)
 	if err != nil {
 		return err

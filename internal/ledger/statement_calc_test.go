@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 )
 
 func TestTickedItemsAndClosable(t *testing.T) {
@@ -13,7 +15,7 @@ func TestTickedItemsAndClosable(t *testing.T) {
 		[]Operation{{ID: b, Amount: francs(t, "-5")}, {ID: a, Amount: francs(t, "-30")}}, nil)
 	v := StatementView{Lines: list, Ticked: sum, Gap: gap}
 	ticked := francs(t, "-30")
-	if err != nil || len(v.Lines) != 2 || v.Lines[0].Operation.ID != a || !SameMoney(&v.Ticked, &ticked) || !v.Gap.Amount.IsZero() {
+	if err != nil || len(v.Lines) != 2 || v.Lines[0].Operation.ID != a || !base.SameMoney(&v.Ticked, &ticked) || !v.Gap.Amount.IsZero() {
 		t.Fatalf("%+v %v", v, err)
 	}
 	if ids, err := v.closable(); err != nil || !slices.Equal(ids, []uuid.UUID{a}) {

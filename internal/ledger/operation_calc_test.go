@@ -3,22 +3,25 @@ package ledger
 import (
 	"testing"
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 func TestPatched(t *testing.T) {
-	day, account, line := Date("2026-03-01"), uuid.NewV7(), uuid.NewV7()
+	day, account, line := terms.Date("2026-03-01"), uuid.NewV7(), uuid.NewV7()
 	cur := Operation{Account: account, Amount: francs(t, "-10"), OperatedOn: &day, State: "posted", Version: 1,
 		Splits: []Split{{Kind: "category", Amount: francs(t, "-10")}}}
 
 	amount := francs(t, "-12")
 	got, err := patched(&cur, OperationPatch{Amount: &amount}, nil)
-	if err != nil || got.Version != 2 || !SameMoney(&got.Splits[0].Amount, &amount) {
+	if err != nil || got.Version != 2 || !base.SameMoney(&got.Splits[0].Amount, &amount) {
 		t.Errorf("one line follows the amount: %+v %v", got, err)
 	}
-	if old := francs(t, "-10"); !SameMoney(&cur.Splits[0].Amount, &old) {
+	if old := francs(t, "-10"); !base.SameMoney(&cur.Splits[0].Amount, &old) {
 		t.Error("the lines of the current operation changed")
 	}
-	if _, err := patched(&cur, OperationPatch{OperatedOn: Set[Date](nil)}, nil); code(err) != "invalid_request" {
+	if _, err := patched(&cur, OperationPatch{OperatedOn: Set[terms.Date](nil)}, nil); code(err) != "invalid_request" {
 		t.Errorf("without a day: %v", err)
 	}
 

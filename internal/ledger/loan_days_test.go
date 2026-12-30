@@ -3,14 +3,16 @@ package ledger
 import (
 	"strings"
 	"testing"
+
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 // The 31st stays the 31st wherever a month has one.
 func TestLoanDays(t *testing.T) {
 	for _, c := range []struct {
-		first Date
+		first terms.Date
 		every int
-		from  Date
+		from  terms.Date
 		done  map[string]bool
 		want  string
 	}{

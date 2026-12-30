@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 )
 
 // Two letters, two check digits, then 11 to 30 letters or digits. Anything of another shape is an
@@ -27,12 +29,12 @@ func cleanIBAN(s string) (string, error) {
 			}
 		}
 		if rest != 1 {
-			return "", Invalid("iban")
+			return "", base.Invalid("iban")
 		}
 		return compact, nil
 	}
 	if utf8.RuneCountInString(s) > 34 || strings.ContainsFunc(s, unicode.IsControl) {
-		return "", Invalid("iban")
+		return "", base.Invalid("iban")
 	}
 	return s, nil
 }

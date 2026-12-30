@@ -4,6 +4,8 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -11,16 +13,16 @@ import (
 // holdings, an opening after one of them.
 func positionsAllow(ctx context.Context, tx pgx.Tx, account uuid.UUID, p AccountPatch) error {
 	var holdings, early bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM holding WHERE space_id = "+CurSpace+" AND account_id = $1),"+
-		" EXISTS (SELECT FROM trade WHERE space_id = "+CurSpace+" AND account_id = $1 AND day < $2::text::date)",
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM holding WHERE space_id = "+base.CurSpace+" AND account_id = $1),"+
+		" EXISTS (SELECT FROM trade WHERE space_id = "+base.CurSpace+" AND account_id = $1 AND day < $2::text::date)",
 		account, p.OpeningDate).Scan(&holdings, &early); err != nil {
 		return err
 	}
 	switch {
 	case holdings && p.Type != nil && *p.Type != "invest":
-		return Conflict("has_positions")
+		return base.Conflict("has_positions")
 	case early:
-		return &ErrRule{Code: "before_opening"}
+		return &terms.ErrRule{Code: "before_opening"}
 	}
 	return nil
 }

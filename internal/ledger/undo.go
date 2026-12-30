@@ -7,9 +7,10 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // The history of the operations, and taking back one's own actions.
@@ -33,7 +34,7 @@ func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (lis
 		rows, err := tx.Query(ctx, `SELECT c.seq, c.at, coalesce(u.name, ''), c.action, c.before, c.after,
 			NOT EXISTS (SELECT FROM membership m WHERE m.space_id = c.space_id AND m.user_id = c.author)
 			FROM change_log c LEFT JOIN app_user u ON u.id = c.author
-			WHERE c.space_id = `+CurSpace+` AND c.object = 'operation' AND c.object_id = $1`+s.db.Readable("c")+`
+			WHERE c.space_id = `+base.CurSpace+` AND c.object = 'operation' AND c.object_id = $1`+s.db.Readable("c")+`
 			ORDER BY c.seq DESC`, id)
 		if err != nil {
 			return err
@@ -70,7 +71,7 @@ func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (lis
 		if len(list) > 0 {
 			return s.decorate(ctx, tx, ops...)
 		}
-		_, err = s.visible(ctx, tx, id, LevelRead)
+		_, err = s.visible(ctx, tx, id, terms.LevelRead)
 		return err
 	})
 	return list, err
@@ -148,11 +149,11 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 		if err != nil {
 			return p, 0, nil, err
 		}
-		err = Translate(s.takeBack(ctx, trial, next, *found, steps))
+		err = base.Translate(s.takeBack(ctx, trial, next, *found, steps))
 		if rollback := trial.Rollback(ctx); rollback != nil {
 			return p, 0, nil, rollback
 		}
-		var rule *ErrRule
+		var rule *terms.ErrRule
 		switch {
 		case err == nil:
 			return p, *found, steps, nil
@@ -180,7 +181,7 @@ func confirmedByServer(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err
 		  AND later.object_id = mine.object_id AND later.seq > mine.seq AND later.action = 'confirm'
 		JOIN change_log run ON run.space_id = later.space_id AND run.seq = later.seq AND run.object = 'schedule'
 		  AND run.action = 'run'
-		WHERE mine.space_id = `+CurSpace+` AND mine.seq = $1 AND mine.object = 'operation')`, seq).Scan(&yes)
+		WHERE mine.space_id = `+base.CurSpace+` AND mine.seq = $1 AND mine.object = 'operation')`, seq).Scan(&yes)
 	return yes, err
 }
 
@@ -243,7 +244,7 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 		if err := addLinks(ctx, tx, steps[i].target, l.Lines); err != nil {
 			return err
 		}
-		if err := Record(ctx, tx, next, Change{Object: "allocation", ID: uuid.NewV7(), Account: steps[i].target.Account,
+		if err := base.Record(ctx, tx, next, base.Change{Object: "allocation", ID: uuid.NewV7(), Account: steps[i].target.Account,
 			Action: "undo", Undoes: seq, After: l}); err != nil {
 			return err
 		}
@@ -254,8 +255,8 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 
 // linkedBy are the links that the operations of the action seq had before it.
 func linkedBy(ctx context.Context, tx pgx.Tx, seq int64) ([]opLinks, error) {
-	rows, err := tx.Query(ctx, "SELECT before FROM change_log WHERE space_id = "+CurSpace+
-		" AND seq = $1 AND author = "+CurUser+" AND object = 'allocation' AND before IS NOT NULL ORDER BY object_id", seq)
+	rows, err := tx.Query(ctx, "SELECT before FROM change_log WHERE space_id = "+base.CurSpace+
+		" AND seq = $1 AND author = "+base.CurUser+" AND object = 'allocation' AND before IS NOT NULL ORDER BY object_id", seq)
 	if err != nil {
 		return nil, err
 	}
@@ -281,8 +282,8 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 			Amount: change.series().Template.Amount}
 		if len(done.ids) == 0 {
 			p.Action = change.action
-			if err := tx.QueryRow(ctx, "SELECT action_ref FROM change_log WHERE space_id = "+CurSpace+
-				" AND seq = $1 AND author = "+CurUser+" AND object = 'schedule'", seq).Scan(&p.ActionRef); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT action_ref FROM change_log WHERE space_id = "+base.CurSpace+
+				" AND seq = $1 AND author = "+base.CurUser+" AND object = 'schedule'", seq).Scan(&p.ActionRef); err != nil {
 				return p, nil, err
 			}
 		}
@@ -310,7 +311,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 	}
 	// last_undoable answers only what the caller may still edit: this says it again.
 	for _, account := range accounts {
-		if err := s.db.Require(ctx, tx, account, LevelEdit); err != nil {
+		if err := s.db.Require(ctx, tx, account, terms.LevelEdit); err != nil {
 			return p, nil, err
 		}
 	}
@@ -384,7 +385,7 @@ type actionDone struct {
 // readAction reads from the history the caller's own action seq on operations.
 func readAction(ctx context.Context, tx pgx.Tx, seq int64) (done actionDone, err error) {
 	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after, action_ref FROM change_log
-		WHERE space_id = `+CurSpace+` AND seq = $1 AND author = `+CurUser+` AND object = 'operation'
+		WHERE space_id = `+base.CurSpace+` AND seq = $1 AND author = `+base.CurUser+` AND object = 'operation'
 		ORDER BY object_id`, seq)
 	if err != nil {
 		return done, err
@@ -435,7 +436,7 @@ func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, don
 	}
 	switch {
 	case done.after[id] == nil && step.current == nil:
-		err = tx.QueryRow(ctx, `SELECT max(version) FROM change_log WHERE space_id = `+CurSpace+`
+		err = tx.QueryRow(ctx, `SELECT max(version) FROM change_log WHERE space_id = `+base.CurSpace+`
 			AND object = 'operation' AND object_id = $1`, id).Scan(&now)
 	case done.after[id] != nil && step.current != nil:
 		now = step.current.Version
@@ -461,7 +462,7 @@ func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, don
 		if was, line := done.before[id], c.transferLine(); was != nil && line != nil {
 			old := was.transferLine()
 			if was.Account != c.Account ||
-				c.Transfer.State == "complete" && (old == nil || !SameMoney(&old.Amount, &line.Amount)) {
+				c.Transfer.State == "complete" && (old == nil || !base.SameMoney(&old.Amount, &line.Amount)) {
 				both, err := s.editsBoth(ctx, tx, c)
 				if err != nil {
 					return step, 0, "", err
@@ -479,7 +480,7 @@ func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, don
 // why they cannot, or "". steps are those of done.ids, in the same order.
 func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, accounts []uuid.UUID, steps []reversal) (string, error) {
 	var closed bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+CurSpace+
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+base.CurSpace+
 		" AND id = ANY($1) AND closed_at IS NOT NULL)", accounts).Scan(&closed); err != nil {
 		return "", err
 	}
@@ -494,7 +495,7 @@ func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, acco
 	for _, l := range links {
 		for _, x := range l.Lines {
 			var there bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM bank_line WHERE space_id = "+CurSpace+" AND id = $1)",
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM bank_line WHERE space_id = "+base.CurSpace+" AND id = $1)",
 				x.Line).Scan(&there); err != nil {
 				return "", err
 			}
@@ -511,7 +512,7 @@ func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, acco
 		var same bool
 		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM account a JOIN account_private x
 			ON (x.space_id, x.account_id) = (a.space_id, a.id)
-			WHERE a.space_id = `+CurSpace+` AND a.id = $1 AND a.currency = $2
+			WHERE a.space_id = `+base.CurSpace+` AND a.id = $1 AND a.currency = $2
 			AND ($3 = '' OR x.opening_date <= nullif($3, '')::date))`,
 			was.Account, was.Amount.Currency, was.BookedOn.Text()).Scan(&same)
 		if err != nil {
@@ -583,13 +584,13 @@ func (s *Service) NextUndo(ctx context.Context, who store.Who) (p UndoPreview, e
 // than what they saw. Sent again, it answers as done and writes nothing.
 func (s *Service) Undo(ctx context.Context, who store.Who, ref uuid.UUID) (out UndoResult, err error) {
 	if ref == uuid.Nil() {
-		return out, Invalid("action_ref")
+		return out, base.Invalid("action_ref")
 	}
 	out = UndoResult{ActionRef: ref, Operations: []Operation{}}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, next int64) error {
-		rows, err := tx.Query(ctx, `SELECT DISTINCT object_id FROM change_log WHERE space_id = `+CurSpace+`
-			AND author = `+CurUser+` AND undoes = (SELECT seq FROM change_log WHERE space_id = `+CurSpace+`
-			AND action_ref = $1 AND author = `+CurUser+` LIMIT 1)`, ref)
+		rows, err := tx.Query(ctx, `SELECT DISTINCT object_id FROM change_log WHERE space_id = `+base.CurSpace+`
+			AND author = `+base.CurUser+` AND undoes = (SELECT seq FROM change_log WHERE space_id = `+base.CurSpace+`
+			AND action_ref = $1 AND author = `+base.CurUser+` LIMIT 1)`, ref)
 		if err != nil {
 			return err
 		}
@@ -606,9 +607,9 @@ func (s *Service) Undo(ctx context.Context, who store.Who, ref uuid.UUID) (out U
 		case err != nil:
 			return err
 		case p.ActionRef != ref:
-			return Conflict("undo_outdated")
+			return base.Conflict("undo_outdated")
 		case !p.Possible:
-			return Conflict("undo_blocked")
+			return base.Conflict("undo_blocked")
 		}
 		if err := s.takeBack(ctx, tx, next, seq, steps); err != nil {
 			return err

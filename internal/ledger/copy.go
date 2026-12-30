@@ -6,6 +6,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -28,7 +30,7 @@ type Copy struct {
 	Payees     []PayeeSuggestion `json:"payees"`
 	Operations []Operation       `json:"operations"`
 	// From is the day from which every operation is there.
-	From Date `json:"from"`
+	From terms.Date `json:"from"`
 }
 
 // Copy reads it on one snapshot.
@@ -38,7 +40,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		limit = copyLimit
 	}
 	out = Copy{User: who.User, Operations: []Operation{},
-		From: Date(s.db.Now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
+		From: terms.Date(s.db.Now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if out.Accounts.Accounts, err = s.accounts(ctx, tx, uuid.Nil()); err != nil {
 			return err
@@ -58,7 +60,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 			return err
 		}
 		// One more than the limit tells whether some are left out.
-		rows, err = tx.Query(ctx, "SELECT o.id, o.op_date::text FROM operation o WHERE o.space_id = "+CurSpace+
+		rows, err = tx.Query(ctx, "SELECT o.id, o.op_date::text FROM operation o WHERE o.space_id = "+base.CurSpace+
 			" AND o.op_date >= $1::text::date"+s.db.Readable("o")+
 			" ORDER BY o.op_date DESC, o.id DESC LIMIT "+strconv.Itoa(limit+1), string(out.From))
 		if err != nil {
@@ -80,7 +82,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 			if err != nil {
 				return err
 			}
-			out.From = Date(first.AddDate(0, 0, 1).Format(time.DateOnly))
+			out.From = terms.Date(first.AddDate(0, 0, 1).Format(time.DateOnly))
 		}
 		if len(ids) == 0 {
 			return nil

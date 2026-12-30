@@ -9,6 +9,8 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -17,10 +19,10 @@ import (
 // near reports that a is within 25 % of b.
 func near(a, b money.Money) bool {
 	var gap, margin apd.Decimal
-	if _, err := Exact.Sub(&gap, &a.Amount, &b.Amount); err != nil {
+	if _, err := base.Exact.Sub(&gap, &a.Amount, &b.Amount); err != nil {
 		return false
 	}
-	if _, err := Exact.Mul(&margin, &b.Amount, apd.New(25, -2)); err != nil {
+	if _, err := base.Exact.Mul(&margin, &b.Amount, apd.New(25, -2)); err != nil {
 		return false
 	}
 	return gap.Abs(&gap).Cmp(&margin) <= 0
@@ -38,7 +40,7 @@ func byAmount(list []paid) (chains [][]paid, err error) {
 				continue
 			}
 			var gap apd.Decimal
-			if _, err := Exact.Sub(&gap, &p.amount.Amount, &last.Amount); err != nil {
+			if _, err := base.Exact.Sub(&gap, &p.amount.Amount, &last.Amount); err != nil {
 				return nil, err
 			}
 			if gap.Abs(&gap); best < 0 || gap.Cmp(&closest) < 0 {
@@ -56,7 +58,7 @@ func byAmount(list []paid) (chains [][]paid, err error) {
 
 // findRegular decides which of the payments to one payee from one account, oldest first, come back.
 // They are told apart by their amounts first.
-func findRegular(list []paid, today Date) (out []Regular, err error) {
+func findRegular(list []paid, today terms.Date) (out []Regular, err error) {
 	chains, err := byAmount(list)
 	if err != nil {
 		return nil, err
@@ -80,15 +82,15 @@ func findRegular(list []paid, today Date) (out []Regular, err error) {
 			if err != nil {
 				return nil, err
 			}
-			after := func(steps int) Date {
-				return Date(Rule{Every: r.months, Unit: "month"}.nth(on, steps).Format(time.DateOnly))
+			after := func(steps int) terms.Date {
+				return terms.Date(Rule{Every: r.months, Unit: "month"}.nth(on, steps).Format(time.DateOnly))
 			}
 			// Two steps without a payment: it has stopped.
 			if today > after(2) {
 				continue
 			}
 			x := Regular{Operation: last.id, Every: r.months, Last: last.amount, LastOn: last.on, Next: after(1)}
-			x.Missing = today > AddDays(x.Next, missingAfter)
+			x.Missing = today > base.AddDays(x.Next, missingAfter)
 			if before := run[len(run)-2].amount; last.amount.Amount.Cmp(&before.Amount) > 0 {
 				x.Before = &before
 			}
@@ -119,10 +121,10 @@ func amongOthers(list, run []paid) bool {
 // times is m multiplied by num/den, rounded to its currency.
 func times(m money.Money, num, den int64) (money.Money, error) {
 	var x apd.Decimal
-	if _, err := Exact.Mul(&x, &m.Amount, apd.New(num, 0)); err != nil {
+	if _, err := base.Exact.Mul(&x, &m.Amount, apd.New(num, 0)); err != nil {
 		return money.Money{}, err
 	}
-	if _, err := Exact.Quo(&x, &x, apd.New(den, 0)); err != nil {
+	if _, err := base.Exact.Quo(&x, &x, apd.New(den, 0)); err != nil {
 		return money.Money{}, err
 	}
 	return money.Round(x, m.Currency)
@@ -131,7 +133,7 @@ func times(m money.Money, num, den int64) (money.Money, error) {
 // proposed are the payments that come back to propose, by name: of the history by account and payee, what
 // the person did not set aside, is in no schedule and that no series running writes.
 func proposed(payments map[[2]uuid.UUID][]paid, names map[uuid.UUID]string, scheduled map[uuid.UUID]bool,
-	ignored map[[2]uuid.UUID]bool, running []payment, day Date) ([]Regular, error) {
+	ignored map[[2]uuid.UUID]bool, running []payment, day terms.Date) ([]Regular, error) {
 	out := []Regular{}
 	for key, all := range payments {
 		if ignored[key] {
@@ -159,7 +161,7 @@ func proposed(payments map[[2]uuid.UUID][]paid, names map[uuid.UUID]string, sche
 }
 
 // yearly is what a year of the regulars and of the expense series still running on day costs, by currency.
-func yearly(regulars []Regular, list []series, day Date) ([]money.Money, error) {
+func yearly(regulars []Regular, list []series, day terms.Date) ([]money.Money, error) {
 	totals := map[string]money.Money{}
 	for _, r := range regulars {
 		if err := addMoney(totals, r.Yearly.Currency, r.Yearly); err != nil {

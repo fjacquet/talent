@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
@@ -58,7 +59,7 @@ func beginnings(name string) (list []string) {
 	return list
 }
 
-func cleanKey(text string) string { return LabelKey(statement.Alike(text)) }
+func cleanKey(text string) string { return base.LabelKey(statement.Alike(text)) }
 
 func newKnownNames(rules []knownRule) *knownNames {
 	k := &knownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil, nil}
@@ -88,7 +89,7 @@ func newKnownNames(rules []knownRule) *knownNames {
 // decides within a step.
 func (k *knownNames) guess(sense string, texts ...string) *uuid.UUID {
 	for _, text := range texts {
-		if id, ok := k.exact[inSense{sense, LabelKey(text)}]; ok {
+		if id, ok := k.exact[inSense{sense, base.LabelKey(text)}]; ok {
 			return &id
 		}
 	}
@@ -111,7 +112,7 @@ func (k *knownNames) guess(sense string, texts ...string) *uuid.UUID {
 	}
 	for _, text := range texts {
 		// Zurich is an insurance, and a town.
-		spaced := " " + LabelKey(statement.WithoutTown(strings.TrimSpace(text))) + " "
+		spaced := " " + base.LabelKey(statement.WithoutTown(strings.TrimSpace(text))) + " "
 		for _, w := range k.words {
 			if (w.categorySense == sense || w.categorySense == "both") && strings.Contains(spaced, " "+w.label+" ") {
 				return &w.category
@@ -124,7 +125,7 @@ func (k *knownNames) guess(sense string, texts ...string) *uuid.UUID {
 func loadKnown(ctx context.Context, tx pgx.Tx) (*knownNames, error) {
 	rows, err := tx.Query(ctx, `SELECT k.kind, k.sense, k.label, k.written, c.sense, k.category_id
 		FROM known_label k JOIN category c ON c.space_id = k.space_id AND c.id = k.category_id
-		WHERE k.space_id = `+CurSpace+` ORDER BY k.position, k.label`)
+		WHERE k.space_id = `+base.CurSpace+` ORDER BY k.position, k.label`)
 	if err != nil {
 		return nil, err
 	}
@@ -149,8 +150,8 @@ type Guess struct {
 
 // GuessCategory says what the known names and words make of a text.
 func (s *Service) GuessCategory(ctx context.Context, who store.Who, text string) (g Guess, err error) {
-	if !Searchable(text) {
-		return g, Invalid("prefix")
+	if !base.Searchable(text) {
+		return g, base.Invalid("prefix")
 	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		known, err := loadKnown(ctx, tx)

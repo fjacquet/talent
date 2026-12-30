@@ -1,10 +1,11 @@
-package ledger
+package base
 
 import (
 	"context"
 	"errors"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -45,7 +46,7 @@ func Clone(id *uuid.UUID) *uuid.UUID {
 func One(ctx context.Context, tx pgx.Tx, sql string, args ...any) error {
 	tag, err := tx.Exec(ctx, sql, args...)
 	if err == nil && tag.RowsAffected() != 1 {
-		return ErrNotFound
+		return terms.ErrNotFound
 	}
 	return err
 }
@@ -53,7 +54,7 @@ func One(ctx context.Context, tx pgx.Tx, sql string, args ...any) error {
 func AccountCurrency(ctx context.Context, tx pgx.Tx, account uuid.UUID) (currency string, err error) {
 	err = tx.QueryRow(ctx, "SELECT currency FROM account WHERE space_id = "+CurSpace+" AND id = $1", account).Scan(&currency)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrNotFound
+		err = terms.ErrNotFound
 	}
 	return currency, err
 }

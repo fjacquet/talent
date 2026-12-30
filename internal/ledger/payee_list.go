@@ -4,10 +4,10 @@ import (
 	"context"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
+	"github.com/jackc/pgx/v5"
 )
 
 // PayeeSummary is a payee as the screen of payees lists it. Uses and Category are of the operations the
@@ -31,7 +31,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			seen = " AND p.id IN (" + seenPayee + ")"
 		}
 		// As the suggestions: the name of a common payee used out of sight alone is not listed.
-		seen += " AND (p.owner_id = " + CurUser + " OR EXISTS (SELECT FROM operation o WHERE o.space_id = p.space_id" +
+		seen += " AND (p.owner_id = " + base.CurUser + " OR EXISTS (SELECT FROM operation o WHERE o.space_id = p.space_id" +
 			" AND o.payee_id = p.id" + s.db.Readable("o") + "))"
 		// shortcut: all of them at once; page them when a family has thousands.
 		rows, err := tx.Query(ctx, `SELECT p.id, p.name, p.shared,
@@ -41,7 +41,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			  GROUP BY x.category_id ORDER BY count(*) DESC, x.category_id LIMIT 1),
 			g.id, '', NULL::uuid
 			FROM payee p LEFT JOIN logo g ON g.space_id = p.space_id AND g.payee_id = p.id
-			WHERE p.space_id = `+CurSpace+` AND p.merged_into IS NULL`+seen+` ORDER BY lower(p.name), p.id`)
+			WHERE p.space_id = `+base.CurSpace+` AND p.merged_into IS NULL`+seen+` ORDER BY lower(p.name), p.id`)
 		if err != nil {
 			return err
 		}
@@ -57,7 +57,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			if a := index.of(list[i].Name); a != nil {
 				list[i].Alias = &a.ID
 			}
-			list[i].Key = LabelKey(statement.Alike(list[i].Name))
+			list[i].Key = base.LabelKey(statement.Alike(list[i].Name))
 		}
 		return nil
 	})

@@ -9,6 +9,8 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -68,7 +70,7 @@ func forecastLines(accounts []*flow, today, until time.Time) (out []ForecastLine
 
 // unwritten are the operations that the series has still to write from day to until, day by day. Their
 // amounts and accounts alone are sure: no name is looked up.
-func (se *series) unwritten(marks []mark, day, until Date) (out []toWrite, err error) {
+func (se *series) unwritten(marks []mark, day, until terms.Date) (out []toWrite, err error) {
 	var ops []*Operation
 	for _, d := range se.unheld(marks, day, until) {
 		if ops == nil {
@@ -113,7 +115,7 @@ func habitsOf(lines []past, start, end time.Time) (out averageDay, err error) {
 		if err != nil {
 			return averageDay{}, err
 		}
-		if _, err := Exact.Quo(side.rate, sum, days); err != nil {
+		if _, err := base.Exact.Quo(side.rate, sum, days); err != nil {
 			return averageDay{}, err
 		}
 		for _, p := range lines {
@@ -121,7 +123,7 @@ func habitsOf(lines []past, start, end time.Time) (out averageDay, err error) {
 				continue
 			}
 			d := drop{from: p.ends, spent: p.spent}
-			if _, err := Exact.Quo(&d.rate, &p.sum, days); err != nil {
+			if _, err := base.Exact.Quo(&d.rate, &p.sum, days); err != nil {
 				return averageDay{}, err
 			}
 			out.drops = append(out.drops, d)
@@ -142,10 +144,10 @@ func usual(lines []past, spent bool, months int) (total *apd.Decimal, out []past
 			continue
 		}
 		side = append(side, p)
-		if _, err := Exact.Add(total, total, &p.sum); err != nil {
+		if _, err := base.Exact.Add(total, total, &p.sum); err != nil {
 			return nil, nil, err
 		}
-		if _, err := Exact.Add(size, size, abs(p)); err != nil {
+		if _, err := base.Exact.Add(size, size, abs(p)); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -157,20 +159,20 @@ func usual(lines []past, spent bool, months int) (total *apd.Decimal, out []past
 		var often bool
 		if len(side) > 2 {
 			twice := new(apd.Decimal)
-			if _, err := Exact.Mul(twice, abs(side[2]), two); err != nil {
+			if _, err := base.Exact.Mul(twice, abs(side[2]), two); err != nil {
 				return nil, nil, err
 			}
 			often = twice.Cmp(big) >= 0
 		}
 		rest, month := new(apd.Decimal), new(apd.Decimal)
-		if _, err := Exact.Sub(rest, size, big); err != nil {
+		if _, err := base.Exact.Sub(rest, size, big); err != nil {
 			return nil, nil, err
 		}
-		if _, err := Exact.Mul(month, big, n); err != nil {
+		if _, err := base.Exact.Mul(month, big, n); err != nil {
 			return nil, nil, err
 		}
 		if !often && month.Cmp(rest) > 0 {
-			if _, err := Exact.Sub(total, total, &side[i].sum); err != nil {
+			if _, err := base.Exact.Sub(total, total, &side[i].sum); err != nil {
 				return nil, nil, err
 			}
 			size = rest
@@ -181,7 +183,7 @@ func usual(lines []past, spent bool, months int) (total *apd.Decimal, out []past
 }
 
 // writtenBy is what the series that still run on day write, in the names they were given.
-func writtenBy(list []series, day Date) (out []payment, err error) {
+func writtenBy(list []series, day terms.Date) (out []payment, err error) {
 	for i := range list {
 		se := &list[i]
 		if se.Stopped != nil || se.Rule.ended(day) {
@@ -192,7 +194,7 @@ func writtenBy(list []series, day Date) (out []payment, err error) {
 			return nil, err
 		}
 		var tolerance apd.Decimal
-		if _, _, err := Exact.SetString(&tolerance, se.Tolerance); err != nil {
+		if _, _, err := base.Exact.SetString(&tolerance, se.Tolerance); err != nil {
 			return nil, err
 		}
 		for _, o := range ops {
@@ -206,7 +208,7 @@ func writtenBy(list []series, day Date) (out []payment, err error) {
 				}
 			}
 			// A tenth, so that a price that went up is still the same payment.
-			if _, err := Exact.Mul(&x.margin, new(apd.Decimal).Abs(&x.amount), apd.New(1, -1)); err != nil {
+			if _, err := base.Exact.Mul(&x.margin, new(apd.Decimal).Abs(&x.amount), apd.New(1, -1)); err != nil {
 				return nil, err
 			}
 			if tolerance.Cmp(&x.margin) > 0 {
@@ -249,7 +251,7 @@ func (p past) is(x payment) bool {
 		return false
 	}
 	var gap apd.Decimal
-	if _, err := Exact.Sub(&gap, &p.amount, &x.amount); err != nil {
+	if _, err := base.Exact.Sub(&gap, &p.amount, &x.amount); err != nil {
 		return false
 	}
 	return gap.Abs(&gap).Cmp(&x.margin) <= 0
@@ -301,15 +303,15 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 		}
 		return roundEstimate(m, apd.RoundHalfEven)
 	}
-	ahead := &ApdSum{}
+	ahead := &base.ApdSum{}
 	var habit Habits
 	var lowest money.Money
 	// The first day that what is planned alone would be under the minimum.
-	var plannedBelow Date
+	var plannedBelow terms.Date
 	days := 0
 	var spentSoFar, receivedSoFar apd.Decimal
 	for k, day := 0, today; !day.After(until); k, day = k+1, day.AddDate(0, 0, 1) {
-		date := Date(day.Format(time.DateOnly))
+		date := terms.Date(day.Format(time.DateOnly))
 		if p := planned[date]; p != nil {
 			ahead.Add(money.Money{Amount: p.Sum})
 		}
@@ -325,7 +327,7 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 				if err != nil {
 					return line, err
 				}
-				if _, err := Exact.Add(side.sum, side.sum, gone); err != nil {
+				if _, err := base.Exact.Add(side.sum, side.sum, gone); err != nil {
 					return line, err
 				}
 			}
@@ -333,7 +335,7 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 				return line, err
 			}
 		}
-		sum := ApdSum{}
+		sum := base.ApdSum{}
 		for _, m := range []money.Money{line.Today, {Amount: ahead.Sum}, habit.Spent, habit.Received} {
 			sum.Add(m)
 		}
@@ -352,7 +354,7 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 			lowest, line.Lowest = at, point
 		}
 		if minimum != nil && plannedBelow == "" {
-			without := ApdSum{}
+			without := base.ApdSum{}
 			without.Add(line.Today)
 			without.Add(money.Money{Amount: ahead.Sum})
 			if without.Sum.Cmp(&minimum.Amount) < 0 {
@@ -362,14 +364,14 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 		if minimum != nil && line.Below == "" && at.Amount.Cmp(&minimum.Amount) < 0 {
 			line.Below = date
 		}
-		if k == 0 || !day.Before(until) || planned[date] != nil || planned[AddDays(date, 1)] != nil {
+		if k == 0 || !day.Before(until) || planned[date] != nil || planned[base.AddDays(date, 1)] != nil {
 			line.Points = append(line.Points, point)
 		}
 		line.End = shown
 	}
 	line.BelowAbout = line.Below != "" && line.Below != plannedBelow
 	// Under the minimum, the lowest point is rounded away from it: it must not read as the minimum.
-	if minimum != nil && line.Estimated && line.Lowest.Date != Date(today.Format(time.DateOnly)) &&
+	if minimum != nil && line.Estimated && line.Lowest.Date != terms.Date(today.Format(time.DateOnly)) &&
 		lowest.Amount.Cmp(&minimum.Amount) < 0 {
 		if line.Lowest.Balance, err = roundEstimate(lowest, apd.RoundFloor); err != nil {
 			return line, err
@@ -393,12 +395,12 @@ func projection(currency string, group []*flow, today, until time.Time, minimum 
 // together adds up the accounts of group as one: what they have today, what is planned on them, what an
 // average day does, and what is left out or stopped. without counts those with no habits.
 func together(group []*flow) (all flow, without int, err error) {
-	all = flow{planned: map[Date]*ApdSum{}, spent: new(apd.Decimal), received: new(apd.Decimal)}
+	all = flow{planned: map[terms.Date]*base.ApdSum{}, spent: new(apd.Decimal), received: new(apd.Decimal)}
 	for _, f := range group {
 		all.drops = append(all.drops, f.drops...)
 		all.leftOut = append(all.leftOut, f.leftOut...)
 		all.stopped = append(all.stopped, f.stopped...)
-		if _, err := Exact.Add(&all.today, &all.today, &f.today); err != nil {
+		if _, err := base.Exact.Add(&all.today, &all.today, &f.today); err != nil {
 			return all, 0, err
 		}
 		for day, sum := range f.planned {
@@ -408,10 +410,10 @@ func together(group []*flow) (all flow, without int, err error) {
 			without++
 			continue
 		}
-		if _, err := Exact.Add(all.spent, all.spent, f.spent); err != nil {
+		if _, err := base.Exact.Add(all.spent, all.spent, f.spent); err != nil {
 			return all, 0, err
 		}
-		if _, err := Exact.Add(all.received, all.received, f.received); err != nil {
+		if _, err := base.Exact.Add(all.received, all.received, f.received); err != nil {
 			return all, 0, err
 		}
 	}
@@ -420,11 +422,11 @@ func together(group []*flow) (all flow, without int, err error) {
 
 // rateOn is what one average day of a side does on date: rate, less what the series begun by then have
 // taken over.
-func rateOn(rate *apd.Decimal, drops []drop, spent bool, date Date) (*apd.Decimal, error) {
+func rateOn(rate *apd.Decimal, drops []drop, spent bool, date terms.Date) (*apd.Decimal, error) {
 	out := new(apd.Decimal).Set(rate)
 	for _, d := range drops {
 		if d.spent == spent && d.from <= date {
-			if _, err := Exact.Sub(out, out, &d.rate); err != nil {
+			if _, err := base.Exact.Sub(out, out, &d.rate); err != nil {
 				return nil, err
 			}
 		}
@@ -436,7 +438,7 @@ func rateOn(rate *apd.Decimal, drops []drop, spent bool, date Date) (*apd.Decima
 func toCents(sum *apd.Decimal, currency string) (money.Money, error) {
 	// Far below a cent: what the adding up of an endless quotient leaves short of a half.
 	var x apd.Decimal
-	if _, err := Exact.Quantize(&x, sum, -20); err != nil {
+	if _, err := base.Exact.Quantize(&x, sum, -20); err != nil {
 		return money.Money{}, err
 	}
 	return money.Round(x, currency)
@@ -449,7 +451,7 @@ func roundEstimate(m money.Money, rounding apd.Rounder) (money.Money, error) {
 	if new(apd.Decimal).Abs(&m.Amount).Cmp(apd.New(1, 4)) >= 0 {
 		step = 2
 	}
-	rounded := *Exact
+	rounded := *base.Exact
 	rounded.Rounding = rounding
 	var x apd.Decimal
 	if _, err := rounded.Quantize(&x, &m.Amount, step); err != nil {
@@ -469,7 +471,7 @@ func exceptional(currency string, list []past) (*Exceptional, error) {
 	list = slices.Clone(list)
 	slices.SortStableFunc(list, func(a, b past) int { return cmp.Compare(a.day, b.day) })
 	out := &Exceptional{}
-	var spent, received ApdSum
+	var spent, received base.ApdSum
 	for _, p := range list {
 		m, err := money.Round(p.sum, currency)
 		if err != nil {

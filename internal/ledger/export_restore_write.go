@@ -7,6 +7,8 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -57,27 +59,27 @@ func (r *restoring) categories() error {
 		parents[c.Parent != nil] = append(parents[c.Parent != nil], c)
 	}
 	for _, c := range append(parents[false], parents[true]...) {
-		name, err := CleanName(c.Name, "name")
+		name, err := base.CleanName(c.Name, "name")
 		if err != nil {
 			return err
 		}
 		if !slices.Contains(taxChoices, c.Tax) {
-			return Invalid("tax")
+			return base.Invalid("tax")
 		}
-		exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, fixed, shops, people) VALUES ("+CurSpace+
+		exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, fixed, shops, people) VALUES ("+base.CurSpace+
 			", $1, $2, $3, $4, $5, $6, nullif($7, ''), $8, $9, $10)", c.ID, name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax, c.Fixed, c.Shops, c.People)
 	}
 	for _, p := range d.Projects {
-		name, err := CleanName(p.Name, "name")
+		name, err := base.CleanName(p.Name, "name")
 		if err != nil {
 			return err
 		}
-		exec("INSERT INTO project (space_id, id, name, amount, currency, closed_at) VALUES ("+CurSpace+", $1, $2, $3::text::numeric, $4, $5)",
+		exec("INSERT INTO project (space_id, id, name, amount, currency, closed_at) VALUES ("+base.CurSpace+", $1, $2, $3::text::numeric, $4, $5)",
 			p.ID, name, p.Amount.String(), p.Amount.Currency, p.ClosedAt)
 	}
 	for _, k := range d.Known {
-		exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+CurSpace+
-			", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, LabelKey(k.Label), k.Label, k.Category, k.Position)
+		exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+base.CurSpace+
+			", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, base.LabelKey(k.Label), k.Label, k.Category, k.Position)
 	}
 	taken := aliases{}
 	for _, a := range d.Aliases {
@@ -87,11 +89,11 @@ func (r *restoring) categories() error {
 		}
 		for _, start := range in.Starts {
 			if taken[start] != nil {
-				return Invalid("starts")
+				return base.Invalid("starts")
 			}
 			taken[start] = &a
 		}
-		exec("INSERT INTO payee_alias (space_id, id, name, starts, category_id) VALUES ("+CurSpace+", $1, $2, $3, $4)", a.ID, in.Name, in.Starts, in.Category)
+		exec("INSERT INTO payee_alias (space_id, id, name, starts, category_id) VALUES ("+base.CurSpace+", $1, $2, $3, $4)", a.ID, in.Name, in.Starts, in.Category)
 	}
 	return nil
 }
@@ -100,7 +102,7 @@ func (r *restoring) categories() error {
 func (r *restoring) sites() {
 	d, a, exec := r.d, r.a, r.exec
 	for _, k := range d.Sites {
-		exec("INSERT INTO known_site (space_id, label, site, image) VALUES ("+CurSpace+", $1, nullif($2, ''), $3)",
+		exec("INSERT INTO known_site (space_id, label, site, image) VALUES ("+base.CurSpace+", $1, nullif($2, ''), $3)",
 			k.Label, k.Site, a.Images[k.File])
 	}
 }
@@ -120,7 +122,7 @@ func (r *restoring) accounts() error {
 		}
 		// Nor the positions of which the balance level knows the worth alone: what is in the currency
 		// of the account comes back as money. The rest stays in the export: nothing is converted.
-		if x.Level == LevelNames[LevelBalance] {
+		if x.Level == terms.LevelNames[terms.LevelBalance] {
 			for _, v := range x.Values {
 				if v.Currency != x.Currency {
 					continue
@@ -140,15 +142,15 @@ func (r *restoring) accounts() error {
 		exec("SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
 			x.ID, in.Name, in.Type, in.Currency, in.IBAN, in.Note, in.OpeningBalance.String(), in.OpeningDate)
 		if in.Pension != "" {
-			exec("UPDATE account SET pension = $2 WHERE space_id = "+CurSpace+" AND id = $1", x.ID, in.Pension)
+			exec("UPDATE account SET pension = $2 WHERE space_id = "+base.CurSpace+" AND id = $1", x.ID, in.Pension)
 		}
 		for _, r := range x.Rights {
-			level, ok := ParseLevel(r.Level)
-			if !ok || level == LevelNone {
+			level, ok := terms.ParseLevel(r.Level)
+			if !ok || level == terms.LevelNone {
 				return unreadable("level %q", r.Level)
 			}
 			if r.User != who.User {
-				exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ("+CurSpace+", $1, $2, $3)",
+				exec("INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ("+base.CurSpace+", $1, $2, $3)",
 					x.ID, r.User, level)
 			}
 		}
@@ -163,17 +165,17 @@ func (r *restoring) accounts() error {
 		}
 		if group != nil || x.Position != 0 || x.Hidden || counted != nil {
 			exec(`INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
-				VALUES (`+CurSpace+`, `+CurUser+`, $1, $2, $3, $4, $5)`, x.ID, group, x.Position, x.Hidden, counted)
+				VALUES (`+base.CurSpace+`, `+base.CurUser+`, $1, $2, $3, $4, $5)`, x.ID, group, x.Position, x.Hidden, counted)
 		}
 		if x.Minimum != nil {
 			amount, currency := amountText(x.Minimum)
 			exec(`INSERT INTO account_view (space_id, user_id, account_id, minimum, minimum_currency)
-				VALUES (`+CurSpace+`, `+CurUser+`, $1, $2::text::numeric, $3)
+				VALUES (`+base.CurSpace+`, `+base.CurUser+`, $1, $2::text::numeric, $3)
 				ON CONFLICT (space_id, user_id, account_id) DO UPDATE SET minimum = excluded.minimum,
 				  minimum_currency = excluded.minimum_currency`, x.ID, amount, currency)
 		}
 		if l := x.Logo; l != nil {
-			exec("INSERT INTO logo (space_id, id, account_id, site, image) VALUES ("+CurSpace+", $1, $2, nullif($3, ''), $4)",
+			exec("INSERT INTO logo (space_id, id, account_id, site, image) VALUES ("+base.CurSpace+", $1, $2, nullif($3, ''), $4)",
 				l.ID, x.ID, l.Site, a.Images[l.File])
 		}
 	}
@@ -185,7 +187,7 @@ func (r *restoring) holdings() error {
 	d, exec := r.d, r.exec
 	chosen := 0
 	for _, h := range d.Holdings {
-		name, err := CleanName(h.Name, "name")
+		name, err := base.CleanName(h.Name, "name")
 		if err != nil {
 			return err
 		}
@@ -199,7 +201,7 @@ func (r *restoring) holdings() error {
 				quote = ""
 			}
 		}
-		exec("INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency, quote_symbol) VALUES ("+CurSpace+
+		exec("INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency, quote_symbol) VALUES ("+base.CurSpace+
 			", $1, $2, $3, $4, nullif($5, ''), $6, $7, nullif($8, ''))", h.ID, h.Account, name, h.Symbol, h.ISIN, h.Nature, h.Currency, quote)
 	}
 	return nil
@@ -220,13 +222,13 @@ func (r *restoring) payees() error {
 		if err != nil {
 			return err
 		}
-		exec("INSERT INTO payee (space_id, id, name, owner_id, shared, merged_into) VALUES ("+CurSpace+", $1, $2, "+CurUser+", $3, $4)",
+		exec("INSERT INTO payee (space_id, id, name, owner_id, shared, merged_into) VALUES ("+base.CurSpace+", $1, $2, "+base.CurUser+", $3, $4)",
 			p.ID, name, p.Shared, p.MergedInto)
 		if p.SiteRefused {
-			exec("UPDATE payee SET site_refused = true WHERE space_id = "+CurSpace+" AND id = $1", p.ID)
+			exec("UPDATE payee SET site_refused = true WHERE space_id = "+base.CurSpace+" AND id = $1", p.ID)
 		}
 		if l := p.Logo; l != nil {
-			exec("INSERT INTO logo (space_id, id, payee_id, site, image) VALUES ("+CurSpace+", $1, $2, nullif($3, ''), $4)",
+			exec("INSERT INTO logo (space_id, id, payee_id, site, image) VALUES ("+base.CurSpace+", $1, $2, nullif($3, ''), $4)",
 				l.ID, p.ID, l.Site, a.Images[l.File])
 		}
 	}
@@ -244,13 +246,13 @@ func (r *restoring) operations(ctx context.Context) error {
 		original, originalCurrency := amountText(o.Original)
 		exec(`INSERT INTO operation (space_id, id, account_id, currency, amount, operated_on, booked_on, value_on,
 			original_amount, original_currency, printed_rate, state, cleared_by, cleared_at, payee_id, note, version, created_by, project_id)
-			VALUES (`+CurSpace+`, $1, $2, $3, $4::text::numeric, nullif($5, '')::date, nullif($6, '')::date,
+			VALUES (`+base.CurSpace+`, $1, $2, $3, $4::text::numeric, nullif($5, '')::date, nullif($6, '')::date,
 			nullif($7, '')::date, $8::text::numeric, $9, nullif($10, '')::numeric, $11, $12, $13, $14, nullif($15, ''), $16, $17, $18)`,
 			o.ID, o.Account, o.Amount.Currency, o.Amount.String(), o.OperatedOn.Text(), o.BookedOn.Text(), o.ValueOn.Text(),
 			original, originalCurrency, o.PrintedRate, o.State, o.ClearedBy, o.ClearedAt, o.PayeeID, o.Note, o.Version, o.CreatedBy, o.Project)
 		for i, l := range o.Splits {
 			exec(`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id,
-				refund, position, note, excluded, budget_shift) VALUES (`+CurSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10,
+				refund, position, note, excluded, budget_shift) VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10,
 				nullif($11, ''), $12, $13)`, l.ID, o.ID, o.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer,
 				l.Refund, i, l.Note, l.Excluded, l.BudgetShift)
 		}
@@ -278,7 +280,7 @@ func (r *restoring) trades() error {
 			return fmt.Errorf("trade %s: %w", t.ID, err)
 		}
 		exec(`INSERT INTO trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, per, amount, fee,
-			operation_id, swap_id, cancelled, version, entered) VALUES (`+CurSpace+`, $1, $2, $3, $4, $5::text::date, $6,
+			operation_id, swap_id, cancelled, version, entered) VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5::text::date, $6,
 			$7::text::numeric, $8::text::numeric, $9::text::numeric, $10::text::numeric, $11, $12, $13, $14, $15)`,
 			t.ID, t.Holding, t.Account, t.Amount.Currency, string(t.Day), t.Kind, t.Quantity, cmp.Or(t.Per, "1"), t.Amount.String(),
 			t.Fee.String(), t.Operation, t.Swap, t.Cancelled, t.Version, t.Entered)
@@ -291,16 +293,16 @@ func (r *restoring) marketData() {
 	d, exec := r.d, r.exec
 	for _, p := range d.Prices {
 		exec("INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source) SELECT space_id, id, account_id,"+
-			" currency, $3::text::date, $4::text::numeric, $5 FROM holding WHERE space_id = "+CurSpace+" AND id = $1 AND account_id = $2",
+			" currency, $3::text::date, $4::text::numeric, $5 FROM holding WHERE space_id = "+base.CurSpace+" AND id = $1 AND account_id = $2",
 			p.Holding, p.Account, string(p.Day), p.Price, p.Source)
 	}
 	for _, x := range d.Splits {
-		exec("INSERT INTO quote_split (space_id, holding_id, account_id, day, numerator, denominator, dismissed) VALUES ("+CurSpace+
+		exec("INSERT INTO quote_split (space_id, holding_id, account_id, day, numerator, denominator, dismissed) VALUES ("+base.CurSpace+
 			", $1, $2, $3::text::date, $4::text::numeric, $5::text::numeric, $6)", x.Holding, x.Account, string(x.Day), x.Numerator,
 			x.Denominator, x.Dismissed)
 	}
 	for _, q := range d.Quotes {
-		exec("INSERT INTO quote (space_id, holding_id, account_id, currency, day, price) VALUES ("+CurSpace+
+		exec("INSERT INTO quote (space_id, holding_id, account_id, currency, day, price) VALUES ("+base.CurSpace+
 			", $1, $2, $3, $4::text::date, $5::text::numeric)", q.Holding, q.Account, q.Currency, string(q.Day), q.Price)
 	}
 }
@@ -314,7 +316,7 @@ func (r *restoring) imports() {
 	elsewhere := r.elsewhere
 	addImport := func(id uuid.UUID, state, file, format, hash string, seq int64, at any) {
 		exec(`INSERT INTO import (space_id, id, author, state, format, file_name, file_hash, seq, created_at, done_at)
-			VALUES (`+CurSpace+`, $1, `+CurUser+`, $2, $3, $4, $5, $6, $7, $7)`, id, state, format, file, hash, seq, at)
+			VALUES (`+base.CurSpace+`, $1, `+base.CurUser+`, $2, $3, $4, $5, $6, $7, $7)`, id, state, format, file, hash, seq, at)
 	}
 	addImport(elsewhere, "undone", "restored", "restored", a.hash, 0, d.ExportedAt)
 	for _, x := range d.Imports {
@@ -327,12 +329,12 @@ func (r *restoring) imports() {
 		for decision, n := range x.Rows {
 			for range n {
 				position++
-				exec("INSERT INTO import_row (space_id, import_id, position, data, decision, reason) VALUES ("+CurSpace+
+				exec("INSERT INTO import_row (space_id, import_id, position, data, decision, reason) VALUES ("+base.CurSpace+
 					", $1, $2, '{}', $3, '')", x.ID, position, decision)
 			}
 		}
 		// An account that no one can name: this import is never taken back, its trace being elsewhere.
-		exec("INSERT INTO import_account (space_id, import_id, key, currency) VALUES ("+CurSpace+
+		exec("INSERT INTO import_account (space_id, import_id, key, currency) VALUES ("+base.CurSpace+
 			", $1, '"+writtenPrefix+"restored', 'CHF')", x.ID)
 	}
 }
@@ -349,7 +351,7 @@ func (r *restoring) bankLines() {
 		balance, _ := amountText(l.Balance)
 		exec(`INSERT INTO bank_line (space_id, id, account_id, import_id, currency, amount, operated_on, booked_on, value_on,
 			at, text, payee, original_amount, original_currency, printed_rate, balance, fingerprint, source)
-			VALUES (`+CurSpace+`, $1, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, nullif($7, '')::date,
+			VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, nullif($7, '')::date,
 			nullif($8, '')::date, nullif($9, '')::timestamp, $10, nullif($11, ''), $12::text::numeric, $13,
 			nullif($14, '')::numeric, $15::text::numeric, $16, $17)`, l.ID, l.Account, from, l.Amount.Currency, l.Amount.String(),
 			l.OperatedOn, l.BookedOn, l.ValueOn, l.At, l.Text, l.Payee, original, originalCurrency, l.PrintedRate, balance, l.Fingerprint, l.Source)
@@ -360,11 +362,11 @@ func (r *restoring) bankLines() {
 			from = *e.Import
 		}
 		exec(`INSERT INTO history_entry (space_id, operation_id, account_id, import_id, fingerprint)
-			VALUES (`+CurSpace+`, $1, $2, $3, $4)`, e.Operation, e.Account, from, e.Fingerprint)
+			VALUES (`+base.CurSpace+`, $1, $2, $3, $4)`, e.Operation, e.Account, from, e.Fingerprint)
 	}
 	for _, l := range d.Links {
 		exec(`INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)
-			VALUES (`+CurSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7)`,
+			VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, $7)`,
 			l.Line, l.Operation, l.Account, l.Amount.Currency, l.Amount.String(), l.Method, l.Author)
 	}
 }
@@ -388,20 +390,20 @@ func (r *restoring) statements() {
 	}
 	for _, x := range slices.SortedStableFunc(slices.Values(d.Statements), func(a, b ExportStatement) int { return done(a) - done(b) }) {
 		exec(`INSERT INTO statement (space_id, id, account_id, currency, state, from_on, to_on, opening, closing, author)
-			VALUES (`+CurSpace+`, $1, $2, $3, 'draft', $4::text::date, $5::text::date, $6::text::numeric, $7::text::numeric, $8)`,
+			VALUES (`+base.CurSpace+`, $1, $2, $3, 'draft', $4::text::date, $5::text::date, $6::text::numeric, $7::text::numeric, $8)`,
 			x.ID, x.Account, x.Opening.Currency, x.From, x.To, x.Opening.String(), x.Closing.String(), x.Author)
 		for _, tick := range x.Ticks {
-			exec("INSERT INTO statement_tick (space_id, statement_id, account_id, operation_id, ticked) VALUES ("+CurSpace+
+			exec("INSERT INTO statement_tick (space_id, statement_id, account_id, operation_id, ticked) VALUES ("+base.CurSpace+
 				", $1, $2, $3, $4)", x.ID, x.Account, tick.Operation, tick.Ticked)
 		}
 		if x.State != "done" {
 			continue
 		}
 		if ids := locked[x.ID]; len(ids) > 0 {
-			exec("UPDATE operation SET statement_id = $1 WHERE space_id = "+CurSpace+" AND account_id = $2 AND id = ANY($3)",
+			exec("UPDATE operation SET statement_id = $1 WHERE space_id = "+base.CurSpace+" AND account_id = $2 AND id = ANY($3)",
 				x.ID, x.Account, ids)
 		}
-		exec("UPDATE statement SET state = 'done', done_at = $2, author_done = $3 WHERE space_id = "+CurSpace+" AND id = $1",
+		exec("UPDATE statement SET state = 'done', done_at = $2, author_done = $3 WHERE space_id = "+base.CurSpace+" AND id = $1",
 			x.ID, x.DoneAt, x.AuthorDone)
 	}
 }
@@ -423,12 +425,12 @@ func (r *restoring) schedules() {
 		}
 		exec(`INSERT INTO schedule (space_id, id, account_id, to_account_id, author, template, every_n, unit, starts_on,
 			ends_on, times, tolerance, auto_confirm, remind_days, write_from, auto_from, stopped_at, version, step_from)
-			VALUES (`+CurSpace+`, $1, $2, $3, `+CurUser+`, $4, $5, $6, $7::text::date, $8::text::date, nullif($9::integer, 0),
+			VALUES (`+base.CurSpace+`, $1, $2, $3, `+base.CurUser+`, $4, $5, $6, $7::text::date, $8::text::date, nullif($9::integer, 0),
 			$10::text::numeric, $11, $12, $13::text::date, $14::text::date, $15, $16, nullif($17, '')::date)`,
 			se.ID, se.Account, se.To, se.Template, se.Rule.Every, se.Rule.Unit, string(se.Rule.Start), until, se.Rule.Count,
 			se.Tolerance, se.Auto, se.Remind, string(se.WriteFrom), string(se.AutoFrom), se.Stopped, se.Version, se.StepFrom.Text())
 		for _, m := range x.Occurrences {
-			exec("INSERT INTO schedule_occurrence (space_id, schedule_id, day, account_id, operation_id) VALUES ("+CurSpace+
+			exec("INSERT INTO schedule_occurrence (space_id, schedule_id, day, account_id, operation_id) VALUES ("+base.CurSpace+
 				", $1, $2::text::date, $3, $4)", se.ID, string(m.Day), m.Account, m.Operation)
 		}
 	}
@@ -442,7 +444,7 @@ func (r *restoring) closeAccounts() {
 		if x.Closed {
 			// Who had the balance alone was not told when.
 			at := cmp.Or(x.ClosedAt, &d.ExportedAt)
-			exec("UPDATE account SET closed_at = $2 WHERE space_id = "+CurSpace+" AND id = $1", x.ID, at)
+			exec("UPDATE account SET closed_at = $2 WHERE space_id = "+base.CurSpace+" AND id = $1", x.ID, at)
 		}
 	}
 }
@@ -456,17 +458,17 @@ func (r *restoring) budgets() error {
 		members[m.ID] = true
 	}
 	for _, x := range d.Budgets {
-		name, err := CleanName(x.Name, "name")
+		name, err := base.CleanName(x.Name, "name")
 		if err != nil {
 			return err
 		}
 		if !members[x.Owner] {
 			continue
 		}
-		exec("INSERT INTO budget (space_id, id, owner_id, name, currency) VALUES ("+CurSpace+", $1, $2, $3, $4)",
+		exec("INSERT INTO budget (space_id, id, owner_id, name, currency) VALUES ("+base.CurSpace+", $1, $2, $3, $4)",
 			x.ID, x.Owner, name, x.Currency)
 		for _, account := range x.Accounts {
-			exec("INSERT INTO budget_account (space_id, budget_id, account_id) VALUES ("+CurSpace+", $1, $2)", x.ID, account)
+			exec("INSERT INTO budget_account (space_id, budget_id, account_id) VALUES ("+base.CurSpace+", $1, $2)", x.ID, account)
 		}
 		shared := x.SharedWith
 		if x.Owner != who.User {
@@ -474,7 +476,7 @@ func (r *restoring) budgets() error {
 		}
 		for _, user := range shared {
 			if members[user] {
-				exec("INSERT INTO budget_share (space_id, budget_id, user_id) VALUES ("+CurSpace+", $1, $2)", x.ID, user)
+				exec("INSERT INTO budget_share (space_id, budget_id, user_id) VALUES ("+base.CurSpace+", $1, $2)", x.ID, user)
 			}
 		}
 		for _, l := range x.Lines {
@@ -482,13 +484,13 @@ func (r *restoring) budgets() error {
 				return fmt.Errorf("budget %s: %w", x.ID, err)
 			}
 			exec(`INSERT INTO budget_line (space_id, id, budget_id, category_id, side, every, unit, starts, ends, carry)
-				VALUES (`+CurSpace+`, $1, $2, $3, $4, $5, $6, $7::text::date, nullif($8, '')::date, $9)`,
+				VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5, $6, $7::text::date, nullif($8, '')::date, $9)`,
 				l.ID, x.ID, l.Category, l.Side, l.Every, l.Unit, string(l.Starts), l.Ends.Text(), l.Carry)
 			for _, a := range l.Amounts {
 				if err := checkDates(&a.From); err != nil {
 					return fmt.Errorf("budget %s: %w", x.ID, err)
 				}
-				exec("INSERT INTO budget_amount (space_id, line_id, from_on, amount) VALUES ("+CurSpace+
+				exec("INSERT INTO budget_amount (space_id, line_id, from_on, amount) VALUES ("+base.CurSpace+
 					", $1, $2::text::date, $3::text::numeric)", l.ID, string(a.From), a.Amount.String())
 			}
 		}
@@ -500,20 +502,20 @@ func (r *restoring) budgets() error {
 func (r *restoring) goals() error {
 	d, exec := r.d, r.exec
 	for _, g := range d.Goals {
-		name, err := CleanName(g.Name, "name")
+		name, err := base.CleanName(g.Name, "name")
 		if err != nil {
 			return err
 		}
 		var aside *string
 		if g.SetAside != nil {
-			if err := CheckAmount(*g.SetAside, g.Target.Currency); err != nil {
+			if err := base.CheckAmount(*g.SetAside, g.Target.Currency); err != nil {
 				return fmt.Errorf("goal %s: %w", g.ID, err)
 			}
 			aside = new(g.SetAside.String())
 		}
 		var raised *string
 		if g.Raised != nil {
-			if err := CheckAmount(*g.Raised, g.Target.Currency); err != nil {
+			if err := base.CheckAmount(*g.Raised, g.Target.Currency); err != nil {
 				return fmt.Errorf("goal %s: %w", g.ID, err)
 			}
 			raised = new(g.Raised.String())
@@ -523,7 +525,7 @@ func (r *restoring) goals() error {
 		}
 		exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside, every_months, due_anchor, set_on,
 			raised, raised_on)
-			VALUES (`+CurSpace+`, $1, `+CurUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, $7::text::numeric,
+			VALUES (`+base.CurSpace+`, $1, `+base.CurUser+`, $2, $3, $4, $5::text::numeric, nullif($6, '')::date, $7::text::numeric,
 			nullif($8::int, 0), nullif($9, '')::date, nullif($10, '')::date, $11::text::numeric, nullif($12, '')::date)`,
 			g.ID, g.Account, g.Target.Currency, name, g.Target.String(), g.Due.Text(), aside, g.Every, g.Anchor.Text(), g.SetOn.Text(), raised, g.RaisedOn.Text())
 	}
@@ -535,7 +537,7 @@ func (r *restoring) loans() {
 	d, exec := r.d, r.exec
 	for _, x := range d.Loans {
 		exec(`INSERT INTO loan (space_id, account_id, kind, every_months, first_on, instalments, insurance,
-			interest_category_id, insurance_category_id) VALUES (`+CurSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0),
+			interest_category_id, insurance_category_id) VALUES (`+base.CurSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0),
 			$6::text::numeric, $7, $8)`, x.Account, x.Kind, x.Every, string(x.FirstOn), x.Count, x.Insurance.String(),
 			x.InterestCategory, x.InsuranceCategory)
 		for _, r := range x.Rates {
@@ -543,14 +545,14 @@ func (r *restoring) loans() {
 			if r.Repayment != nil {
 				repayment = r.Repayment.String()
 			}
-			exec("INSERT INTO loan_rate (space_id, account_id, from_on, rate, repayment) VALUES ("+CurSpace+
+			exec("INSERT INTO loan_rate (space_id, account_id, from_on, rate, repayment) VALUES ("+base.CurSpace+
 				", $1, $2::text::date, $3::text::numeric, $4::text::numeric)", x.Account, string(r.From), r.Rate, repayment)
 		}
 		if x.Paying != nil {
-			exec("INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+CurSpace+", $1, $2)", x.Account, *x.Paying)
+			exec("INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+base.CurSpace+", $1, $2)", x.Account, *x.Paying)
 		}
 		for _, r := range x.Records {
-			exec("INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id) VALUES ("+CurSpace+
+			exec("INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id) VALUES ("+base.CurSpace+
 				", $1, $2::text::date, $3, $4)", x.Account, string(r.Day), r.Arrival, r.Expense)
 		}
 	}
@@ -560,11 +562,11 @@ func (r *restoring) loans() {
 func (r *restoring) claims() {
 	d, exec := r.d, r.exec
 	for _, x := range d.Claims {
-		exec("INSERT INTO claim (space_id, operation_id, account_id, amount, from_payee_id, closed_at) VALUES ("+CurSpace+
+		exec("INSERT INTO claim (space_id, operation_id, account_id, amount, from_payee_id, closed_at) VALUES ("+base.CurSpace+
 			", $1, $2, $3::text::numeric, $4, $5)", x.Operation, x.Account, x.Amount.String(), x.From, x.ClosedAt)
 		for _, p := range x.Parts {
 			exec(`INSERT INTO claim_part (space_id, operation_id, account_id, refund_id, refund_account_id, amount)
-				VALUES (`+CurSpace+`, $1, $2, $3, $4, $5::text::numeric)`, x.Operation, x.Account, p.Refund, p.Account, p.Amount.String())
+				VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5::text::numeric)`, x.Operation, x.Account, p.Refund, p.Account, p.Amount.String())
 		}
 	}
 }
@@ -573,7 +575,7 @@ func (r *restoring) claims() {
 func (r *restoring) ignored() {
 	d, exec := r.d, r.exec
 	for _, x := range d.Ignored {
-		exec("INSERT INTO regular_ignored (space_id, user_id, account_id, payee_id) VALUES ("+CurSpace+", "+CurUser+
+		exec("INSERT INTO regular_ignored (space_id, user_id, account_id, payee_id) VALUES ("+base.CurSpace+", "+base.CurUser+
 			", $1, $2)", x.Account, x.Payee)
 	}
 }
@@ -586,11 +588,11 @@ func (r *restoring) reports() error {
 			return fmt.Errorf("report %s: %w", x.ID, err)
 		}
 		exec(`INSERT INTO saved_report (space_id, id, owner_id, name, period, back, from_on, to_on, side, grouping, compare, chosen)
-			VALUES (`+CurSpace+`, $1, `+CurUser+`, $2, $3, $4, nullif($5, '')::date, nullif($6, '')::date, $7, $8, $9, $10)`,
+			VALUES (`+base.CurSpace+`, $1, `+base.CurUser+`, $2, $3, $4, nullif($5, '')::date, nullif($6, '')::date, $7, $8, $9, $10)`,
 			x.ID, x.Name, x.Period, x.Back, string(x.From), string(x.To), x.Side, x.By, x.Compare, x.Accounts != nil)
 		if x.Accounts != nil {
 			for _, account := range *x.Accounts {
-				exec("INSERT INTO saved_report_account (space_id, report_id, account_id) VALUES ("+CurSpace+", $1, $2)", x.ID, account)
+				exec("INSERT INTO saved_report_account (space_id, report_id, account_id) VALUES ("+base.CurSpace+", $1, $2)", x.ID, account)
 			}
 		}
 	}
@@ -608,7 +610,7 @@ func (r *restoring) rules() error {
 		}
 		low, high, currency := x.bounds()
 		exec(`INSERT INTO import_rule (space_id, id, owner_id, text, sense, min_amount, max_amount, currency, account_id,
-			payee, category_id, excluded, since) VALUES (`+CurSpace+`, $1, `+CurUser+`, $2, $3, $4::text::numeric,
+			payee, category_id, excluded, since) VALUES (`+base.CurSpace+`, $1, `+base.CurUser+`, $2, $3, $4::text::numeric,
 			$5::text::numeric, $6, $7, $8, $9, $10, 0)`, x.ID, x.Text, x.Sense, low, high, currency, x.Account, x.Payee, x.Category, x.Excluded)
 	}
 	return nil
@@ -629,7 +631,7 @@ func (r *restoring) history(ctx context.Context) error {
 			owner = &who.User
 		}
 		exec(`INSERT INTO change_log (space_id, seq, object, object_id, account_id, owner_id, action, author, at, before,
-			after, version, undoes, action_ref) VALUES (`+CurSpace+`, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			after, version, undoes, action_ref) VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 			numbers[c.Ref], c.Object, c.ID, c.Account, owner, c.Action, c.Author, c.At, jsonText(c.Before), jsonText(c.After),
 			c.Version, undoes, c.Ref)
 		if r.batch.Len() >= exportBatch {

@@ -1,4 +1,4 @@
-package ledger
+package base
 
 import (
 	"github.com/cockroachdb/apd/v3"

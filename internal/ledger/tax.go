@@ -11,10 +11,11 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // The tax file: the figures of one year that a family copies into its tax return, under the codes of
@@ -60,7 +61,7 @@ type TaxNamed struct {
 	// Account of a holding.
 	Account *uuid.UUID `json:"account_id,omitempty"`
 	// Day an account starts, or of the last price.
-	Day Date `json:"day,omitempty"`
+	Day terms.Date `json:"day,omitempty"`
 }
 
 // TaxMissing is what the figures lack.
@@ -97,15 +98,15 @@ type TaxAccount struct {
 
 // TaxHolding is one security at the end of the year, with what it brought in during it.
 type TaxHolding struct {
-	Code        string    `json:"code"`
-	ID          uuid.UUID `json:"id"`
-	Account     uuid.UUID `json:"account_id"`
-	AccountName string    `json:"account_name"`
-	Name        string    `json:"name"`
-	ISIN        string    `json:"isin,omitempty"`
-	Quantity    string    `json:"quantity"`
-	Price       string    `json:"price,omitempty"`
-	PriceDay    Date      `json:"price_day,omitempty"`
+	Code        string     `json:"code"`
+	ID          uuid.UUID  `json:"id"`
+	Account     uuid.UUID  `json:"account_id"`
+	AccountName string     `json:"account_name"`
+	Name        string     `json:"name"`
+	ISIN        string     `json:"isin,omitempty"`
+	Quantity    string     `json:"quantity"`
+	Price       string     `json:"price,omitempty"`
+	PriceDay    terms.Date `json:"price_day,omitempty"`
 	// Value is absent without a price.
 	Value     *money.Money `json:"value,omitempty"`
 	Dividends money.Money  `json:"dividends"`
@@ -118,9 +119,9 @@ type TaxHolding struct {
 
 // TaxMove is units that came in or went out.
 type TaxMove struct {
-	Day      Date   `json:"day"`
-	Kind     string `json:"kind"`
-	Quantity string `json:"quantity"`
+	Day      terms.Date `json:"day"`
+	Kind     string     `json:"kind"`
+	Quantity string     `json:"quantity"`
 }
 
 // TaxTotal is what one code adds up to in one currency.
@@ -159,7 +160,7 @@ type TaxReport struct {
 	Year int `json:"year"`
 	// Provisional: the year is not over, and Day is today.
 	Provisional bool       `json:"provisional"`
-	Day         Date       `json:"day"`
+	Day         terms.Date `json:"day"`
 	Years       []int      `json:"years"`
 	Missing     TaxMissing `json:"missing"`
 
@@ -178,7 +179,7 @@ type TaxReport struct {
 
 // taxPension are the accounts marked as pension.
 func (s *Service) taxPension(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]bool, error) {
-	rows, err := tx.Query(ctx, "SELECT id FROM account WHERE pension IS NOT NULL AND space_id = "+CurSpace)
+	rows, err := tx.Query(ctx, "SELECT id FROM account WHERE pension IS NOT NULL AND space_id = "+base.CurSpace)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +200,7 @@ func (s *Service) taxContributions(ctx context.Context, tx pgx.Tx, year int) ([]
 	for _, c := range list {
 		line := TaxContribution{Paid: c.Paid}
 		if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT name FROM app_user WHERE id = $1),
-			(SELECT name FROM account WHERE space_id = `+CurSpace+` AND id = $2), '')`, c.User, c.Accounts[0]).Scan(&line.Name); err != nil {
+			(SELECT name FROM account WHERE space_id = `+base.CurSpace+` AND id = $2), '')`, c.User, c.Accounts[0]).Scan(&line.Name); err != nil {
 			return nil, err
 		}
 		out = append(out, line)
@@ -209,7 +210,7 @@ func (s *Service) taxContributions(ctx context.Context, tx pgx.Tx, year int) ([]
 
 // taxExpected is what is still to be paid back of the expenses of these categories between from and to,
 // one amount per currency. Of an expense split over several categories, no more than their part counts.
-func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, from, to Date, accounts, categories []uuid.UUID) (
+func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, from, to terms.Date, accounts, categories []uuid.UUID) (
 	expected []money.Money, outOfRange []string, err error) {
 	list, err := s.claims(ctx, tx, uuid.Nil())
 	if err != nil {
@@ -227,16 +228,16 @@ func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, from, to Date, acc
 
 // taxSums adds up per currency; spoilt currencies get no total, being incomplete.
 type taxSums struct {
-	sums   map[string]*ApdSum
+	sums   map[string]*base.ApdSum
 	spoilt map[string]bool
 }
 
 func (t *taxSums) add(m money.Money) {
 	if t.sums == nil {
-		t.sums = map[string]*ApdSum{}
+		t.sums = map[string]*base.ApdSum{}
 	}
 	if t.sums[m.Currency] == nil {
-		t.sums[m.Currency] = &ApdSum{}
+		t.sums[m.Currency] = &base.ApdSum{}
 	}
 	t.sums[m.Currency].Add(m)
 }
@@ -281,7 +282,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		}
 		rows, err := tx.Query(ctx, "SELECT a.id, a.name, a.type, a.currency, coalesce(p.opening_date::text, ''), coalesce("+
 			closedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+counted+
-			" LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+CurSpace+
+			" LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
 			" ORDER BY a.name, a.id")
 		if err != nil {
 			return err
@@ -294,11 +295,11 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 			return err
 		}
 		out.Year, out.Provisional = year, year == today.Year()
-		start := Date(strconv.Itoa(year) + "-01-01")
-		day := Date(strconv.Itoa(year) + "-12-31")
+		start := terms.Date(strconv.Itoa(year) + "-01-01")
+		day := terms.Date(strconv.Itoa(year) + "-12-31")
 		upTo := day
 		if out.Provisional {
-			day = Date(today.Format(time.DateOnly))
+			day = terms.Date(today.Format(time.DateOnly))
 			if upTo, err = s.latest(ctx, tx); err != nil {
 				return err
 			}
@@ -361,10 +362,10 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 }
 
 // taxUncategorized counts the operations of the accounts that have a line without category.
-func taxUncategorized(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, start, upTo Date) (n int, err error) {
+func taxUncategorized(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, start, upTo terms.Date) (n int, err error) {
 	err = tx.QueryRow(ctx, `SELECT count(DISTINCT o.id) FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND s.category_id IS NULL
-		WHERE o.space_id = `+CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		WHERE o.space_id = `+base.CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN $2::text::date AND $3::text::date`, accounts, string(start), string(upTo)).Scan(&n)
 	return n, err
 }
@@ -397,10 +398,10 @@ func taxParse(text, currency string) (m money.Money, ok bool, err error) {
 
 // taxLines is the sum of the posted lines of these categories, grouped by of, which is an id.
 func (s *Service) taxLines(ctx context.Context, tx pgx.Tx, of, condition string, accounts, categories []uuid.UUID,
-	start, upTo Date, to func(uuid.UUID, money.Money)) (outOfRange []string, err error) {
+	start, upTo terms.Date, to func(uuid.UUID, money.Money)) (outOfRange []string, err error) {
 	rows, err := tx.Query(ctx, `SELECT `+of+`, o.currency, sum(s.amount)::text FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND s.category_id = ANY($2)
-		WHERE o.space_id = `+CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		WHERE o.space_id = `+base.CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN $3::text::date AND $4::text::date`+condition+` GROUP BY 1, 2`,
 		accounts, categories, string(start), string(upTo))
 	if err != nil {
@@ -424,7 +425,7 @@ func (s *Service) taxLines(ctx context.Context, tx pgx.Tx, of, condition string,
 // and is of its holding: the money of a movement of securities is left out. A line kept out of the
 // spending reports counts here: it was received all the same.
 func (s *Service) taxInterest(ctx context.Context, tx pgx.Tx, accounts, categories []uuid.UUID,
-	start, upTo Date) (map[uuid.UUID]*money.Money, []string, error) {
+	start, upTo terms.Date) (map[uuid.UUID]*money.Money, []string, error) {
 	of := map[uuid.UUID]*money.Money{}
 	over, err := s.taxLines(ctx, tx, "o.account_id",
 		" AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id)",
@@ -433,13 +434,13 @@ func (s *Service) taxInterest(ctx context.Context, tx pgx.Tx, accounts, categori
 }
 
 // taxBalances are the balances at the end of day of the accounts that were open then.
-func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, day, upTo Date) (
+func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, day, upTo terms.Date) (
 	of map[uuid.UUID]money.Money, outOfRange []string, err error) {
 	at, err := time.Parse(time.DateOnly, string(day))
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := tx.Query(ctx, s.balancesOf(" WHERE a.space_id = "+CurSpace+" AND a.id = ANY($3)")+
+	rows, err := tx.Query(ctx, s.balancesOf(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
 		"SELECT id, currency, balance::text FROM o", []time.Time{at}, string(upTo), accounts)
 	if err != nil {
 		return nil, nil, err
@@ -462,7 +463,7 @@ func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UU
 // taxHoldings reads the securities of the accounts among open: those held at the end of day, or that
 // brought something in since start, and the values of those of the pension accounts.
 func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, open []taxAccountRow, marked map[uuid.UUID]bool,
-	start, day, upTo Date) ([]TaxHolding, map[uuid.UUID][]money.Money, TaxMissing, error) {
+	start, day, upTo terms.Date) ([]TaxHolding, map[uuid.UUID][]money.Money, TaxMissing, error) {
 	names, ids := map[uuid.UUID]string{}, []uuid.UUID{}
 	for _, a := range open {
 		if a.Type == "invest" {
@@ -491,7 +492,7 @@ func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, open []taxAccountR
 // taxLoans reads what the file says of each loan among open: those of the pension, and those whose
 // balance no amount holds, are not debts of it.
 func (s *Service) taxLoans(ctx context.Context, tx pgx.Tx, open []taxAccountRow, marked map[uuid.UUID]bool,
-	balances map[uuid.UUID]money.Money, start, upTo Date) (loans map[uuid.UUID]taxLoan, outOfRange []string, err error) {
+	balances map[uuid.UUID]money.Money, start, upTo terms.Date) (loans map[uuid.UUID]taxLoan, outOfRange []string, err error) {
 	loans = map[uuid.UUID]taxLoan{}
 	for _, a := range open {
 		balance, known := balances[a.ID]
@@ -510,7 +511,7 @@ func (s *Service) taxLoans(ctx context.Context, tx pgx.Tx, open []taxAccountRow,
 // taxLoan reads a loan: what is due, and the interest of the year, which is what was spent on the loan
 // account under the category of its interest.
 func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balance money.Money,
-	start, upTo Date) (loan taxLoan, outOfRange []string, err error) {
+	start, upTo terms.Date) (loan taxLoan, outOfRange []string, err error) {
 	if loan.due, err = dueOf(Account{Currency: a.Currency, Balance: &balance}); err != nil {
 		return loan, nil, err
 	}
@@ -530,7 +531,7 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balan
 		}
 	}
 	if loan.interest == nil && loan.due.IsZero() {
-		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM operation WHERE space_id = `+CurSpace+` AND account_id = $1
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM operation WHERE space_id = `+base.CurSpace+` AND account_id = $1
 			AND state = 'posted' AND op_date BETWEEN $2::text::date AND $3::text::date)`, a.ID, string(start), string(upTo)).
 			Scan(&loan.moved)
 	}
@@ -540,7 +541,7 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balan
 // taxDeductions adds up each heading per currency, in the order of the codes; what was paid back during
 // the year counts against it.
 func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID,
-	categories map[string][]uuid.UUID, start, upTo Date) (deductions []TaxDeduction, outOfRange []string, err error) {
+	categories map[string][]uuid.UUID, start, upTo terms.Date) (deductions []TaxDeduction, outOfRange []string, err error) {
 	ids, headings := []uuid.UUID{}, []string{}
 	for _, c := range taxCodes {
 		for _, id := range categories[c.Key] {
@@ -550,7 +551,7 @@ func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, accounts []uuid.
 	rows, err := tx.Query(ctx, `SELECT h.heading, o.currency, (-sum(s.amount))::text FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category'
 		JOIN unnest($2::uuid[], $3::text[]) h(category, heading) ON h.category = s.category_id
-		WHERE o.space_id = `+CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		WHERE o.space_id = `+base.CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN $4::text::date AND $5::text::date GROUP BY 1, 2 ORDER BY 2`,
 		accounts, ids, headings, string(start), string(upTo))
 	if err != nil {

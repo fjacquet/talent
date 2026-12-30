@@ -1,6 +1,14 @@
 # Package ledger
 
-The books of a space. One Go package: the file prefix says the domain.
+The books of a space. It is being split into layered packages, held to their layers by
+`layers_test.go`.
+
+| Package | Content |
+|---|---|
+| `terms` | What everybody names: refusals, levels of a right, days, languages |
+| `internal/base` | Access to the books, checks of rights, history, sums, shared SQL |
+
+What has not moved yet is in one Go package, where the file prefix says the domain.
 
 | Prefix | Domain |
 |---|---|

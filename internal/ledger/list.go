@@ -11,11 +11,12 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-	"golang.org/x/text/unicode/norm"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/unicode/norm"
 )
 
 // What people find: operations, and what they add up to.
@@ -46,9 +47,9 @@ type ListFilter struct {
 	// those of the month that no line takes. With State "planned" they are the lines still to come, and the
 	// totals are theirs.
 	Budget, Line *uuid.UUID
-	Date         Date
+	Date         terms.Date
 	splits       []uuid.UUID
-	From, To     Date
+	From, To     terms.Date
 	State        string
 	// Only is "uncategorised" or "awaiting", what an import leaves to do, or "unmatched": an entry of a
 	// history that no statement holds.
@@ -87,11 +88,11 @@ func (w *where) add(condition string, v any) {
 	w.sql.WriteString(" AND " + strings.ReplaceAll(condition, "?", "$"+strconv.Itoa(len(w.args))))
 }
 
-func (s *Service) selection(from, to Date) (*where, error) {
+func (s *Service) selection(from, to terms.Date) (*where, error) {
 	w := &where{}
-	w.sql.WriteString("o.space_id = " + CurSpace + s.db.Readable("o"))
+	w.sql.WriteString("o.space_id = " + base.CurSpace + s.db.Readable("o"))
 	for _, d := range []struct {
-		day              Date
+		day              terms.Date
 		field, condition string
 	}{{from, "from", "o.op_date >= ?::text::date"}, {to, "to", "o.op_date <= ?::text::date"}} {
 		if d.day != "" {
@@ -122,7 +123,7 @@ func (w *where) money(f ListFilter) error {
 	for _, c := range []struct{ code, field string }{{f.Currency, "currency"}, {f.AmountCurrency, "amount_currency"}} {
 		if c.code != "" {
 			if _, err := money.Parse("0", c.code); err != nil {
-				return Invalid(c.field)
+				return base.Invalid(c.field)
 			}
 			w.add("o.currency = ?", c.code)
 		}
@@ -133,7 +134,7 @@ func (w *where) money(f ListFilter) error {
 	} {
 		if a.value != "" {
 			if !unsigned.MatchString(a.value) {
-				return Invalid(a.field)
+				return base.Invalid(a.field)
 			}
 			w.add("abs(o.amount) "+a.compare+" ?::text::numeric", a.value)
 		}
@@ -156,7 +157,7 @@ func onlyCondition(only string) (string, error) {
 		return " AND o.state <> 'cancelled' AND EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id" +
 			" AND h.operation_id = o.id) AND NOT EXISTS (SELECT FROM allocation a WHERE a.space_id = o.space_id AND a.operation_id = o.id)", nil
 	}
-	return "", Invalid("only")
+	return "", base.Invalid("only")
 }
 
 // search keeps the operations that hold text, or are of the amount orAmount.
@@ -164,17 +165,17 @@ func (w *where) search(text, orAmount string) error {
 	exactly := ""
 	if orAmount != "" {
 		if text == "" || !unsigned.MatchString(orAmount) {
-			return Invalid("or_amount")
+			return base.Invalid("or_amount")
 		}
 		w.args = append(w.args, orAmount)
 		exactly = " OR abs(o.amount) = $" + strconv.Itoa(len(w.args)) + "::text::numeric"
 	}
 	if text != "" {
-		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+CurSpace+" AND strpos("+Fold("name")+", "+Fold("?")+
-			") > 0) OR strpos("+Fold("o.note")+", "+Fold("?")+") > 0"+
+		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+base.CurSpace+" AND strpos("+base.Fold("name")+", "+base.Fold("?")+
+			") > 0) OR strpos("+base.Fold("o.note")+", "+base.Fold("?")+") > 0"+
 			// What the bank wrote holds the town and the number of the shop, which the name of the payee leaves out.
 			" OR o.id IN (SELECT a.operation_id FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id"+
-			" WHERE a.space_id = "+CurSpace+" AND strpos("+Fold("l.text || ' ' || coalesce(l.payee, '')")+", "+Fold("?")+") > 0)"+exactly+")", text)
+			" WHERE a.space_id = "+base.CurSpace+" AND strpos("+base.Fold("l.text || ' ' || coalesce(l.payee, '')")+", "+base.Fold("?")+") > 0)"+exactly+")", text)
 	}
 	return nil
 }
@@ -185,10 +186,10 @@ func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 		f.Limit = defaultLimit
 	}
 	if f.Limit < 0 || f.Limit > maxLimit {
-		return q, Invalid("limit")
+		return q, base.Invalid("limit")
 	}
-	if !Searchable(f.Text) {
-		return q, Invalid("text")
+	if !base.Searchable(f.Text) {
+		return q, base.Invalid("text")
 	}
 	f.Text = norm.NFC.String(f.Text) // as the names are stored
 	w, err := s.selection(f.From, f.To)
@@ -222,7 +223,7 @@ func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 	q.source, q.value = "operation o", "o.amount"
 	q.lines = f.Category != nil || f.Uncategorized || f.Side != "" || f.Budget != nil
 	if f.Side != "" && f.Side != "spent" && f.Side != "received" {
-		return q, Invalid("side")
+		return q, base.Invalid("side")
 	}
 	if q.lines {
 		n, among := "", ""
@@ -244,7 +245,7 @@ func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 	case "planned", "posted", "cancelled":
 		w.add("o.state = ?", f.State)
 	default:
-		return q, Invalid("state")
+		return q, base.Invalid("state")
 	}
 	only, err := onlyCondition(f.Only)
 	if err != nil {
@@ -351,7 +352,7 @@ func (f *ListFilter) lines(category, among string) string {
 	if f.Subcategories || f.Side != "" {
 		q += " LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id"
 	}
-	q += " WHERE s.space_id = " + CurSpace + " AND s.kind = 'category'"
+	q += " WHERE s.space_id = " + base.CurSpace + " AND s.kind = 'category'"
 	if f.Category != nil {
 		match := "s.category_id = " + category
 		if f.Subcategories {
@@ -424,7 +425,7 @@ func parseCursor(cursor string) (string, uuid.UUID, error) {
 	day, text, _ := strings.Cut(string(b), " ")
 	id, bad := uuid.Parse(text)
 	if err != nil || bad != nil || checkDate(day, "cursor") != nil {
-		return "", uuid.Nil(), Invalid("cursor")
+		return "", uuid.Nil(), base.Invalid("cursor")
 	}
 	return day, id, nil
 }
@@ -460,7 +461,7 @@ type Summary struct {
 
 // Summary counts the category lines of the posted operations of the accounts the caller reads, each
 // on its side (spentSide). Transfers and adjustments are out.
-func (s *Service) Summary(ctx context.Context, who store.Who, from, to Date) (out Summary, err error) {
+func (s *Service) Summary(ctx context.Context, who store.Who, from, to terms.Date) (out Summary, err error) {
 	w, err := s.selection(from, to)
 	if err != nil {
 		return out, err

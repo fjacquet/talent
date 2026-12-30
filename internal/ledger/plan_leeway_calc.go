@@ -10,6 +10,8 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -66,7 +68,7 @@ func leewayReport(today time.Time, accounts map[string][]leewayAccount, entries 
 
 // due are the entries of the days that se has still to write, those of an account in its currency. names are
 // the payees as the books name them now.
-func (se *series) due(marks []mark, names map[uuid.UUID]string, currencyOf map[uuid.UUID]string, day, until Date) (out []dueEntry, err error) {
+func (se *series) due(marks []mark, names map[uuid.UUID]string, currencyOf map[uuid.UUID]string, day, until terms.Date) (out []dueEntry, err error) {
 	name := se.Template.Payee
 	if se.Template.PayeeID != nil && names[*se.Template.PayeeID] != "" {
 		name = names[*se.Template.PayeeID]
@@ -124,7 +126,7 @@ func (l Leeway) unscheduled(regular []Regular, accounts []leewayAccount) (*Unsch
 }
 
 // before reports that what is due on d comes before the income, or by the end of the month without one.
-func (l Leeway) before(d Date) bool { return d < l.Until || l.Income == nil && d == l.Until }
+func (l Leeway) before(d terms.Date) bool { return d < l.Until || l.Income == nil && d == l.Until }
 
 // sameName is how a bill and a provision are recognised, as the proposals of provisions do.
 func sameName(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
@@ -169,7 +171,7 @@ func incomeRunTo(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry
 	largest := *new(apd.Decimal).Set(&usual.Amount)
 	for _, e := range entries {
 		if counted[e.account] && e.stopped == uuid.Nil() && !e.transfer && e.amount.Amount.Sign() > 0 &&
-			e.on > day && e.on <= day2date(AddMonths(today, 2)) {
+			e.on > day && e.on <= day2date(base.AddMonths(today, 2)) {
 			incomes = append(incomes, e)
 			if usual.IsZero() && e.amount.Amount.Cmp(&largest) > 0 {
 				largest.Set(&e.amount.Amount)
@@ -178,7 +180,7 @@ func incomeRunTo(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry
 	}
 	for _, e := range incomes {
 		var twice apd.Decimal
-		if _, err := Exact.Add(&twice, &e.amount.Amount, &e.amount.Amount); err != nil {
+		if _, err := base.Exact.Add(&twice, &e.amount.Amount, &e.amount.Amount); err != nil {
 			return nil, err
 		}
 		if twice.Cmp(&largest) >= 0 {
@@ -335,7 +337,7 @@ func goalItems(currency string, goals []Goal, counted map[uuid.UUID]bool, coveri
 
 // perDay gives the days from today to the eve of the income, or to the end of the month included without
 // one, and what left makes for each, rounded down; no amount when left is short.
-func perDay(today time.Time, until Date, income bool, left, zero money.Money) (days int, each *money.Money, err error) {
+func perDay(today time.Time, until terms.Date, income bool, left, zero money.Money) (days int, each *money.Money, err error) {
 	last, err := time.Parse(time.DateOnly, string(until))
 	if err != nil {
 		return 0, nil, err

@@ -6,6 +6,8 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/label"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -20,7 +22,7 @@ func (s *Service) requireAdmin(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	if !admin {
-		return ErrNotAdmin
+		return terms.ErrNotAdmin
 	}
 	return nil
 }
@@ -36,15 +38,15 @@ func (s *Service) RemoveMember(ctx context.Context, who store.Who, user uuid.UUI
 			}
 		}
 		// The triggers of the database remove the rights and keep the history.
-		tag, err := tx.Exec(ctx, "DELETE FROM membership WHERE space_id = "+CurSpace+" AND user_id = $1", user)
+		tag, err := tx.Exec(ctx, "DELETE FROM membership WHERE space_id = "+base.CurSpace+" AND user_id = $1", user)
 		if err == nil && tag.RowsAffected() != 1 {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return err
 	})
-	var refused *ErrConflict
+	var refused *terms.ErrConflict
 	if errors.As(err, &refused) && refused.Code == "last_holder" {
-		return Conflict("member_holds_accounts")
+		return base.Conflict("member_holds_accounts")
 	}
 	return err
 }
@@ -60,22 +62,22 @@ func (s *Service) DeleteSpace(ctx context.Context, who store.Who, name string) e
 			return err
 		}
 		var real string
-		err := tx.QueryRow(ctx, "SELECT name FROM space WHERE id = "+CurSpace).Scan(&real)
+		err := tx.QueryRow(ctx, "SELECT name FROM space WHERE id = "+base.CurSpace).Scan(&real)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
 		if name != real {
-			return &ErrRule{"name_mismatch", "name"}
+			return &terms.ErrRule{Code: "name_mismatch", Field: "name"}
 		}
 		var done bool
 		if err := tx.QueryRow(ctx, "SELECT delete_space()").Scan(&done); err != nil {
 			return err
 		}
 		if !done {
-			return ErrNotAdmin
+			return terms.ErrNotAdmin
 		}
 		return nil
 	})
@@ -85,18 +87,18 @@ func (s *Service) DeleteSpace(ctx context.Context, who store.Who, name string) e
 // The API asks for a recent verification first.
 func (s *Service) SetRole(ctx context.Context, who store.Who, user uuid.UUID, role string) error {
 	if role != "admin" && role != "member" {
-		return Invalid("role")
+		return base.Invalid("role")
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		if err := s.requireAdmin(ctx, tx); err != nil {
 			return err
 		}
 		if role == "member" && user != who.User && !s.SkipAccessChecks {
-			return ErrForbidden
+			return terms.ErrForbidden
 		}
-		tag, err := tx.Exec(ctx, "UPDATE membership SET role = $2 WHERE space_id = "+CurSpace+" AND user_id = $1", user, role)
+		tag, err := tx.Exec(ctx, "UPDATE membership SET role = $2 WHERE space_id = "+base.CurSpace+" AND user_id = $1", user, role)
 		if err == nil && tag.RowsAffected() != 1 {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return err
 	})

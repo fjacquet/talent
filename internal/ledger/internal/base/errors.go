@@ -1,19 +1,20 @@
-package ledger
+package base
 
 import (
 	"errors"
 	"strings"
 
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func Invalid(field string) error { return &ErrRule{"invalid_request", field} }
-func Conflict(code string) error { return &ErrConflict{Code: code} }
+func Invalid(field string) error { return &terms.ErrRule{Code: "invalid_request", Field: field} }
+func Conflict(code string) error { return &terms.ErrConflict{Code: code} }
 
 // OtherSide is the refusal of a change on one side that the books do not accept of the transfer: the
 // reason may be on a side out of sight, so none is given.
 func OtherSide(err error) error {
-	var rule *ErrRule
+	var rule *terms.ErrRule
 	if errors.As(err, &rule) && rule.Code == "transfer_invalid" {
 		return Conflict("transfer_other_side")
 	}
@@ -29,12 +30,12 @@ func Translate(err error) error {
 	}
 	switch pg.Message {
 	case "not_found":
-		return ErrNotFound
+		return terms.ErrNotFound
 	case "amount_scale", "amount_range", "before_opening", "category_depth", "category_replacement",
 		"operation_unbalanced", "transfer_invalid",
 		"allocation_sum", "operation_linked",
 		"period_locked", "opening_locked", "merge_private":
-		return &ErrRule{Code: pg.Message}
+		return &terms.ErrRule{Code: pg.Message}
 	case "account_closed", "last_admin", "last_holder", "operation_locked", "category_has_children", "id_unavailable",
 		"statement_locked", "statement_not_last", "statement_gap":
 		return Conflict(pg.Message)
@@ -56,7 +57,7 @@ func Translate(err error) error {
 	}
 	// A row that row-level security does not let the caller write.
 	if pg.Code == "42501" && strings.HasPrefix(pg.Message, "new row violates row-level security") {
-		return ErrNotFound
+		return terms.ErrNotFound
 	}
 	return err
 }

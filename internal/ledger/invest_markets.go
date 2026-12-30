@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -163,7 +164,7 @@ func (s *Service) Markets(ctx context.Context, who store.Who) (Markets, error) {
 			return err
 		}
 		if !member {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return nil
 	})

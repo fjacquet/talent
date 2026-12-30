@@ -9,6 +9,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -33,9 +35,9 @@ type Regular struct {
 	Operation uuid.UUID    `json:"operation_id"`
 	Every     int          `json:"every_months"`
 	Last      money.Money  `json:"last"`
-	LastOn    Date         `json:"last_on"`
+	LastOn    terms.Date   `json:"last_on"`
 	Before    *money.Money `json:"before,omitempty"`
-	Next      Date         `json:"next_on"`
+	Next      terms.Date   `json:"next_on"`
 	Missing   bool         `json:"missing"`
 	Yearly    money.Money  `json:"yearly"`
 }
@@ -50,7 +52,7 @@ type RegularBook struct {
 // paid is one payment, its amount positive.
 type paid struct {
 	id     uuid.UUID
-	on     Date
+	on     terms.Date
 	amount money.Money
 }
 
@@ -61,7 +63,7 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 	// Row-level security shows a person their own rows alone; the condition says it again.
 	rows, err := tx.Query(ctx, `SELECT i.account_id, coalesce(p.merged_into, p.id) FROM regular_ignored i
 		JOIN payee p ON p.space_id = i.space_id AND p.id = i.payee_id
-		WHERE i.space_id = `+CurSpace+` AND i.user_id = `+CurUser)
+		WHERE i.space_id = `+base.CurSpace+` AND i.user_id = `+base.CurUser)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +86,7 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 		FROM operation o
 		JOIN payee e ON e.space_id = o.space_id AND e.id = o.payee_id
 		JOIN payee t ON t.space_id = e.space_id AND t.id = coalesce(e.merged_into, e.id)
-		WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.state = 'posted' AND o.amount < 0`+noTransfer("o")+`
+		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.state = 'posted' AND o.amount < 0`+noTransfer("o")+`
 		AND NOT EXISTS (SELECT FROM trade r WHERE r.space_id = o.space_id AND r.operation_id = o.id)
 		AND o.op_date BETWEEN $1::date AND $2::date
 		ORDER BY o.op_date, o.id`, today.AddDate(0, -regularHistory, 0), today)
@@ -120,7 +122,7 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 	if err != nil {
 		return nil, err
 	}
-	return proposed(payments, names, scheduled, ignored, running, Date(today.Format(time.DateOnly)))
+	return proposed(payments, names, scheduled, ignored, running, terms.Date(today.Format(time.DateOnly)))
 }
 
 // perYear is how many times a year a rule of each unit comes, every 1.
@@ -141,7 +143,7 @@ func (s *Service) Regulars(ctx context.Context, who store.Who) (out RegularBook,
 		if err != nil {
 			return err
 		}
-		out.Yearly, err = yearly(out.Regulars, series, Date(today.Format(time.DateOnly)))
+		out.Yearly, err = yearly(out.Regulars, series, terms.Date(today.Format(time.DateOnly)))
 		return err
 	})
 	return out, err
@@ -151,25 +153,25 @@ func (s *Service) Regulars(ctx context.Context, who store.Who) (out RegularBook,
 // It is personal and leaves no history.
 func (s *Service) IgnoreRegular(ctx context.Context, who store.Who, account, payee uuid.UUID, ignored bool) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		if err := s.db.Require(ctx, tx, account, LevelRead); err != nil {
+		if err := s.db.Require(ctx, tx, account, terms.LevelRead); err != nil {
 			return err
 		}
 		// Asked before writing: a foreign key would tell a payee that is hidden from one that is missing.
 		var known bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM account_access x, payee p WHERE x.space_id = `+CurSpace+`
-			AND x.account_id = $1 AND x.user_id = `+CurUser+` AND x.level >= 2 AND p.space_id = `+CurSpace+` AND p.id = $2)`,
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM account_access x, payee p WHERE x.space_id = `+base.CurSpace+`
+			AND x.account_id = $1 AND x.user_id = `+base.CurUser+` AND x.level >= 2 AND p.space_id = `+base.CurSpace+` AND p.id = $2)`,
 			account, payee).Scan(&known); err != nil {
 			return err
 		}
 		if !known {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		sql := `INSERT INTO regular_ignored (space_id, user_id, account_id, payee_id)
-			VALUES (` + CurSpace + `, ` + CurUser + `, $1, $2) ON CONFLICT DO NOTHING`
+			VALUES (` + base.CurSpace + `, ` + base.CurUser + `, $1, $2) ON CONFLICT DO NOTHING`
 		if !ignored {
 			// What was set aside before a merge goes too.
-			sql = `DELETE FROM regular_ignored WHERE space_id = ` + CurSpace + ` AND user_id = ` + CurUser + ` AND account_id = $1
-				AND payee_id IN (SELECT id FROM payee WHERE space_id = ` + CurSpace + ` AND coalesce(merged_into, id) = $2)`
+			sql = `DELETE FROM regular_ignored WHERE space_id = ` + base.CurSpace + ` AND user_id = ` + base.CurUser + ` AND account_id = $1
+				AND payee_id IN (SELECT id FROM payee WHERE space_id = ` + base.CurSpace + ` AND coalesce(merged_into, id) = $2)`
 		}
 		_, err := tx.Exec(ctx, sql, account, payee)
 		return err

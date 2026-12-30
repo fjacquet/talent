@@ -10,6 +10,8 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
@@ -40,7 +42,7 @@ func (d *importDraft) loadCategories(ctx context.Context, tx pgx.Tx, mapping []b
 		return nil
 	}
 	d.chosen, d.remembered = saved.Categories, map[string]*uuid.UUID{}
-	rows, err := tx.Query(ctx, `SELECT mapping->'categories' FROM import WHERE space_id = `+CurSpace+` AND author = `+CurUser+`
+	rows, err := tx.Query(ctx, `SELECT mapping->'categories' FROM import WHERE space_id = `+base.CurSpace+` AND author = `+base.CurUser+`
 		AND state = 'done' AND mapping ? 'categories' ORDER BY done_at, id`)
 	if err != nil {
 		return err
@@ -56,7 +58,7 @@ func (d *importDraft) loadCategories(ctx context.Context, tx pgx.Tx, mapping []b
 // category is what a name of the file stands for: what was said of it, here or before, else the
 // category of that name, else a new one.
 func (d *importDraft) category(name string) *plannedCategory {
-	key := cmp.Or(LabelKey(name), name)
+	key := cmp.Or(base.LabelKey(name), name)
 	if p, ok := d.plan[key]; ok {
 		return p
 	}
@@ -77,15 +79,15 @@ func (d *importDraft) category(name string) *plannedCategory {
 		}
 	}
 	for _, c := range d.ordered {
-		if LabelKey(c.Name) == key {
+		if base.LabelKey(c.Name) == key {
 			p.Category = &c.ID
 			return p
 		}
 	}
 	// Or, of a starting category, its name in another language, which the screen may show.
 	for _, c := range d.ordered {
-		for _, language := range Languages {
-			if LabelKey(c.Names[language]) == key {
+		for _, language := range terms.Languages {
+			if base.LabelKey(c.Names[language]) == key {
 				p.Category = &c.ID
 				return p
 			}
@@ -155,9 +157,9 @@ func (d *importDraft) sayCategories(ctx context.Context, tx pgx.Tx, choices []Ca
 		said = map[string]*uuid.UUID{}
 	}
 	for _, c := range choices {
-		key := cmp.Or(LabelKey(c.Name), c.Name)
+		key := cmp.Or(base.LabelKey(c.Name), c.Name)
 		if p, ok := d.plan[key]; !ok || p.Rows == 0 {
-			return Invalid("categories")
+			return base.Invalid("categories")
 		}
 		if !c.Category.Present {
 			delete(said, key)
@@ -165,7 +167,7 @@ func (d *importDraft) sayCategories(ctx context.Context, tx pgx.Tx, choices []Ca
 		}
 		if id := c.Category.Value; id != nil {
 			if _, ok := d.categories[*id]; !ok {
-				return Invalid("category_id")
+				return base.Invalid("category_id")
 			}
 		}
 		said[key] = c.Category.Value
@@ -174,7 +176,7 @@ func (d *importDraft) sayCategories(ctx context.Context, tx pgx.Tx, choices []Ca
 }
 
 func saveCategories(ctx context.Context, tx pgx.Tx, id uuid.UUID, said map[string]*uuid.UUID) error {
-	_, err := tx.Exec(ctx, "UPDATE import SET mapping = jsonb_set(mapping, '{categories}', $2) WHERE space_id = "+CurSpace+
+	_, err := tx.Exec(ctx, "UPDATE import SET mapping = jsonb_set(mapping, '{categories}', $2) WHERE space_id = "+base.CurSpace+
 		" AND id = $1", id, said)
 	return err
 }
@@ -229,7 +231,7 @@ func inBooks(d *importDraft, list []*candidate) {
 			continue
 		}
 		for _, c := range same[amountKey{account: r.account, amount: r.amount.String()}] {
-			if c.day == r.day || len(c.fingerprints) > 0 && Apart(c.day, r.day) <= 3 {
+			if c.day == r.day || len(c.fingerprints) > 0 && base.Apart(c.day, r.day) <= 3 {
 				r.decision, r.reason = "check", "in_books"
 				// Shown with the question, never a choice: all of them, so that one's own is among them.
 				r.targets = append(r.targets, c.target("same"))
@@ -247,7 +249,7 @@ func historyPairs(d *importDraft) {
 	}
 	groups := map[side][]*importRow{}
 	of := func(r *importRow, m money.Money) side {
-		return side{r.day, m.Currency, m.String(), LabelKey(r.data.Row.Category)}
+		return side{r.day, m.Currency, m.String(), base.LabelKey(r.data.Row.Category)}
 	}
 	var free []*importRow
 	for _, r := range d.rows {
@@ -303,7 +305,7 @@ func lots(rows []*importRow, entries []*candidate, claimed map[uuid.UUID]bool) {
 		runs(rows, entries, func(group []*importRow, others []*candidate) {
 			asMany := len(group) == len(others)
 			for k := 0; asMany && k < len(group); k++ {
-				asMany = Apart(group[k].day, others[k].day) <= 3
+				asMany = base.Apart(group[k].day, others[k].day) <= 3
 			}
 			if !asMany {
 				rest(group, others)
@@ -336,7 +338,7 @@ func lots(rows []*importRow, entries []*candidate, claimed map[uuid.UUID]bool) {
 	whole(func(group []*importRow, others []*candidate) {
 		for _, r := range group {
 			for _, c := range others {
-				if Apart(r.day, c.day) <= 3 {
+				if base.Apart(r.day, c.day) <= 3 {
 					r.targets = append(r.targets, c.target("link"))
 					claimed[c.id] = true
 				}
@@ -356,9 +358,9 @@ func runs(rows []*importRow, entries []*candidate, do func([]*importRow, []*cand
 		}
 		endR, endE := i+1, j
 		for {
-			if endE < len(entries) && slices.ContainsFunc(rows[i:endR], func(r *importRow) bool { return Apart(r.day, entries[endE].day) <= 3 }) {
+			if endE < len(entries) && slices.ContainsFunc(rows[i:endR], func(r *importRow) bool { return base.Apart(r.day, entries[endE].day) <= 3 }) {
 				endE++
-			} else if endR < len(rows) && slices.ContainsFunc(entries[j:endE], func(c *candidate) bool { return Apart(rows[endR].day, c.day) <= 3 }) {
+			} else if endR < len(rows) && slices.ContainsFunc(entries[j:endE], func(c *candidate) bool { return base.Apart(rows[endR].day, c.day) <= 3 }) {
 				endR++
 			} else {
 				break
@@ -378,7 +380,7 @@ type entry struct {
 
 func addEntries(ctx context.Context, tx pgx.Tx, id uuid.UUID, list []entry) error {
 	_, err := tx.Exec(ctx, `INSERT INTO history_entry (space_id, operation_id, account_id, import_id, fingerprint)
-		SELECT `+CurSpace+`, x.operation_id, x.account_id, $1, x.fingerprint
+		SELECT `+base.CurSpace+`, x.operation_id, x.account_id, $1, x.fingerprint
 		FROM jsonb_to_recordset($2) x(operation_id uuid, account_id uuid, fingerprint text)`, id, list)
 	return err
 }
@@ -412,16 +414,16 @@ func (s *Service) HistoryCheck(ctx context.Context, who store.Who) (out []Histor
 			  SELECT o.account_id, date_trunc('month', o.op_date)::date AS month, count(*) FILTER (WHERE NOT EXISTS (
 			      SELECT FROM allocation a WHERE a.space_id = o.space_id AND a.operation_id = o.id)) AS unmatched
 			  FROM history_entry h JOIN operation o ON o.space_id = h.space_id AND o.id = h.operation_id
-			  WHERE o.space_id = `+CurSpace+` AND o.state <> 'cancelled'`+s.db.Readable("o")+`
+			  WHERE o.space_id = `+base.CurSpace+` AND o.state <> 'cancelled'`+s.db.Readable("o")+`
 			  GROUP BY o.account_id, 2),
 			statements AS (
 			  SELECT ia.account_id, ia.currency, ia.closing, ia.from_on, ia.to_on, i.done_at
 			  FROM import_account ia JOIN import i ON i.space_id = ia.space_id AND i.id = ia.import_id
-			  WHERE ia.space_id = `+CurSpace+` AND i.author = `+CurUser+` AND i.state = 'done' AND i.format <> 'csv'
+			  WHERE ia.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND i.state = 'done' AND i.format <> 'csv'
 			    AND ia.from_on IS NOT NULL AND ia.to_on IS NOT NULL),
 			lines AS (
 			  SELECT account_id, date_trunc('month', coalesce(booked_on, operated_on, value_on))::date AS month
-			  FROM bank_line WHERE space_id = `+CurSpace+` GROUP BY 1, 2),
+			  FROM bank_line WHERE space_id = `+base.CurSpace+` GROUP BY 1, 2),
 			spans AS (
 			  SELECT account_id, min(first) AS first, max(last) AS last FROM (
 			    SELECT account_id, month AS first, month AS last FROM entries
@@ -438,7 +440,7 @@ func (s *Service) HistoryCheck(ctx context.Context, who store.Who) (out []Histor
 			      AND o.book_date <= c.to_on), 0))::text END
 			FROM spans s
 			CROSS JOIN LATERAL generate_series(s.first, s.last, interval '1 month') m
-			JOIN account_private p ON p.space_id = `+CurSpace+` AND p.account_id = s.account_id
+			JOIN account_private p ON p.space_id = `+base.CurSpace+` AND p.account_id = s.account_id
 			LEFT JOIN entries e ON e.account_id = s.account_id AND e.month = m::date
 			LEFT JOIN lines l ON l.account_id = s.account_id AND l.month = m::date
 			LEFT JOIN LATERAL (SELECT t.to_on, t.closing, t.currency FROM statements t

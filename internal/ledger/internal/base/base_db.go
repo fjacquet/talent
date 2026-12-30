@@ -1,4 +1,6 @@
-package ledger
+// Package base is what the domains of the ledger share below them: the access to the books and its
+// checks of rights, the history, the sums and the SQL they all say.
+package base
 
 import (
 	"context"
@@ -6,9 +8,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // Settings are those that every domain shares.
@@ -26,8 +28,8 @@ type DB struct {
 	set   *Settings
 }
 
-// NewDB returns the access on the talent_app pool.
-func NewDB(db *store.Store, now func() time.Time, set *Settings) *DB {
+// New returns the access on the talent_app pool.
+func New(db *store.Store, now func() time.Time, set *Settings) *DB {
 	return &DB{store: db, now: now, set: set}
 }
 
@@ -43,7 +45,7 @@ func (s *DB) Write(ctx context.Context, who store.Who, fn func(tx pgx.Tx, seq in
 			return err
 		}
 		if seq == nil { // not a member
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return fn(tx, *seq)
 	}))
@@ -82,11 +84,11 @@ func (s *DB) Require(ctx context.Context, tx pgx.Tx, account uuid.UUID, min int)
 		" AND account_id = $1 AND user_id = "+CurUser, account).Scan(&level)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return ErrNotFound
+		return terms.ErrNotFound
 	case err != nil:
 		return err
 	case level < min:
-		return ErrForbidden
+		return terms.ErrForbidden
 	}
 	return nil
 }

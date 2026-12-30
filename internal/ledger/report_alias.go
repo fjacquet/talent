@@ -2,6 +2,8 @@ package ledger
 
 import (
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 )
 
 // underAliases puts the rows of payees that one alias takes under a row of their own, a single one too: two
@@ -17,7 +19,7 @@ func underAliases(rows map[spendingKey]ReportRow, index aliases, bad map[string]
 		}
 	}
 	for k, list := range children {
-		var total ApdSum
+		var total base.ApdSum
 		count := 0
 		for _, row := range list {
 			total.Add(row.Total)

@@ -9,6 +9,8 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/loan"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -24,7 +26,7 @@ const maxInstalments = 1200
 // LoanRate is the annual rate in percent from a day on. Repayment is the instalment of a fixed loan
 // without insurance (absent: computed), or the capital paid back each time on an interest one.
 type LoanRate struct {
-	From      Date         `json:"from_on"`
+	From      terms.Date   `json:"from_on"`
 	Rate      string       `json:"rate"`
 	Repayment *money.Money `json:"repayment,omitempty"`
 }
@@ -33,7 +35,7 @@ type LoanRate struct {
 type LoanTerms struct {
 	Kind              string      `json:"kind"`
 	Every             int         `json:"every_months"`
-	FirstOn           Date        `json:"first_on"`
+	FirstOn           terms.Date  `json:"first_on"`
 	Count             int         `json:"instalments,omitempty"`
 	Insurance         money.Money `json:"insurance"`
 	Rates             []LoanRate  `json:"rates"`
@@ -47,7 +49,7 @@ type LoanTerms struct {
 type LoanInput struct {
 	Kind              string              `json:"kind"`
 	Every             int                 `json:"every_months"`
-	FirstOn           Date                `json:"first_on"`
+	FirstOn           terms.Date          `json:"first_on"`
 	Count             int                 `json:"instalments"`
 	Insurance         money.Money         `json:"insurance"`
 	Rates             []LoanRate          `json:"rates"`
@@ -59,7 +61,7 @@ type LoanInput struct {
 // LoanTransfer is money that already came to the loan and records no instalment yet.
 type LoanTransfer struct {
 	ID     uuid.UUID   `json:"id"`
-	Date   Date        `json:"date"`
+	Date   terms.Date  `json:"date"`
 	Amount money.Money `json:"amount"`
 }
 
@@ -71,7 +73,7 @@ type LoanView struct {
 	// Rows are the instalments not recorded yet, oldest first.
 	Rows []loan.Row `json:"rows"`
 	// EndOn and InterestLeft are absent when the capital is never all paid back.
-	EndOn        Date           `json:"end_on,omitempty"`
+	EndOn        terms.Date     `json:"end_on,omitempty"`
 	InterestLeft *money.Money   `json:"interest_left,omitempty"`
 	NeverRepaid  bool           `json:"never_repaid,omitempty"`
 	Transfers    []LoanTransfer `json:"transfers"`
@@ -81,8 +83,8 @@ type LoanView struct {
 // insurance are the part of it that is spent. It is a new transfer (ID, OutID, InID, From), or one that
 // is there already, named by its arrival on the loan.
 type InstalmentInput struct {
-	Day       Date        `json:"day"`
-	Date      Date        `json:"date"`
+	Day       terms.Date  `json:"day"`
+	Date      terms.Date  `json:"date"`
 	Paid      money.Money `json:"paid"`
 	Interest  money.Money `json:"interest"`
 	Insurance money.Money `json:"insurance"`
@@ -105,14 +107,14 @@ func (r Recorded) Replayed() bool { return r.replayed }
 
 // loanDays are the days still to pay, from the day from on: one instalment in a month at most, and a
 // month that has a record has its instalment. count 0: no end.
-func loanDays(first Date, every, count int, from Date, done map[string]bool) []string {
+func loanDays(first terms.Date, every, count int, from terms.Date, done map[string]bool) []string {
 	start, err := time.Parse(time.DateOnly, string(first))
 	if err != nil || every < 1 {
 		return nil
 	}
 	var days []string
 	for k := 0; len(days) < maxInstalments && (count == 0 || k < count); k++ {
-		d := AddMonths(start, every*k)
+		d := base.AddMonths(start, every*k)
 		if d.Year() > 2200 {
 			break
 		}
@@ -125,7 +127,7 @@ func loanDays(first Date, every, count int, from Date, done map[string]bool) []s
 
 // loanRecord is what recorded the instalment of a day; Stands when both its operations are still there.
 type loanRecord struct {
-	Day     Date
+	Day     terms.Date
 	Arrival uuid.UUID
 	Expense *uuid.UUID
 	Stands  bool
@@ -137,7 +139,7 @@ func loanRecords(ctx context.Context, tx pgx.Tx, account uuid.UUID) ([]loanRecor
 			` AND o.account_id = r.account_id AND o.state <> 'cancelled')`
 	}
 	rows, err := tx.Query(ctx, "SELECT r.day::text, r.arrival_id, r.expense_id, "+there("r.arrival_id")+
-		" AND (r.expense_id IS NULL OR "+there("r.expense_id")+") FROM loan_record r WHERE r.space_id = "+CurSpace+
+		" AND (r.expense_id IS NULL OR "+there("r.expense_id")+") FROM loan_record r WHERE r.space_id = "+base.CurSpace+
 		" AND r.account_id = $1", account)
 	if err != nil {
 		return nil, err
@@ -161,7 +163,7 @@ func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, c
 	t := &LoanTerms{}
 	var insurance string
 	err := tx.QueryRow(ctx, `SELECT kind, every_months, first_on::text, coalesce(instalments, 0), insurance::text,
-		interest_category_id, insurance_category_id FROM loan WHERE space_id = `+CurSpace+` AND account_id = $1`, account).
+		interest_category_id, insurance_category_id FROM loan WHERE space_id = `+base.CurSpace+` AND account_id = $1`, account).
 		Scan(&t.Kind, &t.Every, &t.FirstOn, &t.Count, &insurance, &t.InterestCategory, &t.InsuranceCategory)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -173,7 +175,7 @@ func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, c
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT from_on::text, trim_scale(rate)::text, repayment::text FROM loan_rate
-		WHERE space_id = `+CurSpace+` AND account_id = $1 ORDER BY from_on`, account)
+		WHERE space_id = `+base.CurSpace+` AND account_id = $1 ORDER BY from_on`, account)
 	if err != nil {
 		return nil, err
 	}
@@ -195,10 +197,10 @@ func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, c
 	}
 	visible := ""
 	if !s.SkipAccessChecks {
-		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + CurSpace +
-			" AND user_id = " + CurUser + " AND level >= 2)"
+		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
+			" AND user_id = " + base.CurUser + " AND level >= 2)"
 	}
-	err = tx.QueryRow(ctx, "SELECT payer_id FROM loan_payer WHERE space_id = "+CurSpace+" AND account_id = $1"+visible+
+	err = tx.QueryRow(ctx, "SELECT payer_id FROM loan_payer WHERE space_id = "+base.CurSpace+" AND account_id = $1"+visible+
 		" ORDER BY set_at DESC, payer_id LIMIT 1", account).Scan(&t.Paying)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
@@ -207,7 +209,7 @@ func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, c
 }
 
 // reckon is the table of terms from capital, for the days not recorded from the opening of the account.
-func reckon(t LoanTerms, capital money.Money, opened Date, records []loanRecord) ([]loan.Row, error) {
+func reckon(t LoanTerms, capital money.Money, opened terms.Date, records []loanRecord) ([]loan.Row, error) {
 	terms := loan.Terms{Fixed: t.Kind == "fixed", Every: t.Every, Insurance: t.Insurance.Amount}
 	for _, r := range t.Rates {
 		rate, _, err := apd.NewFromString(r.Rate)
@@ -230,7 +232,7 @@ func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min 
 		return a, err
 	}
 	if a.Type != "loan" {
-		return a, ErrNotFound
+		return a, terms.ErrNotFound
 	}
 	return a, s.db.Require(ctx, tx, id, min)
 }
@@ -238,7 +240,7 @@ func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min 
 // dueOf is the capital still due on the loan account a, never less than nothing.
 func dueOf(a Account) (money.Money, error) {
 	if a.Balance == nil {
-		return money.Money{}, &ErrRule{Code: "amount_range"}
+		return money.Money{}, &terms.ErrRule{Code: "amount_range"}
 	}
 	due := a.Balance.Neg()
 	if due.Amount.Sign() < 0 {
@@ -251,7 +253,7 @@ func dueOf(a Account) (money.Money, error) {
 func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (out LoanView, err error) {
 	out.Rows, out.Transfers = []loan.Row{}, []LoanTransfer{}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		a, err := s.loanAccount(ctx, tx, account, LevelRead)
+		a, err := s.loanAccount(ctx, tx, account, terms.LevelRead)
 		if err != nil {
 			return err
 		}
@@ -265,7 +267,7 @@ func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (o
 		if err != nil {
 			return err
 		}
-		rows, err := reckon(*out.Terms, out.Capital, Date(a.OpeningDate), records)
+		rows, err := reckon(*out.Terms, out.Capital, terms.Date(a.OpeningDate), records)
 		if errors.Is(err, loan.ErrNeverRepaid) {
 			out.NeverRepaid = true
 			return nil
@@ -275,7 +277,7 @@ func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (o
 		}
 		out.Rows = rows
 		if n := len(rows); n > 0 && rows[n-1].Remaining.IsZero() {
-			out.EndOn = Date(rows[n-1].Day)
+			out.EndOn = terms.Date(rows[n-1].Day)
 			total, err := money.Parse("0", a.Currency)
 			for _, r := range rows {
 				if err == nil {
@@ -283,7 +285,7 @@ func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (o
 				}
 			}
 			if err != nil {
-				return &ErrRule{Code: "amount_range"}
+				return &terms.ErrRule{Code: "amount_range"}
 			}
 			out.InterestLeft = &total
 		}
@@ -303,7 +305,7 @@ func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a Account, recor
 	}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.op_date::text, s.amount::text FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'transfer' AND s.amount > 0
-		WHERE o.space_id = `+CurSpace+` AND o.account_id = $1 AND o.state = 'posted' AND o.id <> ALL($2)
+		WHERE o.space_id = `+base.CurSpace+` AND o.account_id = $1 AND o.state = 'posted' AND o.id <> ALL($2)
 		ORDER BY o.op_date DESC, o.id DESC LIMIT 12`, a.ID, used)
 	if err != nil {
 		return nil, err
@@ -323,13 +325,13 @@ func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a Account, recor
 func (in *LoanInput) check(currency string) error {
 	switch {
 	case in.Kind != "fixed" && in.Kind != "interest":
-		return Invalid("kind")
+		return base.Invalid("kind")
 	case !slices.Contains([]int{1, 3, 6, 12}, in.Every):
-		return Invalid("every_months")
+		return base.Invalid("every_months")
 	case in.Kind == "fixed" && (in.Count < 1 || in.Count > maxInstalments):
-		return Invalid("instalments")
+		return base.Invalid("instalments")
 	case len(in.Rates) == 0 || len(in.Rates) > 100:
-		return Invalid("rates")
+		return base.Invalid("rates")
 	}
 	if in.Kind != "fixed" {
 		in.Count = 0
@@ -337,24 +339,24 @@ func (in *LoanInput) check(currency string) error {
 	if err := checkDate(string(in.FirstOn), "first_on"); err != nil {
 		return err
 	}
-	if err := CheckAmount(in.Insurance, currency); err != nil {
+	if err := base.CheckAmount(in.Insurance, currency); err != nil {
 		return err
 	}
-	seen := map[Date]bool{}
+	seen := map[terms.Date]bool{}
 	for _, r := range in.Rates {
 		if err := checkDate(string(r.From), "from_on"); err != nil {
 			return err
 		}
 		if seen[r.From] {
-			return Invalid("from_on")
+			return base.Invalid("from_on")
 		}
 		seen[r.From] = true
 		d, _, err := apd.NewFromString(r.Rate)
 		if err != nil || d.Form != apd.Finite || d.Negative || d.Cmp(apd.New(100, 0)) > 0 || d.Exponent < -6 || len(r.Rate) > 12 {
-			return Invalid("rate")
+			return base.Invalid("rate")
 		}
 		if r.Repayment != nil {
-			if err := CheckAmount(*r.Repayment, currency); err != nil {
+			if err := base.CheckAmount(*r.Repayment, currency); err != nil {
 				return err
 			}
 		}
@@ -366,7 +368,7 @@ func (in *LoanInput) check(currency string) error {
 // capital are kept, and the reading says so: the capital may change.
 func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID, in LoanInput) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		a, err := s.loanAccount(ctx, tx, account, LevelHolder)
+		a, err := s.loanAccount(ctx, tx, account, terms.LevelHolder)
 		if err != nil {
 			return err
 		}
@@ -378,12 +380,12 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 			if c == nil {
 				continue
 			}
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+CurSpace+" AND id = $1)", *c).
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+base.CurSpace+" AND id = $1)", *c).
 				Scan(&there); err != nil {
 				return err
 			}
 			if !there {
-				return Invalid("category_id")
+				return base.Invalid("category_id")
 			}
 		}
 		before, err := s.loanTerms(ctx, tx, account, a.Currency)
@@ -392,7 +394,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO loan (space_id, account_id, kind, every_months, first_on, instalments, insurance,
 			interest_category_id, insurance_category_id)
-			VALUES (`+CurSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0), $6::text::numeric, $7, $8)
+			VALUES (`+base.CurSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0), $6::text::numeric, $7, $8)
 			ON CONFLICT (space_id, account_id) DO UPDATE SET kind = excluded.kind, every_months = excluded.every_months,
 			  first_on = excluded.first_on, instalments = excluded.instalments, insurance = excluded.insurance,
 			  interest_category_id = excluded.interest_category_id, insurance_category_id = excluded.insurance_category_id`,
@@ -400,7 +402,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 			in.InsuranceCategory); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM loan_rate WHERE space_id = "+CurSpace+" AND account_id = $1", account); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM loan_rate WHERE space_id = "+base.CurSpace+" AND account_id = $1", account); err != nil {
 			return err
 		}
 		for _, r := range in.Rates {
@@ -409,7 +411,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 				repayment = r.Repayment.String()
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO loan_rate (space_id, account_id, from_on, rate, repayment) VALUES ("+
-				CurSpace+", $1, $2::text::date, $3::text::numeric, $4::text::numeric)", account, string(r.From), r.Rate, repayment); err != nil {
+				base.CurSpace+", $1, $2::text::date, $3::text::numeric, $4::text::numeric)", account, string(r.From), r.Rate, repayment); err != nil {
 				return err
 			}
 		}
@@ -422,12 +424,12 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 		}
 		// The history is read by all who read the loan: the paying account stays out of it.
 		after.Paying = nil
-		c := Change{Object: "loan", ID: account, Account: account, Action: "create", After: after}
+		c := base.Change{Object: "loan", ID: account, Account: account, Action: "create", After: after}
 		if before != nil {
 			before.Paying = nil
 			c.Action, c.Before = "update", before
 		}
-		return Record(ctx, tx, seq, c)
+		return base.Record(ctx, tx, seq, c)
 	})
 }
 
@@ -438,27 +440,27 @@ func (s *Service) setPayer(ctx context.Context, tx pgx.Tx, account uuid.UUID, pa
 	}
 	if p := payer.Value; p != nil {
 		if *p == account {
-			return Invalid("paying_account_id")
+			return base.Invalid("paying_account_id")
 		}
-		if err := s.db.Require(ctx, tx, *p, LevelRead); err != nil {
+		if err := s.db.Require(ctx, tx, *p, terms.LevelRead); err != nil {
 			return err
 		}
-		if _, err := AccountCurrency(ctx, tx, *p); err != nil {
+		if _, err := base.AccountCurrency(ctx, tx, *p); err != nil {
 			return err
 		}
 	}
 	visible := ""
 	if !s.SkipAccessChecks {
-		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + CurSpace +
-			" AND user_id = " + CurUser + " AND level >= 2)"
+		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
+			" AND user_id = " + base.CurUser + " AND level >= 2)"
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM loan_payer WHERE space_id = "+CurSpace+" AND account_id = $1"+visible, account); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM loan_payer WHERE space_id = "+base.CurSpace+" AND account_id = $1"+visible, account); err != nil {
 		return err
 	}
 	if payer.Value == nil {
 		return nil
 	}
-	_, err := tx.Exec(ctx, "INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+CurSpace+", $1, $2)",
+	_, err := tx.Exec(ctx, "INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+base.CurSpace+", $1, $2)",
 		account, *payer.Value)
 	return err
 }
@@ -471,12 +473,12 @@ type instalment struct {
 }
 
 // instalmentOf checks in against the terms of the loan, in currency and opened on that day.
-func instalmentOf(t LoanTerms, currency string, opened Date, in InstalmentInput) (out instalment, err error) {
+func instalmentOf(t LoanTerms, currency string, opened terms.Date, in InstalmentInput) (out instalment, err error) {
 	if err := checkDate(string(in.Day), "day"); err != nil {
 		return out, err
 	}
 	if !slices.Contains(loanDays(t.FirstOn, t.Every, t.Count, opened, nil), string(in.Day)) {
-		return out, Invalid("day")
+		return out, base.Invalid("day")
 	}
 	if err := checkDate(string(in.Date), "date"); err != nil {
 		return out, err
@@ -485,15 +487,15 @@ func instalmentOf(t LoanTerms, currency string, opened Date, in InstalmentInput)
 		field string
 		m     money.Money
 	}{{"interest", in.Interest}, {"insurance", in.Insurance}} {
-		if err := CheckAmount(part.m, currency); err != nil {
-			return out, &ErrRule{Code: "invalid_request", Field: part.field}
+		if err := base.CheckAmount(part.m, currency); err != nil {
+			return out, &terms.ErrRule{Code: "invalid_request", Field: part.field}
 		}
 	}
 	if out.spent, err = in.Interest.Add(in.Insurance); err != nil {
-		return out, &ErrRule{Code: "amount_range"}
+		return out, &terms.ErrRule{Code: "amount_range"}
 	}
 	if (in.ExpenseID == uuid.Nil()) != out.spent.IsZero() {
-		return out, Invalid("expense_id")
+		return out, base.Invalid("expense_id")
 	}
 	out.arrival = cmp.Or(in.Existing, in.InID)
 	if !out.spent.IsZero() {
@@ -504,7 +506,7 @@ func instalmentOf(t LoanTerms, currency string, opened Date, in InstalmentInput)
 
 // priorRecords says what the records hold of the instalment of day: the operations it wrote, when it is
 // recorded already, else the records to drop, whose operations are gone.
-func priorRecords(records []loanRecord, day Date, x instalment) (written []uuid.UUID, stale []loanRecord, err error) {
+func priorRecords(records []loanRecord, day terms.Date, x instalment) (written []uuid.UUID, stale []loanRecord, err error) {
 	for _, r := range records {
 		switch {
 		case r.Day[:7] != day[:7] && !(r.Stands && r.Arrival == x.arrival):
@@ -515,7 +517,7 @@ func priorRecords(records []loanRecord, day Date, x instalment) (written []uuid.
 			}
 			return written, nil, nil
 		case r.Stands:
-			return nil, nil, Conflict("loan_recorded")
+			return nil, nil, base.Conflict("loan_recorded")
 		default:
 			stale = append(stale, r)
 		}
@@ -529,10 +531,10 @@ func checkPaid(currency string, paid, spent money.Money) error {
 		return err
 	}
 	if paid.Currency != currency {
-		return &ErrRule{Code: "currency_mismatch"}
+		return &terms.ErrRule{Code: "currency_mismatch"}
 	}
 	if rest, err := minus(paid, spent); err != nil || rest.Amount.Sign() < 0 {
-		return &ErrRule{Code: "loan_parts"}
+		return &terms.ErrRule{Code: "loan_parts"}
 	}
 	return nil
 }
@@ -551,7 +553,7 @@ func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account
 				}
 			}
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM loan_record WHERE space_id = "+CurSpace+
+		if _, err := tx.Exec(ctx, "DELETE FROM loan_record WHERE space_id = "+base.CurSpace+
 			" AND account_id = $1 AND day = $2::text::date", account, string(r.Day)); err != nil {
 			return err
 		}
@@ -561,12 +563,12 @@ func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account
 
 // existingArrival is the transfer that is there already, named by its arrival on the loan.
 func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uuid.UUID) (*Operation, error) {
-	o, err := s.visible(ctx, tx, id, LevelEdit)
+	o, err := s.visible(ctx, tx, id, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
 	if o.Account != account || o.State != "posted" || o.transferLine() == nil || departs(o) {
-		return nil, &ErrRule{Code: "loan_transfer"}
+		return nil, &terms.ErrRule{Code: "loan_transfer"}
 	}
 	// Both accounts, as for a new one; a transfer whose other side is awaited has none yet.
 	if o.Transfer.State == "complete" {
@@ -575,7 +577,7 @@ func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uu
 			return nil, err
 		}
 		if !both {
-			return nil, ErrForbidden
+			return nil, terms.ErrForbidden
 		}
 	}
 	return o, nil
@@ -596,7 +598,7 @@ func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who st
 	}
 	// Ids that a transfer used already record nothing new.
 	if made.replayed {
-		return nil, Conflict("id_reused")
+		return nil, base.Conflict("id_reused")
 	}
 	return made.Operations, nil
 }
@@ -605,7 +607,7 @@ func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who st
 // Sent again it answers what it wrote.
 func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account uuid.UUID, in InstalmentInput) (out Recorded, err error) {
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		a, err := s.loanAccount(ctx, tx, account, LevelEdit)
+		a, err := s.loanAccount(ctx, tx, account, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
@@ -614,9 +616,9 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 			return err
 		}
 		if t == nil {
-			return &ErrRule{Code: "loan_terms"}
+			return &terms.ErrRule{Code: "loan_terms"}
 		}
-		x, err := instalmentOf(*t, a.Currency, Date(a.OpeningDate), in)
+		x, err := instalmentOf(*t, a.Currency, terms.Date(a.OpeningDate), in)
 		if err != nil {
 			return err
 		}
@@ -638,7 +640,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 			return err
 		}
 		if in.Date > latest {
-			return &ErrRule{Code: "date_in_future"}
+			return &terms.ErrRule{Code: "date_in_future"}
 		}
 		if err := s.dropRecords(ctx, tx, seq, account, stale); err != nil {
 			return err
@@ -667,7 +669,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 			out.Operations = append(out.Operations, o)
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id)
-			VALUES (`+CurSpace+`, $1, $2::text::date, $3, $4)`, account, string(in.Day), x.arrival, x.expense)
+			VALUES (`+base.CurSpace+`, $1, $2::text::date, $3, $4)`, account, string(in.Day), x.arrival, x.expense)
 		return err
 	})
 	return out, err
@@ -676,10 +678,10 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 // enterSpent writes the expense of an instalment on the loan: one line for the interest, one for the
 // insurance.
 func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, a Account, t *LoanTerms,
-	id uuid.UUID, date Date, in InstalmentInput) (o Operation, err error) {
+	id uuid.UUID, date terms.Date, in InstalmentInput) (o Operation, err error) {
 	total, err := in.Interest.Add(in.Insurance)
 	if err != nil {
-		return o, &ErrRule{Code: "amount_range"}
+		return o, &terms.ErrRule{Code: "amount_range"}
 	}
 	input := OperationInput{ID: id, Account: a.ID, Amount: total.Neg(), OperatedOn: &date}
 	for _, l := range []SplitInput{{Category: t.InterestCategory, Amount: in.Interest.Neg()},
@@ -692,7 +694,7 @@ func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who stor
 		return o, err
 	}
 	if used, err := s.replay(ctx, tx, o); used != nil || err != nil {
-		return o, cmp.Or(err, Conflict("id_reused"))
+		return o, cmp.Or(err, base.Conflict("id_reused"))
 	}
 	o.State, o.CreatedBy = "posted", who.User
 	if err := s.apply(ctx, tx, seq, "create", nil, &o, 0); err != nil {
@@ -703,15 +705,15 @@ func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who stor
 
 // LoanDue is a loan whose instalment of Day is past and not recorded.
 type LoanDue struct {
-	Account uuid.UUID `json:"account_id"`
-	Day     Date      `json:"day"`
+	Account uuid.UUID  `json:"account_id"`
+	Day     terms.Date `json:"day"`
 }
 
 // loansDue says it of the open loans among accounts.
-func (s *Service) loansDue(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today Date) ([]LoanDue, error) {
+func (s *Service) loansDue(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today terms.Date) ([]LoanDue, error) {
 	out := []LoanDue{}
 	rows, err := tx.Query(ctx, `SELECT a.id FROM account a JOIN loan l ON l.space_id = a.space_id AND l.account_id = a.id
-		WHERE a.space_id = `+CurSpace+` AND a.type = 'loan' AND a.id = ANY($1) ORDER BY a.name, a.id`, accounts)
+		WHERE a.space_id = `+base.CurSpace+` AND a.type = 'loan' AND a.id = ANY($1) ORDER BY a.name, a.id`, accounts)
 	if err != nil {
 		return nil, err
 	}
@@ -736,8 +738,8 @@ func (s *Service) loansDue(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID,
 		if err != nil {
 			return nil, err
 		}
-		if days := loanDays(t.FirstOn, t.Every, t.Count, Date(a.OpeningDate), recordedMonths(records)); len(days) > 0 && Date(days[0]) < today {
-			out = append(out, LoanDue{id, Date(days[0])})
+		if days := loanDays(t.FirstOn, t.Every, t.Count, terms.Date(a.OpeningDate), recordedMonths(records)); len(days) > 0 && terms.Date(days[0]) < today {
+			out = append(out, LoanDue{id, terms.Date(days[0])})
 		}
 	}
 	return out, nil

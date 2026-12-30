@@ -4,6 +4,7 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -22,9 +23,9 @@ func clearedForGood(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err er
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM (
 		  SELECT c.after, lead(c.seq) OVER w AS later, lead(c.before->>'cleared_by') OVER w AS found, o.cleared_by
 		  FROM change_log c LEFT JOIN operation o ON o.space_id = c.space_id AND o.id = c.object_id
-		  WHERE c.space_id = `+CurSpace+` AND c.object = 'operation' AND c.seq >= $1 AND c.undoes IS NULL
-		    AND c.object_id IN (SELECT object_id FROM change_log WHERE space_id = `+CurSpace+`
-		      AND seq = $1 AND author = `+CurUser+` AND object = 'operation')
+		  WHERE c.space_id = `+base.CurSpace+` AND c.object = 'operation' AND c.seq >= $1 AND c.undoes IS NULL
+		    AND c.object_id IN (SELECT object_id FROM change_log WHERE space_id = `+base.CurSpace+`
+		      AND seq = $1 AND author = `+base.CurUser+` AND object = 'operation')
 		    AND NOT EXISTS (SELECT FROM change_log u WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)
 		  WINDOW w AS (PARTITION BY c.object_id ORDER BY c.seq, c.version, c.after IS NULL DESC)) x
 		WHERE x.after IS NOT NULL AND x.after->>'cleared_by' IS NULL
@@ -52,7 +53,7 @@ func unchangedSince(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID,
 // an operation that was changed and changed back counts as not changed. 0 when the history is out of sight.
 func effectiveVersion(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, version int) (int, error) {
 	rows, err := tx.Query(ctx, `SELECT seq, version, coalesce(undoes, 0), coalesce((before->>'version')::int, 0)
-		FROM change_log WHERE space_id = `+CurSpace+` AND object = $2 AND object_id = $1`, id, object)
+		FROM change_log WHERE space_id = `+base.CurSpace+` AND object = $2 AND object_id = $1`, id, object)
 	if err != nil {
 		return 0, err
 	}

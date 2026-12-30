@@ -7,13 +7,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 )
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
 type Service struct {
-	*Settings
+	*base.Settings
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
 	// Quotes is where the closes of what is held come from; nil asks nothing outside. Log gets what fails
@@ -29,7 +30,7 @@ type Service struct {
 	markets markets
 	indices []index
 
-	db        *DB
+	db        *base.DB
 	starting  []startingCategory
 	merchants []merchant
 	// Suggests says that an AI service is set: previews then say how many merchants it could be asked about.
@@ -38,8 +39,8 @@ type Service struct {
 
 // New returns the service on the talent_app pool.
 func New(db *store.Store, now func() time.Time) *Service {
-	set := &Settings{}
-	s := &Service{Settings: set, db: NewDB(db, now, set)}
+	set := &base.Settings{}
+	s := &Service{Settings: set, db: base.New(db, now, set)}
 	if err := s.UseCategories(defaultCategories); err != nil {
 		panic(err) // the file is part of the program, and a test reads it
 	}

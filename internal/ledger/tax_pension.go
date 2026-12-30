@@ -8,6 +8,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -50,7 +51,7 @@ type PensionYear struct {
 // Pension reads the contributions of a year; 0 is the current one.
 func (s *Service) Pension(ctx context.Context, who store.Who, year int) (out PensionYear, err error) {
 	if year != 0 && (year < 1900 || year > 2200) {
-		return out, Invalid("year")
+		return out, base.Invalid("year")
 	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) (err error) {
 		today, err := s.db.Today(ctx, tx)
@@ -83,7 +84,7 @@ func (s *Service) contributions(ctx context.Context, tx pgx.Tx, year int) ([]Con
 		     WHERE u.space_id = t.space_id AND u.transfer_id = t.transfer_id AND u.id <> t.id
 		       AND b.pension = '3a' AND p.state <> 'cancelled'`+s.db.Readable("u")+`)), 0)::text`+
 		counted+` JOIN account_private v3 ON v3.space_id = a.space_id AND v3.account_id = a.id
-		WHERE a.space_id = `+CurSpace+` AND a.pension = '3a'`+s.db.AtRead()+` ORDER BY a.name, a.id`, year)
+		WHERE a.space_id = `+base.CurSpace+` AND a.pension = '3a'`+s.db.AtRead()+` ORDER BY a.name, a.id`, year)
 	if err != nil {
 		return nil, err
 	}

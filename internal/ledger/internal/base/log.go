@@ -1,4 +1,4 @@
-package ledger
+package base
 
 import (
 	"context"
@@ -20,7 +20,7 @@ type Change struct {
 	Undoes  int64
 }
 
-// Record writes c under the number that write got from next_seq in the same transaction.
+// Record writes c under the number that Write got from next_seq in the same transaction.
 func Record(ctx context.Context, tx pgx.Tx, seq int64, c Change) error {
 	_, err := tx.Exec(ctx, `INSERT INTO change_log
 		(space_id, seq, object, object_id, account_id, owner_id, action, author, before, after, version, undoes)

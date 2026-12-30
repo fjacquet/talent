@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -22,7 +23,7 @@ func rhythmReport(month time.Time, flows []*flow, first map[string]int, sums []m
 	hand := map[string]*apd.Decimal{}
 	for _, f := range flows {
 		if f.inTotal && slices.Contains(everyday, f.kind) {
-			AddTo(hand, f.currency, &f.today)
+			base.AddTo(hand, f.currency, &f.today)
 		}
 	}
 	for _, currency := range slices.Sorted(maps.Keys(hand)) {
@@ -57,7 +58,7 @@ func rhythm(currency string, months, end int, hand *apd.Decimal, sums []monthSum
 		}
 	}
 	var hard, soft, loans apd.Decimal
-	add := func(to, v *apd.Decimal) { _, _ = Sum.Add(to, to, v) }
+	add := func(to, v *apd.Decimal) { _, _ = base.Sum.Add(to, to, v) }
 	// addTo fills both.
 	// nosemgrep: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
 	before, now := map[uuid.UUID]*apd.Decimal{}, map[uuid.UUID]*apd.Decimal{}
@@ -74,9 +75,9 @@ func rhythm(currency string, months, end int, hand *apd.Decimal, sums []monthSum
 				continue
 			}
 			if x.month >= end-fewest {
-				AddTo(now, top[*x.category], &x.total)
+				base.AddTo(now, top[*x.category], &x.total)
 			} else {
-				AddTo(before, top[*x.category], &x.total)
+				base.AddTo(before, top[*x.category], &x.total)
 			}
 		}
 	}
@@ -102,7 +103,7 @@ func rhythm(currency string, months, end int, hand *apd.Decimal, sums []monthSum
 func rising(before, now map[uuid.UUID]*apd.Decimal, months int, currency string) (_ []Rise, err error) {
 	out := []Rise{}
 	for id := range now {
-		old, latest := ValueOf(before, id), ValueOf(now, id)
+		old, latest := base.ValueOf(before, id), base.ValueOf(now, id)
 		r := Rise{Category: id}
 		if r.Before, err = average(&old, months-fewest, currency); err != nil {
 			return nil, err
@@ -123,14 +124,14 @@ func rising(before, now map[uuid.UUID]*apd.Decimal, months int, currency string)
 
 func average(total *apd.Decimal, months int, currency string) (money.Money, error) {
 	var each apd.Decimal
-	if _, err := Sum.Quo(&each, total, apd.New(int64(months), 0)); err != nil {
+	if _, err := base.Sum.Quo(&each, total, apd.New(int64(months), 0)); err != nil {
 		return money.Money{}, err
 	}
 	return money.Round(each, currency)
 }
 
 func (r Rise) by() (out apd.Decimal) {
-	_, _ = Sum.Sub(&out, &r.Now.Amount, &r.Before.Amount)
+	_, _ = base.Sum.Sub(&out, &r.Now.Amount, &r.Before.Amount)
 	return out
 }
 
@@ -138,6 +139,6 @@ func (r Rise) by() (out apd.Decimal) {
 func rises(r Rise) bool {
 	by := r.by()
 	var tenfold apd.Decimal
-	_, _ = Sum.Mul(&tenfold, &by, apd.New(10, 0))
+	_, _ = base.Sum.Mul(&tenfold, &by, apd.New(10, 0))
 	return by.Cmp(apd.New(leastRise, 0)) >= 0 && tenfold.Cmp(&r.Before.Amount) >= 0
 }

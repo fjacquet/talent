@@ -9,10 +9,11 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
+	"github.com/jackc/pgx/v5"
 )
 
 // What the positions add to the accounts, the totals and the net worth. Each position is valued in the
@@ -98,7 +99,7 @@ func (h *held) worth(days []string) (values []*money.Money, known []bool) {
 func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) error {
 	var read []uuid.UUID
 	for _, a := range list {
-		if a.Type == "invest" && a.Level != LevelNames[LevelBalance] {
+		if a.Type == "invest" && a.Level != terms.LevelNames[terms.LevelBalance] {
 			read = append(read, a.ID)
 		}
 	}
@@ -121,14 +122,14 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 		if a.Type != "invest" {
 			continue
 		}
-		sums := map[string]*ApdSum{}
+		sums := map[string]*base.ApdSum{}
 		add := func(m money.Money) {
 			if sums[m.Currency] == nil {
-				sums[m.Currency] = &ApdSum{}
+				sums[m.Currency] = &base.ApdSum{}
 			}
 			sums[m.Currency].Add(m)
 		}
-		if a.Level == LevelNames[LevelBalance] {
+		if a.Level == terms.LevelNames[terms.LevelBalance] {
 			rows, err := tx.Query(ctx, "SELECT currency, value::text FROM positions_worth($1, $2::text::date)", a.ID, string(day))
 			if err != nil {
 				return err

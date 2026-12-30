@@ -7,6 +7,8 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -25,9 +27,9 @@ const (
 
 // Claim is what is expected back of one expense.
 type Claim struct {
-	Operation uuid.UUID `json:"operation_id"`
-	Account   uuid.UUID `json:"account_id"`
-	On        Date      `json:"on"`
+	Operation uuid.UUID  `json:"operation_id"`
+	Account   uuid.UUID  `json:"account_id"`
+	On        terms.Date `json:"on"`
 	// Payee is that of the expense; From is who pays back.
 	Payee    string     `json:"payee,omitempty"`
 	From     *uuid.UUID `json:"from_payee_id,omitempty"`
@@ -46,7 +48,7 @@ func (c Claim) open() bool { return !c.Closed && c.Left.Amount.Sign() > 0 }
 type ClaimPart struct {
 	Operation uuid.UUID   `json:"operation_id"`
 	Refund    uuid.UUID   `json:"refund_id"`
-	On        Date        `json:"on"`
+	On        terms.Date  `json:"on"`
 	Amount    money.Money `json:"amount"`
 }
 
@@ -150,7 +152,7 @@ func (s *Service) claims(ctx context.Context, tx pgx.Tx, without uuid.UUID) (out
 		LEFT JOIN payee e ON e.space_id = o.space_id AND e.id = o.payee_id
 		LEFT JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
 		LEFT JOIN payee t ON t.space_id = f.space_id AND t.id = coalesce(f.merged_into, f.id)
-		WHERE c.space_id = `+CurSpace+` AND o.state = 'posted' AND o.amount < 0`+noTransfer("o")+s.db.Readable("o")+`
+		WHERE c.space_id = `+base.CurSpace+` AND o.state = 'posted' AND o.amount < 0`+noTransfer("o")+s.db.Readable("o")+`
 		ORDER BY o.op_date, o.id`)
 	if err != nil {
 		return nil, err
@@ -175,7 +177,7 @@ func (s *Service) claims(ctx context.Context, tx pgx.Tx, without uuid.UUID) (out
 	rows, err = tx.Query(ctx, `SELECT p.operation_id, p.refund_id, r.op_date::text, r.currency, p.amount::text, r.amount::text
 		FROM claim_part p
 		JOIN operation r ON r.space_id = p.space_id AND r.id = p.refund_id AND r.account_id = p.refund_account_id
-		WHERE p.space_id = `+CurSpace+` AND p.refund_id <> $1 AND r.state = 'posted' AND r.amount > 0`+
+		WHERE p.space_id = `+base.CurSpace+` AND p.refund_id <> $1 AND r.state = 'posted' AND r.amount > 0`+
 		noTransfer("r")+s.db.Readable("r")+s.db.Readable("p")+`
 		ORDER BY p.operation_id, r.op_date, r.id`, without)
 	if err != nil {
@@ -244,8 +246,8 @@ func (s *Service) mayChange(ctx context.Context, tx pgx.Tx) (func(uuid.UUID) boo
 	if s.SkipAccessChecks {
 		return func(uuid.UUID) bool { return true }, nil
 	}
-	rows, err := tx.Query(ctx, "SELECT account_id FROM account_access WHERE space_id = "+CurSpace+
-		" AND user_id = "+CurUser+" AND level >= $1", LevelEdit)
+	rows, err := tx.Query(ctx, "SELECT account_id FROM account_access WHERE space_id = "+base.CurSpace+
+		" AND user_id = "+base.CurUser+" AND level >= $1", terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +260,7 @@ func (s *Service) mayChange(ctx context.Context, tx pgx.Tx) (func(uuid.UUID) boo
 func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UUID) (out OperationClaims, err error) {
 	out = OperationClaims{Candidates: []Claim{}, Parts: []ClaimPart{}}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		o, err := s.visible(ctx, tx, id, LevelRead)
+		o, err := s.visible(ctx, tx, id, terms.LevelRead)
 		if err != nil {
 			return err
 		}
@@ -319,25 +321,25 @@ func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in 
 		return err
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		o, err := s.visible(ctx, tx, id, LevelEdit)
+		o, err := s.visible(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
 		switch {
 		case !expense(o):
-			return Conflict("invalid_state")
+			return base.Conflict("invalid_state")
 		case in.Amount.Currency != o.Amount.Currency:
-			return &ErrRule{Code: "currency_mismatch"}
+			return &terms.ErrRule{Code: "currency_mismatch"}
 		}
 		if spent := o.Amount.Neg(); in.Amount.Amount.Sign() <= 0 || in.Amount.Amount.Cmp(&spent.Amount) > 0 {
-			return Invalid("amount")
+			return base.Invalid("amount")
 		}
 		payee, _, err := resolvePayee(ctx, tx, from)
 		if err != nil {
 			return err
 		}
-		return One(ctx, tx, `INSERT INTO claim (space_id, operation_id, account_id, amount, from_payee_id)
-			VALUES (`+CurSpace+`, $1, $2, $3::text::numeric, $4)
+		return base.One(ctx, tx, `INSERT INTO claim (space_id, operation_id, account_id, amount, from_payee_id)
+			VALUES (`+base.CurSpace+`, $1, $2, $3::text::numeric, $4)
 			ON CONFLICT (space_id, operation_id) DO UPDATE SET amount = excluded.amount, from_payee_id = excluded.from_payee_id`,
 			id, o.Account, in.Amount.String(), payee)
 	})
@@ -346,37 +348,37 @@ func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in 
 // changeClaim runs sql, whose $1 is the expense, on the claim of an operation that the caller may edit.
 func (s *Service) changeClaim(ctx context.Context, who store.Who, id uuid.UUID, sql string, args ...any) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		if _, err := s.visible(ctx, tx, id, LevelEdit); err != nil {
+		if _, err := s.visible(ctx, tx, id, terms.LevelEdit); err != nil {
 			return err
 		}
-		return One(ctx, tx, sql, append([]any{id}, args...)...)
+		return base.One(ctx, tx, sql, append([]any{id}, args...)...)
 	})
 }
 
 // DeleteClaim stops expecting anything. Its parts stay unread, for the claim asked again.
 func (s *Service) DeleteClaim(ctx context.Context, who store.Who, id uuid.UUID) error {
-	return s.changeClaim(ctx, who, id, "DELETE FROM claim WHERE space_id = "+CurSpace+" AND operation_id = $1")
+	return s.changeClaim(ctx, who, id, "DELETE FROM claim WHERE space_id = "+base.CurSpace+" AND operation_id = $1")
 }
 
 // CloseClaim says that the rest will not come, or takes that back.
 func (s *Service) CloseClaim(ctx context.Context, who store.Who, id uuid.UUID, closed bool) error {
 	return s.changeClaim(ctx, who, id, "UPDATE claim SET closed_at = CASE WHEN $2 THEN coalesce(closed_at, now()) END"+
-		" WHERE space_id = "+CurSpace+" AND operation_id = $1", closed)
+		" WHERE space_id = "+base.CurSpace+" AND operation_id = $1", closed)
 }
 
 // SetRefund replaces what a money entry pays back. The sums are those of what the caller sees: a refusal
 // that counted more would tell that something is there.
 func (s *Service) SetRefund(ctx context.Context, who store.Who, id uuid.UUID, links []ClaimLink) error {
 	if len(links) > maxClaimLinks {
-		return Invalid("links")
+		return base.Invalid("links")
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		o, err := s.visible(ctx, tx, id, LevelEdit)
+		o, err := s.visible(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
 		if !moneyEntry(o) {
-			return Conflict("invalid_state")
+			return base.Conflict("invalid_state")
 		}
 		list, err := s.claims(ctx, tx, id)
 		if err != nil {
@@ -391,34 +393,34 @@ func (s *Service) SetRefund(ctx context.Context, who store.Who, id uuid.UUID, li
 		for _, l := range links {
 			c, ok := claimed[l.Operation]
 			if !ok {
-				return ErrNotFound
+				return terms.ErrNotFound
 			}
-			if err := s.db.Require(ctx, tx, c.Account, LevelEdit); err != nil {
+			if err := s.db.Require(ctx, tx, c.Account, terms.LevelEdit); err != nil {
 				return err
 			}
 			switch {
 			case slices.Contains(expenses, l.Operation):
-				return Invalid("links")
+				return base.Invalid("links")
 			case l.Amount.Currency != o.Amount.Currency || c.Amount.Currency != o.Amount.Currency:
-				return &ErrRule{Code: "currency_mismatch"}
+				return &terms.ErrRule{Code: "currency_mismatch"}
 			case l.Amount.Amount.Sign() <= 0:
-				return Invalid("amount")
+				return base.Invalid("amount")
 			case l.Amount.Amount.Cmp(&c.Left.Amount) > 0:
-				return &ErrRule{Code: "claim_over_left"}
+				return &terms.ErrRule{Code: "claim_over_left"}
 			}
 			expenses = append(expenses, l.Operation)
 			if total, err = total.Add(l.Amount); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM claim_part WHERE space_id = "+CurSpace+" AND refund_id = $1", id); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM claim_part WHERE space_id = "+base.CurSpace+" AND refund_id = $1", id); err != nil {
 			return err
 		}
 		// What stays is seen but not the caller's to change: it counts.
 		var kept string
 		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(p.amount), 0)::text FROM claim_part p
 			JOIN claim c ON c.space_id = p.space_id AND c.operation_id = p.operation_id
-			WHERE p.space_id = `+CurSpace+" AND p.refund_id = $1"+s.db.Readable("p"), id).Scan(&kept); err != nil {
+			WHERE p.space_id = `+base.CurSpace+" AND p.refund_id = $1"+s.db.Readable("p"), id).Scan(&kept); err != nil {
 			return err
 		}
 		stays, err := money.Parse(kept, o.Amount.Currency)
@@ -429,11 +431,11 @@ func (s *Service) SetRefund(ctx context.Context, who store.Who, id uuid.UUID, li
 			return err
 		}
 		if total.Amount.Cmp(&o.Amount.Amount) > 0 {
-			return &ErrRule{Code: "claim_over_refund"}
+			return &terms.ErrRule{Code: "claim_over_refund"}
 		}
 		for _, l := range links {
-			if err := One(ctx, tx, `INSERT INTO claim_part (space_id, operation_id, account_id, refund_id, refund_account_id, amount)
-				VALUES (`+CurSpace+`, $1, $2, $3, $4, $5::text::numeric)`,
+			if err := base.One(ctx, tx, `INSERT INTO claim_part (space_id, operation_id, account_id, refund_id, refund_account_id, amount)
+				VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5::text::numeric)`,
 				l.Operation, claimed[l.Operation].Account, id, o.Account, l.Amount.String()); err != nil {
 				return err
 			}
@@ -449,7 +451,7 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *Opera
 		len(o.Splits) != 1 || o.Splits[0].Kind != "category" || o.Splits[0].Category != nil {
 		return nil
 	}
-	rows, err := tx.Query(ctx, "SELECT DISTINCT category_id FROM split WHERE space_id = "+CurSpace+
+	rows, err := tx.Query(ctx, "SELECT DISTINCT category_id FROM split WHERE space_id = "+base.CurSpace+
 		" AND kind = 'category' AND operation_id = ANY($1)", expenses)
 	if err != nil {
 		return err
@@ -470,12 +472,12 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *Opera
 }
 
 // lateClaims are the open claims of the accounts ids that have waited long.
-func (s *Service) lateClaims(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today Date) ([]Claim, error) {
+func (s *Service) lateClaims(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
 	list, err := s.claims(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err
 	}
-	since := AddDays(today, -claimLate)
+	since := base.AddDays(today, -claimLate)
 	return slices.DeleteFunc(list, func(c Claim) bool {
 		return !c.open() || c.On >= since || !slices.Contains(ids, c.Account)
 	}), nil

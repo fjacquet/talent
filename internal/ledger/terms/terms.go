@@ -1,10 +1,10 @@
-package ledger
+// Package terms is what everybody names, httpapi included: refusals, levels of a right, days and
+// languages.
+package terms
 
 import (
 	"errors"
 )
-
-// What everybody names, httpapi included: refusals, levels of a right, days and languages.
 
 var (
 	// ErrNotFound: missing, or not the caller's to know. Never tell the two apart.

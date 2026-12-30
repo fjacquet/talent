@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 func TestPriorRecords(t *testing.T) {
@@ -29,11 +31,11 @@ func TestPriorRecords(t *testing.T) {
 
 // Both parts wrong: the answer names the first, every time.
 func TestInstalmentOfNamesTheSameField(t *testing.T) {
-	terms := LoanTerms{FirstOn: "2030-01-31", Every: 1, Count: 12}
+	loan := LoanTerms{FirstOn: "2030-01-31", Every: 1, Count: 12}
 	in := InstalmentInput{Day: "2030-01-31", Date: "2030-01-31"}
 	for range 50 {
-		_, err := instalmentOf(terms, "CHF", "2030-01-01", in)
-		var rule *ErrRule
+		_, err := instalmentOf(loan, "CHF", "2030-01-01", in)
+		var rule *terms.ErrRule
 		if !errors.As(err, &rule) || rule.Field != "interest" {
 			t.Fatalf("err = %#v", err)
 		}

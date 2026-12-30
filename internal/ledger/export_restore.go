@@ -15,6 +15,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/logo"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -184,7 +185,7 @@ func (d *Document) gone() (list []uuid.UUID) {
 // the last action of the history.
 func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last int64, err error) {
 	d := &a.Document
-	err = Translate(s.db.WriteUnnumbered(ctx, who, func(tx pgx.Tx) error {
+	err = base.Translate(s.db.WriteUnnumbered(ctx, who, func(tx pgx.Tx) error {
 		// An operator waits for a whole family.
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = 0; SET LOCAL idle_in_transaction_session_timeout = 0"); err != nil {
 			return err
@@ -258,11 +259,11 @@ func restoredBefore(ctx context.Context, tx pgx.Tx, hash string) (done bool, las
 	// An earlier try may have written the books and stopped before the end: what stands for the
 	// lines of others' imports bears the mark of the export that did.
 	var written string
-	err = tx.QueryRow(ctx, "SELECT file_hash FROM import WHERE space_id = "+CurSpace+" AND author = "+CurUser+
+	err = tx.QueryRow(ctx, "SELECT file_hash FROM import WHERE space_id = "+base.CurSpace+" AND author = "+base.CurUser+
 		" AND format = 'restored' LIMIT 1").Scan(&written)
 	switch {
 	case err == nil && written == hash:
-		err = tx.QueryRow(ctx, "SELECT coalesce(max(seq), 0) FROM change_log WHERE space_id = "+CurSpace).Scan(&last)
+		err = tx.QueryRow(ctx, "SELECT coalesce(max(seq), 0) FROM change_log WHERE space_id = "+base.CurSpace).Scan(&last)
 		return true, last, err
 	case err == nil:
 		return false, 0, errOtherExport
@@ -271,7 +272,7 @@ func restoredBefore(ctx context.Context, tx pgx.Tx, hash string) (done bool, las
 	}
 	// Books without that mark are those of an export of someone else.
 	var books bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+CurSpace+")").Scan(&books); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+base.CurSpace+")").Scan(&books); err != nil {
 		return false, 0, err
 	}
 	if books {

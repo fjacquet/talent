@@ -9,6 +9,8 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -54,7 +56,7 @@ func swissGuesses(found []QuoteCandidate, currency string) (out []string) {
 
 // knownPrice is what the books say a unit of h was worth, and when: the last purchase or sale, else the
 // last price given by a file or by hand. stored is newest first; nothing after latest counts.
-func knownPrice(h Holding, trades []Trade, stored []priced, latest Date) (string, Date) {
+func knownPrice(h Holding, trades []Trade, stored []priced, latest terms.Date) (string, terms.Date) {
 	past := slices.DeleteFunc(slices.Clone(trades), func(t Trade) bool { return t.Day > latest })
 	if price, day := tradePrice(past); price != "" {
 		return price, day
@@ -86,14 +88,14 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 	type unlisted struct {
 		Holding
 		price string
-		on    Date
+		on    terms.Date
 	}
-	day, latest := s.quoteDay(), Date(s.db.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly))
+	day, latest := s.quoteDay(), terms.Date(s.db.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly))
 	var list []unlisted
 	err := s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		// accounts_at: the database too says which positions this person edits.
 		held, err := s.holdings(ctx, tx, "h.isin IS NOT NULL AND h.quote_symbol IS NULL AND h.account_id IN (SELECT accounts_at(3::smallint))"+
-			" AND h.account_id IN (SELECT id FROM account WHERE space_id = "+CurSpace+" AND closed_at IS NULL)")
+			" AND h.account_id IN (SELECT id FROM account WHERE space_id = "+base.CurSpace+" AND closed_at IS NULL)")
 		if err != nil || len(held) == 0 {
 			return err
 		}

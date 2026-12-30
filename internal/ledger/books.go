@@ -6,6 +6,8 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/jackc/pgx/v5"
 )
@@ -16,15 +18,15 @@ import (
 func missing(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	var deleted bool
 	// A move that leaves the caller's sight is not a deletion.
-	err := tx.QueryRow(ctx, `SELECT after IS NULL AND action <> 'moved' FROM change_log WHERE space_id = `+CurSpace+`
+	err := tx.QueryRow(ctx, `SELECT after IS NULL AND action <> 'moved' FROM change_log WHERE space_id = `+base.CurSpace+`
 		AND object = 'operation' AND object_id = $1 ORDER BY seq DESC, after IS NULL LIMIT 1`, id).Scan(&deleted)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || err == nil && !deleted:
-		return ErrNotFound
+		return terms.ErrNotFound
 	case err != nil:
 		return err
 	}
-	return ErrGone
+	return terms.ErrGone
 }
 
 // IDsInOrder is the ids of $1, each once, with the place n where it comes first.
@@ -36,7 +38,7 @@ func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 		o.value_on::text, o.payee_id, coalesce(p.name, ''), coalesce(o.note, ''), o.original_amount::text, o.original_currency,
 		coalesce(o.printed_rate::text, ''), o.state, o.cleared_by, o.cleared_at, o.statement_id, o.created_by, o.version, o.project_id
 		FROM `+IDsInOrder+` JOIN operation o ON o.id = i.id LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
-		WHERE o.space_id = `+CurSpace+` ORDER BY i.n`, ids)
+		WHERE o.space_id = `+base.CurSpace+` ORDER BY i.n`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +75,7 @@ func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 		at[list[i].ID] = &list[i]
 	}
 	rows, err = tx.Query(ctx, `SELECT operation_id, id, kind, category_id, transfer_id, amount::text, currency, refund,
-		coalesce(note, ''), excluded, budget_shift FROM split WHERE space_id = `+CurSpace+` AND operation_id = ANY($1) ORDER BY position, id`, ids)
+		coalesce(note, ''), excluded, budget_shift FROM split WHERE space_id = `+base.CurSpace+` AND operation_id = ANY($1) ORDER BY position, id`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -124,12 +126,12 @@ func (s *Service) visible(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int)
 
 // editable is the operation that a change of version version may act on.
 func (s *Service) editable(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int) (*Operation, error) {
-	cur, err := s.visible(ctx, tx, id, LevelEdit)
+	cur, err := s.visible(ctx, tx, id, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
 	if cur.Version != version {
-		return nil, &ErrConflict{Code: "version_conflict", Current: *cur}
+		return nil, &terms.ErrConflict{Code: "version_conflict", Current: *cur}
 	}
 	return cur, nil
 }
@@ -145,7 +147,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string
 }
 
 // thereStill is the project $16, or none when it was deleted since: an undo then brings the rest back.
-const thereStill = "(SELECT id FROM project WHERE space_id = " + CurSpace + " AND id = $16)"
+const thereStill = "(SELECT id FROM project WHERE space_id = " + base.CurSpace + " AND id = $16)"
 
 // applyOwned is the one way an operation and its history are written: nil old enters it, nil next removes
 // it. next holds its new version. A row that row-level security leaves untouched is a refusal. Only the
@@ -166,7 +168,7 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 	one := func(sql string, args ...any) error {
 		tag, err := tx.Exec(ctx, sql, args...)
 		if err == nil && tag.RowsAffected() != 1 {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return err
 	}
@@ -184,11 +186,11 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 	var err error
 	switch {
 	case next == nil:
-		err = one("DELETE FROM operation WHERE space_id = "+CurSpace+" AND id = $1", old.ID)
+		err = one("DELETE FROM operation WHERE space_id = "+base.CurSpace+" AND id = $1", old.ID)
 	case old == nil:
 		err = one(`INSERT INTO operation (space_id, id, account_id, amount, operated_on, booked_on, value_on,
 			original_amount, original_currency, printed_rate, state, cleared_by, cleared_at, payee_id, note, version,
-			project_id, currency, created_by) VALUES (`+CurSpace+`, $1, $2, $3::text::numeric, nullif($4, '')::date, nullif($5, '')::date,
+			project_id, currency, created_by) VALUES (`+base.CurSpace+`, $1, $2, $3::text::numeric, nullif($4, '')::date, nullif($5, '')::date,
 			nullif($6, '')::date, $7::text::numeric, $8, nullif($9, '')::numeric, $10, $11, $12, $13, nullif($14, ''), $15,
 			`+thereStill+`, $17, $18)`, append(values, next.Amount.Currency, next.CreatedBy)...)
 	default:
@@ -196,7 +198,7 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 			booked_on = nullif($5, '')::date, value_on = nullif($6, '')::date, original_amount = $7::text::numeric,
 			original_currency = $8, printed_rate = nullif($9, '')::numeric, state = $10, cleared_by = $11, cleared_at = $12,
 			payee_id = $13, note = nullif($14, ''), version = $15,
-			project_id = `+thereStill+` WHERE space_id = `+CurSpace+` AND id = $1`, values...)
+			project_id = `+thereStill+` WHERE space_id = `+base.CurSpace+` AND id = $1`, values...)
 	}
 	if err != nil {
 		return err
@@ -218,7 +220,7 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 		}
 	}
 
-	c := Change{Object: "operation", Action: action, Undoes: undoes}
+	c := base.Change{Object: "operation", Action: action, Undoes: undoes}
 	switch {
 	case next == nil:
 		c.ID, c.Account, c.Before, c.Version = old.ID, old.Account, old, old.Version+1
@@ -226,16 +228,16 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 		c.ID, c.Account, c.After, c.Version = next.ID, next.Account, next, next.Version
 	case old.Account != next.Account:
 		// Each side on its own account: who reads one learns nothing of the other.
-		out := Change{Object: "operation", ID: old.ID, Account: old.Account, Action: "moved", Before: old,
+		out := base.Change{Object: "operation", ID: old.ID, Account: old.Account, Action: "moved", Before: old,
 			Version: next.Version, Undoes: undoes}
-		if err := Record(ctx, tx, seq, out); err != nil {
+		if err := base.Record(ctx, tx, seq, out); err != nil {
 			return err
 		}
 		c.ID, c.Account, c.Action, c.After, c.Version = next.ID, next.Account, "moved", next, next.Version
 	default:
 		c.ID, c.Account, c.Before, c.After, c.Version = next.ID, next.Account, old, next, next.Version
 	}
-	return Record(ctx, tx, seq, c)
+	return base.Record(ctx, tx, seq, c)
 }
 
 // writeLines makes the lines of o what o says, from before, touching only those that differ.
@@ -249,7 +251,7 @@ func writeLines(ctx context.Context, tx pgx.Tx, o *Operation, before []Split) er
 		kept[i] = l.ID
 	}
 	if slices.ContainsFunc(before, func(l Split) bool { return !slices.Contains(kept, l.ID) }) {
-		if _, err := tx.Exec(ctx, "DELETE FROM split WHERE space_id = "+CurSpace+" AND operation_id = $1 AND id <> ALL($2)",
+		if _, err := tx.Exec(ctx, "DELETE FROM split WHERE space_id = "+base.CurSpace+" AND operation_id = $1 AND id <> ALL($2)",
 			o.ID, kept); err != nil {
 			return err
 		}
@@ -257,7 +259,7 @@ func writeLines(ctx context.Context, tx pgx.Tx, o *Operation, before []Split) er
 	for i, l := range o.Splits {
 		sql := `INSERT INTO split
 			(space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id, refund, position, note,
-			excluded, budget_shift) VALUES (` + CurSpace + `, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''), $12, $13)`
+			excluded, budget_shift) VALUES (` + base.CurSpace + `, $1, $2, $3, $4, $5::text::numeric, $6, $7, $8, $9, $10, nullif($11, ''), $12, $13)`
 		args := []any{l.ID, o.ID, o.Account, l.Amount.Currency, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note,
 			l.Excluded, l.BudgetShift}
 		if j, ok := at[l.ID]; ok {
@@ -265,7 +267,7 @@ func writeLines(ctx context.Context, tx pgx.Tx, o *Operation, before []Split) er
 				continue
 			}
 			sql = `UPDATE split SET amount = $2::text::numeric, kind = $3, category_id = $4, transfer_id = $5, refund = $6,
-				position = $7, note = nullif($8, ''), excluded = $9, budget_shift = $10 WHERE space_id = ` + CurSpace + ` AND id = $1`
+				position = $7, note = nullif($8, ''), excluded = $9, budget_shift = $10 WHERE space_id = ` + base.CurSpace + ` AND id = $1`
 			args = []any{l.ID, l.Amount.String(), l.Kind, l.Category, l.Transfer, l.Refund, i, l.Note, l.Excluded, l.BudgetShift}
 		}
 		tag, err := tx.Exec(ctx, sql, args...)
@@ -273,7 +275,7 @@ func writeLines(ctx context.Context, tx pgx.Tx, o *Operation, before []Split) er
 			return err
 		}
 		if tag.RowsAffected() != 1 {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 	}
 	return nil

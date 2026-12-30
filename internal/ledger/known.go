@@ -8,10 +8,11 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
+	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 	"go.yaml.in/yaml/v3"
-
-	"github.com/fjacquet/talent/internal/store"
 )
 
 // KnownFiles are the three files of camt-csv and sites.yaml, as they are; each may be absent. Creditors name who
@@ -55,7 +56,7 @@ type learnt struct {
 func readKnown(files KnownFiles) (in learnt, err error) {
 	if files.Categories != "" {
 		if in.categories, err = completeCategories([]byte(files.Categories)); err != nil {
-			return in, Invalid("categories")
+			return in, base.Invalid("categories")
 		}
 	}
 	in.names = map[string]map[string]string{}
@@ -63,7 +64,7 @@ func readKnown(files KnownFiles) (in learnt, err error) {
 		{"creditors", "income", files.Creditors}, {"debtors", "expense", files.Debtors}} {
 		m := map[string]string{}
 		if yaml.Unmarshal([]byte(f.text), &m) != nil {
-			return in, Invalid(f.field)
+			return in, base.Invalid(f.field)
 		}
 		in.names[f.sense] = m
 	}
@@ -71,7 +72,7 @@ func readKnown(files KnownFiles) (in learnt, err error) {
 		return in, err
 	}
 	if len(in.categories) == 0 && len(in.names["income"]) == 0 && len(in.names["expense"]) == 0 && len(in.labelled) == 0 {
-		return in, Invalid("")
+		return in, base.Invalid("")
 	}
 	return in, nil
 }
@@ -81,8 +82,8 @@ func readKnown(files KnownFiles) (in learnt, err error) {
 type categoryNames map[string]uuid.UUID
 
 func (ids categoryNames) know(name string, id uuid.UUID) {
-	if _, there := ids[LabelKey(name)]; !there {
-		ids[LabelKey(name)] = id
+	if _, there := ids[base.LabelKey(name)]; !there {
+		ids[base.LabelKey(name)] = id
 	}
 }
 
@@ -90,8 +91,8 @@ func (ids categoryNames) know(name string, id uuid.UUID) {
 // under another language: a family created in another language has the same categories under other names.
 func (ids categoryNames) translate(list []startingCategory) {
 	for _, c := range list {
-		for _, l := range Languages {
-			if id, there := ids[LabelKey(c.in(l))]; there {
+		for _, l := range terms.Languages {
+			if id, there := ids[base.LabelKey(c.in(l))]; there {
 				ids.know(c.Name, id)
 			}
 		}
@@ -110,9 +111,9 @@ func knownLabels(listed []startingCategory, names map[string]map[string]string, 
 	out knownColumns, words, named int, unknown []UnknownLabel) {
 	seen := map[knownKey]bool{}
 	add := func(kind, sense, text string, category uuid.UUID) bool {
-		key := knownKey{kind, sense, LabelKey(text)}
+		key := knownKey{kind, sense, base.LabelKey(text)}
 		// The first of two wins, as in camt-csv.
-		if n := utf8.RuneCountInString(key.label); n == 0 || n > MaxLabel || utf8.RuneCountInString(text) > maxWritten || seen[key] {
+		if n := utf8.RuneCountInString(key.label); n == 0 || n > base.MaxLabel || utf8.RuneCountInString(text) > maxWritten || seen[key] {
 			return false
 		}
 		seen[key] = true
@@ -122,7 +123,7 @@ func knownLabels(listed []startingCategory, names map[string]map[string]string, 
 	}
 	for _, c := range listed {
 		for _, word := range c.Keywords {
-			if add("word", "both", word, ids[LabelKey(c.Name)]) {
+			if add("word", "both", word, ids[base.LabelKey(c.Name)]) {
 				words++
 			}
 		}
@@ -133,7 +134,7 @@ func knownLabels(listed []startingCategory, names map[string]map[string]string, 
 			if category == uncategorized {
 				continue
 			}
-			id, there := ids[LabelKey(category)]
+			id, there := ids[base.LabelKey(category)]
 			if !there {
 				unknown = append(unknown, UnknownLabel{name, category})
 			} else if add("name", sense, name, id) {
@@ -167,7 +168,7 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
-			SELECT `+CurSpace+`, k, s, l, w, c, n
+			SELECT `+base.CurSpace+`, k, s, l, w, c, n
 			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::uuid[]) WITH ORDINALITY AS x(k, s, l, w, c, n)
 			ON CONFLICT (space_id, kind, sense, label) DO UPDATE
 			SET written = excluded.written, category_id = excluded.category_id, position = excluded.position`,
@@ -200,7 +201,7 @@ func (s *Service) categoryNames(ctx context.Context, tx pgx.Tx, listed []startin
 // addListed makes the categories of listed that the family lacks, adds them to ids and counts them.
 func addListed(ctx context.Context, tx pgx.Tx, seq int64, listed []startingCategory, ids categoryNames) (made int, err error) {
 	for _, x := range listed {
-		if _, there := ids[LabelKey(x.Name)]; there {
+		if _, there := ids[base.LabelKey(x.Name)]; there {
 			continue
 		}
 		c := Category{ID: uuid.NewV7(), Name: x.Name, Sense: x.Sense, Icon: x.Icon, Color: x.Color}
@@ -225,27 +226,27 @@ type KnownLabel struct {
 }
 
 func (l KnownLabel) key() (knownKey, error) {
-	key := knownKey{l.Kind, l.Sense, LabelKey(l.Label)}
+	key := knownKey{l.Kind, l.Sense, base.LabelKey(l.Label)}
 	switch n := utf8.RuneCountInString(key.label); {
-	case !Searchable(l.Label) || n == 0 || n > MaxLabel || utf8.RuneCountInString(l.Label) > maxWritten:
-		return key, Invalid("label")
+	case !base.Searchable(l.Label) || n == 0 || n > base.MaxLabel || utf8.RuneCountInString(l.Label) > maxWritten:
+		return key, base.Invalid("label")
 	case l.Kind == "name" && (l.Sense == "expense" || l.Sense == "income"), l.Kind == "word" && l.Sense == "both":
 		return key, nil
 	}
-	return key, Invalid("sense")
+	return key, base.Invalid("sense")
 }
 
 // KnownLabels gives the first of those that contain search, and how many do.
 func (s *Service) KnownLabels(ctx context.Context, who store.Who, search string) (list []KnownLabel, count int, err error) {
-	if !Searchable(search) {
-		return nil, 0, Invalid("search")
+	if !base.Searchable(search) {
+		return nil, 0, base.Invalid("search")
 	}
-	const from = " FROM known_label WHERE space_id = " + CurSpace + " AND strpos(label, $1) > 0"
+	const from = " FROM known_label WHERE space_id = " + base.CurSpace + " AND strpos(label, $1) > 0"
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "SELECT count(*)"+from, LabelKey(search)).Scan(&count); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*)"+from, base.LabelKey(search)).Scan(&count); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT kind, sense, written, category_id"+from+" ORDER BY label, kind, sense LIMIT $2", LabelKey(search), shownKnown)
+		rows, err := tx.Query(ctx, "SELECT kind, sense, written, category_id"+from+" ORDER BY label, kind, sense LIMIT $2", base.LabelKey(search), shownKnown)
 		if err != nil {
 			return err
 		}
@@ -266,7 +267,7 @@ func (s *Service) SetKnownLabel(ctx context.Context, who store.Who, l KnownLabel
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
-			SELECT `+CurSpace+`, $1, $2, $3, $4, $5, coalesce(max(position), 0) + 1 FROM known_label WHERE space_id = `+CurSpace+`
+			SELECT `+base.CurSpace+`, $1, $2, $3, $4, $5, coalesce(max(position), 0) + 1 FROM known_label WHERE space_id = `+base.CurSpace+`
 			ON CONFLICT (space_id, kind, sense, label) DO UPDATE SET written = excluded.written, category_id = excluded.category_id`,
 			key.kind, key.sense, key.label, strings.TrimSpace(l.Label), l.Category)
 		return err
@@ -280,7 +281,7 @@ func (s *Service) DeleteKnownLabel(ctx context.Context, who store.Who, l KnownLa
 		return err
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		_, err := tx.Exec(ctx, "DELETE FROM known_label WHERE space_id = "+CurSpace+" AND kind = $1 AND sense = $2 AND label = $3",
+		_, err := tx.Exec(ctx, "DELETE FROM known_label WHERE space_id = "+base.CurSpace+" AND kind = $1 AND sense = $2 AND label = $3",
 			key.kind, key.sense, key.label)
 		return err
 	})
@@ -293,7 +294,7 @@ func (s *Service) ExportKnown(ctx context.Context, who store.Who, file string) (
 	}
 	sense := map[string]string{"creditors.yaml": "income", "debtors.yaml": "expense", "categories.yaml": "both"}[file]
 	if sense == "" {
-		return nil, ErrNotFound
+		return nil, terms.ErrNotFound
 	}
 	var out any
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
@@ -305,7 +306,7 @@ func (s *Service) ExportKnown(ctx context.Context, who store.Who, file string) (
 		if err != nil {
 			return err
 		}
-		rows, err = tx.Query(ctx, "SELECT kind, sense, written, category_id FROM known_label WHERE space_id = "+CurSpace+
+		rows, err = tx.Query(ctx, "SELECT kind, sense, written, category_id FROM known_label WHERE space_id = "+base.CurSpace+
 			" AND sense = $1 ORDER BY position, label", sense)
 		if err != nil {
 			return err

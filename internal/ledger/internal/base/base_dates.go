@@ -1,4 +1,4 @@
-package ledger
+package base
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -14,7 +15,7 @@ func (s *DB) Today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
 	var zone string
 	if err := tx.QueryRow(ctx, "SELECT timezone FROM space WHERE id = "+CurSpace).Scan(&zone); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) { // not a member
-			err = ErrNotFound
+			err = terms.ErrNotFound
 		}
 		return time.Time{}, err
 	}
@@ -71,17 +72,17 @@ func Ends(from, to time.Time, months int) (days []time.Time) {
 }
 
 // Day is today as a Date.
-func (s *DB) Day(ctx context.Context, tx pgx.Tx) (Date, error) {
+func (s *DB) Day(ctx context.Context, tx pgx.Tx) (terms.Date, error) {
 	t, err := s.Today(ctx, tx)
-	return Date(t.Format(time.DateOnly)), err
+	return terms.Date(t.Format(time.DateOnly)), err
 }
 
-func AddDays(d Date, n int) Date {
+func AddDays(d terms.Date, n int) terms.Date {
 	t, err := time.Parse(time.DateOnly, string(d))
 	if err != nil {
 		return d
 	}
-	return Date(t.AddDate(0, 0, n).Format(time.DateOnly))
+	return terms.Date(t.AddDate(0, 0, n).Format(time.DateOnly))
 }
 
 // AddMonths keeps the day, or takes the last one of a month that is too short.

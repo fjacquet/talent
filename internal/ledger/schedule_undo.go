@@ -10,6 +10,8 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -22,8 +24,8 @@ type scheduleChange struct {
 
 func scheduleChangeOf(ctx context.Context, tx pgx.Tx, seq int64) (*scheduleChange, error) {
 	var c scheduleChange
-	err := tx.QueryRow(ctx, "SELECT object_id, action, before, after FROM change_log WHERE space_id = "+CurSpace+
-		" AND seq = $1 AND author = "+CurUser+" AND object = 'schedule'", seq).Scan(&c.id, &c.action, &c.before, &c.after)
+	err := tx.QueryRow(ctx, "SELECT object_id, action, before, after FROM change_log WHERE space_id = "+base.CurSpace+
+		" AND seq = $1 AND author = "+base.CurUser+" AND object = 'schedule'", seq).Scan(&c.id, &c.action, &c.before, &c.after)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -47,7 +49,7 @@ func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*
 	for {
 		var found *int64
 		if err := tx.QueryRow(ctx, `SELECT greatest(last_undoable($1), (SELECT max(c.seq) FROM change_log c
-			WHERE c.space_id = `+CurSpace+` AND c.author = `+CurUser+` AND c.object = 'schedule' AND c.undoes IS NULL
+			WHERE c.space_id = `+base.CurSpace+` AND c.author = `+base.CurUser+` AND c.object = 'schedule' AND c.undoes IS NULL
 			AND ($1::bigint IS NULL OR c.seq < $1) AND NOT EXISTS (SELECT FROM change_log u
 				WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)))`, before).Scan(&found); err != nil || found == nil {
 			return nil, err
@@ -79,8 +81,8 @@ func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*
 func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, seq int64, c *scheduleChange) (bool, error) {
 	// What they wrote may read the same, or differ only where a category has gone since.
 	var others bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log o WHERE o.space_id = `+CurSpace+`
-		AND o.object = 'schedule' AND o.object_id = $1 AND o.seq > $2 AND o.author <> `+CurUser+`
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log o WHERE o.space_id = `+base.CurSpace+`
+		AND o.object = 'schedule' AND o.object_id = $1 AND o.seq > $2 AND o.author <> `+base.CurUser+`
 		AND o.action <> 'run' AND o.undoes IS NULL AND NOT EXISTS (SELECT FROM change_log u
 		  WHERE u.space_id = o.space_id AND u.undoes = o.seq))`, c.id, seq).Scan(&others); err != nil || others {
 		return false, err
@@ -133,7 +135,7 @@ func namesGone(ctx context.Context, tx pgx.Tx, seq int64, side string) (yes bool
 		  ELSE x.data #> '{schedule,template,splits}' END, '[]')
 		  -- The category of a fee is beside the lines of a series.
 		  || jsonb_build_array(jsonb_build_object('category_id', x.data #>> '{schedule,template,fee_category_id}'))) line
-		WHERE l.space_id = `+CurSpace+` AND l.seq = $1 AND l.object IN ('operation', 'schedule')
+		WHERE l.space_id = `+base.CurSpace+` AND l.seq = $1 AND l.object IN ('operation', 'schedule')
 		  AND line ->> 'category_id' IS NOT NULL
 		  AND CASE l.object WHEN 'operation' THEN NOT EXISTS (SELECT FROM category g
 		      WHERE g.space_id = l.space_id AND g.id = (line ->> 'category_id')::uuid)
@@ -169,7 +171,7 @@ func (s *Service) writtenSince(ctx context.Context, tx pgx.Tx, c *scheduleChange
 func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64, c *scheduleChange) error {
 	var who uuid.UUID
 	of := c.series()
-	if err := tx.QueryRow(ctx, "SELECT "+CurUser).Scan(&who); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT "+base.CurUser).Scan(&who); err != nil {
 		return err
 	}
 	was, is := c.before.Series, c.after.Series
@@ -193,7 +195,7 @@ func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64
 		if is != nil {
 			list, err := s.loadSeries(ctx, tx, c.id)
 			if err != nil || len(list) != 1 {
-				return cmp.Or(err, ErrNotFound)
+				return cmp.Or(err, terms.ErrNotFound)
 			}
 			x.Version, x.Stopped = list[0].Version+1, list[0].Stopped
 			if err := removeMarks(ctx, tx, c.id, c.after.Marks); err != nil {
