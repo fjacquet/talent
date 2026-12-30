@@ -152,7 +152,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 			switch values, known := h.worth([]string{string(day)}); {
 			case !known[0]:
 			case values[0] == nil:
-				a.unpriced(h)
+				unpriced(a, h)
 			default:
 				add(*values[0])
 			}
@@ -170,7 +170,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 	return nil
 }
 
-func (a *Account) unpriced(h *held) {
+func unpriced(a *Account, h *held) {
 	a.Unpriced = append(a.Unpriced, Unpriced{h.currency, h.name})
 }
 

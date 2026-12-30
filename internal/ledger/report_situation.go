@@ -170,7 +170,7 @@ func changes(then, now []part) []SituationLine {
 
 // entered says that securities of h were entered or taken out by hand after since, up to upTo: what
 // that changes is neither gain nor loss, and nothing is estimated.
-func (h *held) entered(since, upTo string) bool {
+func entered(h *held, since, upTo string) bool {
 	return slices.ContainsFunc(h.trades, func(t invest.Trade) bool {
 		return t.Day > since && t.Day <= upTo && (t.Kind == "in" || t.Kind == "out")
 	})
@@ -253,7 +253,7 @@ func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*held, curren
 				return p
 			}
 			p := value(values[1])
-			p.entered = h.entered(days[0], upTo)
+			p.entered = entered(h, days[0], upTo)
 			p.paidIn = currencies[account]
 			for _, t := range h.trades {
 				m := paid[t.ID]
