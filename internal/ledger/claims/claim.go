@@ -475,9 +475,9 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *entri
 	return s.entries.ApplyTx(ctx, tx, seq, "update", o, &next, 0)
 }
 
-// OpenTx are the open claims of the accounts ids that have waited long, among those that the caller
+// LateTx are the open claims of the accounts ids that have waited long, among those that the caller
 // reads. It asks for no level: the caller chooses the accounts.
-func (s *Service) OpenTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
+func (s *Service) LateTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
 	list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err
