@@ -40,8 +40,8 @@ type Service struct {
 	// choosing holds who has a run of ChooseQuotes; tried, the day a holding was last searched.
 	choosing, tried sync.Map
 
-	markets markets
-	indices []index
+	markets MarketState
+	indices []Index
 
 	db *base.DB
 	// Suggests says that an AI service is set: previews then say how many merchants it could be asked about.
@@ -58,7 +58,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 	if s.namesService, err = names.New(books); err != nil {
 		panic(err) // the files are part of the program, and a test reads them
 	}
-	if s.indices, err = readIndices(defaultIndices); err != nil {
+	if s.indices, err = ReadIndices(DefaultIndices); err != nil {
 		panic(err) // the same
 	}
 	return s
@@ -68,9 +68,9 @@ func New(db *store.Store, now func() time.Time) *Service {
 type positions struct{ s *Service }
 
 func (p positions) AddValues(ctx context.Context, tx pgx.Tx, list []accounts.Account) error {
-	return p.s.addValues(ctx, tx, list)
+	return p.s.AddValues(ctx, tx, list)
 }
 
 func (p positions) HoldsPositions(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
-	return p.s.holdsPositions(ctx, tx, account)
+	return p.s.HoldsPositions(ctx, tx, account)
 }

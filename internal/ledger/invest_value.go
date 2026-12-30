@@ -20,15 +20,18 @@ import (
 // What the positions add to the accounts, the totals and the net worth. Each position is valued in the
 // currency of its last price and rounded there; nothing is converted.
 
-// held is one holding as valuation_facts gives it.
-type held struct {
-	name, currency string
-	trades         []invest.Trade
-	prices         []invest.Price
+// Held is one holding as valuation_facts gives it.
+type Held struct {
+	// Name and Currency are those of the holding.
+	Name, Currency string
+	// Trades are the movements of the holding.
+	Trades []invest.Trade
+	prices []invest.Price
 }
 
-// facts reads what the values of accounts are computed from: the database gives it to who reads them.
-func (s *Service) facts(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID) (map[uuid.UUID][]*held, error) {
+// FactsTx reads what the values of accounts are computed from: the database gives it to who reads them, so
+// there is no right to check first.
+func (s *Service) FactsTx(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID) (map[uuid.UUID][]*Held, error) {
 	rows, err := tx.Query(ctx, `SELECT a, f.pos, f.name, f.currency, f.day::text, f.entered,
 		coalesce(f.trade::text, ''), coalesce(f.kind, ''), f.quantity::text, f.per::text, f.amount::text, f.price::text,
 		coalesce(f.unit, '')
@@ -36,13 +39,13 @@ func (s *Service) facts(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID) (m
 	if err != nil {
 		return nil, err
 	}
-	out := map[uuid.UUID][]*held{}
+	out := map[uuid.UUID][]*Held{}
 	var account uuid.UUID
 	var pos, last int64
 	var name, currency, day, id, kind, unit string
 	var entered *time.Time
 	var quantity, per, amount, price *string
-	var h *held
+	var h *Held
 	number := func(s *string) *big.Rat {
 		r := new(big.Rat)
 		if s != nil {
@@ -53,36 +56,36 @@ func (s *Service) facts(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID) (m
 	_, err = pgx.ForEachRow(rows, []any{&account, &pos, &name, &currency, &day, &entered, &id, &kind, &quantity, &per, &amount,
 		&price, &unit}, func() error {
 		if len(out[account]) == 0 || pos != last {
-			h = &held{name: name, currency: currency}
+			h = &Held{Name: name, Currency: currency}
 			out[account], last = append(out[account], h), pos
 		}
 		if kind == "" {
 			p := invest.Price{Day: day, Price: number(price)}
-			if unit != h.currency {
+			if unit != h.Currency {
 				p.Currency = unit
 			}
 			h.prices = append(h.prices, p)
 			return nil
 		}
-		h.trades = append(h.trades, invest.Trade{ID: id, Day: day, Kind: kind, Quantity: number(quantity), Per: number(per),
+		h.Trades = append(h.Trades, invest.Trade{ID: id, Day: day, Kind: kind, Quantity: number(quantity), Per: number(per),
 			Amount: number(amount), Entered: *entered})
 		return nil
 	})
 	return out, err
 }
 
-// worth is the value of one holding at the end of each of days: nil where it is unknown, and known
+// Worth is the value of one holding at the end of each of days: nil where it is unknown, and known
 // false before its first movement.
-func (h *held) worth(days []string) (values []*money.Money, known []bool) {
+func (h *Held) Worth(days []string) (values []*money.Money, known []bool) {
 	values, known = make([]*money.Money, len(days)), make([]bool, len(days))
-	for i, q := range invest.Quantities(h.trades, days) {
-		known[i] = slices.ContainsFunc(h.trades, func(t invest.Trade) bool { return t.Day <= days[i] })
+	for i, q := range invest.Quantities(h.Trades, days) {
+		known[i] = slices.ContainsFunc(h.Trades, func(t invest.Trade) bool { return t.Day <= days[i] })
 		if !known[i] {
 			continue
 		}
-		v, currency := new(big.Rat), h.currency
+		v, currency := new(big.Rat), h.Currency
 		if q.Sign() != 0 {
-			p, ok := invest.Latest(h.trades, h.prices, days[i])
+			p, ok := invest.Latest(h.Trades, h.prices, days[i])
 			if !ok {
 				continue
 			}
@@ -94,10 +97,10 @@ func (h *held) worth(days []string) (values []*money.Money, known []bool) {
 	return values, known
 }
 
-// addValues gives each account of securities the value of its positions, per currency. Who reads the
-// account has it computed here, with the names; who sees its balance alone gets the totals, which the
-// database adds up.
-func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []accounts.Account) error {
+// AddValues gives each account of securities the value of its positions, per currency. Who reads the account
+// has it computed here, with the names; who sees its balance alone gets the totals, which the database adds
+// up. list must be accounts that the caller sees, with its Level on each.
+func (s *Service) AddValues(ctx context.Context, tx pgx.Tx, list []accounts.Account) error {
 	var read []uuid.UUID
 	for _, a := range list {
 		if a.Type == "invest" && a.Level != terms.LevelNames[terms.LevelBalance] {
@@ -112,9 +115,9 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []accounts.Acco
 	if err != nil {
 		return err
 	}
-	var of map[uuid.UUID][]*held
+	var of map[uuid.UUID][]*Held
 	if len(read) > 0 {
-		if of, err = s.facts(ctx, tx, read); err != nil {
+		if of, err = s.FactsTx(ctx, tx, read); err != nil {
 			return err
 		}
 	}
@@ -151,7 +154,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []accounts.Acco
 			}
 		}
 		for _, h := range of[a.ID] {
-			switch values, known := h.worth([]string{string(day)}); {
+			switch values, known := h.Worth([]string{string(day)}); {
 			case !known[0]:
 			case values[0] == nil:
 				unpriced(a, h)
@@ -159,7 +162,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []accounts.Acco
 				add(*values[0])
 			}
 		}
-		for _, currency := range sortedKeys(sums) {
+		for _, currency := range SortedKeys(sums) {
 			if m, ok := sums[currency].Money(currency); ok {
 				a.Values = append(a.Values, m)
 			} else {
@@ -172,8 +175,9 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []accounts.Acco
 	return nil
 }
 
-func unpriced(a *accounts.Account, h *held) {
-	a.Unpriced = append(a.Unpriced, accounts.Unpriced{Currency: h.currency, Name: h.name})
+func unpriced(a *accounts.Account, h *Held) {
+	a.Unpriced = append(a.Unpriced, accounts.Unpriced{Currency: h.Currency, Name: h.Name})
 }
 
-func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
+// SortedKeys are the keys of m in order.
+func SortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }

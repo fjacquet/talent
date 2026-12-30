@@ -20,14 +20,16 @@ type tradeStep struct {
 }
 
 type tradeUndo struct {
-	trades     []tradeStep
-	operations []Reversal
+	trades []tradeStep
+	// Operations are those of the movements, as they will be taken back.
+	Operations []Reversal
 	// openings are those that came with the movement: they go back with it.
 	openings []accounts.MovedOpening
 }
 
-// isTradeAction reports that the action seq wrote a movement.
-func isTradeAction(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
+// IsTradeActionTx reports that the action seq wrote a movement. It looks only at what the caller wrote: there
+// is nothing to check first.
+func IsTradeActionTx(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
 	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM change_log WHERE space_id = "+base.CurSpace+
 		" AND seq = $1 AND author = "+base.CurUser+" AND object = 'trade')", seq).Scan(&yes)
 	return yes, err
@@ -111,7 +113,7 @@ func stillLeft(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, curr
 // describe, it gives what the preview says of it, a reason or not.
 func (s *Service) checkTradeStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, done loggedObjects, describe bool) (
 	step tradeStep, undone *UndoneTrade, reason string, err error) {
-	list, err := s.trades(ctx, tx, "t.id = $1", id)
+	list, err := s.TradesTx(ctx, tx, "t.id = $1", id)
 	if err != nil {
 		return step, nil, "", err
 	}
@@ -126,7 +128,7 @@ func (s *Service) checkTradeStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 	}
 	if describe {
 		undone = &short
-		held, err := s.holdings(ctx, tx, "h.id = $1", shown.Holding)
+		held, err := s.HoldingsTx(ctx, tx, "h.id = $1", shown.Holding)
 		if err != nil {
 			return step, undone, "", err
 		}
@@ -148,7 +150,7 @@ func (s *Service) checkTradeStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 			return step, undone, "", err
 		}
 		t.Version = latest + 1
-		if held, err := s.holdings(ctx, tx, "h.id = $1", t.Holding); err != nil {
+		if held, err := s.HoldingsTx(ctx, tx, "h.id = $1", t.Holding); err != nil {
 			return step, undone, "", err
 		} else if len(held) == 0 {
 			return step, undone, "gone", nil
@@ -204,8 +206,9 @@ func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 	return step, "", nil
 }
 
-// checkTrade reads an action on movements and checks all of it, as check does for operations.
-func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, u tradeUndo, err error) {
+// CheckTradeTx reads an action on movements and checks all of it, as check does for operations; it requires
+// edit on every account itself.
+func (s *Service) CheckTradeTx(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, u tradeUndo, err error) {
 	block := func(reason string) (UndoPreview, tradeUndo, error) {
 		p.Possible, p.Reason, p.Restores = false, reason, nil
 		return p, tradeUndo{}, nil
@@ -253,7 +256,7 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 		if step.Target != nil {
 			p.Restores = append(p.Restores, *step.Target)
 		}
-		u.operations = append(u.operations, step)
+		u.Operations = append(u.Operations, step)
 	}
 	var closed bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+base.CurSpace+
@@ -275,9 +278,10 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 	return p, u, nil
 }
 
-// takeBackTrade writes the undo of the action seq under the number next.
-func (s *Service) takeBackTrade(ctx context.Context, tx pgx.Tx, next, seq int64) error {
-	_, u, err := s.checkTrade(ctx, tx, seq)
+// TakeBackTradeTx writes the undo of the action seq under the number next; it checks it again with
+// CheckTradeTx, rights included.
+func (s *Service) TakeBackTradeTx(ctx context.Context, tx pgx.Tx, next, seq int64) error {
+	_, u, err := s.CheckTradeTx(ctx, tx, seq)
 	if err != nil {
 		return err
 	}
@@ -287,10 +291,10 @@ func (s *Service) takeBackTrade(ctx context.Context, tx pgx.Tx, next, seq int64)
 		switch {
 		case step.target == nil:
 			holdings = append(holdings, step.current.Holding)
-			err = deleteTrade(ctx, tx, step.id)
+			err = DeleteTradeTx(ctx, tx, step.id)
 		case step.current == nil:
 			holdings = append(holdings, step.target.Holding)
-			err = s.insertTrade(ctx, tx, *step.target)
+			err = s.InsertTradeTx(ctx, tx, *step.target)
 		default:
 			holdings = append(holdings, step.target.Holding)
 			err = s.updateTrade(ctx, tx, *step.target)
@@ -298,11 +302,11 @@ func (s *Service) takeBackTrade(ctx context.Context, tx pgx.Tx, next, seq int64)
 		if err != nil {
 			return err
 		}
-		if err := recordTrade(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
+		if err := RecordTradeTx(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
 			return err
 		}
 	}
-	for _, step := range u.operations {
+	for _, step := range u.Operations {
 		if err := s.ApplyOwnedTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
 			return err
 		}
@@ -316,7 +320,7 @@ func (s *Service) takeBackTrade(ctx context.Context, tx pgx.Tx, next, seq int64)
 			return err
 		}
 	}
-	if err := s.checkHeld(ctx, tx, holdings...); err != nil {
+	if err := s.CheckHeldTx(ctx, tx, holdings...); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE")

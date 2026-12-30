@@ -193,7 +193,7 @@ func (r *restoring) holdings() error {
 		if err != nil {
 			return err
 		}
-		quote, err := cleanQuoteSymbol(h.QuoteSymbol)
+		quote, err := CleanQuoteSymbol(h.QuoteSymbol)
 		if err != nil {
 			return err
 		}

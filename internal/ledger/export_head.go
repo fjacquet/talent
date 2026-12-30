@@ -229,9 +229,9 @@ func (s *Service) exportSchedules(ctx context.Context, tx pgx.Tx, doc *Document)
 // exportInvestments reads the holdings, their trades and what is known of their prices.
 func (s *Service) exportInvestments(ctx context.Context, tx pgx.Tx, doc *Document) (err error) {
 	query := asking(ctx, tx, &err)
-	doc.Holdings, err = s.holdings(ctx, tx, "true")
+	doc.Holdings, err = s.HoldingsTx(ctx, tx, "true")
 	if err == nil {
-		doc.Trades, err = s.trades(ctx, tx, "true")
+		doc.Trades, err = s.TradesTx(ctx, tx, "true")
 		// The operation says what the account paid.
 		for i := range doc.Trades {
 			doc.Trades[i].Money = nil

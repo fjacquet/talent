@@ -99,7 +99,7 @@ func (s *Service) positions(ctx context.Context, tx pgx.Tx, d *importDraft) erro
 			accounts = append(accounts, *a.account)
 		}
 	}
-	held, err := s.holdings(ctx, tx, "h.account_id = ANY($1)", accounts)
+	held, err := s.HoldingsTx(ctx, tx, "h.account_id = ANY($1)", accounts)
 	if err != nil {
 		return err
 	}
@@ -175,7 +175,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 			accounts = append(accounts, r.account)
 		}
 	}
-	trades, err := s.trades(ctx, tx, "t.account_id = ANY($1) AND NOT t.cancelled", accounts)
+	trades, err := s.TradesTx(ctx, tx, "t.account_id = ANY($1) AND NOT t.cancelled", accounts)
 	if err != nil {
 		return err
 	}
@@ -292,18 +292,18 @@ func (s *Service) sellWhatIsHeld(ctx context.Context, tx pgx.Tx, d *importDraft)
 	for _, p := range d.positions {
 		var held, asked []invest.Trade
 		if !p.new {
-			list, err := s.trades(ctx, tx, "t.holding_id = $1", p.ID)
+			list, err := s.TradesTx(ctx, tx, "t.holding_id = $1", p.ID)
 			if err != nil {
 				return err
 			}
-			held = movements(list)
+			held = Movements(list)
 		}
 		for _, r := range of[p] {
 			t, err := r.trade(p.Currency)
 			if err != nil {
 				return err
 			}
-			asked = append(asked, t.movement())
+			asked = append(asked, t.Movement())
 		}
 		for _, i := range invest.Oversold(held, asked) {
 			of[p][i].refuse("oversold")
@@ -398,10 +398,10 @@ func (s *Service) writeMovement(ctx context.Context, tx pgx.Tx, seq int64, r *im
 	if o != nil {
 		t.Operation = &o.ID
 	}
-	if err := s.insertTrade(ctx, tx, t); err != nil {
+	if err := s.InsertTradeTx(ctx, tx, t); err != nil {
 		return uuid.Nil(), err
 	}
-	return p.ID, recordTrade(ctx, tx, seq, "create", nil, &t, 0)
+	return p.ID, RecordTradeTx(ctx, tx, seq, "create", nil, &t, 0)
 }
 
 // movementLines are the lines of the money of a movement that the import writes.
@@ -410,7 +410,7 @@ func (s *Service) movementLines(ctx context.Context, tx pgx.Tx, r *importRow) ([
 	if err != nil {
 		return nil, err
 	}
-	return s.moneyLines(ctx, tx, draftTrade{rows: []Trade{t}, paid: r.amount, account: r.account}, nil)
+	return s.MoneyLinesTx(ctx, tx, DraftTrade{Rows: []Trade{t}, Paid: r.amount, Account: r.account}, nil)
 }
 
 // chargeCategory is that of money alone of a file of securities.
@@ -481,7 +481,7 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 	if len(ids) == 0 {
 		return u, true, nil
 	}
-	if u.trades, err = s.trades(ctx, tx, "t.id = ANY($1)", ids); err != nil {
+	if u.trades, err = s.TradesTx(ctx, tx, "t.id = ANY($1)", ids); err != nil {
 		return u, false, err
 	}
 	if len(u.trades) != len(ids) {
@@ -493,7 +493,7 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 			return u, false, err
 		}
 		var closed bool
-		if err := notClosed(ctx, tx, t.Account); errors.As(err, new(*terms.ErrConflict)) {
+		if err := NotClosedTx(ctx, tx, t.Account); errors.As(err, new(*terms.ErrConflict)) {
 			closed = true
 		} else if err != nil {
 			return u, false, err
@@ -506,12 +506,12 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 		}
 	}
 	for _, h := range holdings {
-		list, err := s.trades(ctx, tx, "t.holding_id = $1", h)
+		list, err := s.TradesTx(ctx, tx, "t.holding_id = $1", h)
 		if err != nil {
 			return u, false, err
 		}
 		list = slices.DeleteFunc(list, func(t Trade) bool { return versions[t.ID] != 0 })
-		if _, err := invest.Compute(movements(list), nil); errors.Is(err, invest.ErrOversold) {
+		if _, err := invest.Compute(Movements(list), nil); errors.Is(err, invest.ErrOversold) {
 			return u, false, nil
 		} else if err != nil {
 			return u, false, err
@@ -531,15 +531,15 @@ func (s *Service) takeBackTrades(ctx context.Context, tx pgx.Tx, next, seq int64
 		return base.Conflict("undo_changed")
 	}
 	for i := range u.trades {
-		if err := deleteTrade(ctx, tx, u.trades[i].ID); err != nil {
+		if err := DeleteTradeTx(ctx, tx, u.trades[i].ID); err != nil {
 			return err
 		}
-		if err := recordTrade(ctx, tx, next, "undo", &u.trades[i], nil, seq); err != nil {
+		if err := RecordTradeTx(ctx, tx, next, "undo", &u.trades[i], nil, seq); err != nil {
 			return err
 		}
 	}
 	for _, id := range u.created {
-		list, err := s.holdings(ctx, tx, `h.id = $1
+		list, err := s.HoldingsTx(ctx, tx, `h.id = $1
 			AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = h.space_id AND t.holding_id = h.id)
 			AND NOT EXISTS (SELECT FROM price p WHERE p.space_id = h.space_id AND p.holding_id = h.id)`, id)
 		if err != nil || len(list) == 0 {
@@ -561,7 +561,7 @@ func (s *Service) takeBackTrades(ctx context.Context, tx pgx.Tx, next, seq int64
 		}
 	}
 	for i, was := range u.renamed {
-		list, err := s.holdings(ctx, tx, "h.id = $1 AND h.name = $2", was.ID, u.renames[i])
+		list, err := s.HoldingsTx(ctx, tx, "h.id = $1 AND h.name = $2", was.ID, u.renames[i])
 		if err != nil {
 			return err
 		}

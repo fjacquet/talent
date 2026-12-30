@@ -166,7 +166,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	}
 	// Two files read meanwhile say nothing: what was written is checked once more, under the lock.
 	slices.SortFunc(c.moved, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-	if err := s.checkHeld(ctx, tx, slices.Compact(c.moved)...); err != nil {
+	if err := s.CheckHeldTx(ctx, tx, slices.Compact(c.moved)...); err != nil {
 		return c.out, err
 	}
 	if err := insertBankLines(ctx, tx, d.id, c.lines); err != nil {

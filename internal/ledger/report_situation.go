@@ -172,8 +172,8 @@ func changes(then, now []part) []SituationLine {
 
 // entered says that securities of h were entered or taken out by hand after since, up to upTo: what
 // that changes is neither gain nor loss, and nothing is estimated.
-func entered(h *held, since, upTo string) bool {
-	return slices.ContainsFunc(h.trades, func(t invest.Trade) bool {
+func entered(h *Held, since, upTo string) bool {
+	return slices.ContainsFunc(h.Trades, func(t invest.Trade) bool {
 		return t.Day > since && t.Day <= upTo && (t.Kind == "in" || t.Kind == "out")
 	})
 }
@@ -234,7 +234,7 @@ func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]str
 // holdingParts gives what each holding is worth on the two days, now and then; currencies are those of
 // the accounts, in which their buys and sales were paid. An account closed by the first day, or opened
 // after upTo, has none.
-func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*held, currencies map[uuid.UUID]string,
+func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*Held, currencies map[uuid.UUID]string,
 	paid map[string]movement, days []string, upTo string) (now, then []part) {
 	for account, holdings := range of {
 		// The positions of an account closed since are empty today.
@@ -242,13 +242,13 @@ func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*held, curren
 			continue
 		}
 		for i, h := range holdings {
-			values, known := h.worth(days)
+			values, known := h.Worth(days)
 			if !known[1] {
 				continue
 			}
 			// The part of a value that is unknown is in the currency of the holding.
 			value := func(v *money.Money) part {
-				p := part{of: partKey{account, i + 1}, currency: h.currency}
+				p := part{of: partKey{account, i + 1}, currency: h.Currency}
 				if v != nil {
 					p.currency, p.amount = v.Currency, &v.Amount
 				}
@@ -257,7 +257,7 @@ func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*held, curren
 			p := value(values[1])
 			p.entered = entered(h, days[0], upTo)
 			p.paidIn = currencies[account]
-			for _, t := range h.trades {
+			for _, t := range h.Trades {
 				m := paid[t.ID]
 				if m.swap != "" && t.Day > days[0] && t.Day <= upTo {
 					p.swaps = append(p.swaps, m.swap)

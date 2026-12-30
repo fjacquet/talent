@@ -309,7 +309,7 @@ func (s *Service) balancesOf(condition string) string {
 
 // securities reads the accounts of securities of the line that the caller reads, with their opening day
 // and their closing day, "" when open, and what their positions are computed from.
-func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (map[uuid.UUID][2]string, map[uuid.UUID][]*held, error) {
+func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (map[uuid.UUID][2]string, map[uuid.UUID][]*Held, error) {
 	rows, err := tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+closedOn+"::text, '')"+Counted+
 		" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(1)+s.db.AtRead()+" AND a.type = 'invest'", q.Account)
 	if err != nil {
@@ -324,7 +324,7 @@ func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (m
 	}); err != nil {
 		return nil, nil, err
 	}
-	of, err := s.facts(ctx, tx, slices.Collect(maps.Keys(open)))
+	of, err := s.FactsTx(ctx, tx, slices.Collect(maps.Keys(open)))
 	return open, of, err
 }
 
@@ -557,19 +557,19 @@ type valuation struct {
 
 // valuations gives what the holdings were worth on each day of texts on which their account, opened and
 // closed as open says, was there; the last day takes what is dated up to upTo.
-func valuations(of map[uuid.UUID][]*held, open map[uuid.UUID][2]string, texts []string, upTo string) (out []valuation) {
+func valuations(of map[uuid.UUID][]*Held, open map[uuid.UUID][2]string, texts []string, upTo string) (out []valuation) {
 	// The day that each step takes things up to.
 	until := slices.Clone(texts)
 	until[len(until)-1] = upTo
 	for account, holdings := range of {
 		for _, h := range holdings {
-			values, known := h.worth(until)
+			values, known := h.Worth(until)
 			for i, day := range texts {
 				if !known[i] || until[i] < open[account][0] || open[account][1] != "" && open[account][1] <= day {
 					continue
 				}
 				// A value is in the currency of its price, which may not be that of the holding.
-				v := valuation{currency: h.currency, day: day, name: h.name, value: values[i]}
+				v := valuation{currency: h.Currency, day: day, name: h.Name, value: values[i]}
 				if v.value != nil {
 					v.currency = v.value.Currency
 				}
@@ -609,7 +609,7 @@ func netPointsOf(cash []cashSum, held []valuation, securities bool) netPoints {
 func netWorthLines(points netPoints, texts []string) ([]NetWorthLine, []string) {
 	lines, bad := map[string][]NetWorthPoint{}, map[string]bool{}
 	for currency, byDay := range points {
-		held := sortedKeys(byDay)
+		held := SortedKeys(byDay)
 		for _, day := range texts {
 			// A step between two figures on which no account was open is a point without one.
 			if day < held[0] || day > held[len(held)-1] {

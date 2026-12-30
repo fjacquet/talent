@@ -254,7 +254,7 @@ func (t *taxSums) spoil(currency string) {
 // totals are in the order of the currencies; outOfRange are those that no amount holds.
 func (t *taxSums) totals() (list []money.Money, outOfRange []string) {
 	list = []money.Money{}
-	for _, currency := range sortedKeys(t.sums) {
+	for _, currency := range SortedKeys(t.sums) {
 		if m, ok := t.sums[currency].Money(currency); !ok {
 			outOfRange = append(outOfRange, currency)
 		} else if !t.spoilt[currency] {
@@ -472,19 +472,19 @@ func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, open []taxAccountR
 			names[a.ID], ids = a.Name, append(ids, a.ID)
 		}
 	}
-	list, err := s.holdings(ctx, tx, "h.account_id = ANY($1)", ids)
+	list, err := s.HoldingsTx(ctx, tx, "h.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	trades, err := s.trades(ctx, tx, "t.account_id = ANY($1)", ids)
+	trades, err := s.TradesTx(ctx, tx, "t.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	prices, err := s.storedPrices(ctx, tx, "p.account_id = ANY($1)", ids)
+	prices, err := s.StoredPricesTx(ctx, tx, "p.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	splits, err := s.splitFacts(ctx, tx, "p.account_id = ANY($1)", ids)
+	splits, err := s.SplitFactsTx(ctx, tx, "p.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}

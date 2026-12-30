@@ -39,9 +39,9 @@ func closesOf(pairs ...string) []quotes.Close {
 	return out
 }
 
-func indices(t *testing.T) []index {
+func indices(t *testing.T) []Index {
 	t.Helper()
-	list, err := readIndices(defaultIndices)
+	list, err := ReadIndices(DefaultIndices)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,12 +49,12 @@ func indices(t *testing.T) []index {
 }
 
 func TestReadIndices(t *testing.T) {
-	want := []index{{"^SSMI", "SMI", false}, {"^GSPC", "S&P 500", false}, {"BTC-USD", "Bitcoin", true}}
+	want := []Index{{"^SSMI", "SMI", false}, {"^GSPC", "S&P 500", false}, {"BTC-USD", "Bitcoin", true}}
 	if got := indices(t); !slices.Equal(got, want) {
 		t.Errorf("list %v", got)
 	}
 	for _, bad := range []string{"", "^SSMI", "^SSMI;", "a/b;Name", "AAA;A;coin", "AAA;A\nAAA;B"} {
-		if _, err := readIndices([]byte(bad)); err == nil {
+		if _, err := ReadIndices([]byte(bad)); err == nil {
 			t.Errorf("%q read", bad)
 		}
 	}
@@ -91,7 +91,7 @@ func TestIndicesStopWhenRefused(t *testing.T) {
 }
 
 func TestIndicesAreClaimedOnceADay(t *testing.T) {
-	var m markets
+	var m MarketState
 	if !m.claim("2026-04-15") {
 		t.Fatal("first")
 	}
