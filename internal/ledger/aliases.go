@@ -5,9 +5,14 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/export"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/tax"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
@@ -87,6 +92,37 @@ type (
 	StoredPrice     = securities.StoredPrice
 	Trade           = securities.Trade
 	TradeInput      = securities.TradeInput
+	NetWorthQuery   = reports.NetWorthQuery
+	ReportSettings  = reports.ReportSettings
+	Section         = reports.Section
+	Situation       = reports.Situation
+	SpendingQuery   = reports.SpendingQuery
+	SpendingReport  = reports.SpendingReport
+	Rule            = plan.Rule
+	Schedule        = plan.Schedule
+	ScheduleInput   = plan.ScheduleInput
+	Template        = plan.Template
+	TaxReport       = tax.TaxReport
+	AccountChoice   = imports.AccountChoice
+	CategoryChoice  = imports.CategoryChoice
+	Choice          = imports.Choice
+	EarlierStart    = imports.EarlierStart
+	ImportChoices   = imports.ImportChoices
+	ImportFile      = imports.ImportFile
+	ImportResult    = imports.ImportResult
+	ImportRule      = imports.ImportRule
+	ImportTarget    = imports.ImportTarget
+	NewAccount      = imports.NewAccount
+	OpeningChoice   = imports.OpeningChoice
+	Preview         = imports.Preview
+	PreviewAccount  = imports.PreviewAccount
+	PreviewRow      = imports.PreviewRow
+	Question        = imports.Question
+	RowChoice       = imports.RowChoice
+	SavedRule       = imports.SavedRule
+	Copy            = export.Copy
+	Document        = export.Document
+	ExportPayee     = export.ExportPayee
 )
 
 // Set gives a field of a patch a value; nil clears it.
@@ -104,6 +140,9 @@ const (
 	IDsInOrder  = entries.IDsInOrder
 
 	QuoteChoices = securities.QuoteChoices
+
+	ExportFormat  = export.ExportFormat
+	ExportVersion = export.ExportVersion
 )
 
 // The same values, for errors.Is.
@@ -119,4 +158,7 @@ var (
 	Titled       = names.Titled
 
 	ErrQuotesRefused = securities.ErrQuotesRefused
+
+	ReadExport  = export.ReadExport
+	DropRestore = export.DropRestore
 )

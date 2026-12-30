@@ -14,15 +14,10 @@ The books of a space. It is being split into layered packages, held to their lay
 | `loans` | Loan accounts: terms, table, instalments recorded; the computation is in `internal/loan` |
 | `budgets` | Budgets, periods, goals, provisions, running sums |
 | `securities` | Positions, movements, quotes, market indices; the computation itself is `internal/invest` |
+| `reports` | Spending and net worth, saved reports, the year, the situation since a month |
+| `plan` | Repeating operations and their undo, forecast, payments that come back, what is left to spend, average month |
+| `tax` | Tax file of a year under the codes of the canton of Vaud, what was paid into the pillar 3a |
+| `imports` | Bank and securities files, history of another application, preview, commit and undo of an import, rules of filing, merchant suggestions |
+| `export` | Export of a family as a ZIP, its restore, and the copy a device reads without network |
 
-What has not moved yet is in one Go package, where the file prefix says the domain.
-
-| Prefix | Domain |
-|---|---|
-| `import_` | Bank and securities files, history of another application, merchant suggestions |
-| `plan_` | Schedules, forecast, regular payments, what is left to spend, average month |
-| `tax_` | Tax file of a year, pension |
-| `export_` | Export as a ZIP, and reading it back |
-| `report_` | Saved reports, the year, the situation since a month |
-
-Without a prefix: undo, merge, what is left to do.
+The root keeps what crosses domains: undo, merge, what is left to do.

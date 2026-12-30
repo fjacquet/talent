@@ -1,0 +1,191 @@
+package imports_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+)
+
+// Invented data only.
+
+const (
+	enHead = "Date,Description,Bookkeeping No.,Fund,Amount,Currency,Number of Shares\n"
+	frHead = "Date,Description,Tenue des comptes n°,Nom du fonds,ISIN,Montant,Devise,Nombre d’actions\n"
+	fundA  = "XX0000000001"
+	fundB  = "XX0000000002"
+)
+
+func selma(rows ...string) []byte { return []byte(enHead + strings.Join(rows, "\n") + "\n") }
+
+var quarter = []string{
+	"2026-01-05,cash_transfer,1,,1000,CHF,",
+	"2026-01-06,trade,2," + fundA + ",-400,CHF,4",
+	"2026-01-06,stamp_duty,3," + fundA + ",-1,CHF,4",
+	"2026-01-07,trade,4," + fundB + ",-100,CHF,1",
+	"2026-02-02,dividend,5," + fundA + ",10,CHF,",
+	"2026-02-02,withholding_tax,6," + fundA + ",-3.50,CHF,",
+	"2026-02-03,selma_fee,7,,-2,CHF,",
+	"2026-03-02,trade,8," + fundB + ",120,CHF,1",
+}
+
+// held is the quantity of each position of an account, by name.
+func held(b ledgertest.Book, account uuid.UUID) map[string]string {
+	b.T.Helper()
+	p, err := b.Portfolio(ctx, b.Alice, &account)
+	b.Must(err)
+	out := map[string]string{}
+	for _, x := range p.Positions {
+		out[x.Name] = x.Quantity
+	}
+	return out
+}
+
+func wantHeld(t *testing.T, got map[string]string, pairs ...string) {
+	t.Helper()
+	ok := len(got) == len(pairs)/2
+	for i := 0; ok && i < len(pairs); i += 2 {
+		ok = got[pairs[i]] == pairs[i+1]
+	}
+	if !ok {
+		t.Fatalf("positions = %v, want %v", got, pairs)
+	}
+}
+
+func TestImportSecurities(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	_, err := b.DB.Super.Exec(ctx, "DELETE FROM talent.category")
+	b.Must(err)
+	b.Must(b.SeedCategories(ctx, b.Alice, "fr"))
+	p := b.PreviewFile(b.Alice, selma(quarter...))
+	if len(p.Accounts) != 1 || p.Accounts[0].Suggested.Type != "invest" || !p.Securities {
+		t.Fatalf("accounts = %+v", p.Accounts)
+	}
+	p = b.MakeAccounts(b.Alice, p)
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "new", "new", "new", "new")
+	// The positions to create are shown before anything is written.
+	if len(p.Positions) != 2 || p.Positions[0].Name != fundA || p.Rows[1].Trade == nil || p.Rows[1].Trade.Kind != "buy" ||
+		p.Rows[1].Trade.Quantity != "4" || p.Rows[1].Amount.String() != "-401.00" {
+		t.Fatalf("positions = %+v, row = %+v", p.Positions, p.Rows[1])
+	}
+	account := *p.Accounts[0].Account
+	r := b.Commit(b.Alice, p)
+	if r.Added != 6 || r.Awaiting != 1 {
+		t.Fatalf("result = %+v", r)
+	}
+	if got := b.Balance(b.Alice, account); got != "623.50" {
+		t.Fatalf("balance = %s", got)
+	}
+	wantHeld(t, held(b, account), fundA, "4", fundB, "0")
+	if n := b.RowCount("SELECT count(*) FROM talent.split WHERE account_id = $1 AND kind = 'category' AND category_id IS NULL", account); n != 0 {
+		t.Fatalf("%d lines without category", n)
+	}
+	if n := b.RowCount("SELECT count(*) FROM talent.trade WHERE kind = 'buy' AND fee = 1 AND amount = 400"); n != 1 {
+		t.Fatal("the duty is not the fee of its trade")
+	}
+	if n := b.RowCount("SELECT count(*) FROM talent.trade WHERE kind = 'dividend' AND amount = 10 AND fee = 3.5"); n != 1 {
+		t.Fatal("the tax is not that of its dividend")
+	}
+
+	// The same file, then an overlapping one: nothing twice.
+	again := b.PreviewFile(b.Alice, selma(quarter...))
+	ledgertest.Want(t, ledgertest.Decisions(again), "known", "known", "known", "known", "known", "known")
+	b.Commit(b.Alice, again)
+	more := append(quarter[3:len(quarter):len(quarter)], "2026-04-01,trade,9,"+fundA+",-50,CHF,0.5")
+	p, _ = b.Load(b.Alice, selma(more...))
+	ledgertest.Want(t, ledgertest.Decisions(p), "known", "known", "known", "known", "new")
+	// Then the same movements in French: known, and the position takes its name.
+	french := []byte(frHead + "2026-01-06,trade,900,Fonds Inventé," + fundA + ",-400,CHF,4\n" +
+		"2026-01-06,stamp_duty,901,Fonds Inventé," + fundA + ",-1,CHF,4\n")
+	p, _ = b.Load(b.Alice, french)
+	ledgertest.Want(t, ledgertest.Decisions(p), "known")
+	wantHeld(t, held(b, account), "Fonds Inventé", "4.5", fundB, "0")
+}
+
+// A file that starts midway sells what is not held: said, and never a negative position.
+func TestImportSaleOfMoreThanHeld(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	p, _ := b.Load(b.Alice, selma(
+		"2026-01-05,trade,1,"+fundA+",30,CHF,3",
+		"2026-01-06,trade,2,"+fundA+",-10,CHF,1",
+		"2026-01-07,trade,3,"+fundA+",20,CHF,2",
+		"2026-01-07,trade,4,"+fundA+",-10,CHF,1",
+		"2026-01-08,trade,5,"+fundA+",10,CHF,1"))
+	ledgertest.Want(t, ledgertest.Decisions(p), "rejected:oversold", "new", "new", "new", "rejected:oversold")
+	wantHeld(t, held(b, *p.Accounts[0].Account), fundA, "0")
+}
+
+// What was entered by hand is not entered again: joined when certain, asked when in doubt.
+func TestImportOfWhatWasEnteredByHand(t *testing.T) {
+	b, h := ledgertest.InvestBook(t)
+	b.Must(b.SeedCategories(ctx, b.Alice, "fr"))
+	isin := fundA
+	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: &isin})
+	b.Must(err)
+	sure := b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "2", "20.00", "1.00"))
+	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-10", "buy", "1", "10.00", ""))
+	p := b.PreviewFile(b.Alice, selma(
+		"2026-02-02,trade,1,"+fundA+",-20,CHF,2",
+		"2026-02-02,stamp_duty,2,"+fundA+",-1,CHF,2",
+		"2026-02-11,trade,3,"+fundA+",-10,CHF,1",
+		"2026-02-20,trade,4,"+fundA+",-30,CHF,3"))
+	if p.Accounts[0].Account == nil {
+		p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+			{Key: p.Accounts[0].Key, Currency: "CHF", Account: &b.Joint}}})
+		b.Must(err)
+	}
+	ledgertest.Want(t, ledgertest.Decisions(p), "link:match", "check:in_books", "new")
+	// The position is found by its ISIN and keeps the name typed.
+	if len(p.Positions) != 0 || p.Rows[0].Trade.Name != "Sample Fund" {
+		t.Fatalf("positions = %+v, row = %+v", p.Positions, p.Rows[0].Trade)
+	}
+	p = b.Choose(b.Alice, ledger.RowChoice{Position: p.Rows[1].Position, Choice: ledger.Choice{Link: p.Rows[1].Targets[0].Operation}})
+	b.Commit(b.Alice, p)
+	wantHeld(t, held(b, b.Joint), "Sample Fund", "6")
+	if b.TradeOf(sure.ID).Version != 1 {
+		t.Fatal("the movement entered by hand changed")
+	}
+	// Taking the import back leaves what was entered by hand.
+	list, err := b.Imports(ctx, b.Alice)
+	b.Must(err)
+	b.Must(b.UndoImport(ctx, b.Alice, list[0].ID))
+	wantHeld(t, held(b, b.Joint), "Sample Fund", "3")
+}
+
+func TestImportNeedsAnAccountOfSecurities(t *testing.T) {
+	b := ledgertest.New(t)
+	p := b.PreviewFile(b.Alice, selma(quarter[1]))
+	_, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &b.Joint}}})
+	var rule *ledger.ErrRule
+	if !errors.As(err, &rule) || rule.Code != "not_invest" {
+		t.Fatalf("error = %v", err)
+	}
+	_, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Create: &ledger.NewAccount{Name: "X", Type: "current"}}}})
+	if !errors.As(err, &rule) || rule.Code != "not_invest" {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestImportCrypto(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	file := []byte(ledgertest.CoinHead +
+		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"` + "\n" +
+		`BTC,Récompense de staking,"0,000000000000000001",,,,"6 janv. 2026, 10:00:00"` + "\n")
+	p, r := b.Load(b.Alice, file)
+	account := *p.Accounts[0].Account
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new")
+	if r.Added != 2 || count(b, b.Alice, account) != 1 {
+		t.Fatalf("result = %+v", r)
+	}
+	wantHeld(t, held(b, account), "BTC", "0.002000000000000001")
+	ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, file)), "known", "known")
+	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	if len(held(b, account)) != 0 {
+		t.Fatalf("left: %v", held(b, account))
+	}
+}

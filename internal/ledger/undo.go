@@ -8,7 +8,9 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -126,7 +128,7 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p entries.Un
 			// Nor can a series come back with a category that is gone.
 			for _, side := range []string{"before", "after"} {
 				if p.Schedule != nil && !stuck {
-					if stuck, err = NamesGoneTx(ctx, tx, *found, side); err != nil {
+					if stuck, err = plan.NamesGoneTx(ctx, tx, *found, side); err != nil {
 						return p, 0, nil, err
 					}
 				}
@@ -197,12 +199,12 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 	}
 	// An import is taken back in sets: it also leaves bank lines, may have moved an opening, and may
 	// have written movements.
-	id, moved, err := ImportOfTx(ctx, tx, seq)
+	id, moved, err := imports.ImportOfTx(ctx, tx, seq)
 	if err != nil {
 		return err
 	}
 	if id != nil {
-		if err := PatientTx(ctx, tx); err != nil {
+		if err := imports.PatientTx(ctx, tx); err != nil {
 			return err
 		}
 		return s.TakeBackImportTx(ctx, tx, next, seq, *id, moved, steps)
@@ -231,7 +233,7 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 			return err
 		}
 	}
-	if change, err := ScheduleChangeOfTx(ctx, tx, seq); err != nil {
+	if change, err := plan.ScheduleChangeOfTx(ctx, tx, seq); err != nil {
 		return err
 	} else if change != nil {
 		if err := s.TakeBackSeriesTx(ctx, tx, next, seq, change); err != nil {
@@ -275,7 +277,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p entries.Un
 		return p, nil, err
 	}
 	p.Action, p.ActionRef = done.action, done.ref
-	change, err := ScheduleChangeOfTx(ctx, tx, seq)
+	change, err := plan.ScheduleChangeOfTx(ctx, tx, seq)
 	if err != nil {
 		return p, nil, err
 	}
@@ -360,7 +362,7 @@ func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other b
 		}
 		return true, p, nil, err
 	}
-	if id, _, err := ImportOfTx(ctx, tx, seq); err != nil {
+	if id, _, err := imports.ImportOfTx(ctx, tx, seq); err != nil {
 		return false, p, nil, err
 	} else if id != nil {
 		p, steps, err = s.CheckImportTx(ctx, tx, seq, *id)
@@ -414,7 +416,7 @@ func readAction(ctx context.Context, tx pgx.Tx, seq int64) (done actionDone, err
 }
 
 // checkSeries gives why the series cannot go back to what it was before the action seq, or "".
-func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change *ScheduleChange) (string, error) {
+func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change *plan.ScheduleChange) (string, error) {
 	stands, err := s.SeriesStandsTx(ctx, tx, seq, change)
 	if err != nil {
 		return "", err
@@ -422,7 +424,7 @@ func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change 
 	if !stands {
 		return "changed", nil
 	}
-	if gone, err := NamesGoneTx(ctx, tx, seq, "before"); err != nil {
+	if gone, err := plan.NamesGoneTx(ctx, tx, seq, "before"); err != nil {
 		return "", err
 	} else if gone {
 		return "changed", nil
@@ -536,7 +538,7 @@ func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, acco
 
 // restoring completes the steps of done.ids with what each operation goes back to, and adds the removal
 // of what a new series has written since. restores is what will be there.
-func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *ScheduleChange, done actionDone,
+func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *plan.ScheduleChange, done actionDone,
 	latest map[uuid.UUID]int, steps []entries.Reversal) (all []entries.Reversal, restores []entries.Operation, err error) {
 	if change != nil && change.Before.Series == nil {
 		later, err := s.WrittenSinceTx(ctx, tx, change, done.ids)
