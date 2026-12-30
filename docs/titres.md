@@ -163,8 +163,18 @@ choisie, **Voir … sur Yahoo Finance** ouvre sa page dans un autre onglet : rie
 Talent demande les cours à **Yahoo Finance** (« Cours fournis par Yahoo Finance »), à l'ouverture, au
 plus une fois par jour et par position, et seulement pour les titres détenus (les trois indices des
 [marchés](#les-marches) mis à part). Il n'y a rien à faire chaque
-jour. Un titre ajouté par son symbole a déjà sa cotation. Pour les autres (saisis à la main ou
-importés), une fois par position : sur la page du titre, **Choisir la cotation**. Talent cherche par
+jour. Un titre ajouté par son symbole a déjà sa cotation.
+
+Pour un titre détenu qui a un ISIN mais pas de cotation (importé d'un relevé, par exemple), Talent la
+choisit **de lui-même quand il n'y a pas de doute**. Quand une personne qui a le droit « Édition » ouvre
+les positions, il envoie l'ISIN à Yahoo Finance, au plus une fois par jour et par position (et de nouveau
+après un redémarrage). Il retient la première cotation, dans la monnaie du titre, dont le cours au jour
+d'un prix connu (le dernier achat ou la dernière vente, sinon le dernier cours saisi ou venu d'un fichier)
+s'en écarte de 5 % au plus. Sans prix connu, sans cotation qui convienne, ou si une division est venue
+depuis, rien n'est choisi. Le choix paraît dans l'historique sous le nom de cette personne, et **Changer**
+le corrige.
+
+Pour les autres, une fois par position : sur la page du titre, **Choisir la cotation**. Talent cherche par
 l'ISIN, sinon par le symbole, et montre pour chaque cotation son nom, sa place, sa monnaie et son
 dernier cours ; celle de la monnaie du compte vient en premier. Comparez avec le prix de votre dernier
 mouvement, puis touchez la bonne. Si rien ne convient, saisissez le symbole tel que Yahoo Finance
@@ -173,7 +183,7 @@ pour ce titre** arrête les demandes. Ce choix demande le droit « Édition ». 
 compte attendent leur cotation, **Choisir les cours**, sur la page du compte, les prend l'un après
 l'autre : un geste par titre, avec **Passer** et **Arrêter**.
 
-- Tant que la cotation n'est pas confirmée, aucun cours n'est demandé ni gardé. La première fois, les
+- Tant que la cotation n'est pas choisie, aucun cours n'est gardé. La première fois, les
   cours remontent au premier mouvement ; ensuite, seuls les jours manquants sont demandés.
 - Un cours saisi ou venu d'un fichier l'emporte sur le cours automatique du même jour.
 - Le cours garde la monnaie de sa cotation : la valeur est dans cette monnaie, **sans conversion**. Si
@@ -189,7 +199,8 @@ l'autre : un geste par titre, avec **Passer** et **Arrêter**.
   division, la valeur et le patrimoine d'avant cette date comptent les nouvelles unités aux anciens cours.
 - Le service n'est pas officiel et Yahoo n'a aucun lien avec Talent. Il peut changer, refuser ou
   s'arrêter : le dernier cours reste, avec sa date, et après un refus Talent attend le lendemain.
-- **Ce qui part chez Yahoo** : les symboles suivis, le symbole ou l'ISIN que vous cherchez, les trois
+- **Ce qui part chez Yahoo** : les symboles suivis, le symbole ou l'ISIN que vous cherchez, l'ISIN d'un
+  titre détenu sans cotation, les trois
   symboles fixes des [marchés](#les-marches), et une date (celle donnée à l'ajout d'un titre, ou du premier
   mouvement). Voir
   [Vie privée](vie-privee.md#ce-qui-sort-du-serveur). La personne qui héberge peut tout éteindre ; la

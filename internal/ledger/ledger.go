@@ -51,6 +51,8 @@ type Service struct {
 
 	quoting atomic.Bool
 	asking  sync.WaitGroup
+	// choosing holds who has a run of ChooseQuotes; tried, the day a holding was last searched.
+	choosing, tried sync.Map
 
 	markets markets
 	indices []index

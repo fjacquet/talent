@@ -20,14 +20,14 @@ func (a *api) allPositions(w http.ResponseWriter, r *http.Request) { a.positions
 func (a *api) positions(w http.ResponseWriter, r *http.Request, account *uuid.UUID) {
 	out, err := a.ledger.Portfolio(r.Context(), membership(r).who, account)
 	a.reply(w, http.StatusOK, out, err)
-	a.quotesDue(err)
+	a.positionsRead(r, err)
 }
 
 func (a *api) holding(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
 		out, err := a.ledger.HoldingDetail(r.Context(), membership(r).who, id)
 		a.reply(w, http.StatusOK, out, err)
-		a.quotesDue(err)
+		a.positionsRead(r, err)
 	}
 }
 
@@ -61,6 +61,14 @@ func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
 func (a *api) quotesDue(err error) {
 	if err == nil {
 		a.ledger.RefreshQuotes()
+	}
+}
+
+// positionsRead also starts, after a reading of positions, the choice of the listings that nobody chose.
+func (a *api) positionsRead(r *http.Request, err error) {
+	a.quotesDue(err)
+	if err == nil {
+		a.ledger.ChooseQuotes(membership(r).who)
 	}
 }
 

@@ -1,0 +1,117 @@
+package ledger_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/quotes"
+	"github.com/fjacquet/talent/internal/store"
+)
+
+const chosenISIN = "CH0000000001"
+
+// chooseBook holds 10 units of a fund bought at 10 CHF, with an ISIN and no listing.
+func chooseBook(t *testing.T, f *fakeSource) (book, ledger.Holding) {
+	base, h := investBook(t)
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+	h, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ref(chosenISIN)})
+	b.must(err)
+	return b, h
+}
+
+func (b book) chooseListings(who store.Who) {
+	b.ChooseQuotes(who)
+	b.WaitQuotes()
+}
+
+func fundSource(currency string) *fakeSource {
+	return &fakeSource{found: map[string][]string{chosenISIN: {"INV.SW"}},
+		listings: map[string]quotes.History{"INV.SW": listing("INV.SW", currency, "2026-02-02", "10.2", "2026-04-14", "11")}}
+}
+
+func TestListingChosenByItself(t *testing.T) {
+	f := fundSource("CHF")
+	b, h := chooseBook(t, f)
+	byAlice := func() int {
+		return b.rowCount("SELECT count(*) FROM talent.change_log WHERE object = 'holding' AND author = '" + b.Alice.User.String() + "'")
+	}
+	before := byAlice()
+	b.chooseListings(b.Alice)
+	// The ISIN, the day of the price known, then the closes from the first movement: nothing else.
+	if got := f.take(); !slices.Equal(got, []string{"INV.SW 2026-01-25", "INV.SW 2026-02-01", "search " + chosenISIN}) {
+		t.Fatalf("asked %v", got)
+	}
+	if d := b.detail(h.ID); d.QuoteSymbol != "INV.SW" || d.Price != "11" || !d.Quoted {
+		t.Fatalf("detail = %+v", d.Position)
+	}
+	if n := byAlice(); n != before+1 {
+		t.Fatal("the history does not show the choice under that person")
+	}
+}
+
+func TestNoListingChosenInDoubt(t *testing.T) {
+	f := fundSource("USD")
+	b, h := chooseBook(t, f)
+	b.chooseListings(b.Alice)
+	if d := b.detail(h.ID); d.QuoteSymbol != "" || d.Quoted {
+		t.Fatalf("another currency: %+v", d.Position)
+	}
+	f.take()
+	// Once a day for a position.
+	b.chooseListings(b.Alice)
+	if got := f.take(); len(got) != 0 {
+		t.Fatalf("asked twice a day: %v", got)
+	}
+}
+
+func TestARefusedListingStaysRefused(t *testing.T) {
+	f := fundSource("CHF")
+	b, h := chooseBook(t, f)
+	b.confirm(h.ID, "-")
+	b.chooseListings(b.Alice)
+	if got := f.take(); len(got) != 0 || b.detail(h.ID).QuoteSymbol != "-" {
+		t.Fatalf("asked %v", got)
+	}
+}
+
+func TestNobodyElseAsksForAPosition(t *testing.T) {
+	// With the Go checks off, the database alone refuses.
+	for _, skip := range []bool{false, true} {
+		f := fundSource("CHF")
+		b, h := chooseBook(t, f)
+		b.SkipAccessChecks = skip
+		// A member who only reads.
+		b.chooseListings(b.Chloe)
+		if got := f.take(); len(got) != 0 {
+			t.Fatalf("asked for a reader (%v): %v", skip, got)
+		}
+		b.confirm(h.ID, "-")
+		hidden := b.holding(b.Alice, b.invest(b.Private), "Hidden", "HID", "CHF")
+		b.trade(b.Alice, deal(hidden, "2026-02-02", "buy", "1", "10.00", ""))
+		_, err := b.UpdateHolding(ctx, b.Alice, hidden.ID, ledger.HoldingPatch{ISIN: ref(chosenISIN)})
+		b.must(err)
+		b.chooseListings(b.Bruno)
+		if got := f.take(); len(got) != 0 {
+			t.Fatalf("asked a private position (%v): %v", skip, got)
+		}
+	}
+}
+
+func TestARefusalStopsTheChoice(t *testing.T) {
+	f := fundSource("CHF")
+	f.refuse = true
+	b, h := chooseBook(t, f)
+	other := b.holding(b.Alice, b.Joint, "Other", "OTH", "CHF")
+	b.trade(b.Alice, deal(other, "2026-02-02", "buy", "1", "10.00", ""))
+	_, err := b.UpdateHolding(ctx, b.Alice, other.ID, ledger.HoldingPatch{ISIN: ref("CH0000000002")})
+	b.must(err)
+	b.chooseListings(b.Alice)
+	if got := f.take(); len(got) != 1 {
+		t.Fatalf("asked %v", got)
+	}
+	if _, err := b.SuggestQuotes(ctx, b.Alice, h.ID, "INV.SW"); err != ledger.ErrQuotesRefused {
+		t.Fatal(err)
+	}
+}
