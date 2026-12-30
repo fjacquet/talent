@@ -18,6 +18,7 @@ import { Pending } from '../ui/Pending'
 import type { Period } from '../ui/points'
 import { moneyTick } from '../ui/scale'
 import { ofCurrency, ThatDay } from '../ui/ThatDay'
+import { layers } from './layers'
 import { Segments } from './Segments'
 
 type Line = components['schemas']['NetWorthReport']['currencies'][number]
@@ -123,6 +124,8 @@ function History({ line, period, stale, account, level }: {
       </Card>
     )
   }
+  // Among all the accounts only, as said above.
+  const below = account ? undefined : layers(points)
   return (
     <Card className="history-card">
       <Heading>{title}</Heading>
@@ -134,6 +137,7 @@ function History({ line, period, stale, account, level }: {
         say={(value) => <Money value={value} currency={currency} emphasis />}
         text={(value) => formatMoney({ amount: value, currency }, i18n.language)}
         level={currency === account?.currency ? level : undefined}
+        below={below && { points: below, names: [t('navAccounts'), t('taxSecurities')] }}
         tick={moneyTick(i18n.language)}
       >
         {(from, to) => (

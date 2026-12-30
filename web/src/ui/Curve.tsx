@@ -4,6 +4,7 @@ import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type Re
 import { useTranslation } from 'react-i18next'
 import { dateText, shiftDate } from '../lib/dateInput'
 import { D } from '../money/money'
+import { Layers } from './Layers'
 import { drawn, knownDays, nearest, peaks, pointOn, type Point } from './points'
 import { monthMarks, ticks } from './scale'
 import { useWidth } from './useWidth'
@@ -14,7 +15,7 @@ const letter = 7.5
 /** The pixels within which a finger counts as still. */
 const still = 8
 
-export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, behindName, stale, running, bars, children, quiet, tick, top }: {
+export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, behindName, below, stale, running, bars, children, quiet, tick, top }: {
   label: string
   points: Point[]
   /** Draws a value, and says it aloud; about is true of an approximate one. */
@@ -32,6 +33,11 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   behind?: Point[]
   /** Names that line: it is then told apart, with its value on the day chosen said under this one's. */
   behindName?: string
+  /**
+   * Cuts what is under the line in two: these values, on the days of the line, and the rest up to it. names
+   * are those of the two parts. The line then stands on zero.
+   */
+  below?: { points: Point[]; names: [string, string] }
   /** The line is still that of another period: a day chosen on it would be forgotten, so none is. */
   stale?: boolean
   /**
@@ -81,15 +87,19 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   const said = running?.change(chosen.day, chosen.value!)
   const other = behindName ? behind?.find((p) => p.day === chosen.day)?.value : undefined
 
+  const under = below?.points.find((p) => p.day === chosen.day)?.value
+  const parts = under === undefined ? [] :
+    [under, new D(chosen.value!).minus(under).toFixed()].map((value, i) => ({ name: below!.names[i], value }))
+
   // Floats place the line; the figures shown are the values as they came.
   const from = Date.parse(points[0].day)
   const span = Date.parse(points[points.length - 1].day) - from
   const { real, tail, behind: before, ...range } = drawn(points, { approximate, level: level?.value, behind })
-  const onZero = running || bars
+  const onZero = running || bars || below
   const [least, most] = onZero ? [Math.min(0, range.low), Math.max(0, range.high)] : [range.low, range.high]
   const scale = tick ? ticks(least, most) : []
   const [low, high] = tick ? [scale[0], scale[scale.length - 1]] : [least, most]
-  const extremes = tick && !onZero ? (top ?? peaks(points)) : undefined
+  const extremes = tick && !running && !bars ? (top ?? peaks(points)) : undefined
 
   // One unit of the drawing for each pixel, so that lines and words keep their size at any width.
   const height = Math.max(160, Math.min(320, width * 0.44))
@@ -200,6 +210,16 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
       )}
       {knownDays(points) > 1 && (
         <>
+          {below && (
+            <p className="hint curve-parts">
+              {parts.map((part, i) => (
+                <span key={part.name}>
+                  <i className={i ? 'securities' : 'accounts'} />
+                  {part.name} {say(part.value)}
+                </span>
+              ))}
+            </p>
+          )}
           {running ? (
             said && <p className="hint curve-change">{said}</p>
           ) : (
@@ -221,6 +241,7 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
             aria-valuetext={[
               on(chosen.day),
               [about, text(chosen.value!, rough)].filter(Boolean).join(' '),
+              ...parts.map((part) => `${part.name} ${text(part.value)}`),
               carriedOn(chosen),
               other !== undefined && [behindName, about, text(other, rough)].filter(Boolean).join(' '),
             ].filter(Boolean).join(', ')}
@@ -273,23 +294,29 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
               })
             ) : (
               <>
-                <defs>
-                  <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopOpacity={0.22} />
-                    <stop offset="1" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                {real.map((run) => (
-                  <polygon
-                    key={run[0][0]}
-                    fill={`url(#${fill})`}
-                    points={[
-                      ...run.map(([on, v]) => `${x(on)},${y(v)}`),
-                      `${x(run[run.length - 1][0])},${floor}`,
-                      `${x(run[0][0])},${floor}`,
-                    ].join(' ')}
-                  />
-                ))}
+                {below ? (
+                  <Layers runs={real} below={new Map(below.points.map((p) => [p.day, Number(p.value)]))} x={x} y={y} />
+                ) : (
+                  <>
+                    <defs>
+                      <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stopOpacity={0.22} />
+                        <stop offset="1" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    {real.map((run) => (
+                      <polygon
+                        key={run[0][0]}
+                        fill={`url(#${fill})`}
+                        points={[
+                          ...run.map(([on, v]) => `${x(on)},${y(v)}`),
+                          `${x(run[run.length - 1][0])},${floor}`,
+                          `${x(run[0][0])},${floor}`,
+                        ].join(' ')}
+                      />
+                    ))}
+                  </>
+                )}
                 {level && <line className="level" x1={left} x2={width - margin} y1={y(Number(level.value))} y2={y(Number(level.value))} />}
                 {lines(before, behindName ? 'supposed' : 'behind')}
                 {lines(real)}

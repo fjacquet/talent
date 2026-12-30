@@ -3899,6 +3899,46 @@ fieldset.card.doubt.answered {
   stroke-width: 2;
 }
 
+.line-chart polyline.accounts {
+  stroke: var(--accounts);
+}
+
+.line-chart .layer {
+  fill-opacity: 0.22;
+}
+
+.line-chart .layer.accounts {
+  fill: var(--accounts);
+}
+
+.line-chart .layer.securities {
+  fill: var(--securities);
+}
+
+.curve-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+}
+
+.curve-parts i {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.35rem;
+  border-radius: 3px;
+  /* A key to the drawing: its colour stays when colours are forced. */
+  forced-color-adjust: none;
+}
+
+.curve-parts i.accounts {
+  background: var(--accounts);
+}
+
+.curve-parts i.securities {
+  background: var(--securities);
+}
+
 .curve-key,
 .curve-key span {
   display: flex;
@@ -3938,19 +3978,22 @@ fieldset.card.doubt.answered {
 
 .curve .curve-change .money.big,
 .curve .curve-level .money.big,
-.curve .curve-other .money.big {
+.curve .curve-other .money.big,
+.curve .curve-parts .money.big {
   font: inherit;
 }
 
 .curve .curve-change .money.big .dec,
 .curve .curve-level .money.big .dec,
-.curve .curve-other .money.big .dec {
+.curve .curve-other .money.big .dec,
+.curve .curve-parts .money.big .dec {
   font-size: 0.8em;
 }
 
 .curve .curve-change .money.big .cur,
 .curve .curve-level .money.big .cur,
-.curve .curve-other .money.big .cur {
+.curve .curve-other .money.big .cur,
+.curve .curve-parts .money.big .cur {
   font-size: 0.68em;
 }
 

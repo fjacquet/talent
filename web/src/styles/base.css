@@ -13,6 +13,9 @@
   --in: light-dark(#22702f, #9adf9f);
   --danger: light-dark(#9d2318, #ff9f92);
   --accent: #f2c14e;
+  /* The two layers of the net worth: areas and lines alone, never text. */
+  --accounts: light-dark(#257de0, #338ced);
+  --securities: light-dark(#f47230, #e76624);
   /* A budget nearly spent, something to look at: a warning, whatever the colour of the app. */
   --warn: #f2c14e;
   --on-accent: #1d2a14;

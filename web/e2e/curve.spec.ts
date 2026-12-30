@@ -156,6 +156,37 @@ test('a clear curve: a thin line at any width, a scale, and its highest and lowe
   }
 })
 
+test('accounts and securities in two layers', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  const invest = (await account(page, space, 'Titres', 'CHF', '0', 'invest')).id
+  const holding = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: invest, name: 'Fonds', symbol: 'FDS', nature: 'security', currency: 'CHF' })
+  await call(page, 'POST', `/spaces/${space}/trades`, {
+    id: crypto.randomUUID(), holding_id: holding, day: ago(200), kind: 'in', quantity: '3', amount: { amount: '300', currency: 'CHF' },
+  })
+  await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: ago(200), price: '100' })
+  await page.goto('/reports/net-worth')
+  const card = page.locator('.history-card')
+  const parts = card.locator('.curve-parts')
+  const range = card.getByRole('slider')
+  await expect(card.locator('.now')).toContainText(/1.300,00\sCHF/)
+  await expect(parts).toHaveText(/^Comptes 1.000,00\sCHFTitres 300,00\sCHF$/)
+  await expect(range).toHaveAttribute('aria-valuetext', /1.300,00\sCHF, Comptes 1.000,00\sCHF, Titres 300,00\sCHF/)
+  await expect(card.locator('polygon.layer')).toHaveCount(2)
+  await expect(card.locator('text.peak')).toHaveCount(2)
+  await expect(card.locator('text.tick').filter({ hasText: /^0$/ })).toHaveCount(1)
+  await shot(page, 'net-worth-layers')
+  await range.focus()
+  await page.keyboard.press('Home')
+  await expect(parts).toHaveText(/^Comptes 1.000,00\sCHFTitres 0,00\sCHF$/)
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
+  await expect(parts).not.toContainText('1')
+  await expect(range).not.toHaveAttribute('aria-valuetext', /1.000,00/)
+  await accessible(page, 'a curve in two layers')
+})
+
 test('a currency at zero takes no place', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
