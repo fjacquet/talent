@@ -25,7 +25,7 @@ func TestWithFigures(t *testing.T) {
 		{"carried", l.Carried.String(), "60"}, {"spent", l.Spent.String(), "30"}, {"left", l.Left.String(), "130"},
 		{"planned", l.Planned.String(), "5"}, {"month left", got.Month.Left.String(), "125"}, {"outside", got.Outside.String(), "0"},
 	} {
-		if a, b := francs(t, c.got), francs(t, c.want); !sameMoney(&a, &b) {
+		if a, b := francs(t, c.got), francs(t, c.want); !SameMoney(&a, &b) {
 			t.Errorf("%s: %s, want %s", c.name, c.got, c.want)
 		}
 	}

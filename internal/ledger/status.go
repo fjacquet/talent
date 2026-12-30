@@ -43,7 +43,7 @@ func (o *Operation) label() string {
 // latest is the last day a posted operation may have: tomorrow in the time zone of the space, one
 // day of margin for a phone that is wrong or abroad.
 func (s *Service) latest(ctx context.Context, tx pgx.Tx) (Date, error) {
-	today, err := s.today(ctx, tx)
+	today, err := s.db.Today(ctx, tx)
 	if err != nil {
 		return "", err
 	}
@@ -73,19 +73,19 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 	if !actions[action] {
 		return out, ErrNotFound
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.editable(ctx, tx, id, version)
 		if err != nil {
 			return err
 		}
 		if cur.StatementID != nil {
-			return conflict("operation_locked")
+			return Conflict("operation_locked")
 		}
 		if action == "cancel" {
 			if locked, err := bookingLocked(ctx, tx, nil, cur); err != nil {
 				return err
 			} else if locked {
-				return conflict("operation_locked")
+				return Conflict("operation_locked")
 			}
 		}
 		latest, err := s.latest(ctx, tx)
@@ -94,7 +94,7 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 		}
 		var linked bool
 		if action == "unclear" && cur.ClearedBy != nil {
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM allocation WHERE space_id = "+curSpace+
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM allocation WHERE space_id = "+CurSpace+
 				" AND operation_id = $1)", id).Scan(&linked); err != nil {
 				return err
 			}
@@ -105,7 +105,7 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 				return err
 			}
 		}
-		next, err := stepped(cur, action, latest, who.User, s.now().UTC().Truncate(time.Microsecond), linked, before)
+		next, err := stepped(cur, action, latest, who.User, s.db.Now().UTC().Truncate(time.Microsecond), linked, before)
 		if err != nil {
 			return err
 		}
@@ -123,7 +123,7 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 			both.Version++
 			both.State = "posted"
 		}
-		if amount != nil && !sameMoney(amount, &cur.Amount) {
+		if amount != nil && !SameMoney(amount, &cur.Amount) {
 			if next, both, err = reamountSides(cur, other, next, both, together, *amount); err != nil {
 				return err
 			}
@@ -139,7 +139,7 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 		out = next
 		return s.decorate(ctx, tx, &out)
 	})
-	return out, otherSide(err)
+	return out, OtherSide(err)
 }
 
 // stepped is what action makes of cur, its amount aside. linked says that bank lines are on it, before
@@ -169,7 +169,7 @@ func stepped(cur *Operation, action string, latest Date, by uuid.UUID, at time.T
 			next.State = "planned"
 		}
 	default:
-		return next, conflict("invalid_state")
+		return next, Conflict("invalid_state")
 	}
 	return next, nil
 }
@@ -184,14 +184,14 @@ func reamountSides(cur, other *Operation, next, both Operation, together bool, a
 		return next, both, &ErrRule{Code: "currency_mismatch"}
 	// The other sign would turn a payment, or a whole transfer, round.
 	case amount.Amount.Sign() != cur.Amount.Amount.Sign():
-		return next, both, invalid("amount")
+		return next, both, Invalid("amount")
 	case alone && len(cur.Splits) != 1:
 		return next, both, &ErrRule{Code: "several_lines"}
 	case alone:
 		reamount(&next, amount)
 	// Both sides move the same money, or the change goes through the transfer.
 	case !together || len(cur.Splits) != 1 || len(other.Splits) != 1 || other.Amount.Currency != amount.Currency:
-		return next, both, conflict("transfer_other_side")
+		return next, both, Conflict("transfer_other_side")
 	default:
 		reamount(&next, amount)
 		reamount(&both, amount.Neg())
@@ -205,7 +205,7 @@ func reamountSides(cur, other *Operation, next, both Operation, together bool, a
 func stateBeforeCancel(ctx context.Context, tx pgx.Tx, id uuid.UUID) (state string, err error) {
 	err = tx.QueryRow(ctx, `SELECT coalesce((SELECT CASE WHEN c.after->>'state' = 'cancelled' AND c.before->>'state' <> 'cancelled'
 		  THEN c.before->>'state' ELSE 'planned' END
-		FROM change_log c WHERE c.space_id = `+curSpace+` AND c.object = 'operation' AND c.object_id = $1
+		FROM change_log c WHERE c.space_id = `+CurSpace+` AND c.object = 'operation' AND c.object_id = $1
 		AND (c.after->>'state' = 'cancelled' AND c.before->>'state' <> 'cancelled'
 		  -- A move whose other side is not there to read.
 		  OR c.action = 'moved' AND c.before IS NULL AND NOT EXISTS (SELECT FROM change_log d

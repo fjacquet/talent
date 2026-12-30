@@ -81,7 +81,7 @@ func chooseYear(accounts []yearAccount, asked int, today time.Time) (year int, y
 		}
 	}
 	if year < first || year > today.Year() {
-		return 0, nil, invalid("year")
+		return 0, nil, Invalid("year")
 	}
 	for y := first; y <= today.Year(); y++ {
 		years = append(years, y)
@@ -126,14 +126,14 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 	var today time.Time
 	complete := false
 	out.Pension, out.Started, out.BeforeStarted = []YearPension{}, []YearAccount{}, []YearAccount{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if today, err = s.today(ctx, tx); err != nil {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		if today, err = s.db.Today(ctx, tx); err != nil {
 			return err
 		}
 		// The opening day answers only to who reads the account.
 		rows, err := tx.Query(ctx, "SELECT a.id, a.name, p.opening_date::text, "+inTotal+", a.pension IS NOT NULL"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+curSpace+
-			s.atRead()+" ORDER BY a.name, a.id")
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+CurSpace+
+			s.db.AtRead()+" ORDER BY a.name, a.id")
 		if err != nil {
 			return err
 		}
@@ -151,8 +151,8 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 		// The year before is whole when an account was open on its first day.
 		firstDay := Date(strconv.Itoa(year-1) + "-01-01")
 		rows, err = tx.Query(ctx, "SELECT EXISTS (SELECT"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+curSpace+
-			s.atRead()+" AND p.opening_date <= $1::text::date)", string(firstDay))
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+CurSpace+
+			s.db.AtRead()+" AND p.opening_date <= $1::text::date)", string(firstDay))
 		if err != nil {
 			return err
 		}

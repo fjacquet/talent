@@ -108,7 +108,7 @@ func (s *Service) decorate(ctx context.Context, tx pgx.Tx, ops ...*Operation) er
 	sides := map[uuid.UUID][]side{}
 	rows, err = tx.Query(ctx, `SELECT s.transfer_id, s.operation_id, s.account_id, s.amount::text, s.currency
 		FROM split s JOIN operation o ON (o.space_id, o.id) = (s.space_id, s.operation_id)
-		WHERE s.space_id = `+curSpace+` AND s.transfer_id = ANY($1) AND o.state <> 'cancelled'`+s.readable("s"), ids)
+		WHERE s.space_id = `+CurSpace+` AND s.transfer_id = ANY($1) AND o.state <> 'cancelled'`+s.db.Readable("s"), ids)
 	if err != nil {
 		return err
 	}
@@ -173,7 +173,7 @@ type TransferInput struct {
 // positive refuses an amount that is absent, zero or negative.
 func positive(field string, m money.Money) error {
 	if m.Currency == "" || m.Amount.Sign() <= 0 {
-		return invalid(field)
+		return Invalid(field)
 	}
 	return nil
 }
@@ -191,11 +191,11 @@ func minus(a, b money.Money) (money.Money, error) {
 func (in TransferInput) drafts() (out, arrival Operation, err error) {
 	switch {
 	case in.ID == uuid.Nil():
-		return out, arrival, invalid("id")
+		return out, arrival, Invalid("id")
 	case in.OutID == uuid.Nil():
-		return out, arrival, invalid("out_id")
+		return out, arrival, Invalid("out_id")
 	case in.InID == uuid.Nil() || in.InID == in.OutID:
-		return out, arrival, invalid("in_id")
+		return out, arrival, Invalid("in_id")
 	case in.From == in.To:
 		return out, arrival, &ErrRule{Code: "transfer_accounts"}
 	}
@@ -217,12 +217,12 @@ func (in TransferInput) drafts() (out, arrival Operation, err error) {
 			return
 		}
 		if moved.Amount.Sign() <= 0 {
-			return out, arrival, invalid("fee")
+			return out, arrival, Invalid("fee")
 		}
 	} else if in.FeeCategory != nil {
-		return out, arrival, invalid("fee_category_id")
+		return out, arrival, Invalid("fee_category_id")
 	}
-	if moved.Currency == in.Received.Currency && !sameMoney(&moved, &in.Received) {
+	if moved.Currency == in.Received.Currency && !SameMoney(&moved, &in.Received) {
 		return out, arrival, &ErrRule{Code: "transfer_amounts"}
 	}
 	if err = checkDate(string(in.Date), "date"); err != nil {
@@ -252,7 +252,7 @@ func (s *Service) CreateTransfer(ctx context.Context, who store.Who, in Transfer
 	if err != nil {
 		return result, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
 		result, err = s.enterTransfer(ctx, tx, seq, who, in.ID, &out, &arrival)
 		return err
 	})
@@ -264,7 +264,7 @@ func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who s
 	out, arrival *Operation) (result Transfer, err error) {
 	want := []*Operation{out, arrival}
 	for _, o := range want {
-		if err := s.require(ctx, tx, o.Account, LevelEdit); err != nil {
+		if err := s.db.Require(ctx, tx, o.Account, LevelEdit); err != nil {
 			return result, err
 		}
 	}
@@ -280,7 +280,7 @@ func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who s
 	}
 	if len(done) > 0 {
 		if len(done) != 2 {
-			return result, conflict("id_reused")
+			return result, Conflict("id_reused")
 		}
 		result = transferOf(id, done...)
 		result.replayed = true
@@ -292,14 +292,14 @@ func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who s
 		return result, err
 	}
 	if used {
-		return result, conflict("id_reused")
+		return result, Conflict("id_reused")
 	}
 	latest, err := s.latest(ctx, tx)
 	if err != nil {
 		return result, err
 	}
 	for _, o := range want {
-		currency, err := accountCurrency(ctx, tx, o.Account)
+		currency, err := AccountCurrency(ctx, tx, o.Account)
 		if err != nil {
 			return result, err
 		}
@@ -323,7 +323,7 @@ func (s *Service) enterTransfer(ctx context.Context, tx pgx.Tx, seq int64, who s
 // UnlinkTransfer gives the caller's side a transfer id of its own, so that both sides await another.
 // The other side is not touched: who may edit one side needs no right on the other.
 func (s *Service) UnlinkTransfer(ctx context.Context, who store.Who, id uuid.UUID, version int) (out Operation, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.editable(ctx, tx, id, version)
 		if err != nil {
 			return err
@@ -333,7 +333,7 @@ func (s *Service) UnlinkTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		next.Splits = slices.Clone(cur.Splits)
 		l := next.transferLine()
 		if l == nil {
-			return conflict("invalid_state")
+			return Conflict("invalid_state")
 		}
 		fresh := uuid.NewV7()
 		l.Transfer = &fresh

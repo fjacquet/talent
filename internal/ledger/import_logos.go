@@ -20,7 +20,7 @@ func (s *Service) previewLogos(ctx context.Context, tx pgx.Tx, p *Preview) error
 		return nil
 	}
 	rows, err := tx.Query(ctx, `SELECT p.name, logo.id FROM (`+payeesByName+`) p(name, id, stored)
-		JOIN logo ON logo.space_id = `+curSpace+` AND logo.payee_id = p.id`+s.readableLogo(), names)
+		JOIN logo ON logo.space_id = `+CurSpace+` AND logo.payee_id = p.id`+s.readableLogo(), names)
 	if err != nil {
 		return err
 	}

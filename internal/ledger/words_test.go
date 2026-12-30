@@ -25,10 +25,10 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 	for _, c := range list {
 		for _, l := range Languages {
 			written(t, c.Name+" "+l, c.in(l))
-			if other, there := owner[labelKey(c.in(l))]; there && other != c.Name {
+			if other, there := owner[LabelKey(c.in(l))]; there && other != c.Name {
 				t.Errorf("%q is both %s and %s", c.in(l), other, c.Name)
 			}
-			owner[labelKey(c.in(l))] = c.Name
+			owner[LabelKey(c.in(l))] = c.Name
 		}
 	}
 	for _, c := range taxCodes {

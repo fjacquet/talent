@@ -38,8 +38,8 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		limit = copyLimit
 	}
 	out = Copy{User: who.User, Operations: []Operation{},
-		From: Date(s.now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		From: Date(s.db.Now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if out.Accounts.Accounts, err = s.accounts(ctx, tx, uuid.Nil()); err != nil {
 			return err
 		}
@@ -58,8 +58,8 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 			return err
 		}
 		// One more than the limit tells whether some are left out.
-		rows, err = tx.Query(ctx, "SELECT o.id, o.op_date::text FROM operation o WHERE o.space_id = "+curSpace+
-			" AND o.op_date >= $1::text::date"+s.readable("o")+
+		rows, err = tx.Query(ctx, "SELECT o.id, o.op_date::text FROM operation o WHERE o.space_id = "+CurSpace+
+			" AND o.op_date >= $1::text::date"+s.db.Readable("o")+
 			" ORDER BY o.op_date DESC, o.id DESC LIMIT "+strconv.Itoa(limit+1), string(out.From))
 		if err != nil {
 			return err

@@ -19,10 +19,10 @@ func TestNetWorthLinesTellSecurities(t *testing.T) {
 	points := netPoints{}
 	add := func(currency, day string, v money.Money, security bool) {
 		p := points.at(currency, day)
-		p.sum.add(v)
+		p.sum.Add(v)
 		p.known = true
 		if security {
-			p.securities.add(v)
+			p.securities.Add(v)
 			p.valued = true
 		}
 	}

@@ -98,10 +98,10 @@ func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.U
 	day := day2date(today)
 	rows, err := tx.Query(ctx, `SELECT o.currency, least(max(o.amount) FILTER (WHERE o.op_date > $2::text::date),
 		max(o.amount) FILTER (WHERE o.op_date <= $2::text::date))::text
-		FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		FROM operation o WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.amount > 0 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`+noTransfer("o")+`
 		GROUP BY o.currency HAVING count(DISTINCT o.op_date > $2::text::date) = 2`,
-		accounts, string(addDays(day, -incomeWindow)), string(addDays(day, -2*incomeWindow)), string(day))
+		accounts, string(AddDays(day, -incomeWindow)), string(AddDays(day, -2*incomeWindow)), string(day))
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (s *Service) arrived(ctx context.Context, tx pgx.Tx, goals []Goal, counted 
 		}
 	}
 	rows, err := tx.Query(ctx, `SELECT o.account_id, o.currency, sum(o.amount)::text FROM operation o
-		WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN date_trunc('month', $2::date)::date AND $2::date
 		AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id AND x.kind = 'transfer')
 		GROUP BY 1, 2 HAVING sum(o.amount) > 0`, ids, today)
@@ -149,8 +149,8 @@ func (s *Service) arrived(ctx context.Context, tx pgx.Tx, goals []Goal, counted 
 // reads and counts in their total.
 func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, err error) {
 	out.Currencies = []Leeway{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		today, err := s.today(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		today, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -197,7 +197,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 // dueEntries reads what is planned over the next two months on the open accounts the caller reads, per
 // currency: the planned operations, late ones too, and the days that the series have still to write.
 func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, today time.Time) (map[string][]dueEntry, error) {
-	day, until := day2date(today), day2date(addMonths(today, 2))
+	day, until := day2date(today), day2date(AddMonths(today, 2))
 	out := map[string][]dueEntry{}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, o.amount::text,
 		coalesce(p.name, o.note, ''), t.transfer_id, far.account_id, coalesce(far.state = 'posted', false)
@@ -208,8 +208,8 @@ func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid
 		  AND kind = 'transfer' LIMIT 1) t ON true
 		LEFT JOIN LATERAL (SELECT x.account_id, x.state FROM split l JOIN operation x ON x.space_id = l.space_id AND x.id = l.operation_id
 		  WHERE l.space_id = o.space_id AND l.transfer_id = t.transfer_id AND l.operation_id <> o.id
-		  AND x.state <> 'cancelled'`+s.readable("x")+` LIMIT 1) far ON true
-		WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.state = 'planned' AND o.op_date <= $1::text::date
+		  AND x.state <> 'cancelled'`+s.db.Readable("x")+` LIMIT 1) far ON true
+		WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.state = 'planned' AND o.op_date <= $1::text::date
 		ORDER BY o.op_date, o.id`, string(until))
 	if err != nil {
 		return nil, err
@@ -262,7 +262,7 @@ func (s *Service) unwrittenEntries(ctx context.Context, tx pgx.Tx, currencyOf ma
 	}
 	names := map[uuid.UUID]string{}
 	rows, err := tx.Query(ctx, `SELECT y.id, p.name FROM payee y JOIN payee p ON p.space_id = y.space_id
-		AND p.id = coalesce(y.merged_into, y.id) WHERE y.space_id = `+curSpace+` AND y.id = ANY($1)`, payees)
+		AND p.id = coalesce(y.merged_into, y.id) WHERE y.space_id = `+CurSpace+` AND y.id = ANY($1)`, payees)
 	if err != nil {
 		return err
 	}

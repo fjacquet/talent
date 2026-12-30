@@ -20,16 +20,16 @@ type Change struct {
 	Undoes  int64
 }
 
-// record writes c under the number that write got from next_seq in the same transaction.
-func record(ctx context.Context, tx pgx.Tx, seq int64, c Change) error {
+// Record writes c under the number that write got from next_seq in the same transaction.
+func Record(ctx context.Context, tx pgx.Tx, seq int64, c Change) error {
 	_, err := tx.Exec(ctx, `INSERT INTO change_log
 		(space_id, seq, object, object_id, account_id, owner_id, action, author, before, after, version, undoes)
-		VALUES (`+curSpace+`, $1, $2, $3, $4, $5, $6, `+curUser+`, $7, $8, nullif($9, 0), nullif($10::bigint, 0))`,
-		seq, c.Object, c.ID, optional(c.Account), optional(c.Owner), c.Action, c.Before, c.After, c.Version, c.Undoes)
+		VALUES (`+CurSpace+`, $1, $2, $3, $4, $5, $6, `+CurUser+`, $7, $8, nullif($9, 0), nullif($10::bigint, 0))`,
+		seq, c.Object, c.ID, Optional(c.Account), Optional(c.Owner), c.Action, c.Before, c.After, c.Version, c.Undoes)
 	return err
 }
 
-func optional(id uuid.UUID) any {
+func Optional(id uuid.UUID) any {
 	if id == uuid.Nil() {
 		return nil
 	}

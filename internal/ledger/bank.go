@@ -41,7 +41,7 @@ func bankText(ctx context.Context, tx pgx.Tx, o Operation) (*BankText, error) {
 		FROM allocation a
 		JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
 		LEFT JOIN import i ON i.space_id = l.space_id AND i.id = l.import_id
-		WHERE a.space_id = `+curSpace+` AND a.operation_id = $1
+		WHERE a.space_id = `+CurSpace+` AND a.operation_id = $1
 		ORDER BY a.at, a.line_id LIMIT 1`, operation).Scan(&out.Text, &out.FileName, &out.Date)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -66,7 +66,7 @@ func bankText(ctx context.Context, tx pgx.Tx, o Operation) (*BankText, error) {
 func linkedLines(ctx context.Context, tx pgx.Tx, operations []uuid.UUID, currency string) (map[uuid.UUID][]LinkedLine, error) {
 	rows, err := tx.Query(ctx, `SELECT a.operation_id, l.id, coalesce(l.booked_on, l.operated_on, l.value_on)::text, a.amount::text, l.amount::text, `+bankSaid+`
 		FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
-		WHERE a.space_id = `+curSpace+` AND a.operation_id = ANY($1) ORDER BY 3, l.id`, operations)
+		WHERE a.space_id = `+CurSpace+` AND a.operation_id = ANY($1) ORDER BY 3, l.id`, operations)
 	if err != nil {
 		return nil, err
 	}

@@ -94,15 +94,15 @@ var isinPattern = regexp.MustCompile(`^[A-Z]{2}[A-Z0-9]{9}[0-9]$`)
 func cleanISIN(s string) (string, error) {
 	s = strings.ToUpper(strings.ReplaceAll(s, " ", ""))
 	if s != "" && !isinPattern.MatchString(s) {
-		return "", invalid("isin")
+		return "", Invalid("isin")
 	}
 	return s, nil
 }
 
 func cleanSymbol(s string) (string, error) {
-	s, err := cleanName(s, "symbol")
+	s, err := CleanName(s, "symbol")
 	if err == nil && len([]rune(s)) > 40 {
-		err = invalid("symbol")
+		err = Invalid("symbol")
 	}
 	return strings.ToUpper(s), err
 }
@@ -111,7 +111,7 @@ const holdingColumns = "h.id, h.account_id, h.name, h.symbol, coalesce(h.isin, '
 
 // holdings reads those the caller reads that match condition.
 func (s *Service) holdings(ctx context.Context, tx pgx.Tx, condition string, args ...any) ([]Holding, error) {
-	rows, err := tx.Query(ctx, "SELECT "+holdingColumns+" FROM holding h WHERE h.space_id = "+curSpace+s.readable("h")+
+	rows, err := tx.Query(ctx, "SELECT "+holdingColumns+" FROM holding h WHERE h.space_id = "+CurSpace+s.db.Readable("h")+
 		" AND "+condition+" ORDER BY h.name, h.id", args...)
 	if err != nil {
 		return nil, err
@@ -128,7 +128,7 @@ func (s *Service) holding(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int)
 	if len(list) == 0 {
 		return Holding{}, ErrNotFound
 	}
-	return list[0], s.require(ctx, tx, list[0].Account, min)
+	return list[0], s.db.Require(ctx, tx, list[0].Account, min)
 }
 
 // trades reads those the caller reads that match condition, in the order of entry.
@@ -137,7 +137,7 @@ func (s *Service) trades(ctx context.Context, tx pgx.Tx, condition string, args 
 		t.amount::text, t.fee::text, t.currency, t.operation_id, t.swap_id, t.cancelled, t.version, t.entered,
 		o.amount::text, o.currency
 		FROM trade t LEFT JOIN operation o ON o.space_id = t.space_id AND o.id = t.operation_id
-		WHERE t.space_id = `+curSpace+s.readable("t")+" AND "+condition+" ORDER BY t.day, t.entered, t.id", args...)
+		WHERE t.space_id = `+CurSpace+s.db.Readable("t")+" AND "+condition+" ORDER BY t.day, t.entered, t.id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func build(in TradeInput, h Holding, to *Holding, accountCurrency string) (d dra
 	quantity := func(text, field string) (string, error) {
 		r, err := invest.Decimal(text, invest.QuantityDecimals)
 		if err != nil || r.Sign() == 0 {
-			return "", invalid(field)
+			return "", Invalid(field)
 		}
 		return invest.Text(r), nil
 	}
@@ -258,7 +258,7 @@ func build(in TradeInput, h Holding, to *Holding, accountCurrency string) (d dra
 		case m == nil && !needs:
 			return zero, nil
 		case m == nil || !takes || m.Currency != h.Currency || m.Amount.Sign() < 0:
-			return zero, invalid(field)
+			return zero, Invalid(field)
 		}
 		return *m, nil
 	}
@@ -270,13 +270,13 @@ func build(in TradeInput, h Holding, to *Holding, accountCurrency string) (d dra
 		}
 	case "dividend":
 		if in.Quantity != "" && in.Quantity != "0" {
-			return d, invalid("quantity")
+			return d, Invalid("quantity")
 		}
 	default:
-		return d, invalid("kind")
+		return d, Invalid("kind")
 	}
 	if in.Per != "" && in.Kind != "split" {
-		return d, invalid("per")
+		return d, Invalid("per")
 	}
 	if in.Kind == "split" {
 		if row.Per = "1"; in.Per != "" {
@@ -293,18 +293,18 @@ func build(in TradeInput, h Holding, to *Holding, accountCurrency string) (d dra
 		return d, err
 	}
 	if in.Kind != "swap" && (in.To != nil || in.ToQuantity != "") {
-		return d, invalid("to_holding_id")
+		return d, Invalid("to_holding_id")
 	}
 	if !cash && in.Money != nil {
-		return d, invalid("money")
+		return d, Invalid("money")
 	}
 	switch {
 	case in.Kind == "swap":
 		if to == nil || to.ID == h.ID || to.Account != h.Account || to.Currency != h.Currency {
-			return d, invalid("to_holding_id")
+			return d, Invalid("to_holding_id")
 		}
 		if row.Amount.IsZero() {
-			return d, invalid("amount")
+			return d, Invalid("amount")
 		}
 		got, err := quantity(in.ToQuantity, "to_quantity")
 		if err != nil {
@@ -324,16 +324,16 @@ func build(in TradeInput, h Holding, to *Holding, accountCurrency string) (d dra
 			net, err = row.Amount.Add(row.Fee.Neg())
 		}
 		if err != nil || net.Amount.Sign() <= 0 {
-			return d, invalid("amount")
+			return d, Invalid("amount")
 		}
 		paid := net
 		if h.Currency != accountCurrency {
 			if in.Money == nil || in.Money.Currency != accountCurrency || in.Money.Amount.Sign() <= 0 {
-				return d, invalid("money")
+				return d, Invalid("money")
 			}
 			paid = *in.Money
 		} else if in.Money != nil {
-			return d, invalid("money")
+			return d, Invalid("money")
 		}
 		if in.Kind == "buy" {
 			paid, net = paid.Neg(), net.Neg()
@@ -361,7 +361,7 @@ func (s *Service) draft(ctx context.Context, tx pgx.Tx, in TradeInput) (d draftT
 		}
 		to = &other
 	}
-	currency, err := accountCurrency(ctx, tx, h.Account)
+	currency, err := AccountCurrency(ctx, tx, h.Account)
 	if err != nil {
 		return d, err
 	}
@@ -373,7 +373,7 @@ func (s *Service) openFor(ctx context.Context, tx pgx.Tx, account uuid.UUID, day
 	var closed, early bool
 	err := tx.QueryRow(ctx, `SELECT a.closed_at IS NOT NULL, coalesce($2::text::date < p.opening_date, false)
 		FROM account a LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
-		WHERE a.space_id = `+curSpace+" AND a.id = $1", account, string(day)).Scan(&closed, &early)
+		WHERE a.space_id = `+CurSpace+" AND a.id = $1", account, string(day)).Scan(&closed, &early)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -385,7 +385,7 @@ func (s *Service) openFor(ctx context.Context, tx pgx.Tx, account uuid.UUID, day
 	case err != nil:
 		return err
 	case closed:
-		return conflict("account_closed")
+		return Conflict("account_closed")
 	case early:
 		return &ErrRule{Code: "before_opening"}
 	case day > latest:
@@ -397,7 +397,7 @@ func (s *Service) openFor(ctx context.Context, tx pgx.Tx, account uuid.UUID, day
 func (s *Service) insertTrade(ctx context.Context, tx pgx.Tx, t Trade) error {
 	per := cmp.Or(t.Per, "1")
 	_, err := tx.Exec(ctx, `INSERT INTO trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, per,
-		amount, fee, operation_id, swap_id, cancelled, version, entered) VALUES (`+curSpace+`, $1, $2, $3, $4,
+		amount, fee, operation_id, swap_id, cancelled, version, entered) VALUES (`+CurSpace+`, $1, $2, $3, $4,
 		$5::text::date, $6, $7::text::numeric, $8::text::numeric, $9::text::numeric, $10::text::numeric, $11, $12, $13, $14, $15)`,
 		t.ID, t.Holding, t.Account, t.Amount.Currency, string(t.Day), t.Kind, t.Quantity, per, t.Amount.String(),
 		t.Fee.String(), t.Operation, t.Swap, t.Cancelled, t.Version, t.Entered)
@@ -407,7 +407,7 @@ func (s *Service) insertTrade(ctx context.Context, tx pgx.Tx, t Trade) error {
 func (s *Service) updateTrade(ctx context.Context, tx pgx.Tx, t Trade) error {
 	tag, err := tx.Exec(ctx, `UPDATE trade SET day = $2::text::date, quantity = $3::text::numeric, per = $4::text::numeric,
 		amount = $5::text::numeric, fee = $6::text::numeric, cancelled = $7, version = $8
-		WHERE space_id = `+curSpace+" AND id = $1", t.ID, string(t.Day), t.Quantity, cmp.Or(t.Per, "1"), t.Amount.String(),
+		WHERE space_id = `+CurSpace+" AND id = $1", t.ID, string(t.Day), t.Quantity, cmp.Or(t.Per, "1"), t.Amount.String(),
 		t.Fee.String(), t.Cancelled, t.Version)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrNotFound
@@ -416,7 +416,7 @@ func (s *Service) updateTrade(ctx context.Context, tx pgx.Tx, t Trade) error {
 }
 
 func deleteTrade(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
-	tag, err := tx.Exec(ctx, "DELETE FROM trade WHERE space_id = "+curSpace+" AND id = $1", id)
+	tag, err := tx.Exec(ctx, "DELETE FROM trade WHERE space_id = "+CurSpace+" AND id = $1", id)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrNotFound
 	}
@@ -436,7 +436,7 @@ func recordTrade(ctx context.Context, tx pgx.Tx, seq int64, action string, old, 
 		n.Money = nil
 		c.ID, c.Account, c.After, c.Version = n.ID, n.Account, n, n.Version
 	}
-	return record(ctx, tx, seq, c)
+	return Record(ctx, tx, seq, c)
 }
 
 // dividendLines are the lines of the money of a dividend: the gross as income and the tax withheld as
@@ -452,14 +452,14 @@ func (s *Service) dividendLines(ctx context.Context, tx pgx.Tx, d draftTrade, wa
 			l.Category, l.Excluded, l.BudgetShift = was[i].Category, was[i].Excluded, was[i].BudgetShift
 		} else {
 			var category uuid.UUID
-			err := tx.QueryRow(ctx, "SELECT id FROM category WHERE space_id = "+curSpace+
+			err := tx.QueryRow(ctx, "SELECT id FROM category WHERE space_id = "+CurSpace+
 				" AND lower(name) = ANY($1) AND sense <> $2 ORDER BY parent_id IS NOT NULL, id LIMIT 1", names, never).Scan(&category)
 			// A family whose categories have other names: that of the last dividend of the account.
 			if errors.Is(err, pgx.ErrNoRows) {
 				err = tx.QueryRow(ctx, `SELECT c.id FROM trade t
 					JOIN split x ON x.space_id = t.space_id AND x.operation_id = t.operation_id
 					JOIN category c ON c.space_id = x.space_id AND c.id = x.category_id
-					WHERE t.space_id = `+curSpace+s.readable("t")+` AND t.account_id = $1 AND t.kind = 'dividend' AND NOT t.cancelled
+					WHERE t.space_id = `+CurSpace+s.db.Readable("t")+` AND t.account_id = $1 AND t.kind = 'dividend' AND NOT t.cancelled
 					AND sign(x.amount) = $2 AND c.sense <> $3 ORDER BY t.day DESC, t.entered DESC, t.id DESC LIMIT 1`,
 					d.account, amount.Amount.Sign(), never).Scan(&category)
 			}
@@ -525,15 +525,15 @@ func (s *Service) swapSides(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]Tra
 // sameTrade compares what two movements say.
 func sameTrade(a, b Trade) bool {
 	return a.Holding == b.Holding && a.Day == b.Day && a.Kind == b.Kind && a.Quantity == b.Quantity && a.Per == b.Per &&
-		sameMoney(&a.Amount, &b.Amount) && sameMoney(&a.Fee, &b.Fee)
+		SameMoney(&a.Amount, &b.Amount) && SameMoney(&a.Fee, &b.Fee)
 }
 
 // CreateTrade enters one movement, or the two of a swap, with its money. Sent again it answers what is there.
 func (s *Service) CreateTrade(ctx context.Context, who store.Who, in TradeInput) (out Trades, err error) {
 	if in.ID == uuid.Nil() {
-		return out, invalid("id")
+		return out, Invalid("id")
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		d, err := s.draft(ctx, tx, in)
 		if err != nil {
 			return err
@@ -543,14 +543,14 @@ func (s *Service) CreateTrade(ctx context.Context, who store.Who, in TradeInput)
 			return err
 		}
 		if len(there) > 0 {
-			if len(there) != len(d.rows) || !slices.EqualFunc(there, d.rows, sameTrade) || d.paid != nil && !sameMoney(there[0].Money, d.paid) {
-				return conflict("id_reused")
+			if len(there) != len(d.rows) || !slices.EqualFunc(there, d.rows, sameTrade) || d.paid != nil && !SameMoney(there[0].Money, d.paid) {
+				return Conflict("id_reused")
 			}
 			out = Trades{there, true}
 			return nil
 		}
 		var used bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM change_log WHERE space_id = "+curSpace+
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM change_log WHERE space_id = "+CurSpace+
 			" AND object = 'trade' AND object_id = $1)", in.ID).Scan(&used); err != nil {
 			return err
 		}
@@ -574,14 +574,14 @@ func (s *Service) CreateTrade(ctx context.Context, who store.Who, in TradeInput)
 			if locked, err := bookingLocked(ctx, tx, nil, &o); err != nil {
 				return err
 			} else if locked {
-				return conflict("operation_locked")
+				return Conflict("operation_locked")
 			}
 			if err := s.applyOwned(ctx, tx, seq, "create", nil, &o, 0); err != nil {
 				return err
 			}
 			d.rows[0].Operation, d.rows[0].Money = &o.ID, &o.Amount
 		}
-		at := s.now().UTC().Truncate(time.Microsecond)
+		at := s.db.Now().UTC().Truncate(time.Microsecond)
 		var holdings []uuid.UUID
 		for i := range d.rows {
 			d.rows[i].Entered = at
@@ -609,7 +609,7 @@ func (s *Service) tradesToChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, v
 	if i < 0 {
 		return nil, ErrNotFound
 	}
-	if err := s.require(ctx, tx, list[i].Account, LevelEdit); err != nil {
+	if err := s.db.Require(ctx, tx, list[i].Account, LevelEdit); err != nil {
 		return nil, err
 	}
 	if list[i].Version != version {
@@ -621,9 +621,9 @@ func (s *Service) tradesToChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, v
 // UpdateTrade replaces what a movement says; its kind and its holdings stay.
 func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, version int, in TradeInput) (out Trades, err error) {
 	if in.Opening != nil {
-		return out, invalid("opening")
+		return out, Invalid("opening")
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.tradesToChange(ctx, tx, id, version)
 		if err != nil {
 			return err
@@ -634,11 +634,11 @@ func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 			return err
 		}
 		if len(d.rows) != len(cur) || cur[0].Cancelled {
-			return conflict("invalid_state")
+			return Conflict("invalid_state")
 		}
 		for i, t := range d.rows {
 			if t.Kind != cur[i].Kind || t.Holding != cur[i].Holding {
-				return invalid("kind")
+				return Invalid("kind")
 			}
 			t.ID, t.Swap, t.Operation, t.Entered, t.Version = cur[i].ID, cur[i].Swap, cur[i].Operation, cur[i].Entered, cur[i].Version+1
 			t.Money = cur[i].Money
@@ -659,8 +659,8 @@ func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 			next := *was
 			next.Version++
 			next.OperatedOn, next.Amount, next.Original = &d.rows[0].Day, *d.paid, d.original
-			if !sameMoney(&was.Amount, d.paid) || !sameMoney(&cur[0].Amount, &d.rows[0].Amount) ||
-				!sameMoney(&cur[0].Fee, &d.rows[0].Fee) {
+			if !SameMoney(&was.Amount, d.paid) || !SameMoney(&cur[0].Amount, &d.rows[0].Amount) ||
+				!SameMoney(&cur[0].Fee, &d.rows[0].Fee) {
 				if next.Splits, err = s.moneyLines(ctx, tx, d, was.Splits); err != nil {
 					return err
 				}
@@ -695,7 +695,7 @@ func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 
 // DeleteTrade removes a movement, its other side and its operation.
 func (s *Service) DeleteTrade(ctx context.Context, who store.Who, id uuid.UUID, version int) error {
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.tradesToChange(ctx, tx, id, version)
 		if err != nil {
 			return err
@@ -743,13 +743,13 @@ func (s *Service) TransitionTrade(ctx context.Context, who store.Who, id uuid.UU
 		return out, ErrNotFound
 	}
 	cancel := action == "cancel"
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.tradesToChange(ctx, tx, id, version)
 		if err != nil {
 			return err
 		}
 		if cur[0].Cancelled == cancel {
-			return conflict("invalid_state")
+			return Conflict("invalid_state")
 		}
 		if err := s.openFor(ctx, tx, cur[0].Account, cur[0].Day); err != nil {
 			return err
@@ -763,10 +763,10 @@ func (s *Service) TransitionTrade(ctx context.Context, who store.Who, id uuid.UU
 				return ErrNotFound
 			}
 			if was.StatementID != nil {
-				return conflict("operation_locked")
+				return Conflict("operation_locked")
 			}
 			if cancel && was.ClearedBy != nil {
-				return conflict("invalid_state")
+				return Conflict("invalid_state")
 			}
 			next := *was
 			next.Version++
@@ -776,7 +776,7 @@ func (s *Service) TransitionTrade(ctx context.Context, who store.Who, id uuid.UU
 			if locked, err := bookingLocked(ctx, tx, was, &next); err != nil {
 				return err
 			} else if locked {
-				return conflict("operation_locked")
+				return Conflict("operation_locked")
 			}
 			if err := s.applyOwned(ctx, tx, seq, action, was, &next, 0); err != nil {
 				return err
@@ -803,9 +803,9 @@ func (s *Service) TransitionTrade(ctx context.Context, who store.Who, id uuid.UU
 // CreateHolding adds a position, empty, to an account of securities.
 func (s *Service) CreateHolding(ctx context.Context, who store.Who, in Holding) (out Holding, err error) {
 	if in.ID == uuid.Nil() {
-		return out, invalid("id")
+		return out, Invalid("id")
 	}
-	if in.Name, err = cleanName(in.Name, "name"); err != nil {
+	if in.Name, err = CleanName(in.Name, "name"); err != nil {
 		return out, err
 	}
 	if in.Symbol, err = cleanSymbol(in.Symbol); err != nil {
@@ -815,20 +815,20 @@ func (s *Service) CreateHolding(ctx context.Context, who store.Who, in Holding) 
 		return out, err
 	}
 	if in.Nature != "security" && in.Nature != "crypto" {
-		return out, invalid("nature")
+		return out, Invalid("nature")
 	}
 	if _, err := money.Parse("0", in.Currency); err != nil {
-		return out, invalid("currency")
+		return out, Invalid("currency")
 	}
 	// Confirmed afterwards, never at creation.
 	in.QuoteSymbol = ""
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		if err := s.require(ctx, tx, in.Account, LevelEdit); err != nil {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		if err := s.db.Require(ctx, tx, in.Account, LevelEdit); err != nil {
 			return err
 		}
 		var kind string
 		var closed bool
-		err := tx.QueryRow(ctx, "SELECT type, closed_at IS NOT NULL FROM account WHERE space_id = "+curSpace+" AND id = $1",
+		err := tx.QueryRow(ctx, "SELECT type, closed_at IS NOT NULL FROM account WHERE space_id = "+CurSpace+" AND id = $1",
 			in.Account).Scan(&kind, &closed)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -836,7 +836,7 @@ func (s *Service) CreateHolding(ctx context.Context, who store.Who, in Holding) 
 		case err != nil:
 			return err
 		case closed:
-			return conflict("account_closed")
+			return Conflict("account_closed")
 		case kind != "invest":
 			return &ErrRule{Code: "not_invest"}
 		}
@@ -848,17 +848,17 @@ func (s *Service) CreateHolding(ctx context.Context, who store.Who, in Holding) 
 			out = there[0]
 			there[0].QuoteSymbol = ""
 			if there[0] != in {
-				return conflict("id_reused")
+				return Conflict("id_reused")
 			}
 			return nil
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency)
-			VALUES (`+curSpace+`, $1, $2, $3, $4, nullif($5, ''), $6, $7)`,
+			VALUES (`+CurSpace+`, $1, $2, $3, $4, nullif($5, ''), $6, $7)`,
 			in.ID, in.Account, in.Name, in.Symbol, in.ISIN, in.Nature, in.Currency); err != nil {
 			return err
 		}
 		out = in
-		return record(ctx, tx, seq, Change{Object: "holding", ID: in.ID, Account: in.Account, Action: "create", After: in})
+		return Record(ctx, tx, seq, Change{Object: "holding", ID: in.ID, Account: in.Account, Action: "create", After: in})
 	})
 	return out, err
 }
@@ -869,14 +869,14 @@ func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID
 	for _, x := range []struct {
 		value *string
 		clean func(string) (string, error)
-	}{{p.Name, func(v string) (string, error) { return cleanName(v, "name") }}, {p.Symbol, cleanSymbol}, {p.ISIN, cleanISIN}, {p.QuoteSymbol, cleanQuoteSymbol}} {
+	}{{p.Name, func(v string) (string, error) { return CleanName(v, "name") }}, {p.Symbol, cleanSymbol}, {p.ISIN, cleanISIN}, {p.QuoteSymbol, cleanQuoteSymbol}} {
 		if x.value != nil {
 			if *x.value, err = x.clean(*x.value); err != nil {
 				return out, err
 			}
 		}
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.holding(ctx, tx, id, LevelEdit)
 		if err != nil {
 			return err
@@ -912,7 +912,7 @@ func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID
 			return nil
 		}
 		tag, err := tx.Exec(ctx, "UPDATE holding SET name = $2, symbol = $3, isin = nullif($4, ''), quote_symbol = nullif($5, '')"+
-			" WHERE space_id = "+curSpace+" AND id = $1", id, next.Name, next.Symbol, next.ISIN, next.QuoteSymbol)
+			" WHERE space_id = "+CurSpace+" AND id = $1", id, next.Name, next.Symbol, next.ISIN, next.QuoteSymbol)
 		if err != nil {
 			return err
 		}
@@ -924,14 +924,14 @@ func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID
 				return err
 			}
 		}
-		return record(ctx, tx, seq, Change{Object: "holding", ID: id, Account: cur.Account, Action: "update", Before: cur, After: next})
+		return Record(ctx, tx, seq, Change{Object: "holding", ID: id, Account: cur.Account, Action: "update", Before: cur, After: next})
 	})
 	return out, err
 }
 
 // DeleteHolding removes a position without movement, and its prices.
 func (s *Service) DeleteHolding(ctx context.Context, who store.Who, id uuid.UUID) error {
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.holding(ctx, tx, id, LevelEdit)
 		if err != nil {
 			return err
@@ -944,16 +944,16 @@ func (s *Service) DeleteHolding(ctx context.Context, who store.Who, id uuid.UUID
 			return err
 		}
 		if len(list) > 0 {
-			return conflict("holding_in_use")
+			return Conflict("holding_in_use")
 		}
-		tag, err := tx.Exec(ctx, "DELETE FROM holding WHERE space_id = "+curSpace+" AND id = $1", id)
+		tag, err := tx.Exec(ctx, "DELETE FROM holding WHERE space_id = "+CurSpace+" AND id = $1", id)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() != 1 {
 			return ErrNotFound
 		}
-		return record(ctx, tx, seq, Change{Object: "holding", ID: id, Account: cur.Account, Action: "delete", Before: cur})
+		return Record(ctx, tx, seq, Change{Object: "holding", ID: id, Account: cur.Account, Action: "delete", Before: cur})
 	})
 }
 
@@ -969,7 +969,7 @@ func (s *Service) writePrice(ctx context.Context, tx pgx.Tx, seq int64, list []H
 		action := "update"
 		if q.Price == "" {
 			action = "delete"
-			tag, err := tx.Exec(ctx, "DELETE FROM price WHERE space_id = "+curSpace+" AND holding_id = $1 AND day = $2::text::date",
+			tag, err := tx.Exec(ctx, "DELETE FROM price WHERE space_id = "+CurSpace+" AND holding_id = $1 AND day = $2::text::date",
 				h.ID, string(q.Day))
 			if err != nil {
 				return err
@@ -983,12 +983,12 @@ func (s *Service) writePrice(ctx context.Context, tx pgx.Tx, seq int64, list []H
 				continue
 			}
 		} else if _, err := tx.Exec(ctx, `INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source)
-			VALUES (`+curSpace+`, $1, $2, $3, $4::text::date, $5::text::numeric, 'manual')
+			VALUES (`+CurSpace+`, $1, $2, $3, $4::text::date, $5::text::numeric, 'manual')
 			ON CONFLICT (space_id, holding_id, account_id, day) DO UPDATE SET price = excluded.price, source = excluded.source`,
 			h.ID, h.Account, h.Currency, string(q.Day), q.Price); err != nil {
 			return err
 		}
-		if err := record(ctx, tx, seq, Change{Object: "price", ID: h.ID, Account: h.Account, Action: action, After: q}); err != nil {
+		if err := Record(ctx, tx, seq, Change{Object: "price", ID: h.ID, Account: h.Account, Action: action, After: q}); err != nil {
 			return err
 		}
 	}
@@ -1006,12 +1006,12 @@ func writeImported(ctx context.Context, tx pgx.Tx, seq int64, holdings []Holding
 			days, values = append(days, string(day)), append(values, prices[h.ID][day])
 			history = append(history, quote{day, prices[h.ID][day]})
 		}
-		if err := record(ctx, tx, seq, Change{Object: "price", ID: h.ID, Account: h.Account, Action: "update", After: history}); err != nil {
+		if err := Record(ctx, tx, seq, Change{Object: "price", ID: h.ID, Account: h.Account, Action: "update", After: history}); err != nil {
 			return err
 		}
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO price (space_id, holding_id, account_id, currency, day, price, source)
-		SELECT `+curSpace+`, x.holding, x.account, x.currency, x.day::date, x.price::numeric, 'file'
+		SELECT `+CurSpace+`, x.holding, x.account, x.currency, x.day::date, x.price::numeric, 'file'
 		FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[]) x (holding, account, currency, day, price)
 		ON CONFLICT (space_id, holding_id, account_id, day) DO UPDATE SET price = excluded.price, source = excluded.source`,
 		ids, accounts, currencies, days, values)
@@ -1022,8 +1022,8 @@ func writeImported(ctx context.Context, tx pgx.Tx, seq int64, holdings []Holding
 func (s *Service) editableHoldings(ctx context.Context, tx pgx.Tx) ([]Holding, error) {
 	mine := "true"
 	if !s.SkipAccessChecks {
-		mine = "h.account_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace + " AND user_id = " +
-			curUser + " AND level >= 3)"
+		mine = "h.account_id IN (SELECT account_id FROM account_access WHERE space_id = " + CurSpace + " AND user_id = " +
+			CurUser + " AND level >= 3)"
 	}
 	return s.holdings(ctx, tx, mine+" AND EXISTS (SELECT FROM account a WHERE a.space_id = h.space_id AND a.id = h.account_id AND a.closed_at IS NULL)")
 }
@@ -1045,12 +1045,12 @@ func checkPriceDay(day Date) error { return checkDate(string(day), "day") }
 // notClosed refuses a change on a closed account.
 func notClosed(ctx context.Context, tx pgx.Tx, account uuid.UUID) error {
 	var closed bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+curSpace+
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+CurSpace+
 		" AND id = $1 AND closed_at IS NOT NULL)", account).Scan(&closed); err != nil {
 		return err
 	}
 	if closed {
-		return conflict("account_closed")
+		return Conflict("account_closed")
 	}
 	return nil
 }
@@ -1064,11 +1064,11 @@ func (s *Service) SetPrice(ctx context.Context, who store.Who, id uuid.UUID, day
 	if price != "" {
 		r, err := invest.Decimal(price, invest.PriceDecimals)
 		if err != nil || r.Sign() == 0 {
-			return invalid("price")
+			return Invalid("price")
 		}
 		price = invest.Text(r)
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		h, err := s.holding(ctx, tx, id, LevelEdit)
 		if err != nil {
 			return err
@@ -1108,10 +1108,10 @@ type PriceImport struct {
 func (s *Service) ImportPrices(ctx context.Context, who store.Who, data string) (out PriceImport, err error) {
 	rows, rejected := invest.ParsePrices(data)
 	if len(rows) > 20_000 {
-		return out, invalid("data")
+		return out, Invalid("data")
 	}
 	out = PriceImport{Unmatched: []int{}, Rejected: append([]invest.Rejection{}, rejected...)}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		all, err := s.editableHoldings(ctx, tx)
 		if err != nil {
 			return err

@@ -108,7 +108,7 @@ func rounded(r *big.Rat, currency string) *money.Money {
 // storedPrices reads those the caller reads that match condition, per holding, newest first: those given
 // by hand or by a file, and the quotes of the other days.
 func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]priced, error) {
-	where := " p WHERE p.space_id = " + curSpace + s.readable("p") + " AND " + condition
+	where := " p WHERE p.space_id = " + CurSpace + s.db.Readable("p") + " AND " + condition
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text AS day, trim_scale(p.price)::text, p.source, p.currency FROM price"+where+
 		" UNION ALL SELECT p.holding_id, p.day::text, trim_scale(p.price)::text, 'quote', p.currency FROM quote"+where+
 		" AND NOT EXISTS (SELECT FROM price x WHERE x.space_id = p.space_id AND x.holding_id = p.holding_id AND x.day = p.day)"+
@@ -202,7 +202,7 @@ func mustRat(s string) *big.Rat {
 
 // days are the last day that counts, tomorrow as for the operations, and today in the space.
 func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today Date, err error) {
-	now, err := s.today(ctx, tx)
+	now, err := s.db.Today(ctx, tx)
 	if err != nil {
 		return "", "", err
 	}
@@ -214,14 +214,14 @@ func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today Date, er
 // that the caller reads, in the total or not.
 func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UUID) (out Portfolio, err error) {
 	out.Positions = []Position{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		var accounts []uuid.UUID
 		if account != nil {
-			if err := s.require(ctx, tx, *account, LevelRead); err != nil {
+			if err := s.db.Require(ctx, tx, *account, LevelRead); err != nil {
 				return err
 			}
 			// The database answers whether the account is there at all.
-			if _, err := accountCurrency(ctx, tx, *account); err != nil {
+			if _, err := AccountCurrency(ctx, tx, *account); err != nil {
 				return err
 			}
 			accounts = []uuid.UUID{*account}
@@ -231,7 +231,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 			return err
 		}
 		if account == nil {
-			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+counted+" WHERE a.space_id = "+curSpace+
+			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+counted+" WHERE a.space_id = "+CurSpace+
 				" AND a.type = 'invest' AND a.closed_at IS NULL")
 			if err != nil {
 				return err
@@ -288,7 +288,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 
 // HoldingDetail is for who reads its account.
 func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID) (out HoldingDetail, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		h, err := s.holding(ctx, tx, id, LevelRead)
 		if err != nil {
 			return err

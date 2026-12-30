@@ -27,12 +27,12 @@ func cleanIBAN(s string) (string, error) {
 			}
 		}
 		if rest != 1 {
-			return "", invalid("iban")
+			return "", Invalid("iban")
 		}
 		return compact, nil
 	}
 	if utf8.RuneCountInString(s) > 34 || strings.ContainsFunc(s, unicode.IsControl) {
-		return "", invalid("iban")
+		return "", Invalid("iban")
 	}
 	return s, nil
 }

@@ -17,10 +17,10 @@ import (
 // near reports that a is within 25 % of b.
 func near(a, b money.Money) bool {
 	var gap, margin apd.Decimal
-	if _, err := exact.Sub(&gap, &a.Amount, &b.Amount); err != nil {
+	if _, err := Exact.Sub(&gap, &a.Amount, &b.Amount); err != nil {
 		return false
 	}
-	if _, err := exact.Mul(&margin, &b.Amount, apd.New(25, -2)); err != nil {
+	if _, err := Exact.Mul(&margin, &b.Amount, apd.New(25, -2)); err != nil {
 		return false
 	}
 	return gap.Abs(&gap).Cmp(&margin) <= 0
@@ -38,7 +38,7 @@ func byAmount(list []paid) (chains [][]paid, err error) {
 				continue
 			}
 			var gap apd.Decimal
-			if _, err := exact.Sub(&gap, &p.amount.Amount, &last.Amount); err != nil {
+			if _, err := Exact.Sub(&gap, &p.amount.Amount, &last.Amount); err != nil {
 				return nil, err
 			}
 			if gap.Abs(&gap); best < 0 || gap.Cmp(&closest) < 0 {
@@ -88,7 +88,7 @@ func findRegular(list []paid, today Date) (out []Regular, err error) {
 				continue
 			}
 			x := Regular{Operation: last.id, Every: r.months, Last: last.amount, LastOn: last.on, Next: after(1)}
-			x.Missing = today > addDays(x.Next, missingAfter)
+			x.Missing = today > AddDays(x.Next, missingAfter)
 			if before := run[len(run)-2].amount; last.amount.Amount.Cmp(&before.Amount) > 0 {
 				x.Before = &before
 			}
@@ -119,10 +119,10 @@ func amongOthers(list, run []paid) bool {
 // times is m multiplied by num/den, rounded to its currency.
 func times(m money.Money, num, den int64) (money.Money, error) {
 	var x apd.Decimal
-	if _, err := exact.Mul(&x, &m.Amount, apd.New(num, 0)); err != nil {
+	if _, err := Exact.Mul(&x, &m.Amount, apd.New(num, 0)); err != nil {
 		return money.Money{}, err
 	}
-	if _, err := exact.Quo(&x, &x, apd.New(den, 0)); err != nil {
+	if _, err := Exact.Quo(&x, &x, apd.New(den, 0)); err != nil {
 		return money.Money{}, err
 	}
 	return money.Round(x, m.Currency)

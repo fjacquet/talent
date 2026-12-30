@@ -40,7 +40,7 @@ func taxYears(accounts []taxAccountRow, skip bool, today time.Time, year int) ([
 		}
 	}
 	if year < first || year > today.Year() {
-		return years, 0, invalid("year")
+		return years, 0, Invalid("year")
 	}
 	return years, year, nil
 }

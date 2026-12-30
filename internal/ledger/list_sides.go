@@ -7,5 +7,5 @@ const spentSide = "CASE c.sense WHEN 'expense' THEN true WHEN 'income' THEN fals
 
 // counted are the accounts the caller sees, with their level x and their view v of each.
 const counted = ` FROM account a
-	JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + curUser + `
-	LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + curUser
+	JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + CurUser + `
+	LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + CurUser

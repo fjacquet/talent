@@ -17,13 +17,13 @@ func underAliases(rows map[spendingKey]ReportRow, index aliases, bad map[string]
 		}
 	}
 	for k, list := range children {
-		var total apdSum
+		var total ApdSum
 		count := 0
 		for _, row := range list {
-			total.add(row.Total)
+			total.Add(row.Total)
 			count += row.Count // an operation has one payee
 		}
-		sum, fits := total.money(k.currency)
+		sum, fits := total.Money(k.currency)
 		if !fits {
 			bad[k.currency] = true
 			continue

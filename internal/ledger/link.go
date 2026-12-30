@@ -75,7 +75,7 @@ const selectLines = `SELECT b.id, b.account_id, coalesce(b.booked_on, b.operated
 	(b.amount - coalesce((SELECT sum(x.amount) FROM allocation x WHERE x.space_id = b.space_id AND x.line_id = b.id), 0))::text,
 	b.currency, b.text, coalesce(b.payee, ''), coalesce(b.operated_on::text, ''), coalesce(b.booked_on::text, ''),
 	coalesce(b.value_on::text, '')
-	FROM bank_line b WHERE b.space_id = ` + curSpace
+	FROM bank_line b WHERE b.space_id = ` + CurSpace
 
 const openOnly = ` AND b.amount <> coalesce((SELECT sum(x.amount) FROM allocation x
 	WHERE x.space_id = b.space_id AND x.line_id = b.id), 0)`
@@ -100,13 +100,13 @@ func scanLine(row pgx.CollectableRow) (l OpenLine, err error) {
 
 // BankLines are the lines of an account that are not fully linked, oldest first.
 func (s *Service) BankLines(ctx context.Context, who store.Who, account uuid.UUID) (list []OpenLine, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if err := s.require(ctx, tx, account, LevelRead); err != nil {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.db.Require(ctx, tx, account, LevelRead); err != nil {
 			return err
 		}
 		// Without the Go check too, an account out of sight is not an account without lines.
 		var seen bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account_private WHERE space_id = "+curSpace+
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account_private WHERE space_id = "+CurSpace+
 			" AND account_id = $1)", account).Scan(&seen); err != nil {
 			return err
 		}
@@ -136,20 +136,20 @@ func (s *Service) line(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (O
 	if err != nil {
 		return l, err
 	}
-	return l, s.require(ctx, tx, l.Account, min)
+	return l, s.db.Require(ctx, tx, l.Account, min)
 }
 
 // BankLine is one line with what it may be linked to.
 func (s *Service) BankLine(ctx context.Context, who store.Who, id uuid.UUID) (out LineView, err error) {
 	out.Candidates = []Candidate{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if out.Line, err = s.line(ctx, tx, id, LevelRead); err != nil {
 			return err
 		}
 		// shortcut: the 100 closest in date; add a search when someone does not find theirs there.
 		rows, err := tx.Query(ctx, `SELECT o.id, (o.amount - coalesce(x.total, 0))::text FROM operation o
 			LEFT JOIN LATERAL (SELECT sum(amount) AS total FROM allocation WHERE space_id = o.space_id AND operation_id = o.id) x ON true
-			WHERE o.space_id = `+curSpace+` AND o.account_id = $1 AND o.state <> 'cancelled' AND o.statement_id IS NULL
+			WHERE o.space_id = `+CurSpace+` AND o.account_id = $1 AND o.state <> 'cancelled' AND o.statement_id IS NULL
 			AND o.amount <> coalesce(x.total, 0)
 			ORDER BY abs(o.book_date - $2::text::date), o.id LIMIT 100`, out.Line.Account, out.Line.Date)
 		if err != nil {
@@ -188,7 +188,7 @@ type opLinks struct {
 }
 
 func linksOf(ctx context.Context, tx pgx.Tx, operation uuid.UUID) ([]opLink, error) {
-	rows, err := tx.Query(ctx, "SELECT line_id, amount::text, method FROM allocation WHERE space_id = "+curSpace+
+	rows, err := tx.Query(ctx, "SELECT line_id, amount::text, method FROM allocation WHERE space_id = "+CurSpace+
 		" AND operation_id = $1 ORDER BY line_id", operation)
 	if err != nil {
 		return nil, err
@@ -197,14 +197,14 @@ func linksOf(ctx context.Context, tx pgx.Tx, operation uuid.UUID) ([]opLink, err
 }
 
 func unlinkAll(ctx context.Context, tx pgx.Tx, operations []uuid.UUID) error {
-	_, err := tx.Exec(ctx, "DELETE FROM allocation WHERE space_id = "+curSpace+" AND operation_id = ANY($1)", operations)
+	_, err := tx.Exec(ctx, "DELETE FROM allocation WHERE space_id = "+CurSpace+" AND operation_id = ANY($1)", operations)
 	return err
 }
 
 func addLinks(ctx context.Context, tx pgx.Tx, o *Operation, links []opLink) error {
 	for _, l := range links {
 		if _, err := tx.Exec(ctx, `INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)
-			VALUES (`+curSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, `+curUser+`)`,
+			VALUES (`+CurSpace+`, $1, $2, $3, $4, $5::text::numeric, $6, `+CurUser+`)`,
 			l.Line, o.ID, o.Account, o.Amount.Currency, l.Amount, l.Method); err != nil {
 			return err
 		}
@@ -231,7 +231,7 @@ func (s *Service) relink(ctx context.Context, tx pgx.Tx, seq int64, action strin
 	if err := addLinks(ctx, tx, next, links); err != nil {
 		return err
 	}
-	return record(ctx, tx, seq, Change{Object: "allocation", ID: uuid.NewV7(), Account: next.Account, Action: action,
+	return Record(ctx, tx, seq, Change{Object: "allocation", ID: uuid.NewV7(), Account: next.Account, Action: action,
 		Before: opLinks{next.ID, before}, After: opLinks{next.ID, links}})
 }
 
@@ -275,11 +275,11 @@ func correct(next *Operation, c Correction) error {
 		next.Splits = slices.Clone(next.Splits)
 		next.Splits[0].Amount = c.Amount
 	default:
-		return invalid("splits")
+		return Invalid("splits")
 	}
 	if line != nil && next.Transfer.State == "complete" {
-		if now := next.transferLine(); now == nil || !sameMoney(&now.Amount, &line.Amount) {
-			return conflict("transfer_other_side")
+		if now := next.transferLine(); now == nil || !SameMoney(&now.Amount, &line.Amount) {
+			return Conflict("transfer_other_side")
 		}
 	}
 	return checkCurrency(next, c.Amount.Currency)
@@ -319,11 +319,11 @@ func recleared(next Operation, was, total, added money.Money, by uuid.UUID, at t
 		return next, err
 	}
 	switch {
-	case sameMoney(&total, &next.Amount):
+	case SameMoney(&total, &next.Amount):
 		if next.ClearedBy == nil {
 			next.ClearedBy, next.ClearedAt = &by, &at
 		}
-	case !before.IsZero() && sameMoney(&before, &was):
+	case !before.IsZero() && SameMoney(&before, &was):
 		next.ClearedBy, next.ClearedAt = nil, nil
 	}
 	return next, nil
@@ -332,28 +332,28 @@ func recleared(next Operation, was, total, added money.Money, by uuid.UUID, at t
 // Match links a line to operations. What it does not take is left on the line.
 func (s *Service) Match(ctx context.Context, who store.Who, id uuid.UUID, in []LineLink) (out MatchResult, err error) {
 	if len(in) == 0 || len(in) > maxSplits {
-		return out, invalid("operations")
+		return out, Invalid("operations")
 	}
 	seen := map[uuid.UUID]bool{}
 	for _, l := range in {
 		if seen[l.Operation] || l.Amount.Currency == "" || l.Amount.Amount.IsZero() {
-			return out, invalid("operations")
+			return out, Invalid("operations")
 		}
 		seen[l.Operation] = true
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		line, err := s.line(ctx, tx, id, LevelEdit)
 		if err != nil {
 			return err
 		}
 		if line.Left.Amount.IsZero() {
-			return conflict("line_linked")
+			return Conflict("line_linked")
 		}
 		latest, err := s.latest(ctx, tx)
 		if err != nil {
 			return err
 		}
-		at := s.now().UTC().Truncate(time.Microsecond)
+		at := s.db.Now().UTC().Truncate(time.Microsecond)
 		for _, l := range in {
 			cur, err := s.editable(ctx, tx, l.Operation, l.Version)
 			if err != nil {
@@ -363,9 +363,9 @@ func (s *Service) Match(ctx context.Context, who store.Who, id uuid.UUID, in []L
 			case cur.Account != line.Account:
 				return ErrNotFound
 			case cur.State == "cancelled":
-				return conflict("invalid_state")
+				return Conflict("invalid_state")
 			case cur.StatementID != nil:
-				return conflict("operation_locked")
+				return Conflict("operation_locked")
 			case l.Amount.Currency != line.Amount.Currency:
 				return &ErrRule{Code: "currency_mismatch"}
 			}
@@ -423,7 +423,7 @@ func (s *Service) Match(ctx context.Context, who store.Who, id uuid.UUID, in []L
 		}
 		return s.decorate(ctx, tx, ops...)
 	})
-	return out, otherSide(err)
+	return out, OtherSide(err)
 }
 
 // OperationFromLine enters what is left of a line as an operation linked to it.
@@ -435,15 +435,15 @@ func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.
 	if err := checkNote(in.Note); err != nil {
 		return out, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		line, err := s.line(ctx, tx, id, LevelEdit)
 		if err != nil {
 			return err
 		}
 		if line.Left.Amount.IsZero() {
-			return conflict("line_linked")
+			return Conflict("line_linked")
 		}
-		at := s.now().UTC().Truncate(time.Microsecond)
+		at := s.db.Now().UTC().Truncate(time.Microsecond)
 		o := Operation{ID: uuid.NewV7(), Account: line.Account, Amount: line.Left, Note: in.Note, State: "posted",
 			CreatedBy: who.User, ClearedBy: &who.User, ClearedAt: &at, Version: 1}
 		takeBank(&o, line.operatedOn, line.bookedOn, line.valueOn, line.Date, "")
@@ -454,7 +454,7 @@ func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.
 		if in.Category != nil {
 			c, err := category(ctx, tx, *in.Category)
 			if errors.Is(err, ErrNotFound) {
-				return invalid("category_id")
+				return Invalid("category_id")
 			}
 			if err != nil {
 				return err
@@ -476,20 +476,20 @@ func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.
 
 // Detach takes every bank line off an operation, which is an ordinary entry again.
 func (s *Service) Detach(ctx context.Context, who store.Who, id uuid.UUID, version int) (out Operation, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.editable(ctx, tx, id, version)
 		if err != nil {
 			return err
 		}
 		if cur.StatementID != nil {
-			return conflict("operation_locked")
+			return Conflict("operation_locked")
 		}
 		links, err := linksOf(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		if len(links) == 0 {
-			return conflict("invalid_state")
+			return Conflict("invalid_state")
 		}
 		next := *cur
 		next.Version++
@@ -506,17 +506,17 @@ func (s *Service) Detach(ctx context.Context, who store.Who, id uuid.UUID, versi
 // SplitOperation puts the lines move of an operation on a new one, so that the lines of two
 // statements are on two operations. Their sum is unchanged, and so is every balance.
 func (s *Service) SplitOperation(ctx context.Context, who store.Who, id uuid.UUID, version int, move []uuid.UUID) (out []Operation, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.editable(ctx, tx, id, version)
 		if err != nil {
 			return err
 		}
 		switch {
 		case cur.StatementID != nil:
-			return conflict("operation_locked")
+			return Conflict("operation_locked")
 		// A complete transfer has one amount on the other account too.
 		case cur.transferLine() != nil && cur.Transfer.State == "complete":
-			return conflict("split_transfer")
+			return Conflict("split_transfer")
 		}
 		links, err := linksOf(ctx, tx, id)
 		if err != nil {
@@ -531,9 +531,9 @@ func (s *Service) SplitOperation(ctx context.Context, who store.Who, id uuid.UUI
 			return &ErrRule{Code: "amount_range"}
 		}
 		if len(moved) != len(move) || part.Amount.IsZero() || rest.Amount.IsZero() {
-			return invalid("line_ids")
+			return Invalid("line_ids")
 		}
-		at := s.now().UTC().Truncate(time.Microsecond)
+		at := s.db.Now().UTC().Truncate(time.Microsecond)
 		old := *cur
 		old.Version++
 		old.Amount, old.Original = rest, nil
@@ -557,7 +557,7 @@ func (s *Service) SplitOperation(ctx context.Context, who store.Who, id uuid.UUI
 				}
 			}
 			x.o.ClearedBy, x.o.ClearedAt = nil, nil
-			if sameMoney(&x.total, &x.o.Amount) {
+			if SameMoney(&x.total, &x.o.Amount) {
 				x.o.ClearedBy, x.o.ClearedAt = &who.User, &at
 			}
 		}
@@ -606,7 +606,7 @@ func bankDates(ctx context.Context, tx pgx.Tx, o *Operation, links []opLink) err
 	}
 	var operated, booked, value *Date
 	if err := tx.QueryRow(ctx, `SELECT max(operated_on)::text, max(booked_on)::text, max(value_on)::text FROM bank_line
-		WHERE space_id = `+curSpace+` AND id = ANY($1)`, ids).Scan(&operated, &booked, &value); err != nil {
+		WHERE space_id = `+CurSpace+` AND id = ANY($1)`, ids).Scan(&operated, &booked, &value); err != nil {
 		return err
 	}
 	for _, d := range []struct{ to, from **Date }{{&o.OperatedOn, &operated}, {&o.BookedOn, &booked}, {&o.ValueOn, &value}} {
@@ -647,7 +647,7 @@ func divide(splits []Split, part money.Money) (kept, moved []Split, err error) {
 	}
 	// The sum of the lines of that sign is at least the amount, and part is less than it.
 	if !left.Amount.IsZero() {
-		return nil, nil, invalid("line_ids")
+		return nil, nil, Invalid("line_ids")
 	}
 	kept = slices.DeleteFunc(kept, func(l Split) bool { return l.Amount.Amount.IsZero() })
 	slices.Reverse(moved)

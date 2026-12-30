@@ -63,7 +63,7 @@ func (l budgetLine) periodStart(k int) time.Time {
 	if l.Unit == "week" {
 		return l.starts.AddDate(0, 0, 7*l.Every*k)
 	}
-	return addMonths(l.starts, l.months()*k)
+	return AddMonths(l.starts, l.months()*k)
 }
 
 // periodAt is the number of the period that holds d, negative before the start.
@@ -106,9 +106,9 @@ func (l budgetLine) carried(k int, spent map[int]*apd.Decimal) (out apd.Decimal)
 	}
 	for j := range k {
 		a := l.amountAt(j)
-		_, _ = sum.Add(&out, &out, &a)
+		_, _ = Sum.Add(&out, &out, &a)
 		if s := spent[j]; s != nil {
-			_, _ = sum.Sub(&out, &out, s)
+			_, _ = Sum.Sub(&out, &out, s)
 		}
 	}
 	return out
@@ -212,7 +212,7 @@ func outsideDays(shown []LineStatus, asOf time.Time) (first, last time.Time) {
 
 // isOutside: spent, taken by no line, and its day moved by its shift in months lies from first to last.
 func isOutside(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry, first, last time.Time) bool {
-	day := addMonths(e.day, e.shift)
+	day := AddMonths(e.day, e.shift)
 	if day.Before(e.floor) {
 		day = e.floor
 	}
@@ -223,7 +223,7 @@ func isOutside(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntr
 func outsideBetween(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, first, last time.Time) (out apd.Decimal) {
 	for _, e := range entries {
 		if isOutside(lines, parents, e, first, last) {
-			_, _ = sum.Add(&out, &out, &e.value)
+			_, _ = Sum.Add(&out, &out, &e.value)
 		}
 	}
 	return out
@@ -243,13 +243,13 @@ func budgetMonth(currency string, shown []LineStatus) *BudgetMonth {
 		if l.Carried == nil || l.Spent == nil || l.Planned == nil {
 			return nil
 		}
-		_, _ = sum.Add(&amount, &amount, &l.Amount.Amount)
-		_, _ = sum.Add(&amount, &amount, &l.Carried.Amount)
-		_, _ = sum.Add(&spent, &spent, &l.Spent.Amount)
-		_, _ = sum.Add(&planned, &planned, &l.Planned.Amount)
+		_, _ = Sum.Add(&amount, &amount, &l.Amount.Amount)
+		_, _ = Sum.Add(&amount, &amount, &l.Carried.Amount)
+		_, _ = Sum.Add(&spent, &spent, &l.Spent.Amount)
+		_, _ = Sum.Add(&planned, &planned, &l.Planned.Amount)
 	}
-	_, _ = sum.Sub(&left, &amount, &spent)
-	_, _ = sum.Sub(&left, &left, &planned)
+	_, _ = Sum.Sub(&left, &amount, &spent)
+	_, _ = Sum.Sub(&left, &left, &planned)
 	a, s, p, l := asMoney(&amount, currency), asMoney(&spent, currency), asMoney(&planned, currency), asMoney(&left, currency)
 	if a == nil || s == nil || p == nil || l == nil {
 		return nil
@@ -265,7 +265,7 @@ func spread(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries []budge
 	}
 	for _, e := range entries {
 		if i, k := assign(lines, parents, e); i >= 0 {
-			addTo(out[i], k, &e.value)
+			AddTo(out[i], k, &e.value)
 		}
 	}
 	return out

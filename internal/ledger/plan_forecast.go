@@ -89,7 +89,7 @@ type flow struct {
 	kind           string
 	inTotal        bool
 	today          apd.Decimal
-	planned        map[Date]*apdSum
+	planned        map[Date]*ApdSum
 	averageDay
 	minimum *money.Money
 	stopped []uuid.UUID
@@ -112,19 +112,19 @@ type drop struct {
 
 func (f *flow) plan(day Date, m money.Money) {
 	if f.planned[day] == nil {
-		f.planned[day] = &apdSum{}
+		f.planned[day] = &ApdSum{}
 	}
-	f.planned[day].add(m)
+	f.planned[day].Add(m)
 }
 
 // Forecast gives the balances expected over the next months of the open accounts the caller reads.
 func (s *Service) Forecast(ctx context.Context, who store.Who, months int) (out ForecastReport, err error) {
 	if months != 3 && months != 6 && months != 12 {
-		return out, invalid("months")
+		return out, Invalid("months")
 	}
 	out.Lines = []ForecastLine{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		today, err := s.today(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		today, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -161,21 +161,21 @@ func (s *Service) flows(ctx context.Context, tx pgx.Tx) ([]*flow, error) {
 	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.currency, `+inTotal+`, a.type, balance_today(a.id)::text,
 		CASE WHEN v.minimum_currency = a.currency THEN v.minimum::text END
 		FROM account a
-		JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+`
-		LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+curUser+`
-		WHERE a.space_id = `+curSpace+` AND a.closed_at IS NULL`+level+`
+		JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+CurUser+`
+		LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+CurUser+`
+		WHERE a.space_id = `+CurSpace+` AND a.closed_at IS NULL`+level+`
 		ORDER BY coalesce(v.position, 0), a.name, a.id`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*flow, error) {
-		f := &flow{planned: map[Date]*apdSum{}}
+		f := &flow{planned: map[Date]*ApdSum{}}
 		var balance string
 		var minimum *string
 		if err := row.Scan(&f.id, &f.name, &f.currency, &f.inTotal, &f.kind, &balance, &minimum); err != nil {
 			return nil, err
 		}
-		if _, _, err := exact.SetString(&f.today, balance); err != nil {
+		if _, _, err := Exact.SetString(&f.today, balance); err != nil {
 			return nil, err
 		}
 		if minimum != nil {
@@ -197,9 +197,9 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 		of[f.id] = f
 	}
 	day := Date(today.Format(time.DateOnly))
-	tomorrow := addDays(day, 1)
+	tomorrow := AddDays(day, 1)
 	rows, err := tx.Query(ctx, `SELECT o.account_id, greatest(o.op_date, $1::text::date)::text, sum(o.amount)::text
-		FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.state = 'planned' AND o.op_date <= $2::text::date
+		FROM operation o WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.state = 'planned' AND o.op_date <= $2::text::date
 		GROUP BY 1, 2`, string(tomorrow), string(until))
 	if err != nil {
 		return err
@@ -213,7 +213,7 @@ func (s *Service) planned(ctx context.Context, tx pgx.Tx, accounts []*flow, list
 			return nil
 		}
 		m := money.Money{Currency: f.currency}
-		if _, _, err := exact.SetString(&m.Amount, sum); err != nil {
+		if _, _, err := Exact.SetString(&m.Amount, sum); err != nil {
 			return err
 		}
 		f.plan(on, m)
@@ -282,7 +282,7 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 	}
 	// The history of an account begins with its first posted operation: its month counts from the 1st only.
 	rows, err := tx.Query(ctx, `SELECT a.id, f.day::text FROM unnest($1::uuid[]) a(id) CROSS JOIN LATERAL
-		(SELECT min(o.op_date) AS day FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+`
+		(SELECT min(o.op_date) AS day FROM operation o WHERE o.space_id = `+CurSpace+s.db.Readable("o")+`
 		AND o.account_id = a.id AND o.state = 'posted') f WHERE f.day IS NOT NULL`, ids)
 	if err != nil {
 		return err
@@ -309,7 +309,7 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
 		CROSS JOIN LATERAL (SELECT `+spentSide+` AS spent) x
-		WHERE o.space_id = `+curSpace+s.readable("o")+` AND o.state = 'posted'
+		WHERE o.space_id = `+CurSpace+s.db.Readable("o")+` AND o.state = 'posted'
 		AND o.account_id = ANY($1) AND o.op_date >= $2::date AND o.op_date < $3::date AND o.project_id IS NULL
 		AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id)
 		AND NOT EXISTS (SELECT FROM schedule_occurrence m JOIN schedule se ON se.space_id = m.space_id AND se.id = m.schedule_id
@@ -327,11 +327,11 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 		if err != nil || day.Before(since[p.account]) {
 			return err
 		}
-		x := past{id: p.id, day: on, account: p.account, payee: clone(p.payee), categories: slices.Clone(p.categories), spent: p.spent}
-		if _, _, err := exact.SetString(&x.amount, amount); err != nil {
+		x := past{id: p.id, day: on, account: p.account, payee: Clone(p.payee), categories: slices.Clone(p.categories), spent: p.spent}
+		if _, _, err := Exact.SetString(&x.amount, amount); err != nil {
 			return err
 		}
-		if _, _, err := exact.SetString(&x.sum, sum); err != nil {
+		if _, _, err := Exact.SetString(&x.sum, sum); err != nil {
 			return err
 		}
 		x, habit := x.besides(running)
@@ -381,7 +381,7 @@ func (s *Service) running(ctx context.Context, tx pgx.Tx, list []series, today t
 		categories = append(categories, x.categories...)
 	}
 	now := map[uuid.UUID]uuid.UUID{}
-	rows, err := tx.Query(ctx, "SELECT id, coalesce(merged_into, id) FROM payee WHERE space_id = "+curSpace+
+	rows, err := tx.Query(ctx, "SELECT id, coalesce(merged_into, id) FROM payee WHERE space_id = "+CurSpace+
 		" AND id = ANY($1) UNION ALL SELECT c, follow_category(c) FROM unnest($2::uuid[]) c", payees, categories)
 	if err != nil {
 		return nil, err

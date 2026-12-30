@@ -114,15 +114,15 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		  WHERE o.space_id = a.space_id AND o.account_id = a.id AND o.state = 'planned' GROUP BY o.op_date) days) END
 		FROM account a
 		LEFT JOIN logo l ON l.space_id = a.space_id AND l.account_id = a.id
-		LEFT JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+`
+		LEFT JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+CurUser+`
 		LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
-		LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+curUser+`
+		LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+CurUser+`
 		LEFT JOIN (SELECT account_id, sum(amount) AS total FROM operation
-		           WHERE space_id = `+curSpace+` AND state = 'posted'
+		           WHERE space_id = `+CurSpace+` AND state = 'posted'
 		             AND (cleared_by IS NOT NULL OR statement_id IS NOT NULL)
 		           GROUP BY account_id) c ON c.account_id = a.id
-		WHERE a.space_id = `+curSpace+` AND ($1::uuid IS NULL OR a.id = $1)
-		ORDER BY coalesce(v.position, 0), a.name, a.id`, optional(only))
+		WHERE a.space_id = `+CurSpace+` AND ($1::uuid IS NULL OR a.id = $1)
+		ORDER BY coalesce(v.position, 0), a.name, a.id`, Optional(only))
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 		if err != nil {
 			return a, err
 		}
-		a.Level, a.IBANLast4 = levelNames[level], last4(iban)
+		a.Level, a.IBANLast4 = LevelNames[level], last4(iban)
 		// The books may add up to more than an amount holds: that figure is left out, not the list.
 		for text, dst := range map[*string]**money.Money{&balance: &a.Balance, cleared: &a.ClearedBalance, opening: &a.OpeningBalance} {
 			if text == nil {
@@ -218,7 +218,7 @@ func (s *Service) account(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Account
 
 // ListAccounts returns the accounts of who and the totals.
 func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) (err error) {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) (err error) {
 		out.Accounts, err = s.accounts(ctx, tx, uuid.Nil())
 		return err
 	})
@@ -253,7 +253,7 @@ func totals(accounts []Account, counted func(Account) bool) (sums []money.Money,
 			missing = append(missing, Unpriced{u.Currency, cmp.Or(u.Name, a.Name)})
 		}
 		for _, v := range a.Values {
-			addTo(exact, v.Currency, &v.Amount)
+			AddTo(exact, v.Currency, &v.Amount)
 		}
 		balance := new(apd.Decimal)
 		if a.Balance == nil {
@@ -261,7 +261,7 @@ func totals(accounts []Account, counted func(Account) bool) (sums []money.Money,
 		} else {
 			balance = &a.Balance.Amount
 		}
-		addTo(exact, a.Currency, balance)
+		AddTo(exact, a.Currency, balance)
 	}
 	slices.SortFunc(missing, compareUnpriced)
 	missing = slices.Compact(missing)
@@ -292,7 +292,7 @@ func snapshot(a Account) map[string]any {
 
 func checkType(t string) error {
 	if !slices.Contains(accountTypes, t) {
-		return invalid("type")
+		return Invalid("type")
 	}
 	return nil
 }
@@ -305,12 +305,12 @@ func checkPension(mark, accountType string) error {
 	case (mark == "2" || mark == "3a") && slices.Contains([]string{"savings", "asset", "invest"}, accountType):
 		return nil
 	}
-	return invalid("pension")
+	return Invalid("pension")
 }
 
 // setPension marks an account, or removes its mark with "". The database lets holders do it.
 func setPension(ctx context.Context, tx pgx.Tx, account uuid.UUID, mark string) error {
-	tag, err := tx.Exec(ctx, "UPDATE account SET pension = nullif($2, '') WHERE space_id = "+curSpace+" AND id = $1", account, mark)
+	tag, err := tx.Exec(ctx, "UPDATE account SET pension = nullif($2, '') WHERE space_id = "+CurSpace+" AND id = $1", account, mark)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrNotFound
 	}
@@ -320,21 +320,21 @@ func setPension(ctx context.Context, tx pgx.Tx, account uuid.UUID, mark string) 
 func checkDate(d, field string) error {
 	// The years are those of the date_range constraints.
 	if t, err := time.Parse(time.DateOnly, d); err != nil || t.Year() < 1900 || t.Year() > 2200 {
-		return invalid(field)
+		return Invalid(field)
 	}
 	return nil
 }
 
 func checkNote(n string) error {
 	if strings.ContainsRune(n, 0) || utf8.RuneCountInString(n) > 2000 {
-		return invalid("note")
+		return Invalid("note")
 	}
 	return nil
 }
 
 // check cleans what a person gives for a new account.
 func (in *AccountInput) check() (err error) {
-	if in.Name, err = cleanName(in.Name, "name"); err != nil {
+	if in.Name, err = CleanName(in.Name, "name"); err != nil {
 		return err
 	}
 	if in.IBAN, err = cleanIBAN(in.IBAN); err != nil {
@@ -346,10 +346,10 @@ func (in *AccountInput) check() (err error) {
 		}
 	}
 	if _, err := money.Parse("0", in.Currency); err != nil {
-		return invalid("currency")
+		return Invalid("currency")
 	}
 	if in.OpeningBalance.Currency != in.Currency {
-		return invalid("opening_balance")
+		return Invalid("opening_balance")
 	}
 	return nil
 }
@@ -359,7 +359,7 @@ func (s *Service) CreateAccount(ctx context.Context, who store.Who, in AccountIn
 	if err := in.check(); err != nil {
 		return out, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
 		out, err = s.addAccount(ctx, tx, seq, in)
 		return err
 	})
@@ -375,7 +375,7 @@ func (s *Service) addAccount(ctx context.Context, tx pgx.Tx, seq int64, in Accou
 		// Sent again: the account as it is now. Anything else under this id is refused by create_account.
 		sent, err := s.account(ctx, tx, id)
 		switch {
-		case err == nil && sent.Level == levelNames[LevelHolder] && sent.Name == in.Name && sent.Type == in.Type && sent.Currency == in.Currency && sent.Pension == in.Pension:
+		case err == nil && sent.Level == LevelNames[LevelHolder] && sent.Name == in.Name && sent.Type == in.Type && sent.Currency == in.Currency && sent.Pension == in.Pension:
 			return sent, nil
 		case err != nil && !errors.Is(err, ErrNotFound):
 			return out, err
@@ -394,12 +394,12 @@ func (s *Service) addAccount(ctx context.Context, tx pgx.Tx, seq int64, in Accou
 	if out, err = s.account(ctx, tx, id); err != nil {
 		return out, err
 	}
-	return out, record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "create", After: snapshot(out)})
+	return out, Record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "create", After: snapshot(out)})
 }
 
 func (p *AccountPatch) check() (err error) {
 	if p.Name != nil {
-		if *p.Name, err = cleanName(*p.Name, "name"); err != nil {
+		if *p.Name, err = CleanName(*p.Name, "name"); err != nil {
 			return err
 		}
 	}
@@ -425,7 +425,7 @@ func (p *AccountPatch) check() (err error) {
 	}
 	if p.Currency != nil {
 		if _, err := money.Parse("0", *p.Currency); err != nil {
-			return invalid("currency")
+			return Invalid("currency")
 		}
 	}
 	return nil
@@ -436,7 +436,7 @@ func (s *Service) UpdateAccount(ctx context.Context, who store.Who, id uuid.UUID
 	if err := p.check(); err != nil {
 		return out, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) (err error) {
 		out, err = s.changeAccount(ctx, tx, seq, id, p)
 		return err
 	})
@@ -445,7 +445,7 @@ func (s *Service) UpdateAccount(ctx context.Context, who store.Who, id uuid.UUID
 
 // changeAccount writes a checked patch under seq, with every rule of a change.
 func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, p AccountPatch) (out Account, err error) {
-	if err := s.require(ctx, tx, id, LevelHolder); err != nil {
+	if err := s.db.Require(ctx, tx, id, LevelHolder); err != nil {
 		return out, err
 	}
 	before, err := s.account(ctx, tx, id)
@@ -459,7 +459,7 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	var opening *string
 	if m := p.OpeningBalance; m != nil {
 		if m.Currency != currency {
-			return out, invalid("opening_balance")
+			return out, Invalid("opening_balance")
 		}
 		text := m.String()
 		opening = &text
@@ -476,31 +476,31 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	}
 	// A closed account keeps its zero balance.
 	if before.Closed && (opening != nil || currency != before.Currency) {
-		return out, conflict("account_closed")
+		return out, Conflict("account_closed")
 	}
 	if err := positionsAllow(ctx, tx, id, p); err != nil {
 		return out, err
 	}
 	if currency != before.Currency {
 		// Amounts agreed in one currency say nothing in another: the terms of a loan are to be set again.
-		if _, err := tx.Exec(ctx, "DELETE FROM loan WHERE space_id = "+curSpace+" AND account_id = $1", id); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM loan WHERE space_id = "+CurSpace+" AND account_id = $1", id); err != nil {
 			return out, err
 		}
 		// The claims left by deleted expenses neither.
-		if _, err := tx.Exec(ctx, "DELETE FROM claim WHERE space_id = "+curSpace+" AND account_id = $1", id); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM claim WHERE space_id = "+CurSpace+" AND account_id = $1", id); err != nil {
 			return out, err
 		}
 		// The amount trigger checks the opening balance against each currency in turn.
 		_, err = tx.Exec(ctx, `UPDATE account_private SET opening_balance = CASE WHEN $2 THEN 0 ELSE trim_scale(opening_balance) END
-			WHERE space_id = `+curSpace+` AND account_id = $1`, id, opening != nil)
+			WHERE space_id = `+CurSpace+` AND account_id = $1`, id, opening != nil)
 		if err != nil {
 			return out, err
 		}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE account SET name = coalesce($2, name), type = coalesce($3, type), currency = $4
-		WHERE space_id = `+curSpace+` AND id = $1`, id, p.Name, p.Type, currency)
-	if hasOperations(err) {
-		return out, conflict("currency_frozen")
+		WHERE space_id = `+CurSpace+` AND id = $1`, id, p.Name, p.Type, currency)
+	if HasOperations(err) {
+		return out, Conflict("currency_frozen")
 	}
 	if err != nil {
 		return out, err
@@ -519,7 +519,7 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 			note = CASE WHEN $3::text IS NULL THEN note ELSE nullif($3, '') END,
 			opening_balance = coalesce($4::text::numeric, opening_balance),
 			opening_date = coalesce($5::text::date, opening_date)
-			WHERE space_id = `+curSpace+` AND account_id = $1`, id, p.IBAN, p.Note, opening, p.OpeningDate)
+			WHERE space_id = `+CurSpace+` AND account_id = $1`, id, p.IBAN, p.Note, opening, p.OpeningDate)
 		if err != nil {
 			return out, err
 		}
@@ -530,7 +530,7 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	if out, err = s.account(ctx, tx, id); err != nil {
 		return out, err
 	}
-	return out, record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "update",
+	return out, Record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "update",
 		Before: snapshot(before), After: snapshot(out)})
 }
 
@@ -545,15 +545,15 @@ type OpeningChange struct {
 
 // moveFor is for holders, as any change of an account.
 func (s *Service) moveFor(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, o OpeningChange) error {
-	if err := s.require(ctx, tx, id, LevelHolder); err != nil {
+	if err := s.db.Require(ctx, tx, id, LevelHolder); err != nil {
 		return err
 	}
 	before, err := s.account(ctx, tx, id)
 	if err != nil {
 		return err
 	}
-	if before.OpeningDate != o.WasDate || !sameMoney(before.OpeningBalance, &o.WasBalance) {
-		return conflict("version_conflict")
+	if before.OpeningDate != o.WasDate || !SameMoney(before.OpeningBalance, &o.WasBalance) {
+		return Conflict("version_conflict")
 	}
 	p := AccountPatch{OpeningDate: &o.Date, OpeningBalance: &o.Balance}
 	if err := p.check(); err != nil {

@@ -23,7 +23,7 @@ func (r Rule) nth(start time.Time, k int) time.Time {
 	case "year":
 		months *= 12
 	}
-	return addMonths(start, months)
+	return AddMonths(start, months)
 }
 
 // interval is the length of one step, in days, roughly.
@@ -35,7 +35,7 @@ func (r Rule) interval() int {
 // beside one, less than half a step of old.
 func (r Rule) takesOver(day Date, old Rule) bool {
 	near := min(7, (old.interval()-1)/2)
-	return len(r.Days(addDays(day, -near), addDays(day, near))) > 0
+	return len(r.Days(AddDays(day, -near), AddDays(day, near))) > 0
 }
 
 // ended reports that no day of the rule is left on or after day.

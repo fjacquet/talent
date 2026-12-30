@@ -89,7 +89,7 @@ func (w *where) add(condition string, v any) {
 
 func (s *Service) selection(from, to Date) (*where, error) {
 	w := &where{}
-	w.sql.WriteString("o.space_id = " + curSpace + s.readable("o"))
+	w.sql.WriteString("o.space_id = " + CurSpace + s.db.Readable("o"))
 	for _, d := range []struct {
 		day              Date
 		field, condition string
@@ -122,7 +122,7 @@ func (w *where) money(f ListFilter) error {
 	for _, c := range []struct{ code, field string }{{f.Currency, "currency"}, {f.AmountCurrency, "amount_currency"}} {
 		if c.code != "" {
 			if _, err := money.Parse("0", c.code); err != nil {
-				return invalid(c.field)
+				return Invalid(c.field)
 			}
 			w.add("o.currency = ?", c.code)
 		}
@@ -133,7 +133,7 @@ func (w *where) money(f ListFilter) error {
 	} {
 		if a.value != "" {
 			if !unsigned.MatchString(a.value) {
-				return invalid(a.field)
+				return Invalid(a.field)
 			}
 			w.add("abs(o.amount) "+a.compare+" ?::text::numeric", a.value)
 		}
@@ -156,7 +156,7 @@ func onlyCondition(only string) (string, error) {
 		return " AND o.state <> 'cancelled' AND EXISTS (SELECT FROM history_entry h WHERE h.space_id = o.space_id" +
 			" AND h.operation_id = o.id) AND NOT EXISTS (SELECT FROM allocation a WHERE a.space_id = o.space_id AND a.operation_id = o.id)", nil
 	}
-	return "", invalid("only")
+	return "", Invalid("only")
 }
 
 // search keeps the operations that hold text, or are of the amount orAmount.
@@ -164,17 +164,17 @@ func (w *where) search(text, orAmount string) error {
 	exactly := ""
 	if orAmount != "" {
 		if text == "" || !unsigned.MatchString(orAmount) {
-			return invalid("or_amount")
+			return Invalid("or_amount")
 		}
 		w.args = append(w.args, orAmount)
 		exactly = " OR abs(o.amount) = $" + strconv.Itoa(len(w.args)) + "::text::numeric"
 	}
 	if text != "" {
-		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+curSpace+" AND strpos("+fold("name")+", "+fold("?")+
-			") > 0) OR strpos("+fold("o.note")+", "+fold("?")+") > 0"+
+		w.add("(o.payee_id IN (SELECT id FROM payee WHERE space_id = "+CurSpace+" AND strpos("+Fold("name")+", "+Fold("?")+
+			") > 0) OR strpos("+Fold("o.note")+", "+Fold("?")+") > 0"+
 			// What the bank wrote holds the town and the number of the shop, which the name of the payee leaves out.
 			" OR o.id IN (SELECT a.operation_id FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id"+
-			" WHERE a.space_id = "+curSpace+" AND strpos("+fold("l.text || ' ' || coalesce(l.payee, '')")+", "+fold("?")+") > 0)"+exactly+")", text)
+			" WHERE a.space_id = "+CurSpace+" AND strpos("+Fold("l.text || ' ' || coalesce(l.payee, '')")+", "+Fold("?")+") > 0)"+exactly+")", text)
 	}
 	return nil
 }
@@ -185,10 +185,10 @@ func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 		f.Limit = defaultLimit
 	}
 	if f.Limit < 0 || f.Limit > maxLimit {
-		return q, invalid("limit")
+		return q, Invalid("limit")
 	}
-	if !searchable(f.Text) {
-		return q, invalid("text")
+	if !Searchable(f.Text) {
+		return q, Invalid("text")
 	}
 	f.Text = norm.NFC.String(f.Text) // as the names are stored
 	w, err := s.selection(f.From, f.To)
@@ -222,7 +222,7 @@ func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 	q.source, q.value = "operation o", "o.amount"
 	q.lines = f.Category != nil || f.Uncategorized || f.Side != "" || f.Budget != nil
 	if f.Side != "" && f.Side != "spent" && f.Side != "received" {
-		return q, invalid("side")
+		return q, Invalid("side")
 	}
 	if q.lines {
 		n, among := "", ""
@@ -244,7 +244,7 @@ func (s *Service) listQuery(f ListFilter) (q listQuery, err error) {
 	case "planned", "posted", "cancelled":
 		w.add("o.state = ?", f.State)
 	default:
-		return q, invalid("state")
+		return q, Invalid("state")
 	}
 	only, err := onlyCondition(f.Only)
 	if err != nil {
@@ -278,7 +278,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	f, w := q.filter, q.where
 
 	out.Operations = []Operation{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if f.Alias != nil {
 			if w.args[q.aliasAt], err = payeesOf(ctx, tx, *f.Alias); err != nil {
 				return err
@@ -351,7 +351,7 @@ func (f *ListFilter) lines(category, among string) string {
 	if f.Subcategories || f.Side != "" {
 		q += " LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id"
 	}
-	q += " WHERE s.space_id = " + curSpace + " AND s.kind = 'category'"
+	q += " WHERE s.space_id = " + CurSpace + " AND s.kind = 'category'"
 	if f.Category != nil {
 		match := "s.category_id = " + category
 		if f.Subcategories {
@@ -424,7 +424,7 @@ func parseCursor(cursor string) (string, uuid.UUID, error) {
 	day, text, _ := strings.Cut(string(b), " ")
 	id, bad := uuid.Parse(text)
 	if err != nil || bad != nil || checkDate(day, "cursor") != nil {
-		return "", uuid.Nil(), invalid("cursor")
+		return "", uuid.Nil(), Invalid("cursor")
 	}
 	return day, id, nil
 }
@@ -466,7 +466,7 @@ func (s *Service) Summary(ctx context.Context, who store.Who, from, to Date) (ou
 		return out, err
 	}
 	out.Currencies = []Flow{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT o.currency,
 			coalesce(-sum(s.amount) FILTER (WHERE x.spent), 0)::text, coalesce(sum(s.amount) FILTER (WHERE NOT x.spent), 0)::text
 			FROM operation o

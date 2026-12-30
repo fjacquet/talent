@@ -88,12 +88,12 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 		price string
 		on    Date
 	}
-	day, latest := s.quoteDay(), Date(s.now().UTC().AddDate(0, 0, 1).Format(time.DateOnly))
+	day, latest := s.quoteDay(), Date(s.db.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly))
 	var list []unlisted
-	err := s.read(ctx, who, func(tx pgx.Tx) error {
+	err := s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		// accounts_at: the database too says which positions this person edits.
 		held, err := s.holdings(ctx, tx, "h.isin IS NOT NULL AND h.quote_symbol IS NULL AND h.account_id IN (SELECT accounts_at(3::smallint))"+
-			" AND h.account_id IN (SELECT id FROM account WHERE space_id = "+curSpace+" AND closed_at IS NULL)")
+			" AND h.account_id IN (SELECT id FROM account WHERE space_id = "+CurSpace+" AND closed_at IS NULL)")
 		if err != nil || len(held) == 0 {
 			return err
 		}
@@ -136,7 +136,7 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 			continue
 		}
 		var stopped bool
-		if err := s.read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.db.Read(ctx, who, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, "SELECT quote_stopped($1::text::date)", day).Scan(&stopped)
 		}); err != nil || stopped {
 			return err

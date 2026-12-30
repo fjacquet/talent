@@ -13,7 +13,7 @@ import (
 func daysApart(a, b Date) int {
 	x, _ := time.Parse(time.DateOnly, string(a))
 	y, _ := time.Parse(time.DateOnly, string(b))
-	return apart(int(x.Unix()/86400), int(y.Unix()/86400))
+	return Apart(int(x.Unix()/86400), int(y.Unix()/86400))
 }
 
 // drafts are the operations of an occurrence of day, checked as far as they can be without the books:
@@ -22,13 +22,13 @@ func drafts(se *series, day Date) ([]*Operation, error) {
 	t := se.Template
 	if se.To != nil {
 		if t.Received == nil {
-			return nil, invalid("received")
+			return nil, Invalid("received")
 		}
 		if t.Payee != "" {
-			return nil, invalid("payee")
+			return nil, Invalid("payee")
 		}
 		if t.Splits != nil {
-			return nil, invalid("splits")
+			return nil, Invalid("splits")
 		}
 		out, in, err := TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: se.Account, To: *se.To,
 			Sent: t.Amount, Received: *t.Received, Fee: t.Fee, FeeCategory: t.FeeCategory, Date: day, Note: t.Note,
@@ -39,7 +39,7 @@ func drafts(se *series, day Date) ([]*Operation, error) {
 		return []*Operation{&out, &in}, err
 	}
 	if t.Received != nil || t.Fee != nil || t.FeeCategory != nil || t.ReceivedNote != "" || t.FeeExcluded || t.FeeShift != 0 {
-		return nil, invalid("received")
+		return nil, Invalid("received")
 	}
 	o, err := OperationInput{ID: uuid.NewV7(), Account: se.Account, Amount: t.Amount, OperatedOn: &day, Payee: t.Payee,
 		Note: t.Note, Splits: slices.Clone(t.Splits)}.draft()
@@ -116,15 +116,15 @@ func checkRepeat(t Template, r Rule, remind int) error {
 	}
 	switch {
 	case r.Every < 1 || r.Every > 1000:
-		return invalid("every")
+		return Invalid("every")
 	case r.Unit != "day" && r.Unit != "week" && r.Unit != "month" && r.Unit != "year":
-		return invalid("unit")
+		return Invalid("unit")
 	case r.Count < 0 || r.Count > 1000:
-		return invalid("count")
+		return Invalid("count")
 	case t.FeeShift < -1 || t.FeeShift > 1:
-		return invalid("fee_budget_shift")
+		return Invalid("fee_budget_shift")
 	case remind < 0 || remind > 14:
-		return invalid("remind_days")
+		return Invalid("remind_days")
 	}
 	if err := checkDate(string(r.Start), "start"); err != nil {
 		return err
@@ -134,7 +134,7 @@ func checkRepeat(t Template, r Rule, remind int) error {
 			return err
 		}
 		if *r.Until < r.Start {
-			return invalid("until")
+			return Invalid("until")
 		}
 	}
 	return nil
@@ -179,14 +179,14 @@ func templateFrom(ops []*Operation) (Template, error) {
 func (se *series) covers(marks []mark, day Date) bool {
 	// As far as covered can reach: 23 days within a month, else half a step.
 	reach := max(23, se.Rule.interval()/2)
-	from := addDays(day, -reach)
+	from := AddDays(day, -reach)
 	if se.StepFrom != nil {
 		if len(between(marks, day, day)) > 0 {
 			return true
 		}
 		from = max(from, *se.StepFrom)
 	}
-	return covered(se.Rule, between(marks, from, addDays(day, reach)), day)
+	return covered(se.Rule, between(marks, from, AddDays(day, reach)), day)
 }
 
 // between are the marks of the days from from to to, both included, of marks ordered by day.
@@ -234,13 +234,13 @@ func (se *series) unheld(marks []mark, from, to Date) []Date {
 // no payment of any step stands for it. Stricter, so writeDue still writes what is answered here.
 func pastDay(old, cur Rule, marks []mark, today Date) (Date, bool) {
 	// Further than this it is not the same occurrence as a day already past.
-	ahead := old.Days(today, addDays(today, max(31, cur.interval()/2)))
+	ahead := old.Days(today, AddDays(today, max(31, cur.interval()/2)))
 	if len(ahead) == 0 || len(between(marks, ahead[0], ahead[0])) > 0 {
 		return "", false
 	}
 	next := ahead[0]
 	month := cur.Unit == "month" && cur.Every == 1
-	for _, day := range cur.Days(addDays(today, -cur.interval()/2), addDays(today, -1)) {
+	for _, day := range cur.Days(AddDays(today, -cur.interval()/2), AddDays(today, -1)) {
 		// Of a single month the calendar says which it is, or a few days across its end.
 		same := daysApart(day, next)*2 < cur.interval()
 		if month {
@@ -281,7 +281,7 @@ func stepFrom(rule, old Rule, marks []mark, today Date) Date {
 	from := today
 	for _, m := range marks {
 		if m.Day >= today && !rule.takesOver(m.Day, old) {
-			from = addDays(m.Day, 1)
+			from = AddDays(m.Day, 1)
 		}
 	}
 	return from
@@ -290,12 +290,12 @@ func stepFrom(rule, old Rule, marks []mark, today Date) Date {
 // endedBefore is se as author ends it before from, and its last day. An end before the start says that
 // none is left.
 func (se series) endedBefore(from Date, author uuid.UUID) (series, Date) {
-	cur, until := se, addDays(from, -1)
+	cur, until := se, AddDays(from, -1)
 	if cur.Rule.Until == nil || until < *cur.Rule.Until {
 		cur.Rule.Until = new(until)
 	}
 	cur.Author, cur.Version = author, se.Version+1
-	if before := addDays(cur.Rule.Start, -1); until < before {
+	if before := AddDays(cur.Rule.Start, -1); until < before {
 		cur.Rule.Until = &before
 	}
 	return cur, until
@@ -320,10 +320,10 @@ func byDay(marks []mark, list []Operation) (days []occurrence) {
 
 // asWritten reports that op still says what the series wrote: nobody changed it apart.
 func asWritten(op, want *Operation) bool {
-	return op.Account == want.Account && sameMoney(&op.Amount, &want.Amount) && same(op.OperatedOn, want.OperatedOn) &&
+	return op.Account == want.Account && SameMoney(&op.Amount, &want.Amount) && same(op.OperatedOn, want.OperatedOn) &&
 		op.BookedOn == nil && op.ValueOn == nil && op.Note == want.Note && same(op.PayeeID, want.PayeeID) &&
 		slices.EqualFunc(op.Splits, want.Splits, func(x, y Split) bool {
-			return x.Kind == y.Kind && same(x.Category, y.Category) && sameMoney(&x.Amount, &y.Amount) &&
+			return x.Kind == y.Kind && same(x.Category, y.Category) && SameMoney(&x.Amount, &y.Amount) &&
 				x.Refund == y.Refund && x.Note == y.Note &&
 				x.Excluded == y.Excluded && x.BudgetShift == y.BudgetShift
 		})

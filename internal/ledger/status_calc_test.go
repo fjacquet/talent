@@ -92,10 +92,10 @@ func TestReamountSides(t *testing.T) {
 			wantBoth = "12"
 		}
 		a, b := francs(t, c.paid), francs(t, wantBoth)
-		if !sameMoney(&next.Amount, &a) || !sameMoney(&next.Splits[0].Amount, &a) || !sameMoney(&both.Amount, &b) {
+		if !SameMoney(&next.Amount, &a) || !SameMoney(&next.Splits[0].Amount, &a) || !SameMoney(&both.Amount, &b) {
 			t.Errorf("%s: %s and %s", c.name, next.Amount, both.Amount)
 		}
-		if old := francs(t, "-10"); !sameMoney(&cur.Splits[0].Amount, &old) {
+		if old := francs(t, "-10"); !SameMoney(&cur.Splits[0].Amount, &old) {
 			t.Errorf("%s: the lines of the current operation changed", c.name)
 		}
 	}

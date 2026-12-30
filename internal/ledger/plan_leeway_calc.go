@@ -169,7 +169,7 @@ func incomeRunTo(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry
 	largest := *new(apd.Decimal).Set(&usual.Amount)
 	for _, e := range entries {
 		if counted[e.account] && e.stopped == uuid.Nil() && !e.transfer && e.amount.Amount.Sign() > 0 &&
-			e.on > day && e.on <= day2date(addMonths(today, 2)) {
+			e.on > day && e.on <= day2date(AddMonths(today, 2)) {
 			incomes = append(incomes, e)
 			if usual.IsZero() && e.amount.Amount.Cmp(&largest) > 0 {
 				largest.Set(&e.amount.Amount)
@@ -178,7 +178,7 @@ func incomeRunTo(today time.Time, counted map[uuid.UUID]bool, entries []dueEntry
 	}
 	for _, e := range incomes {
 		var twice apd.Decimal
-		if _, err := exact.Add(&twice, &e.amount.Amount, &e.amount.Amount); err != nil {
+		if _, err := Exact.Add(&twice, &e.amount.Amount, &e.amount.Amount); err != nil {
 			return nil, err
 		}
 		if twice.Cmp(&largest) >= 0 {

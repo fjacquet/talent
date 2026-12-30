@@ -12,10 +12,10 @@ func TestPatched(t *testing.T) {
 
 	amount := francs(t, "-12")
 	got, err := patched(&cur, OperationPatch{Amount: &amount}, nil)
-	if err != nil || got.Version != 2 || !sameMoney(&got.Splits[0].Amount, &amount) {
+	if err != nil || got.Version != 2 || !SameMoney(&got.Splits[0].Amount, &amount) {
 		t.Errorf("one line follows the amount: %+v %v", got, err)
 	}
-	if old := francs(t, "-10"); !sameMoney(&cur.Splits[0].Amount, &old) {
+	if old := francs(t, "-10"); !SameMoney(&cur.Splits[0].Amount, &old) {
 		t.Error("the lines of the current operation changed")
 	}
 	if _, err := patched(&cur, OperationPatch{OperatedOn: Set[Date](nil)}, nil); code(err) != "invalid_request" {

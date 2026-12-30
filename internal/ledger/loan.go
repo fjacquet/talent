@@ -112,7 +112,7 @@ func loanDays(first Date, every, count int, from Date, done map[string]bool) []s
 	}
 	var days []string
 	for k := 0; len(days) < maxInstalments && (count == 0 || k < count); k++ {
-		d := addMonths(start, every*k)
+		d := AddMonths(start, every*k)
 		if d.Year() > 2200 {
 			break
 		}
@@ -137,7 +137,7 @@ func loanRecords(ctx context.Context, tx pgx.Tx, account uuid.UUID) ([]loanRecor
 			` AND o.account_id = r.account_id AND o.state <> 'cancelled')`
 	}
 	rows, err := tx.Query(ctx, "SELECT r.day::text, r.arrival_id, r.expense_id, "+there("r.arrival_id")+
-		" AND (r.expense_id IS NULL OR "+there("r.expense_id")+") FROM loan_record r WHERE r.space_id = "+curSpace+
+		" AND (r.expense_id IS NULL OR "+there("r.expense_id")+") FROM loan_record r WHERE r.space_id = "+CurSpace+
 		" AND r.account_id = $1", account)
 	if err != nil {
 		return nil, err
@@ -161,7 +161,7 @@ func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, c
 	t := &LoanTerms{}
 	var insurance string
 	err := tx.QueryRow(ctx, `SELECT kind, every_months, first_on::text, coalesce(instalments, 0), insurance::text,
-		interest_category_id, insurance_category_id FROM loan WHERE space_id = `+curSpace+` AND account_id = $1`, account).
+		interest_category_id, insurance_category_id FROM loan WHERE space_id = `+CurSpace+` AND account_id = $1`, account).
 		Scan(&t.Kind, &t.Every, &t.FirstOn, &t.Count, &insurance, &t.InterestCategory, &t.InsuranceCategory)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -173,7 +173,7 @@ func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, c
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT from_on::text, trim_scale(rate)::text, repayment::text FROM loan_rate
-		WHERE space_id = `+curSpace+` AND account_id = $1 ORDER BY from_on`, account)
+		WHERE space_id = `+CurSpace+` AND account_id = $1 ORDER BY from_on`, account)
 	if err != nil {
 		return nil, err
 	}
@@ -195,10 +195,10 @@ func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, c
 	}
 	visible := ""
 	if !s.SkipAccessChecks {
-		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
-			" AND user_id = " + curUser + " AND level >= 2)"
+		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + CurSpace +
+			" AND user_id = " + CurUser + " AND level >= 2)"
 	}
-	err = tx.QueryRow(ctx, "SELECT payer_id FROM loan_payer WHERE space_id = "+curSpace+" AND account_id = $1"+visible+
+	err = tx.QueryRow(ctx, "SELECT payer_id FROM loan_payer WHERE space_id = "+CurSpace+" AND account_id = $1"+visible+
 		" ORDER BY set_at DESC, payer_id LIMIT 1", account).Scan(&t.Paying)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
@@ -232,7 +232,7 @@ func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min 
 	if a.Type != "loan" {
 		return a, ErrNotFound
 	}
-	return a, s.require(ctx, tx, id, min)
+	return a, s.db.Require(ctx, tx, id, min)
 }
 
 // dueOf is the capital still due on the loan account a, never less than nothing.
@@ -250,7 +250,7 @@ func dueOf(a Account) (money.Money, error) {
 // Loan reads the loan of an account, for who reads the account.
 func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (out LoanView, err error) {
 	out.Rows, out.Transfers = []loan.Row{}, []LoanTransfer{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		a, err := s.loanAccount(ctx, tx, account, LevelRead)
 		if err != nil {
 			return err
@@ -303,7 +303,7 @@ func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a Account, recor
 	}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.op_date::text, s.amount::text FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'transfer' AND s.amount > 0
-		WHERE o.space_id = `+curSpace+` AND o.account_id = $1 AND o.state = 'posted' AND o.id <> ALL($2)
+		WHERE o.space_id = `+CurSpace+` AND o.account_id = $1 AND o.state = 'posted' AND o.id <> ALL($2)
 		ORDER BY o.op_date DESC, o.id DESC LIMIT 12`, a.ID, used)
 	if err != nil {
 		return nil, err
@@ -323,13 +323,13 @@ func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a Account, recor
 func (in *LoanInput) check(currency string) error {
 	switch {
 	case in.Kind != "fixed" && in.Kind != "interest":
-		return invalid("kind")
+		return Invalid("kind")
 	case !slices.Contains([]int{1, 3, 6, 12}, in.Every):
-		return invalid("every_months")
+		return Invalid("every_months")
 	case in.Kind == "fixed" && (in.Count < 1 || in.Count > maxInstalments):
-		return invalid("instalments")
+		return Invalid("instalments")
 	case len(in.Rates) == 0 || len(in.Rates) > 100:
-		return invalid("rates")
+		return Invalid("rates")
 	}
 	if in.Kind != "fixed" {
 		in.Count = 0
@@ -337,7 +337,7 @@ func (in *LoanInput) check(currency string) error {
 	if err := checkDate(string(in.FirstOn), "first_on"); err != nil {
 		return err
 	}
-	if err := checkAmount(in.Insurance, currency); err != nil {
+	if err := CheckAmount(in.Insurance, currency); err != nil {
 		return err
 	}
 	seen := map[Date]bool{}
@@ -346,15 +346,15 @@ func (in *LoanInput) check(currency string) error {
 			return err
 		}
 		if seen[r.From] {
-			return invalid("from_on")
+			return Invalid("from_on")
 		}
 		seen[r.From] = true
 		d, _, err := apd.NewFromString(r.Rate)
 		if err != nil || d.Form != apd.Finite || d.Negative || d.Cmp(apd.New(100, 0)) > 0 || d.Exponent < -6 || len(r.Rate) > 12 {
-			return invalid("rate")
+			return Invalid("rate")
 		}
 		if r.Repayment != nil {
-			if err := checkAmount(*r.Repayment, currency); err != nil {
+			if err := CheckAmount(*r.Repayment, currency); err != nil {
 				return err
 			}
 		}
@@ -365,7 +365,7 @@ func (in *LoanInput) check(currency string) error {
 // SetLoan writes the terms of a loan, for who may change its account. Terms that would never repay the
 // capital are kept, and the reading says so: the capital may change.
 func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID, in LoanInput) error {
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		a, err := s.loanAccount(ctx, tx, account, LevelHolder)
 		if err != nil {
 			return err
@@ -378,12 +378,12 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 			if c == nil {
 				continue
 			}
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+curSpace+" AND id = $1)", *c).
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+CurSpace+" AND id = $1)", *c).
 				Scan(&there); err != nil {
 				return err
 			}
 			if !there {
-				return invalid("category_id")
+				return Invalid("category_id")
 			}
 		}
 		before, err := s.loanTerms(ctx, tx, account, a.Currency)
@@ -392,7 +392,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO loan (space_id, account_id, kind, every_months, first_on, instalments, insurance,
 			interest_category_id, insurance_category_id)
-			VALUES (`+curSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0), $6::text::numeric, $7, $8)
+			VALUES (`+CurSpace+`, $1, $2, $3, $4::text::date, nullif($5, 0), $6::text::numeric, $7, $8)
 			ON CONFLICT (space_id, account_id) DO UPDATE SET kind = excluded.kind, every_months = excluded.every_months,
 			  first_on = excluded.first_on, instalments = excluded.instalments, insurance = excluded.insurance,
 			  interest_category_id = excluded.interest_category_id, insurance_category_id = excluded.insurance_category_id`,
@@ -400,7 +400,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 			in.InsuranceCategory); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM loan_rate WHERE space_id = "+curSpace+" AND account_id = $1", account); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM loan_rate WHERE space_id = "+CurSpace+" AND account_id = $1", account); err != nil {
 			return err
 		}
 		for _, r := range in.Rates {
@@ -409,7 +409,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 				repayment = r.Repayment.String()
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO loan_rate (space_id, account_id, from_on, rate, repayment) VALUES ("+
-				curSpace+", $1, $2::text::date, $3::text::numeric, $4::text::numeric)", account, string(r.From), r.Rate, repayment); err != nil {
+				CurSpace+", $1, $2::text::date, $3::text::numeric, $4::text::numeric)", account, string(r.From), r.Rate, repayment); err != nil {
 				return err
 			}
 		}
@@ -427,7 +427,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 			before.Paying = nil
 			c.Action, c.Before = "update", before
 		}
-		return record(ctx, tx, seq, c)
+		return Record(ctx, tx, seq, c)
 	})
 }
 
@@ -438,27 +438,27 @@ func (s *Service) setPayer(ctx context.Context, tx pgx.Tx, account uuid.UUID, pa
 	}
 	if p := payer.Value; p != nil {
 		if *p == account {
-			return invalid("paying_account_id")
+			return Invalid("paying_account_id")
 		}
-		if err := s.require(ctx, tx, *p, LevelRead); err != nil {
+		if err := s.db.Require(ctx, tx, *p, LevelRead); err != nil {
 			return err
 		}
-		if _, err := accountCurrency(ctx, tx, *p); err != nil {
+		if _, err := AccountCurrency(ctx, tx, *p); err != nil {
 			return err
 		}
 	}
 	visible := ""
 	if !s.SkipAccessChecks {
-		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
-			" AND user_id = " + curUser + " AND level >= 2)"
+		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + CurSpace +
+			" AND user_id = " + CurUser + " AND level >= 2)"
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM loan_payer WHERE space_id = "+curSpace+" AND account_id = $1"+visible, account); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM loan_payer WHERE space_id = "+CurSpace+" AND account_id = $1"+visible, account); err != nil {
 		return err
 	}
 	if payer.Value == nil {
 		return nil
 	}
-	_, err := tx.Exec(ctx, "INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+curSpace+", $1, $2)",
+	_, err := tx.Exec(ctx, "INSERT INTO loan_payer (space_id, account_id, payer_id) VALUES ("+CurSpace+", $1, $2)",
 		account, *payer.Value)
 	return err
 }
@@ -476,7 +476,7 @@ func instalmentOf(t LoanTerms, currency string, opened Date, in InstalmentInput)
 		return out, err
 	}
 	if !slices.Contains(loanDays(t.FirstOn, t.Every, t.Count, opened, nil), string(in.Day)) {
-		return out, invalid("day")
+		return out, Invalid("day")
 	}
 	if err := checkDate(string(in.Date), "date"); err != nil {
 		return out, err
@@ -485,7 +485,7 @@ func instalmentOf(t LoanTerms, currency string, opened Date, in InstalmentInput)
 		field string
 		m     money.Money
 	}{{"interest", in.Interest}, {"insurance", in.Insurance}} {
-		if err := checkAmount(part.m, currency); err != nil {
+		if err := CheckAmount(part.m, currency); err != nil {
 			return out, &ErrRule{Code: "invalid_request", Field: part.field}
 		}
 	}
@@ -493,7 +493,7 @@ func instalmentOf(t LoanTerms, currency string, opened Date, in InstalmentInput)
 		return out, &ErrRule{Code: "amount_range"}
 	}
 	if (in.ExpenseID == uuid.Nil()) != out.spent.IsZero() {
-		return out, invalid("expense_id")
+		return out, Invalid("expense_id")
 	}
 	out.arrival = cmp.Or(in.Existing, in.InID)
 	if !out.spent.IsZero() {
@@ -515,7 +515,7 @@ func priorRecords(records []loanRecord, day Date, x instalment) (written []uuid.
 			}
 			return written, nil, nil
 		case r.Stands:
-			return nil, nil, conflict("loan_recorded")
+			return nil, nil, Conflict("loan_recorded")
 		default:
 			stale = append(stale, r)
 		}
@@ -551,7 +551,7 @@ func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account
 				}
 			}
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM loan_record WHERE space_id = "+curSpace+
+		if _, err := tx.Exec(ctx, "DELETE FROM loan_record WHERE space_id = "+CurSpace+
 			" AND account_id = $1 AND day = $2::text::date", account, string(r.Day)); err != nil {
 			return err
 		}
@@ -596,7 +596,7 @@ func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who st
 	}
 	// Ids that a transfer used already record nothing new.
 	if made.replayed {
-		return nil, conflict("id_reused")
+		return nil, Conflict("id_reused")
 	}
 	return made.Operations, nil
 }
@@ -604,7 +604,7 @@ func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who st
 // RecordInstalment writes one instalment in one write, so that one undo takes back both operations.
 // Sent again it answers what it wrote.
 func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account uuid.UUID, in InstalmentInput) (out Recorded, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		a, err := s.loanAccount(ctx, tx, account, LevelEdit)
 		if err != nil {
 			return err
@@ -667,7 +667,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 			out.Operations = append(out.Operations, o)
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id)
-			VALUES (`+curSpace+`, $1, $2::text::date, $3, $4)`, account, string(in.Day), x.arrival, x.expense)
+			VALUES (`+CurSpace+`, $1, $2::text::date, $3, $4)`, account, string(in.Day), x.arrival, x.expense)
 		return err
 	})
 	return out, err
@@ -692,7 +692,7 @@ func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who stor
 		return o, err
 	}
 	if used, err := s.replay(ctx, tx, o); used != nil || err != nil {
-		return o, cmp.Or(err, conflict("id_reused"))
+		return o, cmp.Or(err, Conflict("id_reused"))
 	}
 	o.State, o.CreatedBy = "posted", who.User
 	if err := s.apply(ctx, tx, seq, "create", nil, &o, 0); err != nil {
@@ -711,7 +711,7 @@ type LoanDue struct {
 func (s *Service) loansDue(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today Date) ([]LoanDue, error) {
 	out := []LoanDue{}
 	rows, err := tx.Query(ctx, `SELECT a.id FROM account a JOIN loan l ON l.space_id = a.space_id AND l.account_id = a.id
-		WHERE a.space_id = `+curSpace+` AND a.type = 'loan' AND a.id = ANY($1) ORDER BY a.name, a.id`, accounts)
+		WHERE a.space_id = `+CurSpace+` AND a.type = 'loan' AND a.id = ANY($1) ORDER BY a.name, a.id`, accounts)
 	if err != nil {
 		return nil, err
 	}

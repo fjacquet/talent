@@ -38,27 +38,27 @@ type SavedReport struct {
 }
 
 func (r *ReportSettings) check() (err error) {
-	if r.Name, err = cleanName(r.Name, "name"); err != nil {
+	if r.Name, err = CleanName(r.Name, "name"); err != nil {
 		return err
 	}
 	free := r.Period == "free"
 	switch {
-	case !free && stepMonths[r.Period] == 0:
-		return invalid("period")
+	case !free && StepMonths[r.Period] == 0:
+		return Invalid("period")
 	case r.Back != nil && (free || r.From != "" || *r.Back < 0 || *r.Back > 1):
-		return invalid("back")
+		return Invalid("back")
 	case (r.Back == nil) != (r.From != ""):
-		return invalid("from")
+		return Invalid("from")
 	case free != (r.To != "") || free && r.To < r.From:
-		return invalid("to")
+		return Invalid("to")
 	case r.Side != "spent" && r.Side != "received":
-		return invalid("side")
+		return Invalid("side")
 	case r.By != "category" && r.By != "payee" && r.By != "account":
-		return invalid("by")
+		return Invalid("by")
 	case r.Compare != "" && r.Compare != "previous" && r.Compare != "year":
-		return invalid("compare")
+		return Invalid("compare")
 	case r.Accounts != nil && len(*r.Accounts) > maxReportAccounts:
-		return invalid("account_ids")
+		return Invalid("account_ids")
 	}
 	for _, d := range []struct {
 		day   Date
@@ -80,12 +80,12 @@ func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettin
 	}
 	// Nothing chosen at all is no choice to keep.
 	if in.Accounts != nil && len(*in.Accounts) == 0 {
-		return id, invalid("account_ids")
+		return id, Invalid("account_ids")
 	}
 	id = uuid.NewV7()
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO saved_report (space_id, id, owner_id, name, period, back, from_on, to_on, side,
-			grouping, compare, chosen) VALUES (`+curSpace+`, $1, `+curUser+`, $2, $3, $4, nullif($5, '')::date,
+			grouping, compare, chosen) VALUES (`+CurSpace+`, $1, `+CurUser+`, $2, $3, $4, nullif($5, '')::date,
 			nullif($6, '')::date, $7, $8, $9, $10)`, id, in.Name, in.Period, in.Back, string(in.From), string(in.To),
 			in.Side, in.By, in.Compare, in.Accounts != nil); err != nil {
 			return err
@@ -94,15 +94,15 @@ func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettin
 			accounts := slices.Clone(*in.Accounts)
 			slices.SortFunc(accounts, uuid.UUID.Compare)
 			for _, account := range slices.Compact(accounts) {
-				if err := s.require(ctx, tx, account, LevelRead); err != nil {
+				if err := s.db.Require(ctx, tx, account, LevelRead); err != nil {
 					return err
 				}
 				// An account out of sight is not found, whatever the Go check says.
-				if _, err := accountCurrency(ctx, tx, account); err != nil {
+				if _, err := AccountCurrency(ctx, tx, account); err != nil {
 					return err
 				}
 				if _, err := tx.Exec(ctx, "INSERT INTO saved_report_account (space_id, report_id, account_id) VALUES ("+
-					curSpace+", $1, $2)", id, account); err != nil {
+					CurSpace+", $1, $2)", id, account); err != nil {
 					return err
 				}
 			}
@@ -115,7 +115,7 @@ func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettin
 
 // SavedReports gives the reports of the caller by name.
 func (s *Service) SavedReports(ctx context.Context, who store.Who) (list []SavedReport, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		list, err = s.savedReports(ctx, tx)
 		return err
 	})
@@ -125,13 +125,13 @@ func (s *Service) SavedReports(ctx context.Context, who store.Who) (list []Saved
 func (s *Service) savedReports(ctx context.Context, tx pgx.Tx) ([]SavedReport, error) {
 	mine := ""
 	if !s.SkipAccessChecks {
-		mine = " AND r.owner_id = " + curUser
+		mine = " AND r.owner_id = " + CurUser
 	}
 	rows, err := tx.Query(ctx, `SELECT r.id, r.name, r.period, r.back, coalesce(r.from_on::text, ''), coalesce(r.to_on::text, ''),
 		r.side, r.grouping, r.compare, r.chosen,
 		ARRAY(SELECT a.account_id FROM saved_report_account a WHERE a.space_id = r.space_id AND a.report_id = r.id`+
-		s.readable("a")+` ORDER BY a.account_id)
-		FROM saved_report r WHERE r.space_id = `+curSpace+mine+` ORDER BY lower(r.name), r.id`)
+		s.db.Readable("a")+` ORDER BY a.account_id)
+		FROM saved_report r WHERE r.space_id = `+CurSpace+mine+` ORDER BY lower(r.name), r.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -158,10 +158,10 @@ func (s *Service) savedReports(ctx context.Context, tx pgx.Tx) ([]SavedReport, e
 func (s *Service) changeReport(ctx context.Context, who store.Who, id uuid.UUID, action string, after any, sql string, args ...any) error {
 	mine := ""
 	if !s.SkipAccessChecks {
-		mine = " AND owner_id = " + curUser
+		mine = " AND owner_id = " + CurUser
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		if err := one(ctx, tx, sql+" WHERE space_id = "+curSpace+" AND id = $1"+mine, append([]any{id}, args...)...); err != nil {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		if err := One(ctx, tx, sql+" WHERE space_id = "+CurSpace+" AND id = $1"+mine, append([]any{id}, args...)...); err != nil {
 			return err
 		}
 		return recordOwn(ctx, tx, seq, who, "report", id, action, after)
@@ -170,7 +170,7 @@ func (s *Service) changeReport(ctx context.Context, who store.Who, id uuid.UUID,
 
 // RenameReport renames a saved report of the caller.
 func (s *Service) RenameReport(ctx context.Context, who store.Who, id uuid.UUID, name string) error {
-	name, err := cleanName(name, "name")
+	name, err := CleanName(name, "name")
 	if err != nil {
 		return err
 	}

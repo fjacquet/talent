@@ -12,7 +12,7 @@ import (
 // says so, and a month is never left out. Paid on the 1st, a new day late in that same month, 24 days
 // or more away, is the next payment: counted as paid, the one after would come 60 days later.
 func TestNewFirstDayAfterAPayment(t *testing.T) {
-	at := func(d Date, days int) Date { return addDays(d, days) }
+	at := func(d Date, days int) Date { return AddDays(d, days) }
 	for _, step := range []struct {
 		every  int
 		unit   string
@@ -40,18 +40,18 @@ func TestNewFirstDayAfterAPayment(t *testing.T) {
 func monthsApart(a, b Date) int {
 	x, _ := time.Parse(time.DateOnly, string(a))
 	y, _ := time.Parse(time.DateOnly, string(b))
-	return apart(x.Year()*12+int(x.Month()), y.Year()*12+int(y.Month()))
+	return Apart(x.Year()*12+int(x.Month()), y.Year()*12+int(y.Month()))
 }
 
 // The check of the review: a first day moved by three days or less, after any day of a year was paid,
 // whatever the step: the next payment comes neither early nor more than a few days late.
 func TestFirstDayMovedByAFewDays(t *testing.T) {
 	for _, every := range []int{1, 2, 3, 6, 12} {
-		for paid := Date("2027-01-01"); paid < "2028-01-01"; paid = addDays(paid, 1) {
-			due := Rule{Every: every, Unit: "month", Start: paid}.Days(addDays(paid, 1), addDays(paid, 800))[0]
+		for paid := Date("2027-01-01"); paid < "2028-01-01"; paid = AddDays(paid, 1) {
+			due := Rule{Every: every, Unit: "month", Start: paid}.Days(AddDays(paid, 1), AddDays(paid, 800))[0]
 			for move := -3; move <= 3; move++ {
-				rule := Rule{Every: every, Unit: "month", Start: addDays(paid, move)}
-				written := slices.DeleteFunc(rule.Days(addDays(paid, 1), addDays(paid, 1200)),
+				rule := Rule{Every: every, Unit: "month", Start: AddDays(paid, move)}
+				written := slices.DeleteFunc(rule.Days(AddDays(paid, 1), AddDays(paid, 1200)),
 					func(d Date) bool { return covered(rule, []mark{{Day: paid}}, d) })
 				late := daysApart(written[0], due)
 				if written[0] < due {
@@ -69,7 +69,7 @@ func TestFirstDayMovedByAFewDays(t *testing.T) {
 func TestCoversALongDailySeries(t *testing.T) {
 	step := Date("2027-01-02")
 	se := &series{Rule: Rule{Every: 1, Unit: "day", Start: "2027-01-01"}, StepFrom: &step}
-	days := se.Rule.Days(se.Rule.Start, addDays(se.Rule.Start, 6*365))
+	days := se.Rule.Days(se.Rule.Start, AddDays(se.Rule.Start, 6*365))
 	marks := make([]mark, len(days))
 	for i, d := range days {
 		marks[i] = mark{Day: d}

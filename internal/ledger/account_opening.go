@@ -16,7 +16,7 @@ func (s *Service) moveOpening(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE account_private SET opening_balance = $2::text::numeric, opening_date = $3::text::date
-		WHERE space_id = `+curSpace+` AND account_id = $1`, id, balance.String(), date)
+		WHERE space_id = `+CurSpace+` AND account_id = $1`, id, balance.String(), date)
 	if err != nil {
 		return err
 	}
@@ -27,7 +27,7 @@ func (s *Service) moveOpening(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 	if err != nil {
 		return err
 	}
-	return record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "update",
+	return Record(ctx, tx, seq, Change{Object: "account", ID: id, Account: id, Action: "update",
 		Before: snapshot(before), After: snapshot(after)})
 }
 
@@ -43,7 +43,7 @@ type movedOpening struct {
 
 // openingsOf are the openings that the action seq moved.
 func openingsOf(ctx context.Context, tx pgx.Tx, seq int64) (moved []movedOpening, err error) {
-	rows, err := tx.Query(ctx, "SELECT object_id, before, after FROM change_log WHERE space_id = "+curSpace+
+	rows, err := tx.Query(ctx, "SELECT object_id, before, after FROM change_log WHERE space_id = "+CurSpace+
 		" AND seq = $1 AND object = 'account' AND action = 'update'", seq)
 	if err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func (s *Service) openingStands(ctx context.Context, tx pgx.Tx, moved []movedOpe
 		if err != nil {
 			return false, err
 		}
-		if a.Level != levelNames[LevelHolder] || a.OpeningDate != m.after.Date || !sameMoney(a.OpeningBalance, &m.after.Balance) {
+		if a.Level != LevelNames[LevelHolder] || a.OpeningDate != m.after.Date || !SameMoney(a.OpeningBalance, &m.after.Balance) {
 			return false, nil
 		}
 	}

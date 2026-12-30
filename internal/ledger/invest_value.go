@@ -98,7 +98,7 @@ func (h *held) worth(days []string) (values []*money.Money, known []bool) {
 func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) error {
 	var read []uuid.UUID
 	for _, a := range list {
-		if a.Type == "invest" && a.Level != levelNames[LevelBalance] {
+		if a.Type == "invest" && a.Level != LevelNames[LevelBalance] {
 			read = append(read, a.ID)
 		}
 	}
@@ -121,14 +121,14 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 		if a.Type != "invest" {
 			continue
 		}
-		sums := map[string]*apdSum{}
+		sums := map[string]*ApdSum{}
 		add := func(m money.Money) {
 			if sums[m.Currency] == nil {
-				sums[m.Currency] = &apdSum{}
+				sums[m.Currency] = &ApdSum{}
 			}
-			sums[m.Currency].add(m)
+			sums[m.Currency].Add(m)
 		}
-		if a.Level == levelNames[LevelBalance] {
+		if a.Level == LevelNames[LevelBalance] {
 			rows, err := tx.Query(ctx, "SELECT currency, value::text FROM positions_worth($1, $2::text::date)", a.ID, string(day))
 			if err != nil {
 				return err
@@ -158,7 +158,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []Account) erro
 			}
 		}
 		for _, currency := range sortedKeys(sums) {
-			if m, ok := sums[currency].money(currency); ok {
+			if m, ok := sums[currency].Money(currency); ok {
 				a.Values = append(a.Values, m)
 			} else {
 				a.Unpriced = append(a.Unpriced, Unpriced{Currency: currency})

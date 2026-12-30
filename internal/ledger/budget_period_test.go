@@ -144,7 +144,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 				shift: r.IntN(3) - 1, value: dec("0")}
 			e.value.SetFinite(int64(r.IntN(20000)-5000), -2)
 			entries = append(entries, e)
-			addTo(total, sideName(e.spent), &e.value)
+			AddTo(total, sideName(e.spent), &e.value)
 
 			// The rule, said another way than the code does: among the lines that take it.
 			best, rank := -1, 4
@@ -168,7 +168,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 			}
 			got, _ := assign(lines, parents, e)
 			if got < 0 {
-				addTo(counted, sideName(e.spent), &e.value)
+				AddTo(counted, sideName(e.spent), &e.value)
 			}
 			if got != best {
 				t.Fatalf("seed %d: assigned to %d, want %d", seed, got, best)
@@ -176,7 +176,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 		}
 		for i, periods := range spread(lines, parents, entries) {
 			for _, v := range periods {
-				addTo(counted, lines[i].Side, v)
+				AddTo(counted, lines[i].Side, v)
 			}
 		}
 		for side, want := range total {
@@ -191,7 +191,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 func TestMonthly(t *testing.T) {
 	line := func(n byte, from Date, change ...func(*LineStatus)) LineStatus {
 		l := LineStatus{ID: uuid.UUID{n}, Side: "spent", Every: 1, Unit: "month", Active: true, From: from,
-			To: day2date(addMonths(day(string(from)), 1).AddDate(0, 0, -1))}
+			To: day2date(AddMonths(day(string(from)), 1).AddDate(0, 0, -1))}
 		for _, c := range change {
 			c(&l)
 		}

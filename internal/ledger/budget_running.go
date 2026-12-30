@@ -55,19 +55,19 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 	out.Points = []NetWorthPoint{}
 	if q.Budget != nil || q.Line != nil {
 		if q.Budget == nil || q.Line == nil {
-			return out, invalid("line")
+			return out, Invalid("line")
 		}
-		err = s.read(ctx, who, func(tx pgx.Tx) error { return s.runningLine(ctx, tx, q, &out) })
+		err = s.db.Read(ctx, who, func(tx pgx.Tx) error { return s.runningLine(ctx, tx, q, &out) })
 		return out, err
 	}
 	if q.Category == nil && !q.Uncategorized {
-		return out, invalid("category")
+		return out, Invalid("category")
 	}
 	if q.Side != "spent" && q.Side != "received" {
-		return out, invalid("side")
+		return out, Invalid("side")
 	}
 	if _, err := money.Parse("0", q.Currency); err != nil {
-		return out, invalid("currency")
+		return out, Invalid("currency")
 	}
 	w, err := s.selection(q.From, q.To)
 	if err != nil {
@@ -84,8 +84,8 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 		w.args = append(w.args, *q.Category)
 		category = "$" + strconv.Itoa(len(w.args))
 	}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		last, err := s.today(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		last, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -105,7 +105,7 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 		var day time.Time
 		var value string
 		if _, err := pgx.ForEachRow(rows, []any{&day, &value}, func() error {
-			d, _, err := exact.NewFromString(value)
+			d, _, err := Exact.NewFromString(value)
 			if err != nil {
 				return err
 			}
@@ -158,7 +158,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	if err != nil {
 		return err
 	}
-	today, err := s.today(ctx, tx)
+	today, err := s.db.Today(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -188,12 +188,12 @@ func lineRunning(b *budgetRow, want int, parents map[uuid.UUID]uuid.UUID, entrie
 	byDay := map[time.Time]*apd.Decimal{}
 	for _, e := range entries {
 		if i, period := assign(b.lines, parents, e); i == want && period == k {
-			addTo(byDay, e.day, &e.value)
+			AddTo(byDay, e.day, &e.value)
 		}
 	}
 	amount := l.amountAt(k)
 	carried := l.carried(k, spread(b.lines, parents, entries)[want])
-	if _, err := sum.Add(&amount, &amount, &carried); err != nil {
+	if _, err := Sum.Add(&amount, &amount, &carried); err != nil {
 		return out, err
 	}
 	out.Planned = asMoney(&amount, b.Currency)
@@ -213,7 +213,7 @@ func totalsAt(byDay map[time.Time]*apd.Decimal, days []time.Time) []apd.Decimal 
 	var total apd.Decimal
 	for i, day := range days {
 		for len(held) > 0 && (i == len(days)-1 || !held[0].After(day)) {
-			_, _ = sum.Add(&total, &total, byDay[held[0]])
+			_, _ = Sum.Add(&total, &total, byDay[held[0]])
 			held = held[1:]
 		}
 		out[i].Set(&total)
@@ -228,12 +228,12 @@ func addedUp(byDay map[time.Time]*apd.Decimal, first, last time.Time, currency s
 	if first.After(last) {
 		return points
 	}
-	step := finest(first, last)
+	step := Finest(first, last)
 	var days []time.Time
-	if months, long := stepMonths[step]; long {
-		days = ends(first, last, months)
+	if months, long := StepMonths[step]; long {
+		days = Ends(first, last, months)
 	} else {
-		days = backTo(first, last, stepDays[step].days)
+		days = BackTo(first, last, StepDays[step].Days)
 	}
 	for i, total := range totalsAt(byDay, days) {
 		points = append(points, NetWorthPoint{Date: day2date(days[i]), Balance: asMoney(&total, currency)})
@@ -248,8 +248,8 @@ func monthTotals(byDay map[time.Time]*apd.Decimal, first, last time.Time, curren
 	if first.After(last) {
 		return nil
 	}
-	days := ends(first, last, 1)
-	if len(days) > maxShort {
+	days := Ends(first, last, 1)
+	if len(days) > MaxShort {
 		return nil
 	}
 	totals := totalsAt(byDay, days)
@@ -259,7 +259,7 @@ func monthTotals(byDay map[time.Time]*apd.Decimal, first, last time.Time, curren
 		if i > 0 {
 			before = totals[i-1]
 		}
-		_, _ = sum.Sub(&of, &totals[i], &before)
+		_, _ = Sum.Sub(&of, &totals[i], &before)
 		out[i] = MonthTotal{days[i].Format("2006-01"), asMoney(&of, currency)}
 	}
 	return out

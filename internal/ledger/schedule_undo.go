@@ -22,8 +22,8 @@ type scheduleChange struct {
 
 func scheduleChangeOf(ctx context.Context, tx pgx.Tx, seq int64) (*scheduleChange, error) {
 	var c scheduleChange
-	err := tx.QueryRow(ctx, "SELECT object_id, action, before, after FROM change_log WHERE space_id = "+curSpace+
-		" AND seq = $1 AND author = "+curUser+" AND object = 'schedule'", seq).Scan(&c.id, &c.action, &c.before, &c.after)
+	err := tx.QueryRow(ctx, "SELECT object_id, action, before, after FROM change_log WHERE space_id = "+CurSpace+
+		" AND seq = $1 AND author = "+CurUser+" AND object = 'schedule'", seq).Scan(&c.id, &c.action, &c.before, &c.after)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -47,7 +47,7 @@ func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*
 	for {
 		var found *int64
 		if err := tx.QueryRow(ctx, `SELECT greatest(last_undoable($1), (SELECT max(c.seq) FROM change_log c
-			WHERE c.space_id = `+curSpace+` AND c.author = `+curUser+` AND c.object = 'schedule' AND c.undoes IS NULL
+			WHERE c.space_id = `+CurSpace+` AND c.author = `+CurUser+` AND c.object = 'schedule' AND c.undoes IS NULL
 			AND ($1::bigint IS NULL OR c.seq < $1) AND NOT EXISTS (SELECT FROM change_log u
 				WHERE u.space_id = c.space_id AND u.undoes = c.seq AND u.author = c.author)))`, before).Scan(&found); err != nil || found == nil {
 			return nil, err
@@ -79,8 +79,8 @@ func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*
 func (s *Service) seriesStands(ctx context.Context, tx pgx.Tx, seq int64, c *scheduleChange) (bool, error) {
 	// What they wrote may read the same, or differ only where a category has gone since.
 	var others bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log o WHERE o.space_id = `+curSpace+`
-		AND o.object = 'schedule' AND o.object_id = $1 AND o.seq > $2 AND o.author <> `+curUser+`
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM change_log o WHERE o.space_id = `+CurSpace+`
+		AND o.object = 'schedule' AND o.object_id = $1 AND o.seq > $2 AND o.author <> `+CurUser+`
 		AND o.action <> 'run' AND o.undoes IS NULL AND NOT EXISTS (SELECT FROM change_log u
 		  WHERE u.space_id = o.space_id AND u.undoes = o.seq))`, c.id, seq).Scan(&others); err != nil || others {
 		return false, err
@@ -133,7 +133,7 @@ func namesGone(ctx context.Context, tx pgx.Tx, seq int64, side string) (yes bool
 		  ELSE x.data #> '{schedule,template,splits}' END, '[]')
 		  -- The category of a fee is beside the lines of a series.
 		  || jsonb_build_array(jsonb_build_object('category_id', x.data #>> '{schedule,template,fee_category_id}'))) line
-		WHERE l.space_id = `+curSpace+` AND l.seq = $1 AND l.object IN ('operation', 'schedule')
+		WHERE l.space_id = `+CurSpace+` AND l.seq = $1 AND l.object IN ('operation', 'schedule')
 		  AND line ->> 'category_id' IS NOT NULL
 		  AND CASE l.object WHEN 'operation' THEN NOT EXISTS (SELECT FROM category g
 		      WHERE g.space_id = l.space_id AND g.id = (line ->> 'category_id')::uuid)
@@ -169,7 +169,7 @@ func (s *Service) writtenSince(ctx context.Context, tx pgx.Tx, c *scheduleChange
 func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64, c *scheduleChange) error {
 	var who uuid.UUID
 	of := c.series()
-	if err := tx.QueryRow(ctx, "SELECT "+curUser).Scan(&who); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT "+CurUser).Scan(&who); err != nil {
 		return err
 	}
 	was, is := c.before.Series, c.after.Series
@@ -182,7 +182,7 @@ func (s *Service) takeBackSeries(ctx context.Context, tx pgx.Tx, next, seq int64
 	default:
 		x := *was
 		x.Author = who
-		today, err := s.day(ctx, tx)
+		today, err := s.db.Day(ctx, tx)
 		if err != nil {
 			return err
 		}

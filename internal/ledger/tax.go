@@ -178,7 +178,7 @@ type TaxReport struct {
 
 // taxPension are the accounts marked as pension.
 func (s *Service) taxPension(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]bool, error) {
-	rows, err := tx.Query(ctx, "SELECT id FROM account WHERE pension IS NOT NULL AND space_id = "+curSpace)
+	rows, err := tx.Query(ctx, "SELECT id FROM account WHERE pension IS NOT NULL AND space_id = "+CurSpace)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ func (s *Service) taxContributions(ctx context.Context, tx pgx.Tx, year int) ([]
 	for _, c := range list {
 		line := TaxContribution{Paid: c.Paid}
 		if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT name FROM app_user WHERE id = $1),
-			(SELECT name FROM account WHERE space_id = `+curSpace+` AND id = $2), '')`, c.User, c.Accounts[0]).Scan(&line.Name); err != nil {
+			(SELECT name FROM account WHERE space_id = `+CurSpace+` AND id = $2), '')`, c.User, c.Accounts[0]).Scan(&line.Name); err != nil {
 			return nil, err
 		}
 		out = append(out, line)
@@ -227,18 +227,18 @@ func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, from, to Date, acc
 
 // taxSums adds up per currency; spoilt currencies get no total, being incomplete.
 type taxSums struct {
-	sums   map[string]*apdSum
+	sums   map[string]*ApdSum
 	spoilt map[string]bool
 }
 
 func (t *taxSums) add(m money.Money) {
 	if t.sums == nil {
-		t.sums = map[string]*apdSum{}
+		t.sums = map[string]*ApdSum{}
 	}
 	if t.sums[m.Currency] == nil {
-		t.sums[m.Currency] = &apdSum{}
+		t.sums[m.Currency] = &ApdSum{}
 	}
-	t.sums[m.Currency].add(m)
+	t.sums[m.Currency].Add(m)
 }
 
 func (t *taxSums) spoil(currency string) {
@@ -252,7 +252,7 @@ func (t *taxSums) spoil(currency string) {
 func (t *taxSums) totals() (list []money.Money, outOfRange []string) {
 	list = []money.Money{}
 	for _, currency := range sortedKeys(t.sums) {
-		if m, ok := t.sums[currency].money(currency); !ok {
+		if m, ok := t.sums[currency].Money(currency); !ok {
 			outOfRange = append(outOfRange, currency)
 		} else if !t.spoilt[currency] {
 			list = append(list, m)
@@ -274,14 +274,14 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 	out = TaxReport{Missing: TaxMissing{Late: []TaxNamed{}, Unpriced: []TaxNamed{}, OldPrices: []TaxNamed{}, Splits: []TaxNamed{},
 		BalanceOnly: []TaxNamed{}, InterestUnknown: []TaxNamed{}, OutOfRange: []string{}},
 		Codes: taxCodes, Totals: []TaxTotal{}, Accounts: []TaxAccount{}, Holdings: []TaxHolding{}, Debts: []TaxDebt{}, Deductions: []TaxDeduction{}, Pension: []TaxAccount{}}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		today, err := s.today(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		today, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, "SELECT a.id, a.name, a.type, a.currency, coalesce(p.opening_date::text, ''), coalesce("+
 			closedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+counted+
-			" LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+curSpace+
+			" LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+CurSpace+
 			" ORDER BY a.name, a.id")
 		if err != nil {
 			return err
@@ -364,7 +364,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 func taxUncategorized(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, start, upTo Date) (n int, err error) {
 	err = tx.QueryRow(ctx, `SELECT count(DISTINCT o.id) FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND s.category_id IS NULL
-		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		WHERE o.space_id = `+CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN $2::text::date AND $3::text::date`, accounts, string(start), string(upTo)).Scan(&n)
 	return n, err
 }
@@ -400,7 +400,7 @@ func (s *Service) taxLines(ctx context.Context, tx pgx.Tx, of, condition string,
 	start, upTo Date, to func(uuid.UUID, money.Money)) (outOfRange []string, err error) {
 	rows, err := tx.Query(ctx, `SELECT `+of+`, o.currency, sum(s.amount)::text FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND s.category_id = ANY($2)
-		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		WHERE o.space_id = `+CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN $3::text::date AND $4::text::date`+condition+` GROUP BY 1, 2`,
 		accounts, categories, string(start), string(upTo))
 	if err != nil {
@@ -439,7 +439,7 @@ func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UU
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := tx.Query(ctx, s.balancesOf(" WHERE a.space_id = "+curSpace+" AND a.id = ANY($3)")+
+	rows, err := tx.Query(ctx, s.balancesOf(" WHERE a.space_id = "+CurSpace+" AND a.id = ANY($3)")+
 		"SELECT id, currency, balance::text FROM o", []time.Time{at}, string(upTo), accounts)
 	if err != nil {
 		return nil, nil, err
@@ -530,7 +530,7 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balan
 		}
 	}
 	if loan.interest == nil && loan.due.IsZero() {
-		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM operation WHERE space_id = `+curSpace+` AND account_id = $1
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM operation WHERE space_id = `+CurSpace+` AND account_id = $1
 			AND state = 'posted' AND op_date BETWEEN $2::text::date AND $3::text::date)`, a.ID, string(start), string(upTo)).
 			Scan(&loan.moved)
 	}
@@ -550,7 +550,7 @@ func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, accounts []uuid.
 	rows, err := tx.Query(ctx, `SELECT h.heading, o.currency, (-sum(s.amount))::text FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category'
 		JOIN unnest($2::uuid[], $3::text[]) h(category, heading) ON h.category = s.category_id
-		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		WHERE o.space_id = `+CurSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN $4::text::date AND $5::text::date GROUP BY 1, 2 ORDER BY 2`,
 		accounts, ids, headings, string(start), string(upTo))
 	if err != nil {

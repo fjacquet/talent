@@ -15,8 +15,8 @@ import (
 
 // sides are the operations of a transfer that the caller reads, cancelled ones included.
 func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]Operation, error) {
-	rows, err := tx.Query(ctx, `SELECT s.operation_id FROM split s WHERE s.space_id = `+curSpace+
-		` AND s.transfer_id = $1`+s.readable("s")+` ORDER BY s.operation_id`, transfer)
+	rows, err := tx.Query(ctx, `SELECT s.operation_id FROM split s WHERE s.space_id = `+CurSpace+
+		` AND s.transfer_id = $1`+s.db.Readable("s")+` ORDER BY s.operation_id`, transfer)
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +29,7 @@ func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]O
 
 // canEdit reports that the caller may edit account: out of sight and read only answer alike.
 func (s *Service) canEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
-	err := s.require(ctx, tx, account, LevelEdit)
+	err := s.db.Require(ctx, tx, account, LevelEdit)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
 		return false, nil
 	}
@@ -75,7 +75,7 @@ func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operat
 			continue
 		}
 		var closed bool
-		if err := tx.QueryRow(ctx, "SELECT closed_at IS NOT NULL FROM account WHERE space_id = "+curSpace+" AND id = $1",
+		if err := tx.QueryRow(ctx, "SELECT closed_at IS NOT NULL FROM account WHERE space_id = "+CurSpace+" AND id = $1",
 			x.Account).Scan(&closed); err != nil || closed {
 			return nil, err
 		}
@@ -88,15 +88,15 @@ func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operat
 func (s *Service) removal(ctx context.Context, tx pgx.Tx, cur *Operation) ([]*Operation, error) {
 	switch {
 	case cur.StatementID != nil:
-		return nil, conflict("operation_locked")
+		return nil, Conflict("operation_locked")
 	case cur.ClearedBy != nil:
-		return nil, conflict("invalid_state")
+		return nil, Conflict("invalid_state")
 	}
 	// Left out of a validated statement, it could not come back into its period.
 	if locked, err := bookingLocked(ctx, tx, nil, cur); err != nil {
 		return nil, err
 	} else if locked {
-		return nil, conflict("operation_locked")
+		return nil, Conflict("operation_locked")
 	}
 	other, err := s.partner(ctx, tx, cur)
 	if err != nil || other == nil {
@@ -122,7 +122,7 @@ func idsOf(ops []*Operation) []uuid.UUID {
 
 // Deletion names what DeleteOperation would delete now, and writes nothing.
 func (s *Service) Deletion(ctx context.Context, who store.Who, id uuid.UUID) (ids []uuid.UUID, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		cur, err := s.visible(ctx, tx, id, LevelEdit)
 		if err != nil {
 			return err
@@ -137,7 +137,7 @@ func (s *Service) Deletion(ctx context.Context, who store.Who, id uuid.UUID) (id
 // DeleteOperation removes an operation, and the other side of its transfer when the caller may; the
 // history stays. It answers what it deleted and says nothing of what else there may be.
 func (s *Service) DeleteOperation(ctx context.Context, who store.Who, id uuid.UUID, version int) (ids []uuid.UUID, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.editable(ctx, tx, id, version)
 		if err != nil {
 			return err
@@ -182,7 +182,7 @@ func (p TransferPatch) check() error {
 		}
 	}
 	if p.FeeCategory.Present && p.Fee.Value == nil {
-		return invalid("fee_category_id")
+		return Invalid("fee_category_id")
 	}
 	if p.Date != nil {
 		if err := checkDate(string(*p.Date), "date"); err != nil {
@@ -252,7 +252,7 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 			return &ErrRule{Code: "amount_range"}
 		}
 		if moved.Amount.Sign() <= 0 {
-			return invalid("sent")
+			return Invalid("sent")
 		}
 		leaving.Amount = moved.Neg()
 	}
@@ -262,7 +262,7 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 	case followed && leaving.Amount.Currency == arriving.Amount.Currency:
 		arriving.Amount = leaving.Amount.Neg()
 	}
-	if back := leaving.Amount.Neg(); back.Currency == arriving.Amount.Currency && !sameMoney(&back, &arriving.Amount) {
+	if back := leaving.Amount.Neg(); back.Currency == arriving.Amount.Currency && !SameMoney(&back, &arriving.Amount) {
 		return &ErrRule{Code: "transfer_amounts"}
 	}
 	if out.Amount, err = minus(leaving.Amount, fees.Neg()); err != nil {
@@ -282,7 +282,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 	if err := p.check(); err != nil {
 		return result, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		list, err := s.sides(ctx, tx, id)
 		if err != nil {
 			return err
@@ -308,7 +308,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		}
 		// Awaiting, hidden or read only: the same answer.
 		if len(live) != 2 {
-			return conflict("transfer_other_side")
+			return Conflict("transfer_other_side")
 		}
 		if !departs(live[0]) {
 			live[0], live[1] = live[1], live[0]
@@ -317,7 +317,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		if p.Sent != nil || p.Received != nil || p.Fee.Present || p.Date != nil {
 			for _, o := range live {
 				if o.StatementID != nil || o.ClearedBy != nil {
-					return conflict("transfer_side_locked")
+					return Conflict("transfer_side_locked")
 				}
 			}
 		}

@@ -7,7 +7,8 @@ import (
 )
 
 func TestListQuery(t *testing.T) {
-	s := &Service{SkipAccessChecks: true}
+	set := &Settings{SkipAccessChecks: true}
+	s := &Service{Settings: set, db: NewDB(nil, nil, set)}
 	category, budget := uuid.NewV7(), uuid.NewV7()
 
 	f := ListFilter{From: "2026-01-01", Category: &category, Budget: &budget, State: "planned", Text: "a", OrAmount: "5"}

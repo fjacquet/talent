@@ -11,7 +11,7 @@ func TestGuessFromKnownNames(t *testing.T) {
 	var rules []knownRule
 	name := func(sense string, category uuid.UUID, written ...string) {
 		for _, w := range written {
-			rules = append(rules, knownRule{"name", sense, labelKey(w), w, sense, category})
+			rules = append(rules, knownRule{"name", sense, LabelKey(w), w, sense, category})
 		}
 	}
 	word := func(category uuid.UUID, label, sense string) {

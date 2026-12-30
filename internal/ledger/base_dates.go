@@ -9,10 +9,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// today is the day it is in the time zone of the space.
-func (s *Service) today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
+// Today is the day it is in the time zone of the space.
+func (s *DB) Today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
 	var zone string
-	if err := tx.QueryRow(ctx, "SELECT timezone FROM space WHERE id = "+curSpace).Scan(&zone); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT timezone FROM space WHERE id = "+CurSpace).Scan(&zone); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) { // not a member
 			err = ErrNotFound
 		}
@@ -26,17 +26,17 @@ func (s *Service) today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC), nil
 }
 
-var stepMonths = map[string]int{"month": 1, "quarter": 3, "year": 12}
+var StepMonths = map[string]int{"month": 1, "quarter": 3, "year": 12}
 
-// stepDays are the short steps, counted back from the last day, and how many of them reach a month or a
+// StepDays are the short steps, counted back from the last day, and how many of them reach a month or a
 // year back when nobody says from when.
-var stepDays = map[string]struct{ days, back int }{"day": {1, 30}, "week": {7, 52}}
+var StepDays = map[string]struct{ Days, Back int }{"day": {1, 30}, "week": {7, 52}}
 
-// maxShort keeps a daily history from being asked over a century.
-const maxShort = 400
+// MaxShort keeps a daily history from being asked over a century.
+const MaxShort = 400
 
-// backTo are the days from to back to from, days apart, oldest first.
-func backTo(from, to time.Time, days int) (out []time.Time) {
+// BackTo are the days from to back to from, days apart, oldest first.
+func BackTo(from, to time.Time, days int) (out []time.Time) {
 	for d := to; !d.Before(from); d = d.AddDate(0, 0, -days) {
 		out = append(out, d)
 	}
@@ -44,21 +44,21 @@ func backTo(from, to time.Time, days int) (out []time.Time) {
 	return out
 }
 
-// finest is the shortest step whose points from first to last fit in maxShort, quarters at worst.
-func finest(first, last time.Time) string {
+// Finest is the shortest step whose points from first to last fit in maxShort, quarters at worst.
+func Finest(first, last time.Time) string {
 	switch {
-	case last.Sub(first) < maxShort*24*time.Hour:
+	case last.Sub(first) < MaxShort*24*time.Hour:
 		return "day"
-	case last.Sub(first) < maxShort*7*24*time.Hour:
+	case last.Sub(first) < MaxShort*7*24*time.Hour:
 		return "week"
-	case len(ends(first, last, 1)) <= maxShort:
+	case len(Ends(first, last, 1)) <= MaxShort:
 		return "month"
 	}
 	return "quarter"
 }
 
-// ends are the last days of the steps from the one that holds from, the last being to itself.
-func ends(from, to time.Time, months int) (days []time.Time) {
+// Ends are the last days of the steps from the one that holds from, the last being to itself.
+func Ends(from, to time.Time, months int) (days []time.Time) {
 	first := time.Date(from.Year(), from.Month()-time.Month((int(from.Month())-1)%months), 1, 0, 0, 0, 0, time.UTC)
 	for {
 		first = first.AddDate(0, months, 0)
@@ -70,13 +70,13 @@ func ends(from, to time.Time, months int) (days []time.Time) {
 	}
 }
 
-// day is today as a Date.
-func (s *Service) day(ctx context.Context, tx pgx.Tx) (Date, error) {
-	t, err := s.today(ctx, tx)
+// Day is today as a Date.
+func (s *DB) Day(ctx context.Context, tx pgx.Tx) (Date, error) {
+	t, err := s.Today(ctx, tx)
 	return Date(t.Format(time.DateOnly)), err
 }
 
-func addDays(d Date, n int) Date {
+func AddDays(d Date, n int) Date {
 	t, err := time.Parse(time.DateOnly, string(d))
 	if err != nil {
 		return d
@@ -84,10 +84,10 @@ func addDays(d Date, n int) Date {
 	return Date(t.AddDate(0, 0, n).Format(time.DateOnly))
 }
 
-// addMonths keeps the day, or takes the last one of a month that is too short.
-func addMonths(d time.Time, n int) time.Time {
+// AddMonths keeps the day, or takes the last one of a month that is too short.
+func AddMonths(d time.Time, n int) time.Time {
 	first := time.Date(d.Year(), d.Month()+time.Month(n), 1, 0, 0, 0, 0, time.UTC)
 	return first.AddDate(0, 0, min(d.Day(), first.AddDate(0, 1, -1).Day())-1)
 }
 
-func apart(a, b int) int { return max(a-b, b-a) }
+func Apart(a, b int) int { return max(a-b, b-a) }

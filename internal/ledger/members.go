@@ -29,14 +29,14 @@ func (s *Service) requireAdmin(ctx context.Context, tx pgx.Tx) error {
 // The refusal for a sole holder says neither which accounts nor how many.
 // The API asks for a recent verification first.
 func (s *Service) RemoveMember(ctx context.Context, who store.Who, user uuid.UUID) error {
-	err := s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+	err := s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		if user != who.User {
 			if err := s.requireAdmin(ctx, tx); err != nil {
 				return err
 			}
 		}
 		// The triggers of the database remove the rights and keep the history.
-		tag, err := tx.Exec(ctx, "DELETE FROM membership WHERE space_id = "+curSpace+" AND user_id = $1", user)
+		tag, err := tx.Exec(ctx, "DELETE FROM membership WHERE space_id = "+CurSpace+" AND user_id = $1", user)
 		if err == nil && tag.RowsAffected() != 1 {
 			return ErrNotFound
 		}
@@ -44,7 +44,7 @@ func (s *Service) RemoveMember(ctx context.Context, who store.Who, user uuid.UUI
 	})
 	var refused *ErrConflict
 	if errors.As(err, &refused) && refused.Code == "last_holder" {
-		return conflict("member_holds_accounts")
+		return Conflict("member_holds_accounts")
 	}
 	return err
 }
@@ -55,12 +55,12 @@ func (s *Service) RemoveMember(ctx context.Context, who store.Who, user uuid.UUI
 func (s *Service) DeleteSpace(ctx context.Context, who store.Who, name string) error {
 	name, _ = label.Clean(name)
 	// write locks the space: what is being written there is finished first.
-	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		if err := s.requireAdmin(ctx, tx); err != nil {
 			return err
 		}
 		var real string
-		err := tx.QueryRow(ctx, "SELECT name FROM space WHERE id = "+curSpace).Scan(&real)
+		err := tx.QueryRow(ctx, "SELECT name FROM space WHERE id = "+CurSpace).Scan(&real)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -85,16 +85,16 @@ func (s *Service) DeleteSpace(ctx context.Context, who store.Who, name string) e
 // The API asks for a recent verification first.
 func (s *Service) SetRole(ctx context.Context, who store.Who, user uuid.UUID, role string) error {
 	if role != "admin" && role != "member" {
-		return invalid("role")
+		return Invalid("role")
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		if err := s.requireAdmin(ctx, tx); err != nil {
 			return err
 		}
 		if role == "member" && user != who.User && !s.SkipAccessChecks {
 			return ErrForbidden
 		}
-		tag, err := tx.Exec(ctx, "UPDATE membership SET role = $2 WHERE space_id = "+curSpace+" AND user_id = $1", user, role)
+		tag, err := tx.Exec(ctx, "UPDATE membership SET role = $2 WHERE space_id = "+CurSpace+" AND user_id = $1", user, role)
 		if err == nil && tag.RowsAffected() != 1 {
 			return ErrNotFound
 		}

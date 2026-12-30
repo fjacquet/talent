@@ -72,29 +72,29 @@ const (
 
 func (r *ImportRule) check() error {
 	r.Text = strings.TrimSpace(r.Text)
-	if n := utf8.RuneCountInString(labelKey(r.Text)); !searchable(r.Text) || n < 2 || utf8.RuneCountInString(r.Text) > maxLabel {
-		return invalid("text")
+	if n := utf8.RuneCountInString(LabelKey(r.Text)); !Searchable(r.Text) || n < 2 || utf8.RuneCountInString(r.Text) > MaxLabel {
+		return Invalid("text")
 	}
 	if r.Sense != "expense" && r.Sense != "income" {
-		return invalid("sense")
+		return Invalid("sense")
 	}
 	for _, bound := range []struct {
 		field string
 		m     *money.Money
 	}{{"min", r.Min}, {"max", r.Max}} {
 		if bound.m != nil && bound.m.Amount.Sign() < 0 {
-			return invalid(bound.field)
+			return Invalid(bound.field)
 		}
 	}
 	if r.Min != nil && r.Max != nil && (r.Min.Currency != r.Max.Currency || r.Min.Amount.Cmp(&r.Max.Amount) > 0) {
-		return invalid("max")
+		return Invalid("max")
 	}
 	var err error
 	if r.Payee, err = cleanPayee(r.Payee); err != nil {
 		return err
 	}
 	if r.Payee == "" && r.Category == nil && !r.Excluded {
-		return invalid("category_id")
+		return Invalid("category_id")
 	}
 	return nil
 }
@@ -115,7 +115,7 @@ func (r *ImportRule) bounds() (low, high *string, currency *string) {
 // matches says whether the conditions hold: one of texts, as labelKey writes it, contains key, that of the
 // text of the rule, and the amount and account are those asked.
 func (r *ImportRule) matches(key string, account uuid.UUID, amount money.Money, texts ...string) bool {
-	return r.takes(account, amount) && slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(labelKey(t), key) })
+	return r.takes(account, amount) && slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(LabelKey(t), key) })
 }
 
 // takes says whether the conditions other than the text hold.
@@ -140,7 +140,7 @@ func (r *ImportRule) takes(account uuid.UUID, amount money.Money) bool {
 func rules(ctx context.Context, tx pgx.Tx) ([]ImportRule, error) {
 	rows, err := tx.Query(ctx, `SELECT id, text, sense, coalesce(min_amount::text, ''), coalesce(max_amount::text, ''),
 		coalesce(currency, ''), account_id, payee, category_id, excluded
-		FROM import_rule WHERE space_id = `+curSpace+` AND owner_id = `+curUser+`
+		FROM import_rule WHERE space_id = `+CurSpace+` AND owner_id = `+CurUser+`
 		ORDER BY num_nonnulls(account_id, min_amount, max_amount) DESC, created_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ func rules(ctx context.Context, tx pgx.Tx) ([]ImportRule, error) {
 
 // ImportRules lists the rules of the caller.
 func (s *Service) ImportRules(ctx context.Context, who store.Who) (list []ImportRule, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if err := isMember(ctx, tx); err != nil {
 			return err
 		}
@@ -191,7 +191,7 @@ func isMember(ctx context.Context, tx pgx.Tx) error {
 // allowed checks what a rule names: an account the caller may edit, a category of the right side.
 func (s *Service) allowed(ctx context.Context, tx pgx.Tx, r ImportRule) (category Category, err error) {
 	if r.Account != nil {
-		if err := s.require(ctx, tx, *r.Account, LevelEdit); err != nil {
+		if err := s.db.Require(ctx, tx, *r.Account, LevelEdit); err != nil {
 			return category, err
 		}
 	}
@@ -209,7 +209,7 @@ func (s *Service) allowed(ctx context.Context, tx pgx.Tx, r ImportRule) (categor
 	}
 	// An income category takes no expense; an expense category takes an income, as a refund.
 	if err == nil && r.Sense == "expense" && category.Sense == "income" {
-		return category, invalid("category_id")
+		return category, Invalid("category_id")
 	}
 	return category, err
 }
@@ -270,7 +270,7 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 	}
 	// Apart, not joined: the policy of payees is asked once for each, not once for each operation.
 	payees := map[uuid.UUID]string{}
-	rows, err := tx.Query(ctx, "SELECT id, name FROM payee WHERE space_id = "+curSpace)
+	rows, err := tx.Query(ctx, "SELECT id, name FROM payee WHERE space_id = "+CurSpace)
 	if err != nil {
 		return nil, err
 	}
@@ -286,14 +286,14 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 		  s.category, s.excluded, s.refund, coalesce(b.texts, '{}')
 		FROM operation o
 		JOIN (SELECT operation_id, (array_agg(category_id))[1] AS category, bool_or(excluded) AS excluded, bool_or(refund) AS refund
-		  FROM split WHERE space_id = `+curSpace+` AND account_id = ANY($1)
+		  FROM split WHERE space_id = `+CurSpace+` AND account_id = ANY($1)
 		  GROUP BY operation_id HAVING count(*) = 1 AND bool_and(kind = 'category')) s ON s.operation_id = o.id
 		LEFT JOIN (SELECT a.operation_id, array_agg(l.text) || array_agg(coalesce(l.payee, '')) AS texts,
 		    bool_or(l.source = ANY($3)) AS securities
 		  FROM allocation a JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)
-		  WHERE a.space_id = `+curSpace+` AND a.account_id = ANY($1) GROUP BY a.operation_id) b ON b.operation_id = o.id
+		  WHERE a.space_id = `+CurSpace+` AND a.account_id = ANY($1) GROUP BY a.operation_id) b ON b.operation_id = o.id
 		LEFT JOIN trade t ON t.space_id = o.space_id AND t.operation_id = o.id
-		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled' AND o.statement_id IS NULL
+		WHERE o.space_id = `+CurSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled' AND o.statement_id IS NULL
 		  AND sign(o.amount) = $2 AND t.operation_id IS NULL
 		  -- The money of a file of securities is filed by its movements.
 		  AND b.securities IS NOT TRUE
@@ -308,13 +308,13 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 	var refund bool
 	var texts []string
 	var payeeID *uuid.UUID
-	key := labelKey(r.Text)
+	key := LabelKey(r.Text)
 	// A payee comes back on many operations: its name is read once.
 	seen := map[string]bool{}
 	holds := func(t string) bool {
 		yes, there := seen[t]
 		if !there {
-			yes = strings.Contains(labelKey(t), key)
+			yes = strings.Contains(LabelKey(t), key)
 			seen[t] = yes
 		}
 		return yes
@@ -356,7 +356,7 @@ func filedByHand(ctx context.Context, tx pgx.Tx, id uuid.UUID) (map[uuid.UUID]bo
 		jsonb_path_query_array(c.%[1]s, '$.splits[*].excluded'))`
 	rows, err := tx.Query(ctx, `SELECT c.object_id FROM import_rule m
 		JOIN change_log c ON c.space_id = m.space_id AND c.seq > m.since AND c.object = 'operation'
-		WHERE m.space_id = `+curSpace+` AND m.id = $1
+		WHERE m.space_id = `+CurSpace+` AND m.id = $1
 		  AND NOT EXISTS (SELECT FROM import_rule w WHERE w.space_id = c.space_id AND c.seq = ANY(w.applied))
 		  AND (c.action IN ('update', 'undo') AND `+strings.ReplaceAll(said, "%[1]s", "before")+` <> `+
 		strings.ReplaceAll(said, "%[1]s", "after")+`
@@ -381,7 +381,7 @@ func (s *Service) PreviewImportRule(ctx context.Context, who store.Who, id uuid.
 	if err := r.check(); err != nil {
 		return out, err
 	}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if err := isMember(ctx, tx); err != nil {
 			return err
 		}
@@ -406,7 +406,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 	if err := r.check(); err != nil {
 		return out, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		category, err := s.allowed(ctx, tx, r)
 		if err != nil {
 			return err
@@ -415,7 +415,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		args := []any{r.Text, r.Sense, low, high, currency, r.Account, r.Payee, r.Category, r.Excluded}
 		if id == uuid.Nil() {
 			var count int
-			if err := tx.QueryRow(ctx, "SELECT count(*) FROM import_rule WHERE space_id = "+curSpace).Scan(&count); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM import_rule WHERE space_id = "+CurSpace).Scan(&count); err != nil {
 				return err
 			}
 			if count >= maxRules {
@@ -424,7 +424,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 			r.ID = uuid.NewV7()
 			if _, err := tx.Exec(ctx, `INSERT INTO import_rule (space_id, id, owner_id, text, sense, min_amount, max_amount,
 				currency, account_id, payee, category_id, excluded, since)
-				VALUES (`+curSpace+`, $10, `+curUser+`, $1, $2, $3::text::numeric, $4::text::numeric, $5, $6, $7, $8, $9, $11)`,
+				VALUES (`+CurSpace+`, $10, `+CurUser+`, $1, $2, $3::text::numeric, $4::text::numeric, $5, $6, $7, $8, $9, $11)`,
 				append(args, r.ID, seq)...); err != nil {
 				return err
 			}
@@ -432,7 +432,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 			r.ID = id
 			tag, err := tx.Exec(ctx, `UPDATE import_rule SET text = $1, sense = $2, min_amount = $3::text::numeric,
 				max_amount = $4::text::numeric, currency = $5, account_id = $6, payee = $7, category_id = $8, excluded = $9
-				WHERE space_id = `+curSpace+` AND id = $10`, append(args, id)...)
+				WHERE space_id = `+CurSpace+` AND id = $10`, append(args, id)...)
 			if err != nil {
 				return err
 			}
@@ -491,7 +491,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 			return err
 		}
 		out.Changed = len(old)
-		_, err = tx.Exec(ctx, "UPDATE import_rule SET applied = applied || $2::bigint WHERE space_id = "+curSpace+" AND id = $1", r.ID, seq)
+		_, err = tx.Exec(ctx, "UPDATE import_rule SET applied = applied || $2::bigint WHERE space_id = "+CurSpace+" AND id = $1", r.ID, seq)
 		return err
 	})
 	return out, err
@@ -510,11 +510,11 @@ func writeFiled(ctx context.Context, tx pgx.Tx, seq int64, old, next []Operation
 	}
 	for _, sql := range []string{
 		`UPDATE operation o SET payee_id = (x->'after'->>'payee_id')::uuid, version = (x->'after'->>'version')::int
-		FROM jsonb_array_elements($1) x WHERE o.space_id = ` + curSpace + ` AND o.id = (x->'after'->>'id')::uuid`,
+		FROM jsonb_array_elements($1) x WHERE o.space_id = ` + CurSpace + ` AND o.id = (x->'after'->>'id')::uuid`,
 		`UPDATE split s SET category_id = (l->>'category_id')::uuid, refund = (l->>'refund')::boolean,
 		  excluded = coalesce((l->>'excluded')::boolean, false)
 		FROM jsonb_array_elements($1) x, LATERAL (SELECT x->'after'->'splits'->0 AS l) y
-		WHERE s.space_id = ` + curSpace + ` AND s.id = (l->>'id')::uuid`,
+		WHERE s.space_id = ` + CurSpace + ` AND s.id = (l->>'id')::uuid`,
 	} {
 		tag, err := tx.Exec(ctx, sql, changes)
 		// A row that row-level security leaves untouched is a refusal.
@@ -526,7 +526,7 @@ func writeFiled(ctx context.Context, tx pgx.Tx, seq int64, old, next []Operation
 		}
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO change_log (space_id, seq, object, object_id, account_id, action, author, before, after, version)
-		SELECT `+curSpace+`, $2, 'operation', (x->'after'->>'id')::uuid, (x->'after'->>'account_id')::uuid, 'update', `+curUser+`,
+		SELECT `+CurSpace+`, $2, 'operation', (x->'after'->>'id')::uuid, (x->'after'->>'account_id')::uuid, 'update', `+CurUser+`,
 		  x->'before', x->'after', (x->'after'->>'version')::int
 		FROM jsonb_array_elements($1) x`, changes, seq)
 	return err
@@ -534,8 +534,8 @@ func writeFiled(ctx context.Context, tx pgx.Tx, seq int64, old, next []Operation
 
 // DeleteImportRule forgets a rule of the caller. What it filed stays.
 func (s *Service) DeleteImportRule(ctx context.Context, who store.Who, id uuid.UUID) error {
-	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		tag, err := tx.Exec(ctx, "DELETE FROM import_rule WHERE space_id = "+curSpace+" AND id = $1", id)
+	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM import_rule WHERE space_id = "+CurSpace+" AND id = $1", id)
 		if err == nil && tag.RowsAffected() != 1 {
 			return ErrNotFound
 		}

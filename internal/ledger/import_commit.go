@@ -63,7 +63,7 @@ type bankLine struct {
 // CommitImport writes the preview as it was shown, digest, or writes nothing.
 func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string) (out ImportResult, err error) {
 	var changed *Preview
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		// next_seq has locked the space: nothing else writes these accounts until the end. Thousands of
 		// rows run their deferred checks in the COMMIT alone.
 		if err := patient(ctx, tx); err != nil {
@@ -139,7 +139,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	}
 	out, creating, linking := sortRows(d.rows, out)
 
-	c := &commitRun{d: d, who: who, seq: seq, at: s.now().UTC().Truncate(time.Microsecond), out: out,
+	c := &commitRun{d: d, who: who, seq: seq, at: s.db.Now().UTC().Truncate(time.Microsecond), out: out,
 		paired: map[*importRow]uuid.UUID{}}
 	if c.latest, err = s.latest(ctx, tx); err != nil {
 		return c.out, err
@@ -189,7 +189,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	if err := d.save(ctx, tx, nil); err != nil {
 		return c.out, err
 	}
-	if _, err := tx.Exec(ctx, "UPDATE import SET state = 'done', seq = $2, done_at = now() WHERE space_id = "+curSpace+
+	if _, err := tx.Exec(ctx, "UPDATE import SET state = 'done', seq = $2, done_at = now() WHERE space_id = "+CurSpace+
 		" AND id = $1", d.id, seq); err != nil {
 		return c.out, err
 	}
@@ -288,7 +288,7 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 		next.Version++
 		takeBank(&next, row.OperatedOn, row.BookedOn, row.ValueOn, Date(rowDate(row)), c.latest)
 		// Only an occurrence asked about within its tolerance differs: the bank's amount is what was paid.
-		if !sameMoney(&next.Amount, r.amount) && len(next.Splits) == 1 && next.transferLine() == nil {
+		if !SameMoney(&next.Amount, r.amount) && len(next.Splits) == 1 && next.transferLine() == nil {
 			reamount(&next, *r.amount)
 		}
 		if next.ClearedBy == nil {
@@ -432,7 +432,7 @@ func (s *Service) transferOf(ctx context.Context, tx pgx.Tx, c *commitRun, r *im
 func insertBankLines(ctx context.Context, tx pgx.Tx, importID uuid.UUID, lines []bankLine) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO bank_line (space_id, id, account_id, import_id, currency, amount, operated_on,
 		  booked_on, value_on, at, text, payee, original_amount, original_currency, printed_rate, balance, fingerprint, source)
-		SELECT `+curSpace+`, x.id, x.account_id, $1, x.currency, x.amount::numeric, nullif(x.operated_on, '')::date,
+		SELECT `+CurSpace+`, x.id, x.account_id, $1, x.currency, x.amount::numeric, nullif(x.operated_on, '')::date,
 		  nullif(x.booked_on, '')::date, nullif(x.value_on, '')::date, nullif(x.at, '')::timestamp, x.text, nullif(x.payee, ''),
 		  x.original_amount::numeric, x.original_currency, x.printed_rate::numeric, x.balance::numeric, x.fingerprint, x.source
 		FROM jsonb_to_recordset($2) x(id uuid, account_id uuid, currency text, amount text, operated_on text, booked_on text,
@@ -441,7 +441,7 @@ func insertBankLines(ctx context.Context, tx pgx.Tx, importID uuid.UUID, lines [
 		return err
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)
-		SELECT `+curSpace+`, x.id, x.operation_id, x.account_id, x.currency, x.amount::numeric, 'import', `+curUser+`
+		SELECT `+CurSpace+`, x.id, x.operation_id, x.account_id, x.currency, x.amount::numeric, 'import', `+CurUser+`
 		FROM jsonb_to_recordset($1) x(id uuid, operation_id uuid, account_id uuid, currency text, amount text)`, lines)
 	return err
 }
@@ -573,7 +573,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 		}
 		out[r] = p
 	}
-	_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) SELECT "+curSpace+", id, name, "+curUser+
+	_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) SELECT "+CurSpace+", id, name, "+CurUser+
 		" FROM unnest($1::uuid[], $2::text[]) x(id, name)", ids, fresh)
 	if err == nil {
 		err = takeKnownLogos(ctx, tx, ids, fresh)
@@ -589,14 +589,14 @@ func insertOperations(ctx context.Context, tx pgx.Tx, seq int64, ops []*Operatio
 	for _, sql := range []string{
 		`INSERT INTO operation (space_id, id, account_id, currency, amount, operated_on, booked_on, value_on,
 		  original_amount, original_currency, state, cleared_by, cleared_at, payee_id, note, version, created_by)
-		SELECT ` + curSpace + `, (o->>'id')::uuid, (o->>'account_id')::uuid, o->'amount'->>'currency',
+		SELECT ` + CurSpace + `, (o->>'id')::uuid, (o->>'account_id')::uuid, o->'amount'->>'currency',
 		  (o->'amount'->>'amount')::numeric, (o->>'operated_on')::date, (o->>'booked_on')::date, (o->>'value_on')::date,
 		  (o->'original'->>'amount')::numeric, o->'original'->>'currency', o->>'state', (o->>'cleared_by')::uuid,
 		  (o->>'cleared_at')::timestamptz, (o->>'payee_id')::uuid, o->>'note', 1, (o->>'created_by')::uuid
 		FROM jsonb_array_elements($1) o`,
 		`INSERT INTO split (space_id, id, operation_id, account_id, currency, amount, kind, category_id, transfer_id,
 		  refund, position, note, excluded)
-		SELECT ` + curSpace + `, (l->>'id')::uuid, (o->>'id')::uuid, (o->>'account_id')::uuid, o->'amount'->>'currency',
+		SELECT ` + CurSpace + `, (l->>'id')::uuid, (o->>'id')::uuid, (o->>'account_id')::uuid, o->'amount'->>'currency',
 		  (l->'amount'->>'amount')::numeric, l->>'kind', (l->>'category_id')::uuid, (l->>'transfer_id')::uuid,
 		  (l->>'refund')::boolean, n - 1, l->>'note',
 		  coalesce((l->>'excluded')::boolean, false)
@@ -607,7 +607,7 @@ func insertOperations(ctx context.Context, tx pgx.Tx, seq int64, ops []*Operatio
 		}
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO change_log (space_id, seq, object, object_id, account_id, action, author, after, version)
-		SELECT `+curSpace+`, $2, 'operation', (o->>'id')::uuid, (o->>'account_id')::uuid, 'create', `+curUser+`, o, 1
+		SELECT `+CurSpace+`, $2, 'operation', (o->>'id')::uuid, (o->>'account_id')::uuid, 'create', `+CurUser+`, o, 1
 		FROM jsonb_array_elements($1) o`, ops, seq)
 	return err
 }
@@ -621,7 +621,7 @@ func importBalances(ctx context.Context, tx pgx.Tx, d *importDraft) ([]ImportBal
 		var text string
 		if err := tx.QueryRow(ctx, `SELECT (p.opening_balance + coalesce((SELECT sum(o.amount) FROM operation o
 			  WHERE o.space_id = p.space_id AND o.account_id = p.account_id AND o.state = 'posted' AND o.book_date <= $2::text::date), 0))::text
-			FROM account_private p WHERE p.space_id = `+curSpace+` AND p.account_id = $1`, *a.account, a.to).Scan(&text); err != nil {
+			FROM account_private p WHERE p.space_id = `+CurSpace+` AND p.account_id = $1`, *a.account, a.to).Scan(&text); err != nil {
 			return nil, err
 		}
 		m, err := money.Parse(text, a.currency)
@@ -640,7 +640,7 @@ func importBalances(ctx context.Context, tx pgx.Tx, d *importDraft) ([]ImportBal
 // action is not an import. An import is seen by its author only, as is their undo.
 func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []movedOpening, err error) {
 	var found uuid.UUID
-	err = tx.QueryRow(ctx, "SELECT id FROM import WHERE space_id = "+curSpace+" AND seq = $1 AND state = 'done'", seq).Scan(&found)
+	err = tx.QueryRow(ctx, "SELECT id FROM import WHERE space_id = "+CurSpace+" AND seq = $1 AND state = 'done'", seq).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil
 	}

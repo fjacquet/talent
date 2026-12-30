@@ -68,9 +68,9 @@ type todoAccount struct {
 func accountTasks(today Date, accounts []todoAccount) (imports []ImportDue, statements []StatementDue, lines []LinesDue) {
 	imports, statements, lines = []ImportDue{}, []StatementDue{}, []LinesDue{}
 	// The last day of the last whole month.
-	end := addDays(today[:8]+"01", -1)
+	end := AddDays(today[:8]+"01", -1)
 	for _, a := range accounts {
-		if a.lastLine != "" && a.lastLine < addDays(today, -staleDays) {
+		if a.lastLine != "" && a.lastLine < AddDays(today, -staleDays) {
 			imports = append(imports, ImportDue{a.id, a.lastLine})
 		}
 		// Nobody has to check: only what was checked before, or is fed by files.
@@ -101,8 +101,8 @@ func oneByTransfer(late []Operation) []Operation {
 func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error) {
 	var today Date
 	var accounts []todoAccount
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if today, err = s.day(ctx, tx); err != nil {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		if today, err = s.db.Day(ctx, tx); err != nil {
 			return err
 		}
 		// The level is what is asked for, not a check: it stands without the Go checks too.
@@ -113,23 +113,23 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		rows, err := tx.Query(ctx, `SELECT a.id, coalesce(greatest(l.last, m.day)::text, ''), coalesce(st.to_on::text, ''),
 			p.opening_date::text, coalesce(l.open, 0), a.type = 'invest'
 			FROM account a
-			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+` AND x.level >= $1
+			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+CurUser+` AND x.level >= $1
 			JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
-			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+curUser+`
+			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+CurUser+`
 			LEFT JOIN (SELECT b.account_id, max(coalesce(b.booked_on, b.operated_on, b.value_on)) AS last,
 				count(*) FILTER (WHERE true`+openOnly+`) AS open
-				FROM bank_line b WHERE b.space_id = `+curSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
+				FROM bank_line b WHERE b.space_id = `+CurSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
 			LEFT JOIN (SELECT t.account_id, max(t.day) AS day FROM trade t
 				JOIN change_log c ON c.space_id = t.space_id AND c.object_id = t.id AND c.object = 'trade' AND c.action = 'create'
-				WHERE t.space_id = `+curSpace+` AND NOT t.cancelled AND c.seq IN (
-					SELECT seq FROM import WHERE space_id = `+curSpace+` AND state = 'done'
+				WHERE t.space_id = `+CurSpace+` AND NOT t.cancelled AND c.seq IN (
+					SELECT seq FROM import WHERE space_id = `+CurSpace+` AND state = 'done'
 					UNION SELECT o.seq FROM change_log o JOIN allocation x ON x.space_id = o.space_id
 						AND x.operation_id = o.object_id AND x.method = 'import'
-					WHERE o.space_id = `+curSpace+` AND o.object = 'operation' AND o.action = 'create')
+					WHERE o.space_id = `+CurSpace+` AND o.object = 'operation' AND o.action = 'create')
 				GROUP BY t.account_id) m ON m.account_id = a.id
-			LEFT JOIN (SELECT account_id, max(to_on) AS to_on FROM statement WHERE space_id = `+curSpace+`
+			LEFT JOIN (SELECT account_id, max(to_on) AS to_on FROM statement WHERE space_id = `+CurSpace+`
 				AND state = 'done' GROUP BY account_id) st ON st.account_id = a.id
-			WHERE a.space_id = `+curSpace+` AND a.closed_at IS NULL
+			WHERE a.space_id = `+CurSpace+` AND a.closed_at IS NULL
 			ORDER BY coalesce(v.position, 0), a.name, a.id`, LevelEdit)
 		if err != nil {
 			return err
@@ -177,7 +177,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 	}
 	out.Uncategorised.Count = page.Count
 	// shortcut: the 500 latest; page them if a family ever leaves more unconfirmed.
-	late, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "planned", To: addDays(today, -1), Limit: maxLimit})
+	late, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "planned", To: AddDays(today, -1), Limit: maxLimit})
 	if err != nil {
 		return out, err
 	}

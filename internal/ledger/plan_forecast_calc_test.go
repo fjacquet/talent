@@ -32,8 +32,8 @@ func calcDay(t *testing.T, d Date) time.Time {
 // Each line said as "currency name today planned end lowest below".
 func TestForecastLines(t *testing.T) {
 	account := func(name, currency, balance string, total bool, planned ...string) *flow {
-		f := &flow{id: uuid.NewV7(), name: name, currency: currency, inTotal: total, planned: map[Date]*apdSum{}}
-		if _, _, err := exact.SetString(&f.today, balance); err != nil {
+		f := &flow{id: uuid.NewV7(), name: name, currency: currency, inTotal: total, planned: map[Date]*ApdSum{}}
+		if _, _, err := Exact.SetString(&f.today, balance); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < len(planned); i += 2 {
@@ -86,7 +86,7 @@ func TestForecastLines(t *testing.T) {
 func TestHabitsOf(t *testing.T) {
 	end := calcDay(t, "2027-04-01")
 	number := func(s string) (d apd.Decimal) {
-		if _, _, err := exact.SetString(&d, s); err != nil {
+		if _, _, err := Exact.SetString(&d, s); err != nil {
 			t.Fatal(err)
 		}
 		return d

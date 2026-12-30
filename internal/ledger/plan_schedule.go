@@ -130,7 +130,7 @@ func (s *Service) readableSeries(alias string) string {
 	if s.SkipAccessChecks {
 		return ""
 	}
-	seen := "(SELECT account_id FROM account_access WHERE space_id = " + curSpace + " AND user_id = " + curUser + " AND level >= 2)"
+	seen := "(SELECT account_id FROM account_access WHERE space_id = " + CurSpace + " AND user_id = " + CurUser + " AND level >= 2)"
 	return " AND " + alias + ".account_id IN " + seen + " AND (" + alias + ".to_account_id IS NULL OR " +
 		alias + ".to_account_id IN " + seen + ")"
 }
@@ -139,7 +139,7 @@ func (s *Service) loadSeries(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]
 	rows, err := tx.Query(ctx, `SELECT s.id, s.account_id, s.to_account_id, s.author, s.template, s.every_n, s.unit,
 		s.starts_on::text, s.ends_on::text, coalesce(s.times, 0), s.tolerance::text, s.auto_confirm, s.remind_days,
 		s.write_from::text, s.auto_from::text, s.step_from::text, s.stopped_at, s.version FROM schedule s
-		WHERE s.space_id = `+curSpace+` AND ($1::uuid IS NULL OR s.id = $1)`+s.readableSeries("s")+` ORDER BY s.id`, optional(only))
+		WHERE s.space_id = `+CurSpace+` AND ($1::uuid IS NULL OR s.id = $1)`+s.readableSeries("s")+` ORDER BY s.id`, Optional(only))
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +161,7 @@ func (s *Service) ownSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*seri
 		return nil, ErrNotFound
 	}
 	for _, account := range list[0].accounts() {
-		if err := s.require(ctx, tx, account, LevelEdit); err != nil {
+		if err := s.db.Require(ctx, tx, account, LevelEdit); err != nil {
 			return nil, err
 		}
 	}
@@ -170,7 +170,7 @@ func (s *Service) ownSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*seri
 
 func marksOf(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]mark, error) {
 	rows, err := tx.Query(ctx, "SELECT day::text, account_id, operation_id FROM schedule_occurrence WHERE space_id = "+
-		curSpace+" AND schedule_id = $1 ORDER BY day, account_id", id)
+		CurSpace+" AND schedule_id = $1 ORDER BY day, account_id", id)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +180,7 @@ func marksOf(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]mark, error) {
 func addMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []mark) error {
 	for _, m := range marks {
 		if _, err := tx.Exec(ctx, "INSERT INTO schedule_occurrence (space_id, schedule_id, day, account_id, operation_id) VALUES ("+
-			curSpace+", $1, $2::text::date, $3, $4)", id, string(m.Day), m.Account, m.Operation); err != nil {
+			CurSpace+", $1, $2::text::date, $3, $4)", id, string(m.Day), m.Account, m.Operation); err != nil {
 			return err
 		}
 	}
@@ -189,7 +189,7 @@ func addMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []mark) error 
 
 func removeMarks(ctx context.Context, tx pgx.Tx, id uuid.UUID, marks []mark) error {
 	for _, m := range marks {
-		if _, err := tx.Exec(ctx, "DELETE FROM schedule_occurrence WHERE space_id = "+curSpace+
+		if _, err := tx.Exec(ctx, "DELETE FROM schedule_occurrence WHERE space_id = "+CurSpace+
 			" AND schedule_id = $1 AND day = $2::text::date AND account_id = $3", id, string(m.Day), m.Account); err != nil {
 			return err
 		}
@@ -203,11 +203,11 @@ func saveSeries(ctx context.Context, tx pgx.Tx, se *series, isNew bool) error {
 		ends_on = $9::text::date, times = nullif($10::integer, 0), tolerance = $11::text::numeric, auto_confirm = $12,
 		remind_days = $13, write_from = $14::text::date, auto_from = $15::text::date, stopped_at = $16, version = $17,
 		step_from = nullif($18, '')::date
-		WHERE space_id = ` + curSpace + ` AND id = $1 AND account_id = $2 AND to_account_id IS NOT DISTINCT FROM $3::uuid`
+		WHERE space_id = ` + CurSpace + ` AND id = $1 AND account_id = $2 AND to_account_id IS NOT DISTINCT FROM $3::uuid`
 	if isNew {
 		sql = `INSERT INTO schedule (space_id, id, account_id, to_account_id, author, template, every_n, unit, starts_on,
 			ends_on, times, tolerance, auto_confirm, remind_days, write_from, auto_from, stopped_at, version, step_from)
-			VALUES (` + curSpace + `, $1, $2, $3, $4, $5, $6, $7, $8::text::date, $9::text::date, nullif($10::integer, 0),
+			VALUES (` + CurSpace + `, $1, $2, $3, $4, $5, $6, $7, $8::text::date, $9::text::date, nullif($10::integer, 0),
 			$11::text::numeric, $12, $13, $14::text::date, $15::text::date, $16, $17, nullif($18, '')::date)`
 	}
 	var until *string
@@ -217,7 +217,7 @@ func saveSeries(ctx context.Context, tx pgx.Tx, se *series, isNew bool) error {
 	}
 	tag, err := tx.Exec(ctx, sql, se.ID, se.Account, se.To, se.Author, se.Template, se.Rule.Every, se.Rule.Unit,
 		string(se.Rule.Start), until, se.Rule.Count, se.Tolerance, se.Auto, se.Remind, string(se.WriteFrom),
-		string(se.AutoFrom), se.Stopped, se.Version, se.StepFrom.text())
+		string(se.AutoFrom), se.Stopped, se.Version, se.StepFrom.Text())
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrNotFound
 	}
@@ -227,7 +227,7 @@ func saveSeries(ctx context.Context, tx pgx.Tx, se *series, isNew bool) error {
 // dropSeries removes a series with its marks. A row that row-level security leaves untouched is a
 // refusal, not a success.
 func dropSeries(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
-	tag, err := tx.Exec(ctx, "DELETE FROM schedule WHERE space_id = "+curSpace+" AND id = $1", id)
+	tag, err := tx.Exec(ctx, "DELETE FROM schedule WHERE space_id = "+CurSpace+" AND id = $1", id)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrNotFound
 	}
@@ -243,7 +243,7 @@ func recordSeries(ctx context.Context, tx pgx.Tx, seq int64, se *series, action 
 		version = after.Series.Version
 	}
 	before.To, after.To = se.To, se.To
-	return record(ctx, tx, seq, Change{Object: "schedule", ID: se.ID, Account: se.Account, Action: action, Before: before,
+	return Record(ctx, tx, seq, Change{Object: "schedule", ID: se.ID, Account: se.Account, Action: action, Before: before,
 		After: after, Version: version, Undoes: undoes})
 }
 
@@ -265,7 +265,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 	if len(categories)+len(payees) > 0 {
 		rows, err := tx.Query(ctx, "SELECT c, follow_category(c), '' FROM unnest($1::uuid[]) c UNION ALL "+
 			"SELECT p.id, t.id, t.name FROM payee p JOIN payee t ON t.space_id = p.space_id AND t.id = "+
-			"coalesce(p.merged_into, p.id) WHERE p.space_id = "+curSpace+" AND p.id = ANY($2)", categories, payees)
+			"coalesce(p.merged_into, p.id) WHERE p.space_id = "+CurSpace+" AND p.id = ANY($2)", categories, payees)
 		if err != nil {
 			return nil, err
 		}
@@ -273,7 +273,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 		var is *uuid.UUID
 		var name string
 		if _, err := pgx.ForEachRow(rows, []any{&was, &is, &name}, func() error {
-			now[was], names[was] = clone(is), name
+			now[was], names[was] = Clone(is), name
 			return nil
 		}); err != nil {
 			return nil, err
@@ -341,13 +341,13 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 	if err != nil {
 		return nil, err
 	}
-	for _, day := range se.unheld(marks, se.WriteFrom, addDays(today, horizon)) {
+	for _, day := range se.unheld(marks, se.WriteFrom, AddDays(today, horizon)) {
 		ops, err := wanted(ctx, tx, who, se, day)
 		if err != nil {
 			return nil, err
 		}
 		for _, o := range ops {
-			currency, err := accountCurrency(ctx, tx, o.Account)
+			currency, err := AccountCurrency(ctx, tx, o.Account)
 			if err != nil {
 				return nil, err
 			}
@@ -455,15 +455,15 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 	}
 	// Refused now, not on the day the first one is written.
 	var closed bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+curSpace+
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+CurSpace+
 		" AND id = ANY($1) AND closed_at IS NOT NULL)", se.accounts()).Scan(&closed); err != nil {
 		return err
 	}
 	if closed {
-		return conflict("account_closed")
+		return Conflict("account_closed")
 	}
 	for _, o := range ops {
-		currency, err := accountCurrency(ctx, tx, o.Account)
+		currency, err := AccountCurrency(ctx, tx, o.Account)
 		if err != nil {
 			return err
 		}
@@ -474,26 +474,26 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 		for _, l := range o.Splits {
 			if l.Category != nil {
 				var there bool
-				if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+curSpace+" AND id = $1)",
+				if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+CurSpace+" AND id = $1)",
 					l.Category).Scan(&there); err != nil {
 					return err
 				}
 				if !there {
-					return invalid("category_id")
+					return Invalid("category_id")
 				}
 			}
 			if sum, err = sum.Add(l.Amount); err != nil {
 				return &ErrRule{Code: "amount_range"}
 			}
 		}
-		if !sameMoney(&sum, &o.Amount) {
+		if !SameMoney(&sum, &o.Amount) {
 			return &ErrRule{Code: "operation_unbalanced"}
 		}
 	}
 	se.Tolerance = "0"
 	if t := in.Tolerance; t != nil {
 		if t.Currency != ops[0].Amount.Currency || t.Amount.Sign() < 0 {
-			return invalid("tolerance")
+			return Invalid("tolerance")
 		}
 		se.Tolerance = t.String()
 	}
@@ -525,9 +525,9 @@ func keep(ctx context.Context, tx pgx.Tx, se *series, had *Template, payee strin
 // the series as it is now.
 func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in ScheduleInput) (out Schedule, err error) {
 	if in.ID == uuid.Nil() {
-		return out, invalid("id")
+		return out, Invalid("id")
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		have, err := s.loadSeries(ctx, tx, in.ID)
 		if err != nil {
 			return err
@@ -537,7 +537,7 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 			out.replayed = true
 			return err
 		}
-		today, err := s.day(ctx, tx)
+		today, err := s.db.Day(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -551,17 +551,17 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 			had = &in.Template
 		}
 		for _, account := range se.accounts() {
-			if err := s.require(ctx, tx, account, LevelEdit); err != nil {
+			if err := s.db.Require(ctx, tx, account, LevelEdit); err != nil {
 				return err
 			}
 		}
 		if err := s.describe(ctx, tx, se, in, had); err != nil {
 			return err
 		}
-		se.WriteFrom = max(se.Rule.Start, addDays(today, -backdate))
+		se.WriteFrom = max(se.Rule.Start, AddDays(today, -backdate))
 		if source != nil {
 			// What came before the operation it starts from is in the books already, or never was.
-			se.WriteFrom = max(addDays(se.Rule.Start, 1), today)
+			se.WriteFrom = max(AddDays(se.Rule.Start, 1), today)
 		}
 		if err := saveSeries(ctx, tx, se, true); err != nil {
 			return err
@@ -597,35 +597,35 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 		}
 		sides = slices.DeleteFunc(sides, func(x Operation) bool { return x.State == "cancelled" })
 		if len(sides) != 2 {
-			return nil, conflict("transfer_other_side")
+			return nil, Conflict("transfer_other_side")
 		}
 		ops = []*Operation{&sides[0], &sides[1]}
 		if !departs(ops[0]) {
 			ops[0], ops[1] = ops[1], ops[0]
 		}
-		if err := s.require(ctx, tx, ops[0].Account, LevelEdit); err != nil {
-			return nil, conflict("transfer_other_side")
+		if err := s.db.Require(ctx, tx, ops[0].Account, LevelEdit); err != nil {
+			return nil, Conflict("transfer_other_side")
 		}
-		if err := s.require(ctx, tx, ops[1].Account, LevelEdit); err != nil {
-			return nil, conflict("transfer_other_side")
+		if err := s.db.Require(ctx, tx, ops[1].Account, LevelEdit); err != nil {
+			return nil, Conflict("transfer_other_side")
 		}
 	}
 	if op.State == "cancelled" {
-		return nil, conflict("invalid_state")
+		return nil, Conflict("invalid_state")
 	}
 	var used bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM schedule_occurrence WHERE space_id = "+curSpace+
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM schedule_occurrence WHERE space_id = "+CurSpace+
 		" AND operation_id = $1)", op.ID).Scan(&used); err != nil {
 		return nil, err
 	}
 	if used {
-		return nil, conflict("already_repeated")
+		return nil, Conflict("already_repeated")
 	}
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+curSpace+" AND operation_id = $1)", op.ID).Scan(&used); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+CurSpace+" AND operation_id = $1)", op.ID).Scan(&used); err != nil {
 		return nil, err
 	}
 	if used {
-		return nil, conflict("operation_of_trade")
+		return nil, Conflict("operation_of_trade")
 	}
 	out := ops[0]
 	se.Account, se.To = out.Account, nil
@@ -645,11 +645,11 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 
 // answer is se as the API gives it.
 func (s *Service) answer(ctx context.Context, tx pgx.Tx, se *series) (out Schedule, err error) {
-	today, err := s.day(ctx, tx)
+	today, err := s.db.Day(ctx, tx)
 	if err != nil {
 		return out, err
 	}
-	list, err := s.answers(ctx, tx, []series{*se}, addDays(today, horizon))
+	list, err := s.answers(ctx, tx, []series{*se}, AddDays(today, horizon))
 	if err != nil {
 		return out, err
 	}
@@ -657,7 +657,7 @@ func (s *Service) answer(ctx context.Context, tx pgx.Tx, se *series) (out Schedu
 }
 
 func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until Date) ([]Schedule, error) {
-	today, err := s.day(ctx, tx)
+	today, err := s.db.Day(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -684,7 +684,7 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until D
 		if err != nil {
 			return nil, err
 		}
-		out[i].Later = append(out[i].Later, se.unheld(marks, addDays(today, horizon+1), until)...)
+		out[i].Later = append(out[i].Later, se.unheld(marks, AddDays(today, horizon+1), until)...)
 	}
 	return out, nil
 }
@@ -697,8 +697,8 @@ func (s *Service) Schedules(ctx context.Context, who store.Who, until Date) (lis
 			return nil, err
 		}
 	}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		today, err := s.day(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		today, err := s.db.Day(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -706,7 +706,7 @@ func (s *Service) Schedules(ctx context.Context, who store.Who, until Date) (lis
 		if err != nil {
 			return err
 		}
-		list, err = s.answers(ctx, tx, all, min(until, addDays(today, 731)))
+		list, err = s.answers(ctx, tx, all, min(until, AddDays(today, 731)))
 		return err
 	})
 	return list, err
@@ -715,15 +715,15 @@ func (s *Service) Schedules(ctx context.Context, who store.Who, until Date) (lis
 // UpdateSchedule changes a series: its occurrences still planned follow, save those changed apart, and
 // who does it becomes its author, which also takes up a stopped one.
 func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUID, version int, in ScheduleInput) (out Schedule, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		old, err := s.ownSeries(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		if old.Version != version {
-			return conflict("version_conflict")
+			return Conflict("version_conflict")
 		}
-		today, err := s.day(ctx, tx)
+		today, err := s.db.Day(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -772,7 +772,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		out, err = s.answer(ctx, tx, &cur)
 		return err
 	})
-	return out, otherSide(err)
+	return out, OtherSide(err)
 }
 
 // DeleteSchedule ends a series before the day from, today when absent: its planned occurrences of that
@@ -783,16 +783,16 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 			return err
 		}
 	}
-	return otherSide(s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return OtherSide(s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		old, err := s.ownSeries(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		if old.Version != version {
-			return conflict("version_conflict")
+			return Conflict("version_conflict")
 		}
 		if from == "" {
-			if from, err = s.day(ctx, tx); err != nil {
+			if from, err = s.db.Day(ctx, tx); err != nil {
 				return err
 			}
 		}
@@ -840,7 +840,7 @@ var errNothingDue = errors.New("nothing due")
 // and confirms what confirms itself. Run twice, at once or after an interruption, it does nothing more:
 // the space is locked and each day is marked in the transaction that writes it.
 func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) (written, confirmed int, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		se, err := s.ownSeries(ctx, tx, id)
 		// Deleted since the task listed it.
 		if errors.Is(err, ErrNotFound) {
@@ -852,7 +852,7 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 		if se.Author != who.User || se.Stopped != nil {
 			return errNothingDue
 		}
-		today, err := s.day(ctx, tx)
+		today, err := s.db.Day(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -942,7 +942,7 @@ func (s *Service) decorateSeries(ctx context.Context, tx pgx.Tx, ops []*Operatio
 	}
 	rows, err := tx.Query(ctx, `SELECT m.operation_id, s.id, m.day::text, s.remind_days FROM schedule_occurrence m
 		JOIN schedule s ON s.space_id = m.space_id AND s.id = m.schedule_id
-		WHERE m.space_id = `+curSpace+` AND m.operation_id = ANY($1)`+s.readableSeries("s"), ids)
+		WHERE m.space_id = `+CurSpace+` AND m.operation_id = ANY($1)`+s.readableSeries("s"), ids)
 	if err != nil {
 		return err
 	}

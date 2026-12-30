@@ -25,23 +25,23 @@ type PayeeSummary struct {
 
 // PayeeList gives, by name, the payees that the caller made or meets in an operation they read.
 func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSummary, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		seen := ""
 		if !s.SkipAccessChecks {
 			seen = " AND p.id IN (" + seenPayee + ")"
 		}
 		// As the suggestions: the name of a common payee used out of sight alone is not listed.
-		seen += " AND (p.owner_id = " + curUser + " OR EXISTS (SELECT FROM operation o WHERE o.space_id = p.space_id" +
-			" AND o.payee_id = p.id" + s.readable("o") + "))"
+		seen += " AND (p.owner_id = " + CurUser + " OR EXISTS (SELECT FROM operation o WHERE o.space_id = p.space_id" +
+			" AND o.payee_id = p.id" + s.db.Readable("o") + "))"
 		// shortcut: all of them at once; page them when a family has thousands.
 		rows, err := tx.Query(ctx, `SELECT p.id, p.name, p.shared,
-			(SELECT count(*) FROM operation o WHERE o.space_id = p.space_id AND o.payee_id = p.id`+s.readable("o")+`),
+			(SELECT count(*) FROM operation o WHERE o.space_id = p.space_id AND o.payee_id = p.id`+s.db.Readable("o")+`),
 			(SELECT x.category_id FROM operation o JOIN split x ON x.space_id = o.space_id AND x.operation_id = o.id
-			  WHERE o.space_id = p.space_id AND o.payee_id = p.id AND x.category_id IS NOT NULL`+s.readable("o")+`
+			  WHERE o.space_id = p.space_id AND o.payee_id = p.id AND x.category_id IS NOT NULL`+s.db.Readable("o")+`
 			  GROUP BY x.category_id ORDER BY count(*) DESC, x.category_id LIMIT 1),
 			g.id, '', NULL::uuid
 			FROM payee p LEFT JOIN logo g ON g.space_id = p.space_id AND g.payee_id = p.id
-			WHERE p.space_id = `+curSpace+` AND p.merged_into IS NULL`+seen+` ORDER BY lower(p.name), p.id`)
+			WHERE p.space_id = `+CurSpace+` AND p.merged_into IS NULL`+seen+` ORDER BY lower(p.name), p.id`)
 		if err != nil {
 			return err
 		}
@@ -57,7 +57,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			if a := index.of(list[i].Name); a != nil {
 				list[i].Alias = &a.ID
 			}
-			list[i].Key = labelKey(statement.Alike(list[i].Name))
+			list[i].Key = LabelKey(statement.Alike(list[i].Name))
 		}
 		return nil
 	})

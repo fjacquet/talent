@@ -6,19 +6,21 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/fjacquet/talent/internal/label"
 )
 
-// searchable refuses what a query string can hold and the database cannot, and an endless search.
-func searchable(text string) bool {
+// Searchable refuses what a query string can hold and the database cannot, and an endless search.
+func Searchable(text string) bool {
 	return utf8.ValidString(text) && !strings.ContainsRune(text, 0) && utf8.RuneCountInString(text) <= maxText
 }
 
 const maxText = 100
 
-const maxLabel = 200
+const MaxLabel = 200
 
-// labelKey writes a text of a bank for comparison: words in lower case, without accents or signs.
-func labelKey(text string) string {
+// LabelKey writes a text of a bank for comparison: words in lower case, without accents or signs.
+func LabelKey(text string) string {
 	var b strings.Builder
 	for _, r := range norm.NFKD.String(text) {
 		switch {
@@ -32,10 +34,18 @@ func labelKey(text string) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
-// spreadsheetSafe keeps a spreadsheet from taking a text for a formula.
-func spreadsheetSafe(text string) string {
+// SpreadsheetSafe keeps a spreadsheet from taking a text for a formula.
+func SpreadsheetSafe(text string) string {
 	if text != "" && strings.ContainsRune("=+-@\t\r\n＝＋－＠", []rune(text)[0]) {
 		return "'" + text
 	}
 	return text
+}
+
+func CleanName(s, field string) (string, error) {
+	s, ok := label.Clean(s)
+	if !ok {
+		return "", Invalid(field)
+	}
+	return s, nil
 }
