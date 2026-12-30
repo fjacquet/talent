@@ -39,7 +39,7 @@ func TestCamtCSVAndCamtOfTheBankAddOnce(t *testing.T) {
 			account := *p.Accounts[0].Account
 			p, r := b.Load(b.Alice, files[1])
 			ledgertest.Want(t, ledgertest.Decisions(p), "known", "known", "known")
-			if r.Added != 0 || count(b, b.Alice, account) != 3 {
+			if r.Added != 0 || b.OperationCount(b.Alice, account) != 3 {
 				t.Fatalf("second = %+v", r)
 			}
 		})
@@ -61,7 +61,7 @@ func TestCamtCSVWithoutReferenceAsks(t *testing.T) {
 	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new")
 	p, r := b.Load(b.Alice, camtcsvFile("", coffees))
 	ledgertest.Want(t, ledgertest.Decisions(p), "known", "known")
-	if r.Added != 0 || count(b, b.Alice, account) != 2 {
+	if r.Added != 0 || b.OperationCount(b.Alice, account) != 2 {
 		t.Fatalf("twice = %+v", r)
 	}
 	p = b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, referenced))

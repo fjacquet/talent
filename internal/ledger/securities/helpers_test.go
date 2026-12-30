@@ -11,7 +11,6 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/quotes"
-	"github.com/fjacquet/talent/internal/store"
 )
 
 // ctx is the context of these tests.
@@ -123,14 +122,3 @@ func splitBook(t *testing.T, splits ...quotes.Split) (ledgertest.Book, securitie
 }
 
 var fourForOne = quotes.Split{Day: "2026-04-13", Numerator: "4", Denominator: "1"}
-
-func position(b ledgertest.Book, who store.Who, account, holding uuid.UUID) securities.Position {
-	b.T.Helper()
-	p, err := b.Securities.Portfolio(ctx, who, &account)
-	b.Must(err)
-	i := slices.IndexFunc(p.Positions, func(x securities.Position) bool { return x.ID == holding })
-	if i < 0 {
-		b.T.Fatal("no position")
-	}
-	return p.Positions[i]
-}

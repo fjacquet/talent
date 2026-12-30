@@ -15,22 +15,10 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/reports"
-	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
-
-func position(b ledgertest.Book, who store.Who, account, holding uuid.UUID) securities.Position {
-	b.T.Helper()
-	p, err := b.Securities.Portfolio(ctx, who, &account)
-	b.Must(err)
-	i := slices.IndexFunc(p.Positions, func(x securities.Position) bool { return x.ID == holding })
-	if i < 0 {
-		b.T.Fatal("no position")
-	}
-	return p.Positions[i]
-}
 
 // points are the net worth of one currency, "day figure".
 func points(b ledgertest.Book, who store.Who, currency string) (out []string) {
@@ -57,7 +45,7 @@ func TestASplitChangesNoValue(t *testing.T) {
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "1000.00", ""))
 	check := func(quantity, price string) {
 		t.Helper()
-		p := position(b, b.Alice, b.Joint, h.ID)
+		p := b.Position(b.Alice, b.Joint, h.ID)
 		if p.Quantity != quantity || p.Price != price || p.Value.String() != "1000.00" || p.Unrealised.String() != "0.00" {
 			t.Fatalf("position = %s at %s, %s, gain %s", p.Quantity, p.Price, p.Value, p.Unrealised)
 		}
@@ -72,7 +60,7 @@ func TestASplitChangesNoValue(t *testing.T) {
 	}
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-03-02", "split", "4", "", ""))
 	check("40", "25")
-	if got := position(b, b.Alice, b.Joint, h.ID).SplitDay; got != "2026-03-02" {
+	if got := b.Position(b.Alice, b.Joint, h.ID).SplitDay; got != "2026-03-02" {
 		t.Fatalf("split day = %q", got)
 	}
 	reverse := ledgertest.Deal(h, "2026-04-01", "split", "1", "", "")
@@ -137,7 +125,7 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 		return strconv.Itoa(r.IntN(n)) + "." + fmt.Sprintf("%0*d", places, r.IntN(pow(places)))
 	}
 	// The money of the account, which the movements of this test do not touch.
-	cash := lastWorth(b)
+	cash := b.LastWorth()
 	compare := func(round string) {
 		t.Helper()
 		full, seen := ledgertest.Find(t, b.AccountList(b.Alice), b.Joint), ledgertest.Find(t, b.AccountList(b.Bruno), b.Joint)
@@ -173,7 +161,7 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 		for _, v := range full.Values {
 			add(totals, v.Currency, &v.Amount)
 		}
-		worth := lastWorth(b)
+		worth := b.LastWorth()
 		for _, currency := range []string{"CHF", "USD", "EUR", "JPY"} {
 			want := new(apd.Decimal)
 			if totals[currency] != nil {

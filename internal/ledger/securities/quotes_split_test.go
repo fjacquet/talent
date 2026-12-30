@@ -1,11 +1,8 @@
-package ledger_test
+package securities_test
 
 import (
-	"context"
 	"errors"
-	"sync"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
@@ -17,100 +14,16 @@ import (
 	"github.com/fjacquet/talent/internal/store"
 )
 
-// fakeSource answers from what it is given, and keeps what it was asked. Nothing leaves.
-type fakeSource struct {
-	mu       sync.Mutex
-	asked    []string
-	found    map[string][]string
-	listings map[string]quotes.History
-	refuse   bool
-	broken   map[string]bool
-}
-
-func (f *fakeSource) note(text string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.asked = append(f.asked, text)
-}
-
-func (f *fakeSource) Search(_ context.Context, query string) ([]string, error) {
-	f.note("search " + query)
-	if f.refuse {
-		return nil, quotes.ErrRefused
-	}
-	return f.found[query], nil
-}
-
-func (f *fakeSource) History(_ context.Context, symbol string, from time.Time) (quotes.History, error) {
-	f.note(symbol + " " + from.Format(time.DateOnly))
-	if f.refuse || f.broken[symbol] {
-		return quotes.History{}, quotes.ErrRefused
-	}
-	h, ok := f.listings[symbol]
-	if !ok {
-		return h, quotes.ErrFailed
-	}
-	return h, nil
-}
-
-func listing(symbol, currency string, closes ...string) quotes.History {
-	h := quotes.History{Listing: quotes.Listing{Symbol: symbol, Name: "Name of " + symbol, Exchange: "Example", Currency: currency}}
-	for i := 0; i+1 < len(closes); i += 2 {
-		h.Closes = append(h.Closes, quotes.Close{Day: closes[i], Price: closes[i+1]})
-	}
-	return h
-}
-
-func quotesFrom(b ledgertest.Book, f *fakeSource, instant string) ledgertest.Book {
-	b = b.At(instant)
-	b.Securities.Quotes = f
-	return b
-}
-
-func refresh(b ledgertest.Book) {
-	b.Securities.RefreshQuotes()
-	b.Securities.WaitQuotes()
-}
-
-func confirm(b ledgertest.Book, id uuid.UUID, symbol string) {
-	b.T.Helper()
-	_, err := b.Securities.UpdateHolding(ctx, b.Alice, id, securities.HoldingPatch{QuoteSymbol: &symbol})
-	b.Must(err)
-}
-
-func detail(b ledgertest.Book, id uuid.UUID) securities.HoldingDetail {
-	b.T.Helper()
-	d, err := b.Securities.HoldingDetail(ctx, b.Alice, id)
-	b.Must(err)
-	return d
-}
-
-const today = "2026-04-15T10:00:00Z"
-
-// lastWorth is the last point of the net worth in each currency.
-func lastWorth(b ledgertest.Book) map[string]*apd.Decimal {
-	b.T.Helper()
-	worth, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-04-01", Step: "month"})
-	b.Must(err)
-	out := map[string]*apd.Decimal{}
-	for _, c := range worth.Currencies {
-		if last := c.Points[len(c.Points)-1].Balance; last != nil {
-			out[c.Currency] = &last.Amount
-		}
-	}
-	return out
-}
-
 // In the net worth, nothing of the euros is added to the francs.
 func TestNetWorthKeepsTheCurrencyOfAQuote(t *testing.T) {
 	base, h := ledgertest.InvestBook(t)
 	f := &fakeSource{listings: map[string]quotes.History{"SMPL.DE": listing("SMPL.DE", "EUR", "2026-03-02", "8")}}
 	b := quotesFrom(base, f, today)
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "100.00", ""))
-	before := lastWorth(b)
+	before := b.LastWorth()
 	confirm(b, h.ID, "SMPL.DE")
 	refresh(b)
-	after := lastWorth(b)
+	after := b.LastWorth()
 	for currency, change := range map[string]string{"CHF": "-100", "EUR": "80"} {
 		var got apd.Decimal
 		if _, err := apd.BaseContext.WithPrecision(38).Sub(&got, after[currency], before[currency]); err != nil {
@@ -241,18 +154,6 @@ func TestAnnouncedSplit(t *testing.T) {
 	ledgertest.InvalidField(t, err, "dismiss_split")
 }
 
-// splitBook holds 10 units bought for 4000, quoted 400 and then 100, with the splits the source says.
-func splitBook(t *testing.T, splits ...quotes.Split) (ledgertest.Book, securities.Holding) {
-	base, h := ledgertest.InvestBook(t)
-	history := listing("AAA", "CHF", "2026-04-10", "400", "2026-04-14", "100")
-	history.Splits = splits
-	b := quotesFrom(base, &fakeSource{listings: map[string]quotes.History{"AAA": history}}, today)
-	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "4000.00", ""))
-	confirm(b, h.ID, "AAA")
-	refresh(b)
-	return b, h
-}
-
 // agree gives the value that the page of the position, the account and the net worth all say.
 func agree(b ledgertest.Book, h securities.Holding) string {
 	b.T.Helper()
@@ -260,7 +161,7 @@ func agree(b ledgertest.Book, h securities.Holding) string {
 	values := ledgertest.Find(b.T, b.AccountList(b.Alice), h.Account).Values
 	cash := ledgertest.Find(b.T, b.AccountList(b.Alice), h.Account).Balance.Amount
 	net := new(apd.Decimal)
-	worth := lastWorth(b)["CHF"]
+	worth := b.LastWorth()["CHF"]
 	// The joint account is the only one in francs that this book changes: its net worth, less the money
 	// of every account in francs, is the value of the position.
 	for _, a := range b.AccountList(b.Alice).Accounts {
@@ -277,8 +178,6 @@ func agree(b ledgertest.Book, h securities.Holding) string {
 	}
 	return d.Value.Amount.Text('f')
 }
-
-var fourForOne = quotes.Split{Day: "2026-04-13", Numerator: "4", Denominator: "1"}
 
 // A movement between the day of the source and the day entered: the entered day counts everywhere, and
 // the warning stays, saying that the days differ.

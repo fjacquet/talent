@@ -299,7 +299,7 @@ func TestHistoryIsTakenBack(t *testing.T) {
 	list := []ledgertest.Past{{Date: "2026-01-05", Cents: -100, Label: "a"}}
 	r := b.Commit(b.Alice, b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile(list)), ids))
 	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
-	if n := count(b, b.Alice, account); n != 0 {
+	if n := b.OperationCount(b.Alice, account); n != 0 {
 		t.Fatalf("%d operations left", n)
 	}
 	ledgertest.Want(t, ledgertest.Decisions(b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile(list)), ids)), "new")

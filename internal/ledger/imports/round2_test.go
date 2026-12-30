@@ -139,7 +139,7 @@ func TestADoubtfulRowAlreadyImportedCanBeAddedAllTheSame(t *testing.T) {
 	}
 	p = b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{New: true}})
 	ledgertest.Want(t, ledgertest.Decisions(p), "new:edge_day")
-	if r := b.Commit(b.Alice, p); r.Added != 1 || count(b, b.Alice, b.Joint) != 4 {
+	if r := b.Commit(b.Alice, p); r.Added != 1 || b.OperationCount(b.Alice, b.Joint) != 4 {
 		t.Fatalf("result = %+v", r)
 	}
 	// Both are held now.

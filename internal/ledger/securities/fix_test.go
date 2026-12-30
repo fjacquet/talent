@@ -82,12 +82,12 @@ func TestDividendKeepsItsCategory(t *testing.T) {
 func TestGainAndOldPrice(t *testing.T) {
 	b, h := ledgertest.InvestBook(t)
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "100.00", ""))
-	p := position(b, b.Alice, b.Joint, h.ID)
+	p := b.Position(b.Alice, b.Joint, h.ID)
 	if !p.Old {
 		t.Fatalf("a price of February is not old in April: %+v", p)
 	}
 	b.Must(b.Securities.SetPrice(ctx, b.Alice, h.ID, "2026-04-15", "8"))
-	p = position(b, b.Alice, b.Joint, h.ID)
+	p = b.Position(b.Alice, b.Joint, h.ID)
 	if p.Old || p.Unrealised.String() != "-20.00" {
 		t.Fatalf("old %v, gain %s", p.Old, p.Unrealised)
 	}

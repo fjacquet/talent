@@ -13,17 +13,9 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
-	"github.com/fjacquet/talent/internal/store"
 )
 
 func francsOf(a string) *money.Money { m := ledgertest.Amount("CHF", a); return &m }
-
-func rule(b ledgertest.Book, who store.Who, in imports.ImportRule, apply bool) (imports.ImportRule, int) {
-	b.T.Helper()
-	out, err := b.Imports.SaveImportRule(ctx, who, uuid.Nil(), in, apply)
-	b.Must(err)
-	return out.Rule, out.Changed
-}
 
 func line(o entries.Operation) entries.Split { return o.Splits[0] }
 
@@ -69,7 +61,7 @@ func TestImportRuleTouchesWhatItMatches(t *testing.T) {
 		t.Fatal("a preview wrote")
 	}
 
-	_, changed := rule(b, b.Alice, in, true)
+	_, changed := b.SaveRule(b.Alice, in, true)
 	got := b.Get(b.Alice, hit.ID)
 	if changed != 2 || got.Payee != "Kiosk" || *line(got).Category != b.Fees || !line(got).Excluded || got.Amount.String() != "-12.00" {
 		t.Fatalf("%d %+v", changed, got)
@@ -94,7 +86,7 @@ func TestImportRuleLeavesWhatWasFiledByHand(t *testing.T) {
 	b := ledgertest.New(t)
 	first := b.Paid(b.Alice, b.Joint, "-12.00", "Kiosque")
 	second := b.Paid(b.Alice, b.Joint, "-13.00", "Kiosque")
-	saved, _ := rule(b, b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Fees}, true)
+	saved, _ := b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Fees}, true)
 	b.Patch(b.Alice, first.ID, b.Get(b.Alice, first.ID).Version,
 		entries.OperationPatch{Splits: []entries.SplitInput{{Category: &b.Food, Amount: first.Amount}}})
 
@@ -110,7 +102,7 @@ func TestImportRuleLeavesWhatWasFiledByHand(t *testing.T) {
 func TestImportRuleIsItsAuthorsAlone(t *testing.T) {
 	b := ledgertest.New(t)
 	o := b.Paid(b.Alice, b.Private, "-12.00", "Kiosque")
-	saved, _ := rule(b, b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food}, false)
+	saved, _ := b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food}, false)
 
 	list, err := b.Imports.ImportRules(ctx, b.Bruno)
 	b.Must(err)
@@ -139,8 +131,8 @@ func TestImportRuleFilesThePreview(t *testing.T) {
 	b := ledgertest.New(t)
 	b.Must(b.Names.SetKnownLabel(ctx, b.Alice, names.KnownLabel{Kind: "word", Sense: "both", Label: "kiosque", Category: b.Fees}))
 	// The older, narrower rule wins over the newer one; both win over the known word.
-	rule(b, b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Max: francsOf("20"), Category: &b.Food, Payee: "Kiosk", Excluded: true}, false)
-	rule(b, b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Payee: "Broad"}, false)
+	b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Max: francsOf("20"), Category: &b.Food, Payee: "Kiosk", Excluded: true}, false)
+	b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Payee: "Broad"}, false)
 
 	p := b.Onto(b.Alice, b.PreviewCSV(b.Alice, ledgertest.BankCSV("05.01.2026;Kiosque du lac;-12,00;CHF", "06.01.2026;Kiosque du lac;-32,00;CHF")), b.Joint)
 	narrow, broad := p.Rows[0], p.Rows[1]
@@ -169,7 +161,7 @@ func TestImportRuleFilesThePreview(t *testing.T) {
 // What the person answered in a preview is filed by hand, as much as what they change later.
 func TestImportRuleLeavesWhatWasAnsweredInAPreview(t *testing.T) {
 	b := ledgertest.New(t)
-	saved, _ := rule(b, b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Fees}, false)
+	saved, _ := b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Fees}, false)
 	b.Onto(b.Alice, b.PreviewCSV(b.Alice, ledgertest.BankCSV("05.01.2026;Kiosque du lac;-12,00;CHF", "06.01.2026;Kiosque du lac;-13,00;CHF")), b.Joint)
 	p := b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Category: entries.Set(&b.Food)}},
 		imports.RowChoice{Position: 2, Choice: imports.Choice{Category: entries.Nullable[uuid.UUID]{Present: true}}})
@@ -185,7 +177,7 @@ func TestImportRuleLeavesWhatWasAnsweredInAPreview(t *testing.T) {
 // The row no longer names a rule whose every word the person replaced.
 func TestImportRuleIsNotNamedOnceOverridden(t *testing.T) {
 	b := ledgertest.New(t)
-	rule(b, b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Payee: "Kiosk", Category: &b.Fees}, false)
+	b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Payee: "Kiosk", Category: &b.Fees}, false)
 	b.Onto(b.Alice, b.PreviewCSV(b.Alice, ledgertest.BankCSV("05.01.2026;Kiosque du lac;-12,00;CHF")), b.Joint)
 	name := "Mine"
 	p := b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Payee: &name}})
@@ -201,8 +193,8 @@ func TestImportRuleIsNotNamedOnceOverridden(t *testing.T) {
 // A category deleted without replacement takes its rules, but not those that say something else too.
 func TestImportRuleSurvivesItsCategoryWhenItSaysMore(t *testing.T) {
 	b := ledgertest.New(t)
-	rule(b, b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food, Payee: "Kiosk"}, false)
-	rule(b, b.Alice, imports.ImportRule{Text: "bar", Sense: "expense", Category: &b.Food}, false)
+	b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food, Payee: "Kiosk"}, false)
+	b.SaveRule(b.Alice, imports.ImportRule{Text: "bar", Sense: "expense", Category: &b.Food}, false)
 	b.Must(b.Names.DeleteCategory(ctx, b.Bruno, b.Food, nil))
 	list, err := b.Imports.ImportRules(ctx, b.Alice)
 	b.Must(err)
@@ -220,7 +212,7 @@ func TestImportRuleHistoryKeepsNoView(t *testing.T) {
 	written, _ := b.Occurrences(b.Alice, b.Joint)
 	_, err = b.Entries.Confirm(ctx, b.Alice, written[0].ID, written[0].Version, nil)
 	b.Must(err)
-	_, changed := rule(b, b.Alice, imports.ImportRule{Text: "landlord", Sense: "expense", Category: &b.Fees}, true)
+	_, changed := b.SaveRule(b.Alice, imports.ImportRule{Text: "landlord", Sense: "expense", Category: &b.Fees}, true)
 	var seen int
 	b.Must(b.DB.Super.QueryRow(ctx, `SELECT count(*) FROM talent.change_log WHERE action = 'update' AND object = 'operation'
 		AND (before ?| array['schedule','logo','transfer','trade'] OR after ?| array['schedule','logo','transfer','trade'])`).Scan(&seen))
@@ -266,7 +258,7 @@ func TestImportRuleLeavesWhatASeriesWroteAhead(t *testing.T) {
 	written, _ := b.Occurrences(b.Alice, b.Joint)
 	done, err := b.Entries.Confirm(ctx, b.Alice, written[0].ID, written[0].Version, nil)
 	b.Must(err)
-	_, changed := rule(b, b.Alice, imports.ImportRule{Text: "landlord", Sense: "expense", Category: &b.Fees}, true)
+	_, changed := b.SaveRule(b.Alice, imports.ImportRule{Text: "landlord", Sense: "expense", Category: &b.Fees}, true)
 	if len(written) < 2 || changed != 1 || *line(b.Get(b.Alice, done.ID)).Category != b.Fees ||
 		b.Get(b.Alice, written[1].ID).Version != written[1].Version {
 		t.Fatal(len(written), changed)
@@ -287,7 +279,7 @@ func TestImportRuleLeavesFilesOfSecurities(t *testing.T) {
 // An excluded line needs no category: the list that the count opens hides it.
 func TestImportDoesNotCountAnExcludedLineAsUncategorised(t *testing.T) {
 	b := ledgertest.New(t)
-	rule(b, b.Alice, imports.ImportRule{Text: "SHOP", Sense: "expense", Excluded: true}, false)
+	b.SaveRule(b.Alice, imports.ImportRule{Text: "SHOP", Sense: "expense", Excluded: true}, false)
 	_, r := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100_000, 1, 31, []ledgertest.BankEntry{{Day: 5, Cents: -1200, Ref: "R1", Info: "PMT CARTE SHOP"}}))
 	if r.Added != 1 || r.Uncategorised != 0 {
 		t.Fatalf("result = %+v", r)

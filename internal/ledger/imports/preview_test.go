@@ -23,13 +23,6 @@ import (
 
 // Invented data only.
 
-func count(b ledgertest.Book, who store.Who, account uuid.UUID) int {
-	b.T.Helper()
-	page, err := b.Entries.ListOperations(ctx, who, entries.ListFilter{Account: &account})
-	b.Must(err)
-	return page.Count
-}
-
 func Test02SameFileTwice(t *testing.T) {
 	b := ledgertest.New(t)
 	file := ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January)
@@ -37,7 +30,7 @@ func Test02SameFileTwice(t *testing.T) {
 	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "new")
 	ledgertest.Golden(t, r)
 	account := *p.Accounts[0].Account
-	if r.Added != 3 || len(r.Accounts) != 1 || b.Balance(b.Alice, account) != "1150.00" || count(b, b.Alice, account) != 3 {
+	if r.Added != 3 || len(r.Accounts) != 1 || b.Balance(b.Alice, account) != "1150.00" || b.OperationCount(b.Alice, account) != 3 {
 		t.Fatalf("first = %+v", r)
 	}
 	op := b.AccountList(b.Alice)
@@ -47,7 +40,7 @@ func Test02SameFileTwice(t *testing.T) {
 	p, r = b.Load(b.Alice, file)
 	ledgertest.Want(t, ledgertest.Decisions(p), "known", "known", "known")
 	ledgertest.Golden(t, r)
-	if r.Added != 0 || r.Known != 3 || count(b, b.Alice, account) != 3 {
+	if r.Added != 0 || r.Known != 3 || b.OperationCount(b.Alice, account) != 3 {
 		t.Fatalf("second = %+v", r)
 	}
 	list, err := b.Imports.Imports(ctx, b.Alice)
@@ -57,7 +50,7 @@ func Test02SameFileTwice(t *testing.T) {
 	}
 	// Nothing was added by the second: undoing it takes nothing away, and frees nothing.
 	b.Must(b.Imports.UndoImport(ctx, b.Alice, list[0].ID))
-	if count(b, b.Alice, account) != 3 {
+	if b.OperationCount(b.Alice, account) != 3 {
 		t.Fatal("undoing an import of known rows removed something")
 	}
 }
@@ -138,7 +131,7 @@ func Test13TypedThenImportedExistsOnceAndKeepsItsCategory(t *testing.T) {
 	r := b.Commit(b.Alice, p)
 	ledgertest.Golden(t, r)
 	got := b.Get(b.Alice, typed.ID)
-	if r.Linked != 1 || r.Added != 0 || count(b, b.Alice, account) != 1 || *got.Splits[0].Category != b.Food || got.Note != "bread" ||
+	if r.Linked != 1 || r.Added != 0 || b.OperationCount(b.Alice, account) != 1 || *got.Splits[0].Category != b.Food || got.Note != "bread" ||
 		got.Payee != "The shop" || got.Status != "cleared" || *got.OperatedOn != "2026-01-01" || *got.BookedOn != "2026-01-02" {
 		t.Fatalf("linked = %+v", got)
 	}
@@ -208,8 +201,8 @@ func Test15TwoIdenticalLinesStayTwo(t *testing.T) {
 	p = b.PreviewFile(b.Alice, ledgertest.BankCSV(row, row, row))
 	ledgertest.Want(t, ledgertest.Decisions(p), "known:edge_day", "known:edge_day", "new")
 	b.Commit(b.Alice, p)
-	if count(b, b.Alice, b.Joint) != 4 {
-		t.Fatal(count(b, b.Alice, b.Joint))
+	if b.OperationCount(b.Alice, b.Joint) != 4 {
+		t.Fatal(b.OperationCount(b.Alice, b.Joint))
 	}
 }
 
@@ -242,7 +235,7 @@ func Test28UndoIsRefusedOnceSomeoneChangedAnOperation(t *testing.T) {
 	note := "mine"
 	b.Patch(b.Bruno, page.Operations[0].ID, page.Operations[0].Version, entries.OperationPatch{Note: &note})
 	ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Alice, r.ID), "undo_changed")
-	if count(b, b.Alice, account) != 3 {
+	if b.OperationCount(b.Alice, account) != 3 {
 		t.Fatal("something was removed")
 	}
 	// Another's import is not to be seen.
@@ -304,8 +297,8 @@ func Test29OverlappingExportsNeitherOmitNorDouble(t *testing.T) {
 				t.Fatalf("round %d: added again: %+v", round, res)
 			}
 		}
-		if count(b, b.Alice, account) != len(all) || b.Balance(b.Alice, account) != ledgertest.Francs(end) {
-			t.Fatalf("round %d: %d operations, %s", round, count(b, b.Alice, account), b.Balance(b.Alice, account))
+		if b.OperationCount(b.Alice, account) != len(all) || b.Balance(b.Alice, account) != ledgertest.Francs(end) {
+			t.Fatalf("round %d: %d operations, %s", round, b.OperationCount(b.Alice, account), b.Balance(b.Alice, account))
 		}
 	}
 }
@@ -337,8 +330,8 @@ func Test31TwoImportsOfOneFileCountEachRowOnce(t *testing.T) {
 		t.Fatal(errs[loser])
 	}
 	ledgertest.Want(t, ledgertest.Decisions(conflict.Current.(imports.Preview)), "known", "known", "known")
-	if count(b, b.Alice, account) != 3 {
-		t.Fatal(count(b, b.Alice, account))
+	if b.OperationCount(b.Alice, account) != 3 {
+		t.Fatal(b.OperationCount(b.Alice, account))
 	}
 }
 

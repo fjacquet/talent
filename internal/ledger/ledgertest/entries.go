@@ -155,3 +155,11 @@ func (b Book) Shape(op entries.Operation) string {
 	}
 	return strings.Join(out, ", ")
 }
+
+// OperationCount is how many operations who lists on an account.
+func (b Book) OperationCount(who store.Who, account uuid.UUID) int {
+	b.T.Helper()
+	page, err := b.Entries.ListOperations(ctx, who, entries.ListFilter{Account: &account})
+	b.Must(err)
+	return page.Count
+}

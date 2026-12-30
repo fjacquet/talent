@@ -228,8 +228,8 @@ func TestAChosenAccountCanBeReplacedByANewOne(t *testing.T) {
 		t.Fatalf("account = %+v", p.Accounts[0])
 	}
 	b.Commit(b.Alice, p)
-	if count(b, b.Alice, a) != 0 || count(b, b.Alice, *made) != 1 {
-		t.Fatalf("A holds %d, B %d", count(b, b.Alice, a), count(b, b.Alice, *made))
+	if b.OperationCount(b.Alice, a) != 0 || b.OperationCount(b.Alice, *made) != 1 {
+		t.Fatalf("A holds %d, B %d", b.OperationCount(b.Alice, a), b.OperationCount(b.Alice, *made))
 	}
 }
 

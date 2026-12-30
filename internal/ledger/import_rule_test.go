@@ -10,19 +10,11 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
-	"github.com/fjacquet/talent/internal/store"
 )
-
-func rule(b ledgertest.Book, who store.Who, in imports.ImportRule, apply bool) (imports.ImportRule, int) {
-	b.T.Helper()
-	out, err := b.Imports.SaveImportRule(ctx, who, uuid.Nil(), in, apply)
-	b.Must(err)
-	return out.Rule, out.Changed
-}
 
 func TestImportRuleFollowsItsCategory(t *testing.T) {
 	b := ledgertest.New(t)
-	rule(b, b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food}, false)
+	b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food}, false)
 	of := func() *uuid.UUID {
 		list, err := b.Imports.ImportRules(ctx, b.Alice)
 		b.Must(err)
@@ -56,7 +48,7 @@ func TestImportRuleFollowsItsCategory(t *testing.T) {
 // A rule on an account that its author reads no longer would keep a family from being made again.
 func TestImportRuleOfAnUnreadAccountIsNotExported(t *testing.T) {
 	b := ledgertest.New(t)
-	rule(b, b.Bruno, imports.ImportRule{Text: "kiosque", Sense: "expense", Account: &b.Joint, Excluded: true}, false)
+	b.SaveRule(b.Bruno, imports.ImportRule{Text: "kiosque", Sense: "expense", Account: &b.Joint, Excluded: true}, false)
 	exported := func() string {
 		var file bytes.Buffer
 		b.Must(b.Export.Export(ctx, b.Bruno, "fr", &file))

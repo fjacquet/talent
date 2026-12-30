@@ -315,3 +315,11 @@ func (b Book) Onto(who store.Who, p imports.Preview, account uuid.UUID) imports.
 	b.Must(err)
 	return p
 }
+
+// SaveRule saves a new rule of filing and says how many operations it changed.
+func (b Book) SaveRule(who store.Who, in imports.ImportRule, apply bool) (imports.ImportRule, int) {
+	b.T.Helper()
+	out, err := b.Imports.SaveImportRule(ctx, who, uuid.Nil(), in, apply)
+	b.Must(err)
+	return out.Rule, out.Changed
+}

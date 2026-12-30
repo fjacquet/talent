@@ -2,19 +2,9 @@ package ledger_test
 
 import (
 	"testing"
-	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
-	"github.com/fjacquet/talent/internal/store"
 )
-
-func count(b ledgertest.Book, who store.Who, account uuid.UUID) int {
-	b.T.Helper()
-	page, err := b.Entries.ListOperations(ctx, who, entries.ListFilter{Account: &account})
-	b.Must(err)
-	return page.Count
-}
 
 func Test18UndoingAnImportRestoresWhatItTouched(t *testing.T) {
 	for _, how := range []string{"import", "last action"} {
@@ -47,7 +37,7 @@ func Test18UndoingAnImportRestoresWhatItTouched(t *testing.T) {
 			}
 			got := b.Get(b.Alice, typed.ID)
 			a := ledgertest.Find(t, b.AccountList(b.Alice), account)
-			if count(b, b.Alice, account) != 1 || got.Status != "entered" || got.BookedOn != nil || got.ClearedBy != nil ||
+			if b.OperationCount(b.Alice, account) != 1 || got.Status != "entered" || got.BookedOn != nil || got.ClearedBy != nil ||
 				*got.OperatedOn != "2026-01-19" || a.OpeningDate != "2026-01-10" || a.OpeningBalance.String() != "1000.00" {
 				t.Fatalf("after = %+v, %+v", got, a)
 			}

@@ -181,7 +181,7 @@ func TestImportCrypto(t *testing.T) {
 	p, r := b.Load(b.Alice, file)
 	account := *p.Accounts[0].Account
 	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new")
-	if r.Added != 2 || count(b, b.Alice, account) != 1 {
+	if r.Added != 2 || b.OperationCount(b.Alice, account) != 1 {
 		t.Fatalf("result = %+v", r)
 	}
 	wantHeld(t, held(b, account), "BTC", "0.002000000000000001")
@@ -190,4 +190,50 @@ func TestImportCrypto(t *testing.T) {
 	if len(held(b, account)) != 0 {
 		t.Fatalf("left: %v", held(b, account))
 	}
+}
+
+func TestImportSecuritiesUndone(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	p, r := b.Load(b.Alice, selma(quarter...))
+	account := *p.Accounts[0].Account
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+	if b.OperationCount(b.Alice, account) != 0 || len(held(b, account)) != 0 || b.Balance(b.Alice, account) != "0.00" {
+		t.Fatalf("left: %v, %d operations", held(b, account), b.OperationCount(b.Alice, account))
+	}
+
+	// An import taken back no longer says which account the file is of: it is chosen again.
+	again := func() (imports.Preview, imports.ImportResult) {
+		p := b.Onto(b.Alice, b.PreviewFile(b.Alice, selma(quarter...)), account)
+		return p, b.Commit(b.Alice, p)
+	}
+
+	// « Défaire » takes back the import too.
+	p, _ = again()
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "new", "new", "new", "new")
+	if u := b.TakeBack(b.Alice); u.Import == nil {
+		t.Fatalf("undo = %+v", u)
+	}
+	if len(held(b, account)) != 0 {
+		t.Fatalf("left: %v", held(b, account))
+	}
+
+	// A position that a later movement uses stays; a sale that rests on the import keeps it whole.
+	_, r = again()
+	portfolio, err := b.Securities.Portfolio(ctx, b.Alice, &account)
+	b.Must(err)
+	var a securities.Holding
+	for _, x := range portfolio.Positions {
+		if x.Name == fundA {
+			a = x.Holding
+		}
+	}
+	sale := b.Trade(b.Alice, ledgertest.Deal(a, "2026-04-02", "sell", "1", "110.00", ""))
+	var refused *terms.ErrConflict
+	if err := b.Imports.UndoImport(ctx, b.Alice, r.ID); !errors.As(err, &refused) || refused.Code != "undo_changed" {
+		t.Fatalf("error = %v", err)
+	}
+	b.Must(b.Securities.DeleteTrade(ctx, b.Alice, sale.ID, sale.Version))
+	b.Trade(b.Alice, ledgertest.Deal(a, "2026-04-02", "buy", "1", "110.00", ""))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+	wantHeld(t, held(b, account), fundA, "1")
 }
