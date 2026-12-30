@@ -11,6 +11,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/statement"
 )
 
@@ -59,7 +60,7 @@ func TestRealSecuritiesImport(t *testing.T) {
 	}
 	slices.SortStableFunc(files, func(a, b source) int { return strings.Compare(a.from, b.from) })
 
-	b := newBook(t)
+	b := ledgertest.New(t)
 	counts := map[string]map[string]int{}
 	add := func(format, key string, n int) {
 		if counts[format] == nil {
@@ -70,8 +71,8 @@ func TestRealSecuritiesImport(t *testing.T) {
 	check := func(who string) {
 		for _, f := range files {
 			p, err := b.PreviewImport(ctx, b.David, ledger.ImportFile{Name: "file", Data: f.data})
-			b.must(err)
-			p = b.makeAccounts(b.David, p)
+			b.Must(err)
+			p = b.MakeAccounts(b.David, p)
 			var answers []ledger.RowChoice
 			for _, row := range p.Rows {
 				if row.Decision == "check" {
@@ -84,10 +85,10 @@ func TestRealSecuritiesImport(t *testing.T) {
 				}
 			}
 			if len(answers) > 0 {
-				p = b.choose(b.David, answers...)
+				p = b.Choose(b.David, answers...)
 			}
 			r, err := b.CommitImport(ctx, b.David, p.Digest)
-			b.must(err)
+			b.Must(err)
 			add(f.format, who+"added", r.Added)
 			add(f.format, who+"known", r.Known)
 		}
@@ -96,20 +97,20 @@ func TestRealSecuritiesImport(t *testing.T) {
 	check("again ")
 	t.Logf("files %d, %v", len(files), counts)
 
-	all := func(sql string) int { return b.rowCount(sql) }
+	all := func(sql string) int { return b.RowCount(sql) }
 	t.Logf("securities: positions %d, traded %d", all("SELECT count(*) FROM talent.holding WHERE isin IS NOT NULL"),
 		all("SELECT count(DISTINCT holding_id) FROM talent.trade t JOIN talent.holding h ON h.id = t.holding_id WHERE h.isin IS NOT NULL AND t.kind IN ('buy', 'sell')"))
-	accounts := b.accounts(b.David)
+	accounts := b.Accounts(b.David)
 	for _, account := range accounts.Accounts {
 		if account.Type != "invest" {
 			continue
 		}
 		p, err := b.Portfolio(ctx, b.David, &account.ID)
-		b.must(err)
+		b.Must(err)
 		var held, sold, negative, securities int
 		for _, x := range p.Positions {
 			d, err := b.HoldingDetail(ctx, b.David, x.ID)
-			b.must(err)
+			b.Must(err)
 			q, _ := new(big.Rat).SetString(x.Quantity)
 			switch {
 			case q.Sign() > 0:

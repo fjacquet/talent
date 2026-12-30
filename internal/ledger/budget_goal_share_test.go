@@ -5,20 +5,21 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
 
 // Sums that no amount holds leave the division unsaid; the goals are still there.
 func TestGoalsSetAsideBeyondAnAmount(t *testing.T) {
-	b := newBudgetBook(t)
-	most := amount("CHF", "900000000000000.00")
+	b := ledgertest.NewBudgetBook(t)
+	most := ledgertest.Amount("CHF", "900000000000000.00")
 	for _, name := range []string{"One", "Two"} {
 		_, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), ledger.GoalInput{Name: name, Account: b.Joint, Target: most, SetAside: ledger.Set(&most)})
-		b.must(err)
+		b.Must(err)
 	}
 	got, err := b.GoalBook(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	if len(got.Goals) != 2 || len(got.Accounts) != 0 || got.Goals[0].Saved == nil {
 		t.Fatalf("%+v", got)
 	}
@@ -26,28 +27,28 @@ func TestGoalsSetAsideBeyondAnAmount(t *testing.T) {
 
 // Goals that share an account are divided by their owner, and by nobody else's.
 func TestGoalsSharingAnAccount(t *testing.T) {
-	b := newBudgetBook(t)
-	aside := func(a string) ledger.Nullable[money.Money] { m := amount("CHF", a); return ledger.Set(&m) }
+	b := ledgertest.NewBudgetBook(t)
+	aside := func(a string) ledger.Nullable[money.Money] { m := ledgertest.Amount("CHF", a); return ledger.Set(&m) }
 	set := func(who store.Who, id uuid.UUID, in ledger.GoalInput) uuid.UUID {
 		t.Helper()
 		out, err := b.SetGoal(ctx, who, id, in)
-		b.must(err)
+		b.Must(err)
 		return out
 	}
 	book := func() ledger.GoalBook {
 		t.Helper()
 		out, err := b.GoalBook(ctx, b.Alice)
-		b.must(err)
+		b.Must(err)
 		return out
 	}
-	trip := ledger.GoalInput{Name: "Trip", Account: b.Joint, Target: amount("CHF", "1800.00")}
+	trip := ledger.GoalInput{Name: "Trip", Account: b.Joint, Target: ledgertest.Amount("CHF", "1800.00")}
 	id := set(b.Alice, uuid.Nil(), trip)
 	// Another person's goal on the account is neither counted nor said.
-	set(b.Bruno, uuid.Nil(), ledger.GoalInput{Name: "His", Account: b.Joint, Target: amount("CHF", "50.00"), SetAside: aside("400.00")})
+	set(b.Bruno, uuid.Nil(), ledger.GoalInput{Name: "His", Account: b.Joint, Target: ledgertest.Amount("CHF", "50.00"), SetAside: aside("400.00")})
 	if got := book(); len(got.Accounts) != 0 || got.Goals[0].Undivided || got.Goals[0].Saved.String() != "500.00" {
 		t.Fatalf("alone: %+v", got)
 	}
-	car := ledger.GoalInput{Name: "Van", Account: b.Joint, Target: amount("CHF", "900.00"), SetAside: aside("200.00")}
+	car := ledger.GoalInput{Name: "Van", Account: b.Joint, Target: ledgertest.Amount("CHF", "900.00"), SetAside: aside("200.00")}
 	other := set(b.Alice, uuid.Nil(), car)
 	got := book()
 	if len(got.Accounts) != 1 || got.Accounts[0].Balance.String() != "500.00" || got.Accounts[0].Left.String() != "300.00" ||
@@ -86,28 +87,28 @@ func TestGoalsSharingAnAccount(t *testing.T) {
 	for _, bad := range []struct {
 		m    money.Money
 		code string
-	}{{amount("EUR", "1.00"), "currency_mismatch"}, {amount("CHF", "-1.00"), "invalid_request"}} {
+	}{{ledgertest.Amount("EUR", "1.00"), "currency_mismatch"}, {ledgertest.Amount("CHF", "-1.00"), "invalid_request"}} {
 		trip.SetAside = ledger.Set(&bad.m)
 		_, err := b.SetGoal(ctx, b.Alice, id, trip)
-		code(t, err, bad.code)
+		ledgertest.Code(t, err, bad.code)
 	}
 }
 
 // An account that changed currency while it had no operation: what was set aside was given in the old one,
 // and is never read in the new one. It is left out until given again.
 func TestSetAsideIsNeverReadInAnotherCurrency(t *testing.T) {
-	b := newBudgetBook(t)
-	m := amount("CHF", "40.00")
-	in := ledger.GoalInput{Name: "Trip", Account: b.Savings, Target: amount("CHF", "100.00"), SetAside: ledger.Set(&m)}
+	b := ledgertest.NewBudgetBook(t)
+	m := ledgertest.Amount("CHF", "40.00")
+	in := ledger.GoalInput{Name: "Trip", Account: b.Savings, Target: ledgertest.Amount("CHF", "100.00"), SetAside: ledger.Set(&m)}
 	id, err := b.SetGoal(ctx, b.Alice, uuid.Nil(), in)
-	b.must(err)
-	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET currency = 'EUR' WHERE id = $1", b.Savings)
-	b.must(err)
-	in.Target, in.SetAside = amount("EUR", "100.00"), ledger.Nullable[money.Money]{}
+	b.Must(err)
+	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.account SET currency = 'EUR' WHERE id = $1", b.Savings)
+	b.Must(err)
+	in.Target, in.SetAside = ledgertest.Amount("EUR", "100.00"), ledger.Nullable[money.Money]{}
 	_, err = b.SetGoal(ctx, b.Alice, id, in)
-	b.must(err)
-	goals, err := b.Goals(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
+	goals, err := Goals(b.Book, ctx, b.Alice)
+	b.Must(err)
 	if goals[0].SetAside != nil {
 		t.Fatalf("set aside = %s %s", goals[0].SetAside, goals[0].SetAside.Currency)
 	}

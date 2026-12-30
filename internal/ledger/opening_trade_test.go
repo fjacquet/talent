@@ -7,27 +7,28 @@ import (
 	"testing"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
 // A movement dated before its account begins moves the opening with it: both are written, or neither.
 func TestMovementThatMovesTheOpening(t *testing.T) {
-	b, h := investBook(t) // the joint account, 500.00 on 1 January; the clock says 2026-04-15
+	b, h := ledgertest.InvestBook(t) // the joint account, 500.00 on 1 January; the clock says 2026-04-15
 	state := func() string {
 		t.Helper()
-		a := find(t, b.accounts(b.Alice), b.Joint)
+		a := ledgertest.Find(t, b.Accounts(b.Alice), b.Joint)
 		return a.OpeningDate + " " + a.OpeningBalance.String() + " " + a.Balance.String()
 	}
 	was := state()
 	in := func(kind, total, figure string) ledger.TradeInput {
-		out := deal(h, "2025-03-12", kind, "1", total, "")
-		out.Opening = &ledger.OpeningChange{Date: "2025-03-12", Balance: amount("CHF", figure),
-			WasDate: "2026-01-01", WasBalance: amount("CHF", "500.00")}
+		out := ledgertest.Deal(h, "2025-03-12", kind, "1", total, "")
+		out.Opening = &ledger.OpeningChange{Date: "2025-03-12", Balance: ledgertest.Amount("CHF", figure),
+			WasDate: "2026-01-01", WasBalance: ledgertest.Amount("CHF", "500.00")}
 		return out
 	}
 
 	// A sale of what is not held is refused: the account stays.
 	_, err := b.CreateTrade(ctx, b.Alice, in("sell", "200.00", "300.00"))
-	code(t, err, "oversold")
+	ledgertest.Code(t, err, "oversold")
 	if got := state(); got != was {
 		t.Fatalf("after a refusal: %s", got)
 	}
@@ -37,58 +38,58 @@ func TestMovementThatMovesTheOpening(t *testing.T) {
 	}
 	// An opening that was changed meanwhile is not written over.
 	stale := in("buy", "200.00", "700.00")
-	stale.Opening.WasBalance = amount("CHF", "450.00")
+	stale.Opening.WasBalance = ledgertest.Amount("CHF", "450.00")
 	_, err = b.CreateTrade(ctx, b.Alice, stale)
-	code(t, err, "version_conflict")
+	ledgertest.Code(t, err, "version_conflict")
 	if got := state(); got != was {
 		t.Fatalf("after refusals: %s", got)
 	}
 
 	buy := in("buy", "200.00", "700.00")
-	b.trade(b.Alice, buy)
+	b.Trade(b.Alice, buy)
 	if got := state(); got != "2025-03-12 700.00 500.00" {
 		t.Fatalf("bought: %s", got)
 	}
 	// Sent again, nothing moves twice.
-	again := b.trade(b.Alice, buy)
+	again := b.Trade(b.Alice, buy)
 	if got := state(); got != "2025-03-12 700.00 500.00" || again.ID != buy.ID {
 		t.Fatalf("again: %s", got)
 	}
-	exported := b.exported(b.Alice)
+	exported := b.Exported(b.Alice)
 	if !strings.Contains(exported, `"2025-03-12"`) || !strings.Contains(exported, `"2026-01-01"`) {
 		t.Fatal("the history does not say the move")
 	}
 	var file bytes.Buffer
-	b.must(b.Export(ctx, b.Alice, "en", &file))
+	b.Must(b.Export(ctx, b.Alice, "en", &file))
 	_, err = ledger.ReadExport(bytes.NewReader(file.Bytes()), int64(file.Len()))
-	b.must(err)
+	b.Must(err)
 
-	b.takeBack(b.Alice)
-	if got := state(); got != was || b.rowCount("SELECT count(*)::int FROM talent.trade") != 0 {
+	b.TakeBack(b.Alice)
+	if got := state(); got != was || b.RowCount("SELECT count(*)::int FROM talent.trade") != 0 {
 		t.Fatalf("undone: %s", got)
 	}
 }
 
 // An opening that someone changed since keeps the movement too: « Défaire » takes back both or neither.
 func TestUndoAfterTheOpeningChanged(t *testing.T) {
-	b, h := investBook(t)
-	in := deal(h, "2025-03-12", "buy", "1", "200.00", "")
-	in.Opening = &ledger.OpeningChange{Date: "2025-03-12", Balance: amount("CHF", "700.00"), WasDate: "2026-01-01", WasBalance: amount("CHF", "500.00")}
-	b.trade(b.Alice, in)
-	other := amount("CHF", "800.00")
+	b, h := ledgertest.InvestBook(t)
+	in := ledgertest.Deal(h, "2025-03-12", "buy", "1", "200.00", "")
+	in.Opening = &ledger.OpeningChange{Date: "2025-03-12", Balance: ledgertest.Amount("CHF", "700.00"), WasDate: "2026-01-01", WasBalance: ledgertest.Amount("CHF", "500.00")}
+	b.Trade(b.Alice, in)
+	other := ledgertest.Amount("CHF", "800.00")
 	_, err := b.UpdateAccount(ctx, b.Alice, b.Joint, ledger.AccountPatch{OpeningBalance: &other})
-	b.must(err)
+	b.Must(err)
 	p, err := b.NextUndo(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	if p.Possible || p.Reason != "account_changed" || p.Trade == nil {
 		t.Fatalf("%+v", p)
 	}
 	_, err = b.Undo(ctx, b.Alice, p.ActionRef)
-	code(t, err, "undo_blocked")
+	ledgertest.Code(t, err, "undo_blocked")
 
 	// An update takes no opening.
-	trade := deal(h, "2025-03-12", "buy", "1", "200.00", "")
+	trade := ledgertest.Deal(h, "2025-03-12", "buy", "1", "200.00", "")
 	trade.Opening = in.Opening
 	_, err = b.UpdateTrade(ctx, b.Alice, in.ID, 1, trade)
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 }

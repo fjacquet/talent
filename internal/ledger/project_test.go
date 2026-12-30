@@ -6,38 +6,39 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/store"
 )
 
-func (b book) project(name, target string) uuid.UUID {
-	b.t.Helper()
-	id, err := b.CreateProject(ctx, b.Alice, ledger.ProjectInput{Name: name, Amount: amount("CHF", target)})
-	b.must(err)
+func project(b ledgertest.Book, name, target string) uuid.UUID {
+	b.T.Helper()
+	id, err := b.CreateProject(ctx, b.Alice, ledger.ProjectInput{Name: name, Amount: ledgertest.Amount("CHF", target)})
+	b.Must(err)
 	return id
 }
 
-func (b book) projects(who store.Who) []ledger.Project {
-	b.t.Helper()
+func projects(b ledgertest.Book, who store.Who) []ledger.Project {
+	b.T.Helper()
 	list, err := b.Projects(ctx, who)
-	b.must(err)
+	b.Must(err)
 	return list
 }
 
-func (b book) file(who store.Who, f ledger.Filings) int {
-	b.t.Helper()
+func file(b ledgertest.Book, who store.Who, f ledger.Filings) int {
+	b.T.Helper()
 	n, err := b.FileOperations(ctx, who, f)
-	b.must(err)
+	b.Must(err)
 	return n
 }
 
 func TestProjectAddsUpWhatEachOneReads(t *testing.T) {
-	b := newBook(t)
-	works := b.project("Works", "1000")
-	joint, private := b.create(b.Alice, b.spend(b.Joint, "-40.00")), b.create(b.Alice, b.spend(b.Private, "-60.00"))
-	refund := b.spend(b.Joint, "10.00")
+	b := ledgertest.New(t)
+	works := project(b, "Works", "1000")
+	joint, private := b.Create(b.Alice, b.Spend(b.Joint, "-40.00")), b.Create(b.Alice, b.Spend(b.Private, "-60.00"))
+	refund := b.Spend(b.Joint, "10.00")
 	refund.Project = &works
-	b.create(b.Alice, refund)
-	if n := b.file(b.Alice, ledger.Filings{Operations: []uuid.UUID{joint.ID, private.ID}, Project: ledger.Set(&works)}); n != 2 {
+	b.Create(b.Alice, refund)
+	if n := file(b, b.Alice, ledger.Filings{Operations: []uuid.UUID{joint.ID, private.ID}, Project: ledger.Set(&works)}); n != 2 {
 		t.Fatalf("changed %d", n)
 	}
 	for _, x := range []struct {
@@ -45,75 +46,75 @@ func TestProjectAddsUpWhatEachOneReads(t *testing.T) {
 		spent string
 		count int
 	}{{b.Alice, "90.00", 3}, {b.Chloe, "30.00", 2}} {
-		p := b.projects(x.who)[0]
+		p := projects(b, x.who)[0]
 		if p.Spent.String() != x.spent || p.Count != x.count || p.Amount.String() != "1000.00" {
 			t.Errorf("spent %s, %d operations", p.Spent.String(), p.Count)
 		}
 	}
 	page, err := b.ListOperations(ctx, b.Chloe, ledger.ListFilter{Project: &works})
-	b.must(err)
+	b.Must(err)
 	if page.Count != 2 {
 		t.Errorf("Chloe lists %d", page.Count)
 	}
 
 	// Deleted, it lets go of every operation; an older change taken back does not trip on it.
-	b.patch(b.Alice, joint.ID, 2, ledger.OperationPatch{Project: ledger.Set[uuid.UUID](nil)})
-	b.must(b.DeleteProject(ctx, b.Bruno, works))
-	b.undo(b.Alice)
+	b.Patch(b.Alice, joint.ID, 2, ledger.OperationPatch{Project: ledger.Set[uuid.UUID](nil)})
+	b.Must(b.DeleteProject(ctx, b.Bruno, works))
+	b.MustUndo(b.Alice)
 	back, err := b.GetOperation(ctx, b.Alice, private.ID)
-	b.must(err)
-	if back.Project != nil || len(b.projects(b.Alice)) != 0 {
+	b.Must(err)
+	if back.Project != nil || len(projects(b, b.Alice)) != 0 {
 		t.Errorf("still in %v", back.Project)
 	}
 }
 
 func TestProjectStaysOutOfTheBudget(t *testing.T) {
-	b := newBudgetBook(t)
-	b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "500.00")}, b.Joint)
+	b := ledgertest.NewBudgetBook(t)
+	b.Budget(b.Alice, []ledger.LineInput{ledgertest.Envelope(&b.Food, "spent", "500.00")}, b.Joint)
 	day := "2026-02-10"
-	b.add(b.Joint, day, "-30.00", &b.Food)
-	apart := b.add(b.Joint, day, "-200.00", &b.Food)
-	works := b.project("Works", "1000")
-	b.file(b.Alice, ledger.Filings{Operations: []uuid.UUID{apart.ID}, Project: ledger.Set(&works)})
-	if got := b.seen(b.Alice, day)[0].Lines[0].Spent.String(); got != "30.00" {
+	b.Add(b.Joint, day, "-30.00", &b.Food)
+	apart := b.Add(b.Joint, day, "-200.00", &b.Food)
+	works := project(b.Book, "Works", "1000")
+	file(b.Book, b.Alice, ledger.Filings{Operations: []uuid.UUID{apart.ID}, Project: ledger.Set(&works)})
+	if got := b.Seen(b.Alice, day)[0].Lines[0].Spent.String(); got != "30.00" {
 		t.Errorf("the budget counts %s", got)
 	}
 	// The reports hold it: the money was spent.
-	report := b.spending(b.Alice, ledger.SpendingQuery{From: "2026-02-01", To: "2026-02-28", By: "category"})
+	report := b.SpendingOf(b.Alice, ledger.SpendingQuery{From: "2026-02-01", To: "2026-02-28", By: "category"})
 	if got := report.Currencies[0].Spent.Total.String(); got != "230.00" {
 		t.Errorf("the report says %s", got)
 	}
 }
 
 func TestFileOperations(t *testing.T) {
-	b := newBook(t)
-	one, two := b.create(b.Alice, b.spend(b.Joint, "-1.00")), b.create(b.Alice, b.spend(b.Joint, "-2.00"))
-	in := b.create(b.Alice, b.spend(b.Joint, "3.00"))
+	b := ledgertest.New(t)
+	one, two := b.Create(b.Alice, b.Spend(b.Joint, "-1.00")), b.Create(b.Alice, b.Spend(b.Joint, "-2.00"))
+	in := b.Create(b.Alice, b.Spend(b.Joint, "3.00"))
 	all := []uuid.UUID{one.ID, two.ID, in.ID}
-	if n := b.file(b.Alice, ledger.Filings{Operations: all, Category: ledger.Set(&b.Fees)}); n != 3 {
+	if n := file(b, b.Alice, ledger.Filings{Operations: all, Category: ledger.Set(&b.Fees)}); n != 3 {
 		t.Fatalf("changed %d", n)
 	}
 	got, err := b.GetOperation(ctx, b.Alice, in.ID)
-	b.must(err)
+	b.Must(err)
 	if l := got.Splits[0]; *l.Category != b.Fees || !l.Refund {
 		t.Errorf("money back on an expense is a refund: %+v", l)
 	}
-	if n := b.file(b.Alice, ledger.Filings{Operations: all, Category: ledger.Set(&b.Fees)}); n != 0 {
+	if n := file(b, b.Alice, ledger.Filings{Operations: all, Category: ledger.Set(&b.Fees)}); n != 0 {
 		t.Errorf("the same again changed %d", n)
 	}
 	// One gesture takes all of them back.
-	b.undo(b.Alice)
+	b.MustUndo(b.Alice)
 	for _, id := range all {
 		if got, err = b.GetOperation(ctx, b.Alice, id); err != nil || *got.Splits[0].Category != b.Food || got.Splits[0].Refund {
 			t.Fatalf("%+v %v", got.Splits, err)
 		}
 	}
 
-	split := b.spend(b.Joint, "-5.00")
-	split.Splits = []ledger.SplitInput{{Category: &b.Food, Amount: amount("CHF", "-2.00")}, {Category: &b.Fees, Amount: amount("CHF", "-3.00")}}
-	lines := b.create(b.Alice, split)
-	works := b.project("Works", "1000")
-	private := b.create(b.Alice, b.spend(b.Private, "-1.00"))
+	split := b.Spend(b.Joint, "-5.00")
+	split.Splits = []ledger.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-2.00")}, {Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-3.00")}}
+	lines := b.Create(b.Alice, split)
+	works := project(b, "Works", "1000")
+	private := b.Create(b.Alice, b.Spend(b.Private, "-1.00"))
 	for name, x := range map[string]struct {
 		who  store.Who
 		f    ledger.Filings
@@ -135,26 +136,26 @@ func TestFileOperations(t *testing.T) {
 		t.Errorf("a refusal changed something: %+v %v", got, err)
 	}
 	// Several lines go into a project whole.
-	b.file(b.Alice, ledger.Filings{Operations: []uuid.UUID{lines.ID}, Project: ledger.Set(&works)})
+	file(b, b.Alice, ledger.Filings{Operations: []uuid.UUID{lines.ID}, Project: ledger.Set(&works)})
 }
 
 func TestProjectRefusals(t *testing.T) {
-	b := newBook(t)
-	euros, err := b.CreateProject(ctx, b.Alice, ledger.ProjectInput{Name: "Journey", Amount: amount("EUR", "100")})
-	b.must(err)
-	in := b.spend(b.Joint, "-1.00")
+	b := ledgertest.New(t)
+	euros, err := b.CreateProject(ctx, b.Alice, ledger.ProjectInput{Name: "Journey", Amount: ledgertest.Amount("EUR", "100")})
+	b.Must(err)
+	in := b.Spend(b.Joint, "-1.00")
 	in.Project = &euros
 	var rule *ledger.ErrRule
 	if _, err := b.CreateOperation(ctx, b.Alice, in); !errors.As(err, &rule) || rule.Code != "currency_mismatch" {
 		t.Errorf("another currency: %v", err)
 	}
-	francs := amount("CHF", "100")
+	francs := ledgertest.Amount("CHF", "100")
 	if err := b.UpdateProject(ctx, b.Alice, euros, ledger.ProjectPatch{Amount: &francs}); !errors.As(err, &rule) {
 		t.Errorf("its currency changed: %v", err)
 	}
 	closed := true
-	b.must(b.UpdateProject(ctx, b.Chloe, euros, ledger.ProjectPatch{Closed: &closed}))
-	if p := b.projects(b.Alice)[0]; !p.Closed || p.Amount.String() != "100.00" {
+	b.Must(b.UpdateProject(ctx, b.Chloe, euros, ledger.ProjectPatch{Closed: &closed}))
+	if p := projects(b, b.Alice)[0]; !p.Closed || p.Amount.String() != "100.00" {
 		t.Errorf("%+v", p)
 	}
 }

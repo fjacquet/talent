@@ -7,14 +7,15 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
 
-func (b book) running(who store.Who, q ledger.RunningQuery) ledger.Running {
-	b.t.Helper()
+func running(b ledgertest.Book, who store.Who, q ledger.RunningQuery) ledger.Running {
+	b.T.Helper()
 	out, err := b.RunningTotal(ctx, who, q)
-	b.must(err)
+	b.Must(err)
 	return out
 }
 
@@ -37,31 +38,31 @@ func end(t *testing.T, r ledger.Running) string {
 // The last point is what the report and the operation list say for the same filters; a refund lowers
 // the line.
 func TestRunningTotalEndsAtTheReport(t *testing.T) {
-	b := newBudgetBook(t) // the clock says 2026-04-15
-	b.add(b.Joint, "2026-04-01", "-60.00", &b.Food)
-	b.add(b.Joint, "2026-04-03", "-40.00", &b.veg)
-	b.add(b.Joint, "2026-04-05", "10.00", &b.veg) // refund
-	b.add(b.Joint, "2026-04-06", "-500.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
-	b.add(b.Joint, "2026-04-07", "-7.00", nil)
-	b.add(b.Joint, "2026-04-07", "2.00", nil) // received, without a category
+	b := ledgertest.NewBudgetBook(t) // the clock says 2026-04-15
+	b.Add(b.Joint, "2026-04-01", "-60.00", &b.Food)
+	b.Add(b.Joint, "2026-04-03", "-40.00", &b.Veg)
+	b.Add(b.Joint, "2026-04-05", "10.00", &b.Veg) // refund
+	b.Add(b.Joint, "2026-04-06", "-500.00", &b.Food, func(l *ledger.SplitInput) { l.Excluded = true })
+	b.Add(b.Joint, "2026-04-07", "-7.00", nil)
+	b.Add(b.Joint, "2026-04-07", "2.00", nil) // received, without a category
 	// Of an operation of two categories, the line of the category alone.
-	in := b.spend(b.Joint, "-50.00")
-	in.OperatedOn = date("2026-04-09")
-	in.Splits = []ledger.SplitInput{{Category: &b.Food, Amount: amount("CHF", "-30.00")}, {Category: &b.Fees, Amount: amount("CHF", "-20.00")}}
-	b.create(b.Alice, in)
-	b.add(b.Joint, "2026-04-15", "-1.00", &b.Food)   // today
-	b.add(b.Joint, "2026-04-16", "-9.00", &b.Food)   // tomorrow, posted all the same
-	b.add(b.Joint, "2026-04-17", "-800.00", &b.Food) // later: planned
+	in := b.Spend(b.Joint, "-50.00")
+	in.OperatedOn = ledgertest.Date("2026-04-09")
+	in.Splits = []ledger.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-30.00")}, {Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-20.00")}}
+	b.Create(b.Alice, in)
+	b.Add(b.Joint, "2026-04-15", "-1.00", &b.Food)   // today
+	b.Add(b.Joint, "2026-04-16", "-9.00", &b.Food)   // tomorrow, posted all the same
+	b.Add(b.Joint, "2026-04-17", "-800.00", &b.Food) // later: planned
 
 	q := ledger.RunningQuery{From: "2026-04-01", To: "2026-04-30", Category: &b.Food, Subcategories: true, Side: "spent", Currency: "CHF"}
-	got := b.running(b.Alice, q)
+	got := running(b.Book, b.Alice, q)
 	want := []string{"2026-04-01 60.00", "2026-04-02 60.00", "2026-04-03 100.00", "2026-04-04 100.00", "2026-04-05 90.00",
 		"2026-04-06 90.00", "2026-04-07 90.00", "2026-04-08 90.00", "2026-04-09 120.00", "2026-04-10 120.00", "2026-04-11 120.00",
 		"2026-04-12 120.00", "2026-04-13 120.00", "2026-04-14 120.00", "2026-04-15 130.00"}
 	if !slices.Equal(curve(got), want) || got.From != "2026-04-01" || got.To != "2026-04-15" || got.Planned != nil {
 		t.Fatalf("%q %+v", curve(got), got)
 	}
-	report := b.spending(b.Alice, ledger.SpendingQuery{From: q.From, To: q.To, By: "category", Category: &b.Food})
+	report := b.SpendingOf(b.Alice, ledger.SpendingQuery{From: q.From, To: q.To, By: "category", Category: &b.Food})
 	if total := report.Currencies[0].Spent.Total.String(); end(t, got) != total {
 		t.Errorf("end %s, report %s", end(t, got), total)
 	}
@@ -73,26 +74,26 @@ func TestRunningTotalEndsAtTheReport(t *testing.T) {
 	} {
 		page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{From: c.From, To: c.To, Category: c.Category,
 			Subcategories: c.Subcategories, Uncategorized: c.Uncategorized, Side: c.Side, Currency: c.Currency})
-		b.must(err)
+		b.Must(err)
 		total := page.Totals[0]
 		if c.Side == "spent" {
 			total = total.Neg()
 		}
-		if got := end(t, b.running(b.Alice, c)); got != total.String() {
+		if got := end(t, running(b.Book, b.Alice, c)); got != total.String() {
 			t.Errorf("%+v: end %s, list %s", c, got, total)
 		}
 	}
 	// Without a start, it begins with the first operation of the selection.
-	if got := b.running(b.Alice, ledger.RunningQuery{Category: &b.veg, Side: "spent", Currency: "CHF"}); got.From != "2026-04-03" ||
+	if got := running(b.Book, b.Alice, ledger.RunningQuery{Category: &b.Veg, Side: "spent", Currency: "CHF"}); got.From != "2026-04-03" ||
 		got.To != "2026-04-15" || len(got.Points) != 13 || end(t, got) != "30.00" {
 		t.Errorf("veg = %+v %q", got, curve(got))
 	}
 	for _, none := range []ledger.RunningQuery{
-		{Category: &b.salary, Side: "received", Currency: "CHF"},
+		{Category: &b.Salary, Side: "received", Currency: "CHF"},
 		{Category: &b.Food, Side: "spent", Currency: "EUR"},
 		{From: "2026-05-01", Category: &b.Food, Side: "spent", Currency: "CHF"},
 	} {
-		if got := b.running(b.Alice, none); got.Points == nil || len(got.Points) != 0 {
+		if got := running(b.Book, b.Alice, none); got.Points == nil || len(got.Points) != 0 {
 			t.Errorf("%+v: %+v", none, got)
 		}
 	}
@@ -105,16 +106,16 @@ func TestRunningTotalEndsAtTheReport(t *testing.T) {
 		{Budget: &b.Food},
 	} {
 		_, err := b.RunningTotal(ctx, b.Alice, bad)
-		code(t, err, "invalid_request")
+		ledgertest.Code(t, err, "invalid_request")
 	}
 }
 
 // Over 401 days the points are a week apart, and still end at the total.
 func TestRunningTotalOfALongPeriod(t *testing.T) {
-	b := newBudgetBook(t)
-	b.add(b.Joint, "2025-03-11", "-5.00", &b.Food)
-	b.add(b.Joint, "2026-04-15", "-7.00", &b.Food)
-	got := b.running(b.Alice, ledger.RunningQuery{From: "2025-03-11", Category: &b.Food, Side: "spent", Currency: "CHF"})
+	b := ledgertest.NewBudgetBook(t)
+	b.Add(b.Joint, "2025-03-11", "-5.00", &b.Food)
+	b.Add(b.Joint, "2026-04-15", "-7.00", &b.Food)
+	got := running(b.Book, b.Alice, ledger.RunningQuery{From: "2025-03-11", Category: &b.Food, Side: "spent", Currency: "CHF"})
 	if len(got.Points) != 58 || got.Points[0].Date != "2025-03-12" || got.Points[0].Balance.String() != "5.00" ||
 		got.Points[57].Date != "2026-04-15" || end(t, got) != "12.00" {
 		t.Fatalf("%q", curve(got))
@@ -124,18 +125,18 @@ func TestRunningTotalOfALongPeriod(t *testing.T) {
 // The last point is what the budget shows as spent, shifted lines on the first and last days of the
 // period; Planned is the amount and what is carried over.
 func TestRunningTotalOfABudgetLine(t *testing.T) {
-	b := newBudgetBook(t)
-	b.book = b.at("2026-06-15T10:00:00Z")
-	b.add(b.Joint, "2026-03-10", "-70.00", &b.Food)
-	b.add(b.Joint, "2026-03-30", "-11.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
-	b.add(b.Joint, "2026-04-02", "-40.00", &b.veg)
-	b.add(b.Joint, "2026-05-02", "-13.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = -1 })
-	b.add(b.Joint, "2026-04-07", "-25.00", &b.Fees)
-	line := envelope(&b.Food, "spent", "100.00")
+	b := ledgertest.NewBudgetBook(t)
+	b.Book = b.At("2026-06-15T10:00:00Z")
+	b.Add(b.Joint, "2026-03-10", "-70.00", &b.Food)
+	b.Add(b.Joint, "2026-03-30", "-11.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = 1 })
+	b.Add(b.Joint, "2026-04-02", "-40.00", &b.Veg)
+	b.Add(b.Joint, "2026-05-02", "-13.00", &b.Food, func(l *ledger.SplitInput) { l.BudgetShift = -1 })
+	b.Add(b.Joint, "2026-04-07", "-25.00", &b.Fees)
+	line := ledgertest.Envelope(&b.Food, "spent", "100.00")
 	line.Carry = true
-	id := b.budget(b.Alice, []ledger.LineInput{line}, b.Joint)
-	l := b.seen(b.Alice, "2026-04-15")[0].Lines[0]
-	got := b.running(b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID, Date: "2026-04-15"})
+	id := b.Budget(b.Alice, []ledger.LineInput{line}, b.Joint)
+	l := b.Seen(b.Alice, "2026-04-15")[0].Lines[0]
+	got := running(b.Book, b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID, Date: "2026-04-15"})
 	// 100 a month since January, of which March spent 70: 230 are carried over.
 	if got.From != "2026-04-01" || got.To != "2026-04-30" || len(got.Points) != 30 || got.Planned == nil || got.Planned.String() != "330.00" ||
 		curve(got)[0] != "2026-04-01 11.00" || curve(got)[28] != "2026-04-29 51.00" || curve(got)[29] != "2026-04-30 64.00" {
@@ -145,13 +146,13 @@ func TestRunningTotalOfABudgetLine(t *testing.T) {
 		t.Errorf("end %s, budget %s", end(t, got), l.Spent)
 	}
 	// Under way, it stops today.
-	now := b.running(b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID})
+	now := running(b.Book, b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID})
 	// Nothing spent yet: the period has begun all the same, at zero under its planned amount.
 	if now.From != "2026-06-01" || now.To != "2026-06-15" || len(now.Points) != 15 || end(t, now) != "0.00" || now.Planned == nil || now.Months != nil {
 		t.Errorf("June = %+v", now)
 	}
-	b.add(b.Joint, "2026-06-03", "-4.00", &b.Food)
-	if now = b.running(b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID}); len(now.Points) != 15 || end(t, now) != "4.00" {
+	b.Add(b.Joint, "2026-06-03", "-4.00", &b.Food)
+	if now = running(b.Book, b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID}); len(now.Points) != 15 || end(t, now) != "4.00" {
 		t.Errorf("June = %q", curve(now))
 	}
 }
@@ -159,13 +160,13 @@ func TestRunningTotalOfABudgetLine(t *testing.T) {
 // Amounts are of what one reads, and a budget not seen, or a line of another, is missing: with the Go
 // checks and without.
 func TestRunningTotalHidesWhatOneDoesNotRead(t *testing.T) {
-	b := newBudgetBook(t)
-	b.add(b.Joint, "2026-04-01", "-60.00", &b.Food)
-	b.add(b.Private, "2026-04-02", "-300.00", &b.Food)
-	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "400.00")}, b.Joint)
-	other := b.budget(b.Alice, []ledger.LineInput{envelope(&b.Food, "spent", "1.00")}, b.Private)
+	b := ledgertest.NewBudgetBook(t)
+	b.Add(b.Joint, "2026-04-01", "-60.00", &b.Food)
+	b.Add(b.Private, "2026-04-02", "-300.00", &b.Food)
+	id := b.Budget(b.Alice, []ledger.LineInput{ledgertest.Envelope(&b.Food, "spent", "400.00")}, b.Joint)
+	other := b.Budget(b.Alice, []ledger.LineInput{ledgertest.Envelope(&b.Food, "spent", "1.00")}, b.Private)
 	line := func(budget uuid.UUID) uuid.UUID {
-		for _, v := range b.seen(b.Alice, "") {
+		for _, v := range b.Seen(b.Alice, "") {
 			if v.ID == budget {
 				return v.Lines[0].ID
 			}
@@ -174,41 +175,41 @@ func TestRunningTotalHidesWhatOneDoesNotRead(t *testing.T) {
 		return uuid.Nil()
 	}
 	mine, theirs := line(id), line(other)
-	b.must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
+	b.Must(b.ShareBudget(ctx, b.Alice, id, []uuid.UUID{b.Bruno.User}))
 	category := ledger.RunningQuery{Category: &b.Food, Side: "spent", Currency: "CHF"}
 	budget := ledger.RunningQuery{Budget: &id, Line: &mine}
 	for _, skip := range []bool{false, true} {
 		b.SkipAccessChecks = skip
-		if got := end(t, b.running(b.Bruno, category)); got != "60.00" {
+		if got := end(t, running(b.Book, b.Bruno, category)); got != "60.00" {
 			t.Errorf("skip %v: Bruno counts %s", skip, got)
 		}
 		among := category
 		among.Among = []uuid.UUID{b.Private}
-		if got := b.running(b.Bruno, among); len(got.Points) != 0 {
+		if got := running(b.Book, b.Bruno, among); len(got.Points) != 0 {
 			t.Errorf("skip %v: the private account gives %+v", skip, got)
 		}
-		if got := end(t, b.running(b.Bruno, budget)); got != "60.00" {
+		if got := end(t, running(b.Book, b.Bruno, budget)); got != "60.00" {
 			t.Errorf("skip %v: Bruno's budget counts %s", skip, got)
 		}
 		for _, q := range []ledger.RunningQuery{{Budget: &other, Line: &theirs}, {Budget: &id, Line: &theirs}} {
 			_, err := b.RunningTotal(ctx, b.Bruno, q)
-			code(t, err, "not_found")
+			ledgertest.Code(t, err, "not_found")
 		}
 	}
 	b.SkipAccessChecks = false
-	b.must(b.ShareBudget(ctx, b.Alice, id, nil))
+	b.Must(b.ShareBudget(ctx, b.Alice, id, nil))
 	_, err := b.RunningTotal(ctx, b.Bruno, budget)
-	code(t, err, "not_found")
+	ledgertest.Code(t, err, "not_found")
 }
 
 func TestRunningTotalBounds(t *testing.T) {
-	b := newBudgetBook(t) // the clock says 2026-04-15
-	b.add(b.Joint, "2026-03-02", "-10.00", &b.Food)
-	b.add(b.Joint, "2026-04-02", "-20.00", &b.Food)
+	b := ledgertest.NewBudgetBook(t) // the clock says 2026-04-15
+	b.Add(b.Joint, "2026-03-02", "-10.00", &b.Food)
+	b.Add(b.Joint, "2026-04-02", "-20.00", &b.Food)
 	q := ledger.RunningQuery{To: "2026-03-31", Category: &b.Food, Side: "spent", Currency: "CHF"}
-	got := b.running(b.Alice, q)
+	got := running(b.Book, b.Alice, q)
 	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{To: q.To, Category: q.Category, Side: q.Side})
-	b.must(err)
+	b.Must(err)
 	if got.To != "2026-03-31" || end(t, got) != page.Totals[0].Neg().String() {
 		t.Errorf("until March = %+v %q, list %s", got, curve(got), page.Totals[0])
 	}
@@ -216,14 +217,14 @@ func TestRunningTotalBounds(t *testing.T) {
 		{From: "2026-05-01", Category: &b.Food, Side: "spent", Currency: "CHF"},
 		{From: "2026-04-10", To: "2026-04-01", Category: &b.Food, Side: "spent", Currency: "CHF"},
 	} {
-		if got := b.running(b.Alice, q); got.From != q.From || got.To != q.From || len(got.Points) != 0 {
+		if got := running(b.Book, b.Alice, q); got.From != q.From || got.To != q.From || len(got.Points) != 0 {
 			t.Errorf("%+v: %+v", q, got)
 		}
 	}
-	b.add(b.Joint, "2026-04-03", "5000.00", &b.salary)
-	id := b.budget(b.Alice, []ledger.LineInput{envelope(&b.salary, "received", "6000.00")}, b.Joint)
-	l := b.seen(b.Alice, "")[0].Lines[0]
-	got = b.running(b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID})
+	b.Add(b.Joint, "2026-04-03", "5000.00", &b.Salary)
+	id := b.Budget(b.Alice, []ledger.LineInput{ledgertest.Envelope(&b.Salary, "received", "6000.00")}, b.Joint)
+	l := b.Seen(b.Alice, "")[0].Lines[0]
+	got = running(b.Book, b.Alice, ledger.RunningQuery{Budget: &id, Line: &l.ID})
 	if end(t, got) != "5000.00" || l.Spent.String() != "5000.00" || got.Planned.String() != "6000.00" {
 		t.Errorf("received = %+v %q, budget %s", got, curve(got), l.Spent)
 	}
@@ -231,25 +232,25 @@ func TestRunningTotalBounds(t *testing.T) {
 
 // Each calendar month of the period has its exact total, however far apart the points are.
 func TestRunningTotalByMonth(t *testing.T) {
-	b := newBudgetBook(t) // the clock says 2026-04-15
-	b.add(b.Joint, "2023-05-10", "-3.00", &b.Food)
-	b.add(b.Joint, "2025-03-11", "-5.00", &b.Food)
-	b.add(b.Joint, "2025-03-31", "-1.00", &b.Food)
-	b.add(b.Joint, "2025-04-01", "-2.00", &b.Food)
-	b.add(b.Joint, "2025-06-02", "-4.00", &b.Food)
-	b.add(b.Joint, "2025-06-03", "20.00", &b.Food) // refund
-	b.add(b.Joint, "2026-04-16", "-7.00", &b.Food) // tomorrow: in the month of today
+	b := ledgertest.NewBudgetBook(t) // the clock says 2026-04-15
+	b.Add(b.Joint, "2023-05-10", "-3.00", &b.Food)
+	b.Add(b.Joint, "2025-03-11", "-5.00", &b.Food)
+	b.Add(b.Joint, "2025-03-31", "-1.00", &b.Food)
+	b.Add(b.Joint, "2025-04-01", "-2.00", &b.Food)
+	b.Add(b.Joint, "2025-06-02", "-4.00", &b.Food)
+	b.Add(b.Joint, "2025-06-03", "20.00", &b.Food) // refund
+	b.Add(b.Joint, "2026-04-16", "-7.00", &b.Food) // tomorrow: in the month of today
 	for _, c := range []struct {
 		from   ledger.Date
 		months int
 	}{{"2025-03-11", 14}, {"2023-04-16", 37}} {
-		got := b.running(b.Alice, ledger.RunningQuery{From: c.from, Category: &b.Food, Side: "spent", Currency: "CHF"})
+		got := running(b.Book, b.Alice, ledger.RunningQuery{From: c.from, Category: &b.Food, Side: "spent", Currency: "CHF"})
 		of := map[string]string{}
 		sum := new(apd.Decimal)
 		for _, m := range got.Months {
 			of[m.Month] = m.Total.String()
 			_, err := apd.BaseContext.WithPrecision(38).Add(sum, sum, &m.Total.Amount)
-			b.must(err)
+			b.Must(err)
 		}
 		if len(got.Months) != c.months || got.Months[0].Month != string(c.from)[:7] || got.Months[c.months-1].Month != "2026-04" {
 			t.Fatalf("from %s: %d months %v", c.from, len(got.Months), of)
@@ -264,17 +265,17 @@ func TestRunningTotalByMonth(t *testing.T) {
 			}
 		}
 	}
-	if got := b.running(b.Alice, ledger.RunningQuery{Category: &b.salary, Side: "received", Currency: "CHF"}); got.Months != nil {
+	if got := running(b.Book, b.Alice, ledger.RunningQuery{Category: &b.Salary, Side: "received", Currency: "CHF"}); got.Months != nil {
 		t.Errorf("nothing = %+v", got.Months)
 	}
 }
 
 // Months are given for as many as the line has points at most: a day typed far in the past gives none.
 func TestRunningTotalOfTooManyMonths(t *testing.T) {
-	b := newBudgetBook(t) // the clock says 2026-04-15
-	b.add(b.Joint, "2026-04-01", "-5.00", &b.Food)
+	b := ledgertest.NewBudgetBook(t) // the clock says 2026-04-15
+	b.Add(b.Joint, "2026-04-01", "-5.00", &b.Food)
 	for from, months := range map[ledger.Date]int{"1993-01-01": 400, "1992-12-31": 0} {
-		got := b.running(b.Alice, ledger.RunningQuery{From: from, Category: &b.Food, Side: "spent", Currency: "CHF"})
+		got := running(b.Book, b.Alice, ledger.RunningQuery{From: from, Category: &b.Food, Side: "spent", Currency: "CHF"})
 		if len(got.Months) != months || end(t, got) != "5.00" {
 			t.Errorf("from %s: %d months, want %d", from, len(got.Months), months)
 		}

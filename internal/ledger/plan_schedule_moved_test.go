@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
 // C1: a new day that is already past when it is chosen is still the occurrence it replaces.
@@ -26,17 +27,17 @@ func TestSeriesNewDayAlreadyPast(t *testing.T) {
 			[]string{"2027-06-01 posted -100.00", "2027-07-28 planned -100.00"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			b, at := clocked(t, c.made)
-			in := b.rent(b.Joint, c.first)
+			b, at := ledgertest.Clocked(t, c.made)
+			in := b.Rent(b.Joint, c.first)
 			in.Unit = c.unit
-			s := b.series(b.Alice, in)
-			list, _ := b.occurrences(b.Alice, b.Joint)
-			b.move(b.Alice, list[0], "confirm")
+			s := b.Series(b.Alice, in)
+			list, _ := b.Occurrences(b.Alice, b.Joint)
+			b.Move(b.Alice, list[0], "confirm")
 			at(c.at)
-			b.run(b.Alice, s.ID)
-			b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = ledger.Date(c.to) })
-			b.run(b.Alice, s.ID)
-			if _, got := b.occurrences(b.Alice, b.Joint); len(got) < len(c.want) || !slices.Equal(got[:len(c.want)], c.want) {
+			run(b, b.Alice, s.ID)
+			again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Start = ledger.Date(c.to) })
+			run(b, b.Alice, s.ID)
+			if _, got := b.Occurrences(b.Alice, b.Joint); len(got) < len(c.want) || !slices.Equal(got[:len(c.want)], c.want) {
 				t.Fatalf("written = %q, want %q", got, c.want)
 			}
 		})
@@ -46,37 +47,37 @@ func TestSeriesNewDayAlreadyPast(t *testing.T) {
 // The day written back is shown late, waits for a person even with automatic confirmation, is counted
 // by the forecast, and undo gives the old one back.
 func TestSeriesNewPastDayWaits(t *testing.T) {
-	b, at := clocked(t, "2027-05-24")
-	in := b.rent(b.Joint, "2027-05-25")
+	b, at := ledgertest.Clocked(t, "2027-05-24")
+	in := b.Rent(b.Joint, "2027-05-25")
 	in.AutoConfirm = true
-	s := b.series(b.Alice, in)
+	s := b.Series(b.Alice, in)
 	at("2027-05-25")
-	b.run(b.Alice, s.ID)
+	run(b, b.Alice, s.ID)
 	at("2027-06-10")
-	b.run(b.Alice, s.ID)
-	_, before := b.occurrences(b.Alice, b.Joint)
-	b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-06-05" })
+	run(b, b.Alice, s.ID)
+	_, before := b.Occurrences(b.Alice, b.Joint)
+	again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-06-05" })
 	at("2027-06-11")
-	b.run(b.Alice, s.ID)
-	b.wantWritten(b.Joint, "2027-05-25 posted -100.00", "2027-06-05 planned -100.00", "2027-07-05 planned -100.00")
+	run(b, b.Alice, s.ID)
+	wantWritten(b, b.Joint, "2027-05-25 posted -100.00", "2027-06-05 planned -100.00", "2027-07-05 planned -100.00")
 	// June 5, July 5, August 5 and September 5.
-	if l := lineOf(t, b.forecast(b.Alice, 3), "CHF", b.Joint); l.Planned.String() != "-400.00" {
+	if l := lineOf(t, forecast(b, b.Alice, 3), "CHF", b.Joint); l.Planned.String() != "-400.00" {
 		t.Fatalf("planned = %s", l.Planned)
 	}
-	b.undo(b.Alice)
-	if _, got := b.occurrences(b.Alice, b.Joint); !slices.Equal(got, before) {
+	b.MustUndo(b.Alice)
+	if _, got := b.Occurrences(b.Alice, b.Joint); !slices.Equal(got, before) {
 		t.Fatalf("after undo = %q, want %q", got, before)
 	}
 }
 
 // What was missed while the series was stopped stays missed.
 func TestStoppedSeriesNewPastDay(t *testing.T) {
-	b, at := clocked(t, "2027-05-24")
-	b.series(b.Bruno, b.rent(b.Joint, "2027-05-25"))
-	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelNone))
+	b, at := ledgertest.Clocked(t, "2027-05-24")
+	b.Series(b.Bruno, b.Rent(b.Joint, "2027-05-25"))
+	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelNone))
 	at("2027-06-10")
-	b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-06-05" })
-	if _, got := b.occurrences(b.Alice, b.Joint); slices.Contains(got, "2027-06-05 planned -100.00") {
+	again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-06-05" })
+	if _, got := b.Occurrences(b.Alice, b.Joint); slices.Contains(got, "2027-06-05 planned -100.00") {
 		t.Fatalf("made up: %q", got)
 	}
 }
@@ -84,14 +85,14 @@ func TestStoppedSeriesNewPastDay(t *testing.T) {
 // The day written back is the occurrence still to come, never that of an earlier period: August, missed
 // while the series was stopped, stays missed when the day of September changes.
 func TestSeriesNewDayMakesUpNoEarlierPeriod(t *testing.T) {
-	b, at := clocked(t, "2027-05-04")
-	b.series(b.Bruno, b.rent(b.Joint, "2027-05-05"))
-	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelNone))
+	b, at := ledgertest.Clocked(t, "2027-05-04")
+	b.Series(b.Bruno, b.Rent(b.Joint, "2027-05-05"))
+	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelNone))
 	at("2027-08-10")
-	s := b.again(b.Alice, b.served(b.Alice), nil)
-	b.run(b.Alice, s.ID)
-	b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-05-08" })
-	b.wantWritten(b.Joint, "2027-05-05 planned -100.00", "2027-06-05 planned -100.00", "2027-09-08 planned -100.00")
+	s := again(b, b.Alice, served(b, b.Alice), nil)
+	run(b, b.Alice, s.ID)
+	again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-05-08" })
+	wantWritten(b, b.Joint, "2027-05-05 planned -100.00", "2027-06-05 planned -100.00", "2027-09-08 planned -100.00")
 }
 
 // The occurrence still to come need not be written yet: a yearly one lies far beyond the horizon. One
@@ -112,21 +113,21 @@ func TestSeriesNewDayOfAnOccurrenceAhead(t *testing.T) {
 		{"next removed by hand", "2027-05-24", "2027-06-25", 1, "month", "2027-06-10", "2027-06-05", "delete", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			b, at := clocked(t, c.made)
-			in := b.rent(b.Joint, c.first)
+			b, at := ledgertest.Clocked(t, c.made)
+			in := b.Rent(b.Joint, c.first)
 			in.Every, in.Unit = c.every, c.unit
-			b.series(b.Alice, in)
-			list, _ := b.occurrences(b.Alice, b.Joint)
+			b.Series(b.Alice, in)
+			list, _ := b.Occurrences(b.Alice, b.Joint)
 			switch c.then {
 			case "confirm":
-				b.move(b.Alice, list[0], "confirm")
+				b.Move(b.Alice, list[0], "confirm")
 			case "delete":
 				_, err := b.DeleteOperation(ctx, b.Alice, list[0].ID, list[0].Version)
-				b.must(err)
+				b.Must(err)
 			}
 			at(c.at)
-			b.again(b.Alice, b.served(b.Alice), func(in *ledger.ScheduleInput) { in.Start = ledger.Date(c.to) })
-			_, got := b.occurrences(b.Alice, b.Joint)
+			again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Start = ledger.Date(c.to) })
+			_, got := b.Occurrences(b.Alice, b.Joint)
 			past := slices.DeleteFunc(got, func(x string) bool { return x < c.to || x >= c.at })
 			if !slices.Equal(past, c.want) {
 				t.Fatalf("written back = %q, want %q", past, c.want)

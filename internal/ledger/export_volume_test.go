@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -19,7 +20,7 @@ func (c *counter) Write(p []byte) (int, error) {
 }
 
 // measureExport logs the time of an export and the most the heap grew while it was written.
-func measureExport(t *testing.T, b *book, name string, who store.Who) {
+func measureExport(t *testing.T, b *ledgertest.Book, name string, who store.Who) {
 	t.Helper()
 	var m runtime.MemStats
 	runtime.GC()
@@ -41,7 +42,7 @@ func measureExport(t *testing.T, b *book, name string, who store.Who) {
 	}()
 	var size counter
 	begin := time.Now()
-	b.must(b.Export(ctx, who, "fr", io.Writer(&size)))
+	b.Must(b.Export(ctx, who, "fr", io.Writer(&size)))
 	took := time.Since(begin)
 	close(done)
 	<-stopped

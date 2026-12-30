@@ -6,51 +6,52 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/store"
 )
 
 // Alice holds the accounts, Bruno edits the joint one only: each is told what they may settle, and
 // each number is that of the screen it opens.
 func TestTodo(t *testing.T) {
-	b := newBook(t).at("2026-03-15T10:00:00Z")
+	b := ledgertest.New(t).At("2026-03-15T10:00:00Z")
 	// A file feeds the joint account and another the private one, both of January.
-	b.exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Joint, ibanJoint)
-	b.exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Private, ibanOther)
-	for _, iban := range []string{ibanJoint, ibanOther} {
-		b.load(b.Alice, camt(iban, 100_000, 1, 31, []bankEntry{{5, -1200, "R1", "PMT CARTE SHOP"}}))
+	b.Exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Joint, ledgertest.IbanJoint)
+	b.Exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Private, ledgertest.IbanOther)
+	for _, iban := range []string{ledgertest.IbanJoint, ledgertest.IbanOther} {
+		b.Load(b.Alice, ledgertest.Camt(iban, 100_000, 1, 31, []ledgertest.BankEntry{{Day: 5, Cents: -1200, Ref: "R1", Info: "PMT CARTE SHOP"}}))
 	}
 	// Lines of the file that no operation takes.
-	b.exec(b.Alice, "DELETE FROM allocation")
+	b.Exec(b.Alice, "DELETE FROM allocation")
 
 	day := func(account uuid.UUID, on, amount string, change ...func(*ledger.SplitInput)) {
-		b.t.Helper()
-		in := b.spend(account, amount)
-		in.OperatedOn = date(on)
+		b.T.Helper()
+		in := b.Spend(account, amount)
+		in.OperatedOn = ledgertest.Date(on)
 		in.Splits = []ledger.SplitInput{{Amount: in.Amount}}
 		for _, c := range change {
 			c(&in.Splits[0])
 		}
-		b.create(b.Alice, in)
+		b.Create(b.Alice, in)
 	}
 	day(b.Joint, "2025-03-15", "-1.00") // twelve months ago to the day
 	day(b.Joint, "2025-03-14", "-2.00") // older
 	day(b.Joint, "2026-03-01", "-3.00", func(s *ledger.SplitInput) { s.Excluded = true })
 	day(b.Private, "2026-03-01", "-4.00")
 	// Planned ahead, then past: late. One of today is not.
-	before := b.at("2026-02-01T10:00:00Z")
+	before := b.At("2026-02-01T10:00:00Z")
 	for account, on := range map[uuid.UUID]string{b.Joint: "2026-03-14", b.Private: "2026-03-01"} {
-		in := before.spend(account, "-5.00")
-		in.OperatedOn = date(on)
-		before.create(b.Alice, in)
+		in := before.Spend(account, "-5.00")
+		in.OperatedOn = ledgertest.Date(on)
+		before.Create(b.Alice, in)
 	}
-	in := before.spend(b.Joint, "-6.00")
-	in.OperatedOn = date("2026-03-15")
-	before.create(b.Alice, in)
+	in := before.Spend(b.Joint, "-6.00")
+	in.OperatedOn = ledgertest.Date("2026-03-15")
+	before.Create(b.Alice, in)
 
 	of := func(who store.Who) ledger.Todo {
-		b.t.Helper()
+		b.T.Helper()
 		out, err := b.Todo(ctx, who)
-		b.must(err)
+		b.Must(err)
 		return out
 	}
 	for name, c := range map[string]struct {
@@ -63,7 +64,7 @@ func TestTodo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := b
-			b.t = t
+			b.T = t
 			got := of(c.who)
 			sorted := func(ids []uuid.UUID) []uuid.UUID {
 				slices.SortFunc(ids, uuid.UUID.Compare)
@@ -82,7 +83,7 @@ func TestTodo(t *testing.T) {
 			for _, x := range got.Lines {
 				lines = append(lines, x.Account)
 				list, err := b.BankLines(ctx, c.who, x.Account)
-				b.must(err)
+				b.Must(err)
 				if x.Count != len(list) || x.Count == 0 {
 					t.Errorf("%d lines said, %d on the page", x.Count, len(list))
 				}
@@ -100,7 +101,7 @@ func TestTodo(t *testing.T) {
 			}
 			list := func(f ledger.ListFilter) ledger.Page {
 				page, err := b.ListOperations(ctx, c.who, f)
-				b.must(err)
+				b.Must(err)
 				return page
 			}
 			u := got.Uncategorised
@@ -126,61 +127,61 @@ func TestTodo(t *testing.T) {
 		return n
 	}
 	for i, to := range []string{"2026-01-31", "2026-02-28"} {
-		v, err := b.OpenStatement(ctx, b.Alice, b.Savings, ledger.StatementInput{To: to, Closing: amount("CHF", "2000.00")})
-		b.must(err)
+		v, err := b.OpenStatement(ctx, b.Alice, b.Savings, ledger.StatementInput{To: to, Closing: ledgertest.Amount("CHF", "2000.00")})
+		b.Must(err)
 		_, err = b.CloseStatement(ctx, b.Alice, v.ID)
-		b.must(err)
+		b.Must(err)
 		if want := 1 - i; savings() != want {
 			t.Errorf("validated to %s: %d asked", to, savings())
 		}
 		// Once an account of securities, it is asked no more, validated statements or not.
-		b.setType(b.Savings, "invest")
+		b.SetType(b.Savings, "invest")
 		if savings() != 0 {
 			t.Errorf("an account of securities is asked after %s", to)
 		}
-		b.setType(b.Savings, "current")
+		b.SetType(b.Savings, "current")
 	}
 }
 
 // A file of securities may hold movements without money, which no bank line says: their day counts
 // like that of a line. What is entered by hand does not.
 func TestTodoImportedMovements(t *testing.T) {
-	b := newBook(t).at("2026-04-15T10:00:00Z")
-	first, _ := b.load(b.Alice, []byte(coinHead+
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	first, _ := b.Load(b.Alice, []byte(ledgertest.CoinHead+
 		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+
 		`BTC,Récompense de staking,"0,000000000000000001",,,,"20 janv. 2026, 10:00:00"`+"\n"))
 	account := *first.Accounts[0].Account
 	last := func(want ledger.Date) {
 		t.Helper()
 		out, err := b.Todo(ctx, b.Alice)
-		b.must(err)
+		b.Must(err)
 		if len(out.Imports) != 1 || out.Imports[0].Account != account || out.Imports[0].Last != want {
 			t.Errorf("imports = %+v, want %s", out.Imports, want)
 		}
 	}
 	last("2026-01-20")
 	// Another member who may write it is told the same, from a file that also wrote operations.
-	b.must(b.SetAccess(ctx, b.Alice, account, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.SetAccess(ctx, b.Alice, account, b.Bruno.User, ledger.LevelEdit))
 	theirs, err := b.Todo(ctx, b.Bruno)
-	b.must(err)
+	b.Must(err)
 	if len(theirs.Imports) != 1 || theirs.Imports[0].Last != "2026-01-20" {
 		t.Errorf("another member: %+v", theirs.Imports)
 	}
 	// A later export of the same history: only a reward is new in it.
-	p := b.preview(b.Alice, []byte(coinHead+
+	p := b.PreviewFile(b.Alice, []byte(ledgertest.CoinHead+
 		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+
 		`BTC,Récompense de staking,"0,000000000000000002",,,,"10 févr. 2026, 10:00:00"`+"\n"))
 	if p.Accounts[0].Account == nil {
 		p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
 			{Key: p.Accounts[0].Key, Currency: p.Accounts[0].Currency, Account: &account}}})
-		b.must(err)
+		b.Must(err)
 	}
-	b.commit(b.Alice, p)
+	b.Commit(b.Alice, p)
 	last("2026-02-10")
 	var holding uuid.UUID
-	b.must(b.db.Super.QueryRow(ctx, "SELECT id FROM talent.holding WHERE account_id = $1", account).Scan(&holding))
+	b.Must(b.DB.Super.QueryRow(ctx, "SELECT id FROM talent.holding WHERE account_id = $1", account).Scan(&holding))
 	_, err = b.CreateTrade(ctx, b.Alice, ledger.TradeInput{ID: uuid.NewV7(), Holding: holding, Day: "2026-03-01",
 		Kind: "reward", Quantity: "1"})
-	b.must(err)
+	b.Must(err)
 	last("2026-02-10")
 }

@@ -5,18 +5,19 @@ import (
 	"time"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
 // Thirteen months, newest first, and past the limit the copy says from which day it holds everything.
 func TestCopy(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	day := func(months, days int) string { return time.Now().UTC().AddDate(0, -months, days).Format(time.DateOnly) }
 	for _, d := range []string{day(14, 0), day(2, 0), day(1, -1), day(1, 0), day(0, 0)} {
-		in := b.spend(b.Joint, "-1.00")
+		in := b.Spend(b.Joint, "-1.00")
 		date := ledger.Date(d)
 		in.OperatedOn = &date
 		_, err := b.CreateOperation(ctx, b.Alice, in)
-		b.must(err)
+		b.Must(err)
 	}
 	days := func(c ledger.Copy) (out []string) {
 		for _, o := range c.Operations {
@@ -25,7 +26,7 @@ func TestCopy(t *testing.T) {
 		return out
 	}
 	c, err := b.Copy(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	if got := days(c); len(got) != 4 || got[0] != day(0, 0) || got[3] != day(2, 0) {
 		t.Fatalf("days = %v", got)
 	}
@@ -35,7 +36,7 @@ func TestCopy(t *testing.T) {
 
 	b.CopyLimit = 2
 	c, err = b.Copy(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	// The first left out is of day(1, -1).
 	if got := days(c); len(got) != 2 || string(c.From) != day(1, 0) {
 		t.Fatalf("days = %v from %s", got, c.From)

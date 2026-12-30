@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
 // Every text of the review of this feature, all invented, and what leaves for it. Unmarked: the file does
@@ -45,11 +46,11 @@ func TestSuggestionsSendMerchantsOfCardPaymentsAlone(t *testing.T) {
 		// A member of the family.
 		{"Chez Bruno", ""},
 	}
-	var entries []bankEntry
+	var entries []ledgertest.BankEntry
 	var want []string
 	add := func(info string) {
 		n := len(entries)
-		entries = append(entries, bankEntry{1 + n%28, -100 - n, "S" + string(rune('A'+n/26)) + string(rune('A'+n%26)), info})
+		entries = append(entries, ledgertest.BankEntry{Day: 1 + n%28, Cents: -100 - n, Ref: "S" + string(rune('A'+n/26)) + string(rune('A'+n%26)), Info: info})
 	}
 	for _, text := range unmarked {
 		add(text)
@@ -60,11 +61,11 @@ func TestSuggestionsSendMerchantsOfCardPaymentsAlone(t *testing.T) {
 			want = append(want, c.sent)
 		}
 	}
-	b := newBook(t)
+	b := ledgertest.New(t)
 	b.Service.Suggests = true
-	p := b.makeAccounts(b.Alice, b.preview(b.Alice, camt("CH9300762011623852957", 1000000, 1, 28, entries)))
+	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, ledgertest.Camt("CH9300762011623852957", 1000000, 1, 28, entries)))
 	q, err := b.Question(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	slices.Sort(want)
 	got := slices.Sorted(slices.Values(q.Merchants))
 	if !slices.Equal(got, want) || p.Suggest != len(want) {
@@ -74,21 +75,21 @@ func TestSuggestionsSendMerchantsOfCardPaymentsAlone(t *testing.T) {
 
 // A CSV whose columns the person mapped says nothing of how a row was paid.
 func TestSuggestionsSendNothingOfAMappedCSV(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	b.Service.Suggests = true
-	p := b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("05.01.2026;PMT CARTE Boulangerie Modele;-12,00;CHF")), b.Joint)
+	p := b.Onto(b.Alice, b.PreviewCSV(b.Alice, ledgertest.BankCSV("05.01.2026;PMT CARTE Boulangerie Modele;-12,00;CHF")), b.Joint)
 	q, err := b.Question(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	if p.Suggest != 0 || len(q.Merchants) != 0 {
 		t.Fatalf("%d %q", p.Suggest, q.Merchants)
 	}
 }
 
 func TestSuggestionsOfferStartingCategoriesAlone(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	make := func(name string) ledger.Category {
 		c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: "expense"})
-		b.must(err)
+		b.Must(err)
 		return c
 	}
 	make("Argent de poche Bruno")
@@ -96,13 +97,13 @@ func TestSuggestionsOfferStartingCategoriesAlone(t *testing.T) {
 	make("🎁")
 	groceries := make("Courses")
 	make("Enfants") // a starting name that marks persons
-	b.exec(b.Alice, "UPDATE category SET people = true WHERE name = 'Enfants'")
+	b.Exec(b.Alice, "UPDATE category SET people = true WHERE name = 'Enfants'")
 	make("Courses") // the same name twice: the first counts
-	p := b.makeAccounts(b.Alice, b.preview(b.Alice, camt("CH9300762011623852957", 1000000, 1, 28, []bankEntry{
-		{2, -500, "A", "PMT CARTE Boulangerie Modele"}, {3, -600, "B", "PMT CARTE Pizzeria Modele"}})))
+	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, ledgertest.Camt("CH9300762011623852957", 1000000, 1, 28, []ledgertest.BankEntry{
+		{Day: 2, Cents: -500, Ref: "A", Info: "PMT CARTE Boulangerie Modele"}, {Day: 3, Cents: -600, Ref: "B", Info: "PMT CARTE Pizzeria Modele"}})))
 	b.Service.Suggests = true
 	q, err := b.Question(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	// "Food" is the English name of a starting category, "Fees" of none.
 	if !slices.Equal(q.Categories, []string{"Food", "Courses"}) {
 		t.Fatalf("%q", q.Categories)
