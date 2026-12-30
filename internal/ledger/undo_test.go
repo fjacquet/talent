@@ -8,7 +8,6 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
-	"github.com/fjacquet/talent/internal/store"
 )
 
 func TestUndoEachAction(t *testing.T) {
@@ -232,12 +231,6 @@ func TestSentTwiceAtOnce(t *testing.T) {
 	if operations != 0 || rows != 2 {
 		t.Fatalf("%d operations, %d history rows", operations, rows)
 	}
-}
-
-// drop is the refusal of a deletion.
-func drop(b ledgertest.Book, who store.Who, id uuid.UUID, version int) error {
-	_, err := b.DeleteOperation(ctx, who, id, version)
-	return err
 }
 
 // sendThenLose: Alice sends 5.00 from her private account to the shared one, Bruno deletes the

@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The context of the helpers; each package of tests has its own.
+// ctx is the context of the helpers; each package of tests has its own.
 var ctx = context.Background()
 
 type Book struct {

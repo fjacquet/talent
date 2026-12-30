@@ -10,8 +10,6 @@ import (
 	"github.com/fjacquet/talent/internal/store"
 )
 
-func Ref[T any](v T) *T { return &v }
-
 func InvalidField(t *testing.T, err error, field string) {
 	t.Helper()
 	var e *ledger.ErrRule
@@ -22,7 +20,7 @@ func InvalidField(t *testing.T, err error, field string) {
 
 func (b Book) Invest(account uuid.UUID) uuid.UUID {
 	b.T.Helper()
-	_, err := b.UpdateAccount(ctx, b.Alice, account, ledger.AccountPatch{Type: Ref("invest")})
+	_, err := b.UpdateAccount(ctx, b.Alice, account, ledger.AccountPatch{Type: Ptr("invest")})
 	b.Must(err)
 	return account
 }

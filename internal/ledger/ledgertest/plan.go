@@ -58,7 +58,7 @@ func (b Book) Series(who store.Who, in ledger.ScheduleInput) ledger.Schedule {
 	return s
 }
 
-// written are the operations of an account, oldest first, as "day state amount".
+// Occurrences are the operations of an account, oldest first, as "day state amount".
 func (b Book) Occurrences(who store.Who, account uuid.UUID) (list []ledger.Operation, text []string) {
 	b.T.Helper()
 	page, err := b.ListOperations(ctx, who, ledger.ListFilter{Account: &account, Limit: 200})

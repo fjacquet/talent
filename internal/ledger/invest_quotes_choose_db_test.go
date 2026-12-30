@@ -17,7 +17,7 @@ func chooseBook(t *testing.T, f *fakeSource) (ledgertest.Book, ledger.Holding) {
 	base, h := ledgertest.InvestBook(t)
 	b := quotesFrom(base, f, today)
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "100.00", ""))
-	h, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ref(chosenISIN)})
+	h, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr(chosenISIN)})
 	b.Must(err)
 	return b, h
 }
@@ -135,7 +135,7 @@ func TestNobodyElseAsksForAPosition(t *testing.T) {
 		confirm(b, h.ID, "-")
 		hidden := b.Holding(b.Alice, b.Invest(b.Private), "Hidden", "HID", "CHF")
 		b.Trade(b.Alice, ledgertest.Deal(hidden, "2026-02-02", "buy", "1", "10.00", ""))
-		_, err := b.UpdateHolding(ctx, b.Alice, hidden.ID, ledger.HoldingPatch{ISIN: ledgertest.Ref(chosenISIN)})
+		_, err := b.UpdateHolding(ctx, b.Alice, hidden.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr(chosenISIN)})
 		b.Must(err)
 		chooseListings(b, b.Bruno)
 		if got := f.take(); len(got) != 0 {
@@ -150,7 +150,7 @@ func TestARefusalStopsTheChoice(t *testing.T) {
 	b, h := chooseBook(t, f)
 	other := b.Holding(b.Alice, b.Joint, "Other", "OTH", "CHF")
 	b.Trade(b.Alice, ledgertest.Deal(other, "2026-02-02", "buy", "1", "10.00", ""))
-	_, err := b.UpdateHolding(ctx, b.Alice, other.ID, ledger.HoldingPatch{ISIN: ledgertest.Ref("CH0000000002")})
+	_, err := b.UpdateHolding(ctx, b.Alice, other.ID, ledger.HoldingPatch{ISIN: ledgertest.Ptr("CH0000000002")})
 	b.Must(err)
 	chooseListings(b, b.Alice)
 	if got := f.take(); len(got) != 1 {

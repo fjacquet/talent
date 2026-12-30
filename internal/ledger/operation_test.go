@@ -634,3 +634,9 @@ func TestUsualAmountOfAPayee(t *testing.T) {
 		}
 	}
 }
+
+// drop is the refusal of a deletion.
+func drop(b ledgertest.Book, who store.Who, id uuid.UUID, version int) error {
+	_, err := b.DeleteOperation(ctx, who, id, version)
+	return err
+}

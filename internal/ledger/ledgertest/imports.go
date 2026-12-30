@@ -95,7 +95,7 @@ func Monthly(iban, month string, start int, all []Past) []byte {
 		first.Format(time.DateOnly), last.Format(time.DateOnly), iban, balance("OPBD", opening), balance("CLBD", closing), body))
 }
 
-// HistoryPreview previews a history file with the columns of historyMapping.
+// HistoryPreview previews a history file with the columns of HistoryMapping.
 func (b Book) HistoryPreview(who store.Who, data []byte) ledger.Preview {
 	b.T.Helper()
 	m := HistoryMapping
@@ -113,7 +113,7 @@ func (b Book) BankAccount(name, iban string, opening int, on string) uuid.UUID {
 	return a.ID
 }
 
-// onto answers every unknown account of a preview with id.
+// Into answers every unknown account of a preview with id.
 func (b Book) Into(who store.Who, p ledger.Preview, ids map[string]uuid.UUID) ledger.Preview {
 	b.T.Helper()
 	var in ledger.ImportChoices
