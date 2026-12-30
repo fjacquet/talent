@@ -1022,7 +1022,7 @@ func writeImported(ctx context.Context, tx pgx.Tx, seq int64, holdings []Holding
 // editableHoldings are those the caller may price.
 func (s *Service) editableHoldings(ctx context.Context, tx pgx.Tx) ([]Holding, error) {
 	mine := "true"
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		mine = "h.account_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace + " AND user_id = " +
 			base.CurUser + " AND level >= 3)"
 	}

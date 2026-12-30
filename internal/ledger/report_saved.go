@@ -126,7 +126,7 @@ func (s *Service) SavedReports(ctx context.Context, who store.Who) (list []Saved
 
 func (s *Service) savedReports(ctx context.Context, tx pgx.Tx) ([]SavedReport, error) {
 	mine := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		mine = " AND r.owner_id = " + base.CurUser
 	}
 	rows, err := tx.Query(ctx, `SELECT r.id, r.name, r.period, r.back, coalesce(r.from_on::text, ''), coalesce(r.to_on::text, ''),
@@ -159,7 +159,7 @@ func (s *Service) savedReports(ctx context.Context, tx pgx.Tx) ([]SavedReport, e
 // changeReport runs one statement on a report of the caller, $1 being its id.
 func (s *Service) changeReport(ctx context.Context, who store.Who, id uuid.UUID, action string, after any, sql string, args ...any) error {
 	mine := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		mine = " AND owner_id = " + base.CurUser
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {

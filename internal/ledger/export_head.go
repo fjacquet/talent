@@ -99,7 +99,7 @@ func (s *Service) exportPayees(ctx context.Context, tx pgx.Tx, doc *Document, lo
 	// comes only to who made it, merged it or reads it in the history: a merge into a common payee makes
 	// the name common in the database, and the app still shows it to nobody else.
 	seen := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		seen = " AND (p.shared OR p.owner_id = " + base.CurUser + ")"
 	}
 	query(func(rows pgx.Rows) error {
@@ -173,7 +173,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 	}, "SELECT id, closed_at FROM account WHERE space_id = "+base.CurSpace)
 	// One's own right, and all of them on the accounts one holds.
 	mine := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		mine = " AND (user_id = " + base.CurUser + " OR account_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
 			" AND user_id = " + base.CurUser + " AND level = 4))"
 	}
@@ -352,7 +352,7 @@ func (s *Service) exportChoices(ctx context.Context, tx pgx.Tx, doc *Document) (
 	query := asking(ctx, tx, &err)
 	// A payee that is not the exporter's to see is not in the file: nothing names it.
 	named := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		named = " AND (t.shared OR t.owner_id = " + base.CurUser + ")"
 	}
 	query(func(rows pgx.Rows) (err error) {

@@ -363,7 +363,7 @@ type ExportChange struct {
 
 // visibleHistory says again in SQL which lines of the history row-level security shows.
 func (s *Service) visibleHistory() string {
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		return ""
 	}
 	to := "coalesce(c.after ->> 'to_account_id', c.before ->> 'to_account_id')"
@@ -534,7 +534,7 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 // a merged one is told as what it became: the file names no payee that it does not hold.
 func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClaim, err error) {
 	seen := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		seen = " AND (t.shared OR t.owner_id = " + base.CurUser + ")"
 	}
 	rows, err := tx.Query(ctx, `SELECT c.operation_id, c.account_id, c.amount::text, a.currency, t.id, c.closed_at

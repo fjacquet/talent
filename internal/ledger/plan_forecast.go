@@ -157,7 +157,7 @@ func (s *Service) Forecast(ctx context.Context, who store.Who, months int) (out 
 // flows reads the open accounts the caller reads, with their balance today.
 func (s *Service) flows(ctx context.Context, tx pgx.Tx) ([]*flow, error) {
 	level := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		level = " AND x.level >= 2"
 	}
 	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.currency, `+inTotal+`, a.type, balance_today(a.id)::text,

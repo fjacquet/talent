@@ -241,7 +241,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 			var id uuid.UUID
 			var level int
 			if _, err := pgx.ForEachRow(rows, []any{&id, &level}, func() error {
-				if level == terms.LevelBalance && !s.SkipAccessChecks {
+				if level == terms.LevelBalance && !s.db.SkipAccessChecks() {
 					out.LeftOut++
 				} else {
 					accounts = append(accounts, id)

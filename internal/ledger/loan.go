@@ -196,7 +196,7 @@ func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, c
 		return nil, err
 	}
 	visible := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
 			" AND user_id = " + base.CurUser + " AND level >= 2)"
 	}
@@ -450,7 +450,7 @@ func (s *Service) setPayer(ctx context.Context, tx pgx.Tx, account uuid.UUID, pa
 		}
 	}
 	visible := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		visible = " AND payer_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
 			" AND user_id = " + base.CurUser + " AND level >= 2)"
 	}

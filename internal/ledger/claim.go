@@ -243,7 +243,7 @@ func moneyEntry(o *Operation) bool {
 
 // mayChange says of which accounts the caller may change the operations.
 func (s *Service) mayChange(ctx context.Context, tx pgx.Tx) (func(uuid.UUID) bool, error) {
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		return func(uuid.UUID) bool { return true }, nil
 	}
 	rows, err := tx.Query(ctx, "SELECT account_id FROM account_access WHERE space_id = "+base.CurSpace+

@@ -36,7 +36,7 @@ type editableAccount struct {
 // editableAccounts are those the caller may edit, the only ones an import knows of.
 func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]editableAccount, error) {
 	level := " AND x.level >= 3"
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		level = ""
 	}
 	rows, err := tx.Query(ctx, `SELECT a.id, a.currency, coalesce(p.iban, ''), p.opening_balance::text, p.opening_date::text,

@@ -155,14 +155,14 @@ func (s *Service) accounts(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Ac
 				*dst = &m
 			}
 		}
-		if !s.SkipAccessChecks && level < terms.LevelRead {
+		if !s.db.SkipAccessChecks() && level < terms.LevelRead {
 			ahead = nil
 		}
 		if err := a.floor(minimum, ahead); err != nil {
 			return a, err
 		}
 		// Said again in Go: the balance level gets the balance and nothing else.
-		if !s.SkipAccessChecks && level < terms.LevelRead {
+		if !s.db.SkipAccessChecks() && level < terms.LevelRead {
 			a.ClearedBalance, a.OpeningBalance, a.IBANLast4, a.Note, a.OpeningDate = nil, nil, "", "", ""
 		}
 		return a, nil

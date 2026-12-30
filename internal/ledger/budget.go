@@ -181,7 +181,7 @@ type Budget struct {
 // the caller, and every account of it read. It does not call that function, so that one wrong does not
 // open both.
 func (s *Service) seenBudget(b string) string {
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		return ""
 	}
 	return " AND (" + b + ".owner_id = " + base.CurUser + " OR budget_shared_with_me(" + b + ".id)" +
@@ -600,7 +600,7 @@ func (s *Service) budget(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*budgetR
 // ownBudget is budget for a change: forbidden to who only sees it.
 func (s *Service) ownBudget(ctx context.Context, tx pgx.Tx, who store.Who, id uuid.UUID) (*budgetRow, error) {
 	b, err := s.budget(ctx, tx, id)
-	if err == nil && !s.SkipAccessChecks && b.Owner != who.User {
+	if err == nil && !s.db.SkipAccessChecks() && b.Owner != who.User {
 		err = terms.ErrForbidden
 	}
 	return b, err

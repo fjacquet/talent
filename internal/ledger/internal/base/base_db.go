@@ -33,6 +33,9 @@ func New(db *store.Store, now func() time.Time, set *Settings) *DB {
 	return &DB{store: db, now: now, set: set}
 }
 
+// SkipAccessChecks reports the setting that the domains share, for tests only.
+func (s *DB) SkipAccessChecks() bool { return s.set.SkipAccessChecks }
+
 // Now is the clock of the service.
 func (s *DB) Now() time.Time { return s.now() }
 
@@ -51,8 +54,9 @@ func (s *DB) Write(ctx context.Context, who store.Who, fn func(tx pgx.Tx, seq in
 	}))
 }
 
-// WriteUnnumbered is for what is not the books and leaves no history: no next_seq, no lock on the
-// space, and the refusal of the database as it comes.
+// WriteUnnumbered writes without next_seq, so with no lock on the space and no number for a history:
+// the caller answers for both (the restore of an export, logos, sites, quotes). The refusal of the
+// database comes as it is.
 func (s *DB) WriteUnnumbered(ctx context.Context, who store.Who, fn func(pgx.Tx) error) error {
 	return s.store.Write(ctx, who, fn)
 }

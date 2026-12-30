@@ -128,7 +128,7 @@ type seriesState struct {
 
 // readableSeries says again in SQL which series row-level security shows.
 func (s *Service) readableSeries(alias string) string {
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		return ""
 	}
 	seen := "(SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace + " AND user_id = " + base.CurUser + " AND level >= 2)"

@@ -31,7 +31,7 @@ func (s *Service) mayChangeLogo(ctx context.Context, tx pgx.Tx, of LogoOf, id uu
 		}
 	} else {
 		sql = "SELECT EXISTS (SELECT FROM payee WHERE space_id = " + base.CurSpace + " AND id = $1" + ownName + ")"
-		if !s.SkipAccessChecks {
+		if !s.db.SkipAccessChecks() {
 			sql = "SELECT $1 IN (" + seenPayee + ownName + ")"
 		}
 	}
@@ -78,7 +78,7 @@ func (s *Service) DeleteLogo(ctx context.Context, who store.Who, of LogoOf, id u
 
 // readableLogo says again in SQL who reads a logo: who sees what carries it.
 func (s *Service) readableLogo() string {
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		return ""
 	}
 	// The payee of that logo alone, by its key: a list of all those seen calls is_member for each of them.

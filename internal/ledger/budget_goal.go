@@ -253,7 +253,7 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 		return book, err
 	}
 	mine := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		mine = " AND g.owner_id = " + base.CurUser
 	}
 	// An account that changed currency keeps its goal, without figures.
@@ -475,7 +475,7 @@ func (s *Service) SetGoal(ctx context.Context, who store.Who, id uuid.UUID, in G
 
 func (s *Service) hasGoal(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	mine := ""
-	if !s.SkipAccessChecks {
+	if !s.db.SkipAccessChecks() {
 		mine = " AND g.owner_id = " + base.CurUser
 	}
 	var found bool

@@ -27,7 +27,7 @@ type PayeeSummary struct {
 func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSummary, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		seen := ""
-		if !s.SkipAccessChecks {
+		if !s.db.SkipAccessChecks() {
 			seen = " AND p.id IN (" + seenPayee + ")"
 		}
 		// As the suggestions: the name of a common payee used out of sight alone is not listed.

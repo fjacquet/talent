@@ -14,7 +14,7 @@ import (
 
 // requireAdmin refuses who does not administer the space. The database refuses the same on its own.
 func (s *Service) requireAdmin(ctx context.Context, tx pgx.Tx) error {
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		return nil
 	}
 	var admin bool
@@ -93,7 +93,7 @@ func (s *Service) SetRole(ctx context.Context, who store.Who, user uuid.UUID, ro
 		if err := s.requireAdmin(ctx, tx); err != nil {
 			return err
 		}
-		if role == "member" && user != who.User && !s.SkipAccessChecks {
+		if role == "member" && user != who.User && !s.db.SkipAccessChecks() {
 			return terms.ErrForbidden
 		}
 		tag, err := tx.Exec(ctx, "UPDATE membership SET role = $2 WHERE space_id = "+base.CurSpace+" AND user_id = $1", user, role)

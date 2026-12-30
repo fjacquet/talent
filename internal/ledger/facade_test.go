@@ -8,10 +8,13 @@ import (
 
 func TestSettingsReachEveryService(t *testing.T) {
 	s := New(nil, time.Now)
-	if s.db.Readable("o") == "" {
+	if s.db.SkipAccessChecks() || s.db.Readable("o") == "" {
 		t.Fatal("no check of rights in SQL")
 	}
 	s.SkipAccessChecks = true
+	if !s.db.SkipAccessChecks() {
+		t.Error("SkipAccessChecks did not reach the DB")
+	}
 	if got := s.db.Readable("o"); got != "" {
 		t.Errorf("Readable = %q", got)
 	}

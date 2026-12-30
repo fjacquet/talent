@@ -291,7 +291,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		if err != nil {
 			return err
 		}
-		if out.Years, year, err = taxYears(accounts, s.SkipAccessChecks, today, year); err != nil {
+		if out.Years, year, err = taxYears(accounts, s.db.SkipAccessChecks(), today, year); err != nil {
 			return err
 		}
 		out.Year, out.Provisional = year, year == today.Year()
@@ -310,7 +310,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		if err != nil {
 			return err
 		}
-		ids, open, lacks := taxScope(accounts, s.SkipAccessChecks, start, upTo)
+		ids, open, lacks := taxScope(accounts, s.db.SkipAccessChecks(), start, upTo)
 		out.Missing = out.Missing.plus(lacks)
 
 		categories, err := s.taxCategories(ctx, tx)
