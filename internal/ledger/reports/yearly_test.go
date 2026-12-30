@@ -1,12 +1,12 @@
-package ledger_test
+package reports_test
 
 import (
 	"encoding/json"
 	"strings"
 	"testing"
 
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/reports"
 )
 
 // The year on one page repeats the figures of the reports, and compares with the year before only when
@@ -35,10 +35,10 @@ func TestYearRepeatsTheReports(t *testing.T) {
 	summary, err := b.Summary(ctx, b.Alice, "2026-01-01", "2026-12-31")
 	b.Must(err)
 	same(year.Flows, summary)
-	spending, err := b.Spending(ctx, b.Alice, ledger.SpendingQuery{From: "2026-01-01", To: "2026-12-31", By: "category"})
+	spending, err := b.Spending(ctx, b.Alice, reports.SpendingQuery{From: "2026-01-01", To: "2026-12-31", By: "category"})
 	b.Must(err)
 	same(year.Categories, spending)
-	worth, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-12-31", To: "2026-12-31", Step: "day"})
+	worth, err := b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-12-31", To: "2026-12-31", Step: "day"})
 	b.Must(err)
 	same(year.WorthEnd, worth)
 	if year.Provisional || year.Before != nil {

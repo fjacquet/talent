@@ -1,4 +1,4 @@
-package ledger_test
+package reports_test
 
 import (
 	"fmt"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -156,7 +157,7 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 
 			b = b.At(last + "T18:00:00Z")
 			got := b.SituationOf(b.Alice)
-			report, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: got.Since, Step: "day"})
+			report, err := b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: got.Since, Step: "day"})
 			b.Must(err)
 			want := map[string]string{}
 			for _, line := range report.Currencies {
