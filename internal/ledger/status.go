@@ -102,39 +102,22 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 		if err != nil {
 			return err
 		}
-		next := *cur
-		next.Version++
-		switch {
-		case action == "confirm" && cur.State == "planned":
-			if cur.effective() > latest {
-				return &ErrRule{Code: "date_in_future"}
-			}
-			next.State = "posted"
-		case action == "clear" && cur.State == "posted" && cur.ClearedBy == nil:
-			at := s.now().UTC().Truncate(time.Microsecond)
-			next.ClearedBy, next.ClearedAt = &who.User, &at
-		case action == "unclear" && cur.ClearedBy != nil:
-			// What the bank says stands while its line is linked.
-			var linked bool
+		var linked bool
+		if action == "unclear" && cur.ClearedBy != nil {
 			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM allocation WHERE space_id = "+curSpace+
 				" AND operation_id = $1)", id).Scan(&linked); err != nil {
 				return err
 			}
-			if linked {
-				return &ErrRule{Code: "operation_linked"}
-			}
-			next.ClearedBy, next.ClearedAt = nil, nil
-		case action == "cancel" && cur.State != "cancelled" && cur.ClearedBy == nil:
-			next.State = "cancelled"
-		case action == "restore" && cur.State == "cancelled":
-			if next.State, err = stateBeforeCancel(ctx, tx, id); err != nil {
+		}
+		var before string
+		if action == "restore" && cur.State == "cancelled" {
+			if before, err = stateBeforeCancel(ctx, tx, id); err != nil {
 				return err
 			}
-			if cur.effective() > latest {
-				next.State = "planned"
-			}
-		default:
-			return conflict("invalid_state")
+		}
+		next, err := stepped(cur, action, latest, who.User, s.now().UTC().Truncate(time.Microsecond), linked, before)
+		if err != nil {
+			return err
 		}
 		// Both sides of a planned transfer happen together, for who may say so of both.
 		var other *Operation
@@ -151,24 +134,8 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 			both.State = "posted"
 		}
 		if amount != nil && !sameMoney(amount, &cur.Amount) {
-			// A side that waits for its other half changes as any operation.
-			alone := cur.transferLine() == nil || cur.Transfer.State != "complete"
-			switch {
-			case amount.Currency != cur.Amount.Currency:
-				return &ErrRule{Code: "currency_mismatch"}
-			// The other sign would turn a payment, or a whole transfer, round.
-			case amount.Amount.Sign() != cur.Amount.Amount.Sign():
-				return invalid("amount")
-			case alone && len(cur.Splits) != 1:
-				return &ErrRule{Code: "several_lines"}
-			case alone:
-				reamount(&next, *amount)
-			// Both sides move the same money, or the change goes through the transfer.
-			case !together || len(cur.Splits) != 1 || len(other.Splits) != 1 || other.Amount.Currency != amount.Currency:
-				return conflict("transfer_other_side")
-			default:
-				reamount(&next, *amount)
-				reamount(&both, amount.Neg())
+			if err := reamountSides(cur, other, &next, &both, together, *amount); err != nil {
+				return err
 			}
 		}
 		if err := s.apply(ctx, tx, seq, action, cur, &next, 0); err != nil {
@@ -183,6 +150,63 @@ func (s *Service) transition(ctx context.Context, who store.Who, id uuid.UUID, v
 		return s.decorate(ctx, tx, &out)
 	})
 	return out, otherSide(err)
+}
+
+// stepped is what action makes of cur, its amount aside. linked says that bank lines are on it, before
+// is the state that its cancellation replaced: each is read for the one action that asks it.
+func stepped(cur *Operation, action string, latest Date, by uuid.UUID, at time.Time, linked bool, before string) (Operation, error) {
+	next := *cur
+	next.Version++
+	switch {
+	case action == "confirm" && cur.State == "planned":
+		if cur.effective() > latest {
+			return next, &ErrRule{Code: "date_in_future"}
+		}
+		next.State = "posted"
+	case action == "clear" && cur.State == "posted" && cur.ClearedBy == nil:
+		next.ClearedBy, next.ClearedAt = &by, &at
+	case action == "unclear" && cur.ClearedBy != nil:
+		// What the bank says stands while its line is linked.
+		if linked {
+			return next, &ErrRule{Code: "operation_linked"}
+		}
+		next.ClearedBy, next.ClearedAt = nil, nil
+	case action == "cancel" && cur.State != "cancelled" && cur.ClearedBy == nil:
+		next.State = "cancelled"
+	case action == "restore" && cur.State == "cancelled":
+		next.State = before
+		if cur.effective() > latest {
+			next.State = "planned"
+		}
+	default:
+		return next, conflict("invalid_state")
+	}
+	return next, nil
+}
+
+// reamountSides gives next the amount that was really paid, and both too when the two sides of a
+// transfer happen together; other is then the side that both was made of.
+func reamountSides(cur, other, next, both *Operation, together bool, amount money.Money) error {
+	// A side that waits for its other half changes as any operation.
+	alone := cur.transferLine() == nil || cur.Transfer.State != "complete"
+	switch {
+	case amount.Currency != cur.Amount.Currency:
+		return &ErrRule{Code: "currency_mismatch"}
+	// The other sign would turn a payment, or a whole transfer, round.
+	case amount.Amount.Sign() != cur.Amount.Amount.Sign():
+		return invalid("amount")
+	case alone && len(cur.Splits) != 1:
+		return &ErrRule{Code: "several_lines"}
+	case alone:
+		reamount(next, amount)
+	// Both sides move the same money, or the change goes through the transfer.
+	case !together || len(cur.Splits) != 1 || len(other.Splits) != 1 || other.Amount.Currency != amount.Currency:
+		return conflict("transfer_other_side")
+	default:
+		reamount(next, amount)
+		reamount(both, amount.Neg())
+	}
+	return nil
 }
 
 // stateBeforeCancel reads from the history what the cancellation replaced. An operation that came in
