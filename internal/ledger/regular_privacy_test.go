@@ -95,3 +95,24 @@ func TestRegularsPrivacy(t *testing.T) {
 		})
 	}
 }
+
+// Right after an import PostgreSQL has no count of the new rows. It then crossed every payment with every
+// payee, and the time limit of the statements cut the reading.
+func TestRegularsWithoutStatistics(t *testing.T) {
+	b := newBook(t)
+	super := func(sql string, args ...any) {
+		t.Helper()
+		_, err := b.db.Super.Exec(ctx, sql, args...)
+		b.must(err)
+	}
+	super("SET session_replication_role = replica")
+	super(`INSERT INTO talent.payee (space_id, id, name, owner_id, shared)
+		SELECT $1, uuidv7(), 'Shop ' || g, $2, true FROM generate_series(1, 300) g`, b.Alice.Space, b.Alice.User)
+	super(`INSERT INTO talent.operation (space_id, id, account_id, currency, amount, operated_on, state, payee_id, created_by)
+		SELECT $1, uuidv7(), $2, 'CHF', -1 - g % 90, current_date - g % 1000, 'posted', p.ids[1 + g % 300], $3
+		FROM generate_series(1, 2000) g, (SELECT array_agg(id) AS ids FROM talent.payee WHERE name LIKE 'Shop %') p`,
+		b.Alice.Space, b.Joint, b.Alice.User)
+	super("SET session_replication_role = origin")
+	_, err := b.Regulars(ctx, b.Alice)
+	b.must(err)
+}
