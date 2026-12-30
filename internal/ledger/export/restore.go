@@ -182,8 +182,13 @@ func (d *Document) gone() (list []uuid.UUID) {
 }
 
 // Restore writes the books of a into the empty space of who, the person of the export, who holds every
-// account. All or nothing, under the same checks of the database as any write. It answers the number of
-// the last action of the history.
+// account. All or nothing. It answers the number of the last action of the history.
+//
+// It checks no right and writes without next_seq (WriteUnnumbered): the caller has made the space with
+// auth.BeginRestore, which marks it as being restored and makes its people without a key, so nobody can
+// sign in to it. The actions are numbered 1 to last in the order of the file, and the caller then gives
+// last to EndRestore. The database takes the authorship of others and the past times of the history only
+// while the mark is there.
 func (s *Service) Restore(ctx context.Context, who store.Who, a *Archive) (last int64, err error) {
 	d := &a.Document
 	err = base.Translate(s.db.WriteUnnumbered(ctx, who, func(tx pgx.Tx) error {
@@ -294,6 +299,7 @@ var errOtherExport = errors.New("the books of another export of this family are 
 	"finish with that file")
 
 // DropRestore removes the family that a failed try of the export in r left, while nothing is in its books.
+// For the operator of the server: it checks no right.
 func DropRestore(ctx context.Context, signer *auth.Service, r io.ReaderAt, size int64) error {
 	a, err := ReadExport(r, size)
 	if err != nil {
@@ -308,6 +314,7 @@ func DropRestore(ctx context.Context, signer *auth.Service, r io.ReaderAt, size 
 
 // ImportExport makes a new family from the export in r, and returns the link by which the person of
 // the export, its administrator, gets their keys. The other members have a name and no key.
+// For the operator of the server: it checks no right.
 func ImportExport(ctx context.Context, signer *auth.Service, book *Service, r io.ReaderAt, size int64) (link string, err error) {
 	a, err := ReadExport(r, size)
 	if err != nil {
