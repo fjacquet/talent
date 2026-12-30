@@ -1,18 +1,20 @@
 // A line over time of which any day can be read: by finger or mouse on the drawing, by the keyboard or a
 // screen reader on a range that is not seen.
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { dateText, shiftDate } from '../lib/dateInput'
 import { D } from '../money/money'
-import { drawn, knownDays, nearest, pointOn, type Point } from './points'
+import { drawn, knownDays, nearest, peaks, pointOn, type Point } from './points'
+import { monthMarks, ticks } from './scale'
+import { useWidth } from './useWidth'
 
-const width = 320
-const height = 140
 const margin = 6
+/** A little more than the average width of a letter of 13 pixels, to place words without measuring them. */
+const letter = 7.5
 /** The pixels within which a finger counts as still. */
 const still = 8
 
-export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, behindName, stale, running, bars, children, quiet }: {
+export function Curve({ label, points, say, text, when, percent, approximate, marks, level, behind, behindName, stale, running, bars, children, quiet, tick, top }: {
   label: string
   points: Point[]
   /** Draws a value, and says it aloud; about is true of an approximate one. */
@@ -41,13 +43,23 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   bars?: boolean
   /** Said under the line about the days that the chosen point covers, both included. */
   children?: (from: string, to: string) => ReactNode
-  /** The day and its value are said for another day than the last only: the last is said above the line. */
+  /**
+   * The day and its value are said for another day than the last only: the last is said above the line. Such
+   * a line is a glance: no months under it either.
+   */
   quiet?: boolean
+  /** Writes a value of the scale. Without it, neither scale nor highest and lowest are written on the line. */
+  tick?: (value: number) => string
+  /** The highest and lowest to write, where the line leaves days out. */
+  top?: { high: Point; low: Point }
 }) {
   const { t, i18n } = useTranslation()
   // Kept by its day, so that figures read again do not move it. Give a key to forget it with the period.
   const [choice, setChoice] = useState<string>()
   const press = useRef<{ x: number; y: number; drag: boolean }>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const width = useWidth(box)
+  const fill = useId()
 
   const known = points.flatMap((p, i) => (p.value === undefined ? [] : [i]))
   if (!known.length) return null
@@ -72,13 +84,47 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   // Floats place the line; the figures shown are the values as they came.
   const from = Date.parse(points[0].day)
   const span = Date.parse(points[points.length - 1].day) - from
-  const slot = (width - 2 * margin) / points.length
-  const x = (date: string) =>
-    bars ? margin + (points.findIndex((p) => p.day === date) + 0.5) * slot
-    : margin + ((Date.parse(date) - from) * (width - 2 * margin)) / (span || 1)
   const { real, tail, behind: before, ...range } = drawn(points, { approximate, level: level?.value, behind })
-  const [low, high] = running ? [Math.min(0, range.low), Math.max(0, range.high)] : [range.low, range.high]
-  const y = (v: number) => (high === low ? height / 2 : margin + ((high - v) * (height - 2 * margin)) / (high - low))
+  const onZero = running || bars
+  const [least, most] = onZero ? [Math.min(0, range.low), Math.max(0, range.high)] : [range.low, range.high]
+  const scale = tick ? ticks(least, most) : []
+  const [low, high] = tick ? [scale[0], scale[scale.length - 1]] : [least, most]
+  const extremes = tick && !onZero ? (top ?? peaks(points)) : undefined
+
+  // One unit of the drawing for each pixel, so that lines and words keep their size at any width.
+  const height = Math.max(160, Math.min(320, width * 0.44))
+  const left = tick ? Math.max(...scale.map((v) => tick(v).length)) * letter + 8 : margin
+  const inner = width - left - margin
+  // Room above the line for the highest, under it for the lowest, and under that for the months.
+  const ceiling = extremes ? 22 : tick ? 8 : margin
+  const floor = height - (quiet ? margin : 20) - (extremes ? 20 : 0)
+  const slot = inner / points.length
+  const x = (date: string) =>
+    bars ? left + (points.findIndex((p) => p.day === date) + 0.5) * slot
+    : left + ((Date.parse(date) - from) * inner) / (span || 1)
+  const y = (v: number) => (high === low ? (ceiling + floor) / 2 : ceiling + ((high - v) * (floor - ceiling)) / (high - low))
+  // A bar stands for its month, so its mark does too, whatever the day of its point.
+  const months = bars ? points.map((p) => `${p.day.slice(0, 7)}-01`) : points.map((p) => p.day)
+  const monthX = (date: string) => (bars ? left + (months.indexOf(date) + 0.5) * slot : x(date))
+  // Words go inwards near the edges, so that none leaves the drawing.
+  const anchor = (at: number, words: string) => {
+    const half = (words.length * letter) / 2
+    return at - half < left ? 'start' : at + half > width ? 'end' : 'middle'
+  }
+  // The minus sign of the amounts, as Money writes it.
+  const signed = (words: string) => words.replace('-', '−')
+  // Above its point for the highest, below for the lowest: the two never meet.
+  const peak = (p: Point, word: string, dy: number) => {
+    const rough = !!approximate?.(p)
+    const words = [word, rough && t('about'), signed(text(p.value!, rough))].filter(Boolean).join(' ')
+    const [cx, cy] = [x(p.day), y(Number(p.value))]
+    return (
+      <>
+        <circle className="top" cx={cx} cy={cy} r={4} />
+        <text className="peak" x={cx} y={cy + dy} textAnchor={anchor(cx, words)}>{words}</text>
+      </>
+    )
+  }
   const lines = (list: typeof real, className?: string) =>
     list.map((run) => (
       <polyline key={run[0][0]} className={className} points={run.map(([on, v]) => `${x(on)},${y(v)}`).join(' ')} />
@@ -99,8 +145,7 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
     to(next)
   }
   const choose = (e: PointerEvent<SVGSVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect()
-    const at = (((e.clientX - box.left) / box.width) * width - margin) / (width - 2 * margin)
+    const at = (e.clientX - e.currentTarget.getBoundingClientRect().left - left) / inner
     const share = Math.max(0, Math.min(1, at))
     pick(bars ? Math.min(points.length - 1, Math.floor(share * points.length)) : nearest(points, share))
   }
@@ -136,7 +181,7 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   )
 
   return (
-    <div className="curve">
+    <div className="curve" ref={box}>
       <p className={`hint curve-day${unsaid}`}>{on(chosen.day)}</p>
       {/* Held open while another day may have something to say, so that the line does not move under a finger. */}
       {points.some(carriedOn) && <p className="hint curve-known">{carriedOn(chosen) ?? '\u00a0'}</p>}
@@ -194,7 +239,23 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
               if (e.isPrimary) press.current = null
             }}
           >
-            {(bars ? low < 0 : low < 0 && high > 0) && <line className="zero" x1={0} x2={width} y1={y(0)} y2={y(0)} />}
+            {scale.map((v) => (
+              <g key={v}>
+                <line className="grid" x1={left} x2={width - margin} y1={y(v)} y2={y(v)} />
+                <text className="tick" x={left - 8} y={y(v) + 4} textAnchor="end">{signed(tick!(v))}</text>
+              </g>
+            ))}
+            {!quiet &&
+              // The width of a month and the room around it.
+              monthMarks(months, Math.floor(inner / 56)).map((m) => {
+                const at = monthX(m.day)
+                return (
+                  <text key={m.day} className="month" x={at} y={height - 4} textAnchor={at + 40 > width ? 'end' : bars ? 'middle' : 'start'}>
+                    {dateText(m.day, i18n.language, m.label === 'year' ? { year: 'numeric' } : { month: 'short' })}
+                  </text>
+                )
+              })}
+            {(bars ? low < 0 : low < 0 && high > 0) && <line className="zero" x1={left} x2={width - margin} y1={y(0)} y2={y(0)} />}
             {bars ? (
               known.map((i) => {
                 const top = y(Number(points[i].value))
@@ -212,7 +273,24 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
               })
             ) : (
               <>
-                {level && <line className="level" x1={0} x2={width} y1={y(Number(level.value))} y2={y(Number(level.value))} />}
+                <defs>
+                  <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopOpacity={0.22} />
+                    <stop offset="1" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                {real.map((run) => (
+                  <polygon
+                    key={run[0][0]}
+                    fill={`url(#${fill})`}
+                    points={[
+                      ...run.map(([on, v]) => `${x(on)},${y(v)}`),
+                      `${x(run[run.length - 1][0])},${floor}`,
+                      `${x(run[0][0])},${floor}`,
+                    ].join(' ')}
+                  />
+                ))}
+                {level && <line className="level" x1={left} x2={width - margin} y1={y(Number(level.value))} y2={y(Number(level.value))} />}
                 {lines(before, behindName ? 'supposed' : 'behind')}
                 {lines(real)}
                 {lines(tail, 'expected')}
@@ -225,8 +303,14 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
                     <circle key={i} className={m.hollow ? 'mark sold' : 'mark'} cx={x(on.day)} cy={y(Number(on.value))} r={4} />
                   )
                 })}
-                <line className="cursor" x1={x(chosen.day)} x2={x(chosen.day)} y1={0} y2={height} />
+                <line className="cursor" x1={x(chosen.day)} x2={x(chosen.day)} y1={ceiling} y2={floor} />
                 <circle className="chosen" cx={x(chosen.day)} cy={y(Number(chosen.value))} r={5} />
+                {extremes && (
+                  <>
+                    {peak(extremes.high, t('highest'), -10)}
+                    {peak(extremes.low, t('lowest'), 18)}
+                  </>
+                )}
               </>
             )}
           </svg>

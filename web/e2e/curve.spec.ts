@@ -120,6 +120,42 @@ test('any day of the net worth, by mouse, keyboard and finger', async ({ page, s
   await accessible(page, 'reports with a curve')
 })
 
+test('a clear curve: a thin line at any width, a scale, and its highest and lowest written on it', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  await operation(page, space, id, '-300', 'CHF', { date: ago(250) })
+  await operation(page, space, id, '2000', 'CHF', { date: ago(100) })
+  await page.goto('/reports/net-worth')
+  const card = page.locator('.history-card')
+  const curve = card.getByRole('img')
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    // One unit of the drawing for each pixel: a line of 2 is 2 pixels wide.
+    await expect
+      .poll(() => curve.evaluate((e: SVGSVGElement) => Math.abs(e.viewBox.baseVal.width - e.getBoundingClientRect().width)))
+      .toBeLessThan(1)
+    await expect(curve.locator('polyline').first()).toHaveCSS('stroke-width', '2px')
+    expect(await curve.locator('text.tick').count()).toBeGreaterThanOrEqual(3)
+    expect(await curve.locator('text.month').count()).toBeGreaterThanOrEqual(2)
+    await expect(curve.locator('text.peak')).toHaveText([/^Au plus haut 2.700,00\sCHF$/, /^Au plus bas 700,00\sCHF$/])
+    // Nowhere else: neither under the drawing nor over the card.
+    await expect(card.getByText(/Au plus (haut|bas)/)).toHaveCount(2)
+    await expect(page.getByText(/2.700,00\sCHF/).and(page.locator('.page-head *'))).toHaveCount(0)
+    // No text leaves the card, none lies on another.
+    const said = await card.evaluate((e) => {
+      const frame = e.getBoundingClientRect()
+      const boxes = [...e.querySelectorAll('svg text')].map((t) => t.getBoundingClientRect())
+      return {
+        outside: boxes.filter((b) => b.left < frame.left || b.right > frame.right).length,
+        over: boxes.filter((a, i) => boxes.slice(i + 1).some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).length,
+      }
+    })
+    expect(said).toEqual({ outside: 0, over: 0 })
+    await accessible(page, `a clear curve at ${width}`)
+  }
+})
+
 test('no curve under two known days', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
@@ -152,7 +188,13 @@ test('a price carried on is read with the day it is of', async ({ page, server, 
   await expect(curve.locator('.curve-known')).toContainText('cours du')
   await expect(curve.locator('.curve-change')).toContainText(/\+10.000,00\sCHF \(\+25\s?%\)/)
   await expect(curve.getByRole('slider')).toHaveAttribute('aria-valuetext', /50.000,00 CHF, cours du/)
-  await shot(page, 'price')
+  // A price is public: its scale stays with the amounts hidden.
+  expect(await curve.locator('text.tick').count()).toBeGreaterThanOrEqual(3)
+  await shot(page, 'price', '.price-curve')
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
+  expect(await curve.locator('text.tick').count()).toBeGreaterThanOrEqual(3)
+  await expect(curve.locator('text.peak')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
   await accessible(page, 'position with a curve')
   // A month holds the one price known before it, carried: no line.
   await curve.getByRole('radio', { name: '1 mois' }).check()

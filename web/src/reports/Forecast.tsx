@@ -21,6 +21,7 @@ import { Segments } from './Segments'
 import { WhatIfForm } from './WhatIfForm'
 import { withHypotheses, type Hypothesis } from './whatIf'
 import { FiguresTable } from '../ui/Figures'
+import { moneyTick } from '../ui/scale'
 
 type Line = components['schemas']['ForecastLine']
 type Months = '3' | '6' | '12'
@@ -178,6 +179,7 @@ function Ahead({ line, title, until, hypotheses, onHypotheses }: {
                 : formatMoney({ amount: value, currency }, i18n.language)
             }
             level={minimum && { value: minimum.amount, label: t('minimum') }}
+            tick={moneyTick(i18n.language)}
             behind={what?.points}
             behindName={what && t('whatIfLine')}
           >

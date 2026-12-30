@@ -7,7 +7,7 @@ import { Segments } from '../reports/Segments'
 import { Card } from '../ui/Card'
 import { Curve } from '../ui/Curve'
 import { Block, useDays } from '../ui/ThatDay'
-import { carried, during, knownDays, pointOn, thinned, type Period } from '../ui/points'
+import { carried, during, knownDays, peaks, pointOn, thinned, type Period } from '../ui/points'
 import { decimalText } from './format'
 import type { Holding } from './queries'
 import { SeeOnYahoo } from './Quotes'
@@ -29,14 +29,15 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
   const to = last > today() ? last : today()
   const prices = curve.map((p) => ({ day: p.day, value: p.price }))
   const daily = during(carried(prices, prices[0]?.day ?? to, to), period, today())
-  const points = thinned(daily)
+  // Highest and lowest of every day of the period: their two days stay on a line that leaves some out.
+  const top = peaks(daily)
+  const points = thinned(daily, 400, top ? [top.high.day, top.low.day] : [])
   const currency = h.price_currency ?? h.currency
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   const price = (value: string) => `${decimalText(value, i18n.language, 2)} ${currency}`
-  // Highest and lowest of every day of the period, also of those that the line leaves out.
-  const values = daily.map((p) => Number(p.value))
-  const high = daily[values.indexOf(Math.max(...values))]?.value ?? ''
-  const low = daily[values.indexOf(Math.min(...values))]?.value ?? ''
+  // All equal, there are none: any day says it.
+  const high = (top?.high ?? daily[0])?.value ?? ''
+  const low = (top?.low ?? daily[0])?.value ?? ''
   // A price carried into the period is said with its own day.
   const [start, end] = [daily[0], daily[daily.length - 1]]
   const opening = start?.known && start.known !== start.day ? ` (${t('quotesDay', { day: day(start.known) })})` : ''
@@ -78,15 +79,11 @@ export function PriceCurve({ holding: h }: { holding: Holding }) {
             text={price}
             percent
             marks={marks}
+            tick={(value) => decimalText(String(value), i18n.language)}
+            top={top}
           >
             {(from, to) => <Moved holding={h} from={from} to={to} />}
           </Curve>
-          <p className="hint">
-            {t('highest')} {price(high)}
-          </p>
-          <p className="hint">
-            {t('lowest')} {price(low)}
-          </p>
           {marks.length > 0 && (
             <p className="hint curve-key">
               {[false, true].filter((sold) => marks.some((m) => m.hollow === sold)).map((sold) => (

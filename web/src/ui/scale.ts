@@ -1,5 +1,14 @@
 // The scale of a curve: the round values on its side and the months under it.
 import { monthOf, shiftMonth } from '../lib/dateInput'
+import { amountsHidden } from '../theme'
+
+/** Writes the values of the side of a curve of amounts; none while they are hidden. */
+export function moneyTick(language: string): ((value: number) => string) | undefined {
+  if (amountsHidden()) return undefined
+  const format = new Intl.NumberFormat(language, { maximumFractionDigits: 18 })
+  // Written from the text of the number, which says 0.3 where the float holds a hair less.
+  return (value) => format.format(String(value) as `${number}`)
+}
 
 /** 3 to most round values, 1, 2, 2.5 or 5 times a power of ten apart, that hold low and high. */
 export function ticks(low: number, high: number, most = 6): number[] {

@@ -15,6 +15,7 @@ import { Figures } from '../ui/Figures'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import type { Period } from '../ui/points'
+import { moneyTick } from '../ui/scale'
 import { ofCurrency, ThatDay } from '../ui/ThatDay'
 import { Segments } from './Segments'
 
@@ -129,6 +130,7 @@ function History({ line, period, stale, account, level }: {
         say={(value) => <Money value={value} currency={currency} emphasis />}
         text={(value) => formatMoney({ amount: value, currency }, i18n.language)}
         level={currency === account?.currency ? level : undefined}
+        tick={moneyTick(i18n.language)}
       >
         {(from, to) => (
           <>
