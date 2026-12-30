@@ -87,32 +87,52 @@ func (s *Service) contributions(ctx context.Context, tx pgx.Tx, year int) ([]Con
 	if err != nil {
 		return nil, err
 	}
+	var lines []pensionLine
+	var line pensionLine
+	_, err = pgx.ForEachRow(rows, []any{&line.account, &line.currency, &line.holder, &line.sum}, func() error {
+		lines = append(lines, line)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return contributionsOf(lines, year)
+}
+
+// pensionLine is what one 3a account took in during a year, with its one holder when the caller sees it.
+type pensionLine struct {
+	account  uuid.UUID
+	currency string
+	holder   *string
+	sum      string
+}
+
+// contributionsOf adds up the accounts of one holder per currency; only francs have a ceiling.
+func contributionsOf(lines []pensionLine, year int) ([]Contribution, error) {
 	list := []Contribution{}
-	var account uuid.UUID
-	var currency, sum string
-	var holder *string
-	_, err = pgx.ForEachRow(rows, []any{&account, &currency, &holder, &sum}, func() error {
-		paid, err := money.Parse(sum, currency)
+	for _, l := range lines {
+		paid, err := money.Parse(l.sum, l.currency)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		c := Contribution{Paid: paid, Accounts: []uuid.UUID{account}}
-		if holder != nil {
-			if c.User, err = uuid.Parse(*holder); err != nil {
-				return err
+		c := Contribution{Paid: paid, Accounts: []uuid.UUID{l.account}}
+		if l.holder != nil {
+			if c.User, err = uuid.Parse(*l.holder); err != nil {
+				return nil, err
 			}
-			if currency == "CHF" {
+			if l.currency == "CHF" {
 				c.Ceiling = ceiling(year)
 			}
-			i := slices.IndexFunc(list, func(x Contribution) bool { return x.User == c.User && x.Paid.Currency == currency })
+			i := slices.IndexFunc(list, func(x Contribution) bool { return x.User == c.User && x.Paid.Currency == l.currency })
 			if i >= 0 {
-				list[i].Paid, err = list[i].Paid.Add(paid)
-				list[i].Accounts = append(list[i].Accounts, account)
-				return err
+				if list[i].Paid, err = list[i].Paid.Add(paid); err != nil {
+					return nil, err
+				}
+				list[i].Accounts = append(list[i].Accounts, l.account)
+				continue
 			}
 		}
 		list = append(list, c)
-		return nil
-	})
-	return list, err
+	}
+	return list, nil
 }
