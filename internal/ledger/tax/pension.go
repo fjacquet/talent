@@ -48,7 +48,7 @@ type PensionYear struct {
 	Contributions []Contribution `json:"contributions"`
 }
 
-// Pension reads the contributions of a year; 0 is the current one.
+// Pension reads the contributions of a year to the 3a accounts that the caller reads; 0 is the current one.
 func (s *Service) Pension(ctx context.Context, who store.Who, year int) (out PensionYear, err error) {
 	if year != 0 && (year < 1900 || year > 2200) {
 		return out, base.Invalid("year")
