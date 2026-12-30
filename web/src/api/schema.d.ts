@@ -4880,6 +4880,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/markets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The market indices shipped with the program, the same for every family, with about a month of closes. They are asked of the source once a day, in the background: the answer never waits for it */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Markets"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/reports/forecast": {
         parameters: {
             query?: never;
@@ -9838,6 +9878,28 @@ export interface components {
             positions: components["schemas"]["Position"][];
             /** @description Accounts of securities seen at the balance level only; 0 for one account */
             left_out: number;
+        };
+        Markets: {
+            /** @description The indices are being asked: read again */
+            pending: boolean;
+            /** @description Those with something to show */
+            markets: {
+                symbol: string;
+                name: string;
+                /**
+                 * Format: date
+                 * @description Of the last close
+                 */
+                day: string;
+                /** @description The last close over the one before, minus one, with six decimals */
+                ratio: string;
+                /** @description About a month, oldest first; levels of an index, not amounts */
+                closes: {
+                    /** Format: date */
+                    day: string;
+                    price: string;
+                }[];
+            }[];
         };
         Situation: {
             /** Format: date */

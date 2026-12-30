@@ -1,0 +1,4 @@
+# The market indices shown to every family: "symbol;name", and ";crypto" for what is quoted every day.
+^SSMI;SMI
+^GSPC;S&P 500
+BTC-USD;Bitcoin;crypto
