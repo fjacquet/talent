@@ -383,9 +383,14 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		}
 		return v.ID.String()
 	}
+	// The shared account was not yet one of securities when its statements were begun.
+	super("UPDATE talent.account SET type = 'current' WHERE id = $1", f.Joint)
 	jointDone, savingsDone := validate(f.Joint, "82000.13"), validate(f.Savings, "93000.13")
 	// Five francs more than the books hold, so that there is a gap to adjust.
 	jointDraft, emptyDraft := open(f.Joint, "2026-02-28", "82005.13").ID.String(), open(empty, "2026-02-28", "0").ID.String()
+	super("UPDATE talent.account SET type = 'invest' WHERE id = $1", f.Joint)
+	// A gap to adjust on an account that is checked: the loan owes 1000.
+	loanDraft := open(loanID, "2026-02-28", "-995.00").ID.String()
 	s.secrets[2].more = append(s.secrets[2].more, savingsDone)
 	// Bank lines of the shared account, after the days of its statements: {line} is open, and {linkedOp}
 	// holds two others. Written as the superuser, so that they leave no history.
@@ -456,7 +461,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
 		"jointSpent": jointSpent.String(), "jointRefund": jointRefund.String(),
 		"loan": loanID.String(), "newExpense": uuid.NewV7().String(), "newTransfer": uuid.NewV7().String(),
-		"jointDone": jointDone, "savingsDone": savingsDone, "jointDraft": jointDraft, "emptyDraft": emptyDraft,
+		"jointDone": jointDone, "savingsDone": savingsDone, "jointDraft": jointDraft, "emptyDraft": emptyDraft, "loanDraft": loanDraft, "euros": f.Euros.String(),
 		"privatePayee": privatePayee, "sharedPayee": sharedPayee, "payeeLogo": payeeLogo, "sharedLogo": sharedLogo,
 		"privateLogo": privateLogo, "jointLogo": jointLogo, "line": line.String(), "linkedOp": linkedOp.String(),
 		"splitLine": lineB.String(), "done": done.ID.String(), "digest": pending.Digest,

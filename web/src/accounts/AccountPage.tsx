@@ -17,7 +17,7 @@ import { canEdit } from '../operations/actions'
 import { Operations } from '../operations/OperationList'
 import { Page } from '../shell/Page'
 import type { PageAction } from '../shell/PageActions'
-import { StatementLink } from '../statements/StatementLink'
+import { AccountStatementLink } from '../statements/StatementLink'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Confirm } from '../ui/Confirm'
@@ -147,7 +147,7 @@ function Details({ account, accounts, edit }: { account: Account; accounts: Acco
                   {t('enterHere')}
                 </Link>
               )}
-              <StatementLink accountId={account.id} />
+              <AccountStatementLink account={account} />
               <LinesLink accountId={account.id} />
             </div>
           )}

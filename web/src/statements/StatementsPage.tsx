@@ -20,6 +20,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useAction } from '../ui/useAction'
+import { checkable } from './checkable'
 
 type Statements = components['schemas']['Statements']
 
@@ -61,8 +62,10 @@ function List({ account, data }: { account: Account; data: Statements }) {
             {t('statementResume')}
           </Link>
         </Card>
-      ) : (
+      ) : checkable(account) ? (
         canEdit(account) && <Open account={account} proposal={data.proposal} />
+      ) : (
+        <p className="card">{t('error_statement_securities')}</p>
       )}
       <h2>{t('statementsDone')}</h2>
       {done.length === 0 ? (

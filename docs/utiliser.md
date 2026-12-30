@@ -173,7 +173,8 @@ revenu. Le titulaire du compte voit aussi le plafond des salariés affiliés à 
 
 ## Suivre le solde d'un compte
 
-La page d'un compte donne le solde, puis **Saisir une opération** et **Contrôler avec la banque**. Elle montre
+La page d'un compte donne le solde, puis **Saisir une opération** et **Contrôler avec la banque** (pas pour un
+[compte de titres](controler.md)). Elle montre
 la [courbe](#lire-une-courbe) du solde (sur un téléphone, repliée sous **Évolution du solde**), comme celle du
 [patrimoine net](rapports.md#patrimoine-net). Un compte de titres a une courbe par devise, argent et valeur ensemble ; un compte clôturé s'arrête à
 sa clôture. Avec le seul droit « Solde », il n'y a pas de courbe.

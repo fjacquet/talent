@@ -223,9 +223,11 @@ test('a validated statement keeps the opening balance, and says what today becom
   const now = new Date().toLocaleDateString('sv')
   const lastYear = `${Number(now.slice(0, 4)) - 1}-03-12`
   const hundred = { amount: '100', currency: 'CHF' }
-  const id = (await call(page, 'POST', `/spaces/${space}/accounts`, { name: 'Cryptos', type: 'invest', currency: 'CHF', opening_balance: hundred, opening_date: now })).id
+  // Validated before it became an account of securities, which have no new statement.
+  const id = (await call(page, 'POST', `/spaces/${space}/accounts`, { name: 'Cryptos', type: 'current', currency: 'CHF', opening_balance: hundred, opening_date: now })).id
   const statement = await call(page, 'POST', `/spaces/${space}/accounts/${id}/statements`, { to_on: now, closing: hundred })
   await call(page, 'POST', `/spaces/${space}/statements/${statement.id}/close`)
+  await call(page, 'PATCH', `/spaces/${space}/accounts/${id}`, { type: 'invest' })
   await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: id, name: 'Jeton', symbol: 'JET', nature: 'crypto', currency: 'CHF' })
   await page.goto(`/accounts/${id}/trade`)
   await page.getByLabel('Quantité').fill('1')

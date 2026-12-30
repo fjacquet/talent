@@ -247,7 +247,10 @@ func TestRestoreStatementsAndSites(t *testing.T) {
 			`{"to_on":"`+to+`","closing":{"amount":"`+closing+`","currency":"CHF"}}`), http.StatusCreated)["id"].(string)
 	}
 	// The private account: 71000.13 - 41.57. The stage has drafts and validated statements already.
+	// Begun before it was an account of securities.
+	s.superExec(t, "UPDATE talent.account SET type = 'current' WHERE id = $1", s.values["private"])
 	done := open(s.values["private"], "2026-02-28", "70958.56")
+	s.superExec(t, "UPDATE talent.account SET type = 'invest' WHERE id = $1", s.values["private"])
 	c.want(c.do("PUT", s.fill("/spaces/{space}/statements/"+done+"/ticks", holder),
 		s.fill(`{"operation_ids":["{privateOp}"],"ticked":true}`, holder)), http.StatusOK)
 	c.want(c.do("POST", s.fill("/spaces/{space}/statements/"+done+"/close", holder), ""), http.StatusOK)

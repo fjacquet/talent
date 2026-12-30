@@ -60,6 +60,8 @@ type todoAccount struct {
 	// lastLine is the day of the latest thing that a file brought.
 	lastLine, validated, opened Date
 	open                        int
+	// securities: its bank shows a value, not a balance to check.
+	securities bool
 }
 
 // accountTasks says, on today, which accounts to import, to check with the bank and to link.
@@ -72,7 +74,7 @@ func accountTasks(today Date, accounts []todoAccount) (imports []ImportDue, stat
 			imports = append(imports, ImportDue{a.id, a.lastLine})
 		}
 		// Nobody has to check: only what was checked before, or is fed by files.
-		if (a.lastLine != "" || a.validated != "") && a.validated < end && a.opened <= end {
+		if !a.securities && (a.lastLine != "" || a.validated != "") && a.validated < end && a.opened <= end {
 			statements = append(statements, StatementDue{a.id, string(end[:7])})
 		}
 		if a.open > 0 {
@@ -109,7 +111,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		// shortcut: a file of such movements alone, imported by another member, is not told apart from
 		// an entry by hand; a column on trade would tell, when a migration is at hand.
 		rows, err := tx.Query(ctx, `SELECT a.id, coalesce(greatest(l.last, m.day)::text, ''), coalesce(st.to_on::text, ''),
-			p.opening_date::text, coalesce(l.open, 0)
+			p.opening_date::text, coalesce(l.open, 0), a.type = 'invest'
 			FROM account a
 			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+` AND x.level >= $1
 			JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
@@ -133,7 +135,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 			return err
 		}
 		accounts, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (a todoAccount, err error) {
-			err = row.Scan(&a.id, &a.lastLine, &a.validated, &a.opened, &a.open)
+			err = row.Scan(&a.id, &a.lastLine, &a.validated, &a.opened, &a.open, &a.securities)
 			return a, err
 		})
 		if err != nil {

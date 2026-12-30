@@ -133,6 +133,12 @@ func TestTodo(t *testing.T) {
 		if want := 1 - i; savings() != want {
 			t.Errorf("validated to %s: %d asked", to, savings())
 		}
+		// Once an account of securities, it is asked no more, validated statements or not.
+		b.setType(b.Savings, "invest")
+		if savings() != 0 {
+			t.Errorf("an account of securities is asked after %s", to)
+		}
+		b.setType(b.Savings, "current")
 	}
 }
 

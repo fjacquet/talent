@@ -17,6 +17,7 @@ import type { Queue } from './ImportFlow'
 import { reasonKeys, type Outcome, type Reason } from './model'
 import { historyQuery } from './queries'
 import { StatementLink } from '../statements/StatementLink'
+import { checkable } from '../statements/checkable'
 import { UndoImport } from './UndoImport'
 import { negate } from '../operations/entry'
 
@@ -57,11 +58,11 @@ export function Done({ next, which, from }: { next?: () => void; which: Queue; f
       {result?.accounts.map((a) => {
         const gap = add(a.talent, negate(a.bank))
         const same = !/[1-9]/.test(gap.amount)
-        const name = books?.accounts.get(a.account_id)?.name
+        const account = books?.accounts.get(a.account_id)
         return (
           <Card key={a.account_id} className="balances">
             <h2>
-              {name} · {dateText(a.date, i18n.language, { day: 'numeric', month: 'long' })}
+              {account?.name} · {dateText(a.date, i18n.language, { day: 'numeric', month: 'long' })}
             </h2>
             <dl>
               <dt>{t('importInTalent')}</dt>
@@ -81,7 +82,7 @@ export function Done({ next, which, from }: { next?: () => void; which: Queue; f
                 <p className="hint">{t('importGapWhy')}</p>
               </>
             )}
-            {!next && <StatementLink accountId={a.account_id} />}
+            {!next && account && checkable(account) && <StatementLink accountId={a.account_id} />}
           </Card>
         )
       })}

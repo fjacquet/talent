@@ -10,6 +10,7 @@ import (
 
 func TestAccountTasks(t *testing.T) {
 	old, recent, unchecked, checked, fed, young := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	broker := uuid.NewV7()
 	imports, statements, lines := accountTasks("2026-03-15", []todoAccount{
 		// 32 days without a line, and 31.
 		{id: old, lastLine: "2026-02-11", opened: "2020-01-01", validated: "2026-02-28"},
@@ -20,14 +21,16 @@ func TestAccountTasks(t *testing.T) {
 		{id: fed, lastLine: "2026-03-14", opened: "2026-02-28"},
 		// Opened after the last whole month: it has nothing to check yet.
 		{id: young, lastLine: "2026-03-14", opened: "2026-03-01"},
+		// An account of securities is never checked; its files and lines are asked like any other's.
+		{id: broker, securities: true, lastLine: "2026-02-11", opened: "2020-01-01", validated: "2026-01-31", open: 2},
 	})
-	if want := []ImportDue{{old, "2026-02-11"}}; !slices.Equal(imports, want) {
+	if want := []ImportDue{{old, "2026-02-11"}, {broker, "2026-02-11"}}; !slices.Equal(imports, want) {
 		t.Errorf("imports = %v", imports)
 	}
 	if want := []StatementDue{{checked, "2026-02"}, {fed, "2026-02"}}; !slices.Equal(statements, want) {
 		t.Errorf("statements = %v", statements)
 	}
-	if want := []LinesDue{{recent, 3}}; !slices.Equal(lines, want) {
+	if want := []LinesDue{{recent, 3}, {broker, 2}}; !slices.Equal(lines, want) {
 		t.Errorf("lines = %v", lines)
 	}
 }

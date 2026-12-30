@@ -296,7 +296,7 @@ func TestImportOlderFileMayNotMoveTheStart(t *testing.T) {
 	if offered(b.Alice) == nil {
 		t.Fatal("not offered to the holder")
 	}
-	v := b.open(a.ID, ledger.StatementInput{To: "2026-03-31", Closing: amount("CHF", "0")})
+	v := b.openedBefore(a.ID, ledger.StatementInput{To: "2026-03-31", Closing: amount("CHF", "0")})
 	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
 	b.must(err)
 	if e := offered(b.Alice); e != nil {

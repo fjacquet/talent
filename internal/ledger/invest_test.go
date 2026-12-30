@@ -395,8 +395,8 @@ func TestStatementsAndBankLinesWorkOnTheMoneyOfAMovement(t *testing.T) {
 	code(t, b.DeleteTrade(ctx, b.Alice, buy.ID, 1), "operation_linked")
 	_, err = b.UpdateTrade(ctx, b.Alice, buy.ID, 1, deal(h, "2026-02-02", "buy", "10", "90.00", ""))
 	code(t, err, "operation_linked")
-	v, err := b.OpenStatement(ctx, b.Alice, b.Joint, ledger.StatementInput{To: "2026-02-28", Closing: amount("CHF", "400.00")})
-	b.must(err)
+	// Opened before the account was one of securities: it is still ticked and validated.
+	v := b.openedBefore(b.Joint, ledger.StatementInput{To: "2026-02-28", Closing: amount("CHF", "400.00")})
 	_, err = b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{op.ID}, true)
 	b.must(err)
 	_, err = b.CloseStatement(ctx, b.Alice, v.ID)

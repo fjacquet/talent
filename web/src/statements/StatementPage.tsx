@@ -21,6 +21,7 @@ import { useAction } from '../ui/useAction'
 import { useWide } from '../ui/useWide'
 import { SideBySide } from './SideBySide'
 import { useItems, type Books, type View } from './items'
+import { checkable } from './checkable'
 import { BackLink } from '../ui/BackLink'
 
 type Asked = 'adjust' | 'drop' | 'unlock'
@@ -93,7 +94,7 @@ function Screen({ id }: { id: string }) {
     </dl>
   )
   const question = { asking, setAsking }
-  const actions = done ? <Locked view={view} {...question} /> : canEdit(account) && <Actions view={view} none={none} short={wide} {...question} />
+  const actions = done ? <Locked view={view} {...question} /> : canEdit(account) && <Actions view={view} none={none} adjustable={!!account && checkable(account)} short={wide} {...question} />
   return (
     <Page title={t(done ? 'statementValidated' : 'statement', { date: writtenDate(view.to) })} eyebrow={account?.name} head={wide ? back : said}>
       {!wide && back}
@@ -199,7 +200,7 @@ function Items({ view, books, editable, queryKey }: { view: View; books: Books; 
   )
 }
 
-function Actions({ view, none, short, asking, setAsking }: { view: View; none: boolean; short: boolean } & Question) {
+function Actions({ view, none, adjustable, short, asking, setAsking }: { view: View; none: boolean; adjustable: boolean; short: boolean } & Question) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const navigate = useNavigate()
@@ -228,7 +229,7 @@ function Actions({ view, none, short, asking, setAsking }: { view: View; none: b
       >
         {t('statementValidate')}
       </Button>
-      {!none && <Button onPress={() => setAsking('adjust')}>{t('statementAdjust', { amount: gap })}</Button>}
+      {!none && adjustable && <Button onPress={() => setAsking('adjust')}>{t('statementAdjust', { amount: gap })}</Button>}
       {!short && <p className="hint">{t('statementLater')}</p>}
       <Button variant="link" className="danger" onPress={() => setAsking('drop')}>
         {t('statementDrop')}

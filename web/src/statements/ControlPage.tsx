@@ -10,6 +10,7 @@ import { Page } from '../shell/Page'
 import { useTodo } from '../todo/useTodo'
 import { Pending } from '../ui/Pending'
 import { AccountTasks } from './AccountTasks'
+import { checkable } from './checkable'
 
 export function ControlPage() {
   const { t, i18n } = useTranslation()
@@ -20,7 +21,7 @@ export function ControlPage() {
   const due = new Map(todo.data?.statements.map((s) => [s.account_id, s.month]))
   const rows = sections(accounts.data?.accounts ?? [])
     .flatMap((s) => s.accounts)
-    .filter((a) => !a.closed && (a.level === 'edit' || a.level === 'holder'))
+    .filter((a) => checkable(a) && !a.closed && (a.level === 'edit' || a.level === 'holder'))
     .sort((a, b) => Number(due.has(b.id)) - Number(due.has(a.id)))
     .map((account) => {
       const month = due.get(account.id)
