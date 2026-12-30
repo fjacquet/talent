@@ -119,3 +119,38 @@ func TestSearchFromAnAccount(t *testing.T) {
 		t.Errorf("answer %s", got)
 	}
 }
+
+type searchedQuotes struct {
+	noQuotes
+	searched atomic.Int32
+}
+
+func (c *searchedQuotes) Search(context.Context, string) ([]string, error) {
+	c.searched.Add(1)
+	return nil, nil
+}
+
+// The reading of positions starts the choice of the listings; the reading of the accounts does not.
+func TestReadingPositionsChoosesListings(t *testing.T) {
+	for path, want := range map[string]int32{"/spaces/{space}/accounts": 0, "/spaces/{space}/accounts/{joint}/portfolio": 1,
+		"/spaces/{space}/holdings/{jointHolding}": 1} {
+		s := newStage(t, false)
+		source := &searchedQuotes{}
+		s.ledger.Quotes = source
+		var alice store.Who
+		if err := s.db.Super.QueryRow(context.Background(), "SELECT space_id, user_id FROM talent.account_access WHERE account_id = $1",
+			s.values["private"]).Scan(&alice.Space, &alice.User); err != nil {
+			t.Fatal(err)
+		}
+		isin := "CH0000000001"
+		if _, err := s.ledger.UpdateHolding(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]),
+			ledger.HoldingPatch{ISIN: &isin}); err != nil {
+			t.Fatal(err)
+		}
+		res := s.clients[holder].do("GET", s.fill(path, holder), "")
+		s.ledger.WaitQuotes()
+		if res.Code != http.StatusOK || source.searched.Load() != want {
+			t.Errorf("%s: %d, searched %d times", path, res.Code, source.searched.Load())
+		}
+	}
+}

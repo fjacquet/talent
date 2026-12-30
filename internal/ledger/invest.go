@@ -43,6 +43,8 @@ type HoldingPatch struct {
 	QuoteSymbol *string `json:"quote_symbol"`
 	// DismissSplit hides for good the split that the source announces for that day.
 	DismissSplit *Date `json:"dismiss_split"`
+	// asRead, set by the server's own choice of a listing: nothing is written if the holding is no longer so.
+	asRead *Holding
 }
 
 // Trade is one movement. It is what the history keeps of it.
@@ -882,6 +884,11 @@ func (s *Service) UpdateHolding(ctx context.Context, who store.Who, id uuid.UUID
 			return err
 		}
 		next := cur
+		// Under the number of the write: nobody changes the holding until this commits.
+		if p.asRead != nil && cur != *p.asRead {
+			out = cur
+			return nil
+		}
 		if p.Name != nil {
 			next.Name = *p.Name
 		}
