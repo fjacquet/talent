@@ -1,4 +1,4 @@
-package ledger
+package ledger_test
 
 import (
 	"maps"
@@ -6,14 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fjacquet/talent/internal/ledger/export"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/tax"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
-// written fails on what a language of the server lacks, and on the letter that Switzerland does not write.
-func written(t *testing.T, what, text string) {
+// spelled fails on what a language of the server lacks, and on the letter that Switzerland does not write.
+func spelled(t *testing.T, what, text string) {
 	t.Helper()
 	if strings.TrimSpace(text) == "" || strings.ContainsRune(text, 'ß') {
 		t.Errorf("%s: %q", what, text)
@@ -29,7 +30,7 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 	owner := map[string]string{}
 	for _, c := range list {
 		for _, l := range terms.Languages {
-			written(t, c.Name+" "+l, c.In(l))
+			spelled(t, c.Name+" "+l, c.In(l))
 			if other, there := owner[base.LabelKey(c.In(l))]; there && other != c.Name {
 				t.Errorf("%q is both %s and %s", c.In(l), other, c.Name)
 			}
@@ -38,16 +39,16 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 	}
 	for _, c := range tax.TaxCodes {
 		for l, title := range map[string]string{"fr": c.FR, "en": c.EN, "de": c.DE, "it": c.IT} {
-			written(t, c.Code+" "+l, title)
+			spelled(t, c.Code+" "+l, title)
 		}
 	}
-	for _, words := range []map[string]map[string]string{tax.TaxWords, ExportWords} {
+	for _, words := range []map[string]map[string]string{tax.TaxWords, export.ExportWords} {
 		for _, l := range terms.Languages {
 			if got, want := slices.Sorted(maps.Keys(words[l])), slices.Sorted(maps.Keys(words["fr"])); !slices.Equal(got, want) {
 				t.Errorf("%s: words %v, want %v", l, got, want)
 			}
 			for key, word := range words[l] {
-				written(t, key+" "+l, word)
+				spelled(t, key+" "+l, word)
 			}
 			if got, want := strings.Count(words[l]["header"], ";"), strings.Count(words["fr"]["header"], ";"); got != want {
 				t.Errorf("%s: %d columns, want %d", l, got+1, want+1)
@@ -55,7 +56,7 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 		}
 	}
 	for _, l := range terms.Languages {
-		written(t, "notice "+l, Readmes[l])
+		spelled(t, "notice "+l, export.Readmes[l])
 	}
 }
 
