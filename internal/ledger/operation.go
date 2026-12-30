@@ -11,6 +11,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -186,7 +187,7 @@ func (in OperationInput) draft() (o Operation, err error) {
 	}
 	o = Operation{ID: in.ID, Account: in.Account, Amount: in.Amount, OperatedOn: in.OperatedOn, BookedOn: in.BookedOn,
 		ValueOn: in.ValueOn, Note: in.Note, Original: in.Original, Project: in.Project, Version: 1}
-	if o.Payee, err = cleanPayee(in.Payee); err != nil {
+	if o.Payee, err = names.CleanPayee(in.Payee); err != nil {
 		return o, err
 	}
 	if in.Splits == nil {
@@ -239,7 +240,7 @@ func (s *Service) CreateOperation(ctx context.Context, who store.Who, in Operati
 		if o.effective() > latest {
 			o.State = "planned"
 		}
-		if o.PayeeID, o.Payee, err = resolvePayee(ctx, tx, o.Payee); err != nil {
+		if o.PayeeID, o.Payee, err = names.ResolvePayeeTx(ctx, tx, o.Payee); err != nil {
 			return err
 		}
 		if err := s.apply(ctx, tx, seq, "create", nil, &o, 0); err != nil {
@@ -431,7 +432,7 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 	}
 	var payee string
 	if p.Payee != nil {
-		if payee, err = cleanPayee(*p.Payee); err != nil {
+		if payee, err = names.CleanPayee(*p.Payee); err != nil {
 			return out, err
 		}
 	}
@@ -489,7 +490,7 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 			}
 		}
 		if p.Payee != nil && !strings.EqualFold(payee, cur.Payee) {
-			if next.PayeeID, next.Payee, err = resolvePayee(ctx, tx, payee); err != nil {
+			if next.PayeeID, next.Payee, err = names.ResolvePayeeTx(ctx, tx, payee); err != nil {
 				return err
 			}
 		}

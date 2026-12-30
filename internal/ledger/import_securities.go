@@ -15,6 +15,7 @@ import (
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
@@ -414,12 +415,12 @@ func (s *Service) movementLines(ctx context.Context, tx pgx.Tx, r *importRow) ([
 
 // chargeCategory is that of money alone of a file of securities.
 func (s *Service) chargeCategory(d *importDraft, charge string) *uuid.UUID {
-	var names []string
+	var marked []string
 	switch charge {
 	case "tax":
-		names = s.marked(func(c startingCategory) *bool { return c.Withholding })
+		marked = s.Marked(func(c names.StartingCategory) *bool { return c.Withholding })
 	case "income":
-		names = s.marked(func(c startingCategory) *bool { return c.Dividends })
+		marked = s.Marked(func(c names.StartingCategory) *bool { return c.Dividends })
 	case "fee":
 		if d.fees != uuid.Nil() {
 			return &d.fees
@@ -427,7 +428,7 @@ func (s *Service) chargeCategory(d *importDraft, charge string) *uuid.UUID {
 		return nil
 	}
 	for _, c := range d.ordered {
-		if slices.Contains(names, strings.ToLower(c.Name)) {
+		if slices.Contains(marked, strings.ToLower(c.Name)) {
 			return &c.ID
 		}
 	}

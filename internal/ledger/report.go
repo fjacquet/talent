@@ -13,6 +13,7 @@ import (
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -132,11 +133,11 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 			return err
 		}
 		if q.By == "payee" {
-			list, err := loadAliases(ctx, tx)
+			list, err := names.LoadAliasesTx(ctx, tx)
 			if err != nil {
 				return err
 			}
-			parents, children = underAliases(parents, byStart(list), bad)
+			parents, children = underAliases(parents, names.ByStart(list), bad)
 		}
 		out.Currencies, out.OutOfRange = spendingSections(parents, children, bad)
 		return nil

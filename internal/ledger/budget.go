@@ -10,6 +10,7 @@ import (
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -683,7 +684,7 @@ func addBudgetLine(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency st
 		return err
 	}
 	if in.Category != nil {
-		c, err := category(ctx, tx, *in.Category)
+		c, err := names.CategoryTx(ctx, tx, *in.Category)
 		if errors.Is(err, terms.ErrNotFound) {
 			return base.Invalid("category_id")
 		} else if err != nil {

@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
@@ -18,6 +19,18 @@ type (
 	Date          = terms.Date
 	ErrConflict   = terms.ErrConflict
 	ErrRule       = terms.ErrRule
+
+	AliasInput      = names.AliasInput
+	Category        = names.Category
+	CategoryInput   = names.CategoryInput
+	CategoryPatch   = names.CategoryPatch
+	KnownFiles      = names.KnownFiles
+	KnownLabel      = names.KnownLabel
+	LogoChoice      = names.LogoChoice
+	PayeeSuggestion = names.PayeeSuggestion
+	PayeeSummary    = names.PayeeSummary
+	UnknownLabel    = names.UnknownLabel
+	Wanted          = names.Wanted
 )
 
 const (
@@ -36,4 +49,7 @@ var (
 	ErrGone      = terms.ErrGone
 	Languages    = terms.Languages
 	ParseLevel   = terms.ParseLevel
+	Colors       = names.Colors
+	Icons        = names.Icons
+	Titled       = names.Titled
 )

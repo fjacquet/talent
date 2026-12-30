@@ -13,6 +13,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -373,16 +374,16 @@ func taxUncategorized(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, star
 
 // taxCategories are the categories of each heading.
 func (s *Service) taxCategories(ctx context.Context, tx pgx.Tx) (map[string][]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, selectCategories)
+	rows, err := tx.Query(ctx, names.SelectCategories)
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category])
 	if err != nil {
 		return nil, err
 	}
 	out := map[string][]uuid.UUID{}
-	for id, heading := range taxHeadings(list, s.proposedHeadings(list)) {
+	for id, heading := range names.TaxHeadings(list, s.ProposedHeadings(list)) {
 		out[heading] = append(out[heading], id)
 	}
 	return out, nil

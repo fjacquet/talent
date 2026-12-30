@@ -13,6 +13,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -282,7 +283,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	out.Operations = []Operation{}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if f.Alias != nil {
-			if w.args[q.aliasAt], err = payeesOf(ctx, tx, *f.Alias); err != nil {
+			if w.args[q.aliasAt], err = names.PayeesOfTx(ctx, tx, *f.Alias); err != nil {
 				return err
 			}
 		}

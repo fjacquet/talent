@@ -15,6 +15,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -38,17 +39,17 @@ type Document struct {
 	Family     ExportFamily      `json:"family"`
 	Members    []accounts.Member `json:"members"`
 	// Former are those who left and whose names the history still shows.
-	Former     []ExportPerson    `json:"former_members"`
-	Categories []ExportCategory  `json:"categories"`
-	Projects   []ExportProject   `json:"projects,omitempty"`
-	Known      []ExportKnownRow  `json:"known_labels"`
-	Aliases    []PayeeAlias      `json:"payee_aliases,omitempty"`
-	Sites      []ExportSite      `json:"known_sites"`
-	Payees     []ExportPayee     `json:"payees"`
-	Accounts   []ExportAccount   `json:"accounts"`
-	Imports    []ExportImport    `json:"imports"`
-	Statements []ExportStatement `json:"statements"`
-	Schedules  []ExportSchedule  `json:"schedules"`
+	Former     []ExportPerson     `json:"former_members"`
+	Categories []ExportCategory   `json:"categories"`
+	Projects   []ExportProject    `json:"projects,omitempty"`
+	Known      []ExportKnownRow   `json:"known_labels"`
+	Aliases    []names.PayeeAlias `json:"payee_aliases,omitempty"`
+	Sites      []ExportSite       `json:"known_sites"`
+	Payees     []ExportPayee      `json:"payees"`
+	Accounts   []ExportAccount    `json:"accounts"`
+	Imports    []ExportImport     `json:"imports"`
+	Statements []ExportStatement  `json:"statements"`
+	Schedules  []ExportSchedule   `json:"schedules"`
 	// Budgets are those the person sees, and Goals their own.
 	Budgets    []ExportBudget     `json:"budgets"`
 	Goals      []ExportGoal       `json:"goals"`
@@ -76,7 +77,7 @@ type ExportPerson struct {
 
 // ExportCategory adds what the search for the sites of merchants asks of a category.
 type ExportCategory struct {
-	Category
+	names.Category
 	Shops  bool `json:"shops"`
 	People bool `json:"people"`
 }
@@ -847,7 +848,7 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 	words := exportWords[language]
 	categories, names := map[uuid.UUID]string{}, map[string]string{}
 	for _, c := range doc.Categories {
-		categories[c.ID] = cmp.Or(s.namesOf(c.Name)[language], c.Name)
+		categories[c.ID] = cmp.Or(s.NamesOf(c.Name)[language], c.Name)
 	}
 	for _, a := range doc.Accounts {
 		names[a.ID.String()] = a.Name

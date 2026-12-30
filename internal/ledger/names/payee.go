@@ -1,4 +1,4 @@
-package ledger
+package names
 
 import (
 	"context"
@@ -16,8 +16,8 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// cleanPayee accepts an empty name, which means no payee.
-func cleanPayee(name string) (string, error) {
+// CleanPayee accepts an empty name, which means no payee.
+func CleanPayee(name string) (string, error) {
 	if strings.TrimSpace(name) == "" {
 		return "", nil
 	}
@@ -28,20 +28,20 @@ func cleanPayee(name string) (string, error) {
 	return clean, nil
 }
 
-// resolvePayee reuses a payee that the caller sees, else makes a private one of theirs. Row-level
+// ResolvePayeeTx reuses a payee that the caller sees, else makes a private one of theirs. Row-level
 // security hides the private ones of the others, so nothing tells that they exist.
-func resolvePayee(ctx context.Context, tx pgx.Tx, name string) (*uuid.UUID, string, error) {
+func ResolvePayeeTx(ctx context.Context, tx pgx.Tx, name string) (*uuid.UUID, string, error) {
 	if name == "" {
 		return nil, "", nil
 	}
 	var id uuid.UUID
 	var stored string
-	err := tx.QueryRow(ctx, payeeByName("$1"), name).Scan(&id, &stored)
+	err := tx.QueryRow(ctx, PayeeByName("$1"), name).Scan(&id, &stored)
 	if errors.Is(err, pgx.ErrNoRows) {
 		id, stored = uuid.NewV7(), name
 		_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) VALUES ("+base.CurSpace+", $1, $2, "+base.CurUser+")", id, name)
 		if err == nil {
-			err = takeKnownLogos(ctx, tx, []uuid.UUID{id}, []string{name})
+			err = TakeKnownLogosTx(ctx, tx, []uuid.UUID{id}, []string{name})
 		}
 	}
 	if err != nil {
@@ -50,16 +50,16 @@ func resolvePayee(ctx context.Context, tx pgx.Tx, name string) (*uuid.UUID, stri
 	return &id, stored, nil
 }
 
-// payeeByName finds the payee that a name leads to: one of that name, else the target of a merged one.
-func payeeByName(name string) string {
+// PayeeByName finds the payee that a name leads to: one of that name, else the target of a merged one.
+func PayeeByName(name string) string {
 	return `SELECT t.id, t.name FROM ` + payeeTargets + `
 		WHERE p.space_id = ` + base.CurSpace + ` AND lower(p.name) = lower(` + name + `)
 		ORDER BY ` + payeeChoice + ` LIMIT 1`
 }
 
-// payeesByName is payeeByName for the names of the array $1 in one join: a lookup a name scans every
+// PayeesByName is payeeByName for the names of the array $1 in one join: a lookup a name scans every
 // payee each time. It gives the name asked, then the id and name of its payee.
-const payeesByName = `SELECT DISTINCT ON (n.name) n.name, t.id, t.name FROM unnest($1::text[]) n(name)
+const PayeesByName = `SELECT DISTINCT ON (n.name) n.name, t.id, t.name FROM unnest($1::text[]) n(name)
 	JOIN ` + payeeTargets + ` ON p.space_id = ` + base.CurSpace + ` AND lower(p.name) = lower(n.name)
 	ORDER BY n.name, ` + payeeChoice
 
@@ -89,7 +89,7 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 	}
 	prefix = norm.NFC.String(prefix)
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		if list, err = s.suggest(ctx, tx, prefix, 10); err != nil {
+		if list, err = s.SuggestTx(ctx, tx, prefix, 10); err != nil {
 			return err
 		}
 		return s.usual(ctx, tx, list)
@@ -97,7 +97,7 @@ func (s *Service) SuggestPayees(ctx context.Context, who store.Who, prefix strin
 	return list, err
 }
 
-func (s *Service) suggest(ctx context.Context, tx pgx.Tx, prefix string, limit int) ([]PayeeSuggestion, error) {
+func (s *Service) SuggestTx(ctx context.Context, tx pgx.Tx, prefix string, limit int) ([]PayeeSuggestion, error) {
 	// Two payees may share a name: they are one suggestion.
 	rows, err := tx.Query(ctx, `WITH used AS (
 			  SELECT lower(p.name) AS key, count(*) AS n, max(o.op_date) AS day,

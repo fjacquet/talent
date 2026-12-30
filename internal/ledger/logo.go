@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -30,9 +31,9 @@ func (s *Service) mayChangeLogo(ctx context.Context, tx pgx.Tx, of LogoOf, id uu
 			return err
 		}
 	} else {
-		sql = "SELECT EXISTS (SELECT FROM payee WHERE space_id = " + base.CurSpace + " AND id = $1" + ownName + ")"
+		sql = "SELECT EXISTS (SELECT FROM payee WHERE space_id = " + base.CurSpace + " AND id = $1" + names.OwnName + ")"
 		if !s.db.SkipAccessChecks() {
-			sql = "SELECT $1 IN (" + seenPayee + ownName + ")"
+			sql = "SELECT $1 IN (" + names.SeenPayee + names.OwnName + ")"
 		}
 	}
 	var seen bool

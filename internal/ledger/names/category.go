@@ -1,4 +1,4 @@
-package ledger
+package names
 
 import (
 	"cmp"
@@ -66,7 +66,7 @@ type CategoryPatch struct {
 	Parent *uuid.UUID
 }
 
-const selectCategories = "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), fixed FROM category WHERE space_id = " + base.CurSpace
+const SelectCategories = "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), fixed FROM category WHERE space_id = " + base.CurSpace
 
 // checkLook refuses an icon or a color that is not of the lists; nil is one that is not given.
 func checkLook(icon, color *string) error {
@@ -82,19 +82,19 @@ func checkLook(icon, color *string) error {
 // Categories lists the categories of the space.
 func (s *Service) Categories(ctx context.Context, who store.Who) (list []Category, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")
+		rows, err := tx.Query(ctx, SelectCategories+" ORDER BY name, id")
 		if err != nil {
 			return err
 		}
 		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
 		return err
 	})
-	s.translate(list)
+	s.Translate(list)
 	return list, err
 }
 
-func category(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) {
-	rows, err := tx.Query(ctx, selectCategories+" AND id = $1", id)
+func CategoryTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) {
+	rows, err := tx.Query(ctx, SelectCategories+" AND id = $1", id)
 	if err != nil {
 		return Category{}, err
 	}
@@ -105,7 +105,7 @@ func category(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) {
 	return c, err
 }
 
-func addCategory(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
+func AddCategoryTx(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
 	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, fixed) VALUES ("+base.CurSpace+
 		", $1, $2, $3, $4, $5, $6, nullif($7, ''), $8)", c.ID, c.Name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax, c.Fixed)
 	if err != nil {
@@ -124,13 +124,13 @@ func (s *Service) CreateCategory(ctx context.Context, who store.Who, in Category
 	if !slices.Contains(senses, in.Sense) {
 		return out, base.Invalid("sense")
 	}
-	if !slices.Contains(taxChoices, in.Tax) {
+	if !slices.Contains(TaxChoices, in.Tax) {
 		return out, base.Invalid("tax")
 	}
 	if err := checkLook(&out.Icon, &out.Color); err != nil {
 		return out, err
 	}
-	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error { return addCategory(ctx, tx, seq, out) })
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error { return AddCategoryTx(ctx, tx, seq, out) })
 	return out, err
 }
 
@@ -144,14 +144,14 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 	if p.Sense != nil && !slices.Contains(senses, *p.Sense) {
 		return out, base.Invalid("sense")
 	}
-	if p.Tax != nil && !slices.Contains(taxChoices, *p.Tax) {
+	if p.Tax != nil && !slices.Contains(TaxChoices, *p.Tax) {
 		return out, base.Invalid("tax")
 	}
 	if err := checkLook(p.Icon, p.Color); err != nil {
 		return out, err
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		before, err := category(ctx, tx, id)
+		before, err := CategoryTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -164,7 +164,7 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		if out, err = category(ctx, tx, id); err != nil {
+		if out, err = CategoryTx(ctx, tx, id); err != nil {
 			return err
 		}
 		return base.Record(ctx, tx, seq, base.Change{Object: "category", ID: id, Action: "update", Before: before, After: out})
@@ -176,7 +176,7 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 // included, and answers the same whether there were any.
 func (s *Service) DeleteCategory(ctx context.Context, who store.Who, id uuid.UUID, replacement *uuid.UUID) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		before, err := category(ctx, tx, id)
+		before, err := CategoryTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -185,7 +185,7 @@ func (s *Service) DeleteCategory(ctx context.Context, who store.Who, id uuid.UUI
 			" AND category_id = $1 AND EXISTS (SELECT FROM category WHERE space_id = "+base.CurSpace+" AND id = $2)", id, replacement); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, moveAliases, id, replacement); err != nil {
+		if _, err := tx.Exec(ctx, MoveAliases, id, replacement); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "SELECT move_rules($1, $2, $3)", id, replacement, seq); err != nil {

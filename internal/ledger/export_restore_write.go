@@ -9,6 +9,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -64,7 +65,7 @@ func (r *restoring) categories() error {
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(taxChoices, c.Tax) {
+		if !slices.Contains(names.TaxChoices, c.Tax) {
 			return base.Invalid("tax")
 		}
 		exec("INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, fixed, shops, people) VALUES ("+base.CurSpace+
@@ -82,10 +83,10 @@ func (r *restoring) categories() error {
 		exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+base.CurSpace+
 			", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, base.LabelKey(k.Label), k.Label, k.Category, k.Position)
 	}
-	taken := aliases{}
+	taken := names.AliasIndex{}
 	for _, a := range d.Aliases {
-		in := AliasInput{a.Name, a.Starts, a.Category}
-		if err := in.check(); err != nil {
+		in := names.AliasInput{Name: a.Name, Starts: a.Starts, Category: a.Category}
+		if err := in.Check(); err != nil {
 			return err
 		}
 		for _, start := range in.Starts {
@@ -219,7 +220,7 @@ func (r *restoring) payees() error {
 		return 1
 	}
 	for _, p := range slices.SortedStableFunc(slices.Values(d.Payees), func(a, b ExportPayee) int { return merged(a) - merged(b) }) {
-		name, err := cleanPayee(p.Name)
+		name, err := names.CleanPayee(p.Name)
 		if err != nil {
 			return err
 		}

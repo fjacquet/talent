@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -192,14 +193,14 @@ func (d *importDraft) makeCategories(ctx context.Context, tx pgx.Tx, seq int64) 
 			continue
 		}
 		if p.New {
-			c := Category{ID: uuid.NewV7(), Name: p.Name, Sense: "both", Icon: Icons[0], Color: Colors[0]}
+			c := names.Category{ID: uuid.NewV7(), Name: p.Name, Sense: "both", Icon: names.Icons[0], Color: names.Colors[0]}
 			switch {
 			case !p.in:
 				c.Sense = "expense"
 			case !p.out:
 				c.Sense = "income"
 			}
-			if err := addCategory(ctx, tx, seq, c); err != nil {
+			if err := names.AddCategoryTx(ctx, tx, seq, c); err != nil {
 				return err
 			}
 			d.categories[c.ID], p.Category = c, &c.ID

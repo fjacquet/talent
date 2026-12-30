@@ -8,6 +8,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -27,9 +28,9 @@ const (
 type Copy struct {
 	User uuid.UUID `json:"user"`
 	accounts.Accounts
-	Categories []Category        `json:"categories"`
-	Payees     []PayeeSuggestion `json:"payees"`
-	Operations []Operation       `json:"operations"`
+	Categories []names.Category        `json:"categories"`
+	Payees     []names.PayeeSuggestion `json:"payees"`
+	Operations []Operation             `json:"operations"`
 	// From is the day from which every operation is there.
 	From terms.Date `json:"from"`
 }
@@ -49,15 +50,15 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		if err = out.Accounts.Sum(); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, selectCategories+" ORDER BY name, id")
+		rows, err := tx.Query(ctx, names.SelectCategories+" ORDER BY name, id")
 		if err != nil {
 			return err
 		}
-		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category]); err != nil {
+		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category]); err != nil {
 			return err
 		}
-		s.translate(out.Categories)
-		if out.Payees, err = s.suggest(ctx, tx, "", copyPayees); err != nil {
+		s.Translate(out.Categories)
+		if out.Payees, err = s.SuggestTx(ctx, tx, "", copyPayees); err != nil {
 			return err
 		}
 		// One more than the limit tells whether some are left out.

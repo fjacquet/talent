@@ -15,6 +15,7 @@ import (
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -445,8 +446,8 @@ func recordTrade(ctx context.Context, tx pgx.Tx, seq int64, action string, old, 
 // an expense. With no tax, or with money in another currency than the holding's, where neither would be
 // known without converting, one line of what was received. was are the lines to keep the categories of.
 func (s *Service) dividendLines(ctx context.Context, tx pgx.Tx, d draftTrade, was []Split) (out []Split, err error) {
-	dividend := s.marked(func(c startingCategory) *bool { return c.Dividends })
-	tax := s.marked(func(c startingCategory) *bool { return c.Withholding })
+	dividend := s.Marked(func(c names.StartingCategory) *bool { return c.Dividends })
+	tax := s.Marked(func(c names.StartingCategory) *bool { return c.Withholding })
 	line := func(amount money.Money, names []string, never string) error {
 		l := Split{ID: uuid.NewV7(), Kind: "category", Amount: amount}
 		i := slices.IndexFunc(was, func(x Split) bool { return x.Amount.Amount.Sign() == amount.Amount.Sign() })
