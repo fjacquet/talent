@@ -148,6 +148,12 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/reports/forecast", "/spaces/{space}/reports/forecast?months=12", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/leeway", "/spaces/{space}/reports/leeway", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"GET /api/v1/spaces/{space}/reports/rhythm", "/spaces/{space}/reports/rhythm", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	// So is an alias; the payees it takes are those one sees.
+	{"GET /api/v1/spaces/{space}/payee-aliases", "/spaces/{space}/payee-aliases", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
+	{"POST /api/v1/spaces/{space}/payee-aliases", "/spaces/{space}/payee-aliases", `{"name":"New","starts":["new shop"]}`, [people]int{201, 201, 201, 201, 201, 201, 201, 404, 404, 401}},
+	{"PUT /api/v1/spaces/{space}/payee-aliases/{id}", "/spaces/{space}/payee-aliases/{alias}", `{"name":"Modele","starts":["modele"]}`, [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/payee-aliases/{id}", "/spaces/{space}/payee-aliases/{alias}", "", [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/payee-aliases/refused", "/spaces/{space}/payee-aliases/refused", `{"start":"new"}`, [people]int{204, 204, 204, 204, 204, 204, 204, 404, 404, 401}},
 	// A project is the family's, as a category is; its sums are of what one reads.
 	{"GET /api/v1/spaces/{space}/projects", "/spaces/{space}/projects", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"POST /api/v1/spaces/{space}/projects", "/spaces/{space}/projects", `{"name":"New","amount":{"amount":"100","currency":"CHF"}}`, [people]int{201, 201, 201, 201, 201, 201, 201, 404, 404, 401}},

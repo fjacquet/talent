@@ -1,6 +1,6 @@
 // Settings > Payees: search, rename, logo, merge. Names that look alike are put together first.
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -18,6 +18,8 @@ import { LogoPicker, logoUrl } from '../ui/LogoPicker'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
+import { AliasForm, Proposals, type Draft } from './Aliases'
+import { aliasesQuery } from './payeeAlias'
 import { MergeDialog } from './Merge'
 import { fold } from '../lib/fold'
 
@@ -31,13 +33,18 @@ export function Payees() {
     queryFn: async () => (await api.GET('/spaces/{space}/payees/all', { params: { path: { space: space.id } } })).data!.payees,
   })
   const categories = useQuery(categoriesQuery(space.id))
+  const aliases = useQuery(aliasesQuery(space.id))
+  const [draft, setDraft] = useState<Draft>()
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState<string>()
   const shown = (query.data ?? []).filter((p) => fold(p.name).includes(fold(search.trim())))
   const groups = new Map<string, Payee[]>()
-  for (const p of shown) if (p.key) groups.set(p.key, [...(groups.get(p.key) ?? []), p])
+  // Under an alias, or among the others: never twice.
+  const under = Map.groupBy(shown.filter((p) => p.alias_id), (p) => p.alias_id!)
+  const free = shown.filter((p) => !p.alias_id)
+  for (const p of free) if (p.key) groups.set(p.key, [...(groups.get(p.key) ?? []), p])
   const similar = [...groups.values()].filter((g) => g.length > 1)
-  const rest = shown.filter((p) => (groups.get(p.key)?.length ?? 0) < 2)
+  const rest = free.filter((p) => (groups.get(p.key)?.length ?? 0) < 2)
   const current = query.data?.find((p) => p.id === open)
   const usual = (p: Payee) => categories.data?.find((c) => c.id === p.category_id)
   const list = (rows: Payee[], label: string) => (
@@ -61,13 +68,13 @@ export function Payees() {
     </ul>
   )
   return (
-    <Page title={t('payees')}>
+    <Page title={t('payees')} actions={[{ label: t('newAlias'), icon: Plus, onPress: () => setDraft({ name: '', starts: [] }) }]}>
       <Link to="/settings" className="back">
         <ChevronLeft aria-hidden="true" />
         {t('navSettings')}
       </Link>
-      {!query.data || !categories.data ? (
-        <Pending queries={[query, categories]} />
+      {!query.data || !categories.data || !aliases.data ? (
+        <Pending queries={[query, categories, aliases]} />
       ) : query.data.length === 0 ? (
         <p className="card">{t('payeesNone')}</p>
       ) : (
@@ -77,16 +84,37 @@ export function Payees() {
             <input type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
           </label>
           {shown.length === 0 && <p className="card">{t('noMatch')}</p>}
+          {!search.trim() && <Proposals proposals={aliases.data.proposals} onOpen={setDraft} />}
+          {aliases.data.aliases
+            // One without payee in sight is still there to change.
+            .filter((a) => under.has(a.id) || fold(a.name).includes(fold(search.trim())))
+            .map((a) => (
+              <section key={a.id} aria-label={a.name}>
+                <h2>
+                  {a.name} <small className="hint">{t('payeeAlias')}</small>
+                </h2>
+                <Button aria-label={`${t('edit')} : ${a.name}`} onPress={() => setDraft(a)}>
+                  {t('edit')}
+                </Button>
+                {under.has(a.id) && (
+                  <details open={!!search.trim() || undefined}>
+                    <summary>{t('aliasPayees', { count: under.get(a.id)!.length })}</summary>
+                    {list(under.get(a.id)!, a.name)}
+                  </details>
+                )}
+              </section>
+            ))}
           {similar.length > 0 && (
             <>
               <h2>{t('payeesSimilar')}</h2>
               {similar.map((g) => list(g, `${t('payeesSimilar')} : ${g[0].name}`))}
-              {rest.length > 0 && <h2>{t('payeesAll')}</h2>}
             </>
           )}
+          {rest.length > 0 && rest.length < shown.length && <h2>{t('payeesAll')}</h2>}
           {rest.length > 0 && list(rest, t('payees'))}
         </>
       )}
+      {draft && <AliasForm key={draft.id ?? draft.name} alias={draft} payees={query.data?.map((p) => p.name) ?? []} onClose={() => setDraft(undefined)} />}
       {current && <Editor key={current.id} payee={current} all={query.data!} usual={usual(current)} onClose={() => setOpen(undefined)} />}
     </Page>
   )

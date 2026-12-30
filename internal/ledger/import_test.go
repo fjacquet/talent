@@ -601,11 +601,11 @@ func TestCategoryOfAnImportedRow(t *testing.T) {
 	}
 }
 
-// The name of a payee is short; the shop and its town are still found by what the bank wrote.
+// The number of a card terminal, which the name of the payee leaves out, is found by what the bank wrote.
 func TestSearchReadsWhatTheBankWrote(t *testing.T) {
 	b := newBook(t)
-	p, _ := b.load(b.Alice, camt(ibanJoint, 100000, 1, 31, []bankEntry{{2, -5000, "R1", "PMT CARTE COOP-2231 MONTREUX"}, {5, -700, "R2", "PMT CARTE BAKER"}}))
-	if p.Rows[0].Payee != "Coop" {
+	p, _ := b.load(b.Alice, camt(ibanJoint, 100000, 1, 31, []bankEntry{{2, -5000, "R1", "PMT CARTE COOP-2231 MONTREUX"}, {3, -900, "R3", "PMT CARTE SHELL 45210"}, {5, -700, "R2", "PMT CARTE BAKER"}}))
+	if p.Rows[0].Payee != "Coop-2231 Montreux" {
 		t.Fatalf("payee = %q", p.Rows[0].Payee)
 	}
 	found := func(who store.Who, text string) int {
@@ -613,7 +613,7 @@ func TestSearchReadsWhatTheBankWrote(t *testing.T) {
 		b.must(err)
 		return page.Count
 	}
-	for text, want := range map[string]int{"montreux": 1, "2231": 1, "coop": 1, "pmt carte": 2, "sion": 0} {
+	for text, want := range map[string]int{"montreux": 1, "2231": 1, "coop": 1, "pmt carte": 3, "45210": 1, "sion": 0} {
 		if got := found(b.Alice, text); got != want {
 			t.Errorf("%q: %d found, want %d", text, got, want)
 		}

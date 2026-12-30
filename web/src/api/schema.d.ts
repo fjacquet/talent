@@ -2557,6 +2557,8 @@ export interface paths {
                     /** @description The category lines of one side, as the reports have them; the totals are theirs */
                     side?: "spent" | "received";
                     project?: string;
+                    /** @description The payees that this alias takes */
+                    alias?: string;
                     /** @description With line: what that line of the budget counts in the period that holds date; with state planned, what is still planned there, and the totals are theirs */
                     budget?: string;
                     /** @description A line of the budget, or none for what was spent and no line takes, over the days that outside of the budget covers */
@@ -5247,6 +5249,201 @@ export interface paths {
                 422: components["responses"]["Refused"];
             };
         };
+        trace?: never;
+    };
+    "/spaces/{space}/payee-aliases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The names above payees that the family keeps, and others that the names one sees suggest */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            aliases: components["schemas"]["PayeeAlias"][];
+                            proposals: components["schemas"]["AliasProposal"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Create an alias */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PayeeAliasInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/payee-aliases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace what an alias says */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PayeeAliasInput"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        post?: never;
+        /** Delete an alias; its payees and their operations are as before it */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/payee-aliases/refused": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Never propose this start to the caller again */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        start: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Kept */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/spaces/{space}/budgets": {
@@ -8866,6 +9063,11 @@ export interface components {
             logo?: string;
             /** @description The same for names that look alike */
             key: string;
+            /**
+             * Format: uuid
+             * @description The alias that takes it
+             */
+            alias_id?: string;
         };
         PayeeSuggestion: {
             name: string;
@@ -8907,6 +9109,8 @@ export interface components {
             children?: components["schemas"]["ReportRow"][];
             /** @description The lines of the parent category itself */
             direct?: boolean;
+            /** @description The id is that of an alias, and the children are the payees it takes */
+            alias?: boolean;
         };
         ReportSection: {
             total: components["schemas"]["Money"];
@@ -9092,6 +9296,35 @@ export interface components {
                 /** Format: date */
                 opened_on: string;
             }[];
+        };
+        PayeeAlias: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description It takes the payees whose name begins with one of them, in whole words; the longest start of all aliases decides */
+            starts: string[];
+            /**
+             * Format: uuid
+             * @description Proposed for what it takes
+             */
+            category_id?: string;
+        };
+        PayeeAliasInput: {
+            name: string;
+            /** @description Kept without case, accents nor signs; one start is in one alias */
+            starts: string[];
+            /** Format: uuid */
+            category_id?: string | null;
+        };
+        AliasProposal: {
+            name: string;
+            start: string;
+            /** Format: uuid */
+            category_id?: string;
+            /** @description Five of the names at most */
+            payees: string[];
+            /** @description Of all these names */
+            count: number;
         };
         Project: {
             /** Format: uuid */
@@ -10650,7 +10883,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_amounts`, `transfer_lines`, `currency_mismatch`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer`, `claim_over_left`, `claim_over_refund` or `statement_securities` (an account of securities has no new statement and no adjustment) */
+        /** @description `amount_scale`, `amount_range`, `before_opening`, `category_depth`, `category_replacement`, `operation_unbalanced`, `transfer_invalid`, `transfer_accounts`, `transfer_amounts`, `transfer_lines`, `currency_mismatch`, `alias_start_taken`, `date_in_future`, `allocation_sum`, `operation_linked`, `period_locked`, `opening_locked`, `merge_private`, `several_lines`, `adjustment_repeated`, `oversold`, `not_invest`, `not_a_provision`, `already_set_aside`, `nothing_to_set_aside` or `statement_period`, `loan_terms`, `loan_parts`, `loan_transfer`, `claim_over_left`, `claim_over_refund` or `statement_securities` (an account of securities has no new statement and no adjustment) */
         Refused: {
             headers: {
                 [name: string]: unknown;

@@ -303,8 +303,9 @@ func (h header) get(record []string, name string) string {
 var (
 	paymentPrefix = regexp.MustCompile(`(?i)^(PMT CARTE|PMT TWINT|BCV-NET|VIRT BANC)\s+`)
 	cardMask      = regexp.MustCompile(`(?i)\s*(\d{4,6})?(X{4,}|\*{4,})[\s-]*\d{0,4}\b`)
-	// a shop or terminal number after a name, with the town that may follow it
-	shopNumber = regexp.MustCompile(`^(.*\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})(?:[\s,]+[\p{L}. -]+)?$`)
+	// A number after a name, with the place that may follow it. With a place and short, it is that of a shop;
+	// else it may be a reference, another one on each payment.
+	shopNumber = regexp.MustCompile(`^(.*\p{L}{2}.*?)(?:-(\d{2,})|\s+(\d{4,}))([\s,]+[\p{L}. -]+)?$`)
 	// the same where more may be lost: names are compared by it, never written
 	anyNumber = regexp.MustCompile(`^(.*?\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})\b.*$`)
 	// The town and the country that a card payment writes after the name. A closed list: SA, AG, CO, SE and LI are
@@ -370,7 +371,7 @@ func CleanPayee(text string) string {
 		s = t
 	}
 	s = intermediary.ReplaceAllString(s, "$1")
-	if m := shopNumber.FindStringSubmatch(s); m != nil {
+	if m := shopNumber.FindStringSubmatch(s); m != nil && (m[4] == "" || len(m[2]+m[3]) > 5) {
 		s = strings.TrimSpace(m[1])
 	}
 	if strings.ContainsFunc(s, unicode.IsUpper) && !strings.ContainsFunc(s, unicode.IsLower) {

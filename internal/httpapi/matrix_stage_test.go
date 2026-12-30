@@ -305,6 +305,11 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An alias is known to the family; which payees it takes is not.
+	alias, err := w.ledger.CreateAlias(ctx, f.Alice, ledger.AliasInput{Name: "Modele", Starts: []string{"modele"}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := w.db.Super.Exec(ctx, "UPDATE talent.operation SET project_id = $1 WHERE id = ANY($2::uuid[])", project,
 		[]string{ops[f.Joint.String()], ops[f.Private.String()]}); err != nil {
 		t.Fatal(err)
@@ -468,6 +473,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		"privateSeries": series["privateSeries"], "jointSeries": series["jointSeries"],
 		"transferSeries": series["transferSeries"],
 		"project":        project.String(),
+		"alias":          alias.String(),
 		"budget":         budget.String(), "budgetLine": budgetLine, "goal": goal.String(), "savedReport": saved.String(),
 		"rule": rule.Rule.ID.String(),
 		"camt": base64.StdEncoding.EncodeToString(camtFile(s.secrets[0].iban, "2026-02-05", "-4.00", "their own"))}
@@ -540,7 +546,7 @@ func (s *stage) ledgerState(t *testing.T) (state string) {
 	for _, table := range []string{"space", "membership", "account", "account_private", "account_access", "account_view", "category",
 		"payee", "operation", "split", "change_log", "logo", "known_site", "import", "import_account", "import_row", "bank_line", "allocation", "history_entry", "statement", "statement_tick", "merge", "schedule", "schedule_occurrence",
 		"budget", "budget_account", "budget_share", "budget_line", "budget_amount", "goal", "holding", "trade", "price", "quote", "quote_split", "saved_report", "saved_report_account", "import_rule",
-		"loan", "loan_rate", "loan_payer", "loan_record", "claim", "claim_part", "regular_ignored", "project"} {
+		"loan", "loan_rate", "loan_payer", "loan_record", "claim", "claim_part", "regular_ignored", "project", "payee_alias", "payee_alias_refused"} {
 		var rows string
 		err := s.db.Super.QueryRow(context.Background(),
 			"SELECT coalesce(string_agg(x::text, ';' ORDER BY x::text), '') FROM talent."+table+" x").Scan(&rows)

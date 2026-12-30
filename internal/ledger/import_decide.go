@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/money"
+	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -1175,8 +1176,11 @@ func (r *importRow) fits() {
 func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 	row := r.data.Row
 	sense := senseOf(*r.amount)
-	if id, ok := used[strings.ToLower(r.payee)]; ok {
-		r.category = &id
+	// A shop without a use of its own takes that of the chain: "Coop" for "Coop-2231 Montreux".
+	for _, name := range []string{statement.Alike(r.payee), r.payee} {
+		if id, ok := used[strings.ToLower(name)]; ok {
+			r.category = &id
+		}
 	}
 	if row.Category != "" {
 		want := labelKey(row.Category)
@@ -1289,7 +1293,7 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 			r.payee = r.rule.Payee
 		}
 		if r.payee != "" {
-			payees = append(payees, strings.ToLower(r.payee))
+			payees = append(payees, strings.ToLower(r.payee), strings.ToLower(statement.Alike(r.payee)))
 		}
 	}
 	held, err := s.fingerprints(ctx, tx, d)

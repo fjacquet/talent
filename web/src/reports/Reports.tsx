@@ -1,7 +1,7 @@
 // Spent and received by category, payee or account. Every row opens its operations.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Printer, Save } from 'lucide-react'
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api/client'
@@ -147,7 +147,7 @@ export function Reports() {
     if (of.to) query.set('to', of.to)
     if (among) query.set('among', among.join(','))
     if (by === 'account') query.set('account', row.id!)
-    else if (by === 'payee') query.set('payee', row.id ?? 'none')
+    else if (by === 'payee') query.set(row.alias ? 'alias' : 'payee', row.id ?? 'none')
     else {
       query.set('category', row.id ?? 'none')
       if (row.children) query.set('subcategories', 'true')
@@ -288,7 +288,9 @@ export function Reports() {
           {report.data.currencies.map((figures) => {
             const { currency } = figures
             const section = figures[side]
-            const row = (r: Row) => {
+            const row = (r: Row): ReactNode => {
+              // The payee says more than an alias that took it alone.
+              if (r.alias && r.children?.length === 1) return row(r.children[0])
               // A share of the total; a row or a total that refunds turned around has none.
               const total = new D(section.total.amount)
               const share = total.gt(0) && new D(r.total.amount).gt(0) ? new D(r.total.amount).div(total).toNumber() : undefined
@@ -304,7 +306,15 @@ export function Reports() {
                       <rect width={`${(share ?? 0) * 100}%`} height="100%" />
                     </svg>
                   </Link>
-                  {r.children && <ul>{r.children.map(row)}</ul>}
+                  {r.children &&
+                    (r.alias ? (
+                      <details>
+                        <summary>{t('aliasPayees', { count: r.children.length })}</summary>
+                        <ul>{r.children.map(row)}</ul>
+                      </details>
+                    ) : (
+                      <ul>{r.children.map(row)}</ul>
+                    ))}
                 </li>
               )
             }

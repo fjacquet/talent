@@ -43,6 +43,8 @@ type ReportRow struct {
 	// Children of a category whose subcategories have lines; Direct is the one of its own lines.
 	Children []ReportRow `json:"children,omitempty"`
 	Direct   bool        `json:"direct,omitempty"`
+	// Alias says that ID is that of an alias, and Children the payees it takes.
+	Alias bool `json:"alias,omitempty"`
 }
 
 // Section is what was spent, or received: the rows by size and their sum.
@@ -144,6 +146,13 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 		})
 		if err != nil {
 			return err
+		}
+		if q.By == "payee" {
+			list, err := loadAliases(ctx, tx)
+			if err != nil {
+				return err
+			}
+			parents, children = underAliases(parents, byStart(list), bad)
 		}
 		out.Currencies, out.OutOfRange = spendingSections(parents, children, bad)
 		return nil
