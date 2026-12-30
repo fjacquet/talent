@@ -1,4 +1,4 @@
-package ledger
+package budgets
 
 import (
 	"context"
@@ -72,7 +72,7 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 	if _, err := money.Parse("0", q.Currency); err != nil {
 		return out, base.Invalid("currency")
 	}
-	w, err := s.Selection(q.From, q.To)
+	w, err := s.entries.Selection(q.From, q.To)
 	if err != nil {
 		return out, err
 	}

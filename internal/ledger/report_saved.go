@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -112,7 +113,7 @@ func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettin
 			}
 		}
 		// The name alone: the history is not filtered, and accounts may be lost later.
-		return RecordOwnTx(ctx, tx, seq, who, "report", id, "create", map[string]any{"name": in.Name})
+		return budgets.RecordOwnTx(ctx, tx, seq, who, "report", id, "create", map[string]any{"name": in.Name})
 	})
 	return id, err
 }
@@ -170,7 +171,7 @@ func (s *Service) changeReport(ctx context.Context, who store.Who, id uuid.UUID,
 		if err := base.One(ctx, tx, sql+" WHERE space_id = "+base.CurSpace+" AND id = $1"+mine, append([]any{id}, args...)...); err != nil {
 			return err
 		}
-		return RecordOwnTx(ctx, tx, seq, who, "report", id, action, after)
+		return budgets.RecordOwnTx(ctx, tx, seq, who, "report", id, action, after)
 	})
 }
 

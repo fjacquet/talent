@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -97,7 +98,7 @@ const incomeWindow = 35
 // usualIncomes gives per currency the largest income that these accounts receive month after month: the
 // smaller of the largest of the last window and of the one before it, so that a bonus alone is none.
 func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today time.Time) (map[string]money.Money, error) {
-	day := DateOf(today)
+	day := budgets.DateOf(today)
 	rows, err := tx.Query(ctx, `SELECT o.currency, least(max(o.amount) FILTER (WHERE o.op_date > $2::text::date),
 		max(o.amount) FILTER (WHERE o.op_date <= $2::text::date))::text
 		FROM operation o WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
@@ -118,7 +119,7 @@ func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.U
 
 // arrived is what the transfers of this month brought, less what they took back, to the accounts of goals
 // other than the counted ones, per currency.
-func (s *Service) arrived(ctx context.Context, tx pgx.Tx, goals []Goal, counted []uuid.UUID, today time.Time) (map[string]map[uuid.UUID]money.Money, error) {
+func (s *Service) arrived(ctx context.Context, tx pgx.Tx, goals []budgets.Goal, counted []uuid.UUID, today time.Time) (map[string]map[uuid.UUID]money.Money, error) {
 	var ids []uuid.UUID
 	for _, g := range goals {
 		if !slices.Contains(counted, g.Account) {
@@ -199,7 +200,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 // dueEntries reads what is planned over the next two months on the open accounts the caller reads, per
 // currency: the planned operations, late ones too, and the days that the series have still to write.
 func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, today time.Time) (map[string][]dueEntry, error) {
-	day, until := DateOf(today), DateOf(base.AddMonths(today, 2))
+	day, until := budgets.DateOf(today), budgets.DateOf(base.AddMonths(today, 2))
 	out := map[string][]dueEntry{}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, o.amount::text,
 		coalesce(p.name, o.note, ''), t.transfer_id, far.account_id, coalesce(far.state = 'posted', false)

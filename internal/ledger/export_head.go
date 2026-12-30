@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -333,7 +334,7 @@ func (s *Service) exportImports(ctx context.Context, tx pgx.Tx, doc *Document) (
 func (s *Service) exportPlans(ctx context.Context, tx pgx.Tx, doc *Document, who store.Who) (err error) {
 	doc.Budgets, err = s.exportBudgets(ctx, tx, who)
 	if err == nil {
-		var book GoalBook
+		var book budgets.GoalBook
 		book, err = s.GoalsTx(ctx, tx)
 		doc.Goals = []ExportGoal{}
 		for _, g := range book.Goals {

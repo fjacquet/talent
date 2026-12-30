@@ -1,4 +1,4 @@
-package ledger
+package budgets
 
 import (
 	"github.com/fjacquet/talent/internal/ledger/terms"

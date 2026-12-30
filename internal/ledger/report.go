@@ -12,6 +12,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
@@ -237,8 +238,8 @@ func bySize(a, b ReportRow) int {
 
 // NetWorthLine is the history of one currency.
 type NetWorthLine struct {
-	Currency string          `json:"currency"`
-	Points   []NetWorthPoint `json:"points"`
+	Currency string                  `json:"currency"`
+	Points   []budgets.NetWorthPoint `json:"points"`
 }
 
 // NetWorthReport says in LeftOut how many of the accounts the caller sees have no history for them.
@@ -610,7 +611,7 @@ func netPointsOf(cash []cashSum, held []valuation, securities bool) netPoints {
 // netWorthLines makes the line of each currency from its points, over the days of texts, and names apart
 // the currencies with a figure that no amount can hold.
 func netWorthLines(points netPoints, texts []string) ([]NetWorthLine, []string) {
-	lines, bad := map[string][]NetWorthPoint{}, map[string]bool{}
+	lines, bad := map[string][]budgets.NetWorthPoint{}, map[string]bool{}
 	for currency, byDay := range points {
 		held := SortedKeys(byDay)
 		for _, day := range texts {
@@ -622,7 +623,7 @@ func netWorthLines(points netPoints, texts []string) ([]NetWorthLine, []string) 
 			if p == nil {
 				p = &netPoint{}
 			}
-			point := NetWorthPoint{Date: terms.Date(day)}
+			point := budgets.NetWorthPoint{Date: terms.Date(day)}
 			for _, figure := range []struct {
 				there bool
 				sum   *base.ApdSum
