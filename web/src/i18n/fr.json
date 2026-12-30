@@ -334,6 +334,8 @@
   "categories": "Catégories",
   "iconLicence": "Icônes Lucide, licence ISC",
   "documentation": "Mode d’emploi",
+  "version": "Version {{version}}",
+  "buildReference": "Build {{commit}} du {{date}}",
   "thirdPartyLicences": "Licences des logiciels tiers",
   "logos": "Sites et logos",
   "logosHint": "Le serveur visitera les sites trouvés. Aucun nom n’est envoyé ailleurs.",

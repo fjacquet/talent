@@ -103,6 +103,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 ## Conventions
 
+- A release takes the number of `web/package.json`, which the settings show: raise it in the pull request (`npm version 0.21.0 --no-git-tag-version` in `web`). The check before a release refuses a number that is taken.
 - Code, comments and commit messages in English. Interface text always in the four languages (`fr`, `en`, `de`, `it`), with the words of `web/src/i18n/glossary.md`; a test compares their keys. Swiss spelling: never « ß ». What the server writes follows the same rule (`terms.Languages`).
 - Versions are exact in `package.json`, and CI actions and base images are pinned by digest. TypeScript stays on 5.x in `web/tools/api-types` only: `openapi-typescript`, which writes `schema.d.ts` there, accepts no newer one and is no longer developed.
 - This repository is public. No personal name, account, label, domain or server detail in code, documents, tests or commit messages: the address comes from `TALENT_ORIGIN`.

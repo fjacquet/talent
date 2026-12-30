@@ -334,6 +334,8 @@
   "categories": "Categories",
   "iconLicence": "Lucide icons, ISC licence",
   "documentation": "User guide (in French)",
+  "version": "Version {{version}}",
+  "buildReference": "Build {{commit}} of {{date}}",
   "thirdPartyLicences": "Third-party licences",
   "logos": "Sites and logos",
   "logosHint": "The server will visit the sites found. No name is sent anywhere else.",

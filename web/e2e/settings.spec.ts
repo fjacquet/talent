@@ -223,11 +223,13 @@ test('known names', async ({ page, server, authenticator: _ }) => {
   await expect(page.getByRole('alert')).toBeVisible()
 })
 
-test('licence of the icons', async ({ page, server, authenticator: _ }) => {
+test('licence of the icons, and the version', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   await settings(page)
   await page.getByText('Icônes Lucide, licence ISC').click()
   await expect(page.getByText('Permission to use, copy, modify')).toBeVisible()
+  const version = page.getByRole('link', { name: /^Version \d+\.\d+\.\d+$/ })
+  await expect(version).toHaveAttribute('href', `https://github.com/fjacquet/talent/releases/tag/v${(await version.textContent())!.split(' ')[1]}`)
 })
 
 test('licences of the third-party software', async ({ page, server, authenticator: _ }) => {

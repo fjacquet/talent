@@ -364,3 +364,9 @@ chiffres restent alignés (avec OpenDyslexic, ce sont ceux d'Atkinson Hyperlegib
 **Menu**, sur ordinateur seulement : **à gauche** ou **en haut**. En haut, les écrans de chaque espace et les
 raccourcis vers les comptes sont dans un menu à côté de leur nom (la flèche). Il s'ouvre aussi au clavier : Entrée ou flèche bas,
 les flèches pour passer d'une entrée à l'autre, Échap pour fermer. Sur téléphone, rien ne change.
+
+## Quelle version est utilisée
+
+En bas de **Réglages**, **Cet appareil**, « Version 0.20.0 » mène aux nouveautés de cette version, et « Build 1a2b3c4 du
+30 décembre 2026 » au code exact. C'est ce dont est fait l'écran que vous voyez : après une mise à jour du serveur, l'app
+propose de se recharger ; tant que vous ne l'avez pas fait, elle montre encore l'ancienne version.
