@@ -11,8 +11,8 @@ func TestEntriesNeedTheirHooks(t *testing.T) {
 	lines := struct{ entries.BudgetLines }{}
 	occurrences := struct{ entries.Occurrences }{}
 	for name, build := range map[string]func(){
-		"BudgetLines": func() { entries.New(nil, nil, nil, nil, occurrences) },
-		"Occurrences": func() { entries.New(nil, nil, nil, lines, nil) },
+		"BudgetLines": func() { entries.New(nil, nil, occurrences) },
+		"Occurrences": func() { entries.New(nil, lines, nil) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {

@@ -62,7 +62,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 	if s.namesService, err = names.New(books); err != nil {
 		panic(err) // the files are part of the program, and a test reads them
 	}
-	s.entriesService = entries.New(books, s.accountsService, s.namesService, budgetLines{s}, occurrences{s})
+	s.entriesService = entries.New(books, budgetLines{s}, occurrences{s})
 	if s.indices, err = ReadIndices(DefaultIndices); err != nil {
 		panic(err) // the same
 	}

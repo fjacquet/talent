@@ -6,9 +6,7 @@ import (
 	"context"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
-	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
 )
@@ -26,17 +24,15 @@ type Occurrences interface {
 // Service writes and reads the entries of the accounts, always on behalf of someone.
 type Service struct {
 	db          *base.DB
-	accounts    *accounts.Service
-	names       *names.Service
 	budgets     BudgetLines
 	occurrences Occurrences
 }
 
 // New returns the service on db. It panics without b or o: a list would not keep to the line of a budget,
 // or an operation would not show its series.
-func New(db *base.DB, a *accounts.Service, n *names.Service, b BudgetLines, o Occurrences) *Service {
+func New(db *base.DB, b BudgetLines, o Occurrences) *Service {
 	if b == nil || o == nil {
 		panic("entries: New without BudgetLines or Occurrences")
 	}
-	return &Service{db: db, accounts: a, names: n, budgets: b, occurrences: o}
+	return &Service{db: db, budgets: b, occurrences: o}
 }
