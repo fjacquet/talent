@@ -6,10 +6,11 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/store"
 )
 
-func (b Book) Next(who store.Who) ledger.UndoPreview {
+func (b Book) Next(who store.Who) entries.UndoPreview {
 	b.T.Helper()
 	p, err := b.NextUndo(ctx, who)
 	b.Must(err)
@@ -28,7 +29,7 @@ func (b Book) MustUndo(who store.Who) ledger.UndoResult {
 }
 
 // Facts is an operation without its version, which only goes up.
-func Facts(t *testing.T, op ledger.Operation) string {
+func Facts(t *testing.T, op entries.Operation) string {
 	t.Helper()
 	op.Version, op.Transfer = 0, nil
 	out, err := json.Marshal(op)
@@ -40,6 +41,6 @@ func Facts(t *testing.T, op ledger.Operation) string {
 
 func (b Book) Remove(who store.Who, id uuid.UUID, version int) {
 	b.T.Helper()
-	_, err := b.DeleteOperation(ctx, who, id, version)
+	_, err := b.Entries.DeleteOperation(ctx, who, id, version)
 	b.Must(err)
 }

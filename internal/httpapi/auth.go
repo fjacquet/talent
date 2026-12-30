@@ -14,6 +14,8 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/go-chi/httprate"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -152,10 +154,10 @@ func (a *api) routes() []route {
 		{"POST /api/v1/spaces/{space}/transfers", a.requireSpace(a.createTransfer), nil},
 		{"PATCH /api/v1/spaces/{space}/transfers/{id}", a.requireSpace(a.updateTransfer), nil},
 		{"GET /api/v1/spaces/{space}/payees", a.requireSpace(a.payees), []string{"prefix"}},
-		{"PUT /api/v1/spaces/{space}/accounts/{id}/logo", a.requireSpace(a.putLogo(ledger.AccountLogo)), nil},
-		{"DELETE /api/v1/spaces/{space}/accounts/{id}/logo", a.requireSpace(a.deleteLogo(ledger.AccountLogo)), nil},
-		{"PUT /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.putLogo(ledger.PayeeLogo)), nil},
-		{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.deleteLogo(ledger.PayeeLogo)), nil},
+		{"PUT /api/v1/spaces/{space}/accounts/{id}/logo", a.requireSpace(a.putLogo(entries.AccountLogo)), nil},
+		{"DELETE /api/v1/spaces/{space}/accounts/{id}/logo", a.requireSpace(a.deleteLogo(entries.AccountLogo)), nil},
+		{"PUT /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.putLogo(entries.PayeeLogo)), nil},
+		{"DELETE /api/v1/spaces/{space}/payees/{id}/logo", a.requireSpace(a.deleteLogo(entries.PayeeLogo)), nil},
 		{"GET /api/v1/spaces/{space}/logos/{logo}", a.requireSpace(a.logo), nil},
 		{"GET /api/v1/spaces/{space}/copy", a.requireSpace(a.copy), nil},
 		{"POST /api/v1/spaces/{space}/logos/search", a.requireSpace(a.startLogoSearch), nil},
@@ -281,19 +283,19 @@ func unavailable(err error) bool {
 
 func (a *api) fail(w http.ResponseWriter, err error) {
 	var refusal *auth.Error
-	var rule *ledger.ErrRule
-	var conflict *ledger.ErrConflict
+	var rule *terms.ErrRule
+	var conflict *terms.ErrConflict
 	var database *pgconn.PgError
 	switch {
 	case errors.As(err, &refusal):
 		WriteProblem(w, refusal.Status, refusal.Code, refusal.Field)
-	case errors.Is(err, ledger.ErrNotFound):
+	case errors.Is(err, terms.ErrNotFound):
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
-	case errors.Is(err, ledger.ErrForbidden):
+	case errors.Is(err, terms.ErrForbidden):
 		WriteProblem(w, http.StatusForbidden, "forbidden", "")
-	case errors.Is(err, ledger.ErrNotAdmin):
+	case errors.Is(err, terms.ErrNotAdmin):
 		a.fail(w, auth.ErrNotAdmin)
-	case errors.Is(err, ledger.ErrGone):
+	case errors.Is(err, terms.ErrGone):
 		WriteProblem(w, http.StatusGone, "gone", "")
 	case errors.As(err, &conflict):
 		writeProblem(w, http.StatusConflict, conflict.Code, "", conflict.Current)
@@ -686,7 +688,7 @@ func (a *api) deleteSpace(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	a.done(w, a.ledger.DeleteSpace(r.Context(), membership(r).who, body.Name))
+	a.done(w, a.ledger.Accounts.DeleteSpace(r.Context(), membership(r).who, body.Name))
 }
 
 func (a *api) deleteProfile(w http.ResponseWriter, r *http.Request) {

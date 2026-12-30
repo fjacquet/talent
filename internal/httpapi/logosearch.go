@@ -8,7 +8,8 @@ import (
 	"sync"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/logo"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -39,7 +40,7 @@ type proposal struct {
 	Sure       bool      `json:"sure"`
 	Operations int       `json:"operations"`
 	rank       int       // the place of the name in the run
-	choice     ledger.LogoChoice
+	choice     names.LogoChoice
 }
 
 type searchView struct {
@@ -69,7 +70,7 @@ func (a *api) own(r *http.Request) *logoRun { return a.runs.of[membership(r).who
 
 func (a *api) startLogoSearch(w http.ResponseWriter, r *http.Request) {
 	who := membership(r).who
-	wanted, err := a.ledger.LogoWanted(r.Context(), who)
+	wanted, err := a.ledger.Names.LogoWanted(r.Context(), who)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -99,7 +100,7 @@ type visited struct {
 	titles []string
 }
 
-func (a *api) search(ctx context.Context, run *logoRun, wanted []ledger.Wanted) {
+func (a *api) search(ctx context.Context, run *logoRun, wanted []names.Wanted) {
 	defer run.cancel()
 	var mu sync.Mutex
 	sites := map[string]*visited{}
@@ -127,7 +128,7 @@ func (a *api) search(ctx context.Context, run *logoRun, wanted []ledger.Wanted) 
 		var found *proposal
 		keep := func(site string, sure bool, image []byte) {
 			found = &proposal{ID: uuid.New(), Name: n.Name, Site: site, Sure: sure, Operations: n.Operations, rank: rank,
-				choice: ledger.LogoChoice{Key: n.Key, Payees: n.Payees, Family: n.Family, Site: site, Image: image}}
+				choice: names.LogoChoice{Key: n.Key, Payees: n.Payees, Family: n.Family, Site: site, Image: image}}
 		}
 		for _, site := range n.Sure {
 			if v := visit(site); v.image != nil {
@@ -139,7 +140,7 @@ func (a *api) search(ctx context.Context, run *logoRun, wanted []ledger.Wanted) 
 			if found != nil || ctx.Err() != nil {
 				break
 			}
-			if v := visit(g.Site); v.image != nil && ledger.Titled(v.titles, g.Words) {
+			if v := visit(g.Site); v.image != nil && names.Titled(v.titles, g.Words) {
 				keep(g.Site, false, v.image)
 			}
 		}
@@ -215,7 +216,7 @@ func (a *api) proposalImage(w http.ResponseWriter, r *http.Request) {
 	}
 	p, there := a.proposal(r, id)
 	if !there {
-		a.fail(w, ledger.ErrNotFound)
+		a.fail(w, terms.ErrNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
@@ -234,7 +235,7 @@ func (a *api) changeProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, there := a.proposal(r, id); !there {
-		a.fail(w, ledger.ErrNotFound)
+		a.fail(w, terms.ErrNotFound)
 		return
 	}
 	site, err := logo.Site(body.Site)
@@ -267,7 +268,7 @@ func (a *api) changeProposal(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	a.fail(w, ledger.ErrNotFound)
+	a.fail(w, terms.ErrNotFound)
 }
 
 func (a *api) chooseLogos(w http.ResponseWriter, r *http.Request) {
@@ -278,7 +279,7 @@ func (a *api) chooseLogos(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	var choices []ledger.LogoChoice
+	var choices []names.LogoChoice
 	chosen := map[uuid.UUID]bool{}
 	var applied, refused int
 	a.runs.mu.Lock()
@@ -298,7 +299,7 @@ func (a *api) chooseLogos(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.runs.mu.Unlock()
-	if err := a.ledger.ChooseLogos(r.Context(), membership(r).who, choices); err != nil {
+	if err := a.ledger.Names.ChooseLogos(r.Context(), membership(r).who, choices); err != nil {
 		a.fail(w, err)
 		return
 	}

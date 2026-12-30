@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
@@ -44,8 +45,8 @@ func (b Book) Exec(who store.Who, sql string, args ...any) {
 // Code checks a refusal of the service.
 func Code(t *testing.T, err error, want string) {
 	t.Helper()
-	var rule *ledger.ErrRule
-	var conflict *ledger.ErrConflict
+	var rule *terms.ErrRule
+	var conflict *terms.ErrConflict
 	got := ""
 	switch {
 	case errors.As(err, &rule):
@@ -68,7 +69,7 @@ func Amount(currency, a string) money.Money {
 	return m
 }
 
-func Date(d string) *ledger.Date { x := ledger.Date(d); return &x }
+func Date(d string) *terms.Date { x := terms.Date(d); return &x }
 
 func (b Book) At(instant string) Book {
 	now, err := time.Parse(time.RFC3339, instant)

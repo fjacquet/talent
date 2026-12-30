@@ -21,6 +21,7 @@ import (
 	"github.com/fjacquet/talent/internal/demo"
 	"github.com/fjacquet/talent/internal/httpapi"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/export"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/web"
@@ -159,7 +160,7 @@ func scheduleDaily(ctx context.Context, signer *auth.Service, book *ledger.Servi
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
 	for {
-		written, confirmed, err := book.RunSchedules(ctx, signer)
+		written, confirmed, err := book.Plan.RunSchedules(ctx, signer)
 		if written+confirmed > 0 {
 			log.Info("repeating operations", "written", written, "confirmed", confirmed)
 		}
@@ -200,7 +201,7 @@ func importExport(cfg config.Config, command, path string) error {
 		return err
 	}
 	if command == "drop-restoring" {
-		return ledger.DropRestore(context.Background(), signer, file, info.Size())
+		return export.DropRestore(context.Background(), signer, file, info.Size())
 	}
 	link, err := ledger.ImportExport(context.Background(), signer, ledger.New(app, time.Now), file, info.Size())
 	if err != nil {
@@ -241,7 +242,7 @@ func serve(cfg config.Config) error {
 	if cfg.CategoriesFile != "" {
 		file, err := os.ReadFile(cfg.CategoriesFile)
 		if err == nil {
-			err = book.UseCategories(file)
+			err = book.Names.UseCategories(file)
 		}
 		if err != nil {
 			return fmt.Errorf("TALENT_CATEGORIES_FILE: %w", err)
@@ -250,7 +251,7 @@ func serve(cfg config.Config) error {
 	if cfg.MerchantsFile != "" {
 		file, err := os.ReadFile(cfg.MerchantsFile)
 		if err == nil {
-			err = book.UseMerchants(file)
+			err = book.Names.UseMerchants(file)
 		}
 		if err != nil {
 			return fmt.Errorf("TALENT_MERCHANTS_FILE: %w", err)
@@ -261,7 +262,7 @@ func serve(cfg config.Config) error {
 	signer.Log = log
 	suggest := suggester(cfg)
 	if cfg.Quotes {
-		book.Quotes, book.Log = &quotes.Client{}, log
+		book.Securities.Quotes, book.Securities.Log = &quotes.Client{}, log
 	}
 	if signer.Demo = cfg.Demo; cfg.Demo {
 		if err := demo.Fill(context.Background(), signer, book, time.Now()); err != nil {

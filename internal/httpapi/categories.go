@@ -7,7 +7,8 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -28,16 +29,16 @@ func optionalID(raw jsontext.Value) (*uuid.UUID, bool) {
 }
 
 func (a *api) categories(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.Categories(r.Context(), membership(r).who)
+	list, err := a.ledger.Names.Categories(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"categories": list}, err)
 }
 
 func (a *api) createCategory(w http.ResponseWriter, r *http.Request) {
-	var body ledger.CategoryInput
+	var body names.CategoryInput
 	if !decode(w, r, &body) {
 		return
 	}
-	category, err := a.ledger.CreateCategory(r.Context(), membership(r).who, body)
+	category, err := a.ledger.Names.CreateCategory(r.Context(), membership(r).who, body)
 	a.reply(w, http.StatusCreated, category, err)
 }
 
@@ -58,14 +59,14 @@ func (a *api) updateCategory(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	patch := ledger.CategoryPatch{Name: body.Name, Sense: body.Sense, Icon: body.Icon, Color: body.Color, Tax: body.Tax, Fixed: body.Fixed, Move: len(body.Parent) > 0}
+	patch := names.CategoryPatch{Name: body.Name, Sense: body.Sense, Icon: body.Icon, Color: body.Color, Tax: body.Tax, Fixed: body.Fixed, Move: len(body.Parent) > 0}
 	if patch.Move {
 		if patch.Parent, ok = optionalID(body.Parent); !ok {
 			WriteProblem(w, http.StatusBadRequest, "invalid_request", "parent_id")
 			return
 		}
 	}
-	category, err := a.ledger.UpdateCategory(r.Context(), membership(r).who, id, patch)
+	category, err := a.ledger.Names.UpdateCategory(r.Context(), membership(r).who, id, patch)
 	a.reply(w, http.StatusOK, category, err)
 }
 
@@ -86,7 +87,7 @@ func (a *api) deleteCategory(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "replacement")
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.DeleteCategory(r.Context(), membership(r).who, id, replacement))
+	a.reply(w, 0, nil, a.ledger.Names.DeleteCategory(r.Context(), membership(r).who, id, replacement))
 }
 
 func (a *api) defaultCategories(w http.ResponseWriter, r *http.Request) {
@@ -101,29 +102,29 @@ func (a *api) defaultCategories(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "language")
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.SeedCategories(r.Context(), membership(r).who, lang))
+	a.reply(w, 0, nil, a.ledger.Names.SeedCategories(r.Context(), membership(r).who, lang))
 }
 
 func (a *api) importKnown(w http.ResponseWriter, r *http.Request) {
-	var body ledger.KnownFiles
+	var body names.KnownFiles
 	if !decode(w, r, &body) {
 		return
 	}
-	result, err := a.ledger.ImportKnown(r.Context(), membership(r).who, body)
+	result, err := a.ledger.Names.ImportKnown(r.Context(), membership(r).who, body)
 	a.reply(w, http.StatusOK, result, err)
 }
 
 func (a *api) knownLabels(w http.ResponseWriter, r *http.Request) {
-	list, count, err := a.ledger.KnownLabels(r.Context(), membership(r).who, r.URL.Query().Get("search"))
+	list, count, err := a.ledger.Names.KnownLabels(r.Context(), membership(r).who, r.URL.Query().Get("search"))
 	a.reply(w, http.StatusOK, map[string]any{"labels": list, "count": count}, err)
 }
 
 func (a *api) setKnownLabel(w http.ResponseWriter, r *http.Request) {
-	var body ledger.KnownLabel
+	var body names.KnownLabel
 	if !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.SetKnownLabel(r.Context(), membership(r).who, body))
+	a.reply(w, 0, nil, a.ledger.Names.SetKnownLabel(r.Context(), membership(r).who, body))
 }
 
 func (a *api) deleteKnownLabel(w http.ResponseWriter, r *http.Request) {
@@ -135,13 +136,13 @@ func (a *api) deleteKnownLabel(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.DeleteKnownLabel(r.Context(), membership(r).who,
-		ledger.KnownLabel{Kind: body.Kind, Sense: body.Sense, Label: body.Label}))
+	a.reply(w, 0, nil, a.ledger.Names.DeleteKnownLabel(r.Context(), membership(r).who,
+		names.KnownLabel{Kind: body.Kind, Sense: body.Sense, Label: body.Label}))
 }
 
 func (a *api) exportKnown(w http.ResponseWriter, r *http.Request) {
 	file := r.PathValue("file")
-	text, err := a.ledger.ExportKnown(r.Context(), membership(r).who, file)
+	text, err := a.ledger.Names.ExportKnown(r.Context(), membership(r).who, file)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -157,13 +158,13 @@ func language(l string) (string, bool) {
 	if l == "" {
 		return "fr", true
 	}
-	return l, slices.Contains(ledger.Languages, l)
+	return l, slices.Contains(terms.Languages, l)
 }
 
 // seed gives a new space its categories. The person is registered by now: a failure is only logged,
 // and POST categories/defaults repairs it.
 func (a *api) seed(ctx context.Context, who store.Who, language string) {
-	if err := a.ledger.SeedCategories(ctx, who, language); err != nil {
+	if err := a.ledger.Names.SeedCategories(ctx, who, language); err != nil {
 		a.log.Error("seeding categories failed", "error", err)
 	}
 }

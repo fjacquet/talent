@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/go-chi/httprate"
 )
 
@@ -48,7 +48,7 @@ const (
 	// Images a person sends, counted apart: they do not eat into the searches.
 	uploads = 60
 	// Ten funds take a search and a confirmation each.
-	quoteRequests = ledger.QuoteChoices
+	quoteRequests = securities.QuoteChoices
 	uploadWindow  = time.Hour
 	// puts bounds the changes of logo the server handles at once: each holds a body and a picture.
 	puts = 8

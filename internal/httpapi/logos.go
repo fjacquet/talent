@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/logo"
 )
 
@@ -13,7 +13,7 @@ const maxImageBody = 700 << 10
 
 // putLogo searches a site or takes an image. The network is reached outside any transaction, and only
 // for who may change the logo. Nothing here logs the site.
-func (a *api) putLogo(of ledger.LogoOf) http.HandlerFunc {
+func (a *api) putLogo(of entries.LogoOf) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Before the body is read: what waits here holds memory.
 		select {
@@ -39,7 +39,7 @@ func (a *api) putLogo(of ledger.LogoOf) http.HandlerFunc {
 			return
 		}
 		who := membership(r).who
-		if err := a.ledger.MayChangeLogo(r.Context(), who, of, id); err != nil {
+		if err := a.ledger.Entries.MayChangeLogo(r.Context(), who, of, id); err != nil {
 			a.fail(w, err)
 			return
 		}
@@ -74,7 +74,7 @@ func (a *api) putLogo(of ledger.LogoOf) http.HandlerFunc {
 			}
 			return
 		}
-		logoID, err := a.ledger.SetLogo(r.Context(), who, of, id, site, image)
+		logoID, err := a.ledger.Entries.SetLogo(r.Context(), who, of, id, site, image)
 		a.reply(w, http.StatusOK, struct {
 			Logo uuid.UUID `json:"logo"`
 			Site string    `json:"site,omitempty"`
@@ -82,10 +82,10 @@ func (a *api) putLogo(of ledger.LogoOf) http.HandlerFunc {
 	}
 }
 
-func (a *api) deleteLogo(of ledger.LogoOf) http.HandlerFunc {
+func (a *api) deleteLogo(of entries.LogoOf) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if id, ok := pathID(w, r, "id"); ok {
-			a.reply(w, 0, nil, a.ledger.DeleteLogo(r.Context(), membership(r).who, of, id))
+			a.reply(w, 0, nil, a.ledger.Entries.DeleteLogo(r.Context(), membership(r).who, of, id))
 		}
 	}
 }
@@ -95,7 +95,7 @@ func (a *api) logo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	image, err := a.ledger.Logo(r.Context(), membership(r).who, id)
+	image, err := a.ledger.Entries.Logo(r.Context(), membership(r).who, id)
 	if err != nil {
 		a.fail(w, err)
 		return

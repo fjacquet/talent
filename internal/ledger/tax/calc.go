@@ -17,7 +17,7 @@ import (
 
 // What the tax file computes from what was read: nothing here asks the database or the clock.
 
-// read reports that the caller reads the account; skip is Service.SkipAccessChecks.
+// read reports that the caller reads the account; skip is the setting SkipAccessChecks.
 func (a taxAccountRow) read(skip bool) bool { return a.Private && (skip || a.Level >= terms.LevelRead) }
 
 // taxYears are the years from that of the first account read to today, and the one asked for: 0 is the

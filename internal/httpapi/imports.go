@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/statement"
 )
 
@@ -19,7 +20,7 @@ const (
 	// reading bounds the files the server reads at once: each holds its body and its rows.
 	reading = 2
 	// Files one person sends.
-	imports      = 300
+	importLimit  = 300
 	importWindow = time.Hour
 	// uploadTime replaces the ReadTimeout of the server, too short for such a body on a slow line.
 	uploadTime = 2 * time.Minute
@@ -28,7 +29,7 @@ const (
 
 // Every answer is a preview without its rows, which come by pages. The rows that the person leaves out
 // are counted here, as a screen holds only some of the rows.
-func bare(p ledger.Preview) ledger.Preview {
+func bare(p imports.Preview) imports.Preview {
 	for _, row := range p.Rows {
 		// A row that is rejected now is counted there, whatever was answered before.
 		if row.Choice != nil && row.Choice.Ignore && row.Decision != "rejected" {
@@ -65,12 +66,12 @@ func (a *api) previewImport(w http.ResponseWriter, r *http.Request) {
 	if !decodeUpTo(w, r, &body, maxImportBody) {
 		return
 	}
-	preview, err := a.ledger.PreviewImport(r.Context(), who, ledger.ImportFile{Name: body.Name, Data: body.Data, Mapping: body.Mapping, Remap: body.Remap, Peek: body.Peek})
+	preview, err := a.ledger.Imports.PreviewImport(r.Context(), who, imports.ImportFile{Name: body.Name, Data: body.Data, Mapping: body.Mapping, Remap: body.Remap, Peek: body.Peek})
 	a.reply(w, http.StatusOK, bare(preview), err)
 }
 
 func (a *api) importPreview(w http.ResponseWriter, r *http.Request) {
-	preview, err := a.ledger.CurrentPreview(r.Context(), membership(r).who)
+	preview, err := a.ledger.Imports.CurrentPreview(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, bare(preview), err)
 }
 
@@ -97,23 +98,23 @@ func (a *api) importRows(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "order")
 		return
 	}
-	preview, err := a.ledger.CurrentPreview(r.Context(), membership(r).who)
+	preview, err := a.ledger.Imports.CurrentPreview(r.Context(), membership(r).who)
 	if order == "date" {
 		// The latest first; a row without a date comes last.
-		slices.SortStableFunc(preview.Rows, func(x, y ledger.PreviewRow) int {
+		slices.SortStableFunc(preview.Rows, func(x, y imports.PreviewRow) int {
 			return strings.Compare(cmp.Or(y.OperatedOn, y.BookedOn), cmp.Or(x.OperatedOn, x.BookedOn))
 		})
 	}
 	// The cursor names the last row sent: the page starts after it, in whatever order.
 	start := 0
 	if after > 0 {
-		start = slices.IndexFunc(preview.Rows, func(row ledger.PreviewRow) bool { return row.Position == after }) + 1
+		start = slices.IndexFunc(preview.Rows, func(row imports.PreviewRow) bool { return row.Position == after }) + 1
 	}
 	var page struct {
-		Rows []ledger.PreviewRow `json:"rows"`
-		Next string              `json:"next_cursor,omitempty"`
+		Rows []imports.PreviewRow `json:"rows"`
+		Next string               `json:"next_cursor,omitempty"`
 	}
-	page.Rows = []ledger.PreviewRow{}
+	page.Rows = []imports.PreviewRow{}
 	for _, row := range preview.Rows[start:] {
 		// "doubt": held already, though it may be another movement.
 		doubt := row.Decision == "known" && (row.Reason == "edge_day" || row.Reason == "unlinked")
@@ -130,11 +131,11 @@ func (a *api) importRows(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) chooseImport(w http.ResponseWriter, r *http.Request) {
-	var body ledger.ImportChoices
+	var body imports.ImportChoices
 	if !decode(w, r, &body) {
 		return
 	}
-	preview, err := a.ledger.ChooseImport(r.Context(), membership(r).who, body)
+	preview, err := a.ledger.Imports.ChooseImport(r.Context(), membership(r).who, body)
 	a.reply(w, http.StatusOK, bare(preview), err)
 }
 
@@ -145,10 +146,10 @@ func (a *api) commitImport(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	result, err := a.ledger.CommitImport(r.Context(), membership(r).who, body.Digest)
-	var conflict *ledger.ErrConflict
+	result, err := a.ledger.Imports.CommitImport(r.Context(), membership(r).who, body.Digest)
+	var conflict *terms.ErrConflict
 	if errors.As(err, &conflict) {
-		if preview, ok := conflict.Current.(ledger.Preview); ok {
+		if preview, ok := conflict.Current.(imports.Preview); ok {
 			conflict.Current = bare(preview)
 		}
 	}
@@ -156,16 +157,16 @@ func (a *api) commitImport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) dropPreview(w http.ResponseWriter, r *http.Request) {
-	a.reply(w, 0, nil, a.ledger.DropPreview(r.Context(), membership(r).who))
+	a.reply(w, 0, nil, a.ledger.Imports.DropPreview(r.Context(), membership(r).who))
 }
 
 func (a *api) pastImports(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.Imports(r.Context(), membership(r).who)
+	list, err := a.ledger.Imports.Imports(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"imports": list}, err)
 }
 
 func (a *api) historyCheck(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.HistoryCheck(r.Context(), membership(r).who)
+	list, err := a.ledger.Imports.HistoryCheck(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"accounts": list}, err)
 }
 
@@ -174,9 +175,9 @@ func (a *api) undoImport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := a.ledger.UndoImport(r.Context(), membership(r).who, id)
+	err := a.ledger.Imports.UndoImport(r.Context(), membership(r).who, id)
 	// Nothing to reload and try again: the books refuse to take this import back.
-	var conflict *ledger.ErrConflict
+	var conflict *terms.ErrConflict
 	if errors.As(err, &conflict) && strings.HasPrefix(conflict.Code, "undo_") {
 		WriteProblem(w, http.StatusUnprocessableEntity, conflict.Code, "")
 		return

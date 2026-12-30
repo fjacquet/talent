@@ -14,7 +14,9 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -101,10 +103,10 @@ func addTool[In any](a *api, s *mcp.Server, who store.Who, name, description str
 }
 
 func (a *api) toolError(tool string, err error) error {
-	var rule *ledger.ErrRule
+	var rule *terms.ErrRule
 	switch {
 	// Forbidden and missing answer alike.
-	case errors.Is(err, ledger.ErrNotFound), errors.Is(err, ledger.ErrForbidden):
+	case errors.Is(err, terms.ErrNotFound), errors.Is(err, terms.ErrForbidden):
 		return errors.New("not_found")
 	case errors.As(err, &rule):
 		return errors.New(strings.TrimSpace(rule.Code + " " + rule.Field))
@@ -157,18 +159,18 @@ func givenID(value, field string) (*uuid.UUID, error) {
 	}
 	id, err := uuid.Parse(value)
 	if err != nil {
-		return nil, &ledger.ErrRule{Code: "invalid_request", Field: field}
+		return nil, &terms.ErrRule{Code: "invalid_request", Field: field}
 	}
 	return &id, nil
 }
 
 // names gives what the ids of operations stand for, of what the caller sees.
 func (a *api) names(ctx context.Context, who store.Who) (accounts, categories map[uuid.UUID]string, err error) {
-	list, err := a.ledger.ListAccounts(ctx, who)
+	list, err := a.ledger.Accounts.ListAccounts(ctx, who)
 	if err != nil {
 		return nil, nil, err
 	}
-	of, err := a.ledger.Categories(ctx, who)
+	of, err := a.ledger.Names.Categories(ctx, who)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -193,7 +195,7 @@ type toolAccount struct {
 }
 
 func (a *api) toolAccounts(ctx context.Context, who store.Who, _ struct{}) (any, error) {
-	list, err := a.ledger.ListAccounts(ctx, who)
+	list, err := a.ledger.Accounts.ListAccounts(ctx, who)
 	if err != nil {
 		return nil, err
 	}
@@ -224,20 +226,20 @@ type toolLine struct {
 }
 
 type toolOperation struct {
-	Date    *ledger.Date `json:"date,omitempty"`
-	Account string       `json:"account"`
-	Amount  money.Money  `json:"amount"`
-	Payee   string       `json:"payee,omitempty"`
-	Note    string       `json:"note,omitempty"`
-	State   string       `json:"state"`
-	Lines   []toolLine   `json:"lines,omitempty"`
+	Date    *terms.Date `json:"date,omitempty"`
+	Account string      `json:"account"`
+	Amount  money.Money `json:"amount"`
+	Payee   string      `json:"payee,omitempty"`
+	Note    string      `json:"note,omitempty"`
+	State   string      `json:"state"`
+	Lines   []toolLine  `json:"lines,omitempty"`
 }
 
-func toolOperationsOf(list []ledger.Operation, accounts, categories map[uuid.UUID]string) []toolOperation {
+func toolOperationsOf(list []entries.Operation, accounts, categories map[uuid.UUID]string) []toolOperation {
 	rows := []toolOperation{}
 	for _, o := range list {
 		row := toolOperation{Account: accounts[o.Account], Amount: o.Amount, Payee: o.Payee, Note: short(o.Note), State: o.State}
-		for _, d := range []*ledger.Date{o.OperatedOn, o.BookedOn, o.ValueOn} {
+		for _, d := range []*terms.Date{o.OperatedOn, o.BookedOn, o.ValueOn} {
 			if d != nil {
 				row.Date = d
 				break
@@ -263,8 +265,8 @@ func (a *api) toolOperations(ctx context.Context, who store.Who, in operationsIn
 	if in.Limit == 0 {
 		in.Limit = mcpOperations
 	}
-	page, err := a.ledger.ListOperations(ctx, who, ledger.ListFilter{Text: in.Text, Account: account,
-		From: ledger.Date(in.From), To: ledger.Date(in.To), State: in.State, Limit: min(in.Limit, mcpMaxOps), Cursor: in.Cursor})
+	page, err := a.ledger.Entries.ListOperations(ctx, who, entries.ListFilter{Text: in.Text, Account: account,
+		From: terms.Date(in.From), To: terms.Date(in.To), State: in.State, Limit: min(in.Limit, mcpMaxOps), Cursor: in.Cursor})
 	if err != nil {
 		return nil, err
 	}
@@ -292,13 +294,13 @@ func (a *api) toolSpending(ctx context.Context, who store.Who, in spendingInput)
 	if in.By == "" {
 		in.By = "category"
 	}
-	out, err := a.ledger.Spending(ctx, who, ledger.SpendingQuery{From: ledger.Date(in.From), To: ledger.Date(in.To), By: in.By, Account: account})
+	out, err := a.ledger.Reports.Spending(ctx, who, reports.SpendingQuery{From: terms.Date(in.From), To: terms.Date(in.To), By: in.By, Account: account})
 	if err != nil {
 		return nil, err
 	}
 	cut := false
 	for i := range out.Currencies {
-		for _, s := range []*ledger.Section{&out.Currencies[i].Spent, &out.Currencies[i].Received} {
+		for _, s := range []*reports.Section{&out.Currencies[i].Spent, &out.Currencies[i].Received} {
 			var more bool
 			s.Rows, more = bounded(s.Rows, mcpRows)
 			cut = cut || more
@@ -314,8 +316,8 @@ type budgetsInput struct {
 type toolBudgetLine struct {
 	Category string       `json:"category,omitempty"`
 	Side     string       `json:"side"`
-	From     ledger.Date  `json:"from"`
-	To       ledger.Date  `json:"to"`
+	From     terms.Date   `json:"from"`
+	To       terms.Date   `json:"to"`
 	Amount   money.Money  `json:"amount"`
 	Carried  *money.Money `json:"carried,omitempty"`
 	Spent    *money.Money `json:"spent,omitempty"`
@@ -330,7 +332,7 @@ type toolBudget struct {
 }
 
 func (a *api) toolBudgets(ctx context.Context, who store.Who, in budgetsInput) (any, error) {
-	list, err := a.ledger.Budgets(ctx, who, ledger.Date(in.Date))
+	list, err := a.ledger.Budgets.Budgets(ctx, who, terms.Date(in.Date))
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +381,7 @@ func (a *api) toolNetWorth(ctx context.Context, who store.Who, in netWorthInput)
 	if in.Step == "" {
 		in.Step = "month"
 	}
-	return a.ledger.NetWorth(ctx, who, ledger.NetWorthQuery{From: ledger.Date(in.From), To: ledger.Date(in.To), Step: in.Step, Account: account})
+	return a.ledger.Reports.NetWorth(ctx, who, reports.NetWorthQuery{From: terms.Date(in.From), To: terms.Date(in.To), Step: in.Step, Account: account})
 }
 
 type portfolioInput struct {
@@ -391,7 +393,7 @@ func (a *api) toolPortfolio(ctx context.Context, who store.Who, in portfolioInpu
 	if err != nil {
 		return nil, err
 	}
-	out, err := a.ledger.Portfolio(ctx, who, account)
+	out, err := a.ledger.Securities.Portfolio(ctx, who, account)
 	if err != nil {
 		return nil, err
 	}
@@ -405,12 +407,12 @@ type upcomingInput struct {
 }
 
 type toolSeries struct {
-	Account string        `json:"account"`
-	To      string        `json:"to_account,omitempty"`
-	Payee   string        `json:"payee,omitempty"`
-	Note    string        `json:"note,omitempty"`
-	Amount  money.Money   `json:"amount"`
-	Dates   []ledger.Date `json:"dates"`
+	Account string       `json:"account"`
+	To      string       `json:"to_account,omitempty"`
+	Payee   string       `json:"payee,omitempty"`
+	Note    string       `json:"note,omitempty"`
+	Amount  money.Money  `json:"amount"`
+	Dates   []terms.Date `json:"dates"`
 }
 
 // toolUpcoming gives the planned operations, the late ones included, then the days of the repeating
@@ -420,15 +422,15 @@ func (a *api) toolUpcoming(ctx context.Context, who store.Who, in upcomingInput)
 		in.Days = 31
 	}
 	if in.Days < 1 || in.Days > 366 {
-		return nil, &ledger.ErrRule{Code: "invalid_request", Field: "days"}
+		return nil, &terms.ErrRule{Code: "invalid_request", Field: "days"}
 	}
 	// shortcut: the day of the server, not of the family: the horizon may be a day off.
-	until := ledger.Date(a.auth.Now().AddDate(0, 0, in.Days).Format(time.DateOnly))
-	page, err := a.ledger.ListOperations(ctx, who, ledger.ListFilter{State: "planned", To: until, Limit: mcpMaxOps})
+	until := terms.Date(a.auth.Now().AddDate(0, 0, in.Days).Format(time.DateOnly))
+	page, err := a.ledger.Entries.ListOperations(ctx, who, entries.ListFilter{State: "planned", To: until, Limit: mcpMaxOps})
 	if err != nil {
 		return nil, err
 	}
-	series, err := a.ledger.Schedules(ctx, who, until)
+	series, err := a.ledger.Plan.Schedules(ctx, who, until)
 	if err != nil {
 		return nil, err
 	}

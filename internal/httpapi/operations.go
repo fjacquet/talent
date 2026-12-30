@@ -5,7 +5,10 @@ import (
 	"strconv"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -47,7 +50,7 @@ func queryIDOrNone(w http.ResponseWriter, r *http.Request, name string) (*uuid.U
 
 func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := ledger.ListFilter{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), State: q.Get("state"),
+	f := entries.ListFilter{From: terms.Date(q.Get("from")), To: terms.Date(q.Get("to")), State: q.Get("state"),
 		Text: q.Get("text"), Only: q.Get("only"), Cursor: q.Get("cursor"), Side: q.Get("side"), Currency: q.Get("currency"),
 		Subcategories: q.Get("subcategories") == "true",
 		AmountGt:      q.Get("amount_gt"), AmountGte: q.Get("amount_gte"), AmountLt: q.Get("amount_lt"), AmountLte: q.Get("amount_lte"),
@@ -77,7 +80,7 @@ func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "line")
 		return
 	}
-	f.Date = ledger.Date(q.Get("date"))
+	f.Date = terms.Date(q.Get("date"))
 	if f.Category, f.Uncategorized, ok = queryIDOrNone(w, r, "category"); !ok {
 		return
 	}
@@ -92,16 +95,16 @@ func (a *api) operations(w http.ResponseWriter, r *http.Request) {
 		}
 		f.Limit = n
 	}
-	page, err := a.ledger.ListOperations(r.Context(), membership(r).who, f)
+	page, err := a.ledger.Entries.ListOperations(r.Context(), membership(r).who, f)
 	a.reply(w, http.StatusOK, page, err)
 }
 
 func (a *api) createOperation(w http.ResponseWriter, r *http.Request) {
-	var body ledger.OperationInput
+	var body entries.OperationInput
 	if !decode(w, r, &body) {
 		return
 	}
-	op, err := a.ledger.CreateOperation(r.Context(), membership(r).who, body)
+	op, err := a.ledger.Entries.CreateOperation(r.Context(), membership(r).who, body)
 	status := http.StatusCreated
 	if op.Replayed() {
 		status = http.StatusOK
@@ -111,7 +114,7 @@ func (a *api) createOperation(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) operation(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		op, err := a.ledger.GetOperation(r.Context(), membership(r).who, id)
+		op, err := a.ledger.Entries.GetOperation(r.Context(), membership(r).who, id)
 		a.reply(w, http.StatusOK, op, err)
 	}
 }
@@ -152,13 +155,13 @@ func queryYear(r *http.Request) int {
 func (a *api) updateOperation(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		version
-		ledger.OperationPatch
+		entries.OperationPatch
 	}
 	id, ok := decodeVersioned(w, r, &body)
 	if !ok {
 		return
 	}
-	op, err := a.ledger.UpdateOperation(r.Context(), membership(r).who, id, body.Version, body.OperationPatch)
+	op, err := a.ledger.Entries.UpdateOperation(r.Context(), membership(r).who, id, body.Version, body.OperationPatch)
 	a.reply(w, http.StatusOK, op, err)
 }
 
@@ -171,7 +174,7 @@ func versioned(w http.ResponseWriter, r *http.Request) (uuid.UUID, int, bool) {
 
 func (a *api) deleteOperation(w http.ResponseWriter, r *http.Request) {
 	if id, v, ok := versioned(w, r); ok {
-		ids, err := a.ledger.DeleteOperation(r.Context(), membership(r).who, id, v)
+		ids, err := a.ledger.Entries.DeleteOperation(r.Context(), membership(r).who, id, v)
 		a.reply(w, http.StatusOK, map[string]any{"deleted": ids}, err)
 	}
 }
@@ -189,12 +192,12 @@ func (a *api) transition(w http.ResponseWriter, r *http.Request) {
 	action := r.PathValue("action")
 	switch {
 	case body.Amount == nil:
-		op, err := a.ledger.Transition(r.Context(), membership(r).who, id, body.Version, action)
+		op, err := a.ledger.Entries.Transition(r.Context(), membership(r).who, id, body.Version, action)
 		a.reply(w, http.StatusOK, op, err)
 	case action != "confirm":
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "amount")
 	default:
-		op, err := a.ledger.Confirm(r.Context(), membership(r).who, id, body.Version, body.Amount)
+		op, err := a.ledger.Entries.Confirm(r.Context(), membership(r).who, id, body.Version, body.Amount)
 		a.reply(w, http.StatusOK, op, err)
 	}
 }
@@ -208,18 +211,18 @@ func (a *api) history(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) payees(w http.ResponseWriter, r *http.Request) {
 	who, prefix := membership(r).who, r.URL.Query().Get("prefix")
-	list, err := a.ledger.SuggestPayees(r.Context(), who, prefix)
+	list, err := a.ledger.Names.SuggestPayees(r.Context(), who, prefix)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
-	guess, err := a.ledger.GuessCategory(r.Context(), who, prefix)
+	guess, err := a.ledger.Names.GuessCategory(r.Context(), who, prefix)
 	a.reply(w, http.StatusOK, map[string]any{"payees": list, "guess": guess}, err)
 }
 
 func (a *api) summary(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	sum, err := a.ledger.Summary(r.Context(), membership(r).who, ledger.Date(q.Get("from")), ledger.Date(q.Get("to")))
+	sum, err := a.ledger.Entries.Summary(r.Context(), membership(r).who, terms.Date(q.Get("from")), terms.Date(q.Get("to")))
 	a.reply(w, http.StatusOK, sum, err)
 }
 
@@ -241,7 +244,7 @@ func (a *api) undo(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) spending(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	query := ledger.SpendingQuery{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), By: q.Get("by")}
+	query := reports.SpendingQuery{From: terms.Date(q.Get("from")), To: terms.Date(q.Get("to")), By: q.Get("by")}
 	var ok bool
 	if query.Account, ok = queryID(w, r, "account"); !ok {
 		return
@@ -252,13 +255,13 @@ func (a *api) spending(w http.ResponseWriter, r *http.Request) {
 	if query.Among, ok = queryIDs(w, r, "among"); !ok {
 		return
 	}
-	report, err := a.ledger.Spending(r.Context(), membership(r).who, query)
+	report, err := a.ledger.Reports.Spending(r.Context(), membership(r).who, query)
 	a.reply(w, http.StatusOK, report, err)
 }
 
 func (a *api) runningTotal(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	query := ledger.RunningQuery{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), Date: ledger.Date(q.Get("date")),
+	query := budgets.RunningQuery{From: terms.Date(q.Get("from")), To: terms.Date(q.Get("to")), Date: terms.Date(q.Get("date")),
 		Side: q.Get("side"), Currency: q.Get("currency"), Subcategories: q.Get("subcategories") == "true"}
 	var ok bool
 	if query.Category, query.Uncategorized, ok = queryIDOrNone(w, r, "category"); !ok {
@@ -273,13 +276,13 @@ func (a *api) runningTotal(w http.ResponseWriter, r *http.Request) {
 	if query.Line, ok = queryID(w, r, "line"); !ok {
 		return
 	}
-	report, err := a.ledger.RunningTotal(r.Context(), membership(r).who, query)
+	report, err := a.ledger.Budgets.RunningTotal(r.Context(), membership(r).who, query)
 	a.reply(w, http.StatusOK, report, err)
 }
 
 func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	query := ledger.NetWorthQuery{From: ledger.Date(q.Get("from")), To: ledger.Date(q.Get("to")), Step: q.Get("step")}
+	query := reports.NetWorthQuery{From: terms.Date(q.Get("from")), To: terms.Date(q.Get("to")), Step: q.Get("step")}
 	var ok bool
 	if query.Account, ok = queryID(w, r, "account"); !ok {
 		return
@@ -291,12 +294,12 @@ func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 		}
 		query.Securities = true
 	}
-	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, query)
+	report, err := a.ledger.Reports.NetWorth(r.Context(), membership(r).who, query)
 	a.reply(w, http.StatusOK, report, err)
 }
 
 func (a *api) pension(w http.ResponseWriter, r *http.Request) {
-	out, err := a.ledger.Pension(r.Context(), membership(r).who, queryYear(r))
+	out, err := a.ledger.Tax.Pension(r.Context(), membership(r).who, queryYear(r))
 	a.reply(w, http.StatusOK, out, err)
 }
 
@@ -305,6 +308,6 @@ func (a *api) forecast(w http.ResponseWriter, r *http.Request) {
 	if text := r.URL.Query().Get("months"); text != "" {
 		months, _ = strconv.Atoi(text) // refused below when it is no number
 	}
-	report, err := a.ledger.Forecast(r.Context(), membership(r).who, months)
+	report, err := a.ledger.Plan.Forecast(r.Context(), membership(r).who, months)
 	a.reply(w, http.StatusOK, report, err)
 }

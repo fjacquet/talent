@@ -10,7 +10,7 @@ import (
 // copy answers the books that a device keeps. The tag is a digest of the content, so it says nothing
 // of what the caller does not see.
 func (a *api) copy(w http.ResponseWriter, r *http.Request) {
-	books, err := a.ledger.Copy(r.Context(), membership(r).who)
+	books, err := a.ledger.Export.Copy(r.Context(), membership(r).who)
 	if err != nil {
 		a.fail(w, err)
 		return

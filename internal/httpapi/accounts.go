@@ -4,7 +4,8 @@ import (
 	"net/http"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 // pathID reads an id from the path. What is not one names nothing.
@@ -35,50 +36,50 @@ func (a *api) spaces(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) members(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.Members(r.Context(), membership(r).who)
+	list, err := a.ledger.Accounts.Members(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"members": list}, err)
 }
 
 func (a *api) accounts(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.ListAccounts(r.Context(), membership(r).who)
+	list, err := a.ledger.Accounts.ListAccounts(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, list, err)
 	a.quotesDue(err)
 }
 
 func (a *api) createAccount(w http.ResponseWriter, r *http.Request) {
-	var body ledger.AccountInput
+	var body accounts.AccountInput
 	if !decode(w, r, &body) {
 		return
 	}
-	account, err := a.ledger.CreateAccount(r.Context(), membership(r).who, body)
+	account, err := a.ledger.Accounts.CreateAccount(r.Context(), membership(r).who, body)
 	a.reply(w, http.StatusCreated, account, err)
 }
 
 func (a *api) updateAccount(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
-	var body ledger.AccountPatch
+	var body accounts.AccountPatch
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	account, err := a.ledger.UpdateAccount(r.Context(), membership(r).who, id, body)
+	account, err := a.ledger.Accounts.UpdateAccount(r.Context(), membership(r).who, id, body)
 	a.reply(w, http.StatusOK, account, err)
 }
 
 func (a *api) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteAccount(r.Context(), membership(r).who, id, r.URL.Query().Get("force") == "true"))
+		a.reply(w, 0, nil, a.ledger.Accounts.DeleteAccount(r.Context(), membership(r).who, id, r.URL.Query().Get("force") == "true"))
 	}
 }
 
 func (a *api) closeAccount(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.CloseAccount(r.Context(), membership(r).who, id))
+		a.reply(w, 0, nil, a.ledger.Accounts.CloseAccount(r.Context(), membership(r).who, id))
 	}
 }
 
 func (a *api) reopenAccount(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.ReopenAccount(r.Context(), membership(r).who, id))
+		a.reply(w, 0, nil, a.ledger.Accounts.ReopenAccount(r.Context(), membership(r).who, id))
 	}
 }
 
@@ -87,7 +88,7 @@ func (a *api) access(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := a.ledger.Access(r.Context(), membership(r).who, id)
+	list, err := a.ledger.Accounts.Access(r.Context(), membership(r).who, id)
 	a.reply(w, http.StatusOK, map[string]any{"access": list}, err)
 }
 
@@ -96,7 +97,7 @@ func (a *api) sharePreview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	payees, err := a.ledger.SharePreview(r.Context(), membership(r).who, id)
+	payees, err := a.ledger.Accounts.SharePreview(r.Context(), membership(r).who, id)
 	a.reply(w, http.StatusOK, map[string]any{"payees": payees}, err)
 }
 
@@ -115,12 +116,12 @@ func (a *api) setAccess(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	level, known := ledger.ParseLevel(body.Level)
+	level, known := terms.ParseLevel(body.Level)
 	if !known {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "level")
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.SetAccess(r.Context(), membership(r).who, id, user, level))
+	a.reply(w, 0, nil, a.ledger.Accounts.SetAccess(r.Context(), membership(r).who, id, user, level))
 }
 
 func (a *api) setRole(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +132,7 @@ func (a *api) setRole(w http.ResponseWriter, r *http.Request) {
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.SetRole(r.Context(), membership(r).who, user, body.Role))
+	a.reply(w, 0, nil, a.ledger.Accounts.SetRole(r.Context(), membership(r).who, user, body.Role))
 }
 
 func (a *api) removeMember(w http.ResponseWriter, r *http.Request) {
@@ -139,15 +140,15 @@ func (a *api) removeMember(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.RemoveMember(r.Context(), membership(r).who, user))
+	a.reply(w, 0, nil, a.ledger.Accounts.RemoveMember(r.Context(), membership(r).who, user))
 }
 
 func (a *api) setView(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Accounts []ledger.View `json:"accounts"`
+		Accounts []accounts.View `json:"accounts"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.SetView(r.Context(), membership(r).who, body.Accounts))
+	a.reply(w, 0, nil, a.ledger.Accounts.SetView(r.Context(), membership(r).who, body.Accounts))
 }
