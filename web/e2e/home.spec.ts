@@ -136,6 +136,9 @@ test('the three blocks say their figures and each opens its page', async ({ page
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/')
   await expect(situation(page).getByRole('slider')).toHaveCount(1)
+  // One currency: its year takes the whole block.
+  const width = async (selector: string) => (await situation(page).locator(selector).boundingBox())!.width
+  expect(await width('.year')).toBeCloseTo(await width('.sit-head'), 0)
   await situation(page).getByRole('slider').press('Home')
   const row = budget(page).getByRole('row', { name: /^Restaurants/ })
   await expect(row).toContainText(amount('Au-dessus de 40,00'))
@@ -196,7 +199,8 @@ test('the securities block is on the phone with securities, says the value of it
   await expect(market(page)).toContainText(amount('1 300,00 CHF'))
   await expect(market(page).locator('.spark polyline')).not.toHaveCount(0)
   await page.goto('/portfolio')
-  await expect(page.locator('.market')).toContainText(amount('1 300,00 CHF'))
+  await expect(page.locator('.history-card')).toContainText(amount('1 300,00 CHF'))
+  await expect(page.locator('.market')).not.toContainText(amount('1 300,00 CHF'))
   await expect(page.getByRole('slider')).toHaveCount(1)
   await expect(page.getByText('Cette courbe dit une valeur : elle monte aussi quand vous achetez.')).toBeVisible()
   await accessible(page, 'portfolio with its curve')

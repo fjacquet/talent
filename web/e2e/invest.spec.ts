@@ -191,7 +191,9 @@ test('securities: every account on one page, as rows on a phone and as a sorted 
   await expect(rows.first()).toContainText('Courtage')
   await expect(rows.last()).toContainText('Placements')
   // 1300 and 400 of value, 300 gained on a cost of 1400.
-  await expect(page.locator('.market')).toContainText(amount('1 700,00 CHF'))
+  // The value is said once, by the curve.
+  await expect(page.locator('.history-card')).toContainText(amount('1 700,00 CHF'))
+  await expect(page.locator('.market')).not.toContainText(amount('1 700,00 CHF'))
   await expect(page.locator('.market')).toContainText(amount('+300,00 CHF'))
   await expect(page.locator('.market')).toContainText(/\+21,4\s%/)
   await expect(page.getByText('Cours fournis par Yahoo Finance')).toHaveCount(0)

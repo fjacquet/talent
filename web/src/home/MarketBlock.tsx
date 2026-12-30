@@ -7,10 +7,10 @@ import type { Account } from '../api/queries'
 import { useSession } from '../auth/session'
 import { today } from '../lib/dateInput'
 import { allPositionsQuery, securitiesQuery } from '../invest/queries'
+import { MarketValue } from '../invest/MarketValue'
 import { markets } from '../invest/sums'
 import { yearBefore } from '../reports/NetWorth'
 import { Change } from '../ui/Change'
-import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { Spark } from '../ui/Spark'
 
@@ -41,14 +41,7 @@ export function MarketBlock({ accounts }: { accounts: Account[] }) {
         <div className="card">
           {list.map((m) => (
             <div key={m.currency} className="market">
-              {/* Nothing priced is not worth nothing. */}
-              {m.positions.some((p) => p.value) ? (
-                <Money value={m.value} currency={m.currency} emphasis />
-              ) : (
-                <span className="out-of-range">
-                  {m.currency} : {t('noPrice')}
-                </span>
-              )}
+              <MarketValue market={m} />
               {m.moved !== undefined && (
                 <p>
                   <Change ratio={m.moved} /> <span className="hint">{t('marketSincePrice')}</span>

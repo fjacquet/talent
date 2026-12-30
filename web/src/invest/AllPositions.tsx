@@ -8,7 +8,7 @@ import { accountsQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { canEdit } from '../operations/actions'
 import { writtenDate } from '../operations/fields'
-import { D } from '../money/money'
+import { D, written } from '../money/money'
 import { Page } from '../shell/Page'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
@@ -16,6 +16,7 @@ import { Pending, Stale } from '../ui/Pending'
 import { useWide } from '../ui/useWide'
 import { averageText, decimalText, ownText } from './format'
 import { MarketCurve } from './MarketCurve'
+import { MarketValue } from './MarketValue'
 import { Row } from './Portfolio'
 import { allPositionsQuery, type Position } from './queries'
 import { QuoteSource, SplitWarning } from './Quotes'
@@ -23,15 +24,18 @@ import { markets, share, type Market } from './sums'
 
 function Share({ of }: { of: number }) {
   const { i18n } = useTranslation()
-  return <>{new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(of)}</>
+  return <>{written(new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).formatToParts(of))}</>
 }
 
-/** The value of a currency, its gain and what either lacks. */
-function MarketFigures({ market: m }: { market: Market }) {
+/** The value of a currency unless the curve says it, its gain and what either lacks. */
+function MarketFigures({ market: m, drawn }: { market: Market; drawn: boolean }) {
   const { t } = useTranslation()
+  // A missing price is said, curve or not.
+  const said = drawn && m.positions.some((p) => p.value)
+  if (said && m.gain === undefined && !m.unpriced && !m.withoutGain) return null
   return (
-    <div className="market">
-      <Money value={m.value} currency={m.currency} emphasis />
+    <Card className="market">
+      {!said && <MarketValue market={m} />}
       {m.gain !== undefined && (
         <p>
           {t('marketGain')} <Money value={m.gain} currency={m.currency} signed />
@@ -46,7 +50,7 @@ function MarketFigures({ market: m }: { market: Market }) {
       )}
       {m.unpriced > 0 && <p className="hint">{t('marketUnpriced', { count: m.unpriced })}</p>}
       {m.withoutGain > 0 && <p className="hint">{t('marketWithoutGain', { count: m.withoutGain })}</p>}
-    </div>
+    </Card>
   )
 }
 
@@ -174,10 +178,7 @@ export function AllPositions() {
           {shown.map((m) => (
             <section key={m.currency} aria-labelledby={`market-${m.currency}`}>
               <h2 id={`market-${m.currency}`}>{m.currency}</h2>
-              <Card>
-                <MarketFigures market={m} />
-              </Card>
-              <MarketCurve currency={m.currency} />
+              <MarketCurve currency={m.currency}>{(drawn) => <MarketFigures market={m} drawn={drawn} />}</MarketCurve>
               {table ? (
                 <div className="card positions-table">
                   <table aria-labelledby={`market-${m.currency}`}>

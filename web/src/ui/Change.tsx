@@ -1,6 +1,7 @@
 // A rise or a fall: an arrow, a sign and a word, never the colour alone.
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { written } from '../money/money'
 
 export function Change({ ratio }: { ratio: number }) {
   const { t, i18n } = useTranslation()
@@ -16,7 +17,7 @@ export function Change({ ratio }: { ratio: number }) {
           <span className="sr-only">{t(way === 'up' ? 'marketRise' : 'marketFall')} </span>
         </>
       )}
-      {parts.map((p) => p.value).join('')}
+      {written(parts)}
     </span>
   )
 }

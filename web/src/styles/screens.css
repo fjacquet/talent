@@ -1208,7 +1208,7 @@ h4 {
 
 /* On a card the gold of the head would be faint. */
 .card .spark polyline {
-  stroke: currentColor;
+  stroke: var(--link);
 }
 
 .mover,
@@ -2000,11 +2000,6 @@ h4 {
   .sit-rows {
     grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
     gap: 2rem;
-  }
-
-  /* One currency alone does not stretch its year over the whole screen. */
-  .sit-rows li:only-child {
-    max-width: 40rem;
   }
 
   .home .home-col {

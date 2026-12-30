@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { parseMoney, scaleOf } from '../money/money'
+import { parseMoney, scaleOf, written } from '../money/money'
 import { amountsHidden, mask } from '../theme'
 
 /** An amount with its currency: the decimals and the code stand back, digits keep one width. */
@@ -33,15 +33,14 @@ export function Money({
   })
   // A string keeps every digit: a number would be a float.
   const parts = format.formatToParts(amount as `${number}`)
-  const join = (list: Intl.NumberFormatPart[]) => list.map((p) => (p.type === 'minusSign' ? '−' : p.value)).join('')
   const point = parts.findIndex((p) => p.type === 'decimal')
   const whole = point < 0 ? parts : parts.slice(0, point)
   const hidden = amountsHidden()
   const income = !hidden && signed && !neutral && parts.some((p) => p.type === 'plusSign')
   return (
     <span className={['money', income && 'in', emphasis && 'big'].filter(Boolean).join(' ')}>
-      {hidden ? mask : join(whole)}
-      {!hidden && point >= 0 && <span className="dec">{join(parts.slice(point))}</span>}
+      {hidden ? mask : written(whole)}
+      {!hidden && point >= 0 && <span className="dec">{written(parts.slice(point))}</span>}
       {!bare && (
         <>
           {'\u00a0'}
