@@ -16,8 +16,10 @@ var Exact = apd.BaseContext.WithPrecision(38)
 // ApdSum adds up amounts exactly, so that only the result has to fit.
 type ApdSum struct{ Sum apd.Decimal }
 
+// Add adds the amount of m, whatever its currency.
 func (x *ApdSum) Add(m money.Money) { _, _ = Sum.Add(&x.Sum, &x.Sum, &m.Amount) }
 
+// Money is the sum in currency, false when it does not fit an amount.
 func (x *ApdSum) Money(currency string) (money.Money, bool) {
 	m, err := money.Parse(x.Sum.Text('f'), currency)
 	return m, err == nil

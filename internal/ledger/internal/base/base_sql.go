@@ -25,7 +25,8 @@ func (s *DB) Readable(alias string) string {
 		" AND user_id = " + CurUser + " AND level >= 2)"
 }
 
-// AtRead keeps those of counted that the caller reads.
+// AtRead keeps those of counted that the caller reads: its x is the one of counted, in list_sql.go of
+// the ledger.
 func (s *DB) AtRead() string {
 	if s.set.SkipAccessChecks {
 		return ""
@@ -42,7 +43,7 @@ func Clone(id *uuid.UUID) *uuid.UUID {
 	return &c
 }
 
-// One runs a statement that must touch a row: One that row-level security leaves untouched is a refusal.
+// One runs a statement that must touch a row: one that row-level security leaves untouched is a refusal.
 func One(ctx context.Context, tx pgx.Tx, sql string, args ...any) error {
 	tag, err := tx.Exec(ctx, sql, args...)
 	if err == nil && tag.RowsAffected() != 1 {
@@ -51,6 +52,7 @@ func One(ctx context.Context, tx pgx.Tx, sql string, args ...any) error {
 	return err
 }
 
+// AccountCurrency is the currency of an account, ErrNotFound without one.
 func AccountCurrency(ctx context.Context, tx pgx.Tx, account uuid.UUID) (currency string, err error) {
 	err = tx.QueryRow(ctx, "SELECT currency FROM account WHERE space_id = "+CurSpace+" AND id = $1", account).Scan(&currency)
 	if errors.Is(err, pgx.ErrNoRows) {

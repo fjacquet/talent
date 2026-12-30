@@ -8,7 +8,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// Invalid is the refusal of a value of the request, naming its field.
 func Invalid(field string) error { return &terms.ErrRule{Code: "invalid_request", Field: field} }
+
+// Conflict is a refusal that comes from the present state, by its code.
 func Conflict(code string) error { return &terms.ErrConflict{Code: code} }
 
 // OtherSide is the refusal of a change on one side that the books do not accept of the transfer: the

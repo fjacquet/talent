@@ -39,8 +39,10 @@ func (s *DB) SkipAccessChecks() bool { return s.set.SkipAccessChecks }
 // Now is the clock of the service.
 func (s *DB) Now() time.Time { return s.now() }
 
-// Write is the only way to change the ledger. next_seq comes first: it locks the space, so that the
-// changes of a space happen one at a time and their numbers follow. All the history of fn takes seq.
+// Write is the only way to change the ledger with a history; WriteUnnumbered is for the restore of an
+// export, logos, sites and quotes, and nothing new takes it. next_seq comes first: it locks the space,
+// so that the changes of a space happen one at a time and their numbers follow. All the history of fn
+// takes seq.
 func (s *DB) Write(ctx context.Context, who store.Who, fn func(tx pgx.Tx, seq int64) error) error {
 	return Translate(s.store.Write(ctx, who, func(tx pgx.Tx) error {
 		var seq *int64

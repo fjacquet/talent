@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Today is the day it is in the time zone of the space.
+// Today is the day it is in the time zone of the space, as a time at midnight UTC; Day gives it as a Date.
 func (s *DB) Today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
 	var zone string
 	if err := tx.QueryRow(ctx, "SELECT timezone FROM space WHERE id = "+CurSpace).Scan(&zone); err != nil {
@@ -27,6 +27,7 @@ func (s *DB) Today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC), nil
 }
 
+// StepMonths are the long steps and their length in months.
 var StepMonths = map[string]int{"month": 1, "quarter": 3, "year": 12}
 
 // StepDays are the short steps, counted back from the last day, and how many of them reach a month or a
@@ -45,7 +46,7 @@ func BackTo(from, to time.Time, days int) (out []time.Time) {
 	return out
 }
 
-// Finest is the shortest step whose points from first to last fit in maxShort, quarters at worst.
+// Finest is the shortest step whose points from first to last fit in MaxShort, quarters at worst.
 func Finest(first, last time.Time) string {
 	switch {
 	case last.Sub(first) < MaxShort*24*time.Hour:
@@ -71,12 +72,13 @@ func Ends(from, to time.Time, months int) (days []time.Time) {
 	}
 }
 
-// Day is today as a Date.
+// Day is Today as a terms.Date.
 func (s *DB) Day(ctx context.Context, tx pgx.Tx) (terms.Date, error) {
 	t, err := s.Today(ctx, tx)
 	return terms.Date(t.Format(time.DateOnly)), err
 }
 
+// AddDays is d moved by n days, or d itself when it is not a date.
 func AddDays(d terms.Date, n int) terms.Date {
 	t, err := time.Parse(time.DateOnly, string(d))
 	if err != nil {
@@ -91,4 +93,5 @@ func AddMonths(d time.Time, n int) time.Time {
 	return first.AddDate(0, 0, min(d.Day(), first.AddDate(0, 1, -1).Day())-1)
 }
 
+// Apart is the distance between two numbers.
 func Apart(a, b int) int { return max(a-b, b-a) }

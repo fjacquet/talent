@@ -39,6 +39,7 @@ const (
 	LevelHolder
 )
 
+// LevelNames are the names the API gives the levels, at the index of each.
 var LevelNames = [...]string{"none", "balance", "read", "edit", "holder"}
 
 // ParseLevel reads the name the API gives a level.

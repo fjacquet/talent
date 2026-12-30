@@ -29,6 +29,7 @@ func Record(ctx context.Context, tx pgx.Tx, seq int64, c Change) error {
 	return err
 }
 
+// Optional is id as a parameter of a statement: a nil UUID becomes SQL NULL.
 func Optional(id uuid.UUID) any {
 	if id == uuid.Nil() {
 		return nil

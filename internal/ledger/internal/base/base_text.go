@@ -17,6 +17,7 @@ func Searchable(text string) bool {
 
 const maxText = 100
 
+// MaxLabel is the most characters of the label, or the key of a label, that a rule or a merchant is known by.
 const MaxLabel = 200
 
 // LabelKey writes a text of a bank for comparison: words in lower case, without accents or signs.
