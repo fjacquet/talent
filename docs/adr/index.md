@@ -34,3 +34,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [028](ADR-028-quatre-langues.md) | Quatre langues, chacune chargée à la demande |
 | [029](ADR-029-projets.md) | Un projet appartient à la famille et sort ses opérations des budgets |
 | [030](ADR-030-alias.md) | Un alias groupe des tiers par le début de leur nom, sans rien écrire sur eux |
+| [031](ADR-031-grand-livre-en-packages.md) | Le grand livre est découpé en packages à couches |

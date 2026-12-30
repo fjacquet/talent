@@ -2,11 +2,11 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
 import { button, expect, test } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' })
 
 const shots = process.env.TALENT_SHOTS
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 /** The fifth day of the month `back` months ago, or today. */
 const monthsAgo = (back: number) => {
   const d = new Date()

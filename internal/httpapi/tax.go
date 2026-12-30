@@ -4,12 +4,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/tax"
 )
 
 // taxReport reads the file of the year asked for; absent, the server chooses.
-func (a *api) taxReport(r *http.Request) (ledger.TaxReport, error) {
-	return a.ledger.Tax(r.Context(), membership(r).who, queryYear(r))
+func (a *api) taxReport(r *http.Request) (tax.TaxReport, error) {
+	return a.ledger.Tax.Tax(r.Context(), membership(r).who, queryYear(r))
 }
 
 func (a *api) tax(w http.ResponseWriter, r *http.Request) {

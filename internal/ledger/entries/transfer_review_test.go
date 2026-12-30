@@ -27,7 +27,7 @@ func TestArrivalBelowZeroStaysArrival(t *testing.T) {
 			}
 			b.Transfer(b.Alice, in)
 			b.Patch(b.Alice, in.InID, 1, entries.OperationPatch{Amount: ledgertest.Money2("CHF", "-50.00"), Splits: lineAndFee("100.00", "-150.00")})
-			tr, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 2}, entries.TransferPatch{Sent: ledgertest.Money2("CHF", "350.00"),
+			tr, err := b.Entries.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 2}, entries.TransferPatch{Sent: ledgertest.Money2("CHF", "350.00"),
 				Received: ledgertest.Money2("CHF", "350.00")})
 			b.Must(err)
 			if tr.Operations[0].ID != in.OutID || b.Balance(b.Alice, b.Private) != "650.00" || b.Balance(b.Alice, b.Joint) != "700.00" {
@@ -47,7 +47,7 @@ func TestBrunoCannotReroute(t *testing.T) {
 		return b, in, b.Move(b.Bruno, b.Get(b.Bruno, in.InID), "cancel")
 	}
 	toSavings := func(b ledgertest.Book, op entries.Operation) error {
-		_, err := b.UpdateOperation(ctx, b.Bruno, op.ID, op.Version, entries.OperationPatch{Account: &b.Savings})
+		_, err := b.Entries.UpdateOperation(ctx, b.Bruno, op.ID, op.Version, entries.OperationPatch{Account: &b.Savings})
 		return err
 	}
 	// still is that the transfer ends where Alice sent it.
@@ -75,7 +75,7 @@ func TestBrunoCannotReroute(t *testing.T) {
 	})
 	t.Run("unlink, move, undo", func(t *testing.T) {
 		b, in, op := setup(t)
-		op, err := b.UnlinkTransfer(ctx, b.Bruno, op.ID, op.Version)
+		op, err := b.Entries.UnlinkTransfer(ctx, b.Bruno, op.ID, op.Version)
 		b.Must(err)
 		ledgertest.Code(t, toSavings(b, op), "transfer_other_side")
 		b.MustUndo(b.Bruno)
@@ -88,7 +88,7 @@ func TestBrunoCannotReroute(t *testing.T) {
 		note := "seen cancelled on the savings"
 		b.Exec(b.Bruno, "UPDATE operation SET account_id = $2 WHERE id = $1", op.ID, b.Savings)
 		op = b.Patch(b.Bruno, op.ID, op.Version, entries.OperationPatch{Note: &note})
-		_, err := b.Transition(ctx, b.Bruno, op.ID, op.Version, "restore")
+		_, err := b.Entries.Transition(ctx, b.Bruno, op.ID, op.Version, "restore")
 		ledgertest.Code(t, err, "transfer_other_side")
 		still(b, in)
 	})
@@ -101,7 +101,7 @@ func TestUnchangedSideIsNotWritten(t *testing.T) {
 		Sent: ledgertest.Amount("EUR", "100.00"), Received: ledgertest.Amount("CHF", "90.00"), Date: "2026-02-01"}
 	b.Transfer(b.Alice, in)
 	rows := b.Rows()
-	tr, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, entries.TransferPatch{Fee: entries.Set(ledgertest.Money2("EUR", "4.00"))})
+	tr, err := b.Entries.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, entries.TransferPatch{Fee: entries.Set(ledgertest.Money2("EUR", "4.00"))})
 	b.Must(err)
 	if op := b.Get(b.Bruno, in.InID); op.Version != 1 || b.Rows() != rows+1 || tr.Operations[1].Version != 1 {
 		t.Fatalf("arrival = %+v, %d rows", op, b.Rows()-rows)
@@ -118,13 +118,13 @@ func TestFeeKeepsSent(t *testing.T) {
 	b := ledgertest.New(t)
 	in := ledgertest.Chf(b.Private, b.Joint, "100.00")
 	b.Transfer(b.Alice, in)
-	tr, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, entries.TransferPatch{Fee: entries.Set(ledgertest.Money2("CHF", "3.00"))})
+	tr, err := b.Entries.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, entries.TransferPatch{Fee: entries.Set(ledgertest.Money2("CHF", "3.00"))})
 	b.Must(err)
 	if b.Shape(tr.Operations[0]) != "transfer -97.00, category -3.00" || b.Shape(tr.Operations[1]) != "transfer 97.00" ||
 		b.Balance(b.Alice, b.Private) != "900.00" {
 		t.Fatalf("with fee = %q, %q", b.Shape(tr.Operations[0]), b.Shape(tr.Operations[1]))
 	}
-	tr, err = b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{2, 2}, entries.TransferPatch{Fee: entries.Set[money.Money](nil)})
+	tr, err = b.Entries.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{2, 2}, entries.TransferPatch{Fee: entries.Set[money.Money](nil)})
 	b.Must(err)
 	if b.Shape(tr.Operations[0]) != "transfer -100.00" || b.Shape(tr.Operations[1]) != "transfer 100.00" {
 		t.Fatalf("without = %q, %q", b.Shape(tr.Operations[0]), b.Shape(tr.Operations[1]))
@@ -132,7 +132,7 @@ func TestFeeKeepsSent(t *testing.T) {
 	exchange := entries.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: b.Euros, To: b.Joint,
 		Sent: ledgertest.Amount("EUR", "100.00"), Received: ledgertest.Amount("CHF", "90.00"), Date: "2026-02-01"}
 	b.Transfer(b.Alice, exchange)
-	tr, err = b.UpdateTransfer(ctx, b.Alice, exchange.ID, [2]int{1, 1}, entries.TransferPatch{Fee: entries.Set(ledgertest.Money2("EUR", "10.00"))})
+	tr, err = b.Entries.UpdateTransfer(ctx, b.Alice, exchange.ID, [2]int{1, 1}, entries.TransferPatch{Fee: entries.Set(ledgertest.Money2("EUR", "10.00"))})
 	b.Must(err)
 	if b.Shape(tr.Operations[0]) != "transfer -90.00, category -10.00" || b.Shape(tr.Operations[1]) != "transfer 90.00" || tr.Rate != "1" {
 		t.Fatalf("exchange = %+v", tr)
@@ -148,7 +148,7 @@ func TestTransferNotes(t *testing.T) {
 		t.Fatal("the note left its side")
 	}
 	note, received := "changed", "for the rent"
-	tr, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, entries.TransferPatch{Note: &note, ReceivedNote: &received})
+	tr, err := b.Entries.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, entries.TransferPatch{Note: &note, ReceivedNote: &received})
 	b.Must(err)
 	if tr.Operations[0].Note != note || b.Get(b.Bruno, in.InID).Note != received {
 		t.Fatalf("notes = %+v", tr)

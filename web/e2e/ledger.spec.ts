@@ -1,16 +1,13 @@
 import type { Page } from '@playwright/test'
-import { account, call, categories, day, member, operation, share, spaceId, start } from './app'
+import { account, call, categories, chf, day, dialog, member, operation, share, spaceId, start, summary } from './app'
 import { button, expect, test, title, type Server, toScreen } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
-/** Amounts as read: any kind of space is a space. */
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s'))
 const rows = (page: Page) => page.locator('li.op')
 const row = (page: Page, text: string | RegExp) => rows(page).filter({ hasText: text })
-const summary = (page: Page) => page.locator('.summary')
-const dialog = (page: Page) => page.getByRole('dialog')
 const toast = (page: Page) => page.locator('.toast')
 
 type Op = { id: string; version: number; state: string; status: string; amount: { amount: string } }
@@ -129,16 +126,15 @@ test('the way back on a phone, with what is to come folded or open', async ({ pa
 
 test('a split under a category filter adds the matching lines', async ({ page, server, authenticator: _ }) => {
   const { space, courant, c } = await books(page, server)
-  const money = (value: string) => ({ amount: value, currency: 'CHF' })
   await call(page, 'POST', `/spaces/${space}/operations`, {
     id: crypto.randomUUID(),
     account_id: courant,
-    amount: money('-100'),
+    amount: chf('-100'),
     operated_on: day(),
     payee: 'Marché',
     splits: [
-      { category_id: c['Alimentation'], amount: money('-70') },
-      { category_id: c['Cadeaux'], amount: money('-30') },
+      { category_id: c['Alimentation'], amount: chf('-70') },
+      { category_id: c['Cadeaux'], amount: chf('-30') },
     ],
   })
   await page.goto(`/operations?category=${c['Cadeaux']}`)
@@ -153,10 +149,9 @@ test('private transfer', async ({ page, server, browser, authenticator: _ }) => 
   const commun = (await account(page, space, 'Commun', 'CHF', '100')).id
   const noe = await member(page, server, browser)
   await share(page, space, commun, noe.id)
-  const money = (value: string) => ({ amount: value, currency: 'CHF' })
   const ids = { id: crypto.randomUUID(), out_id: crypto.randomUUID(), in_id: crypto.randomUUID() }
   await call(page, 'POST', `/spaces/${space}/transfers`, {
-    ...ids, from: secret, to: commun, sent: money('503'), received: money('500'), fee: money('3'), date: day(), note: 'motif caché',
+    ...ids, from: secret, to: commun, sent: chf('503'), received: chf('500'), fee: chf('3'), date: day(), note: 'motif caché',
   })
 
   const bodies: Promise<string>[] = []
@@ -551,11 +546,10 @@ test('a duplicated adjustment of a balance is no expense', async ({ page, server
 test('a side awaiting with fees says why its amount stays', async ({ page, server, authenticator: _ }) => {
   const { space, courant, c } = await books(page, server)
   const epargne = (await account(page, space, 'Épargne', 'CHF', '0', 'savings')).id
-  const money = (value: string) => ({ amount: value, currency: 'CHF' })
   const out = crypto.randomUUID()
   await call(page, 'POST', `/spaces/${space}/transfers`, {
     id: crypto.randomUUID(), out_id: out, in_id: crypto.randomUUID(), from: courant, to: epargne,
-    sent: money('52'), received: money('50'), fee: money('2'), fee_category_id: c['Frais Bancaires'], date: day(),
+    sent: chf('52'), received: chf('50'), fee: chf('2'), fee_category_id: c['Frais Bancaires'], date: day(),
   })
   await call(page, 'POST', `/spaces/${space}/operations/${out}/unlink`, { version: 1 })
   await page.goto(`/operations/${out}/edit`)

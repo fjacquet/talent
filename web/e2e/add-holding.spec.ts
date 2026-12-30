@@ -3,6 +3,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { accessible, account, call, spaceId, start } from './app'
 import { button, expect, test, title, type Server } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', serviceWorkers: 'block' })
 
@@ -22,8 +23,6 @@ async function check(page: Page, screen: string) {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ colorScheme: 'light' })
 }
-
-const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
 
 const listings = [
   { symbol: 'BTC-CHF', name: 'Bitcoin', exchange: 'CCC', currency: 'CHF', price: '74210', day: '2026-12-27', nature: 'crypto' },

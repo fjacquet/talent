@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -13,14 +14,14 @@ import (
 
 func (a *api) bankLines(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		list, err := a.ledger.BankLines(r.Context(), membership(r).who, id)
+		list, err := a.ledger.Entries.BankLines(r.Context(), membership(r).who, id)
 		a.reply(w, http.StatusOK, map[string]any{"lines": list}, err)
 	}
 }
 
 func (a *api) bankLine(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		view, err := a.ledger.BankLine(r.Context(), membership(r).who, id)
+		view, err := a.ledger.Entries.BankLine(r.Context(), membership(r).who, id)
 		a.reply(w, http.StatusOK, view, err)
 	}
 }
@@ -31,12 +32,12 @@ func (a *api) match(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Operations []ledger.LineLink `json:"operations"`
+		Operations []entries.LineLink `json:"operations"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	result, err := a.ledger.Match(r.Context(), membership(r).who, id, body.Operations)
+	result, err := a.ledger.Entries.Match(r.Context(), membership(r).who, id, body.Operations)
 	a.reply(w, http.StatusOK, result, err)
 }
 
@@ -45,17 +46,17 @@ func (a *api) operationFromLine(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var body ledger.FromLineInput
+	var body entries.FromLineInput
 	if !decode(w, r, &body) {
 		return
 	}
-	o, err := a.ledger.OperationFromLine(r.Context(), membership(r).who, id, body)
+	o, err := a.ledger.Entries.OperationFromLine(r.Context(), membership(r).who, id, body)
 	a.reply(w, http.StatusCreated, o, err)
 }
 
 func (a *api) detach(w http.ResponseWriter, r *http.Request) {
 	if id, v, ok := versioned(w, r); ok {
-		o, err := a.ledger.Detach(r.Context(), membership(r).who, id, v)
+		o, err := a.ledger.Entries.Detach(r.Context(), membership(r).who, id, v)
 		a.reply(w, http.StatusOK, o, err)
 	}
 }
@@ -69,7 +70,7 @@ func (a *api) splitOperation(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	parts, err := a.ledger.SplitOperation(r.Context(), membership(r).who, id, body.Version, body.Lines)
+	parts, err := a.ledger.Entries.SplitOperation(r.Context(), membership(r).who, id, body.Version, body.Lines)
 	a.reply(w, http.StatusOK, map[string]any{"operations": parts}, err)
 }
 
@@ -108,7 +109,7 @@ func (a *api) merge(do func(context.Context, store.Who, uuid.UUID, uuid.UUID) er
 }
 
 func (a *api) payeeList(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.PayeeList(r.Context(), membership(r).who)
+	list, err := a.ledger.Names.PayeeList(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"payees": list}, err)
 }
 

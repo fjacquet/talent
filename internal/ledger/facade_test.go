@@ -2,7 +2,6 @@ package ledger
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 )
@@ -12,7 +11,7 @@ func TestSettingsReachEveryService(t *testing.T) {
 	if s.db.SkipAccessChecks() || s.db.Readable("o") == "" {
 		t.Fatal("no check of rights in SQL")
 	}
-	s.SkipAccessChecks = true
+	s.SetSkipAccessChecks(true)
 	if !s.db.SkipAccessChecks() {
 		t.Error("SkipAccessChecks did not reach the DB")
 	}
@@ -21,11 +20,20 @@ func TestSettingsReachEveryService(t *testing.T) {
 	}
 }
 
-// httpapi holds the Service: an embedded base.DB would hand it the books by promotion.
+// httpapi holds the Service and those of the domains: an embedded base.DB would hand it the books by
+// promotion.
 func TestServiceOffersNoAccessToTheBooks(t *testing.T) {
-	for _, name := range []string{"Write", "Read", "WriteUnnumbered", "ReadUntranslated"} {
-		if _, ok := reflect.TypeFor[*Service]().MethodByName(name); ok {
-			t.Errorf("Service has a method %s", name)
+	services := []reflect.Type{reflect.TypeFor[*Service]()}
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[Service]()) {
+		if f.IsExported() {
+			services = append(services, f.Type)
+		}
+	}
+	for _, s := range services {
+		for _, name := range []string{"Write", "Read", "WriteUnnumbered", "ReadUntranslated"} {
+			if _, ok := s.MethodByName(name); ok {
+				t.Errorf("%s has a method %s", s, name)
+			}
 		}
 	}
 }
@@ -35,7 +43,7 @@ func TestNewWiresEverything(t *testing.T) {
 	s := reflect.ValueOf(New(nil, time.Now)).Elem()
 	visited := map[string]bool{}
 	for i := range s.NumField() {
-		if f := s.Type().Field(i); !f.Anonymous || !strings.HasSuffix(f.Name, "Service") {
+		if !s.Type().Field(i).IsExported() {
 			continue
 		}
 		domain := s.Field(i).Elem()

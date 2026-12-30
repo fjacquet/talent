@@ -4,45 +4,46 @@ import (
 	"net/http"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 func (a *api) budgets(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.Budgets(r.Context(), membership(r).who, ledger.Date(r.URL.Query().Get("date")))
+	list, err := a.ledger.Budgets.Budgets(r.Context(), membership(r).who, terms.Date(r.URL.Query().Get("date")))
 	a.reply(w, http.StatusOK, map[string]any{"budgets": list}, err)
 }
 
 func (a *api) createBudget(w http.ResponseWriter, r *http.Request) {
-	var body ledger.BudgetInput
+	var body budgets.BudgetInput
 	if !decode(w, r, &body) {
 		return
 	}
-	id, err := a.ledger.CreateBudget(r.Context(), membership(r).who, body)
+	id, err := a.ledger.Budgets.CreateBudget(r.Context(), membership(r).who, body)
 	a.reply(w, http.StatusCreated, map[string]any{"id": id}, err)
 }
 
 func (a *api) updateBudget(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
-	var body ledger.BudgetPatch
+	var body budgets.BudgetPatch
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.UpdateBudget(r.Context(), membership(r).who, id, body))
+	a.reply(w, 0, nil, a.ledger.Budgets.UpdateBudget(r.Context(), membership(r).who, id, body))
 }
 
 func (a *api) deleteBudget(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteBudget(r.Context(), membership(r).who, id))
+		a.reply(w, 0, nil, a.ledger.Budgets.DeleteBudget(r.Context(), membership(r).who, id))
 	}
 }
 
 func (a *api) addBudgetLine(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
-	var body ledger.LineInput
+	var body budgets.LineInput
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.AddBudgetLine(r.Context(), membership(r).who, id, body))
+	a.reply(w, 0, nil, a.ledger.Budgets.AddBudgetLine(r.Context(), membership(r).who, id, body))
 }
 
 func (a *api) updateBudgetLine(w http.ResponseWriter, r *http.Request) {
@@ -51,11 +52,11 @@ func (a *api) updateBudgetLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	line, ok := pathID(w, r, "line")
-	var body ledger.LinePatch
+	var body budgets.LinePatch
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	changed, err := a.ledger.UpdateBudgetLine(r.Context(), membership(r).who, id, line, body)
+	changed, err := a.ledger.Budgets.UpdateBudgetLine(r.Context(), membership(r).who, id, line, body)
 	if changed == nil {
 		a.reply(w, 0, nil, err)
 		return
@@ -69,7 +70,7 @@ func (a *api) deleteBudgetLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if line, ok := pathID(w, r, "line"); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteBudgetLine(r.Context(), membership(r).who, id, line))
+		a.reply(w, 0, nil, a.ledger.Budgets.DeleteBudgetLine(r.Context(), membership(r).who, id, line))
 	}
 }
 
@@ -81,7 +82,7 @@ func (a *api) shareBudget(w http.ResponseWriter, r *http.Request) {
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.ShareBudget(r.Context(), membership(r).who, id, body.Users))
+	a.reply(w, 0, nil, a.ledger.Budgets.ShareBudget(r.Context(), membership(r).who, id, body.Users))
 }
 
 func (a *api) proposeBudget(w http.ResponseWriter, r *http.Request) {
@@ -95,63 +96,63 @@ func (a *api) proposeBudget(w http.ResponseWriter, r *http.Request) {
 		}
 		accounts = append(accounts, id)
 	}
-	out, err := a.ledger.ProposeBudget(r.Context(), membership(r).who, q.Get("currency"), accounts)
+	out, err := a.ledger.Budgets.ProposeBudget(r.Context(), membership(r).who, q.Get("currency"), accounts)
 	a.reply(w, http.StatusOK, out, err)
 }
 
 func (a *api) goals(w http.ResponseWriter, r *http.Request) {
-	book, err := a.ledger.GoalBook(r.Context(), membership(r).who)
+	book, err := a.ledger.Budgets.GoalBook(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, book, err)
 }
 
 func (a *api) createGoal(w http.ResponseWriter, r *http.Request) {
-	var body ledger.GoalInput
+	var body budgets.GoalInput
 	if !decode(w, r, &body) {
 		return
 	}
-	id, err := a.ledger.SetGoal(r.Context(), membership(r).who, uuid.Nil(), body)
+	id, err := a.ledger.Budgets.SetGoal(r.Context(), membership(r).who, uuid.Nil(), body)
 	a.reply(w, http.StatusCreated, map[string]any{"id": id}, err)
 }
 
 func (a *api) updateGoal(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
-	var body ledger.GoalInput
+	var body budgets.GoalInput
 	if !ok || !decode(w, r, &body) {
 		return
 	}
 	// The nil id would make a new one.
 	if id == uuid.Nil() {
-		a.fail(w, ledger.ErrNotFound)
+		a.fail(w, terms.ErrNotFound)
 		return
 	}
-	_, err := a.ledger.SetGoal(r.Context(), membership(r).who, id, body)
+	_, err := a.ledger.Budgets.SetGoal(r.Context(), membership(r).who, id, body)
 	a.reply(w, 0, nil, err)
 }
 
 func (a *api) deleteGoal(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteGoal(r.Context(), membership(r).who, id))
+		a.reply(w, 0, nil, a.ledger.Budgets.DeleteGoal(r.Context(), membership(r).who, id))
 	}
 }
 
 // The gestures of a provision: each names the version it saw, so that twice never counts twice.
 func (a *api) setGoalAside(w http.ResponseWriter, r *http.Request) {
 	if id, v, ok := versioned(w, r); ok {
-		a.reply(w, 0, nil, a.ledger.SetAsideMonth(r.Context(), membership(r).who, id, v))
+		a.reply(w, 0, nil, a.ledger.Budgets.SetAsideMonth(r.Context(), membership(r).who, id, v))
 	}
 }
 
 func (a *api) payGoal(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
-	var body ledger.Payment
+	var body budgets.Payment
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.PayProvision(r.Context(), membership(r).who, id, body))
+	a.reply(w, 0, nil, a.ledger.Budgets.PayProvision(r.Context(), membership(r).who, id, body))
 }
 
 func (a *api) undoGoal(w http.ResponseWriter, r *http.Request) {
 	if id, v, ok := versioned(w, r); ok {
-		a.reply(w, 0, nil, a.ledger.UndoProvision(r.Context(), membership(r).who, id, v))
+		a.reply(w, 0, nil, a.ledger.Budgets.UndoProvision(r.Context(), membership(r).who, id, v))
 	}
 }

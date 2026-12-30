@@ -9,10 +9,15 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // Invented data only.
@@ -147,18 +152,18 @@ func TestImportOfOlderFiles(t *testing.T) {
 		sums(p.Missing) != "100.00 CHF;" {
 		t.Fatalf("earlier = %+v, missing %s", e, sums(p.Missing))
 	}
-	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Openings: []ledger.OpeningChoice{
+	p, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Openings: []imports.OpeningChoice{
 		{Key: p.Accounts[0].Key, Currency: "CHF", Balance: &e.Balance}}})
 	b.Must(err)
 	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new")
 	r := b.Commit(b.Alice, p)
-	if a := ledgertest.Find(t, b.Accounts(b.Alice), account); a.OpeningDate != "2026-01-05" || a.Balance.String() != "98.00" {
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), account); a.OpeningDate != "2026-01-05" || a.Balance.String() != "98.00" {
 		t.Fatalf("account = %+v", a)
 	}
 	// The sale refused before is taken now.
 	ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, later)), "new", "known")
-	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
-	if a := ledgertest.Find(t, b.Accounts(b.Alice), account); a.OpeningDate != "2026-03-02" {
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), account); a.OpeningDate != "2026-03-02" {
 		t.Fatalf("after the undo = %+v", a)
 	}
 }
@@ -166,11 +171,11 @@ func TestImportOfOlderFiles(t *testing.T) {
 // An opening amount that was stated stays true: the balance from that day on does not move.
 func TestImportOfOlderFilesKeepsTheStatedBalance(t *testing.T) {
 	b := investor(t)
-	in, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "Titres", Type: "invest", Currency: "CHF",
+	in, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "Titres", Type: "invest", Currency: "CHF",
 		OpeningBalance: ledgertest.Amount("CHF", "500"), OpeningDate: "2026-03-01"})
 	b.Must(err)
 	p := b.PreviewFile(b.Alice, selma("2026-01-05,cash_transfer,1,,300,CHF,", "2026-01-06,trade,2,"+fundA+",-100,CHF,1"))
-	p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+	p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{
 		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &in.ID}}})
 	b.Must(err)
 	e := p.Accounts[0].Earlier
@@ -191,7 +196,7 @@ func TestImportOfRegularRewards(t *testing.T) {
 	account := *p.Accounts[0].Account
 	p = b.PreviewFile(b.Alice, file(buy, reward(9), reward(10), reward(11), reward(12)))
 	ledgertest.Want(t, ledgertest.Decisions(p), "known", "new", "new", "new", "new")
-	list, err := b.Portfolio(ctx, b.Alice, &account)
+	list, err := b.Securities.Portfolio(ctx, b.Alice, &account)
 	b.Must(err)
 	b.Trade(b.Alice, ledgertest.Deal(list.Positions[0].Holding, "2026-01-13", "reward", "0.001", "", ""))
 	p = b.PreviewFile(b.Alice, file(buy, reward(12)))
@@ -202,22 +207,22 @@ func TestImportKeepsATypedNameAndItsRights(t *testing.T) {
 	b := investor(t)
 	p, _ := b.Load(b.Alice, selma(aBuy))
 	account := *p.Accounts[0].Account
-	list, err := b.Portfolio(ctx, b.Alice, &account)
+	list, err := b.Securities.Portfolio(ctx, b.Alice, &account)
 	b.Must(err)
 	name := "Mon fonds"
-	_, err = b.UpdateHolding(ctx, b.Alice, list.Positions[0].ID, ledger.HoldingPatch{Name: &name})
+	_, err = b.Securities.UpdateHolding(ctx, b.Alice, list.Positions[0].ID, securities.HoldingPatch{Name: &name})
 	b.Must(err)
 	b.Load(b.Alice, []byte(frHead+"2026-01-06,trade,1,Fonds Inventé,"+fundA+",-400,CHF,4\n"))
 	wantHeld(t, held(b, account), "Mon fonds", "4")
 
 	// The right to edit is lost between the preview and the commit: nothing is written.
-	b.Must(b.SetAccess(ctx, b.Alice, account, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, account, b.Bruno.User, terms.LevelEdit))
 	p = b.PreviewFile(b.Bruno, selma("2026-01-07,trade,5,"+fundA+",-1,CHF,1"))
-	p, err = b.ChooseImport(ctx, b.Bruno, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+	p, err = b.Imports.ChooseImport(ctx, b.Bruno, imports.ImportChoices{Accounts: []imports.AccountChoice{
 		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &account}}})
 	b.Must(err)
-	b.Must(b.SetAccess(ctx, b.Alice, account, b.Bruno.User, ledger.LevelRead))
-	if _, err := b.CommitImport(ctx, b.Bruno, p.Digest); err == nil {
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, account, b.Bruno.User, terms.LevelRead))
+	if _, err := b.Imports.CommitImport(ctx, b.Bruno, p.Digest); err == nil {
 		t.Fatal("written without the right")
 	}
 	wantHeld(t, held(b, account), "Mon fonds", "4")
@@ -251,24 +256,24 @@ func TestImportPairsBuysByTheirAmount(t *testing.T) {
 func TestImportOlderFileAnswersForOneAccount(t *testing.T) {
 	b := investor(t)
 	open := func(name, balance string) uuid.UUID {
-		a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: name, Type: "invest", Currency: "CHF",
+		a, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: name, Type: "invest", Currency: "CHF",
 			OpeningBalance: ledgertest.Amount("CHF", balance), OpeningDate: "2026-03-01"})
 		b.Must(err)
 		return a.ID
 	}
 	first, second := open("A", "500"), open("B", "50")
-	choose := func(in ledger.ImportChoices) ledger.Preview {
-		p, err := b.ChooseImport(ctx, b.Alice, in)
+	choose := func(in imports.ImportChoices) imports.Preview {
+		p, err := b.Imports.ChooseImport(ctx, b.Alice, in)
 		b.Must(err)
 		return p
 	}
 	p := b.PreviewFile(b.Alice, selma("2026-01-05,cash_transfer,1,,300,CHF,"))
-	on := func(id uuid.UUID) ledger.ImportChoices {
-		return ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Key: p.Accounts[0].Key, Currency: "CHF", Account: &id}}}
+	on := func(id uuid.UUID) imports.ImportChoices {
+		return imports.ImportChoices{Accounts: []imports.AccountChoice{{Key: p.Accounts[0].Key, Currency: "CHF", Account: &id}}}
 	}
 	p = choose(on(first))
 	e := p.Accounts[0].Earlier
-	p = choose(ledger.ImportChoices{Openings: []ledger.OpeningChoice{{Key: p.Accounts[0].Key, Currency: "CHF", Balance: &e.Balance}}})
+	p = choose(imports.ImportChoices{Openings: []imports.OpeningChoice{{Key: p.Accounts[0].Key, Currency: "CHF", Balance: &e.Balance}}})
 	if !p.Accounts[0].Earlier.Taken {
 		t.Fatal("not taken")
 	}
@@ -281,26 +286,26 @@ func TestImportOlderFileAnswersForOneAccount(t *testing.T) {
 // Only a holder moves a start, and none does once a statement was checked with the bank.
 func TestImportOlderFileMayNotMoveTheStart(t *testing.T) {
 	b := investor(t)
-	a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "A", Type: "invest", Currency: "CHF",
+	a, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "A", Type: "invest", Currency: "CHF",
 		OpeningBalance: ledgertest.Amount("CHF", "0"), OpeningDate: "2026-03-01"})
 	b.Must(err)
 	older := selma("2026-01-05,cash_transfer,1,,300,CHF,")
-	offered := func(who store.Who) *ledger.EarlierStart {
+	offered := func(who store.Who) *imports.EarlierStart {
 		p := b.PreviewFile(who, older)
-		p, err := b.ChooseImport(ctx, who, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+		p, err := b.Imports.ChooseImport(ctx, who, imports.ImportChoices{Accounts: []imports.AccountChoice{
 			{Key: p.Accounts[0].Key, Currency: "CHF", Account: &a.ID}}})
 		b.Must(err)
 		return p.Accounts[0].Earlier
 	}
-	b.Must(b.SetAccess(ctx, b.Alice, a.ID, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, a.ID, b.Bruno.User, terms.LevelEdit))
 	if e := offered(b.Bruno); e != nil {
 		t.Fatalf("offered to who is no holder: %+v", e)
 	}
 	if offered(b.Alice) == nil {
 		t.Fatal("not offered to the holder")
 	}
-	v := b.OpenedBefore(a.ID, ledger.StatementInput{To: "2026-03-31", Closing: ledgertest.Amount("CHF", "0")})
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	v := b.OpenedBefore(a.ID, entries.StatementInput{To: "2026-03-31", Closing: ledgertest.Amount("CHF", "0")})
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	if e := offered(b.Alice); e != nil {
 		t.Fatalf("offered after a statement: %+v", e)
@@ -310,11 +315,11 @@ func TestImportOlderFileMayNotMoveTheStart(t *testing.T) {
 // Rows before the start are in the stated balance already: their money is not missing.
 func TestImportOlderRowsOfAStatedBalanceAreNotMissing(t *testing.T) {
 	b := investor(t)
-	a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "A", Type: "invest", Currency: "CHF",
+	a, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "A", Type: "invest", Currency: "CHF",
 		OpeningBalance: ledgertest.Amount("CHF", "500"), OpeningDate: "2026-03-01"})
 	b.Must(err)
 	p := b.PreviewFile(b.Alice, selma("2026-01-05,cash_transfer,1,,300,CHF,"))
-	p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+	p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{
 		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &a.ID}}})
 	b.Must(err)
 	ledgertest.Want(t, ledgertest.Decisions(p), "rejected:before_opening")
@@ -329,17 +334,98 @@ func TestImportOlderFileUndoKeepsMovementsAfterTheStart(t *testing.T) {
 	p, _ := b.Load(b.Alice, selma("2026-03-02,cash_transfer,9,,10,CHF,"))
 	account := *p.Accounts[0].Account
 	p = b.PreviewFile(b.Alice, selma("2026-01-05,trade,2,"+fundA+",-4,CHF,4"))
-	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Openings: []ledger.OpeningChoice{
+	p, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Openings: []imports.OpeningChoice{
 		{Key: p.Accounts[0].Key, Currency: "CHF", Balance: &p.Accounts[0].Earlier.Balance}}})
 	b.Must(err)
 	r := b.Commit(b.Alice, p)
-	list, err := b.Portfolio(ctx, b.Alice, &account)
+	list, err := b.Securities.Portfolio(ctx, b.Alice, &account)
 	b.Must(err)
 	in := b.Trade(b.Alice, ledgertest.Deal(list.Positions[0].Holding, "2026-02-01", "in", "1", "5.00", ""))
-	var refused *ledger.ErrConflict
-	if err := b.UndoImport(ctx, b.Alice, r.ID); !errors.As(err, &refused) || refused.Code != "undo_changed" {
+	var refused *terms.ErrConflict
+	if err := b.Imports.UndoImport(ctx, b.Alice, r.ID); !errors.As(err, &refused) || refused.Code != "undo_changed" {
 		t.Fatalf("error = %v", err)
 	}
-	b.Must(b.DeleteTrade(ctx, b.Alice, in.ID, in.Version))
-	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	b.Must(b.Securities.DeleteTrade(ctx, b.Alice, in.ID, in.Version))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+}
+
+// movedBack imports a file that only moves the start of an account back, its one row left out.
+func movedBack(t *testing.T) (ledgertest.Book, uuid.UUID, imports.ImportResult) {
+	t.Helper()
+	b := investor(t)
+	in, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "Titres", Type: "invest", Currency: "CHF",
+		OpeningBalance: ledgertest.Amount("CHF", "0"), OpeningDate: "2026-03-01"})
+	b.Must(err)
+	p := b.PreviewFile(b.Alice, selma("2026-01-05,cash_transfer,1,,300,CHF,"))
+	p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{
+		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &in.ID}}})
+	b.Must(err)
+	p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{
+		Rows:     []imports.RowChoice{{Position: p.Rows[0].Position, Choice: imports.Choice{Ignore: true}}},
+		Openings: []imports.OpeningChoice{{Key: p.Accounts[0].Key, Currency: "CHF", Balance: in.OpeningBalance}}})
+	b.Must(err)
+	r := b.Commit(b.Alice, p)
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), in.ID); r.Added != 0 || a.OpeningDate != "2026-01-05" {
+		t.Fatalf("result = %+v, account = %+v", r, a)
+	}
+	return b, in.ID, r
+}
+
+// undoRefused checks that the preview says why, that the undo refuses, and that it works once clear has
+// run: the account is back to its start.
+func undoRefused(t *testing.T, b ledgertest.Book, account uuid.UUID, r imports.ImportResult, start, reason, code string, clear func()) {
+	t.Helper()
+	b.Must(b.DB.App.Read(ctx, b.Alice, func(tx pgx.Tx) error {
+		var seq int64
+		if err := tx.QueryRow(ctx, "SELECT seq FROM import WHERE id = $1", r.ID).Scan(&seq); err != nil {
+			return err
+		}
+		p, _, err := b.Imports.CheckImportTx(ctx, tx, seq, r.ID)
+		if p.Possible || p.Reason != reason {
+			t.Errorf("preview = %+v", p)
+		}
+		return err
+	}))
+	ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Alice, r.ID), code)
+	clear()
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), account); a.OpeningDate != start {
+		t.Fatalf("after the undo = %+v", a)
+	}
+}
+
+// The start that an import moved cannot come back while its account is closed.
+func TestImportUndoneOnAClosedAccount(t *testing.T) {
+	b, account, r := movedBack(t)
+	b.Must(b.Accounts.CloseAccount(ctx, b.Alice, account))
+	undoRefused(t, b, account, r, "2026-03-01", "account_closed", "undo_account_closed", func() {
+		b.Must(b.Accounts.ReopenAccount(ctx, b.Alice, account))
+	})
+}
+
+// Nor past an operation entered since between the two starts.
+func TestImportUndoneWithAnOperationBeforeTheFormerStart(t *testing.T) {
+	b, account, r := movedBack(t)
+	op := b.Enter(account, "-10", "", "2026-02-01")
+	undoRefused(t, b, account, r, "2026-03-01", "account_changed", "undo_changed", func() {
+		b.Remove(b.Alice, op.ID, op.Version)
+	})
+}
+
+// Nor past the start of a statement validated since, even one that holds nothing of the import.
+func TestImportUndoneAfterAStatementBeforeTheFormerStart(t *testing.T) {
+	b := ledgertest.New(t)
+	_, first := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 10, 31, ledgertest.January))
+	account := first.Accounts[0].Account
+	_, r := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), account); r.Added != 2 || a.OpeningDate != "2026-01-01" {
+		t.Fatalf("result = %+v, account = %+v", r, a)
+	}
+	v := b.Open(account, entries.StatementInput{To: "2026-01-01", Closing: ledgertest.Amount("CHF", "1000.00")})
+	v, err := b.Entries.CloseStatement(ctx, b.Alice, v.ID)
+	b.Must(err)
+	undoRefused(t, b, account, r, "2026-01-10", "account_changed", "undo_changed", func() {
+		_, err := b.Entries.UnlockStatement(ctx, b.Alice, v.ID)
+		b.Must(err)
+	})
 }

@@ -7,24 +7,27 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
 // next is the first day from day on that the series still asks to be paid: written and planned, else
 // only computed.
-func nextDue(b ledgertest.Book, who plan.Schedule, day string) ledger.Date {
+func nextDue(b ledgertest.Book, who plan.Schedule, day string) terms.Date {
 	b.T.Helper()
-	var days []ledger.Date
+	var days []terms.Date
 	list, _ := b.Occurrences(b.Alice, who.Account)
 	for _, o := range list {
-		if o.State == "planned" && *o.OperatedOn >= ledger.Date(day) {
+		if o.State == "planned" && *o.OperatedOn >= terms.Date(day) {
 			days = append(days, *o.OperatedOn)
 		}
 	}
-	all, err := b.Schedules(ctx, b.Alice, "2029-01-01")
+	all, err := b.Plan.Schedules(ctx, b.Alice, "2029-01-01")
 	b.Must(err)
 	for _, s := range all {
 		days = append(days, s.Later...)
@@ -36,7 +39,7 @@ func nextDue(b ledgertest.Book, who plan.Schedule, day string) ledger.Date {
 }
 
 // paidUntil makes a series from start and confirms each occurrence on its day up to last.
-func paidUntil(b ledgertest.Book, at func(string), unit string, start, last ledger.Date) plan.Schedule {
+func paidUntil(b ledgertest.Book, at func(string), unit string, start, last terms.Date) plan.Schedule {
 	b.T.Helper()
 	at(string(start))
 	in := b.Rent(b.Joint, string(start))
@@ -59,13 +62,13 @@ func paidUntil(b ledgertest.Book, at func(string), unit string, start, last ledg
 func TestSeriesNewStepKeepsItsFirstPayment(t *testing.T) {
 	step := func(every int, unit, start string) []func(*plan.ScheduleInput) {
 		return []func(*plan.ScheduleInput){func(in *plan.ScheduleInput) {
-			in.Every, in.Unit, in.Start = every, unit, ledger.Date(start)
+			in.Every, in.Unit, in.Start = every, unit, terms.Date(start)
 		}}
 	}
 	for name, c := range map[string]struct {
 		unit, start, last, changed string
 		changes                    []func(*plan.ScheduleInput)
-		want                       ledger.Date
+		want                       terms.Date
 	}{
 		"monthly to yearly, first day kept": {"month", "2026-01-01", "2026-11-01", "2026-11-10", step(1, "year", "2026-01-01"), "2027-01-01"},
 		"monthly to yearly":                 {"month", "2026-11-01", "2027-01-01", "2027-01-15", step(1, "year", "2027-06-01"), "2027-06-01"},
@@ -76,7 +79,7 @@ func TestSeriesNewStepKeepsItsFirstPayment(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, at := ledgertest.Clocked(t, c.start)
-			s := paidUntil(b, at, c.unit, ledger.Date(c.start), ledger.Date(c.last))
+			s := paidUntil(b, at, c.unit, terms.Date(c.start), terms.Date(c.last))
 			at(c.changed)
 			for _, change := range c.changes {
 				again(b, b.Alice, served(b, b.Alice), change)
@@ -139,10 +142,10 @@ func TestUndoOfAMergeNamesBothLanguages(t *testing.T) {
 	b := ledgertest.New(t)
 	// As a family made in English holds it.
 	newCategory(b, "Groceries")
-	list, err := b.Categories(ctx, b.Alice)
+	list, err := b.Names.Categories(ctx, b.Alice)
 	b.Must(err)
 	named := func(name string) uuid.UUID {
-		return list[slices.IndexFunc(list, func(c ledger.Category) bool { return c.Name == name })].ID
+		return list[slices.IndexFunc(list, func(c names.Category) bool { return c.Name == name })].ID
 	}
 	b.Must(b.MergeCategory(ctx, b.Alice, named("Groceries"), b.Food))
 	p := b.Next(b.Alice)
@@ -154,11 +157,11 @@ func TestUndoOfAMergeNamesBothLanguages(t *testing.T) {
 // M3: an account that changes currency stops the series that would write in the old one.
 func TestScheduleStopsOnAnotherCurrency(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
-	account, err := b.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
+	account, err := b.Accounts.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
 	b.Must(err)
 	b.Series(b.Alice, b.Rent(account.ID, "2100-01-01"))
 	euro := "EUR"
-	_, err = b.UpdateAccount(ctx, b.Alice, account.ID, ledger.AccountPatch{Currency: &euro,
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, account.ID, accounts.AccountPatch{Currency: &euro,
 		OpeningBalance: ledgertest.Ptr(money.Money{Currency: "EUR"})})
 	b.Must(err)
 	if !served(b, b.Alice).Stopped {
@@ -172,7 +175,7 @@ func TestSeriesDoesNotFollowAMergeTakenBack(t *testing.T) {
 	b.Series(b.Alice, b.Rent(b.Joint, "2100-01-01"))
 	b.Must(b.MergeCategory(ctx, b.Alice, b.Food, b.Fees))
 	b.MustUndo(b.Alice)
-	b.Must(b.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
+	b.Must(b.Names.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
 	if p := b.Next(b.Alice); !p.Possible || p.Schedule == nil {
 		t.Fatalf("next = %+v", p)
 	}
@@ -183,11 +186,11 @@ func TestSeriesDoesNotFollowAMergeTakenBack(t *testing.T) {
 func TestSeriesNewStepAfterOneSkippedOrChangedAhead(t *testing.T) {
 	yearly := func(in *plan.ScheduleInput) { in.Every, in.Unit, in.Start = 1, "year", "2027-06-01" }
 	quarterly := func(in *plan.ScheduleInput) { in.Every, in.Unit, in.Start = 3, "month", "2027-03-10" }
-	for name, touch := range map[string]func(b ledgertest.Book, o ledger.Operation){
-		"skipped": func(b ledgertest.Book, o ledger.Operation) { b.Remove(b.Alice, o.ID, o.Version) },
-		"changed": func(b ledgertest.Book, o ledger.Operation) {
+	for name, touch := range map[string]func(b ledgertest.Book, o entries.Operation){
+		"skipped": func(b ledgertest.Book, o entries.Operation) { b.Remove(b.Alice, o.ID, o.Version) },
+		"changed": func(b ledgertest.Book, o entries.Operation) {
 			other := ledgertest.Amount("CHF", "-111.00")
-			b.Patch(b.Alice, o.ID, o.Version, ledger.OperationPatch{Amount: &other})
+			b.Patch(b.Alice, o.ID, o.Version, entries.OperationPatch{Amount: &other})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -201,9 +204,9 @@ func TestSeriesNewStepAfterOneSkippedOrChangedAhead(t *testing.T) {
 				}
 			}
 			again(b, b.Alice, served(b, b.Alice), yearly)
-			want := func(day ledger.Date) {
+			want := func(day terms.Date) {
 				t.Helper()
-				all, err := b.Schedules(ctx, b.Alice, "2029-01-01")
+				all, err := b.Plan.Schedules(ctx, b.Alice, "2029-01-01")
 				b.Must(err)
 				if len(all[0].Later) == 0 || all[0].Later[0] != day {
 					t.Fatalf("later = %v, want first %s", all[0].Later, day)
@@ -223,13 +226,13 @@ func TestSeriesNewStepAfterOneSkippedOrChangedAhead(t *testing.T) {
 // W2: a tolerance with decimals on a series of a currency that the account no longer has hides nothing.
 func TestSchedulesAfterACurrencyWithoutDecimals(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
-	account, err := b.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
+	account, err := b.Accounts.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
 	b.Must(err)
 	in := b.Rent(account.ID, "2100-01-01")
 	in.Tolerance = ledgertest.Ptr(ledgertest.Amount("CHF", "5.50"))
 	b.Series(b.Alice, in)
 	yen := "JPY"
-	_, err = b.UpdateAccount(ctx, b.Alice, account.ID, ledger.AccountPatch{Currency: &yen,
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, account.ID, accounts.AccountPatch{Currency: &yen,
 		OpeningBalance: ledgertest.Ptr(money.Money{Currency: "JPY"})})
 	b.Must(err)
 	if s := served(b, b.Alice); !s.Stopped || s.Tolerance.Currency != "CHF" {
@@ -261,7 +264,7 @@ func TestSeriesNewStepBesideAnOccurrencePaidAhead(t *testing.T) {
 	at("2027-01-15")
 	list, _ := b.Occurrences(b.Alice, b.Joint)
 	next := list[len(list)-1]
-	b.Patch(b.Alice, next.ID, next.Version, ledger.OperationPatch{OperatedOn: ledger.Set(ledgertest.Date("2027-01-15"))})
+	b.Patch(b.Alice, next.ID, next.Version, entries.OperationPatch{OperatedOn: entries.Set(ledgertest.Date("2027-01-15"))})
 	payPlanned(b, "2027-01-15")
 	again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Every, in.Start = 3, "2027-02-03" })
 	run(b, b.Alice, s.ID)
@@ -271,7 +274,7 @@ func TestSeriesNewStepBesideAnOccurrencePaidAhead(t *testing.T) {
 }
 
 // payPlanned confirms the occurrence planned on day.
-func payPlanned(b ledgertest.Book, day ledger.Date) {
+func payPlanned(b ledgertest.Book, day terms.Date) {
 	b.T.Helper()
 	list, _ := b.Occurrences(b.Alice, b.Joint)
 	for _, o := range list {

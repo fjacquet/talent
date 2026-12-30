@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/export"
 )
 
 // An export changed by hand must not bring in a loan that no screen can compute.
@@ -19,11 +19,11 @@ func TestExportWithALoanWithoutRatesIsRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 		fmt.Fprintf(w, `{"format":%q,"version":%d,"loans":[{"account_id":"01920000-0000-7000-8000-000000000001","kind":"interest",
-			"every_months":1,"first_on":"2026-02-01","insurance":{"amount":"0.00","currency":"CHF"},"rates":%s}]}`, ledger.ExportFormat, ledger.ExportVersion, rates)
+			"every_months":1,"first_on":"2026-02-01","insurance":{"amount":"0.00","currency":"CHF"},"rates":%s}]}`, export.ExportFormat, export.ExportVersion, rates)
 		if err := z.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ledger.ReadExport(bytes.NewReader(file.Bytes()), int64(file.Len())); (err == nil) != fine {
+		if _, err := export.ReadExport(bytes.NewReader(file.Bytes()), int64(file.Len())); (err == nil) != fine {
 			t.Errorf("%s: %v", rates, err)
 		}
 	}

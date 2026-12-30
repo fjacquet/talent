@@ -15,7 +15,7 @@ func TestContributions(t *testing.T) {
 	open := func(name string) uuid.UUID {
 		in := ledgertest.Cash("CHF", "0")
 		in.Name, in.Type, in.Pension = name, "savings", "3a"
-		a, err := b.CreateAccount(ctx, b.Alice, in)
+		a, err := b.Accounts.CreateAccount(ctx, b.Alice, in)
 		b.Must(err)
 		return a.ID
 	}
@@ -39,7 +39,7 @@ func TestContributions(t *testing.T) {
 	}
 	read := func(year int) []taxfile.Contribution {
 		t.Helper()
-		out, err := b.Pension(ctx, b.Alice, year)
+		out, err := b.Tax.Pension(ctx, b.Alice, year)
 		b.Must(err)
 		return out.Contributions
 	}
@@ -69,25 +69,25 @@ func TestContributions(t *testing.T) {
 
 	// Bruno reads one of the two 3a and not the other: what came from it counts, and he is told neither
 	// whose account it is nor a ceiling. At the balance level he is told nothing.
-	b.Must(b.SetAccess(ctx, b.Alice, other, b.Bruno.User, 2))
-	b.Must(b.SetAccess(ctx, b.Alice, pillar, b.Bruno.User, 1))
-	out, err := b.Pension(ctx, b.Bruno, 2026)
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, other, b.Bruno.User, 2))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, pillar, b.Bruno.User, 1))
+	out, err := b.Tax.Pension(ctx, b.Bruno, 2026)
 	b.Must(err)
 	if len(out.Contributions) != 1 {
 		t.Fatalf("Bruno = %+v", out.Contributions)
 	}
 	paid("Bruno", 2026, out.Contributions, other, "1100.00", "", true)
 	// The database alone says the same.
-	b.SkipAccessChecks = true
-	bare, err := b.Pension(ctx, b.Bruno, 2026)
+	b.SetSkipAccessChecks(true)
+	bare, err := b.Tax.Pension(ctx, b.Bruno, 2026)
 	b.Must(err)
-	b.SkipAccessChecks = false
+	b.SetSkipAccessChecks(false)
 	if !reflect.DeepEqual(bare, out) {
 		t.Fatalf("without the Go checks = %+v", bare)
 	}
 
 	// Two holders: the account alone, without a person or a ceiling.
-	b.Must(b.SetAccess(ctx, b.Alice, other, b.Chloe.User, 4))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, other, b.Chloe.User, 4))
 	// For Alice, who reads both, what came from the other 3a still does not count.
 	paid("two holders", 2026, read(2026), other, "100.00", "", true)
 	paid("the other", 2026, read(2026), pillar, "3500.00", "7258.00", false)

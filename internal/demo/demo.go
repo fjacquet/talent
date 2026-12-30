@@ -10,6 +10,13 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/loans"
+	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -33,7 +40,7 @@ func Fill(ctx context.Context, signer *auth.Service, book *ledger.Service, now t
 		return err
 	}
 	for _, who := range family {
-		have, err := book.ListAccounts(ctx, who)
+		have, err := book.Accounts.ListAccounts(ctx, who)
 		if err != nil {
 			return err
 		}
@@ -42,10 +49,10 @@ func Fill(ctx context.Context, signer *auth.Service, book *ledger.Service, now t
 		}
 	}
 	alix, sacha := family[0], family[1]
-	if err := book.SeedCategories(ctx, alix, "fr"); err != nil {
+	if err := book.Names.SeedCategories(ctx, alix, "fr"); err != nil {
 		return err
 	}
-	list, err := book.Categories(ctx, alix)
+	list, err := book.Names.Categories(ctx, alix)
 	if err != nil {
 		return err
 	}
@@ -66,8 +73,8 @@ func (b *books) write(alix, sacha store.Who) {
 	// Alix never learns that these exist.
 	own := b.account(sacha, "Compte de Sacha", "current", "1500 CHF")
 	cash := b.account(sacha, "Porte-monnaie", "cash", "80 CHF")
-	b.share(alix, joint, sacha, ledger.LevelEdit)
-	b.share(alix, savings, sacha, ledger.LevelBalance)
+	b.share(alix, joint, sacha, terms.LevelEdit)
+	b.share(alix, savings, sacha, terms.LevelBalance)
 
 	for m := months - 1; m >= 0; m-- {
 		b.spend(alix, joint, m, 3, "Assurance Exemple", "Assurance Maladie", "-412.35 CHF")
@@ -98,14 +105,14 @@ func (b *books) write(alix, sacha store.Who) {
 	b.move(alix, joint, euros, 2, 10, "480 CHF", "500 EUR")
 	b.spend(alix, euros, 2, 16, "Hôtel de la Plage", "Vacances", "-312.00 EUR")
 	b.spend(alix, euros, 2, 18, "Trattoria del Porto", "Restaurants", "-64.50 EUR")
-	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Galaxus", Note: "Bureau et lampe", Amount: b.money("-268.90 CHF"),
-		Splits: []ledger.SplitInput{b.line("Mobilier", "-219.00 CHF"), b.line("Équipement Maison", "-49.90 CHF")}}, b.day(1, 12))
-	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Galaxus", Note: "Lampe rendue", Amount: b.money("49.90 CHF"),
-		Splits: []ledger.SplitInput{{Category: b.category("Équipement Maison"), Amount: b.money("49.90 CHF"), Refund: true}}}, b.day(1, 20))
+	b.enter(alix, entries.OperationInput{Account: joint, Payee: "Galaxus", Note: "Bureau et lampe", Amount: b.money("-268.90 CHF"),
+		Splits: []entries.SplitInput{b.line("Mobilier", "-219.00 CHF"), b.line("Équipement Maison", "-49.90 CHF")}}, b.day(1, 12))
+	b.enter(alix, entries.OperationInput{Account: joint, Payee: "Galaxus", Note: "Lampe rendue", Amount: b.money("49.90 CHF"),
+		Splits: []entries.SplitInput{{Category: b.category("Équipement Maison"), Amount: b.money("49.90 CHF"), Refund: true}}}, b.day(1, 20))
 	// One left to file, and one planned.
-	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Marché du Pont", Amount: b.money("-23.40 CHF")}, b.today)
-	b.enter(alix, ledger.OperationInput{Account: joint, Payee: "Garage du Lac", Note: "Service annuel", Amount: b.money("-640 CHF"),
-		Splits: []ledger.SplitInput{b.line("Voiture", "-640 CHF")}}, b.today.AddDate(0, 0, 10))
+	b.enter(alix, entries.OperationInput{Account: joint, Payee: "Marché du Pont", Amount: b.money("-23.40 CHF")}, b.today)
+	b.enter(alix, entries.OperationInput{Account: joint, Payee: "Garage du Lac", Note: "Service annuel", Amount: b.money("-640 CHF"),
+		Splits: []entries.SplitInput{b.line("Voiture", "-640 CHF")}}, b.today.AddDate(0, 0, 10))
 	b.budget(alix, joint, sacha)
 	b.goal(alix, savings)
 }
@@ -116,21 +123,21 @@ func (b *books) loan(who store.Who, from uuid.UUID) {
 	if b.err != nil {
 		return
 	}
-	first := ledger.Date(b.day(months-1, 20).Format(time.DateOnly))
-	b.keep(b.ledger.SetLoan(b.ctx, who, owed, ledger.LoanInput{Kind: "fixed", Every: 1, FirstOn: first, Count: 48,
-		Insurance: b.money("0 CHF"), Rates: []ledger.LoanRate{{From: first, Rate: "3.9"}},
-		InterestCategory: b.category("Frais Bancaires"), Paying: ledger.Set(&from)}))
+	first := terms.Date(b.day(months-1, 20).Format(time.DateOnly))
+	b.keep(b.ledger.Loans.SetLoan(b.ctx, who, owed, loans.LoanInput{Kind: "fixed", Every: 1, FirstOn: first, Count: 48,
+		Insurance: b.money("0 CHF"), Rates: []loans.LoanRate{{From: first, Rate: "3.9"}},
+		InterestCategory: b.category("Frais Bancaires"), Paying: entries.Set(&from)}))
 	for range months {
 		if b.err != nil {
 			return
 		}
-		view, err := b.ledger.Loan(b.ctx, who, owed)
+		view, err := b.ledger.Loans.Loan(b.ctx, who, owed)
 		b.keep(err)
 		if b.err != nil || len(view.Rows) == 0 || view.Rows[0].Day > b.today.Format(time.DateOnly) {
 			return
 		}
 		r := view.Rows[0]
-		_, err = b.ledger.RecordInstalment(b.ctx, who, owed, ledger.InstalmentInput{Day: ledger.Date(r.Day), Date: ledger.Date(r.Day),
+		_, err = b.ledger.Loans.RecordInstalment(b.ctx, who, owed, loans.InstalmentInput{Day: terms.Date(r.Day), Date: terms.Date(r.Day),
 			Paid: r.Payment, Interest: r.Interest, Insurance: r.Insurance, ExpenseID: uuid.NewV7(), ID: uuid.NewV7(),
 			OutID: uuid.NewV7(), InID: uuid.NewV7(), From: from})
 		b.keep(err)
@@ -139,14 +146,14 @@ func (b *books) loan(who store.Who, from uuid.UUID) {
 
 // budget is the one of the household, on the shared account, which both read.
 func (b *books) budget(who store.Who, account uuid.UUID, with store.Who) {
-	start := ledger.Date(b.day(months-1, 1).Format(time.DateOnly))
-	in := ledger.BudgetInput{Name: "Ménage", Currency: "CHF", Accounts: []uuid.UUID{account}}
+	start := terms.Date(b.day(months-1, 1).Format(time.DateOnly))
+	in := budgets.BudgetInput{Name: "Ménage", Currency: "CHF", Accounts: []uuid.UUID{account}}
 	line := func(category, amount string) {
 		id := b.category(category)
 		if category != "" && id == nil {
 			return // TALENT_CATEGORIES_FILE may name others.
 		}
-		in.Lines = append(in.Lines, ledger.LineInput{Category: id, Side: "spent", Amount: b.money(amount), Every: 1, Unit: "month", Starts: start})
+		in.Lines = append(in.Lines, budgets.LineInput{Category: id, Side: "spent", Amount: b.money(amount), Every: 1, Unit: "month", Starts: start})
 	}
 	line("Courses", "450 CHF")
 	line("Logement", "1900 CHF")
@@ -155,24 +162,24 @@ func (b *books) budget(who store.Who, account uuid.UUID, with store.Who) {
 	if b.err != nil {
 		return
 	}
-	id, err := b.ledger.CreateBudget(b.ctx, who, in)
+	id, err := b.ledger.Budgets.CreateBudget(b.ctx, who, in)
 	b.keep(err)
 	if b.err == nil {
-		b.keep(b.ledger.ShareBudget(b.ctx, who, id, []uuid.UUID{with.User}))
+		b.keep(b.ledger.Budgets.ShareBudget(b.ctx, who, id, []uuid.UUID{with.User}))
 	}
 }
 
 func (b *books) goal(who store.Who, account uuid.UUID) {
-	due := ledger.Date(b.today.AddDate(0, 8, 0).Format(time.DateOnly))
+	due := terms.Date(b.today.AddDate(0, 8, 0).Format(time.DateOnly))
 	// Two share the account: each has its own part. The second comes back every year.
 	aside, part, every := b.money("8000 CHF"), b.money("1500 CHF"), 12
-	tax := ledger.Date(b.today.AddDate(0, 5, 0).Format(time.DateOnly))
-	for _, in := range []ledger.GoalInput{
-		{Name: "Vacances d’été", Account: account, Target: b.money("20000 CHF"), Due: &due, SetAside: ledger.Set(&aside)},
-		{Name: "Impôts", Account: account, Target: b.money("4800 CHF"), Due: &tax, SetAside: ledger.Set(&part), Every: ledger.Set(&every)},
+	tax := terms.Date(b.today.AddDate(0, 5, 0).Format(time.DateOnly))
+	for _, in := range []budgets.GoalInput{
+		{Name: "Vacances d’été", Account: account, Target: b.money("20000 CHF"), Due: &due, SetAside: entries.Set(&aside)},
+		{Name: "Impôts", Account: account, Target: b.money("4800 CHF"), Due: &tax, SetAside: entries.Set(&part), Every: entries.Set(&every)},
 	} {
 		if b.err == nil {
-			_, err := b.ledger.SetGoal(b.ctx, who, uuid.Nil(), in)
+			_, err := b.ledger.Budgets.SetGoal(b.ctx, who, uuid.Nil(), in)
 			b.keep(err)
 		}
 	}
@@ -197,7 +204,7 @@ func (b *books) securities(alix store.Who) {
 		price   string
 	}{{fund, "112.40"}, {share, "128.75"}, {token, "24150"}} {
 		if b.err == nil {
-			b.keep(b.ledger.SetPrice(b.ctx, alix, price.holding, ledger.Date(b.today.Format(time.DateOnly)), price.price))
+			b.keep(b.ledger.Securities.SetPrice(b.ctx, alix, price.holding, terms.Date(b.today.Format(time.DateOnly)), price.price))
 		}
 	}
 }
@@ -206,7 +213,7 @@ func (b *books) holding(who store.Who, account uuid.UUID, name, symbol, nature, 
 	if b.err != nil {
 		return uuid.Nil()
 	}
-	h, err := b.ledger.CreateHolding(b.ctx, who, ledger.Holding{ID: uuid.NewV7(), Account: account, Name: name, Symbol: symbol,
+	h, err := b.ledger.Securities.CreateHolding(b.ctx, who, securities.Holding{ID: uuid.NewV7(), Account: account, Name: name, Symbol: symbol,
 		Nature: nature, Currency: currency})
 	b.keep(err)
 	return h.ID
@@ -225,8 +232,8 @@ func (b *books) trade(who store.Who, holding uuid.UUID, kind string, back, day i
 		m := b.money(text)
 		return &m
 	}
-	_, err := b.ledger.CreateTrade(b.ctx, who, ledger.TradeInput{ID: uuid.NewV7(), Holding: holding, Kind: kind,
-		Day: ledger.Date(on.Format(time.DateOnly)), Quantity: quantity, Amount: given(amount), Fee: given(fee), Money: given(paid)})
+	_, err := b.ledger.Securities.CreateTrade(b.ctx, who, securities.TradeInput{ID: uuid.NewV7(), Holding: holding, Kind: kind,
+		Day: terms.Date(on.Format(time.DateOnly)), Quantity: quantity, Amount: given(amount), Fee: given(fee), Money: given(paid)})
 	b.keep(err)
 }
 
@@ -251,8 +258,8 @@ func (b *books) category(name string) *uuid.UUID {
 	return &id
 }
 
-func (b *books) line(category, amount string) ledger.SplitInput {
-	return ledger.SplitInput{Category: b.category(category), Amount: b.money(amount)}
+func (b *books) line(category, amount string) entries.SplitInput {
+	return entries.SplitInput{Category: b.category(category), Amount: b.money(amount)}
 }
 
 func (b *books) keep(err error) {
@@ -263,19 +270,19 @@ func (b *books) keep(err error) {
 
 func (b *books) account(who store.Who, name, kind, opening string) uuid.UUID {
 	balance := b.money(opening)
-	in := ledger.AccountInput{Name: name, Type: kind, Currency: balance.Currency, OpeningBalance: balance,
+	in := accounts.AccountInput{Name: name, Type: kind, Currency: balance.Currency, OpeningBalance: balance,
 		OpeningDate: b.day(months-1, 1).Format(time.DateOnly)}
 	if b.err != nil {
 		return uuid.Nil()
 	}
-	a, err := b.ledger.CreateAccount(b.ctx, who, in)
+	a, err := b.ledger.Accounts.CreateAccount(b.ctx, who, in)
 	b.keep(err)
 	return a.ID
 }
 
 func (b *books) share(who store.Who, account uuid.UUID, with store.Who, level int) {
 	if b.err == nil {
-		b.keep(b.ledger.SetAccess(b.ctx, who, account, with.User, level))
+		b.keep(b.ledger.Accounts.SetAccess(b.ctx, who, account, with.User, level))
 	}
 }
 
@@ -286,8 +293,8 @@ func (b *books) spend(who store.Who, account uuid.UUID, back, day int, payee, ca
 		return uuid.Nil()
 	}
 	m := b.money(amount)
-	return b.enter(who, ledger.OperationInput{Account: account, Payee: payee, Amount: m,
-		Splits: []ledger.SplitInput{{Category: b.category(category), Amount: m}}}, on)
+	return b.enter(who, entries.OperationInput{Account: account, Payee: payee, Amount: m,
+		Splits: []entries.SplitInput{{Category: b.category(category), Amount: m}}}, on)
 }
 
 // repeat enters what has happened of a monthly operation, as spend does, and makes a series of the last.
@@ -301,19 +308,19 @@ func (b *books) repeat(who store.Who, account uuid.UUID, day int, payee, categor
 	if b.err != nil || last == uuid.Nil() {
 		return
 	}
-	_, err := b.ledger.CreateSchedule(b.ctx, who, ledger.ScheduleInput{ID: uuid.NewV7(), From: &last,
-		Rule: ledger.Rule{Every: 1, Unit: "month"}, Remind: 5})
+	_, err := b.ledger.Plan.CreateSchedule(b.ctx, who, plan.ScheduleInput{ID: uuid.NewV7(), From: &last,
+		Rule: plan.Rule{Every: 1, Unit: "month"}, Remind: 5})
 	b.keep(err)
 }
 
 // enter writes one operation.
-func (b *books) enter(who store.Who, in ledger.OperationInput, on time.Time) uuid.UUID {
+func (b *books) enter(who store.Who, in entries.OperationInput, on time.Time) uuid.UUID {
 	if b.err != nil {
 		return uuid.Nil()
 	}
-	date := ledger.Date(on.Format(time.DateOnly))
+	date := terms.Date(on.Format(time.DateOnly))
 	in.ID, in.OperatedOn = uuid.NewV7(), &date
-	_, err := b.ledger.CreateOperation(b.ctx, who, in)
+	_, err := b.ledger.Entries.CreateOperation(b.ctx, who, in)
 	b.keep(err)
 	b.clear(who, in.ID, on)
 	return in.ID
@@ -324,18 +331,18 @@ func (b *books) clear(who store.Who, operation uuid.UUID, on time.Time) {
 	if b.err != nil || !on.Before(b.today.AddDate(0, 0, -21)) {
 		return
 	}
-	_, err := b.ledger.Transition(b.ctx, who, operation, 1, "clear")
+	_, err := b.ledger.Entries.Transition(b.ctx, who, operation, 1, "clear")
 	b.keep(err)
 }
 
 func (b *books) move(who store.Who, from, to uuid.UUID, back, day int, sent, received string) {
 	on := b.day(back, day)
-	in := ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: from, To: to,
-		Sent: b.money(sent), Received: b.money(received), Date: ledger.Date(on.Format(time.DateOnly))}
+	in := entries.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: from, To: to,
+		Sent: b.money(sent), Received: b.money(received), Date: terms.Date(on.Format(time.DateOnly))}
 	if on.After(b.today) || b.err != nil {
 		return
 	}
-	_, err := b.ledger.CreateTransfer(b.ctx, who, in)
+	_, err := b.ledger.Entries.CreateTransfer(b.ctx, who, in)
 	b.keep(err)
 	b.clear(who, in.OutID, on)
 	b.clear(who, in.InID, on)

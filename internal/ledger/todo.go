@@ -150,10 +150,10 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		for i, a := range accounts {
 			ids[i] = a.id
 		}
-		if out.Loans, err = s.LoansDueTx(ctx, tx, ids, today); err != nil {
+		if out.Loans, err = s.Loans.LoansDueTx(ctx, tx, ids, today); err != nil {
 			return err
 		}
-		out.Claims, err = s.LateTx(ctx, tx, ids, today)
+		out.Claims, err = s.Claims.LateTx(ctx, tx, ids, today)
 		return err
 	})
 	if err != nil {
@@ -175,14 +175,14 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 	}
 	// Both are the very lists that the page opens.
 	among := out.Uncategorised.Accounts
-	page, err := s.ListOperations(ctx, who, entries.ListFilter{Among: among, State: "posted", Only: "uncategorised",
+	page, err := s.Entries.ListOperations(ctx, who, entries.ListFilter{Among: among, State: "posted", Only: "uncategorised",
 		From: out.Uncategorised.From, Limit: 1})
 	if err != nil {
 		return out, err
 	}
 	out.Uncategorised.Count = page.Count
 	// shortcut: the 500 latest; page them if a family ever leaves more unconfirmed.
-	late, err := s.ListOperations(ctx, who, entries.ListFilter{Among: among, State: "planned", To: base.AddDays(today, -1), Limit: entries.MaxLimit})
+	late, err := s.Entries.ListOperations(ctx, who, entries.ListFilter{Among: among, State: "planned", To: base.AddDays(today, -1), Limit: entries.MaxLimit})
 	if err != nil {
 		return out, err
 	}

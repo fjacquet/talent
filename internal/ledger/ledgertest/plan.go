@@ -10,6 +10,9 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
 )
@@ -18,7 +21,7 @@ import (
 func (b Book) Exported(who store.Who) string {
 	b.T.Helper()
 	var out bytes.Buffer
-	b.Must(b.Export(ctx, who, "fr", &out))
+	b.Must(b.Export.Export(ctx, who, "fr", &out))
 	z, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
 	b.Must(err)
 	f, err := z.Open("talent.json")
@@ -44,24 +47,24 @@ func Clocked(t *testing.T, day string) (Book, func(string)) {
 }
 
 // Rent is a monthly series of -100 CHF in Food on account, from start.
-func (b Book) Rent(account uuid.UUID, start string) ledger.ScheduleInput {
-	return ledger.ScheduleInput{ID: uuid.NewV7(), Account: account,
-		Template: ledger.Template{Amount: Amount("CHF", "-100.00"), Payee: "Landlord",
-			Splits: []ledger.SplitInput{{Category: &b.Food, Amount: Amount("CHF", "-100.00")}}},
-		Rule: ledger.Rule{Every: 1, Unit: "month", Start: ledger.Date(start)}}
+func (b Book) Rent(account uuid.UUID, start string) plan.ScheduleInput {
+	return plan.ScheduleInput{ID: uuid.NewV7(), Account: account,
+		Template: plan.Template{Amount: Amount("CHF", "-100.00"), Payee: "Landlord",
+			Splits: []entries.SplitInput{{Category: &b.Food, Amount: Amount("CHF", "-100.00")}}},
+		Rule: plan.Rule{Every: 1, Unit: "month", Start: terms.Date(start)}}
 }
 
-func (b Book) Series(who store.Who, in ledger.ScheduleInput) ledger.Schedule {
+func (b Book) Series(who store.Who, in plan.ScheduleInput) plan.Schedule {
 	b.T.Helper()
-	s, err := b.CreateSchedule(ctx, who, in)
+	s, err := b.Plan.CreateSchedule(ctx, who, in)
 	b.Must(err)
 	return s
 }
 
 // Occurrences are the operations of an account, oldest first, as "day state amount".
-func (b Book) Occurrences(who store.Who, account uuid.UUID) (list []ledger.Operation, text []string) {
+func (b Book) Occurrences(who store.Who, account uuid.UUID) (list []entries.Operation, text []string) {
 	b.T.Helper()
-	page, err := b.ListOperations(ctx, who, ledger.ListFilter{Account: &account, Limit: 200})
+	page, err := b.Entries.ListOperations(ctx, who, entries.ListFilter{Account: &account, Limit: 200})
 	b.Must(err)
 	list = page.Operations
 	slices.Reverse(list)

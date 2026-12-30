@@ -1,11 +1,8 @@
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, day, operation, spaceId, start } from './app'
+import { accessible, account, call, categories, day, entered, operation, spaceId, start } from './app'
 import { button, expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
-
-type Op = { id: string; project_id?: string; payee?: string; splits: { category_id?: string }[] }
-const read = async (page: Page, space: string) => (await call<{ operations: Op[] }>(page, 'GET', `/spaces/${space}/operations`)).operations
 
 async function books(page: Page, server: Parameters<typeof start>[1]) {
   await start(page, server)
@@ -41,7 +38,7 @@ test('a project is made and filled with operations already there, in one action'
   await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByText('2 opérations changées.')).toBeVisible()
   await expect(bar(page)).toHaveCount(0)
-  expect((await read(page, space)).filter((o) => o.project_id)).toHaveLength(2)
+  expect((await entered(page, space)).filter((o) => o.project_id)).toHaveLength(2)
 
   await toScreen(page, '/projects')
   await expect(page.getByRole('link', { name: /Salle de bains/ })).toContainText('Dépassé de 200,00')
@@ -56,8 +53,8 @@ test('a project is made and filled with operations already there, in one action'
   await button(page, 'Supprimer').click()
   await button(page, 'Supprimer le projet').click()
   await expect(page.getByText('Aucun projet pour l’instant.')).toBeVisible()
-  expect((await read(page, space)).filter((o) => o.project_id)).toHaveLength(0)
-  expect(await read(page, space)).toHaveLength(3)
+  expect((await entered(page, space)).filter((o) => o.project_id)).toHaveLength(0)
+  expect(await entered(page, space)).toHaveLength(3)
 })
 
 test('all that a filter shows gets a category at once, and one undo takes it back', async ({ page, server, authenticator: _ }) => {
@@ -76,7 +73,7 @@ test('all that a filter shows gets a category at once, and one undo takes it bac
   await page.getByRole('dialog').getByLabel('Catégorie').selectOption({ label: 'Courses' })
   await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByText('1 opération changée.')).toBeVisible()
-  const filed = async () => (await read(page, space)).filter((o) => o.splits[0].category_id === c['Courses']).map((o) => o.payee)
+  const filed = async () => (await entered(page, space)).filter((o) => o.splits[0].category_id === c['Courses']).map((o) => o.payee)
   expect(await filed()).toEqual(['Boulanger'])
   await page.getByRole('status').getByRole('button', { name: 'Défaire' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Défaire' }).click()
@@ -92,7 +89,7 @@ test('an expense is entered in a project, and taken out on its page', async ({ p
   await page.getByText('Plus de détails').click()
   await page.getByLabel('Projet').selectOption({ label: 'Voyage' })
   await button(page, 'Enregistrer').click()
-  const train = async () => (await read(page, space)).find((o) => o.payee === 'Train')
+  const train = async () => (await entered(page, space)).find((o) => o.payee === 'Train')
   await expect.poll(async () => (await train())?.project_id).toBeTruthy()
   await toScreen(page, `/operations/${(await train())!.id}`)
   await expect(page.getByRole('link', { name: 'Voyage' })).toBeVisible()

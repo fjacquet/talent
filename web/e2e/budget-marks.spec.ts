@@ -1,7 +1,7 @@
 // What a line says of reports and budgets is kept by the screens that write it again, and the budget
 // screens cope with an ended line and an account that changed currency.
 import type { Page } from '@playwright/test'
-import { account, call, categories, day, operation, spaceId, start } from './app'
+import { account, call, categories, chf, day, operation, spaceId, start } from './app'
 import { camt, iban } from './bank-files'
 import { button, expect, test, title } from './fixtures'
 
@@ -10,7 +10,6 @@ test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 type Split = { kind: string; excluded?: boolean; budget_shift?: number; category_id?: string; amount: { amount: string } }
 const splits = async (page: Page, space: string, id: string) =>
   (await call<{ splits: Split[] }>(page, 'GET', `/spaces/${space}/operations/${id}`)).splits
-const chf = (amount: string) => ({ amount, currency: 'CHF' })
 
 const marked = (page: Page, space: string, accountId: string, amount: string, payee: string, date = day()) =>
   call<{ id: string }>(page, 'POST', `/spaces/${space}/operations`, {

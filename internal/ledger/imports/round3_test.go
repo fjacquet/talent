@@ -4,8 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 )
 
 // What the third review found, each case with invented data.
@@ -35,10 +37,10 @@ func TestCorrectingTheColumnsKeepsTheAccountJustMade(t *testing.T) {
 	wrong := b.PreviewFile(b.Alice, file).NeedsMapping.Mapping
 	right := wrong
 	wrong.Text, wrong.Payee = 4, 0
-	p, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: file, Mapping: &wrong})
+	p, err := b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f.csv", Data: file, Mapping: &wrong})
 	b.Must(err)
 	made := b.MakeAccounts(b.Alice, p).Accounts[0].Account
-	p, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: file, Mapping: &right})
+	p, err = b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f.csv", Data: file, Mapping: &right})
 	b.Must(err)
 	if got := p.Accounts[0].Account; got == nil || *got != *made {
 		t.Fatalf("account = %v, made %v", got, *made)
@@ -66,17 +68,17 @@ func TestAnAnswerGivesTheRowsItChanged(t *testing.T) {
 	b := ledgertest.New(t)
 	b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 10, 31, ledgertest.January))
 	b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
-	p := b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Category: ledger.Set(&b.Fees)}})
+	p := b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Category: entries.Set(&b.Fees)}})
 	if positions(p.Changed) != "1" || p.Moved || *p.Changed[0].Category != b.Fees {
 		t.Fatalf("changed = %+v, moved %t", p.Changed, p.Moved)
 	}
 	// One older row left out: the other is rejected with it.
-	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Ignore: true}})
+	p = b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Ignore: true}})
 	if positions(p.Changed) != "1,2" || !p.Moved {
 		t.Fatalf("changed = %s, moved %t", positions(p.Changed), p.Moved)
 	}
 	// Sent again, the answered row comes back alone.
-	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Ignore: true}})
+	p = b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Ignore: true}})
 	if positions(p.Changed) != "1" || p.Moved {
 		t.Fatalf("changed = %s, moved %t", positions(p.Changed), p.Moved)
 	}
@@ -84,7 +86,7 @@ func TestAnAnswerGivesTheRowsItChanged(t *testing.T) {
 
 func TestARowThatIsAFeeAloneShowsNoCategoryThatIsNotWritten(t *testing.T) {
 	b := ledgertest.New(t)
-	b.Must(b.SetKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "word", Sense: "both", Label: "plan", Category: b.Food}))
+	b.Must(b.Names.SetKnownLabel(ctx, b.Alice, names.KnownLabel{Kind: "word", Sense: "both", Label: "plan", Category: b.Food}))
 	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, revolut("Fee,Current,2026-01-05 10:00:00,2026-01-05 10:00:00,Plan,0.00,3.00,CHF,COMPLETED,97.00")))
 	// No category has the icon of fees.
 	if p.Rows[0].Category != nil {
@@ -108,7 +110,7 @@ func TestAClosedAccountOffersNothingToAdd(t *testing.T) {
 	}
 }
 
-func positions(rows []ledger.PreviewRow) string {
+func positions(rows []imports.PreviewRow) string {
 	var s []byte
 	ids := make([]int, len(rows))
 	for i, r := range rows {

@@ -6,16 +6,17 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 // N1: a category replaced since does not stand in the way of « Défaire ».
 func TestUndoSeriesAfterItsCategoryWasReplaced(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
 	b.Series(b.Alice, b.Rent(b.Joint, "2027-01-01"))
-	b.Must(b.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
+	b.Must(b.Names.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
 	b.MustUndo(b.Alice)
 	wantWritten(b, b.Joint)
 }
@@ -26,11 +27,11 @@ func TestUndoSeriesChangeAfterItsCategoryWasReplaced(t *testing.T) {
 	for _, start := range []string{"2027-01-01", "2100-01-01"} {
 		b, _ := ledgertest.Clocked(t, "2027-01-01")
 		older := b.Spend(b.Joint, "-3.00")
-		older.Splits = []ledger.SplitInput{{Category: &b.Fees, Amount: older.Amount}}
+		older.Splits = []entries.SplitInput{{Category: &b.Fees, Amount: older.Amount}}
 		b.Create(b.Alice, older)
 		b.Series(b.Alice, b.Rent(b.Joint, start))
 		again(b, b.Alice, served(b, b.Alice), price("-120.00"))
-		b.Must(b.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
+		b.Must(b.Names.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
 		if p := b.Next(b.Alice); !p.Possible || p.Operation == nil || p.Operation.ID != older.ID {
 			t.Fatalf("%s: next = %+v", start, p)
 		}
@@ -73,7 +74,7 @@ func TestSeriesPayeeFollowsTheSharingOfItsAccount(t *testing.T) {
 	if shared() {
 		t.Fatal("common while the account is private")
 	}
-	b.Must(b.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, ledger.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, terms.LevelRead))
 	if !shared() {
 		t.Fatal("not common")
 	}
@@ -108,11 +109,11 @@ func TestSeriesNewDayOfAStepOfSeveralMonths(t *testing.T) {
 // N4: the history of transfers is kept back by the export itself, not by the policy of the database alone.
 func TestExportKeepsBackTransferSeriesWithoutThePolicy(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
-	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelEdit))
 	b.Series(b.Bruno, plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, To: &b.Savings,
 		Template: plan.Template{Amount: ledgertest.Amount("CHF", "17.31"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "17.31")), ReceivedNote: "Transfer-note"},
 		Rule:     plan.Rule{Every: 1, Unit: "month", Start: "2100-01-05"}})
-	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelNone))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelNone))
 	if _, err := b.DB.Super.Exec(ctx, "DROP POLICY series ON talent.change_log"); err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +132,8 @@ func TestSeriesKeepsBudgetMarks(t *testing.T) {
 	op.Splits[0].Excluded, op.Splits[0].BudgetShift = true, -1
 	b.Create(b.Alice, op)
 	b.Series(b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), From: &op.ID, Rule: plan.Rule{Every: 1, Unit: "month"}})
-	marked := func(o ledger.Operation) bool {
-		return slices.ContainsFunc(o.Splits, func(l ledger.Split) bool { return l.Kind == "category" && l.Excluded && l.BudgetShift == -1 })
+	marked := func(o entries.Operation) bool {
+		return slices.ContainsFunc(o.Splits, func(l entries.Split) bool { return l.Kind == "category" && l.Excluded && l.BudgetShift == -1 })
 	}
 	list, _ := b.Occurrences(b.Alice, b.Joint)
 	if !marked(list[1]) {
@@ -144,24 +145,24 @@ func TestSeriesKeepsBudgetMarks(t *testing.T) {
 	if !marked(list[1]) || list[1].Amount.String() != "-40.00" || list[1].Schedule.Apart {
 		t.Fatalf("after a change: %+v", list[1])
 	}
-	b.Patch(b.Alice, list[1].ID, list[1].Version, ledger.OperationPatch{
-		Splits: []ledger.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-40.00"), BudgetShift: -1}}})
+	b.Patch(b.Alice, list[1].ID, list[1].Version, entries.OperationPatch{
+		Splits: []entries.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-40.00"), BudgetShift: -1}}})
 	list, _ = b.Occurrences(b.Alice, b.Joint)
 	if !list[1].Schedule.Apart {
 		t.Fatal("not said to be changed apart")
 	}
 
 	// The fee of a transfer.
-	transfer := ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: b.Private, To: b.Savings,
+	transfer := entries.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: b.Private, To: b.Savings,
 		Sent: ledgertest.Amount("CHF", "52.00"), Received: ledgertest.Amount("CHF", "50.00"), Fee: ledgertest.Ptr(ledgertest.Amount("CHF", "2.00")), FeeCategory: &b.Fees,
 		Date: "2027-01-01"}
-	_, err := b.CreateTransfer(ctx, b.Alice, transfer)
+	_, err := b.Entries.CreateTransfer(ctx, b.Alice, transfer)
 	b.Must(err)
-	fee, err := b.GetOperation(ctx, b.Alice, transfer.OutID)
+	fee, err := b.Entries.GetOperation(ctx, b.Alice, transfer.OutID)
 	b.Must(err)
-	lines := []ledger.SplitInput{{Kind: "transfer", Amount: ledgertest.Amount("CHF", "-50.00")},
+	lines := []entries.SplitInput{{Kind: "transfer", Amount: ledgertest.Amount("CHF", "-50.00")},
 		{Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-2.00"), Excluded: true, BudgetShift: -1}}
-	b.Patch(b.Alice, fee.ID, fee.Version, ledger.OperationPatch{Splits: lines})
+	b.Patch(b.Alice, fee.ID, fee.Version, entries.OperationPatch{Splits: lines})
 	b.Series(b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), From: &transfer.OutID, Rule: plan.Rule{Every: 1, Unit: "month"}})
 	list, _ = b.Occurrences(b.Alice, b.Private)
 	if !marked(list[len(list)-1]) || list[len(list)-1].Schedule.Apart {

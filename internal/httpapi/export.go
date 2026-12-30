@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 const (
@@ -76,13 +76,13 @@ func (a *api) export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", "attachment; filename=talent-export-"+time.Now().UTC().Format("2006-01-02")+".zip")
 	out := &countingWriter{w: w}
-	err := a.ledger.Export(ctx, who, lang, out)
+	err := a.ledger.Export.Export(ctx, who, lang, out)
 	switch {
 	case err == nil:
 	case out.n == 0:
 		w.Header().Del("Content-Disposition")
 		// Not found is an answer of the route; anything else brings the browser back to the screen.
-		if errors.Is(err, ledger.ErrNotFound) {
+		if errors.Is(err, terms.ErrNotFound) {
 			a.fail(w, err)
 			return
 		}

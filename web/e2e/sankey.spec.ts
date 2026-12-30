@@ -2,11 +2,10 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, operation, spaceId, start } from './app'
 import { expect, test, title, type Server } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-/** Amounts as read: any kind of space is a space, any apostrophe too. */
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 
 async function books(page: Page, server: Server) {
   await start(page, server)

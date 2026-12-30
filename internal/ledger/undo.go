@@ -73,9 +73,9 @@ func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (lis
 			}
 		}
 		if len(list) > 0 {
-			return s.DecorateTx(ctx, tx, ops...)
+			return s.Entries.DecorateTx(ctx, tx, ops...)
 		}
-		_, err = s.VisibleTx(ctx, tx, id, terms.LevelRead)
+		_, err = s.Entries.VisibleTx(ctx, tx, id, terms.LevelRead)
 		return err
 	})
 	return list, err
@@ -100,7 +100,7 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p entries.Un
 	var refusedSeq int64
 	var before *int64
 	for {
-		found, err := s.NextUndoableTx(ctx, tx, before)
+		found, err := s.Plan.NextUndoableTx(ctx, tx, before)
 		if err != nil {
 			return p, 0, nil, err
 		}
@@ -207,12 +207,12 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 		if err := imports.PatientTx(ctx, tx); err != nil {
 			return err
 		}
-		return s.TakeBackImportTx(ctx, tx, next, seq, *id, moved, steps)
+		return s.Imports.TakeBackImportTx(ctx, tx, next, seq, *id, moved, steps)
 	}
 	if yes, err := securities.IsTradeActionTx(ctx, tx, seq); err != nil {
 		return err
 	} else if yes {
-		return s.TakeBackTradeTx(ctx, tx, next, seq)
+		return s.Securities.TakeBackTradeTx(ctx, tx, next, seq)
 	}
 	// The links of the action leave, and those it found come back once the operations are as they were.
 	links, err := linkedBy(ctx, tx, seq)
@@ -229,14 +229,14 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 		}
 	}
 	for _, step := range steps {
-		if err := s.ApplyTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
+		if err := s.Entries.ApplyTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
 			return err
 		}
 	}
 	if change, err := plan.ScheduleChangeOfTx(ctx, tx, seq); err != nil {
 		return err
 	} else if change != nil {
-		if err := s.TakeBackSeriesTx(ctx, tx, next, seq, change); err != nil {
+		if err := s.Plan.TakeBackSeriesTx(ctx, tx, next, seq, change); err != nil {
 			return err
 		}
 	}
@@ -358,20 +358,20 @@ func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other b
 	} else if merge != nil {
 		p, err = checkMerge(ctx, tx, seq, *merge)
 		if p.Merge != nil && p.Merge.Kind == "category" {
-			p.Merge.FromNames, p.Merge.IntoNames = s.NamesOf(p.Merge.From), s.NamesOf(p.Merge.Into)
+			p.Merge.FromNames, p.Merge.IntoNames = s.Names.NamesOf(p.Merge.From), s.Names.NamesOf(p.Merge.Into)
 		}
 		return true, p, nil, err
 	}
 	if id, _, err := imports.ImportOfTx(ctx, tx, seq); err != nil {
 		return false, p, nil, err
 	} else if id != nil {
-		p, steps, err = s.CheckImportTx(ctx, tx, seq, *id)
+		p, steps, err = s.Imports.CheckImportTx(ctx, tx, seq, *id)
 		return true, p, steps, err
 	}
 	if yes, err := securities.IsTradeActionTx(ctx, tx, seq); err != nil {
 		return false, p, nil, err
 	} else if yes {
-		p, u, err := s.CheckTradeTx(ctx, tx, seq)
+		p, u, err := s.Securities.CheckTradeTx(ctx, tx, seq)
 		return true, p, u.Operations, err
 	}
 	return false, p, nil, nil
@@ -417,7 +417,7 @@ func readAction(ctx context.Context, tx pgx.Tx, seq int64) (done actionDone, err
 
 // checkSeries gives why the series cannot go back to what it was before the action seq, or "".
 func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change *plan.ScheduleChange) (string, error) {
-	stands, err := s.SeriesStandsTx(ctx, tx, seq, change)
+	stands, err := s.Plan.SeriesStandsTx(ctx, tx, seq, change)
 	if err != nil {
 		return "", err
 	}
@@ -435,7 +435,7 @@ func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change 
 // checkCurrent checks one operation of the action against what it is now. It gives the step that starts
 // from there and the version to go on from, or why the operation cannot be taken back.
 func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, done actionDone) (step entries.Reversal, now int, reason string, err error) {
-	if step.Current, err = s.OperationTx(ctx, tx, id); err != nil {
+	if step.Current, err = s.Entries.OperationTx(ctx, tx, id); err != nil {
 		return step, 0, "", err
 	}
 	switch {
@@ -467,7 +467,7 @@ func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, don
 			old := was.TransferLine()
 			if was.Account != c.Account ||
 				c.Transfer.State == "complete" && (old == nil || !base.SameMoney(&old.Amount, &line.Amount)) {
-				both, err := s.EditsBothTx(ctx, tx, c)
+				both, err := s.Entries.EditsBothTx(ctx, tx, c)
 				if err != nil {
 					return step, 0, "", err
 				}
@@ -541,7 +541,7 @@ func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, acco
 func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *plan.ScheduleChange, done actionDone,
 	latest map[uuid.UUID]int, steps []entries.Reversal) (all []entries.Reversal, restores []entries.Operation, err error) {
 	if change != nil && change.Before.Series == nil {
-		later, err := s.WrittenSinceTx(ctx, tx, change, done.ids)
+		later, err := s.Plan.WrittenSinceTx(ctx, tx, change, done.ids)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -566,7 +566,7 @@ var errDiscard = errors.New("discard")
 // NextUndo describes what Undo would take back. It writes nothing.
 func (s *Service) NextUndo(ctx context.Context, who store.Who) (p entries.UndoPreview, err error) {
 	// For an import, without the lock of the space.
-	if found, err := s.NextImport(ctx, who); err != nil || found != nil {
+	if found, err := s.Imports.NextImport(ctx, who); err != nil || found != nil {
 		if found == nil {
 			return p, err
 		}
@@ -603,7 +603,7 @@ func (s *Service) Undo(ctx context.Context, who store.Who, ref uuid.UUID) (out U
 			return err
 		}
 		if len(done) > 0 {
-			out.Operations, err = s.OperationsTx(ctx, tx, done)
+			out.Operations, err = s.Entries.OperationsTx(ctx, tx, done)
 			return err
 		}
 		p, seq, steps, err := s.plan(ctx, tx, next)
@@ -627,7 +627,7 @@ func (s *Service) Undo(ctx context.Context, who store.Who, ref uuid.UUID) (out U
 		for i := range out.Operations {
 			ops[i] = &out.Operations[i]
 		}
-		return s.DecorateTx(ctx, tx, ops...)
+		return s.Entries.DecorateTx(ctx, tx, ops...)
 	})
 	return out, err
 }

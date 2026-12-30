@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/statement"
 )
@@ -63,7 +63,7 @@ func TestRealStatements(t *testing.T) {
 	slices.SortStableFunc(files, func(a, b source) int { return strings.Compare(a.from, b.from) })
 
 	b := ledgertest.New(t)
-	b.Must(b.SeedCategories(ctx, b.David, "fr"))
+	b.Must(b.Names.SeedCategories(ctx, b.David, "fr"))
 	who := b.David
 	formats, totals, reasons := map[string]int{}, map[string]int{}, map[string]int{}
 	var failed, gaps, compared, added, linked, known, ignored, rejected, uncategorised, awaiting int
@@ -71,7 +71,7 @@ func TestRealStatements(t *testing.T) {
 	for _, f := range files {
 		data, err := os.ReadFile(f.path)
 		b.Must(err)
-		p, err := b.PreviewImport(ctx, who, ledger.ImportFile{Name: "file", Data: data})
+		p, err := b.Imports.PreviewImport(ctx, who, imports.ImportFile{Name: "file", Data: data})
 		if err != nil {
 			failed++
 			reasons[err.Error()]++
@@ -79,20 +79,20 @@ func TestRealStatements(t *testing.T) {
 		}
 		formats[f.format]++
 		p = b.MakeAccounts(who, p)
-		var rows []ledger.RowChoice
+		var rows []imports.RowChoice
 		for _, row := range p.Rows {
 			totals[row.Decision]++
 			if row.Reason != "" {
 				reasons[row.Decision+":"+row.Reason]++
 			}
 			if row.Decision == "check" {
-				rows = append(rows, ledger.RowChoice{Position: row.Position, Choice: ledger.Choice{New: true}})
+				rows = append(rows, imports.RowChoice{Position: row.Position, Choice: imports.Choice{New: true}})
 			}
 		}
 		if len(rows) > 0 {
 			p = b.Choose(who, rows...)
 		}
-		r, err := b.CommitImport(ctx, who, p.Digest)
+		r, err := b.Imports.CommitImport(ctx, who, p.Digest)
 		if err != nil {
 			failed++
 			reasons[err.Error()]++

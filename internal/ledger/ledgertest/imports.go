@@ -9,7 +9,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
 )
@@ -96,10 +98,10 @@ func Monthly(iban, month string, start int, all []Past) []byte {
 }
 
 // HistoryPreview previews a history file with the columns of HistoryMapping.
-func (b Book) HistoryPreview(who store.Who, data []byte) ledger.Preview {
+func (b Book) HistoryPreview(who store.Who, data []byte) imports.Preview {
 	b.T.Helper()
 	m := HistoryMapping
-	p, err := b.PreviewImport(ctx, who, ledger.ImportFile{Name: "history.csv", Data: data, Mapping: &m})
+	p, err := b.Imports.PreviewImport(ctx, who, imports.ImportFile{Name: "history.csv", Data: data, Mapping: &m})
 	b.Must(err)
 	return p
 }
@@ -107,35 +109,35 @@ func (b Book) HistoryPreview(who store.Who, data []byte) ledger.Preview {
 // BankAccount makes the joint account of the statements, empty of any operation.
 func (b Book) BankAccount(name, iban string, opening int, on string) uuid.UUID {
 	b.T.Helper()
-	a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: name, Type: "current", Currency: "CHF", IBAN: iban,
+	a, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: name, Type: "current", Currency: "CHF", IBAN: iban,
 		OpeningBalance: Amount("CHF", Francs(opening)), OpeningDate: on})
 	b.Must(err)
 	return a.ID
 }
 
 // Into answers every unknown account of a preview with id.
-func (b Book) Into(who store.Who, p ledger.Preview, ids map[string]uuid.UUID) ledger.Preview {
+func (b Book) Into(who store.Who, p imports.Preview, ids map[string]uuid.UUID) imports.Preview {
 	b.T.Helper()
-	var in ledger.ImportChoices
+	var in imports.ImportChoices
 	for _, a := range p.Accounts {
 		if a.Account == nil {
 			id := ids[a.Key]
-			in.Accounts = append(in.Accounts, ledger.AccountChoice{Key: a.Key, Currency: a.Currency, Account: &id})
+			in.Accounts = append(in.Accounts, imports.AccountChoice{Key: a.Key, Currency: a.Currency, Account: &id})
 		}
 	}
 	if len(in.Accounts) == 0 {
 		return p
 	}
-	p, err := b.ChooseImport(ctx, who, in)
+	p, err := b.Imports.ChooseImport(ctx, who, in)
 	b.Must(err)
 	return p
 }
 
-func (b Book) OperationsOf(who store.Who, account uuid.UUID) (out []ledger.Operation) {
+func (b Book) OperationsOf(who store.Who, account uuid.UUID) (out []entries.Operation) {
 	b.T.Helper()
-	f := ledger.ListFilter{Account: &account, Limit: 500}
+	f := entries.ListFilter{Account: &account, Limit: 500}
 	for {
-		page, err := b.ListOperations(ctx, who, f)
+		page, err := b.Entries.ListOperations(ctx, who, f)
 		b.Must(err)
 		out = append(out, page.Operations...)
 		if f.Cursor = page.NextCursor; f.Cursor == "" {
@@ -148,13 +150,13 @@ func Ptr[T any](v T) *T { return &v }
 
 func (b Book) NewAccount(who store.Who, name, iban, opening string) uuid.UUID {
 	b.T.Helper()
-	a, err := b.CreateAccount(ctx, who, ledger.AccountInput{Name: name, Type: "current", Currency: "CHF", IBAN: iban,
+	a, err := b.Accounts.CreateAccount(ctx, who, accounts.AccountInput{Name: name, Type: "current", Currency: "CHF", IBAN: iban,
 		OpeningBalance: Amount("CHF", opening), OpeningDate: "2026-01-01"})
 	b.Must(err)
 	return a.ID
 }
 
-func (b Book) Paid(who store.Who, account uuid.UUID, value, payee string) ledger.Operation {
+func (b Book) Paid(who store.Who, account uuid.UUID, value, payee string) entries.Operation {
 	b.T.Helper()
 	in := b.Spend(account, value)
 	in.Payee = payee
@@ -217,53 +219,53 @@ func Camt(iban string, start, from, to int, all []BankEntry) []byte {
 		from, to, iban, balance("OPBD", opening), balance("CLBD", closing), body))
 }
 
-func (b Book) PreviewFile(who store.Who, data []byte) ledger.Preview {
+func (b Book) PreviewFile(who store.Who, data []byte) imports.Preview {
 	b.T.Helper()
-	p, err := b.PreviewImport(ctx, who, ledger.ImportFile{Name: "file", Data: data})
+	p, err := b.Imports.PreviewImport(ctx, who, imports.ImportFile{Name: "file", Data: data})
 	b.Must(err)
 	return p
 }
 
 // MakeAccounts creates every unknown account of a preview.
-func (b Book) MakeAccounts(who store.Who, p ledger.Preview) ledger.Preview {
+func (b Book) MakeAccounts(who store.Who, p imports.Preview) imports.Preview {
 	b.T.Helper()
-	var in ledger.ImportChoices
+	var in imports.ImportChoices
 	for _, a := range p.Accounts {
 		if a.Account == nil {
-			in.Accounts = append(in.Accounts, ledger.AccountChoice{Key: a.Key, Currency: a.Currency,
-				Create: &ledger.NewAccount{Name: a.Suggested.Name, Type: a.Suggested.Type}})
+			in.Accounts = append(in.Accounts, imports.AccountChoice{Key: a.Key, Currency: a.Currency,
+				Create: &imports.NewAccount{Name: a.Suggested.Name, Type: a.Suggested.Type}})
 		}
 	}
 	if len(in.Accounts) == 0 {
 		return p
 	}
-	p, err := b.ChooseImport(ctx, who, in)
+	p, err := b.Imports.ChooseImport(ctx, who, in)
 	b.Must(err)
 	return p
 }
 
-func (b Book) Choose(who store.Who, rows ...ledger.RowChoice) ledger.Preview {
+func (b Book) Choose(who store.Who, rows ...imports.RowChoice) imports.Preview {
 	b.T.Helper()
-	p, err := b.ChooseImport(ctx, who, ledger.ImportChoices{Rows: rows})
+	p, err := b.Imports.ChooseImport(ctx, who, imports.ImportChoices{Rows: rows})
 	b.Must(err)
 	return p
 }
 
-func (b Book) Commit(who store.Who, p ledger.Preview) ledger.ImportResult {
+func (b Book) Commit(who store.Who, p imports.Preview) imports.ImportResult {
 	b.T.Helper()
-	r, err := b.CommitImport(ctx, who, p.Digest)
+	r, err := b.Imports.CommitImport(ctx, who, p.Digest)
 	b.Must(err)
 	return r
 }
 
-func (b Book) Load(who store.Who, data []byte) (ledger.Preview, ledger.ImportResult) {
+func (b Book) Load(who store.Who, data []byte) (imports.Preview, imports.ImportResult) {
 	b.T.Helper()
 	p := b.MakeAccounts(who, b.PreviewFile(who, data))
 	return p, b.Commit(who, p)
 }
 
 // Golden checks that the books hold at the end of each statement what the bank does.
-func Golden(t *testing.T, r ledger.ImportResult) {
+func Golden(t *testing.T, r imports.ImportResult) {
 	t.Helper()
 	for _, a := range r.Accounts {
 		if a.Bank.String() != a.Talent.String() {
@@ -272,7 +274,7 @@ func Golden(t *testing.T, r ledger.ImportResult) {
 	}
 }
 
-func Decisions(p ledger.Preview) (s []string) {
+func Decisions(p imports.Preview) (s []string) {
 	for _, r := range p.Rows {
 		s = append(s, strings.TrimSuffix(r.Decision+":"+r.Reason, ":"))
 	}
@@ -294,22 +296,30 @@ func BankCSV(rows ...string) []byte {
 	return append(slices.Clone(csvLayout), strings.Join(rows, "\n")+"\n"...)
 }
 
-func (b Book) PreviewCSV(who store.Who, data []byte) ledger.Preview {
+func (b Book) PreviewCSV(who store.Who, data []byte) imports.Preview {
 	b.T.Helper()
 	p := b.PreviewFile(who, data)
 	if p.NeedsMapping == nil {
 		return p
 	}
 	m := p.NeedsMapping.Mapping
-	p, err := b.PreviewImport(ctx, who, ledger.ImportFile{Name: "bank.csv", Data: data, Mapping: &m})
+	p, err := b.Imports.PreviewImport(ctx, who, imports.ImportFile{Name: "bank.csv", Data: data, Mapping: &m})
 	b.Must(err)
 	return p
 }
 
-func (b Book) Onto(who store.Who, p ledger.Preview, account uuid.UUID) ledger.Preview {
+func (b Book) Onto(who store.Who, p imports.Preview, account uuid.UUID) imports.Preview {
 	b.T.Helper()
-	p, err := b.ChooseImport(ctx, who, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
+	p, err := b.Imports.ChooseImport(ctx, who, imports.ImportChoices{Accounts: []imports.AccountChoice{
 		{Key: p.Accounts[0].Key, Currency: p.Accounts[0].Currency, Account: &account}}})
 	b.Must(err)
 	return p
+}
+
+// SaveRule saves a new rule of filing and says how many operations it changed.
+func (b Book) SaveRule(who store.Who, in imports.ImportRule, apply bool) (imports.ImportRule, int) {
+	b.T.Helper()
+	out, err := b.Imports.SaveImportRule(ctx, who, uuid.Nil(), in, apply)
+	b.Must(err)
+	return out.Rule, out.Changed
 }

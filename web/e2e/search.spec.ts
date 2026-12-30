@@ -1,14 +1,12 @@
 // One field for text and amount, filters as chips, all of it in the address.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, day, operation, spaceId, start } from './app'
+import { accessible, account, call, categories, day, dialog, operation, spaceId, start, summary } from './app'
 import { button, expect, test, title, toScreen } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 const rows = (page: Page) => page.locator('.ops li')
-const summary = (page: Page) => page.locator('.summary')
-const dialog = (page: Page) => page.getByRole('dialog')
 const chip = (page: Page, name: string) => button(page, `Retirer le filtre : ${name}`)
 const shots = process.env.SHOTS
 const shot = async (page: Page, name: string) => shots && (await page.screenshot({ path: `${shots}/${name}.png` }))

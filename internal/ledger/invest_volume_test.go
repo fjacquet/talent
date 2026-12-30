@@ -10,12 +10,13 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
-func aYearAgo() ledger.Date {
-	return ledger.Date(time.Now().AddDate(-1, 0, 0).Format(time.DateOnly))
+func aYearAgo() terms.Date {
+	return terms.Date(time.Now().AddDate(-1, 0, 0).Format(time.DateOnly))
 }
 
 // 5 000 movements on 200 holdings, each with its money, and a price per holding per week: the page of
@@ -57,27 +58,36 @@ func TestVolumeSecurities(t *testing.T) {
 			t.Errorf("%s takes %v", name, max)
 		}
 	}
-	worst("accounts with values", func() error { _, err := b.ListAccounts(ctx, b.Alice); return err })
+	worst("accounts with values", func() error { _, err := b.Accounts.ListAccounts(ctx, b.Alice); return err })
 	worst("positions", func() error {
-		p, err := b.Portfolio(ctx, b.Alice, &account)
+		p, err := b.Securities.Portfolio(ctx, b.Alice, &account)
 		if err == nil && len(p.Positions) != 201 {
 			err = fmt.Errorf("%d positions", len(p.Positions))
 		}
 		return err
 	})
-	worst("positions of all", func() error { _, err := b.Portfolio(ctx, b.Alice, nil); return err })
-	worst("situation with securities", func() error { _, err := b.Situation(ctx, b.Alice); return err })
-	worst("net worth by month", func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "month"}); return err })
-	worst("net worth by week", func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "week"}); return err })
+	worst("positions of all", func() error { _, err := b.Securities.Portfolio(ctx, b.Alice, nil); return err })
+	worst("situation with securities", func() error { _, err := b.Reports.Situation(ctx, b.Alice); return err })
+	worst("net worth by month", func() error {
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{Step: "month"})
+		return err
+	})
+	worst("net worth by week", func() error {
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{Step: "week"})
+		return err
+	})
 	worst("net worth, ten years by month", func() error {
-		_, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2016-05-01", Step: "month"})
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2016-05-01", Step: "month"})
 		return err
 	})
 	worst("net worth by day over a year", func() error {
-		_, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: aYearAgo(), Step: "day"})
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: aYearAgo(), Step: "day"})
 		return err
 	})
-	worst("net worth, all", func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "auto"}); return err })
+	worst("net worth, all", func() error {
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{Step: "auto"})
+		return err
+	})
 }
 
 // 5 000 movements on one holding, buys and sales in turn: the page, the totals and one more movement,
@@ -102,36 +112,45 @@ func TestVolumeSecuritiesOneHolding(t *testing.T) {
 			t.Errorf("%s takes %v", name, d)
 		}
 	}
-	timed("accounts with values", budget, func() error { _, err := b.ListAccounts(ctx, b.Alice); return err })
-	timed("positions", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, &b.Joint); return err })
-	timed("net worth by month", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "month"}); return err })
-	timed("net worth by week", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "week"}); return err })
+	timed("accounts with values", budget, func() error { _, err := b.Accounts.ListAccounts(ctx, b.Alice); return err })
+	timed("positions", budget, func() error { _, err := b.Securities.Portfolio(ctx, b.Alice, &b.Joint); return err })
+	timed("net worth by month", budget, func() error {
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{Step: "month"})
+		return err
+	})
+	timed("net worth by week", budget, func() error {
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{Step: "week"})
+		return err
+	})
 	timed("net worth, ten years by month", budget, func() error {
-		_, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2016-05-01", Step: "month"})
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2016-05-01", Step: "month"})
 		return err
 	})
 	timed("net worth by day over a year", budget, func() error {
-		_, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: aYearAgo(), Step: "day"})
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: aYearAgo(), Step: "day"})
 		return err
 	})
-	timed("net worth, all", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "auto"}); return err })
+	timed("net worth, all", budget, func() error {
+		_, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{Step: "auto"})
+		return err
+	})
 	timed("one more movement", budget, func() error {
-		_, err := b.CreateTrade(ctx, b.Alice, ledgertest.Deal(h, "2026-04-01", "in", "1", "1.00", ""))
+		_, err := b.Securities.CreateTrade(ctx, b.Alice, ledgertest.Deal(h, "2026-04-01", "in", "1", "1.00", ""))
 		return err
 	})
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 1))
-	timed("accounts at the balance level", budget, func() error { _, err := b.ListAccounts(ctx, b.Bruno); return err })
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 1))
+	timed("accounts at the balance level", budget, func() error { _, err := b.Accounts.ListAccounts(ctx, b.Bruno); return err })
 	var file strings.Builder
 	file.WriteString("symbol;day;price;currency\n")
 	for i := range 20_000 {
 		file.WriteString("SMPL;" + time.Date(1970, 1, 1+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly) + ";12.5;CHF\n")
 	}
 	timed("20 000 prices", 5*time.Second, func() error {
-		out, err := b.ImportPrices(ctx, b.Alice, file.String())
+		out, err := b.Securities.ImportPrices(ctx, b.Alice, file.String())
 		if err == nil && out.Prices != 20_000 {
 			err = fmt.Errorf("%d prices", out.Prices)
 		}
 		return err
 	})
-	timed("positions after the prices", budget, func() error { _, err := b.Portfolio(ctx, b.Alice, &b.Joint); return err })
+	timed("positions after the prices", budget, func() error { _, err := b.Securities.Portfolio(ctx, b.Alice, &b.Joint); return err })
 }

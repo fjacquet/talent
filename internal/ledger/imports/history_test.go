@@ -10,7 +10,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
@@ -20,7 +22,7 @@ import (
 
 func categoryName(b ledgertest.Book, id uuid.UUID) string {
 	b.T.Helper()
-	list, err := b.Categories(ctx, b.Alice)
+	list, err := b.Names.Categories(ctx, b.Alice)
 	b.Must(err)
 	for _, c := range list {
 		if c.ID == id {
@@ -85,7 +87,7 @@ func Test24HistoryThenStatements_Test01MonthlyBalances(t *testing.T) {
 	rand.New(rand.NewPCG(3, 4)).Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
 	from := map[string][]byte{}
 	for _, f := range files {
-		p, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f", Data: f, Peek: true})
+		p, err := b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f", Data: f, Peek: true})
 		b.Must(err)
 		from[p.From] = f
 	}
@@ -123,7 +125,7 @@ func Test24HistoryThenStatements_Test01MonthlyBalances(t *testing.T) {
 			t.Fatalf("%s: %d instead of %d", k, got[k], n)
 		}
 	}
-	check, err := b.HistoryCheck(ctx, b.Alice)
+	check, err := b.Imports.HistoryCheck(ctx, b.Alice)
 	b.Must(err)
 	if len(check) != 1 || check[0].Account != account || len(check[0].Months) != 60 {
 		t.Fatalf("check = %d accounts", len(check))
@@ -182,7 +184,7 @@ func TestHistoryThenStatementThenCSVOfTheBank(t *testing.T) {
 	b.Commit(b.Alice, b.PreviewFile(b.Alice, ledgertest.Monthly(ledgertest.IbanJoint, "2026-01", 100_000, entries[:1])))
 	m := statement.Mapping{Encoding: "utf-8", Separator: ";", Header: true, Date: 1, Amount: 2, Text: 3,
 		DateFormat: "2006-01-02", Decimal: ".", Money: "CHF"}
-	p, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "bank.csv", Mapping: &m,
+	p, err := b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "bank.csv", Mapping: &m,
 		Data: []byte("Date;Amount;Text\n2026-01-10;-5.00;BANK x\n2026-01-11;-5.00;BANK y\n")})
 	b.Must(err)
 	p = b.Into(b.Alice, p, map[string]uuid.UUID{p.Accounts[0].Key: account})
@@ -215,18 +217,18 @@ func TestHistoryTransferSplitNoteAndCategories(t *testing.T) {
 	if len(named) != 5 || named["Food"] || !named["Flowers"] || !named["Newspapers"] {
 		t.Fatalf("categories = %+v", p.Categories)
 	}
-	before, err := b.Categories(ctx, b.Alice)
+	before, err := b.Names.Categories(ctx, b.Alice)
 	b.Must(err)
-	p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Categories: []ledger.CategoryChoice{
-		{Name: "Newspapers", Category: ledger.Set[uuid.UUID](nil)}, {Name: "Gifts", Category: ledger.Set(&b.Fees)}}})
+	p, err = b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Categories: []imports.CategoryChoice{
+		{Name: "Newspapers", Category: entries.Set[uuid.UUID](nil)}, {Name: "Gifts", Category: entries.Set(&b.Fees)}}})
 	b.Must(err)
 	b.Commit(b.Alice, p)
-	after, err := b.Categories(ctx, b.Alice)
+	after, err := b.Names.Categories(ctx, b.Alice)
 	b.Must(err)
 	if len(after) != len(before)+2 {
 		t.Fatalf("made %d categories, want Flowers and Interest", len(after)-len(before))
 	}
-	byLabel := map[string]ledger.Operation{}
+	byLabel := map[string]entries.Operation{}
 	for _, id := range ids {
 		for _, o := range b.OperationsOf(b.Alice, id) {
 			byLabel[o.Payee] = o
@@ -285,7 +287,7 @@ func TestHistoryOverOperationsOfTheBooks(t *testing.T) {
 	p := b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile([]ledgertest.Past{{Date: "2026-01-10", Cents: -500, Label: "x"},
 		{Date: "2026-01-10", Cents: -500, Label: "x"}})), map[string]uuid.UUID{"Courant": account})
 	ledgertest.Want(t, ledgertest.Decisions(p), "check:in_books", "check:in_books")
-	if _, err := b.CommitImport(ctx, b.Alice, p.Digest); err == nil {
+	if _, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest); err == nil {
 		t.Fatal("written with a doubt")
 	}
 }
@@ -296,8 +298,8 @@ func TestHistoryIsTakenBack(t *testing.T) {
 	ids := map[string]uuid.UUID{"Courant": account}
 	list := []ledgertest.Past{{Date: "2026-01-05", Cents: -100, Label: "a"}}
 	r := b.Commit(b.Alice, b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile(list)), ids))
-	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
-	if n := count(b, b.Alice, account); n != 0 {
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+	if n := b.OperationCount(b.Alice, account); n != 0 {
 		t.Fatalf("%d operations left", n)
 	}
 	ledgertest.Want(t, ledgertest.Decisions(b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile(list)), ids)), "new")
@@ -312,14 +314,14 @@ func TestHistoryCheckShowsWhatIsMissing(t *testing.T) {
 	bank := []ledgertest.Past{list[0], list[2], list[3]}
 	b.Commit(b.Alice, b.PreviewFile(b.Alice, ledgertest.Monthly(ledgertest.IbanJoint, "2026-01", 100_000, bank)))
 	b.Commit(b.Alice, b.PreviewFile(b.Alice, ledgertest.Monthly(ledgertest.IbanJoint, "2026-03", 100_000, bank)))
-	check, err := b.HistoryCheck(ctx, b.Alice)
+	check, err := b.Imports.HistoryCheck(ctx, b.Alice)
 	b.Must(err)
 	months := check[0].Months
 	if len(months) != 3 || months[0].Month != "2026-01" || months[0].Unmatched != 1 || months[0].Bank.String() == months[0].Talent.String() ||
 		!months[1].Missing || months[1].Bank != nil || months[2].Missing || months[2].Unmatched != 0 {
 		t.Fatalf("months = %+v", months)
 	}
-	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Account: &account, Only: "unmatched",
+	page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Account: &account, Only: "unmatched",
 		From: "2026-01-01", To: "2026-01-31"})
 	b.Must(err)
 	if page.Count != 1 || page.Operations[0].Amount.String() != "-9.99" {
@@ -333,18 +335,18 @@ func TestHistoryKeepsPrivateAccountsApart(t *testing.T) {
 	private := b.BankAccount("Secret", ledgertest.IbanJoint, 100_000, "2025-12-01")
 	list := []ledgertest.Past{{Date: "2026-01-05", Cents: -100, Label: "hidden"}}
 	b.Commit(b.Alice, b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile(list)), map[string]uuid.UUID{"Courant": private}))
-	check, err := b.HistoryCheck(ctx, b.Bruno)
+	check, err := b.Imports.HistoryCheck(ctx, b.Bruno)
 	b.Must(err)
 	if len(check) != 0 {
 		t.Fatalf("check = %+v", check)
 	}
-	own, err := b.CreateAccount(ctx, b.Bruno, ledger.AccountInput{Name: "Own", Type: "current", Currency: "CHF",
+	own, err := b.Accounts.CreateAccount(ctx, b.Bruno, accounts.AccountInput{Name: "Own", Type: "current", Currency: "CHF",
 		OpeningBalance: ledgertest.Amount("CHF", "0"), OpeningDate: "2025-12-01"})
 	b.Must(err)
 	p := b.HistoryPreview(b.Bruno, ledgertest.HistoryFile(list))
 	p = b.Into(b.Bruno, p, map[string]uuid.UUID{"Courant": own.ID})
 	ledgertest.Want(t, ledgertest.Decisions(p), "new")
-	page, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Only: "unmatched"})
+	page, err := b.Entries.ListOperations(ctx, b.Bruno, entries.ListFilter{Only: "unmatched"})
 	b.Must(err)
 	if page.Count != 0 {
 		t.Fatal("sees the entries of another")
@@ -355,13 +357,13 @@ func TestHistoryKeepsPrivateAccountsApart(t *testing.T) {
 func TestPeekGivesThePeriodAndWritesNothing(t *testing.T) {
 	b := ledgertest.New(t)
 	for _, data := range [][]byte{ledgertest.Monthly(ledgertest.IbanJoint, "2026-02", 0, nil), ledgertest.HistoryFile([]ledgertest.Past{{Date: "2026-02-01", Cents: -1}, {Date: "2026-02-28", Cents: -1}})} {
-		p, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f", Data: data, Peek: true})
+		p, err := b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f", Data: data, Peek: true})
 		b.Must(err)
 		if p.From != "2026-02-01" || p.To != "2026-02-28" || p.ID != uuid.Nil() {
 			t.Fatalf("peek = %+v", p)
 		}
 	}
-	if _, err := b.CurrentPreview(ctx, b.Alice); err == nil {
+	if _, err := b.Imports.CurrentPreview(ctx, b.Alice); err == nil {
 		t.Fatal("a preview was kept")
 	}
 }
@@ -376,8 +378,8 @@ func TestHistoryMakesItsAccount(t *testing.T) {
 	if a.Key != "Courant" || a.Suggested.Name != "Courant" || a.Suggested.OpeningDate != "2026-01-02" {
 		t.Fatalf("account = %+v %+v", a, a.Suggested)
 	}
-	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Key: a.Key, Currency: a.Currency,
-		Create: &ledger.NewAccount{Name: "Courant", Type: "current", OpeningBalance: ledgertest.Ptr(ledgertest.Amount("CHF", "1000"))}}}})
+	p, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{{Key: a.Key, Currency: a.Currency,
+		Create: &imports.NewAccount{Name: "Courant", Type: "current", OpeningBalance: ledgertest.Ptr(ledgertest.Amount("CHF", "1000"))}}}})
 	b.Must(err)
 	b.Commit(b.Alice, p)
 	id := *p.Accounts[0].Account
@@ -432,7 +434,7 @@ func TestHistoryAfterStatementsInAnyOrder(t *testing.T) {
 		p := b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile(entries)), map[string]uuid.UUID{"Courant": account})
 		ledgertest.Want(t, ledgertest.Decisions(p), "check:in_books", "check:in_books")
 		// Shown, never offered as a choice.
-		if len(p.Rows[0].Targets) == 0 || slices.ContainsFunc(p.Rows[0].Targets, func(x ledger.ImportTarget) bool { return x.Kind != "same" }) {
+		if len(p.Rows[0].Targets) == 0 || slices.ContainsFunc(p.Rows[0].Targets, func(x imports.ImportTarget) bool { return x.Kind != "same" }) {
 			t.Fatalf("targets = %+v", p.Rows[0].Targets)
 		}
 	}
@@ -478,20 +480,20 @@ func TestAccountThatNothingInTheFileNamesIsUnsure(t *testing.T) {
 	// The family of the tests has other accounts: only those of francs count.
 	m := statement.Mapping{Encoding: "utf-8", Separator: ";", Header: true, Date: 1, Amount: 2, Text: 3,
 		DateFormat: "2006-01-02", Decimal: ".", Money: "CHF"}
-	read := func(who store.Who, day string) ledger.PreviewAccount {
-		p, err := b.PreviewImport(ctx, who, ledger.ImportFile{Name: "f.csv", Mapping: &m, Data: []byte("Date;Amount;Text\n" + day + ";-5.00;x\n")})
+	read := func(who store.Who, day string) imports.PreviewAccount {
+		p, err := b.Imports.PreviewImport(ctx, who, imports.ImportFile{Name: "f.csv", Mapping: &m, Data: []byte("Date;Amount;Text\n" + day + ";-5.00;x\n")})
 		b.Must(err)
 		return p.Accounts[0]
 	}
 	first := b.BankAccount("Joint", ledgertest.IbanJoint, 0, "2025-12-01")
 	choose := func() {
-		p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Currency: "CHF", Account: &first}}})
+		p, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{{Currency: "CHF", Account: &first}}})
 		b.Must(err)
 		b.Commit(b.Alice, p)
 	}
 	read(b.Alice, "2026-01-05")
 	choose()
-	list := b.Accounts(b.Alice)
+	list := b.AccountList(b.Alice)
 	francs := 0
 	for _, a := range list.Accounts {
 		if a.Currency == "CHF" && !a.Closed && (a.Level == "edit" || a.Level == "holder") {
@@ -513,19 +515,19 @@ func TestAccountThatNothingInTheFileNamesIsUnsure(t *testing.T) {
 
 func TestOnlyAccountOfItsCurrencyIsSure(t *testing.T) {
 	b := ledgertest.New(t)
-	a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "Yen", Type: "current", Currency: "JPY",
+	a, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "Yen", Type: "current", Currency: "JPY",
 		OpeningBalance: ledgertest.Amount("JPY", "0"), OpeningDate: "2025-12-01"})
 	b.Must(err)
 	m := statement.Mapping{Encoding: "utf-8", Separator: ";", Header: true, Date: 1, Amount: 2, Text: 3,
 		DateFormat: "2006-01-02", Decimal: ".", Money: "JPY"}
-	file := ledger.ImportFile{Name: "f.csv", Mapping: &m, Data: []byte("Date;Amount;Text\n2026-01-05;-5;x\n")}
-	_, err = b.PreviewImport(ctx, b.Alice, file)
+	file := imports.ImportFile{Name: "f.csv", Mapping: &m, Data: []byte("Date;Amount;Text\n2026-01-05;-5;x\n")}
+	_, err = b.Imports.PreviewImport(ctx, b.Alice, file)
 	b.Must(err)
-	p, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Currency: "JPY", Account: &a.ID}}})
+	p, err := b.Imports.ChooseImport(ctx, b.Alice, imports.ImportChoices{Accounts: []imports.AccountChoice{{Currency: "JPY", Account: &a.ID}}})
 	b.Must(err)
 	b.Commit(b.Alice, p)
 	file.Data = []byte("Date;Amount;Text\n2026-01-06;-5;x\n")
-	p, err = b.PreviewImport(ctx, b.Alice, file)
+	p, err = b.Imports.PreviewImport(ctx, b.Alice, file)
 	b.Must(err)
 	if got := p.Accounts[0]; got.Account == nil || got.Unsure {
 		t.Fatalf("account = %+v", got)
@@ -533,7 +535,7 @@ func TestOnlyAccountOfItsCurrencyIsSure(t *testing.T) {
 }
 
 // sameOf is the operation shown with the question of a row.
-func sameOf(t *testing.T, r ledger.PreviewRow) ledger.ImportTarget {
+func sameOf(t *testing.T, r imports.PreviewRow) imports.ImportTarget {
 	t.Helper()
 	for _, x := range r.Targets {
 		if x.Kind == "same" {
@@ -541,7 +543,7 @@ func sameOf(t *testing.T, r ledger.PreviewRow) ledger.ImportTarget {
 		}
 	}
 	t.Fatalf("nothing shown: %+v", r)
-	return ledger.ImportTarget{}
+	return imports.ImportTarget{}
 }
 
 // Re-review N1: an entry that a line of the bank already holds is said so, with the day of that line,
@@ -560,14 +562,14 @@ func TestHistoryQuestionNamesTheLineThatHoldsTheEntry(t *testing.T) {
 		p = b.PreviewFile(who, file(2, "2026-02-01"))
 		if a := p.Accounts[0]; a.Account == nil || *a.Account != b.Joint {
 			var err error
-			p, err = b.ChooseImport(ctx, who, ledger.ImportChoices{Accounts: []ledger.AccountChoice{{Key: a.Key, Currency: a.Currency, Account: &b.Joint}}})
+			p, err = b.Imports.ChooseImport(ctx, who, imports.ImportChoices{Accounts: []imports.AccountChoice{{Key: a.Key, Currency: a.Currency, Account: &b.Joint}}})
 			b.Must(err)
 		}
 		ledgertest.Want(t, ledgertest.Decisions(p), "check:in_books")
 		if x := sameOf(t, p.Rows[0]); x.LineDate != "2026-01-31" || x.LineText != text {
 			t.Fatalf("shown = %+v, want the text %q", x, text)
 		}
-		b.Must(b.DropPreview(ctx, who))
+		b.Must(b.Imports.DropPreview(ctx, who))
 	}
 }
 
@@ -593,7 +595,7 @@ func TestHistoryAskedSideOfATransferStaysATransfer(t *testing.T) {
 	p := b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile([]ledgertest.Past{{Date: "2026-01-05", Cents: -10000, Label: "out"},
 		{Date: "2026-01-05", Cents: 10000, Account: "Epargne", Label: "in"}})), ids)
 	ledgertest.Want(t, ledgertest.Decisions(p), "check:in_books", "new:other_half")
-	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{New: true}})
+	p = b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{New: true}})
 	if p.Rows[0].Kind != "transfer" || !p.Rows[0].Kept || p.Rows[0].Category != nil {
 		t.Fatalf("row = %+v", p.Rows[0])
 	}
@@ -624,10 +626,10 @@ func TestHistoryEntryWithoutTheFeeIsLinkedOnceCorrected(t *testing.T) {
 	p := b.PreviewFile(b.Alice, file)
 	p = b.Into(b.Alice, p, map[string]uuid.UUID{p.Accounts[0].Key: account})
 	ledgertest.Want(t, ledgertest.Decisions(p), "check:in_books")
-	b.Commit(b.Alice, b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{Ignore: true}}))
+	b.Commit(b.Alice, b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Ignore: true}}))
 	op := b.OperationsOf(b.Alice, account)[0]
-	b.Patch(b.Alice, op.ID, op.Version, ledger.OperationPatch{Amount: ledgertest.Ptr(ledgertest.Amount("CHF", "-10.30")),
-		Splits: []ledger.SplitInput{{Amount: ledgertest.Amount("CHF", "-10.30")}}})
+	b.Patch(b.Alice, op.ID, op.Version, entries.OperationPatch{Amount: ledgertest.Ptr(ledgertest.Amount("CHF", "-10.30")),
+		Splits: []entries.SplitInput{{Amount: ledgertest.Amount("CHF", "-10.30")}}})
 	p = b.PreviewFile(b.Alice, file)
 	ledgertest.Want(t, ledgertest.Decisions(p), "link:match")
 	ledgertest.Golden(t, b.Commit(b.Alice, p))

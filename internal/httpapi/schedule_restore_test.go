@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/export"
 )
 
 // A series of somebody else comes back waiting to be taken up, one of transfers with both its sides,
@@ -32,9 +32,9 @@ func TestRestoreSeries(t *testing.T) {
 		return w.texts("SELECT coalesce(step_from::text, '') FROM talent.schedule WHERE id = $1", transfer)[0]
 	}
 	s.superExec(t, "UPDATE talent.payee SET name = 'Series-renamed' WHERE name = 'Series-only'")
-	export := s.export(t, holder, "fr")
-	var d ledger.Document
-	if err := json.Unmarshal([]byte(unzip(t, export)["talent.json"]), &d); err != nil {
+	zipped := s.export(t, holder, "fr")
+	var d export.Document
+	if err := json.Unmarshal([]byte(unzip(t, zipped)["talent.json"]), &d); err != nil {
 		t.Fatal(err)
 	}
 	var payee *string
@@ -52,7 +52,7 @@ func TestRestoreSeries(t *testing.T) {
 		t.Fatalf("the export does not hold the payee of the series: %+v", d.Schedules)
 	}
 	other := newWorld(t)
-	link, err := other.restore(export)
+	link, err := other.restore(zipped)
 	if err != nil {
 		t.Fatal(err)
 	}

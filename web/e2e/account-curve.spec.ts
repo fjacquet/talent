@@ -1,6 +1,6 @@
 // The balance of an account and of a goal over time.
 import type { Locator, Page } from '@playwright/test'
-import { accessible, account, call, member, operation, share, spaceId, start } from './app'
+import { accessible, account, ago, call, member, operation, share, spaceId, start } from './app'
 import { expect, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
@@ -20,7 +20,6 @@ async function shot(page: Page, name: string) {
   await page.setViewportSize({ width: 390, height: 844 })
 }
 
-const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv')
 const curves = (page: Page) => page.getByRole('img', { name: /Courbe du solde/ })
 
 /** A phone keeps the curve of an account behind its title. */

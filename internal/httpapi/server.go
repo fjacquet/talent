@@ -64,7 +64,7 @@ func New(d Deps) http.Handler {
 			quoting:   newLimiter(quoteRequests, searchWindow),
 			uploads:   newLimiter(uploads, uploadWindow),
 			puts:      make(chan struct{}, puts),
-			imports:   newLimiter(imports, importWindow),
+			imports:   newLimiter(importLimit, importWindow),
 			reading:   make(chan struct{}, reading),
 			exporting: make(chan struct{}, exporting),
 			suggest:   d.Suggest,
@@ -73,7 +73,7 @@ func New(d Deps) http.Handler {
 			asked:     newLimiter(mcpRequests, attemptWindow),
 			questions: httprate.NewRateLimiter(mcpRequests, attemptWindow, httprate.WithResponseHeaders(httprate.ResponseHeaders{}))}
 		if d.Suggest != nil {
-			d.Ledger.Suggests = true
+			d.Ledger.Imports.Suggests = true
 		}
 		if a.find == nil {
 			a.find = new(logo.Finder).Find

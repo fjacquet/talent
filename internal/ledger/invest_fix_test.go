@@ -11,27 +11,19 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
 
-func position(b ledgertest.Book, who store.Who, account, holding uuid.UUID) ledger.Position {
-	b.T.Helper()
-	p, err := b.Portfolio(ctx, who, &account)
-	b.Must(err)
-	i := slices.IndexFunc(p.Positions, func(x ledger.Position) bool { return x.ID == holding })
-	if i < 0 {
-		b.T.Fatal("no position")
-	}
-	return p.Positions[i]
-}
-
 // points are the net worth of one currency, "day figure".
 func points(b ledgertest.Book, who store.Who, currency string) (out []string) {
 	b.T.Helper()
-	report, err := b.NetWorth(ctx, who, ledger.NetWorthQuery{From: "2026-01-31", To: "2026-04-15", Step: "month"})
+	report, err := b.Reports.NetWorth(ctx, who, reports.NetWorthQuery{From: "2026-01-31", To: "2026-04-15", Step: "month"})
 	b.Must(err)
 	for _, line := range report.Currencies {
 		if line.Currency != currency {
@@ -53,11 +45,11 @@ func TestASplitChangesNoValue(t *testing.T) {
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "1000.00", ""))
 	check := func(quantity, price string) {
 		t.Helper()
-		p := position(b, b.Alice, b.Joint, h.ID)
+		p := b.Position(b.Alice, b.Joint, h.ID)
 		if p.Quantity != quantity || p.Price != price || p.Value.String() != "1000.00" || p.Unrealised.String() != "0.00" {
 			t.Fatalf("position = %s at %s, %s, gain %s", p.Quantity, p.Price, p.Value, p.Unrealised)
 		}
-		list := b.Accounts(b.Alice)
+		list := b.AccountList(b.Alice)
 		if v := ledgertest.Find(t, list, b.Joint).Values; len(v) != 1 || v[0].String() != "1000.00" || !slices.Contains(ledgertest.Totals(list), "3500.00 CHF") {
 			t.Fatalf("values = %v, totals %v", v, ledgertest.Totals(list))
 		}
@@ -68,7 +60,7 @@ func TestASplitChangesNoValue(t *testing.T) {
 	}
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-03-02", "split", "4", "", ""))
 	check("40", "25")
-	if got := position(b, b.Alice, b.Joint, h.ID).SplitDay; got != "2026-03-02" {
+	if got := b.Position(b.Alice, b.Joint, h.ID).SplitDay; got != "2026-03-02" {
 		t.Fatalf("split day = %q", got)
 	}
 	reverse := ledgertest.Deal(h, "2026-04-01", "split", "1", "", "")
@@ -81,9 +73,9 @@ func TestASplitChangesNoValue(t *testing.T) {
 func TestClosedAccountLeavesTheNetWorth(t *testing.T) {
 	b, h := ledgertest.InvestBook(t)
 	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "in", "1", "10.00", ""))
-	b.Must(b.SetPrice(ctx, b.Alice, h.ID, "2026-02-02", "10"))
+	b.Must(b.Securities.SetPrice(ctx, b.Alice, h.ID, "2026-02-02", "10"))
 	empty := ledgertest.Amount("CHF", "-500.00")
-	b.Create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Joint, Amount: empty, OperatedOn: ledgertest.Date("2026-02-05")})
+	b.Create(b.Alice, entries.OperationInput{ID: uuid.NewV7(), Account: b.Joint, Amount: empty, OperatedOn: ledgertest.Date("2026-02-05")})
 	// Closed with its position, as an account written by another way could be.
 	_, err := b.DB.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-03-15' WHERE id = $1", b.Joint)
 	b.Must(err)
@@ -122,7 +114,7 @@ func TestNetWorthOfNothingKnown(t *testing.T) {
 // half a cent included.
 func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 	b, _ := ledgertest.InvestBook(t)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelBalance))
 	r := rand.New(rand.NewPCG(5, 6))
 	super := func(sql string, args ...any) {
 		t.Helper()
@@ -133,17 +125,17 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 		return strconv.Itoa(r.IntN(n)) + "." + fmt.Sprintf("%0*d", places, r.IntN(pow(places)))
 	}
 	// The money of the account, which the movements of this test do not touch.
-	cash := lastWorth(b)
+	cash := b.LastWorth()
 	compare := func(round string) {
 		t.Helper()
-		full, seen := ledgertest.Find(t, b.Accounts(b.Alice), b.Joint), ledgertest.Find(t, b.Accounts(b.Bruno), b.Joint)
-		lacks := func(a ledger.Account) (out []string) {
+		full, seen := ledgertest.Find(t, b.AccountList(b.Alice), b.Joint), ledgertest.Find(t, b.AccountList(b.Bruno), b.Joint)
+		lacks := func(a accounts.Account) (out []string) {
 			for _, u := range a.Unpriced {
 				out = append(out, u.Currency)
 			}
 			return slices.Compact(out)
 		}
-		text := func(a ledger.Account) string {
+		text := func(a accounts.Account) string {
 			var s []string
 			for _, v := range a.Values {
 				s = append(s, v.String()+" "+v.Currency)
@@ -151,7 +143,7 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 			return strings.Join(s, ", ") + " without " + strings.Join(lacks(a), ",")
 		}
 		// The pages of the positions add up to the total of the account, and the net worth to both.
-		list, err := b.Portfolio(ctx, b.Alice, &b.Joint)
+		list, err := b.Securities.Portfolio(ctx, b.Alice, &b.Joint)
 		b.Must(err)
 		pages, totals := map[string]*apd.Decimal{}, map[string]*apd.Decimal{}
 		add := func(into map[string]*apd.Decimal, currency string, v *apd.Decimal) {
@@ -169,7 +161,7 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 		for _, v := range full.Values {
 			add(totals, v.Currency, &v.Amount)
 		}
-		worth := lastWorth(b)
+		worth := b.LastWorth()
 		for _, currency := range []string{"CHF", "USD", "EUR", "JPY"} {
 			want := new(apd.Decimal)
 			if totals[currency] != nil {
@@ -267,10 +259,10 @@ func TestBalanceLevelSeesTheSameTotals(t *testing.T) {
 	for _, price := range []string{"0.125", "0.135"} {
 		h := b.Holding(b.Alice, b.Joint, price, price, "CHF")
 		b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "in", "1", "1.00", ""))
-		b.Must(b.SetPrice(ctx, b.Alice, h.ID, "2026-02-02", price))
+		b.Must(b.Securities.SetPrice(ctx, b.Alice, h.ID, "2026-02-02", price))
 	}
 	compare("half a cent")
-	if v := ledgertest.Find(t, b.Accounts(b.Bruno), b.Joint).Values; len(v) != 1 || v[0].String() != "0.26" {
+	if v := ledgertest.Find(t, b.AccountList(b.Bruno), b.Joint).Values; len(v) != 1 || v[0].String() != "0.26" {
 		t.Fatalf("values = %v", v)
 	}
 	// Below the read level the database answers totals and no movement.

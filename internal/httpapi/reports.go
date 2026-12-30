@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/reports"
 )
 
 func (a *api) todo(w http.ResponseWriter, r *http.Request) {
@@ -12,21 +12,21 @@ func (a *api) todo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) situation(w http.ResponseWriter, r *http.Request) {
-	out, err := a.ledger.Situation(r.Context(), membership(r).who)
+	out, err := a.ledger.Reports.Situation(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, out, err)
 }
 
 func (a *api) savedReports(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.SavedReports(r.Context(), membership(r).who)
+	list, err := a.ledger.Reports.SavedReports(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"reports": list}, err)
 }
 
 func (a *api) saveReport(w http.ResponseWriter, r *http.Request) {
-	var body ledger.ReportSettings
+	var body reports.ReportSettings
 	if !decode(w, r, &body) {
 		return
 	}
-	id, err := a.ledger.SaveReport(r.Context(), membership(r).who, body)
+	id, err := a.ledger.Reports.SaveReport(r.Context(), membership(r).who, body)
 	a.reply(w, http.StatusCreated, map[string]any{"id": id}, err)
 }
 
@@ -38,11 +38,11 @@ func (a *api) renameReport(w http.ResponseWriter, r *http.Request) {
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.RenameReport(r.Context(), membership(r).who, id, body.Name))
+	a.reply(w, 0, nil, a.ledger.Reports.RenameReport(r.Context(), membership(r).who, id, body.Name))
 }
 
 func (a *api) deleteReport(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteReport(r.Context(), membership(r).who, id))
+		a.reply(w, 0, nil, a.ledger.Reports.DeleteReport(r.Context(), membership(r).who, id))
 	}
 }

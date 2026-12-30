@@ -32,7 +32,8 @@ type Copy struct {
 	Categories []names.Category        `json:"categories"`
 	Payees     []names.PayeeSuggestion `json:"payees"`
 	Operations []entries.Operation     `json:"operations"`
-	// From is the day from which every operation is there.
+	// An account of which the person sees the balance alone brings no operation. From is the day from
+	// which every operation the person reads is there.
 	From terms.Date `json:"from"`
 }
 

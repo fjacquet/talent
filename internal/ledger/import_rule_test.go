@@ -8,23 +8,15 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
-	"github.com/fjacquet/talent/internal/store"
 )
-
-func rule(b ledgertest.Book, who store.Who, in ledger.ImportRule, apply bool) (ledger.ImportRule, int) {
-	b.T.Helper()
-	out, err := b.SaveImportRule(ctx, who, uuid.Nil(), in, apply)
-	b.Must(err)
-	return out.Rule, out.Changed
-}
 
 func TestImportRuleFollowsItsCategory(t *testing.T) {
 	b := ledgertest.New(t)
-	rule(b, b.Alice, ledger.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food}, false)
+	b.SaveRule(b.Alice, imports.ImportRule{Text: "kiosque", Sense: "expense", Category: &b.Food}, false)
 	of := func() *uuid.UUID {
-		list, err := b.ImportRules(ctx, b.Alice)
+		list, err := b.Imports.ImportRules(ctx, b.Alice)
 		b.Must(err)
 		if len(list) == 0 {
 			return nil
@@ -43,11 +35,11 @@ func TestImportRuleFollowsItsCategory(t *testing.T) {
 	if got := of(); got == nil || *got != b.Food {
 		t.Fatal(got)
 	}
-	b.Must(b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees))
+	b.Must(b.Names.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees))
 	if got := of(); got == nil || *got != b.Fees {
 		t.Fatal(got)
 	}
-	b.Must(b.DeleteCategory(ctx, b.Bruno, b.Fees, nil))
+	b.Must(b.Names.DeleteCategory(ctx, b.Bruno, b.Fees, nil))
 	if got := of(); got != nil {
 		t.Fatal(got)
 	}
@@ -56,10 +48,10 @@ func TestImportRuleFollowsItsCategory(t *testing.T) {
 // A rule on an account that its author reads no longer would keep a family from being made again.
 func TestImportRuleOfAnUnreadAccountIsNotExported(t *testing.T) {
 	b := ledgertest.New(t)
-	rule(b, b.Bruno, ledger.ImportRule{Text: "kiosque", Sense: "expense", Account: &b.Joint, Excluded: true}, false)
+	b.SaveRule(b.Bruno, imports.ImportRule{Text: "kiosque", Sense: "expense", Account: &b.Joint, Excluded: true}, false)
 	exported := func() string {
 		var file bytes.Buffer
-		b.Must(b.Export(ctx, b.Bruno, "fr", &file))
+		b.Must(b.Export.Export(ctx, b.Bruno, "fr", &file))
 		z, err := zip.NewReader(bytes.NewReader(file.Bytes()), int64(file.Len()))
 		b.Must(err)
 		r, err := z.Open("talent.json")
@@ -84,7 +76,7 @@ func TestImportRuleOfAMergedPayee(t *testing.T) {
 	alpha := b.Paid(b.Alice, b.Joint, "-12.00", "Alpha")
 	beta := b.Paid(b.Alice, b.Joint, "-13.00", "Beta")
 	b.Must(b.MergePayee(ctx, b.Alice, *alpha.PayeeID, *beta.PayeeID))
-	preview, err := b.PreviewImportRule(ctx, b.Alice, uuid.Nil(), ledger.ImportRule{Text: "beta", Sense: "expense", Payee: "Alpha"})
+	preview, err := b.Imports.PreviewImportRule(ctx, b.Alice, uuid.Nil(), imports.ImportRule{Text: "beta", Sense: "expense", Payee: "Alpha"})
 	b.Must(err)
 	if preview.Count != 0 {
 		t.Fatalf("%+v", preview)

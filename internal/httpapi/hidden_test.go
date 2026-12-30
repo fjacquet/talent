@@ -13,7 +13,11 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
+	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -54,11 +58,11 @@ func answers(t *testing.T, person, hidden int) string {
 	private := uuid.MustParse(s.values["privateHolding"])
 	busy := func() {
 		for i := range hidden {
-			if _, err := s.ledger.CreateTrade(ctx, alice, ledger.TradeInput{ID: uuid.NewV7(), Holding: private,
+			if _, err := s.ledger.Securities.CreateTrade(ctx, alice, securities.TradeInput{ID: uuid.NewV7(), Holding: private,
 				Day: "2026-02-01", Kind: "reward", Quantity: "1"}); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.ledger.SetPrice(ctx, alice, private, ledger.Date("2026-02-0"+strconv.Itoa(i+1)), "7"); err != nil {
+			if err := s.ledger.Securities.SetPrice(ctx, alice, private, terms.Date("2026-02-0"+strconv.Itoa(i+1)), "7"); err != nil {
 				t.Fatal(err)
 			}
 			// Its symbol confirmed, and quotes written for it on behalf of nobody.
@@ -67,21 +71,21 @@ func answers(t *testing.T, person, hidden int) string {
 			if err != nil {
 				t.Fatal(err)
 			}
-			day := ledger.Date("2026-02-01")
-			if _, err := s.ledger.CreateOperation(ctx, alice, ledger.OperationInput{ID: uuid.NewV7(),
+			day := terms.Date("2026-02-01")
+			if _, err := s.ledger.Entries.CreateOperation(ctx, alice, entries.OperationInput{ID: uuid.NewV7(),
 				Account: uuid.MustParse(s.values["private"]), Amount: m, OperatedOn: &day}); err != nil {
 				t.Fatal(err)
 			}
 			// A series that writes, changes and ends, and a minimum.
-			series := ledger.ScheduleInput{ID: uuid.NewV7(), Account: uuid.MustParse(s.values["private"]),
-				Template: ledger.Template{Amount: m}, Rule: ledger.Rule{Every: 1, Unit: "week", Start: "2026-02-01"}}
-			if _, err := s.ledger.CreateSchedule(ctx, alice, series); err != nil {
+			series := plan.ScheduleInput{ID: uuid.NewV7(), Account: uuid.MustParse(s.values["private"]),
+				Template: plan.Template{Amount: m}, Rule: plan.Rule{Every: 1, Unit: "week", Start: "2026-02-01"}}
+			if _, err := s.ledger.Plan.CreateSchedule(ctx, alice, series); err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := s.ledger.RunSchedule(ctx, alice, series.ID); err != nil {
+			if _, _, err := s.ledger.Plan.RunSchedule(ctx, alice, series.ID); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.ledger.SetMinimum(ctx, alice, series.Account, &m); err != nil {
+			if err := s.ledger.Accounts.SetMinimum(ctx, alice, series.Account, &m); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -149,7 +153,7 @@ func answers(t *testing.T, person, hidden int) string {
 	// A file of Alice's private account, with an amount that her hidden operations hold too.
 	file := base64.StdEncoding.EncodeToString(camtFile("CH9300762011623852957", "2026-02-01", "-1.00", "text"))
 	sent := call("POST", "/spaces/{space}/imports", `{"name":"f","data":"`+file+`"}`)
-	var p ledger.Preview
+	var p imports.Preview
 	if err := json.Unmarshal([]byte(sent), &p); err != nil {
 		t.Fatal(err)
 	}

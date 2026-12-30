@@ -10,7 +10,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
@@ -50,13 +50,13 @@ func TestHistoryVolume(t *testing.T) {
 			t.Errorf("%s took %v", what, d)
 		}
 	}
-	var p ledger.Preview
+	var p imports.Preview
 	timed("preview", func() { p = b.HistoryPreview(b.Alice, file) })
 	timed("account", func() { p = b.Into(b.Alice, p, ids) })
-	timed("one look (a page of rows)", func() { _, err := b.CurrentPreview(ctx, b.Alice); b.Must(err) })
-	var r ledger.ImportResult
+	timed("one look (a page of rows)", func() { _, err := b.Imports.CurrentPreview(ctx, b.Alice); b.Must(err) })
+	var r imports.ImportResult
 	timed("commit", func() { r = b.Commit(b.Alice, p) })
-	var q ledger.Preview
+	var q imports.Preview
 	timed("a statement month over it: preview", func() {
 		q = b.PreviewFile(b.Alice, ledgertest.Monthly(ledgertest.IbanJoint, "2016-03", 100_000_000, list))
 	})
@@ -64,29 +64,29 @@ func TestHistoryVolume(t *testing.T) {
 		t.Fatalf("counts = %v", q.Counts)
 	}
 	timed("a statement month over it: commit", func() { b.Commit(b.Alice, q) })
-	timed("control", func() { _, err := b.HistoryCheck(ctx, b.Alice); b.Must(err) })
+	timed("control", func() { _, err := b.Imports.HistoryCheck(ctx, b.Alice); b.Must(err) })
 	timed("same file again", func() { p = b.HistoryPreview(b.Alice, file) })
 	p = b.Into(b.Alice, p, ids)
 	if p.Counts["known"] != 10_000 {
 		t.Fatalf("counts = %v", p.Counts)
 	}
-	b.Must(b.DropPreview(ctx, b.Alice))
+	b.Must(b.Imports.DropPreview(ctx, b.Alice))
 	timed("undo", func() {
-		imports, err := b.Imports(ctx, b.Alice)
+		imports, err := b.Imports.Imports(ctx, b.Alice)
 		b.Must(err)
 		for _, x := range imports {
 			if x.ID == r.ID {
 				// The statement linked some entries: taking the history back is refused.
-				err = b.UndoImport(ctx, b.Alice, x.ID)
+				err = b.Imports.UndoImport(ctx, b.Alice, x.ID)
 				ledgertest.Code(t, err, "undo_changed")
 			}
 		}
 		for _, x := range imports {
 			if x.ID != r.ID && x.Added+x.Linked > 0 {
-				b.Must(b.UndoImport(ctx, b.Alice, x.ID))
+				b.Must(b.Imports.UndoImport(ctx, b.Alice, x.ID))
 			}
 		}
-		b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+		b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
 	})
 	done <- struct{}{}
 	<-done

@@ -168,7 +168,7 @@ func (s *Service) linesInSight(ctx context.Context, tx pgx.Tx, from, into uuid.U
 		coalesce((SELECT string_agg(a.from_on || ' ' || a.amount, ',' ORDER BY a.from_on) FROM budget_amount a
 		  WHERE a.space_id = l.space_id AND a.line_id = l.id), '')
 		FROM budget_line l JOIN budget b ON b.space_id = l.space_id AND b.id = l.budget_id
-		WHERE l.space_id = `+base.CurSpace+` AND l.category_id IN ($1, $2)`+s.Seen("b")+`
+		WHERE l.space_id = `+base.CurSpace+` AND l.category_id IN ($1, $2)`+s.Budgets.Seen("b")+`
 		ORDER BY b.name, b.id, l.side`, from, into)
 	if err != nil {
 		return nil, err

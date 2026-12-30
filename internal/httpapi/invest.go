@@ -4,7 +4,8 @@ import (
 	"net/http"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 // The positions of the accounts of securities, their movements and their prices.
@@ -18,31 +19,31 @@ func (a *api) portfolio(w http.ResponseWriter, r *http.Request) {
 func (a *api) allPositions(w http.ResponseWriter, r *http.Request) { a.positions(w, r, nil) }
 
 func (a *api) positions(w http.ResponseWriter, r *http.Request, account *uuid.UUID) {
-	out, err := a.ledger.Portfolio(r.Context(), membership(r).who, account)
+	out, err := a.ledger.Securities.Portfolio(r.Context(), membership(r).who, account)
 	a.reply(w, http.StatusOK, out, err)
 	a.positionsRead(r, err)
 }
 
 func (a *api) holding(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		out, err := a.ledger.HoldingDetail(r.Context(), membership(r).who, id)
+		out, err := a.ledger.Securities.HoldingDetail(r.Context(), membership(r).who, id)
 		a.reply(w, http.StatusOK, out, err)
 		a.positionsRead(r, err)
 	}
 }
 
 func (a *api) createHolding(w http.ResponseWriter, r *http.Request) {
-	var body ledger.Holding
+	var body securities.Holding
 	if !decode(w, r, &body) {
 		return
 	}
-	out, err := a.ledger.CreateHolding(r.Context(), membership(r).who, body)
+	out, err := a.ledger.Securities.CreateHolding(r.Context(), membership(r).who, body)
 	a.reply(w, http.StatusCreated, out, err)
 }
 
 func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
-	var body ledger.HoldingPatch
+	var body securities.HoldingPatch
 	if !ok || !decode(w, r, &body) {
 		return
 	}
@@ -51,7 +52,7 @@ func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}
-	out, err := a.ledger.UpdateHolding(r.Context(), membership(r).who, id, body)
+	out, err := a.ledger.Securities.UpdateHolding(r.Context(), membership(r).who, id, body)
 	a.reply(w, http.StatusOK, out, err)
 	a.quotesDue(err)
 }
@@ -60,7 +61,7 @@ func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
 // answered. The answer never waits for it.
 func (a *api) quotesDue(err error) {
 	if err == nil {
-		a.ledger.RefreshQuotes()
+		a.ledger.Securities.RefreshQuotes()
 	}
 }
 
@@ -68,7 +69,7 @@ func (a *api) quotesDue(err error) {
 func (a *api) positionsRead(r *http.Request, err error) {
 	a.quotesDue(err)
 	if err == nil {
-		a.ledger.ChooseQuotes(membership(r).who)
+		a.ledger.Securities.ChooseQuotes(membership(r).who)
 	}
 }
 
@@ -87,7 +88,7 @@ func (a *api) searchQuotes(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}
-	out, err := a.ledger.SuggestQuotes(r.Context(), who, id, body.Symbol)
+	out, err := a.ledger.Securities.SuggestQuotes(r.Context(), who, id, body.Symbol)
 	a.reply(w, http.StatusOK, out, err)
 }
 
@@ -96,8 +97,8 @@ func (a *api) searchQuotes(w http.ResponseWriter, r *http.Request) {
 func (a *api) findListings(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	var body struct {
-		Query string      `json:"query"`
-		Day   ledger.Date `json:"day"`
+		Query string     `json:"query"`
+		Day   terms.Date `json:"day"`
 	}
 	if !ok || !decode(w, r, &body) {
 		return
@@ -107,21 +108,21 @@ func (a *api) findListings(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
 		return
 	}
-	out, err := a.ledger.FindListings(r.Context(), who, id, body.Query, body.Day)
+	out, err := a.ledger.Securities.FindListings(r.Context(), who, id, body.Query, body.Day)
 	a.reply(w, http.StatusOK, out, err)
 }
 
 func (a *api) deleteHolding(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteHolding(r.Context(), membership(r).who, id))
+		a.reply(w, 0, nil, a.ledger.Securities.DeleteHolding(r.Context(), membership(r).who, id))
 	}
 }
 
 func (a *api) setPrice(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	var body struct {
-		Day   ledger.Date `json:"day"`
-		Price string      `json:"price"`
+		Day   terms.Date `json:"day"`
+		Price string     `json:"price"`
 	}
 	if !ok || !decode(w, r, &body) {
 		return
@@ -130,18 +131,18 @@ func (a *api) setPrice(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusBadRequest, "invalid_request", "price")
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.SetPrice(r.Context(), membership(r).who, id, body.Day, body.Price))
+	a.reply(w, 0, nil, a.ledger.Securities.SetPrice(r.Context(), membership(r).who, id, body.Day, body.Price))
 }
 
 func (a *api) deletePrice(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	var body struct {
-		Day ledger.Date `json:"day"`
+		Day terms.Date `json:"day"`
 	}
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	a.reply(w, 0, nil, a.ledger.SetPrice(r.Context(), membership(r).who, id, body.Day, ""))
+	a.reply(w, 0, nil, a.ledger.Securities.SetPrice(r.Context(), membership(r).who, id, body.Day, ""))
 }
 
 func (a *api) importPrices(w http.ResponseWriter, r *http.Request) {
@@ -151,16 +152,16 @@ func (a *api) importPrices(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	out, err := a.ledger.ImportPrices(r.Context(), membership(r).who, body.Data)
+	out, err := a.ledger.Securities.ImportPrices(r.Context(), membership(r).who, body.Data)
 	a.reply(w, http.StatusOK, out, err)
 }
 
 func (a *api) createTrade(w http.ResponseWriter, r *http.Request) {
-	var body ledger.TradeInput
+	var body securities.TradeInput
 	if !decode(w, r, &body) {
 		return
 	}
-	out, err := a.ledger.CreateTrade(r.Context(), membership(r).who, body)
+	out, err := a.ledger.Securities.CreateTrade(r.Context(), membership(r).who, body)
 	status := http.StatusCreated
 	if out.Replayed() {
 		status = http.StatusOK
@@ -171,25 +172,25 @@ func (a *api) createTrade(w http.ResponseWriter, r *http.Request) {
 func (a *api) updateTrade(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		version
-		ledger.TradeInput
+		securities.TradeInput
 	}
 	id, ok := decodeVersioned(w, r, &body)
 	if !ok {
 		return
 	}
-	out, err := a.ledger.UpdateTrade(r.Context(), membership(r).who, id, body.Version, body.TradeInput)
+	out, err := a.ledger.Securities.UpdateTrade(r.Context(), membership(r).who, id, body.Version, body.TradeInput)
 	a.reply(w, http.StatusOK, out, err)
 }
 
 func (a *api) deleteTrade(w http.ResponseWriter, r *http.Request) {
 	if id, v, ok := versioned(w, r); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteTrade(r.Context(), membership(r).who, id, v))
+		a.reply(w, 0, nil, a.ledger.Securities.DeleteTrade(r.Context(), membership(r).who, id, v))
 	}
 }
 
 func (a *api) transitionTrade(w http.ResponseWriter, r *http.Request) {
 	if id, v, ok := versioned(w, r); ok {
-		out, err := a.ledger.TransitionTrade(r.Context(), membership(r).who, id, v, r.PathValue("action"))
+		out, err := a.ledger.Securities.TransitionTrade(r.Context(), membership(r).who, id, v, r.PathValue("action"))
 		a.reply(w, http.StatusOK, out, err)
 	}
 }

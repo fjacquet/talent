@@ -14,7 +14,17 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
+	"github.com/fjacquet/talent/internal/ledger/claims"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
+	"github.com/fjacquet/talent/internal/ledger/loans"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/reports"
+	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
@@ -107,7 +117,7 @@ func (w *world) rowsOf(space uuid.UUID) map[string]string {
 func (w *world) quoted(who store.Who, holding uuid.UUID, symbol, day string) {
 	w.t.Helper()
 	ctx := context.Background()
-	if _, err := w.ledger.UpdateHolding(ctx, who, holding, ledger.HoldingPatch{QuoteSymbol: &symbol}); err != nil {
+	if _, err := w.ledger.Securities.UpdateHolding(ctx, who, holding, securities.HoldingPatch{QuoteSymbol: &symbol}); err != nil {
 		w.t.Fatal(err)
 	}
 	if err := w.db.App.Write(ctx, store.Who{}, func(tx pgx.Tx) error {
@@ -150,24 +160,24 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	w.exec(`INSERT INTO talent.access_token (id, token_hash, user_id, space_id, name, created_at, expires_at)
 		VALUES (gen_random_uuid(), sha256(convert_to($1::text, 'UTF8')), $1::uuid, $2, 'x', now(), now() + interval '1 day')`, who.User, who.Space)
 	const iban = "CH5604835012345678009"
-	account, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Books", Type: "current", Currency: "CHF",
+	account, err := w.ledger.Accounts.CreateAccount(ctx, who, accounts.AccountInput{Name: "Books", Type: "current", Currency: "CHF",
 		IBAN: iban, OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
 	must(err)
-	must(w.ledger.SetView(ctx, who, []ledger.View{{Account: account.ID, Group: "g"}}))
-	parent, err := w.ledger.CreateCategory(ctx, who, ledger.CategoryInput{Name: "Parent", Sense: "expense"})
+	must(w.ledger.Accounts.SetView(ctx, who, []accounts.View{{Account: account.ID, Group: "g"}}))
+	parent, err := w.ledger.Names.CreateCategory(ctx, who, names.CategoryInput{Name: "Parent", Sense: "expense"})
 	must(err)
-	child, err := w.ledger.CreateCategory(ctx, who, ledger.CategoryInput{Name: "Child", Sense: "expense", Parent: &parent.ID})
+	child, err := w.ledger.Names.CreateCategory(ctx, who, names.CategoryInput{Name: "Child", Sense: "expense", Parent: &parent.ID})
 	must(err)
 	low := chf("1.00")
-	_, err = w.ledger.SaveImportRule(ctx, who, uuid.Nil(), ledger.ImportRule{Text: "shop", Sense: "expense", Min: &low,
+	_, err = w.ledger.Imports.SaveImportRule(ctx, who, uuid.Nil(), imports.ImportRule{Text: "shop", Sense: "expense", Min: &low,
 		Account: &account.ID, Category: &child.ID}, false)
 	must(err)
-	day := ledger.Date("2026-02-01")
-	_, err = w.ledger.CreateOperation(ctx, who, ledger.OperationInput{ID: uuid.NewV7(), Account: account.ID,
+	day := terms.Date("2026-02-01")
+	_, err = w.ledger.Entries.CreateOperation(ctx, who, entries.OperationInput{ID: uuid.NewV7(), Account: account.ID,
 		Amount: chf("-1.00"), OperatedOn: &day, BookedOn: &day, Payee: "Shop",
-		Splits: []ledger.SplitInput{{Category: &child.ID, Amount: chf("-1.00")}}})
+		Splits: []entries.SplitInput{{Category: &child.ID, Amount: chf("-1.00")}}})
 	must(err)
-	_, err = w.ledger.SetLogo(ctx, who, ledger.AccountLogo, account.ID, "", []byte("\x89PNG"))
+	_, err = w.ledger.Entries.SetLogo(ctx, who, entries.AccountLogo, account.ID, "", []byte("\x89PNG"))
 	must(err)
 	w.exec("INSERT INTO talent.known_label (space_id, kind, sense, label, written, category_id, position) VALUES ($1, 'name', 'expense', 'shop', 'Shop', $2, 1)", who.Space, child.ID)
 	w.exec("INSERT INTO talent.known_site (space_id, label) VALUES ($1, 'shop')", who.Space)
@@ -179,63 +189,63 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		for _, id := range w.texts("SELECT id::text FROM talent.operation WHERE space_id = $1 AND account_id = $2 AND statement_id IS NULL AND state = 'posted'", who.Space, account.ID) {
 			ids = append(ids, uuid.MustParse(id))
 		}
-		_, err := w.ledger.Tick(ctx, who, statement, ids, true)
+		_, err := w.ledger.Entries.Tick(ctx, who, statement, ids, true)
 		must(err)
 	}
 	// A loan with an instalment recorded.
-	till, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Till", Type: "cash", Currency: "CHF",
+	till, err := w.ledger.Accounts.CreateAccount(ctx, who, accounts.AccountInput{Name: "Till", Type: "cash", Currency: "CHF",
 		OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
 	must(err)
-	owed, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Owed", Type: "loan", Currency: "CHF",
+	owed, err := w.ledger.Accounts.CreateAccount(ctx, who, accounts.AccountInput{Name: "Owed", Type: "loan", Currency: "CHF",
 		OpeningBalance: chf("-100.00"), OpeningDate: "2026-01-01"})
 	must(err)
-	must(w.ledger.SetLoan(ctx, who, owed.ID, ledger.LoanInput{Kind: "interest", Every: 1, FirstOn: "2026-02-01",
-		Insurance: chf("0.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "1"}}, Paying: ledger.Set(&till.ID)}))
-	_, err = w.ledger.RecordInstalment(ctx, who, owed.ID, ledger.InstalmentInput{Day: "2026-02-01", Date: "2026-02-01",
+	must(w.ledger.Loans.SetLoan(ctx, who, owed.ID, loans.LoanInput{Kind: "interest", Every: 1, FirstOn: "2026-02-01",
+		Insurance: chf("0.00"), Rates: []loans.LoanRate{{From: "2026-01-01", Rate: "1"}}, Paying: entries.Set(&till.ID)}))
+	_, err = w.ledger.Loans.RecordInstalment(ctx, who, owed.ID, loans.InstalmentInput{Day: "2026-02-01", Date: "2026-02-01",
 		Paid: chf("2.00"), Interest: chf("1.00"), Insurance: chf("0.00"), ExpenseID: uuid.NewV7(), ID: uuid.NewV7(),
 		OutID: uuid.NewV7(), InID: uuid.NewV7(), From: till.ID})
 	must(err)
 	// An expense to be paid back, and the money that did.
-	bill, err := w.ledger.CreateOperation(ctx, who, ledger.OperationInput{ID: uuid.NewV7(), Account: till.ID, Amount: chf("-1.00"), OperatedOn: &day})
+	bill, err := w.ledger.Entries.CreateOperation(ctx, who, entries.OperationInput{ID: uuid.NewV7(), Account: till.ID, Amount: chf("-1.00"), OperatedOn: &day})
 	must(err)
-	repaid, err := w.ledger.CreateOperation(ctx, who, ledger.OperationInput{ID: uuid.NewV7(), Account: till.ID, Amount: chf("1.00"), OperatedOn: &day})
+	repaid, err := w.ledger.Entries.CreateOperation(ctx, who, entries.OperationInput{ID: uuid.NewV7(), Account: till.ID, Amount: chf("1.00"), OperatedOn: &day})
 	must(err)
-	must(w.ledger.SetClaim(ctx, who, bill.ID, ledger.ClaimInput{Amount: chf("1.00"), From: "Shop"}))
-	must(w.ledger.SetRefund(ctx, who, repaid.ID, []ledger.ClaimLink{{Operation: bill.ID, Amount: chf("1.00")}}))
+	must(w.ledger.Claims.SetClaim(ctx, who, bill.ID, claims.ClaimInput{Amount: chf("1.00"), From: "Shop"}))
+	must(w.ledger.Claims.SetRefund(ctx, who, repaid.ID, []claims.ClaimLink{{Operation: bill.ID, Amount: chf("1.00")}}))
 	// A payment that comes back, set aside.
-	must(w.ledger.IgnoreRegular(ctx, who, till.ID, uuid.MustParse(w.texts("SELECT id::text FROM talent.payee WHERE space_id = $1 AND name = 'Shop'", who.Space)[0]), true))
+	must(w.ledger.Plan.IgnoreRegular(ctx, who, till.ID, uuid.MustParse(w.texts("SELECT id::text FROM talent.payee WHERE space_id = $1 AND name = 'Shop'", who.Space)[0]), true))
 	// A position with a movement and its money, and a price.
-	broker, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Broker", Type: "invest", Currency: "CHF",
+	broker, err := w.ledger.Accounts.CreateAccount(ctx, who, accounts.AccountInput{Name: "Broker", Type: "invest", Currency: "CHF",
 		OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})
 	must(err)
-	held, err := w.ledger.CreateHolding(ctx, who, ledger.Holding{ID: uuid.NewV7(), Account: broker.ID, Name: "Sample",
+	held, err := w.ledger.Securities.CreateHolding(ctx, who, securities.Holding{ID: uuid.NewV7(), Account: broker.ID, Name: "Sample",
 		Symbol: "SMPL", Nature: "security", Currency: "CHF"})
 	must(err)
 	cost := chf("2.00")
-	_, err = w.ledger.CreateTrade(ctx, who, ledger.TradeInput{ID: uuid.NewV7(), Holding: held.ID, Day: "2026-02-01",
+	_, err = w.ledger.Securities.CreateTrade(ctx, who, securities.TradeInput{ID: uuid.NewV7(), Holding: held.ID, Day: "2026-02-01",
 		Kind: "buy", Quantity: "1", Amount: &cost})
 	must(err)
-	must(w.ledger.SetPrice(ctx, who, held.ID, "2026-02-02", "3"))
+	must(w.ledger.Securities.SetPrice(ctx, who, held.ID, "2026-02-02", "3"))
 	w.quoted(who, held.ID, "SMPL", "2026-02-03")
 	// A validated statement locks the operation; a draft holds a tick.
-	v, err := w.ledger.OpenStatement(ctx, who, account.ID, ledger.StatementInput{To: "2026-02-28", Closing: chf("9.00")})
+	v, err := w.ledger.Entries.OpenStatement(ctx, who, account.ID, entries.StatementInput{To: "2026-02-28", Closing: chf("9.00")})
 	must(err)
 	tickAll(v.ID)
-	_, err = w.ledger.CloseStatement(ctx, who, v.ID)
+	_, err = w.ledger.Entries.CloseStatement(ctx, who, v.ID)
 	must(err)
 	// A series with one occurrence, today, after the statement above.
-	_, err = w.ledger.CreateSchedule(ctx, who, ledger.ScheduleInput{ID: uuid.NewV7(), Account: account.ID,
-		Template: ledger.Template{Amount: chf("-1.00")},
-		Rule:     ledger.Rule{Every: 1, Unit: "year", Start: ledger.Date(time.Now().Format(time.DateOnly)), Count: 1}})
+	_, err = w.ledger.Plan.CreateSchedule(ctx, who, plan.ScheduleInput{ID: uuid.NewV7(), Account: account.ID,
+		Template: plan.Template{Amount: chf("-1.00")},
+		Rule:     plan.Rule{Every: 1, Unit: "year", Start: terms.Date(time.Now().Format(time.DateOnly)), Count: 1}})
 	must(err)
 	// An import links a bank line to an operation; then a preview stays.
-	preview := func(name, day, amount string) ledger.Preview {
+	preview := func(name, day, amount string) imports.Preview {
 		t.Helper()
-		p, err := w.ledger.PreviewImport(ctx, who, ledger.ImportFile{Name: name, Data: camtFile(iban, day, amount, "text")})
+		p, err := w.ledger.Imports.PreviewImport(ctx, who, imports.ImportFile{Name: name, Data: camtFile(iban, day, amount, "text")})
 		must(err)
 		return p
 	}
-	_, err = w.ledger.CommitImport(ctx, who, preview("one", "2026-03-02", "-2.00").Digest)
+	_, err = w.ledger.Imports.CommitImport(ctx, who, preview("one", "2026-03-02", "-2.00").Digest)
 	must(err)
 	// One operation is marked as taken over from another application.
 	must(w.db.App.Write(ctx, who, func(tx pgx.Tx) error {
@@ -245,11 +255,11 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		return err
 	}))
 	preview("two", "2026-03-03", "-3.00")
-	draft, err := w.ledger.OpenStatement(ctx, who, account.ID, ledger.StatementInput{To: "2026-03-31", Closing: chf("7.00")})
+	draft, err := w.ledger.Entries.OpenStatement(ctx, who, account.ID, entries.StatementInput{To: "2026-03-31", Closing: chf("7.00")})
 	must(err)
 	tickAll(draft.ID)
 	// A merged payee stays as another name of its target; a merge of categories is remembered too.
-	_, err = w.ledger.CreateOperation(ctx, who, ledger.OperationInput{ID: uuid.NewV7(), Account: account.ID,
+	_, err = w.ledger.Entries.CreateOperation(ctx, who, entries.OperationInput{ID: uuid.NewV7(), Account: account.ID,
 		Amount: chf("-1.00"), OperatedOn: &day, Payee: "Old shop"})
 	must(err)
 	payee := func(name string) uuid.UUID {
@@ -257,36 +267,36 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		return uuid.MustParse(w.texts("SELECT id::text FROM talent.payee WHERE space_id = $1 AND name = $2", who.Space, name)[0])
 	}
 	must(w.ledger.MergePayee(ctx, who, payee("Old shop"), payee("Shop")))
-	old, err := w.ledger.CreateCategory(ctx, who, ledger.CategoryInput{Name: "Old", Sense: "expense"})
+	old, err := w.ledger.Names.CreateCategory(ctx, who, names.CategoryInput{Name: "Old", Sense: "expense"})
 	must(err)
 	must(w.ledger.MergeCategory(ctx, who, old.ID, parent.ID))
 	// A budget, shared with whoever else is there, and a goal.
-	budget, err := w.ledger.CreateBudget(ctx, who, ledger.BudgetInput{Name: "Home", Currency: "CHF", Accounts: []uuid.UUID{account.ID},
-		Lines: []ledger.LineInput{{Category: &parent.ID, Side: "spent", Amount: chf("100.00"), Every: 1, Unit: "month", Starts: "2026-01-01"}}})
+	budget, err := w.ledger.Budgets.CreateBudget(ctx, who, budgets.BudgetInput{Name: "Home", Currency: "CHF", Accounts: []uuid.UUID{account.ID},
+		Lines: []budgets.LineInput{{Category: &parent.ID, Side: "spent", Amount: chf("100.00"), Every: 1, Unit: "month", Starts: "2026-01-01"}}})
 	must(err)
 	others := w.texts("SELECT user_id::text FROM talent.membership WHERE space_id = $1 AND user_id <> $2 LIMIT 1", who.Space, who.User)
 	for _, other := range others {
-		must(w.ledger.ShareBudget(ctx, who, budget, []uuid.UUID{uuid.MustParse(other)}))
+		must(w.ledger.Budgets.ShareBudget(ctx, who, budget, []uuid.UUID{uuid.MustParse(other)}))
 	}
 	back := 0
-	_, err = w.ledger.SaveReport(ctx, who, ledger.ReportSettings{Name: "Month", Period: "month", Back: &back, Side: "spent",
+	_, err = w.ledger.Reports.SaveReport(ctx, who, reports.ReportSettings{Name: "Month", Period: "month", Back: &back, Side: "spent",
 		By: "category", Accounts: &[]uuid.UUID{account.ID}})
 	must(err)
-	_, err = w.ledger.SetGoal(ctx, who, uuid.Nil(), ledger.GoalInput{Name: "Trip", Account: account.ID, Target: chf("500.00")})
+	_, err = w.ledger.Budgets.SetGoal(ctx, who, uuid.Nil(), budgets.GoalInput{Name: "Trip", Account: account.ID, Target: chf("500.00")})
 	must(err)
 	// A closed account refuses the deletion of what it holds: the purge must get past that too.
-	closed, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Old", Type: "cash", Currency: "CHF",
+	closed, err := w.ledger.Accounts.CreateAccount(ctx, who, accounts.AccountInput{Name: "Old", Type: "cash", Currency: "CHF",
 		OpeningBalance: chf("1.00"), OpeningDate: "2026-01-01"})
 	must(err)
-	_, err = w.ledger.CreateAlias(ctx, who, ledger.AliasInput{Name: "Shop", Starts: []string{"shop"}})
+	_, err = w.ledger.Names.CreateAlias(ctx, who, names.AliasInput{Name: "Shop", Starts: []string{"shop"}})
 	must(err)
-	must(w.ledger.RefuseAlias(ctx, who, "kiosk"))
+	must(w.ledger.Names.RefuseAlias(ctx, who, "kiosk"))
 	// So does a project with an operation on that account.
-	project, err := w.ledger.CreateProject(ctx, who, ledger.ProjectInput{Name: "Works", Amount: chf("100.00")})
+	project, err := w.ledger.Entries.CreateProject(ctx, who, entries.ProjectInput{Name: "Works", Amount: chf("100.00")})
 	must(err)
-	_, err = w.ledger.CreateOperation(ctx, who, ledger.OperationInput{ID: uuid.NewV7(), Account: closed.ID, Amount: chf("-1.00"), OperatedOn: &day, Project: &project})
+	_, err = w.ledger.Entries.CreateOperation(ctx, who, entries.OperationInput{ID: uuid.NewV7(), Account: closed.ID, Amount: chf("-1.00"), OperatedOn: &day, Project: &project})
 	must(err)
-	must(w.ledger.CloseAccount(ctx, who, closed.ID))
+	must(w.ledger.Accounts.CloseAccount(ctx, who, closed.ID))
 }
 
 // deletionStage is two families with books: Alice's, with Bruno and Chloe, and David's, which Bruno is

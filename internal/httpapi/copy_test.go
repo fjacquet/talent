@@ -8,7 +8,8 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -41,10 +42,10 @@ func TestCopyTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	day := ledger.Date(s.now.Format("2006-01-02"))
+	day := terms.Date(s.now.Format("2006-01-02"))
 	create := func(account string) {
 		t.Helper()
-		if _, err := s.ledger.CreateOperation(ctx, alice, ledger.OperationInput{ID: uuid.NewV7(),
+		if _, err := s.ledger.Entries.CreateOperation(ctx, alice, entries.OperationInput{ID: uuid.NewV7(),
 			Account: uuid.MustParse(account), Amount: m, OperatedOn: &day}); err != nil {
 			t.Fatal(err)
 		}

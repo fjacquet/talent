@@ -18,7 +18,7 @@ func TestOperationsByIDKeepTheirOrder(t *testing.T) {
 	b.Create(b.Alice, y)
 	b.Create(b.Alice, z)
 	// Twice, unknown and out of Bruno's sight.
-	list, err := b.Operations(ctx, b.Bruno, []uuid.UUID{y.ID, z.ID, uuid.NewV7(), x.ID, y.ID})
+	list, err := b.Entries.Operations(ctx, b.Bruno, []uuid.UUID{y.ID, z.ID, uuid.NewV7(), x.ID, y.ID})
 	b.Must(err)
 	var got []uuid.UUID
 	for _, o := range list {

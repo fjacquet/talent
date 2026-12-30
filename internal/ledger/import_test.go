@@ -2,19 +2,9 @@ package ledger_test
 
 import (
 	"testing"
-	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
-	"github.com/fjacquet/talent/internal/store"
 )
-
-func count(b ledgertest.Book, who store.Who, account uuid.UUID) int {
-	b.T.Helper()
-	page, err := b.ListOperations(ctx, who, ledger.ListFilter{Account: &account})
-	b.Must(err)
-	return page.Count
-}
 
 func Test18UndoingAnImportRestoresWhatItTouched(t *testing.T) {
 	for _, how := range []string{"import", "last action"} {
@@ -34,8 +24,8 @@ func Test18UndoingAnImportRestoresWhatItTouched(t *testing.T) {
 			ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "link:match")
 			ledgertest.Golden(t, r)
 			if how == "import" {
-				b.Must(b.UndoImport(ctx, b.Alice, r.ID))
-				ledgertest.Code(t, b.UndoImport(ctx, b.Alice, r.ID), "not_found")
+				b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+				ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Alice, r.ID), "not_found")
 			} else {
 				next, err := b.NextUndo(ctx, b.Alice)
 				b.Must(err)
@@ -46,8 +36,8 @@ func Test18UndoingAnImportRestoresWhatItTouched(t *testing.T) {
 				b.Must(err)
 			}
 			got := b.Get(b.Alice, typed.ID)
-			a := ledgertest.Find(t, b.Accounts(b.Alice), account)
-			if count(b, b.Alice, account) != 1 || got.Status != "entered" || got.BookedOn != nil || got.ClearedBy != nil ||
+			a := ledgertest.Find(t, b.AccountList(b.Alice), account)
+			if b.OperationCount(b.Alice, account) != 1 || got.Status != "entered" || got.BookedOn != nil || got.ClearedBy != nil ||
 				*got.OperatedOn != "2026-01-19" || a.OpeningDate != "2026-01-10" || a.OpeningBalance.String() != "1000.00" {
 				t.Fatalf("after = %+v, %+v", got, a)
 			}

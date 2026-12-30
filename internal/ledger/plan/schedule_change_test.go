@@ -8,9 +8,11 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -18,7 +20,7 @@ import (
 // served is the series as the API gives it, and one.
 func served(b ledgertest.Book, who store.Who) plan.Schedule {
 	b.T.Helper()
-	list, err := b.Schedules(ctx, who, "")
+	list, err := b.Plan.Schedules(ctx, who, "")
 	b.Must(err)
 	if len(list) != 1 {
 		b.T.Fatalf("series = %+v", list)
@@ -38,7 +40,7 @@ func again(b ledgertest.Book, who store.Who, s plan.Schedule, change func(*plan.
 	if change != nil {
 		change(&in)
 	}
-	out, err := b.UpdateSchedule(ctx, who, s.ID, s.Version, in)
+	out, err := b.Plan.UpdateSchedule(ctx, who, s.ID, s.Version, in)
 	if err != nil {
 		b.T.Fatalf("sent back %+v: %#v", in, err)
 	}
@@ -69,7 +71,7 @@ func categoriesOf(b ledgertest.Book) (out []uuid.UUID) {
 
 func newCategory(b ledgertest.Book, name string) uuid.UUID {
 	b.T.Helper()
-	c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: "expense"})
+	c, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: name, Sense: "expense"})
 	b.Must(err)
 	return c.ID
 }
@@ -109,13 +111,13 @@ func TestSeriesOfAReplacedCategory(t *testing.T) {
 	middle := newCategory(b, "Middle")
 	b.Must(b.MergeCategory(ctx, b.Alice, b.Food, middle))
 	// Bruno reads neither this series nor the private one, and reclassifies both.
-	b.Must(b.DeleteCategory(ctx, b.Bruno, middle, &b.Fees))
+	b.Must(b.Names.DeleteCategory(ctx, b.Bruno, middle, &b.Fees))
 	at("2027-02-20")
 	run(b, b.Alice, s.ID)
 	if got := categoriesOf(b); !slices.Equal(got, []uuid.UUID{b.Fees, b.Fees, b.Fees, b.Fees}) {
 		t.Fatalf("categories = %v", got)
 	}
-	list, err := b.Schedules(ctx, b.Alice, "")
+	list, err := b.Plan.Schedules(ctx, b.Alice, "")
 	b.Must(err)
 	for _, x := range list {
 		if c := x.Splits[0].Category; c == nil || *c != b.Fees {
@@ -124,8 +126,8 @@ func TestSeriesOfAReplacedCategory(t *testing.T) {
 		again(b, b.Alice, x, nil)
 	}
 	// Deleted without a replacement: served without category.
-	b.Must(b.DeleteCategory(ctx, b.Alice, b.Fees, nil))
-	list, err = b.Schedules(ctx, b.Alice, "")
+	b.Must(b.Names.DeleteCategory(ctx, b.Alice, b.Fees, nil))
+	list, err = b.Plan.Schedules(ctx, b.Alice, "")
 	b.Must(err)
 	for _, x := range list {
 		if x.Splits[0].Category != nil {
@@ -171,9 +173,9 @@ func historyOf(b ledgertest.Book, who store.Who) string {
 func TestSeriesHistoryAfterTheRightIsLost(t *testing.T) {
 	for _, skip := range []bool{false, true} {
 		b, at := ledgertest.Clocked(t, "2027-01-01")
-		b.SkipAccessChecks = skip
+		b.SetSkipAccessChecks(skip)
 		// A series of one account, and one of transfers of which Bruno keeps the departure.
-		b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelEdit))
+		b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelEdit))
 		single := b.Rent(b.Savings, "2027-01-01")
 		single.Payee = "Single-payee"
 		s := b.Series(b.Bruno, single)
@@ -190,7 +192,7 @@ func TestSeriesHistoryAfterTheRightIsLost(t *testing.T) {
 				t.Fatalf("skip %v: %s is not in the history of who has the right", skip, want)
 			}
 		}
-		b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelNone))
+		b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelNone))
 		after := historyOf(b, b.Bruno)
 		for _, hidden := range []string{"Single-payee", "Transfer-note", s.ID.String(), transfer.ID.String()} {
 			if strings.Contains(after, hidden) {
@@ -223,7 +225,7 @@ func TestSeriesNewDayOfTheMonth(t *testing.T) {
 			at(day)
 		}
 		s = served(b, b.Alice)
-		again(b, b.Alice, s, func(in *plan.ScheduleInput) { in.Start = ledger.Date(c.to) })
+		again(b, b.Alice, s, func(in *plan.ScheduleInput) { in.Start = terms.Date(c.to) })
 		wantWritten(b, b.Joint, c.want...)
 		// And the next month comes on its new day.
 		at("2027-02-01")
@@ -239,12 +241,12 @@ func TestSeriesNewDayOfTheMonth(t *testing.T) {
 func TestSeriesTakenUpAfterItsEnd(t *testing.T) {
 	for name, revive := range map[string]func(b ledgertest.Book, at func(string)){
 		"end removed": func(b ledgertest.Book, at func(string)) {
-			b.Must(b.DeleteSchedule(ctx, b.Alice, served(b, b.Alice).ID, 1, "2027-02-01"))
+			b.Must(b.Plan.DeleteSchedule(ctx, b.Alice, served(b, b.Alice).ID, 1, "2027-02-01"))
 			at("2027-09-10")
 			again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Until = nil })
 		},
 		"end undone": func(b ledgertest.Book, at func(string)) {
-			b.Must(b.DeleteSchedule(ctx, b.Alice, served(b, b.Alice).ID, 1, "2027-02-01"))
+			b.Must(b.Plan.DeleteSchedule(ctx, b.Alice, served(b, b.Alice).ID, 1, "2027-02-01"))
 			at("2027-09-10")
 			b.MustUndo(b.Alice)
 		},
@@ -275,13 +277,13 @@ func TestSeriesTakenUpAfterItsEnd(t *testing.T) {
 // I7: an occurrence that its author may no longer confirm does not stop the series.
 func TestSeriesWithAnOccurrenceOutOfReach(t *testing.T) {
 	b, at := ledgertest.Clocked(t, "2027-01-01")
-	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelEdit))
 	in := b.Rent(b.Joint, "2027-01-15")
 	in.AutoConfirm = true
 	s := b.Series(b.Bruno, in)
 	list, _ := b.Occurrences(b.Alice, b.Joint)
-	b.Patch(b.Bruno, list[0].ID, 1, ledger.OperationPatch{Account: &b.Savings})
-	b.Must(b.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, ledger.LevelRead))
+	b.Patch(b.Bruno, list[0].ID, 1, entries.OperationPatch{Account: &b.Savings})
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Savings, b.Bruno.User, terms.LevelRead))
 	at("2027-05-20")
 	// What a late run writes, the next one confirms.
 	written, confirmed := run(b, b.Bruno, s.ID)
@@ -299,7 +301,7 @@ func TestConfirmWithTheOtherSign(t *testing.T) {
 		Rule:     plan.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
 	list, _ := b.Occurrences(b.Alice, b.Private)
 	wrong := ledgertest.Amount("CHF", "60.00")
-	_, err := b.Confirm(ctx, b.Alice, list[0].ID, 1, &wrong)
+	_, err := b.Entries.Confirm(ctx, b.Alice, list[0].ID, 1, &wrong)
 	ledgertest.Code(t, err, "invalid_request")
 }
 
@@ -341,8 +343,8 @@ func TestUndoPassesOverWhatConfirmedItself(t *testing.T) {
 func TestSeriesOfAdjustments(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
 	in := b.Rent(b.Joint, "2027-01-01")
-	in.Splits = []ledger.SplitInput{{Kind: "adjustment", Amount: in.Amount}}
-	_, err := b.CreateSchedule(ctx, b.Alice, in)
+	in.Splits = []entries.SplitInput{{Kind: "adjustment", Amount: in.Amount}}
+	_, err := b.Plan.CreateSchedule(ctx, b.Alice, in)
 	ledgertest.Code(t, err, "adjustment_repeated")
 }
 
@@ -350,6 +352,6 @@ func TestSeriesOfAdjustments(t *testing.T) {
 func TestRunOfADeletedSeries(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
 	s := b.Series(b.Alice, b.Rent(b.Joint, "2100-01-01"))
-	b.Must(b.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, ""))
+	b.Must(b.Plan.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, ""))
 	run(b, b.Alice, s.ID)
 }

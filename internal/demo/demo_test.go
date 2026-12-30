@@ -8,6 +8,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
 )
@@ -58,11 +59,11 @@ func TestFill(t *testing.T) {
 					t.Fatal(err)
 				}
 				who := store.Who{User: user, Space: me.Spaces[0].ID}
-				a, err := book.ListAccounts(ctx, who)
+				a, err := book.Accounts.ListAccounts(ctx, who)
 				if err != nil {
 					t.Fatal(err)
 				}
-				p, err := book.ListOperations(ctx, who, ledger.ListFilter{})
+				p, err := book.Entries.ListOperations(ctx, who, entries.ListFilter{})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -74,7 +75,7 @@ func TestFill(t *testing.T) {
 			if alix != 6 || sacha != 4 || first < 100 {
 				t.Errorf("Alix has %d accounts and %d operations, Sacha %d accounts; want 6, 100 or more, and 4", alix, first, sacha)
 			}
-			series, err := book.Schedules(ctx, store.Who{User: people[0].ID, Space: spaceOf(people[0].ID)}, "")
+			series, err := book.Plan.Schedules(ctx, store.Who{User: people[0].ID, Space: spaceOf(people[0].ID)}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -84,7 +85,7 @@ func TestFill(t *testing.T) {
 			// Both see the budget of the shared account, and Alix a goal.
 			space := func(user uuid.UUID) store.Who { return store.Who{User: user, Space: spaceOf(user)} }
 			for _, p := range people {
-				budgets, err := book.Budgets(ctx, space(p.ID), "")
+				budgets, err := book.Budgets.Budgets(ctx, space(p.ID), "")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -92,7 +93,7 @@ func TestFill(t *testing.T) {
 					t.Errorf("budgets of %s = %+v", p.Name, budgets)
 				}
 			}
-			goalBook, err := book.GoalBook(ctx, space(people[0].ID))
+			goalBook, err := book.Budgets.GoalBook(ctx, space(people[0].ID))
 			if err != nil {
 				t.Fatal(err)
 			}

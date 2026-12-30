@@ -20,7 +20,7 @@ func TestYearRepeatsTheReports(t *testing.T) {
 	b.Create(b.Alice, secret)
 	b.Book = b.At("2027-03-01T10:00:00Z")
 
-	year, err := b.Year(ctx, b.Alice, 2026)
+	year, err := b.Reports.Year(ctx, b.Alice, 2026)
 	b.Must(err)
 	same := func(got, want any) {
 		t.Helper()
@@ -32,13 +32,13 @@ func TestYearRepeatsTheReports(t *testing.T) {
 			t.Fatalf("\n got %s\nwant %s", a, c)
 		}
 	}
-	summary, err := b.Summary(ctx, b.Alice, "2026-01-01", "2026-12-31")
+	summary, err := b.Entries.Summary(ctx, b.Alice, "2026-01-01", "2026-12-31")
 	b.Must(err)
 	same(year.Flows, summary)
-	spending, err := b.Spending(ctx, b.Alice, reports.SpendingQuery{From: "2026-01-01", To: "2026-12-31", By: "category"})
+	spending, err := b.Reports.Spending(ctx, b.Alice, reports.SpendingQuery{From: "2026-01-01", To: "2026-12-31", By: "category"})
 	b.Must(err)
 	same(year.Categories, spending)
-	worth, err := b.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-12-31", To: "2026-12-31", Step: "day"})
+	worth, err := b.Reports.NetWorth(ctx, b.Alice, reports.NetWorthQuery{From: "2026-12-31", To: "2026-12-31", Step: "day"})
 	b.Must(err)
 	same(year.WorthEnd, worth)
 	if year.Provisional || year.Before != nil {
@@ -46,9 +46,9 @@ func TestYearRepeatsTheReports(t *testing.T) {
 	}
 	in := ledgertest.Cash("CHF", "0")
 	in.Name, in.OpeningDate = "Late in 2026", "2026-05-01"
-	_, err = b.CreateAccount(ctx, b.Alice, in)
+	_, err = b.Accounts.CreateAccount(ctx, b.Alice, in)
 	b.Must(err)
-	now, err := b.Year(ctx, b.Alice, 2027)
+	now, err := b.Reports.Year(ctx, b.Alice, 2027)
 	b.Must(err)
 	if !now.Provisional || now.Before == nil {
 		t.Fatalf("%+v: 2026 is", now)
@@ -57,7 +57,7 @@ func TestYearRepeatsTheReports(t *testing.T) {
 		t.Fatalf("begun in the year before = %+v, %+v", now.BeforeStarted, year.BeforeStarted)
 	}
 	// Bruno does not read the private account: nothing of it, its name neither.
-	of, err := b.Year(ctx, b.Bruno, 2026)
+	of, err := b.Reports.Year(ctx, b.Bruno, 2026)
 	b.Must(err)
 	text, err := json.Marshal(of)
 	b.Must(err)

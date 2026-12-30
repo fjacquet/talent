@@ -6,9 +6,10 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 // R2: no series on a closed account, neither made, changed nor taken up.
@@ -16,10 +17,10 @@ func TestNoScheduleOnAClosedAccount(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
 	s := b.Series(b.Alice, b.Rent(b.Joint, "2100-01-01"))
 	b.Exec(b.Alice, "UPDATE account SET closed_at = now() WHERE id = $1", b.Joint)
-	_, err := b.CreateSchedule(ctx, b.Alice, b.Rent(b.Joint, "2100-01-01"))
+	_, err := b.Plan.CreateSchedule(ctx, b.Alice, b.Rent(b.Joint, "2100-01-01"))
 	ledgertest.Code(t, err, "account_closed")
 	served := served(b, b.Alice)
-	_, err = b.UpdateSchedule(ctx, b.Alice, s.ID, served.Version, plan.ScheduleInput{Template: served.Template, Rule: served.Rule})
+	_, err = b.Plan.UpdateSchedule(ctx, b.Alice, s.ID, served.Version, plan.ScheduleInput{Template: served.Template, Rule: served.Rule})
 	ledgertest.Code(t, err, "account_closed")
 }
 
@@ -35,7 +36,7 @@ func TestRunSchedulesGoesOnAfterAFailure(t *testing.T) {
 	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.schedule SET stopped_at = NULL WHERE id = $1", broken.ID)
 	b.Must(err)
 	at("2027-02-01")
-	written, _, err := b.RunSchedules(ctx, signer)
+	written, _, err := b.Plan.RunSchedules(ctx, signer)
 	if err == nil || written != 1 {
 		t.Fatalf("written = %d, err = %v", written, err)
 	}
@@ -59,7 +60,7 @@ func TestSeriesPayeeMergedBeforeSharing(t *testing.T) {
 	var from uuid.UUID
 	b.Must(b.DB.Super.QueryRow(ctx, "SELECT id FROM talent.payee WHERE name = 'Old name'").Scan(&from))
 	b.Must(b.MergePayee(ctx, b.Alice, from, *target.PayeeID))
-	b.Must(b.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, terms.LevelEdit))
 	served := served(b, b.Bruno)
 	if served.Payee != "New name" {
 		t.Fatalf("served = %q", served.Payee)
@@ -75,10 +76,10 @@ func TestSeriesPayeeMergedBeforeSharing(t *testing.T) {
 // R4: the right that somebody who left keeps on a closed account makes no payee common.
 func TestSeriesPayeeAndAMemberWhoLeft(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
-	account, err := b.CreateAccount(ctx, b.Bruno, ledgertest.Cash("CHF", "0"))
+	account, err := b.Accounts.CreateAccount(ctx, b.Bruno, ledgertest.Cash("CHF", "0"))
 	b.Must(err)
-	b.Must(b.CloseAccount(ctx, b.Bruno, account.ID))
-	b.Must(b.RemoveMember(ctx, b.Alice, b.Bruno.User))
+	b.Must(b.Accounts.CloseAccount(ctx, b.Bruno, account.ID))
+	b.Must(b.Accounts.RemoveMember(ctx, b.Alice, b.Bruno.User))
 	payee := uuid.NewV7()
 	_, err = b.DB.Super.Exec(ctx, "INSERT INTO talent.payee (space_id, id, name, owner_id) VALUES ($1, $2, 'Hers', $3)",
 		b.Alice.Space, payee, b.Alice.User)
@@ -105,7 +106,7 @@ func TestSharePreviewCountsSeriesPayees(t *testing.T) {
 		in.Payee = name
 		b.Series(b.Alice, in)
 	}
-	n, err := b.SharePreview(ctx, b.Alice, b.Private)
+	n, err := b.Accounts.SharePreview(ctx, b.Alice, b.Private)
 	b.Must(err)
 	if n != 2 {
 		t.Fatalf("payees = %d", n)
@@ -121,7 +122,7 @@ func TestUndoKeepsTheCategoryOfAFee(t *testing.T) {
 		Rule: plan.Rule{Every: 1, Unit: "month", Start: "2100-01-01"}}
 	b.Series(b.Alice, in)
 	again(b, b.Alice, served(b, b.Alice), func(x *plan.ScheduleInput) { x.Note = "changed" })
-	b.Must(b.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
+	b.Must(b.Names.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
 	if p := b.Next(b.Alice); p.Possible {
 		b.MustUndo(b.Alice)
 	}
@@ -151,10 +152,10 @@ func TestUndoOfASeriesSomebodyElseChanged(t *testing.T) {
 func TestUndoKeepsAnotherMembersCategory(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
 	b.Series(b.Alice, b.Rent(b.Joint, "2100-01-01"))
-	b.Must(b.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
+	b.Must(b.Names.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
 	other := newCategory(b, "Other")
 	again(b, b.Bruno, served(b, b.Bruno), func(x *plan.ScheduleInput) {
-		x.Splits = []ledger.SplitInput{{Category: &other, Amount: x.Amount}}
+		x.Splits = []entries.SplitInput{{Category: &other, Amount: x.Amount}}
 	})
 	if p := b.Next(b.Alice); p.Possible && p.Schedule != nil {
 		t.Fatalf("next = %+v", p)

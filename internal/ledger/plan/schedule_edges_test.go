@@ -7,9 +7,11 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/plan"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 func TestScheduleWrites45DaysAhead(t *testing.T) {
@@ -44,7 +46,7 @@ func TestScheduleLeavesABankDayAlone(t *testing.T) {
 	in.AutoConfirm = true
 	s := b.Series(b.Alice, in)
 	list, _ := b.Occurrences(b.Alice, b.Joint)
-	b.Patch(b.Alice, list[0].ID, 1, ledger.OperationPatch{BookedOn: ledger.Set(ledgertest.Date("2027-01-05"))})
+	b.Patch(b.Alice, list[0].ID, 1, entries.OperationPatch{BookedOn: entries.Set(ledgertest.Date("2027-01-05"))})
 	at("2027-01-06")
 	if _, c := run(b, b.Alice, s.ID); c != 0 {
 		t.Fatal("confirmed")
@@ -55,7 +57,7 @@ func TestScheduleLeavesABankDayAlone(t *testing.T) {
 func TestScheduleStopsWithoutAccess(t *testing.T) {
 	for name, lose := range map[string]func(b ledgertest.Book){
 		"access removed": func(b ledgertest.Book) {
-			b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelNone))
+			b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelNone))
 		},
 		"member removed": func(b ledgertest.Book) {
 			if _, err := b.DB.Super.Exec(ctx, "DELETE FROM talent.membership WHERE user_id = $1", b.Bruno.User); err != nil {
@@ -79,8 +81,8 @@ func TestStoppedScheduleConfirmsNothing(t *testing.T) {
 	in := b.Rent(b.Joint, "2027-01-05")
 	in.AutoConfirm = true
 	s := b.Series(b.Bruno, in)
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelRead))
-	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelEdit))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelRead))
+	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, terms.LevelEdit))
 	at("2027-01-06")
 	if w, c := run(b, b.Bruno, s.ID); w+c != 0 {
 		t.Fatalf("written %d, confirmed %d", w, c)
@@ -103,7 +105,7 @@ func TestScheduleSaysApartAndEnded(t *testing.T) {
 	s := b.Series(b.Alice, b.Rent(b.Joint, "2027-01-01"))
 	list, _ := b.Occurrences(b.Alice, b.Joint)
 	other := ledgertest.Amount("CHF", "-111.00")
-	b.Patch(b.Alice, list[1].ID, 1, ledger.OperationPatch{Amount: &other})
+	b.Patch(b.Alice, list[1].ID, 1, entries.OperationPatch{Amount: &other})
 	list, _ = b.Occurrences(b.Alice, b.Joint)
 	if list[0].Schedule.Apart || !list[1].Schedule.Apart {
 		t.Fatalf("apart = %v, %v", list[0].Schedule.Apart, list[1].Schedule.Apart)
@@ -111,7 +113,7 @@ func TestScheduleSaysApartAndEnded(t *testing.T) {
 	if served(b, b.Alice).Ended {
 		t.Fatal("ended")
 	}
-	b.Must(b.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, "2027-01-01"))
+	b.Must(b.Plan.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, "2027-01-01"))
 	b.Series(b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, Template: b.Rent(b.Joint, "2027-01-01").Template,
 		Rule: plan.Rule{Every: 1, Unit: "month", Start: "2026-12-01", Count: 1}})
 	if !served(b, b.Alice).Ended {
@@ -132,7 +134,7 @@ func TestImportTolerance(t *testing.T) {
 		b.Series(b.Alice, in)
 		return b
 	}
-	rows := func(b ledgertest.Book, entries ...ledgertest.BankEntry) ledger.Preview {
+	rows := func(b ledgertest.Book, entries ...ledgertest.BankEntry) imports.Preview {
 		return b.Onto(b.Alice, b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 50000, 1, 31, entries)), b.Joint)
 	}
 	t.Run("income", func(t *testing.T) {
@@ -146,7 +148,7 @@ func TestImportTolerance(t *testing.T) {
 		b := setup(t)
 		b.Commit(b.Alice, rows(b, ledgertest.BankEntry{Day: 5, Cents: -10000, Ref: "a"}))
 		p := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 50000, 1, 31, []ledgertest.BankEntry{{Day: 6, Cents: -10400, Ref: "b"}}))
-		if r := p.Rows[0]; slices.ContainsFunc(r.Targets, func(x ledger.ImportTarget) bool { return x.Kind == "link" }) {
+		if r := p.Rows[0]; slices.ContainsFunc(r.Targets, func(x imports.ImportTarget) bool { return x.Kind == "link" }) {
 			t.Fatalf("row = %+v", r)
 		}
 	})
@@ -178,7 +180,7 @@ func TestConfirmTransferAtAnotherAmount(t *testing.T) {
 		Rule:     plan.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
 	list, _ := b.Occurrences(b.Alice, b.Private)
 	paid := ledgertest.Amount("CHF", "-60.00")
-	_, err := b.Confirm(ctx, b.Alice, list[0].ID, 1, &paid)
+	_, err := b.Entries.Confirm(ctx, b.Alice, list[0].ID, 1, &paid)
 	b.Must(err)
 	wantWritten(b, b.Private, "2027-01-05 posted -60.00", "2027-02-05 planned -50.00")
 	wantWritten(b, b.Joint, "2027-01-05 posted 60.00", "2027-02-05 planned 50.00")

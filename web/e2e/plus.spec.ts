@@ -1,20 +1,13 @@
 // « + » on an account of securities or crypto: the movements of securities, then money as ever. The server
 // of these tests asks nothing outside, so what it would answer to a search is put in its place.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, spaceId, start } from './app'
+import { account, call, checkPhone, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
 
 const shots = process.env.TALENT_SHOTS
-
-async function check(page: Page, screen: string) {
-  await accessible(page, screen)
-  await page.setViewportSize({ width: 390, height: 844 })
-  if (shots) await page.screenshot({ path: `${shots}/${screen}.png`, fullPage: true })
-}
-
-const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
 
 async function source(page: Page) {
   const listing = { symbol: 'BTC-CHF', name: 'Bitcoin', exchange: 'CCC', currency: 'CHF', nature: 'crypto' }
@@ -70,7 +63,7 @@ test('« + » on a crypto account: a purchase of what is not held yet, a sale, a
   await dialog.getByLabel('Depuis le').fill(new Date().toLocaleDateString('sv'))
   await dialog.getByLabel('Montant hors frais (CHF)').fill('2000')
   await dialog.getByLabel('Frais (CHF)', { exact: true }).fill('10')
-  await check(page, 'plus-buy')
+  await checkPhone(page, 'plus-buy')
   await dialog.getByRole('button', { name: 'Enregistrer' }).click()
   // Back where one came from.
   await expect(title(page, 'Cryptos')).toBeVisible()
@@ -80,13 +73,13 @@ test('« + » on a crypto account: a purchase of what is not held yet, a sale, a
   // A sale, of what is now held. What was typed stays when going to money and back.
   await plus.click()
   await expect(titles).toBeChecked()
-  await check(page, 'plus-crypto')
+  await checkPhone(page, 'plus-crypto')
   await page.getByLabel('Mouvement').selectOption({ label: 'Vente' })
   await page.getByLabel('Quantité').fill('0,2')
   await page.getByLabel('Produit avant frais (CHF)').fill('900')
   await money.check()
   await expect(page.locator('#amount')).toHaveValue('900')
-  await check(page, 'plus-money')
+  await checkPhone(page, 'plus-money')
   await titles.check()
   await page.getByLabel('Mouvement').selectOption({ label: 'Vente' })
   await expect(page.getByLabel('Produit avant frais (CHF)')).toHaveValue('900')
@@ -125,7 +118,7 @@ test('« + » on a crypto account, in English', async ({ server, page, authentic
   await page.goto(`/operations/new?account=${id}`)
   await expect(page.getByRole('radio', { name: 'Securities' })).toBeChecked()
   await expect(page.getByRole('radio', { name: 'Money' })).toBeVisible()
-  await check(page, 'plus-english')
+  await checkPhone(page, 'plus-english')
 })
 
 test('an account opened today takes a crypto bought last year: one press moves its start', async ({ page, server, authenticator: _ }) => {
@@ -151,7 +144,7 @@ test('an account opened today takes a crypto bought last year: one press moves i
   await dialog.getByLabel('Quantité').fill('0,5')
   await dialog.getByLabel('Depuis le').fill(lastYear)
   await dialog.getByLabel('Montant hors frais (CHF)').fill('2000')
-  await check(page, 'plus-earlier')
+  await checkPhone(page, 'plus-earlier')
   await moveIt.scrollIntoViewIfNeeded()
   if (shots) await page.screenshot({ path: `${shots}/plus-earlier.png` })
   await moveIt.click()

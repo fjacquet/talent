@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 )
 
 // Import rules, and the categories that an AI service suggests for a preview.
@@ -18,14 +18,14 @@ const (
 )
 
 type ruleBody struct {
-	Rule  ledger.ImportRule `json:"rule"`
-	Apply bool              `json:"apply"`
+	Rule  imports.ImportRule `json:"rule"`
+	Apply bool               `json:"apply"`
 	// ID names the rule that a preview changes.
 	ID uuid.UUID `json:"id,omitzero"`
 }
 
 func (a *api) importRules(w http.ResponseWriter, r *http.Request) {
-	list, err := a.ledger.ImportRules(r.Context(), membership(r).who)
+	list, err := a.ledger.Imports.ImportRules(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"rules": list}, err)
 }
 
@@ -34,7 +34,7 @@ func (a *api) previewImportRule(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	out, err := a.ledger.PreviewImportRule(r.Context(), membership(r).who, body.ID, body.Rule)
+	out, err := a.ledger.Imports.PreviewImportRule(r.Context(), membership(r).who, body.ID, body.Rule)
 	a.reply(w, http.StatusOK, out, err)
 }
 
@@ -53,13 +53,13 @@ func (a *api) saveImportRule(w http.ResponseWriter, r *http.Request, id uuid.UUI
 	if !decode(w, r, &body) {
 		return
 	}
-	out, err := a.ledger.SaveImportRule(r.Context(), membership(r).who, id, body.Rule, body.Apply)
+	out, err := a.ledger.Imports.SaveImportRule(r.Context(), membership(r).who, id, body.Rule, body.Apply)
 	a.reply(w, http.StatusOK, out, err)
 }
 
 func (a *api) deleteImportRule(w http.ResponseWriter, r *http.Request) {
 	if id, ok := pathID(w, r, "id"); ok {
-		a.reply(w, 0, nil, a.ledger.DeleteImportRule(r.Context(), membership(r).who, id))
+		a.reply(w, 0, nil, a.ledger.Imports.DeleteImportRule(r.Context(), membership(r).who, id))
 	}
 }
 
@@ -71,7 +71,7 @@ func (a *api) suggestCategories(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 		return
 	}
-	q, err := a.ledger.Question(r.Context(), who)
+	q, err := a.ledger.Imports.Question(r.Context(), who)
 	if err != nil {
 		a.fail(w, err)
 		return

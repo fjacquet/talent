@@ -109,7 +109,7 @@ func (a *api) requireSpace(next http.HandlerFunc) http.HandlerFunc {
 		}
 		// The role repeats what row-level security enforces: each right is checked twice. The tests
 		// without the Go checks let an outsider through, to face the statements of the route.
-		if m.role == "" && !a.ledger.SkipAccessChecks {
+		if m.role == "" && !a.ledger.SkipAccessChecks() {
 			// A page still open on a deleted family says so, to its own people alone.
 			gone, err := a.auth.Deleted(r.Context(), m.who.User, id)
 			if err != nil {

@@ -1,30 +1,15 @@
 import type { Page } from '@playwright/test'
-import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
+import { account, amountField, call, categories, day, drawnPng, entered, operation, spaceId, start } from './app'
 import { button, installed, keepNothing, expect, signIn, test, title, toScreen } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-type Op = {
-  id: string
-  account_id: string
-  amount: { amount: string }
-  operated_on: string
-  payee?: string
-  payee_id?: string
-  note?: string
-  logo?: string
-  splits: { category_id?: string; amount: { amount: string }; refund: boolean }[]
-}
-
-const entered = async (page: Page, space: string) => (await call<{ operations: Op[] }>(page, 'GET', `/spaces/${space}/operations`)).operations
-const amountField = (page: Page) => page.getByLabel('Montant', { exact: true })
 const total = (page: Page) => page.locator('.entry-total')
 const save = (page: Page) => button(page, 'Enregistrer')
 const category = (page: Page, name: string) => page.getByRole('radio', { name, exact: true })
 const pick = (page: Page, name: string) => page.locator('.cats label').filter({ hasText: name }).click()
 const payee = (page: Page) => page.getByLabel('Chez qui ?')
-/** Amounts as read: any kind of space is a space. */
-const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
 
 async function books(page: Page, server: Parameters<typeof start>[1]) {
   await start(page, server)

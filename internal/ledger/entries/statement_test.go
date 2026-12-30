@@ -23,26 +23,26 @@ func TestNoStatementForSecurities(t *testing.T) {
 	for _, skip := range []bool{false, true} {
 		t.Run("skip="+strconv.FormatBool(skip), func(t *testing.T) {
 			b := ledgertest.New(t)
-			b.SkipAccessChecks = skip
+			b.SetSkipAccessChecks(skip)
 			b.SetType(b.Joint, "invest")
-			_, err := b.OpenStatement(ctx, b.Alice, b.Joint, ledgertest.January31("500.00"))
+			_, err := b.Entries.OpenStatement(ctx, b.Alice, b.Joint, ledgertest.January31("500.00"))
 			ledgertest.Code(t, err, "statement_securities")
 			// Who may not see the account learns nothing of its type.
 			b.SetType(b.Private, "invest")
-			_, err = b.OpenStatement(ctx, b.Bruno, b.Private, ledgertest.January31("0"))
+			_, err = b.Entries.OpenStatement(ctx, b.Bruno, b.Private, ledgertest.January31("0"))
 			if !errors.Is(err, terms.ErrNotFound) {
 				t.Errorf("out of sight: %v", err)
 			}
 			v := b.OpenedBefore(b.Joint, ledgertest.January31("510.00"))
-			_, err = b.AdjustStatement(ctx, b.Alice, v.ID, v.Gap)
+			_, err = b.Entries.AdjustStatement(ctx, b.Alice, v.ID, v.Gap)
 			ledgertest.Code(t, err, "statement_securities")
-			b.Must(b.DropStatement(ctx, b.Alice, v.ID))
+			b.Must(b.Entries.DropStatement(ctx, b.Alice, v.ID))
 			v = b.OpenedBefore(b.Joint, ledgertest.January31("500.00"))
-			_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+			_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 			b.Must(err)
-			_, err = b.UnlockStatement(ctx, b.Alice, v.ID)
+			_, err = b.Entries.UnlockStatement(ctx, b.Alice, v.ID)
 			b.Must(err)
-			b.Must(b.DropStatement(ctx, b.Alice, v.ID))
+			b.Must(b.Entries.DropStatement(ctx, b.Alice, v.ID))
 		})
 	}
 }
@@ -55,27 +55,27 @@ func Test19StatementWithAGapIsNotValidated(t *testing.T) {
 	if v.Opening.String() != "500.00" || v.From != "2026-01-01" || v.Gap.String() != "-110.00" || len(v.Lines) != 1 || v.Lines[0].Ticked {
 		t.Fatalf("draft = %+v", v)
 	}
-	_, err := b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err := b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	ledgertest.Code(t, err, "statement_gap")
-	v, err = b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{rent.ID}, true)
+	v, err = b.Entries.Tick(ctx, b.Alice, v.ID, []uuid.UUID{rent.ID}, true)
 	b.Must(err)
 	if v.Gap.String() != "-10.00" {
 		t.Fatalf("gap = %s", v.Gap.String())
 	}
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	ledgertest.Code(t, err, "statement_gap")
 	if o := b.Get(b.Alice, rent.ID); o.Status != "entered" || o.StatementID != nil {
 		t.Fatalf("a refused validation locked %+v", o)
 	}
 	// Only for the figure that was seen.
-	_, err = b.AdjustStatement(ctx, b.Alice, v.ID, ledgertest.Amount("CHF", "-9.00"))
+	_, err = b.Entries.AdjustStatement(ctx, b.Alice, v.ID, ledgertest.Amount("CHF", "-9.00"))
 	ledgertest.Code(t, err, "statement_changed")
-	v, err = b.AdjustStatement(ctx, b.Alice, v.ID, v.Gap)
+	v, err = b.Entries.AdjustStatement(ctx, b.Alice, v.ID, v.Gap)
 	b.Must(err)
 	if !v.Gap.Amount.IsZero() || len(v.Lines) != 2 || v.Lines[0].Operation.Splits[0].Kind != "adjustment" {
 		t.Fatalf("adjusted = %+v", v)
 	}
-	v, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	v, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	if v.State != "done" || !v.CanUnlock || b.Get(b.Alice, rent.ID).Status != "locked" {
 		t.Fatalf("validated = %+v", v)
@@ -86,24 +86,24 @@ func Test33EntryInAValidatedPeriod(t *testing.T) {
 	b := ledgertest.New(t)
 	op := b.Enter(b.Joint, "-100.00", "2026-01-05", "")
 	v := b.Open(b.Joint, ledgertest.January31("400.00"))
-	_, err := b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{op.ID}, true)
+	_, err := b.Entries.Tick(ctx, b.Alice, v.ID, []uuid.UUID{op.ID}, true)
 	b.Must(err)
-	v, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	v, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 
 	day := terms.Date("2026-01-30")
-	_, err = b.CreateOperation(ctx, b.Alice, entries.OperationInput{ID: uuid.NewV7(), Account: b.Joint,
+	_, err = b.Entries.CreateOperation(ctx, b.Alice, entries.OperationInput{ID: uuid.NewV7(), Account: b.Joint,
 		Amount: ledgertest.Amount("CHF", "-5.00"), BookedOn: &day})
 	ledgertest.Code(t, err, "period_locked")
 	late := b.Enter(b.Joint, "-5.00", "2026-01-30", "")
 	// Its booking date cannot be put inside afterwards either, nor can one come from another account.
-	_, err = b.UpdateOperation(ctx, b.Alice, late.ID, 1, entries.OperationPatch{BookedOn: entries.Set(&day)})
+	_, err = b.Entries.UpdateOperation(ctx, b.Alice, late.ID, 1, entries.OperationPatch{BookedOn: entries.Set(&day)})
 	ledgertest.Code(t, err, "period_locked")
 	other := b.Enter(b.Private, "-5.00", "", "2026-01-30")
-	_, err = b.UpdateOperation(ctx, b.Alice, other.ID, 1, entries.OperationPatch{Account: &b.Joint})
+	_, err = b.Entries.UpdateOperation(ctx, b.Alice, other.ID, 1, entries.OperationPatch{Account: &b.Joint})
 	ledgertest.Code(t, err, "period_locked")
 	// The validated month has not moved, and the late one waits for the next.
-	got, err := b.GetStatement(ctx, b.Alice, v.ID)
+	got, err := b.Entries.GetStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	if !got.Gap.Amount.IsZero() || got.Closing.String() != "400.00" || len(got.Lines) != 1 {
 		t.Fatalf("validated = %+v", got)
@@ -121,45 +121,45 @@ func TestValidatedStatementHolds(t *testing.T) {
 	lone := b.Enter(b.Joint, "-100.00", "2026-01-05", "")
 	move := ledgertest.Chf(b.Joint, b.Savings, "30.00")
 	move.Date = "2026-01-06"
-	_, err := b.CreateTransfer(ctx, b.Alice, move)
+	_, err := b.Entries.CreateTransfer(ctx, b.Alice, move)
 	b.Must(err)
 	v := b.Open(b.Joint, ledgertest.January31("370.00"))
-	v, err = b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{lone.ID, move.OutID}, true)
+	v, err = b.Entries.Tick(ctx, b.Alice, v.ID, []uuid.UUID{lone.ID, move.OutID}, true)
 	b.Must(err)
-	v, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	v, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	locked := b.Get(b.Alice, lone.ID)
 
 	bigger := ledgertest.Amount("CHF", "-101.00")
-	_, err = b.UpdateOperation(ctx, b.Alice, lone.ID, locked.Version, entries.OperationPatch{Amount: &bigger})
+	_, err = b.Entries.UpdateOperation(ctx, b.Alice, lone.ID, locked.Version, entries.OperationPatch{Amount: &bigger})
 	ledgertest.Code(t, err, "operation_locked")
 	day := terms.Date("2026-01-04")
-	_, err = b.UpdateOperation(ctx, b.Alice, lone.ID, locked.Version, entries.OperationPatch{OperatedOn: entries.Set(&day)})
+	_, err = b.Entries.UpdateOperation(ctx, b.Alice, lone.ID, locked.Version, entries.OperationPatch{OperatedOn: entries.Set(&day)})
 	ledgertest.Code(t, err, "operation_locked")
 	for _, action := range []string{"cancel", "unclear"} {
-		_, err = b.Transition(ctx, b.Alice, lone.ID, locked.Version, action)
+		_, err = b.Entries.Transition(ctx, b.Alice, lone.ID, locked.Version, action)
 		ledgertest.Code(t, err, "operation_locked")
 	}
-	_, err = b.DeleteOperation(ctx, b.Alice, lone.ID, locked.Version)
+	_, err = b.Entries.DeleteOperation(ctx, b.Alice, lone.ID, locked.Version)
 	ledgertest.Code(t, err, "operation_locked")
 	// The other side of the transfer goes alone; the locked one keeps its figures.
-	_, err = b.DeleteOperation(ctx, b.Alice, move.InID, 1)
+	_, err = b.Entries.DeleteOperation(ctx, b.Alice, move.InID, 1)
 	b.Must(err)
 	if o := b.Get(b.Alice, move.OutID); o.Amount.String() != "-30.00" || o.StatementID == nil {
 		t.Fatalf("locked side = %+v", o)
 	}
 	note := "still allowed"
-	_, err = b.UpdateOperation(ctx, b.Alice, lone.ID, locked.Version, entries.OperationPatch{Note: &note})
+	_, err = b.Entries.UpdateOperation(ctx, b.Alice, lone.ID, locked.Version, entries.OperationPatch{Note: &note})
 	b.Must(err)
 
 	zero := ledgertest.Amount("CHF", "400.00")
-	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{OpeningBalance: &zero})
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{OpeningBalance: &zero})
 	ledgertest.Code(t, err, "opening_locked")
 	later := "2026-01-02"
-	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{OpeningDate: &later})
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{OpeningDate: &later})
 	ledgertest.Code(t, err, "opening_locked")
 	euro, eurOpening := "EUR", ledgertest.Amount("EUR", "0")
-	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{Currency: &euro, OpeningBalance: &eurOpening})
+	_, err = b.Accounts.UpdateAccount(ctx, b.Alice, b.Joint, accounts.AccountPatch{Currency: &euro, OpeningBalance: &eurOpening})
 	if err == nil {
 		t.Fatal("the currency of a validated statement changed")
 	}
@@ -192,9 +192,9 @@ func TestValidatedStatementHolds(t *testing.T) {
 			t.Fatalf("a holder could: %s", sql)
 		}
 	}
-	_, err = b.UnlockStatement(ctx, bruno, v.ID)
+	_, err = b.Entries.UnlockStatement(ctx, bruno, v.ID)
 	ledgertest.Code(t, err, "forbidden")
-	got, err := b.GetStatement(ctx, b.Alice, v.ID)
+	got, err := b.Entries.GetStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	if !got.Gap.Amount.IsZero() || len(got.Lines) != 2 || got.State != "done" {
 		t.Fatalf("validated = %+v", got)
@@ -202,16 +202,16 @@ func TestValidatedStatementHolds(t *testing.T) {
 
 	// Latest first, then what was ticked is ticked again, and pointed.
 	second := b.Open(b.Joint, entries.StatementInput{To: "2026-02-28", Closing: ledgertest.Amount("CHF", "370.00")})
-	second, err = b.CloseStatement(ctx, b.Alice, second.ID)
+	second, err = b.Entries.CloseStatement(ctx, b.Alice, second.ID)
 	b.Must(err)
-	_, err = b.UnlockStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.UnlockStatement(ctx, b.Alice, v.ID)
 	ledgertest.Code(t, err, "statement_not_last")
-	_, err = b.UnlockStatement(ctx, b.Alice, second.ID)
+	_, err = b.Entries.UnlockStatement(ctx, b.Alice, second.ID)
 	b.Must(err)
-	_, err = b.UnlockStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.UnlockStatement(ctx, b.Alice, v.ID)
 	ledgertest.Code(t, err, "statement_draft")
-	b.Must(b.DropStatement(ctx, b.Alice, second.ID))
-	draft, err := b.UnlockStatement(ctx, b.Alice, v.ID)
+	b.Must(b.Entries.DropStatement(ctx, b.Alice, second.ID))
+	draft, err := b.Entries.UnlockStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	if draft.State != "draft" || !draft.Gap.Amount.IsZero() || b.Get(b.Alice, lone.ID).Status != "cleared" {
 		t.Fatalf("unlocked = %+v, %+v", draft, b.Get(b.Alice, lone.ID))
@@ -227,63 +227,63 @@ func TestNothingLeavesAValidatedPeriod(t *testing.T) {
 	in.OperatedOn, in.BookedOn = &day, &day
 	left := b.Create(b.Alice, in)
 	v := b.Open(b.Joint, ledgertest.January31("500.00"))
-	_, err := b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err := b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
-	_, err = b.DeleteOperation(ctx, b.Alice, left.ID, 1)
+	_, err = b.Entries.DeleteOperation(ctx, b.Alice, left.ID, 1)
 	ledgertest.Code(t, err, "operation_locked")
-	_, err = b.Transition(ctx, b.Alice, left.ID, 1, "cancel")
+	_, err = b.Entries.Transition(ctx, b.Alice, left.ID, 1, "cancel")
 	ledgertest.Code(t, err, "operation_locked")
-	_, err = b.UnlockStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.UnlockStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
-	_, err = b.DeleteOperation(ctx, b.Alice, left.ID, 1)
+	_, err = b.Entries.DeleteOperation(ctx, b.Alice, left.ID, 1)
 	b.Must(err)
 }
 
 func TestAccountWithStatements(t *testing.T) {
 	b := ledgertest.New(t)
-	a, err := b.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
+	a, err := b.Accounts.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
 	b.Must(err)
 	b.Open(a.ID, ledgertest.January31("0"))
-	b.Must(b.DeleteAccount(ctx, b.Alice, a.ID, false)) // a draft goes with it
-	a, err = b.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
+	b.Must(b.Accounts.DeleteAccount(ctx, b.Alice, a.ID, false)) // a draft goes with it
+	a, err = b.Accounts.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
 	b.Must(err)
 	v := b.Open(a.ID, ledgertest.January31("0"))
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
-	ledgertest.Code(t, b.DeleteAccount(ctx, b.Alice, a.ID, false), "account_in_use")
-	b.Must(b.CloseAccount(ctx, b.Alice, a.ID))
-	_, err = b.UnlockStatement(ctx, b.Alice, v.ID)
+	ledgertest.Code(t, b.Accounts.DeleteAccount(ctx, b.Alice, a.ID, false), "account_in_use")
+	b.Must(b.Accounts.CloseAccount(ctx, b.Alice, a.ID))
+	_, err = b.Entries.UnlockStatement(ctx, b.Alice, v.ID)
 	ledgertest.Code(t, err, "account_closed")
-	_, err = b.OpenStatement(ctx, b.Alice, a.ID, entries.StatementInput{To: "2026-02-28", Closing: ledgertest.Amount("CHF", "0")})
+	_, err = b.Entries.OpenStatement(ctx, b.Alice, a.ID, entries.StatementInput{To: "2026-02-28", Closing: ledgertest.Amount("CHF", "0")})
 	ledgertest.Code(t, err, "account_closed")
-	b.Must(b.DeleteAccount(ctx, b.Alice, a.ID, true)) // closed and validated: force takes both
+	b.Must(b.Accounts.DeleteAccount(ctx, b.Alice, a.ID, true)) // closed and validated: force takes both
 
 	// Several validated statements, with operations in them.
 	left := b.Enter(b.Joint, "-20.00", "2026-01-10", "2026-01-10")
 	v = b.Open(b.Joint, ledgertest.January31("480.00"))
-	_, err = b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{left.ID}, true)
+	_, err = b.Entries.Tick(ctx, b.Alice, v.ID, []uuid.UUID{left.ID}, true)
 	b.Must(err)
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	v = b.Open(b.Joint, entries.StatementInput{To: "2026-02-28", Closing: ledgertest.Amount("CHF", "480.00")})
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
-	b.Must(b.DeleteAccount(ctx, b.Alice, b.Joint, true))
+	b.Must(b.Accounts.DeleteAccount(ctx, b.Alice, b.Joint, true))
 }
 
 // Cash is counted: every entry up to the day is in the count, and the gap is an adjustment.
 func TestCountedCash(t *testing.T) {
 	b := ledgertest.New(t)
-	a, err := b.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "100.00"))
+	a, err := b.Accounts.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "100.00"))
 	b.Must(err)
 	b.Enter(a.ID, "-30.00", "2026-01-10", "")
 	v := b.Open(a.ID, ledgertest.January31("65.00"))
 	if v.Gap.String() != "-5.00" || !v.Lines[0].Ticked {
 		t.Fatalf("count = %+v", v)
 	}
-	v, err = b.AdjustStatement(ctx, b.Alice, v.ID, v.Gap)
+	v, err = b.Entries.AdjustStatement(ctx, b.Alice, v.ID, v.Gap)
 	b.Must(err)
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	if got := b.Balance(b.Alice, a.ID); got != "65.00" {
 		t.Fatalf("balance = %s", got)
@@ -294,7 +294,7 @@ func TestStatementAndBank(t *testing.T) {
 	b := ledgertest.New(t)
 	p, _ := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
 	account := *p.Accounts[0].Account
-	list, err := b.Statements(ctx, b.Alice, account)
+	list, err := b.Entries.Statements(ctx, b.Alice, account)
 	b.Must(err)
 	if list.Proposal == nil || list.Proposal.To != "2026-01-31" || list.Proposal.Closing.String() != "1150.00" || list.Proposal.Missing {
 		t.Fatalf("proposal = %+v", list.Proposal)
@@ -313,29 +313,29 @@ func TestStatementAndBank(t *testing.T) {
 	}
 	// A line no operation accounts for blocks, whatever the gap.
 	b.Exec(b.Alice, "DELETE FROM allocation WHERE operation_id = $1", v.Lines[0].Operation.ID)
-	v, err = b.GetStatement(ctx, b.Alice, v.ID)
+	v, err = b.Entries.GetStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
-	v, err = b.Tick(ctx, b.Alice, v.ID, []uuid.UUID{v.Lines[0].Operation.ID}, true)
+	v, err = b.Entries.Tick(ctx, b.Alice, v.ID, []uuid.UUID{v.Lines[0].Operation.ID}, true)
 	b.Must(err)
 	if len(v.Unlinked) != 1 || v.Unlinked[0].ID == uuid.Nil() || v.Unlinked[0].Left.String() != v.Unlinked[0].Amount.String() {
 		t.Fatalf("unlinked = %+v", v.Unlinked)
 	}
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	ledgertest.Code(t, err, "statement_lines")
 	// A part link blocks too.
 	b.Exec(b.Alice, `INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)
 		SELECT l.space_id, l.id, $1, l.account_id, l.currency, round(l.amount / 2, 2), 'manual', $2 FROM bank_line l WHERE l.amount = 300`,
 		v.Lines[0].Operation.ID, b.Alice.User)
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	ledgertest.Code(t, err, "statement_partial")
 
 	b = ledgertest.New(t)
 	p, r := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
 	account = *p.Accounts[0].Account
 	v = b.Open(account, entries.StatementInput{To: "2026-01-31", Closing: ledgertest.Amount("CHF", "1150.00")})
-	_, err = b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
-	ledgertest.Code(t, b.UndoImport(ctx, b.Alice, r.ID), "undo_locked")
+	ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Alice, r.ID), "undo_locked")
 	// A later file that books something inside the validated period: that row alone is refused.
 	more := append(slices.Clone(ledgertest.January), ledgertest.BankEntry{Day: 15, Cents: -700, Ref: "R9", Info: "LATE"})
 	again := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, more))
@@ -347,7 +347,7 @@ func TestStatementAndBank(t *testing.T) {
 	// A file that does not start where the last statement ended.
 	feb := []byte(strings.NewReplacer("2026-01-", "2026-02-").Replace(string(ledgertest.Camt(ledgertest.IbanJoint, 200000, 1, 28, []ledgertest.BankEntry{{Day: 3, Cents: -100, Ref: "F1", Info: "X"}}))))
 	b.Commit(b.Alice, b.PreviewFile(b.Alice, feb))
-	list, err = b.Statements(ctx, b.Alice, account)
+	list, err = b.Entries.Statements(ctx, b.Alice, account)
 	b.Must(err)
 	if list.Proposal == nil || !list.Proposal.Missing {
 		t.Fatalf("proposal = %+v", list.Proposal)
@@ -361,24 +361,24 @@ func TestHistoryBeforeAValidatedStatement(t *testing.T) {
 	p, _ := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 15, 31, later))
 	account := *p.Accounts[0].Account
 	v := b.Open(account, entries.StatementInput{To: "2026-01-31", Closing: ledgertest.Amount("CHF", "970.00")})
-	_, err := b.CloseStatement(ctx, b.Alice, v.ID)
+	_, err := b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	_, r := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 14, later))
-	if a := ledgertest.Find(t, b.Accounts(b.Alice), account); r.Added != 1 || a.OpeningDate != "2026-01-01" || a.Balance.String() != "970.00" {
+	if a := ledgertest.Find(t, b.AccountList(b.Alice), account); r.Added != 1 || a.OpeningDate != "2026-01-01" || a.Balance.String() != "970.00" {
 		t.Fatalf("history = %+v, %+v", r, a)
 	}
-	got, err := b.GetStatement(ctx, b.Alice, v.ID)
+	got, err := b.Entries.GetStatement(ctx, b.Alice, v.ID)
 	b.Must(err)
 	if got.Opening.String() != "990.00" || !got.Gap.Amount.IsZero() {
 		t.Fatalf("validated = %+v", got)
 	}
 	// What was added before is what the statement starts from: it cannot be removed or changed.
-	page, err := b.ListOperations(ctx, b.Alice, entries.ListFilter{Account: &account, To: "2026-01-14"})
+	page, err := b.Entries.ListOperations(ctx, b.Alice, entries.ListFilter{Account: &account, To: "2026-01-14"})
 	b.Must(err)
 	old := page.Operations[0]
 	bigger := ledgertest.Amount("CHF", "-11.00")
 	b.Exec(b.Alice, "DELETE FROM allocation WHERE operation_id = $1", old.ID)
-	_, err = b.UpdateOperation(ctx, b.Alice, old.ID, old.Version, entries.OperationPatch{Amount: &bigger})
+	_, err = b.Entries.UpdateOperation(ctx, b.Alice, old.ID, old.Version, entries.OperationPatch{Amount: &bigger})
 	ledgertest.Code(t, err, "period_locked")
 }
 
@@ -391,7 +391,7 @@ func TestTwoValidateAtOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = b.CloseStatement(ctx, b.Alice, v.ID)
+			_, errs[i] = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 		}()
 	}
 	wg.Wait()
@@ -426,7 +426,7 @@ func TestRandomStatements(t *testing.T) {
 			return list[r.IntN(len(list))]
 		}
 		draft, last := uuid.Nil(), uuid.Nil()
-		list, err := b.Statements(ctx, b.Alice, b.Joint)
+		list, err := b.Entries.Statements(ctx, b.Alice, b.Joint)
 		b.Must(err)
 		for _, s := range list.Statements {
 			if s.State == "draft" {
@@ -444,24 +444,24 @@ func TestRandomStatements(t *testing.T) {
 				in.BookedOn = &booked
 			}
 			var o entries.Operation
-			if o, err = b.CreateOperation(ctx, b.Alice, in); err == nil {
+			if o, err = b.Entries.CreateOperation(ctx, b.Alice, in); err == nil {
 				ids = append(ids, o.ID)
 			}
 		case 2, 3:
 			var o entries.Operation
-			if o, err = b.GetOperation(ctx, b.Alice, pick(ids)); err != nil {
+			if o, err = b.Entries.GetOperation(ctx, b.Alice, pick(ids)); err != nil {
 				continue
 			}
 			switch r.IntN(4) {
 			case 0:
-				_, err = b.UpdateOperation(ctx, b.Alice, o.ID, o.Version, entries.OperationPatch{Amount: &value})
+				_, err = b.Entries.UpdateOperation(ctx, b.Alice, o.ID, o.Version, entries.OperationPatch{Amount: &value})
 			case 1:
 				d := terms.Date(day())
-				_, err = b.UpdateOperation(ctx, b.Alice, o.ID, o.Version, entries.OperationPatch{BookedOn: entries.Set(&d)})
+				_, err = b.Entries.UpdateOperation(ctx, b.Alice, o.ID, o.Version, entries.OperationPatch{BookedOn: entries.Set(&d)})
 			case 2:
-				_, err = b.DeleteOperation(ctx, b.Alice, o.ID, o.Version)
+				_, err = b.Entries.DeleteOperation(ctx, b.Alice, o.ID, o.Version)
 			default:
-				_, err = b.Transition(ctx, b.Alice, o.ID, o.Version, []string{"cancel", "restore", "clear", "unclear"}[r.IntN(4)])
+				_, err = b.Entries.Transition(ctx, b.Alice, o.ID, o.Version, []string{"cancel", "restore", "clear", "unclear"}[r.IntN(4)])
 			}
 		case 4:
 			if next, e := b.NextUndo(ctx, b.Alice); e == nil && next.Possible {
@@ -475,28 +475,28 @@ func TestRandomStatements(t *testing.T) {
 			refs++
 			b.Exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Joint, ledgertest.IbanJoint)
 			p := b.PreviewFile(b.Alice, file)
-			_, err = b.CommitImport(ctx, b.Alice, p.Digest)
+			_, err = b.Imports.CommitImport(ctx, b.Alice, p.Digest)
 		case 6, 7:
 			if draft == uuid.Nil() {
-				_, err = b.OpenStatement(ctx, b.Alice, b.Joint, entries.StatementInput{To: day(), Closing: value})
+				_, err = b.Entries.OpenStatement(ctx, b.Alice, b.Joint, entries.StatementInput{To: day(), Closing: value})
 				break
 			}
 			var v entries.StatementView
-			if v, err = b.GetStatement(ctx, b.Alice, draft); err != nil {
+			if v, err = b.Entries.GetStatement(ctx, b.Alice, draft); err != nil {
 				break
 			}
 			if len(v.Lines) > 0 && r.IntN(3) > 0 {
-				_, err = b.Tick(ctx, b.Alice, draft, []uuid.UUID{v.Lines[r.IntN(len(v.Lines))].Operation.ID}, r.IntN(3) > 0)
+				_, err = b.Entries.Tick(ctx, b.Alice, draft, []uuid.UUID{v.Lines[r.IntN(len(v.Lines))].Operation.ID}, r.IntN(3) > 0)
 			} else if !v.Gap.Amount.IsZero() {
 				var o entries.StatementView
-				o, err = b.AdjustStatement(ctx, b.Alice, draft, v.Gap)
+				o, err = b.Entries.AdjustStatement(ctx, b.Alice, draft, v.Gap)
 				if err == nil {
 					ids = append(ids, o.Lines[0].Operation.ID)
 				}
 			}
 		case 8, 9:
 			if draft != uuid.Nil() {
-				if _, err = b.CloseStatement(ctx, b.Alice, draft); err == nil {
+				if _, err = b.Entries.CloseStatement(ctx, b.Alice, draft); err == nil {
 					validated++
 					statements = append(statements, draft)
 				}
@@ -507,13 +507,13 @@ func TestRandomStatements(t *testing.T) {
 				id = pick(statements)
 			}
 			if id != uuid.Nil() {
-				if _, err = b.UnlockStatement(ctx, b.Alice, id); err == nil {
+				if _, err = b.Entries.UnlockStatement(ctx, b.Alice, id); err == nil {
 					unlocked++
 				}
 			}
 		case 11:
 			if draft != uuid.Nil() && r.IntN(3) == 0 {
-				err = b.DropStatement(ctx, b.Alice, draft)
+				err = b.Entries.DropStatement(ctx, b.Alice, draft)
 			}
 		}
 		// A refusal is fine; a failure without a code is not.
