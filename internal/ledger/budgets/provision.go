@@ -1,4 +1,4 @@
-package ledger
+package budgets
 
 import (
 	"context"
@@ -134,7 +134,7 @@ func (s *Service) PayProvision(ctx context.Context, who store.Who, id uuid.UUID,
 		}
 		if err := base.One(ctx, tx, `UPDATE goal SET `+keepPrevious+`, set_aside = $2::text::numeric, due = $3::text::date,
 			target = CASE WHEN $4 THEN $5::text::numeric ELSE target END WHERE space_id = `+base.CurSpace+` AND id = $1`,
-			id, left.Text('f'), string(Day2date(due)), in.Retarget, in.Amount.String()); err != nil {
+			id, left.Text('f'), string(DateOf(due)), in.Retarget, in.Amount.String()); err != nil {
 			return err
 		}
 		return RecordOwnTx(ctx, tx, seq, who, "goal", id, "update", map[string]any{"paid": in.Amount})

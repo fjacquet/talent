@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/money"
@@ -30,9 +31,9 @@ func rhythmReport(month time.Time, flows []*flow, first map[string]int, sums []m
 	for _, currency := range slices.Sorted(maps.Keys(hand)) {
 		months := 0
 		if start, ok := first[currency]; ok {
-			months = max(min(MonthNumber(month)-start, rhythmMonths), 0)
+			months = max(min(budgets.MonthNumber(month)-start, rhythmMonths), 0)
 		}
-		r, err := rhythm(currency, months, MonthNumber(month), hand[currency], sums, categories, fixed)
+		r, err := rhythm(currency, months, budgets.MonthNumber(month), hand[currency], sums, categories, fixed)
 		if errors.Is(err, money.ErrAmount) {
 			out.OutOfRange = append(out.OutOfRange, currency)
 			continue

@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/loans"
@@ -67,6 +68,15 @@ type (
 	LoanTransfer    = loans.LoanTransfer
 	LoanView        = loans.LoanView
 	Recorded        = loans.Recorded
+	Budget          = budgets.Budget
+	BudgetInput     = budgets.BudgetInput
+	BudgetPatch     = budgets.BudgetPatch
+	GoalBook        = budgets.GoalBook
+	GoalInput       = budgets.GoalInput
+	LineInput       = budgets.LineInput
+	LinePatch       = budgets.LinePatch
+	Payment         = budgets.Payment
+	RunningQuery    = budgets.RunningQuery
 )
 
 // Set gives a field of a patch a value; nil clears it.

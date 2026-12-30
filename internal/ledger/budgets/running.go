@@ -1,4 +1,4 @@
-package ledger
+package budgets
 
 import (
 	"context"
@@ -72,7 +72,7 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 	if _, err := money.Parse("0", q.Currency); err != nil {
 		return out, base.Invalid("currency")
 	}
-	w, err := s.Selection(q.From, q.To)
+	w, err := s.entries.Selection(q.From, q.To)
 	if err != nil {
 		return out, err
 	}
@@ -135,7 +135,7 @@ func daysRunning(byDay map[time.Time]*apd.Decimal, from terms.Date, last time.Ti
 			}
 		}
 	}
-	out := Running{From: Day2date(first), To: Day2date(last), Points: []NetWorthPoint{}}
+	out := Running{From: DateOf(first), To: DateOf(last), Points: []NetWorthPoint{}}
 	if first.After(last) {
 		out.To = out.From
 	}
@@ -153,7 +153,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	if err != nil {
 		return err
 	}
-	want := slices.IndexFunc(b.Lines, func(l budgetLine) bool { return l.ID == *q.Line })
+	want := slices.IndexFunc(b.Lines, func(l Line) bool { return l.ID == *q.Line })
 	if want < 0 {
 		return terms.ErrNotFound
 	}
@@ -179,7 +179,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 
 // lineRunning is the running total of the line want of b, in its period that holds asOf, from the posted
 // entries of the budget.
-func lineRunning(b *budgetRow, want int, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, asOf, today time.Time) (Running, error) {
+func lineRunning(b *Row, want int, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, asOf, today time.Time) (Running, error) {
 	out := Running{Points: []NetWorthPoint{}}
 	l := b.Lines[want]
 	k := l.shown(asOf)
@@ -200,7 +200,7 @@ func lineRunning(b *budgetRow, want int, parents map[uuid.UUID]uuid.UUID, entrie
 		return out, err
 	}
 	out.Planned = AsMoney(&amount, b.Currency)
-	out.From, out.To = Day2date(first), Day2date(last)
+	out.From, out.To = DateOf(first), DateOf(last)
 	// A period that has not begun has no day to show.
 	if !first.After(today) {
 		out.Points = addedUp(byDay, first, last, b.Currency)
@@ -239,7 +239,7 @@ func addedUp(byDay map[time.Time]*apd.Decimal, first, last time.Time, currency s
 		days = base.BackTo(first, last, base.StepDays[step].Days)
 	}
 	for i, total := range totalsAt(byDay, days) {
-		points = append(points, NetWorthPoint{Date: Day2date(days[i]), Balance: AsMoney(&total, currency)})
+		points = append(points, NetWorthPoint{Date: DateOf(days[i]), Balance: AsMoney(&total, currency)})
 	}
 	return points
 }

@@ -1,4 +1,4 @@
-package ledger
+package budgets
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 
 // Savings goals: a target that the balance of an account fills. Each is its owner's alone, and needs
 // the account to be read. Several on one account divide it by what is set aside for each: one franc
-// never counts twice. A goal that comes back every few months is a provision (budget_provision.go).
+// never counts twice. A goal that comes back every few months is a provision (provision.go).
 
 // GoalInput says what a goal is.
 type GoalInput struct {
@@ -213,7 +213,7 @@ func (g Goal) pace(saved apd.Decimal, short bool, gained *apd.Decimal, today tim
 	if err != nil || n > 1200 {
 		return g, nil
 	}
-	day := Day2date(base.AddMonths(today, int(n)))
+	day := DateOf(base.AddMonths(today, int(n)))
 	g.Arrival = &day
 	return g, nil
 }

@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
@@ -612,9 +613,9 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 		}
 		for _, l := range b.Lines {
 			line := ExportBudgetLine{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit,
-				Starts: Day2date(l.Starts), Carry: l.Carry, Amounts: []ExportAmount{}}
+				Starts: budgets.DateOf(l.Starts), Carry: l.Carry, Amounts: []ExportAmount{}}
 			if l.Ends != nil {
-				end := Day2date(*l.Ends)
+				end := budgets.DateOf(*l.Ends)
 				line.Ends = &end
 			}
 			for _, a := range l.Amounts {
@@ -622,7 +623,7 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 				if err != nil {
 					return nil, err
 				}
-				line.Amounts = append(line.Amounts, ExportAmount{Day2date(a.From), m})
+				line.Amounts = append(line.Amounts, ExportAmount{budgets.DateOf(a.From), m})
 			}
 			x.Lines = append(x.Lines, line)
 		}

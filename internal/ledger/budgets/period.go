@@ -1,4 +1,4 @@
-package ledger
+package budgets
 
 import (
 	"slices"
@@ -13,15 +13,16 @@ import (
 
 // The periods of a budget, the line that takes each entry, and what is carried over. No database here.
 
-// budgetAmount is what a line allows in each period from the one that starts on from.
-type budgetAmount struct {
+// Amount is what a line allows in each period from the one that starts on from.
+type Amount struct {
 	// From is the day the amount applies from.
 	From time.Time
 	// Amount is what a line may spend, or expects, in one period.
 	Amount apd.Decimal
 }
 
-type budgetLine struct {
+// Line is a line of a budget as the tables hold it, with its amounts.
+type Line struct {
 	ID uuid.UUID
 	// Category is nil for the line of the others.
 	Category *uuid.UUID
@@ -34,7 +35,7 @@ type budgetLine struct {
 	// Ends is a day of the last period; nil without one.
 	Ends *time.Time
 	// Amounts is ordered by from.
-	Amounts []budgetAmount
+	Amounts []Amount
 }
 
 // budgetEntry is what the category lines of one day add up to, for one category, side and shift.
@@ -56,7 +57,7 @@ func sideName(spent bool) string {
 	return "received"
 }
 
-func (l budgetLine) months() int {
+func (l Line) months() int {
 	if l.Unit == "year" {
 		return 12 * l.Every
 	}
@@ -65,7 +66,7 @@ func (l budgetLine) months() int {
 
 // periodStart is the first day of period k; period 0 starts with the line. Each is counted from the
 // start, so that 31 January gives 28 February and then 31 March.
-func (l budgetLine) periodStart(k int) time.Time {
+func (l Line) periodStart(k int) time.Time {
 	if l.Unit == "week" {
 		return l.Starts.AddDate(0, 0, 7*l.Every*k)
 	}
@@ -73,7 +74,7 @@ func (l budgetLine) periodStart(k int) time.Time {
 }
 
 // periodAt is the number of the period that holds d, negative before the start.
-func (l budgetLine) periodAt(d time.Time) int {
+func (l Line) periodAt(d time.Time) int {
 	var k int
 	if l.Unit == "week" {
 		k = int(d.Sub(l.Starts).Hours()/24) / (7 * l.Every)
@@ -89,12 +90,12 @@ func (l budgetLine) periodAt(d time.Time) int {
 	return k
 }
 
-func (l budgetLine) activeAt(k int) bool {
+func (l Line) activeAt(k int) bool {
 	return k >= 0 && (l.Ends == nil || !l.periodStart(k).After(*l.Ends))
 }
 
 // amountAt is what period k allows.
-func (l budgetLine) amountAt(k int) (out apd.Decimal) {
+func (l Line) amountAt(k int) (out apd.Decimal) {
 	start := l.periodStart(k)
 	for _, a := range l.Amounts {
 		if a.From.After(start) {
@@ -106,7 +107,7 @@ func (l budgetLine) amountAt(k int) (out apd.Decimal) {
 }
 
 // carried is what the periods before k leave to it: what they allowed less what was spent, without end.
-func (l budgetLine) carried(k int, spent map[int]*apd.Decimal) (out apd.Decimal) {
+func (l Line) carried(k int, spent map[int]*apd.Decimal) (out apd.Decimal) {
 	if !l.Carry {
 		return out
 	}
@@ -122,26 +123,26 @@ func (l budgetLine) carried(k int, spent map[int]*apd.Decimal) (out apd.Decimal)
 
 // setAmount gives the amounts of the line after a change at period k: "period" for it alone, "from" for
 // it and those that follow, "all" for every one.
-func setAmount(l budgetLine, k int, amount apd.Decimal, scope string) []budgetAmount {
+func setAmount(l Line, k int, amount apd.Decimal, scope string) []Amount {
 	at := l.periodStart(k)
 	if scope == "all" {
-		return []budgetAmount{{l.Starts, amount}}
+		return []Amount{{l.Starts, amount}}
 	}
-	out := slices.DeleteFunc(slices.Clone(l.Amounts), func(a budgetAmount) bool {
+	out := slices.DeleteFunc(slices.Clone(l.Amounts), func(a Amount) bool {
 		return a.From.Equal(at) || scope == "from" && a.From.After(at)
 	})
-	out = append(out, budgetAmount{at, amount})
+	out = append(out, Amount{at, amount})
 	next := l.periodStart(k + 1)
-	if scope == "period" && !slices.ContainsFunc(out, func(a budgetAmount) bool { return a.From.Equal(next) }) {
-		out = append(out, budgetAmount{next, l.amountAt(k + 1)})
+	if scope == "period" && !slices.ContainsFunc(out, func(a Amount) bool { return a.From.Equal(next) }) {
+		out = append(out, Amount{next, l.amountAt(k + 1)})
 	}
-	slices.SortFunc(out, func(a, b budgetAmount) int { return a.From.Compare(b.From) })
+	slices.SortFunc(out, func(a, b Amount) int { return a.From.Compare(b.From) })
 	return out
 }
 
 // assign gives the one line that takes an entry, and the period: the line of its category, else that of
 // the parent, else that of the others, among those that have a period for it. -1 when none has.
-func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) (line, period int) {
+func assign(lines []Line, parents map[uuid.UUID]uuid.UUID, e budgetEntry) (line, period int) {
 	wanted := []*uuid.UUID{nil}
 	if e.category != nil {
 		wanted = []*uuid.UUID{e.category, nil}
@@ -191,12 +192,12 @@ func monthly(lines []LineStatus) (from, to terms.Date, in []uuid.UUID) {
 }
 
 // status is the line as it stands on asOf, without its figures.
-func (l budgetLine) status(asOf time.Time) LineStatus {
+func (l Line) status(asOf time.Time) LineStatus {
 	k := l.shown(asOf)
-	out := LineStatus{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit, Starts: Day2date(l.Starts),
-		Carry: l.Carry, Active: l.activeAt(l.periodAt(asOf)), From: Day2date(l.periodStart(k)), To: Day2date(l.periodStart(k+1).AddDate(0, 0, -1))}
+	out := LineStatus{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit, Starts: DateOf(l.Starts),
+		Carry: l.Carry, Active: l.activeAt(l.periodAt(asOf)), From: DateOf(l.periodStart(k)), To: DateOf(l.periodStart(k+1).AddDate(0, 0, -1))}
 	if l.Ends != nil {
-		end := Day2date(*l.Ends)
+		end := DateOf(*l.Ends)
 		out.Ends = &end
 	}
 	return out
@@ -210,14 +211,14 @@ func outsideDays(shown []LineStatus, asOf time.Time) (first, last time.Time) {
 		first = time.Date(asOf.Year(), asOf.Month(), 1, 0, 0, 0, 0, time.UTC)
 		return first, first.AddDate(0, 1, -1)
 	}
-	// Both are dates that Day2date wrote.
+	// Both are dates that DateOf wrote.
 	first, _ = time.Parse(time.DateOnly, string(from))
 	last, _ = time.Parse(time.DateOnly, string(to))
 	return first, last
 }
 
 // isOutside: spent, taken by no line, and its day moved by its shift in months lies from first to last.
-func isOutside(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry, first, last time.Time) bool {
+func isOutside(lines []Line, parents map[uuid.UUID]uuid.UUID, e budgetEntry, first, last time.Time) bool {
 	day := base.AddMonths(e.day, e.shift)
 	if day.Before(e.floor) {
 		day = e.floor
@@ -226,7 +227,7 @@ func isOutside(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntr
 	return i < 0 && e.spent && !day.Before(first) && !day.After(last)
 }
 
-func outsideBetween(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, first, last time.Time) (out apd.Decimal) {
+func outsideBetween(lines []Line, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, first, last time.Time) (out apd.Decimal) {
 	for _, e := range entries {
 		if isOutside(lines, parents, e, first, last) {
 			_, _ = base.Sum.Add(&out, &out, &e.value)
@@ -264,7 +265,7 @@ func budgetMonth(currency string, shown []LineStatus) *BudgetMonth {
 }
 
 // spread adds up, per line and period, the entries that a line takes.
-func spread(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry) []map[int]*apd.Decimal {
+func spread(lines []Line, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry) []map[int]*apd.Decimal {
 	out := make([]map[int]*apd.Decimal, len(lines))
 	for i := range out {
 		out[i] = map[int]*apd.Decimal{}
