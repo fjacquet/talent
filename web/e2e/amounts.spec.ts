@@ -1,10 +1,9 @@
 // One word, one figure: what one may spend includes what is carried, and what is left takes off the planned.
 import { account, call, categories, day, operation, spaceId, start } from './app'
 import { expect, test } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH' })
-
-const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 
 /** Two months back, on a day that every month has: two periods are over and nothing was spent in them. */
 const start2 = () => {

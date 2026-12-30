@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, day, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH' })
 
@@ -22,8 +23,6 @@ async function check(page: Page, screen: string) {
   await page.setViewportSize(size)
   await page.emulateMedia({ colorScheme: 'light' })
 }
-
-const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
 
 test('securities: a purchase in fractions, a taxed dividend, a price and the undo', async ({ page, server, authenticator: _ }) => {
   test.setTimeout(240_000)

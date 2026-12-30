@@ -1,11 +1,10 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
 import { button, expect, test, title, toScreen } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH' })
 
-/** Amounts as read: any kind of space is a space. */
-const amount = (text: string) => new RegExp(text.replace(/[+]/g, '\\$&').replace(/ /g, '\\s'))
 const card = (page: Page, name: string) => page.locator('.account').filter({ hasText: name })
 const totals = (page: Page) => page.locator('.totals .money')
 

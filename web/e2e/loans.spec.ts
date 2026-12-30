@@ -1,10 +1,9 @@
 // A loan from its creation to an instalment recorded and taken back.
 import { accessible, account, call, day, spaceId, start } from './app'
 import { button, expect, test } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
-
-const amount = (text: string) => new RegExp(text.replace(/ /g, '\\s').replace(/’/g, '.'))
 
 test('a loan: its terms, its table, an instalment recorded, undone, and said late', async ({ page, server, authenticator: _ }) => {
   test.slow()

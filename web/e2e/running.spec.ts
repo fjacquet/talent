@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, operation, spaceId, start } from './app'
 import { expect, test, type Server } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
 
@@ -20,7 +21,6 @@ async function shot(page: Page, name: string) {
   await page.setViewportSize({ width: 390, height: 844 })
 }
 
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv')
 /** The first day of the month `back` months ago. */
 const monthsAgo = (back: number) => {

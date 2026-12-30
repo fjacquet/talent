@@ -1,13 +1,13 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, member, share, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
 type Op = { account_id: string; amount: { amount: string; currency: string }; splits: { kind: string; category_id?: string; amount: { amount: string } }[] }
 
 const entered = async (page: Page, space: string) => (await call<{ operations: Op[] }>(page, 'GET', `/spaces/${space}/operations`)).operations
-const amount = (text: string) => new RegExp(text.replace(/\+/g, '\\+').replace(/ /g, '\\s'))
 const preview = (page: Page) => page.locator('.written li')
 const save = (page: Page) => button(page, 'Enregistrer le virement')
 
@@ -35,7 +35,7 @@ test('one currency, with a fee', async ({ page, server, authenticator: _ }) => {
   await page.getByLabel('Frais', { exact: true }).fill('2,50')
   await expect(page.getByLabel('Catégorie des frais')).toHaveValue(c['Frais Bancaires'])
   await expect(page.getByLabel('Montant reçu')).toHaveCount(0)
-  await expect(preview(page)).toHaveText([amount('Courant.*−500,00 CHF.*frais.*2,50 CHF.*Frais Bancaires'), amount('Épargne.*+497,50 CHF')])
+  await expect(preview(page)).toHaveText([amount('Courant', '−500,00 CHF', 'frais', '2,50 CHF', 'Frais Bancaires'), amount('Épargne', '+497,50 CHF')])
   await save(page).click()
   await expect(page.getByText('Virement enregistré : 500,00')).toBeVisible()
   const ops = await entered(page, space)
@@ -55,7 +55,7 @@ test('two currencies', async ({ page, server, authenticator: _ }) => {
   const rate = page.locator('.ratebox')
   await expect(rate).toContainText('1 CHF = 1,0695 EUR')
   await expect(rate).toContainText(amount('532,10 EUR reçus ÷ 497,50 CHF convertis'))
-  await expect(preview(page)).toHaveText([amount('Courant.*−500,00 CHF'), amount('Euros.*+532,10 EUR')])
+  await expect(preview(page)).toHaveText([amount('Courant', '−500,00 CHF'), amount('Euros', '+532,10 EUR')])
   await save(page).click()
   await expect(page.getByText('Virement enregistré')).toBeVisible()
   expect((await entered(page, space)).map((o) => [o.account_id, o.amount.currency, o.amount.amount]).sort()).toEqual(
@@ -163,7 +163,7 @@ test('correct an exchange from either side', async ({ page, server, authenticato
   await expect(page.getByLabel('Montant reçu')).toHaveValue('532,10')
   await page.getByLabel('Montant envoyé').fill('510')
   await page.getByLabel('Frais', { exact: true }).fill('2')
-  await expect(preview(page)).toHaveText([amount('Courant.*−510,00 CHF'), amount('Euros.*+532,10 EUR')])
+  await expect(preview(page)).toHaveText([amount('Courant', '−510,00 CHF'), amount('Euros', '+532,10 EUR')])
   await button(page, 'Enregistrer').click()
   await expect(page.locator('.toast')).toContainText('Enregistré')
   expect(await amounts()).toEqual([[courant, '-510.00'], [euros, '532.10']].sort())
@@ -172,7 +172,7 @@ test('correct an exchange from either side', async ({ page, server, authenticato
   await expect(page.getByLabel('Montant envoyé')).toHaveValue('510,00')
   await expect(page.getByLabel('Frais', { exact: true })).toHaveValue('2,00')
   await page.getByLabel('Montant reçu').fill('540')
-  await expect(preview(page)).toHaveText([amount('Courant.*−510,00 CHF'), amount('Euros.*+540,00 EUR')])
+  await expect(preview(page)).toHaveText([amount('Courant', '−510,00 CHF'), amount('Euros', '+540,00 EUR')])
   await button(page, 'Enregistrer').click()
   await expect(page.locator('.toast')).toContainText('Enregistré')
   expect(await amounts()).toEqual([[courant, '-510.00'], [euros, '540.00']].sort())

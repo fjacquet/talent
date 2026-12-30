@@ -1,12 +1,11 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, member, operation, share, spaceId, start } from './app'
 import { button, expect, test, title, type Server, toScreen } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
-/** Amounts as read: any kind of space is a space. */
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s'))
 const rows = (page: Page) => page.locator('li.op')
 const row = (page: Page, text: string | RegExp) => rows(page).filter({ hasText: text })
 const summary = (page: Page) => page.locator('.summary')

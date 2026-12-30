@@ -2,10 +2,10 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, day, operation, spaceId, start } from './app'
 import { button, expect, test, title, toScreen } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 const rows = (page: Page) => page.locator('.ops li')
 const summary = (page: Page) => page.locator('.summary')
 const dialog = (page: Page) => page.getByRole('dialog')
