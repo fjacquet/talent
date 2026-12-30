@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -92,7 +93,7 @@ func (r *ImportRule) check() error {
 		return base.Invalid("max")
 	}
 	var err error
-	if r.Payee, err = CleanPayee(r.Payee); err != nil {
+	if r.Payee, err = names.CleanPayee(r.Payee); err != nil {
 		return err
 	}
 	if r.Payee == "" && r.Category == nil && !r.Excluded {
@@ -191,7 +192,7 @@ func isMember(ctx context.Context, tx pgx.Tx) error {
 }
 
 // allowed checks what a rule names: an account the caller may edit, a category of the right side.
-func (s *Service) allowed(ctx context.Context, tx pgx.Tx, r ImportRule) (category Category, err error) {
+func (s *Service) allowed(ctx context.Context, tx pgx.Tx, r ImportRule) (category names.Category, err error) {
 	if r.Account != nil {
 		if err := s.db.Require(ctx, tx, *r.Account, terms.LevelEdit); err != nil {
 			return category, err
@@ -200,11 +201,11 @@ func (s *Service) allowed(ctx context.Context, tx pgx.Tx, r ImportRule) (categor
 	if r.Category == nil {
 		return category, nil
 	}
-	rows, err := tx.Query(ctx, SelectCategories+" AND id = $1", *r.Category)
+	rows, err := tx.Query(ctx, names.SelectCategories+" AND id = $1", *r.Category)
 	if err != nil {
 		return category, err
 	}
-	category, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Category])
+	category, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[names.Category])
 	// Another family's or a gone one: the same answer as for none.
 	if errors.Is(err, pgx.ErrNoRows) {
 		return category, terms.ErrNotFound
@@ -229,7 +230,7 @@ func filable(editable map[uuid.UUID]editableAccount, only *uuid.UUID) (accounts 
 
 // refile is what r makes of the filing of c, and whether that changes anything. name is the payee that
 // the rule gives, "" for none; refund is what the line of the operation says now.
-func (r ImportRule) refile(c RuleChange, name string, category Category, refund bool) (RuleChange, bool) {
+func (r ImportRule) refile(c RuleChange, name string, category names.Category, refund bool) (RuleChange, bool) {
 	c.After = c.Before
 	if r.Category != nil {
 		c.After.Category = r.Category
@@ -246,7 +247,7 @@ func (r ImportRule) refile(c RuleChange, name string, category Category, refund 
 // are plain ones, with one category line, on an open account the caller edits, and not locked. Of a rule
 // there already, id, those a person filed by hand after it was made are left as they are. All that is
 // matched comes in one reading, however large the books.
-func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRule, category Category) (out []RuleChange, err error) {
+func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRule, category names.Category) (out []RuleChange, err error) {
 	editable, err := s.editableAccounts(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -256,7 +257,7 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 	name := r.Payee
 	if name != "" {
 		var payee uuid.UUID
-		if err := tx.QueryRow(ctx, PayeeByName("$1"), name).Scan(&payee, &name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.QueryRow(ctx, names.PayeeByName("$1"), name).Scan(&payee, &name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
 	}
@@ -481,7 +482,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 			l.Excluded = to.Excluded
 			if to.Payee != o.Payee {
 				if _, there := named[to.Payee]; !there {
-					if named[to.Payee], stored[to.Payee], err = ResolvePayeeTx(ctx, tx, to.Payee); err != nil {
+					if named[to.Payee], stored[to.Payee], err = names.ResolvePayeeTx(ctx, tx, to.Payee); err != nil {
 						return err
 					}
 				}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -75,11 +76,11 @@ func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, 
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, SelectCategories)
+		rows, err := tx.Query(ctx, names.SelectCategories)
 		if err != nil {
 			return err
 		}
-		categories, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+		categories, err := pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category])
 		if err != nil {
 			return err
 		}

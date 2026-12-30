@@ -14,6 +14,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
@@ -416,9 +417,9 @@ func (s *Service) chargeCategory(d *importDraft, charge string) *uuid.UUID {
 	var marked []string
 	switch charge {
 	case "tax":
-		marked = s.Marked(func(c StartingCategory) *bool { return c.Withholding })
+		marked = s.Marked(func(c names.StartingCategory) *bool { return c.Withholding })
 	case "income":
-		marked = s.Marked(func(c StartingCategory) *bool { return c.Dividends })
+		marked = s.Marked(func(c names.StartingCategory) *bool { return c.Dividends })
 	case "fee":
 		if d.fees != uuid.Nil() {
 			return &d.fees

@@ -10,6 +10,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -17,7 +18,7 @@ import (
 
 // rhythmReport gives the average month before month of each currency at hand. first is the first whole
 // month of each, as monthNumber gives it.
-func rhythmReport(month time.Time, flows []*flow, first map[string]int, sums []monthSum, categories []Category,
+func rhythmReport(month time.Time, flows []*flow, first map[string]int, sums []monthSum, categories []names.Category,
 	fixed map[uuid.UUID]bool) (out RhythmReport, err error) {
 	out.Currencies = []Rhythm{}
 	hand := map[string]*apd.Decimal{}
@@ -45,7 +46,7 @@ func rhythmReport(month time.Time, flows []*flow, first map[string]int, sums []m
 }
 
 // rhythm averages the months whole months before the month end, a month being a number as monthNumber gives.
-func rhythm(currency string, months, end int, hand *apd.Decimal, sums []monthSum, categories []Category, fixed map[uuid.UUID]bool) (out Rhythm, err error) {
+func rhythm(currency string, months, end int, hand *apd.Decimal, sums []monthSum, categories []names.Category, fixed map[uuid.UUID]bool) (out Rhythm, err error) {
 	out = Rhythm{Currency: currency, Months: months, Rising: []Rise{}}
 	if out.AtHand, err = money.Round(*hand, currency); err != nil || months < fewest {
 		return out, err

@@ -4,11 +4,12 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 )
 
 // underAliases puts the rows of payees that one alias takes under a row of their own, a single one too: two
 // periods are then compared alike. bad gets the currencies of the sums that no amount can hold.
-func underAliases(rows map[spendingKey]ReportRow, index AliasIndex, bad map[string]bool) (map[spendingKey]ReportRow, map[spendingKey][]ReportRow) {
+func underAliases(rows map[spendingKey]ReportRow, index names.AliasIndex, bad map[string]bool) (map[spendingKey]ReportRow, map[spendingKey][]ReportRow) {
 	out, children, names := map[spendingKey]ReportRow{}, map[spendingKey][]ReportRow{}, map[uuid.UUID]string{}
 	for k, row := range rows {
 		if a := index.Of(row.Name); row.ID != nil && a != nil {

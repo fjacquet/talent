@@ -1,4 +1,4 @@
-package ledger
+package names
 
 import "github.com/fjacquet/talent/internal/ledger/internal/base"
 

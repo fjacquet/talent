@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
@@ -189,9 +190,9 @@ type importDraft struct {
 	moves            []openingMove
 	positions        []*importPosition
 	earlier          map[string]string // starts moved back, as answered
-	categories       map[uuid.UUID]Category
-	ordered          []Category // by id
-	names            *KnownNames
+	categories       map[uuid.UUID]names.Category
+	ordered          []names.Category // by id
+	names            *names.KnownNames
 	own              []ImportRule    // those of the caller, the winner first
 	members          map[string]bool // words of the names of the family, when suggestions are offered
 	suggestable      int             // merchants without category, when suggestions are offered
@@ -243,7 +244,7 @@ func sourceOf(format string, mapping []byte) string {
 }
 
 func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
-	d := &importDraft{categories: map[uuid.UUID]Category{}}
+	d := &importDraft{categories: map[uuid.UUID]names.Category{}}
 	var mapping []byte
 	err := tx.QueryRow(ctx, "SELECT id, format, file_name, mapping FROM import WHERE space_id = "+base.CurSpace+
 		" AND author = "+base.CurUser+" AND state = 'preview'").Scan(&d.id, &d.format, &d.fileName, &mapping)
@@ -275,11 +276,11 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 
-	rows, err := tx.Query(ctx, SelectCategories+" ORDER BY id")
+	rows, err := tx.Query(ctx, names.SelectCategories+" ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category])
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +294,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if d.own, err = rules(ctx, tx); err != nil {
 		return nil, err
 	}
-	d.names, err = LoadKnownTx(ctx, tx)
+	d.names, err = names.LoadKnownTx(ctx, tx)
 	return d, err
 }
 
@@ -386,7 +387,7 @@ func (d *importDraft) addRow(r *importRow) {
 }
 
 // setCategories takes the categories of the family, by id. That of fees is the first with its icon.
-func (d *importDraft) setCategories(list []Category) {
+func (d *importDraft) setCategories(list []names.Category) {
 	d.ordered = list
 	for _, c := range list {
 		d.categories[c.ID] = c

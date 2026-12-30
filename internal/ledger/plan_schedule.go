@@ -13,6 +13,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -287,7 +288,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 		// Without its id, by its name; else it is still to be made.
 		if x.PayeeID == nil && x.Payee != "" {
 			var id uuid.UUID
-			err := tx.QueryRow(ctx, PayeeByName("$1"), x.Payee).Scan(&id, &x.Payee)
+			err := tx.QueryRow(ctx, names.PayeeByName("$1"), x.Payee).Scan(&id, &x.Payee)
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue
 			}
@@ -325,7 +326,7 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day terms
 	}
 	for _, o := range ops {
 		if o.PayeeID == nil {
-			if o.PayeeID, o.Payee, err = ResolvePayeeTx(ctx, tx, o.Payee); err != nil {
+			if o.PayeeID, o.Payee, err = names.ResolvePayeeTx(ctx, tx, o.Payee); err != nil {
 				return nil, err
 			}
 		}
@@ -516,7 +517,7 @@ func keep(ctx context.Context, tx pgx.Tx, se *series, had *Template, payee strin
 	}
 	if payee != "" && t.PayeeID == nil {
 		var err error
-		t.PayeeID, t.Payee, err = ResolvePayeeTx(ctx, tx, payee)
+		t.PayeeID, t.Payee, err = names.ResolvePayeeTx(ctx, tx, payee)
 		return err
 	}
 	return nil

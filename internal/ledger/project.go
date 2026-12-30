@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -207,9 +208,9 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		changed = 0
-		var to Category
+		var to names.Category
 		if f.Category.Value != nil {
-			if to, err = CategoryTx(ctx, tx, *f.Category.Value); errors.Is(err, terms.ErrNotFound) {
+			if to, err = names.CategoryTx(ctx, tx, *f.Category.Value); errors.Is(err, terms.ErrNotFound) {
 				return base.Invalid("category_id")
 			} else if err != nil {
 				return err

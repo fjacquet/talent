@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -91,7 +92,7 @@ func scanLine(row pgx.CollectableRow) (l OpenLine, err error) {
 	if payee == "" {
 		payee = l.Text
 	}
-	if l.Payee, err = CleanPayee(statement.CleanPayee(payee)); err != nil {
+	if l.Payee, err = names.CleanPayee(statement.CleanPayee(payee)); err != nil {
 		l.Payee = "" // a text too long to be a name
 	}
 	var err1, err2 error
@@ -430,7 +431,7 @@ func (s *Service) Match(ctx context.Context, who store.Who, id uuid.UUID, in []L
 
 // OperationFromLine enters what is left of a line as an operation linked to it.
 func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.UUID, in FromLineInput) (out Operation, err error) {
-	payee, err := CleanPayee(in.Payee)
+	payee, err := names.CleanPayee(in.Payee)
 	if err != nil {
 		return out, err
 	}
@@ -454,7 +455,7 @@ func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.
 		}
 		split := Split{ID: uuid.NewV7(), Kind: "category", Category: in.Category, Amount: line.Left}
 		if in.Category != nil {
-			c, err := CategoryTx(ctx, tx, *in.Category)
+			c, err := names.CategoryTx(ctx, tx, *in.Category)
 			if errors.Is(err, terms.ErrNotFound) {
 				return base.Invalid("category_id")
 			}
@@ -464,7 +465,7 @@ func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.
 			split.Refund = c.Sense == "expense" && line.Left.Amount.Sign() > 0
 		}
 		o.Splits = []Split{split}
-		if o.PayeeID, o.Payee, err = ResolvePayeeTx(ctx, tx, payee); err != nil {
+		if o.PayeeID, o.Payee, err = names.ResolvePayeeTx(ctx, tx, payee); err != nil {
 			return err
 		}
 		if err := s.relink(ctx, tx, seq, "create", nil, &o, []opLink{{id, line.Left.String(), "manual"}}); err != nil {

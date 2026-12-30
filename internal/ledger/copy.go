@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -26,9 +27,9 @@ const (
 type Copy struct {
 	User uuid.UUID `json:"user"`
 	Accounts
-	Categories []Category        `json:"categories"`
-	Payees     []PayeeSuggestion `json:"payees"`
-	Operations []Operation       `json:"operations"`
+	Categories []names.Category        `json:"categories"`
+	Payees     []names.PayeeSuggestion `json:"payees"`
+	Operations []Operation             `json:"operations"`
 	// From is the day from which every operation is there.
 	From terms.Date `json:"from"`
 }
@@ -48,11 +49,11 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		if err = out.Accounts.sum(); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, SelectCategories+" ORDER BY name, id")
+		rows, err := tx.Query(ctx, names.SelectCategories+" ORDER BY name, id")
 		if err != nil {
 			return err
 		}
-		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category]); err != nil {
+		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category]); err != nil {
 			return err
 		}
 		s.Translate(out.Categories)

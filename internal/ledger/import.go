@@ -17,6 +17,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -912,14 +913,14 @@ func (d *importDraft) answerRows(ctx context.Context, tx pgx.Tx, choices []RowCh
 			return nil, base.Invalid("rows")
 		}
 		if p := c.Choice.Payee; p != nil {
-			clean, err := CleanPayee(*p)
+			clean, err := names.CleanPayee(*p)
 			if err != nil {
 				return nil, err
 			}
 			c.Choice.Payee = &clean
 		}
 		if id := c.Choice.Category.Value; id != nil {
-			if _, err := CategoryTx(ctx, tx, *id); err != nil {
+			if _, err := names.CategoryTx(ctx, tx, *id); err != nil {
 				return nil, base.Invalid("category_id")
 			}
 		}

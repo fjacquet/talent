@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -77,7 +78,7 @@ func (s *Service) exportNames(ctx context.Context, tx pgx.Tx, doc *Document) (er
 		return err
 	}, "SELECT id, name, amount::text, currency, closed_at FROM project WHERE space_id = "+base.CurSpace+" ORDER BY name, id")
 	if err == nil {
-		doc.Aliases, err = LoadAliasesTx(ctx, tx)
+		doc.Aliases, err = names.LoadAliasesTx(ctx, tx)
 	}
 	query(func(rows pgx.Rows) (err error) {
 		doc.Sites, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportSite])

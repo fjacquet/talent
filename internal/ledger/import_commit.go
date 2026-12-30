@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -327,7 +328,7 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 // createRows makes the new operations of rows, with their movements. The operations are gathered to
 // be inserted together.
 func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creating []*importRow,
-	payees map[*importRow]PayeeSuggestion) (err error) {
+	payees map[*importRow]names.PayeeSuggestion) (err error) {
 	for _, r := range creating {
 		if r.movement() != nil && r.amount.Amount.IsZero() {
 			if err := s.moveRow(ctx, tx, c, r, nil); err != nil {
@@ -375,7 +376,7 @@ func (s *Service) moveRow(ctx context.Context, tx pgx.Tx, c *commitRun, r *impor
 }
 
 // newOperation is the posted operation that a row makes, without its splits.
-func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importRow]PayeeSuggestion) *Operation {
+func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importRow]names.PayeeSuggestion) *Operation {
 	row := r.data.Row
 	o := &Operation{ID: uuid.NewV7(), Account: r.account, Amount: *r.amount, State: "posted", CreatedBy: who.User,
 		Version: 1, ClearedBy: &who.User, ClearedAt: &at, Original: r.original()}
@@ -535,28 +536,28 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 }
 
 // resolvePayees is resolvePayee for many rows at once.
-func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*importRow]PayeeSuggestion, error) {
+func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*importRow]names.PayeeSuggestion, error) {
 	var wanted []string
 	for _, r := range rows {
 		if r.payee != "" && !slices.Contains(wanted, r.payee) {
 			wanted = append(wanted, r.payee)
 		}
 	}
-	found := map[string]PayeeSuggestion{}
-	result, err := tx.Query(ctx, PayeesByName, wanted)
+	found := map[string]names.PayeeSuggestion{}
+	result, err := tx.Query(ctx, names.PayeesByName, wanted)
 	if err != nil {
 		return nil, err
 	}
 	var name string
-	var p PayeeSuggestion
+	var p names.PayeeSuggestion
 	if _, err := pgx.ForEachRow(result, []any{&name, &p.ID, &p.Name}, func() error {
 		found[name] = p
 		return nil
 	}); err != nil {
 		return nil, err
 	}
-	out := map[*importRow]PayeeSuggestion{}
-	made := map[string]PayeeSuggestion{}
+	out := map[*importRow]names.PayeeSuggestion{}
+	made := map[string]names.PayeeSuggestion{}
 	var ids []uuid.UUID
 	var fresh []string
 	for _, r := range rows {
@@ -567,7 +568,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 		if !ok {
 			key := strings.ToLower(r.payee)
 			if p, ok = made[key]; !ok {
-				p = PayeeSuggestion{ID: uuid.NewV7(), Name: r.payee}
+				p = names.PayeeSuggestion{ID: uuid.NewV7(), Name: r.payee}
 				made[key] = p
 				ids, fresh = append(ids, p.ID), append(fresh, p.Name)
 			}
@@ -577,7 +578,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 	_, err = tx.Exec(ctx, "INSERT INTO payee (space_id, id, name, owner_id) SELECT "+base.CurSpace+", id, name, "+base.CurUser+
 		" FROM unnest($1::uuid[], $2::text[]) x(id, name)", ids, fresh)
 	if err == nil {
-		err = TakeKnownLogosTx(ctx, tx, ids, fresh)
+		err = names.TakeKnownLogosTx(ctx, tx, ids, fresh)
 	}
 	return out, err
 }
