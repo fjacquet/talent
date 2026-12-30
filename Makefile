@@ -6,11 +6,13 @@ GOLANGCI := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
 check: go lint vuln security web e2e
 
-# CI gives one machine to each of the two big packages: make go PKG=./internal/ledger
+# CI cuts the two big packages over several machines: make go PKG=./internal/ledger SHARD=0 SHARDS=2
 PKG ?= ./...
+# The race detector is on; CI turns it off on pull requests (RACE=) and keeps it on main.
+RACE ?= -race
 go:
 	go vet $(PKG)
-	go test -race -timeout 30m $(PKG)
+	go test $(RACE) -timeout 30m $(if $(SHARD),-run '^($(shell grep -hE '^func (Test|Example|Fuzz)' $(PKG)/*_test.go | sed 's/^func \([A-Za-z0-9_]*\).*/\1/' | sort | awk 'NR % $(SHARDS) == $(SHARD)' | paste -sd'|' -))$$') $(PKG)
 
 lint:
 	go run $(GOLANGCI) run

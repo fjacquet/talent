@@ -4,7 +4,6 @@ package ledger
 // planned operations; schedule_occurrence keeps which day of which series each one is.
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -142,20 +141,6 @@ func (s *Service) day(ctx context.Context, tx pgx.Tx) (Date, error) {
 	return Date(t.Format(time.DateOnly)), err
 }
 
-func addDays(d Date, n int) Date {
-	t, err := time.Parse(time.DateOnly, string(d))
-	if err != nil {
-		return d
-	}
-	return Date(t.AddDate(0, 0, n).Format(time.DateOnly))
-}
-
-func daysApart(a, b Date) int {
-	x, _ := time.Parse(time.DateOnly, string(a))
-	y, _ := time.Parse(time.DateOnly, string(b))
-	return apart(int(x.Unix()/86400), int(y.Unix()/86400))
-}
-
 // readableSeries says again in SQL which series row-level security shows.
 func (s *Service) readableSeries(alias string) string {
 	if s.SkipAccessChecks {
@@ -278,36 +263,6 @@ func recordSeries(ctx context.Context, tx pgx.Tx, seq int64, se *series, action 
 		After: after, Version: version, Undoes: undoes})
 }
 
-// drafts are the operations of an occurrence of day, checked as far as they can be without the books:
-// one, or the two sides of a transfer.
-func drafts(se *series, day Date) ([]*Operation, error) {
-	t := se.Template
-	if se.To != nil {
-		if t.Received == nil {
-			return nil, invalid("received")
-		}
-		if t.Payee != "" {
-			return nil, invalid("payee")
-		}
-		if t.Splits != nil {
-			return nil, invalid("splits")
-		}
-		out, in, err := TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: se.Account, To: *se.To,
-			Sent: t.Amount, Received: *t.Received, Fee: t.Fee, FeeCategory: t.FeeCategory, Date: day, Note: t.Note,
-			ReceivedNote: t.ReceivedNote}.drafts()
-		if err == nil && t.Fee != nil {
-			out.Splits[1].Excluded, out.Splits[1].BudgetShift = t.FeeExcluded, t.FeeShift
-		}
-		return []*Operation{&out, &in}, err
-	}
-	if t.Received != nil || t.Fee != nil || t.FeeCategory != nil || t.ReceivedNote != "" || t.FeeExcluded || t.FeeShift != 0 {
-		return nil, invalid("received")
-	}
-	o, err := OperationInput{ID: uuid.NewV7(), Account: se.Account, Amount: t.Amount, OperatedOn: &day, Payee: t.Payee,
-		Note: t.Note, Splits: slices.Clone(t.Splits)}.draft()
-	return []*Operation{&o}, err
-}
-
 // current is t as the books name things now: a category merged or replaced, a payee renamed or merged.
 func current(ctx context.Context, tx pgx.Tx, t Template) (Template, error) {
 	out, err := currentAll(ctx, tx, []Template{t})
@@ -319,21 +274,7 @@ func current(ctx context.Context, tx pgx.Tx, t Template) (Template, error) {
 
 // currentAll is current for many, the names asked in one query: one series after another costs too much.
 func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, error) {
-	var categories, payees []uuid.UUID
-	want := func(c *uuid.UUID) {
-		if c != nil {
-			categories = append(categories, *c)
-		}
-	}
-	for _, t := range list {
-		want(t.FeeCategory)
-		for _, l := range t.Splits {
-			want(l.Category)
-		}
-		if t.PayeeID != nil {
-			payees = append(payees, *t.PayeeID)
-		}
-	}
+	categories, payees := namedBy(list)
 	// A category becomes what follow_category says; a payee, under the caller's sight, the one it was
 	// merged into.
 	now, names := map[uuid.UUID]*uuid.UUID{}, map[uuid.UUID]string{}
@@ -354,28 +295,12 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 			return nil, err
 		}
 	}
-	follow := func(c *uuid.UUID) *uuid.UUID {
-		if c == nil {
-			return nil
-		}
-		return now[*c]
-	}
 	out := slices.Clone(list)
 	for n, t := range list {
 		x := &out[n]
-		x.FeeCategory, x.Splits = follow(t.FeeCategory), slices.Clone(t.Splits)
-		for i := range x.Splits {
-			x.Splits[i].Category = follow(x.Splits[i].Category)
-		}
-		// By its id; else by its name; else it is still to be made.
-		if t.PayeeID != nil {
-			if to := now[*t.PayeeID]; to != nil {
-				x.PayeeID, x.Payee = to, names[*t.PayeeID]
-				continue
-			}
-			x.PayeeID = nil
-		}
-		if x.Payee != "" {
+		*x = followed(t, now, names)
+		// Without its id, by its name; else it is still to be made.
+		if x.PayeeID == nil && x.Payee != "" {
 			var id uuid.UUID
 			err := tx.QueryRow(ctx, payeeByName("$1"), x.Payee).Scan(&id, &x.Payee)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -423,81 +348,6 @@ func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *series, day Date)
 	return ops, nil
 }
 
-// covers is covered for the series: what was written before its step last changed was so under
-// another one, and stands for its own day alone. marks are ordered by day, and those near day alone are
-// looked at: a daily series has thousands.
-func (se *series) covers(marks []mark, day Date) bool {
-	// As far as covered can reach: 23 days within a month, else half a step.
-	reach := max(23, se.Rule.interval()/2)
-	from := addDays(day, -reach)
-	if se.StepFrom != nil {
-		if len(between(marks, day, day)) > 0 {
-			return true
-		}
-		from = max(from, *se.StepFrom)
-	}
-	return covered(se.Rule, between(marks, from, addDays(day, reach)), day)
-}
-
-// between are the marks of the days from from to to, both included, of marks ordered by day.
-func between(marks []mark, from, to Date) []mark {
-	i, _ := slices.BinarySearchFunc(marks, from, func(m mark, d Date) int { return cmp.Compare(m.Day, d) })
-	n, _ := slices.BinarySearchFunc(marks[i:], to, func(m mark, d Date) int {
-		if m.Day <= d {
-			return -1
-		}
-		return 1
-	})
-	return marks[i : i+n]
-}
-
-// covered reports that day needs nothing: the series wrote it, or an earlier rule wrote the same
-// occurrence under another day, which must not be there twice. Such a day is one less than half a step
-// away; at half a step or more it is written. Of a single month the calendar says it: less than 24 days
-// apart within one month, or a few days into the next one.
-func covered(rule Rule, marks []mark, day Date) bool {
-	return slices.ContainsFunc(marks, func(m mark) bool {
-		if m.Day == day {
-			return true
-		}
-		var same bool
-		if rule.Unit == "month" && rule.Every == 1 {
-			// Not the whole of the same month: paid on the 1st and moved to the 31st, the 31st is the next one.
-			same = m.Day[:7] == day[:7] && daysApart(m.Day, day) < 24 || daysApart(m.Day, day) <= 7
-		} else {
-			same = daysApart(m.Day, day)*2 < rule.interval()
-		}
-		return same && len(rule.Days(m.Day, m.Day)) == 0
-	})
-}
-
-// pastDay is the day of cur, just before today, that stands for the next occurrence of old, written or
-// beyond the horizon: half a step back at most, and the same occurrence as that one. None when marks hold
-// that one (paid, or changed or removed by hand), hold the day or, of a single month, its month.
-// It asks covered of every mark, not covers as writeDue does: a day already past is written back only when
-// no payment of any step stands for it. Stricter, so writeDue still writes what is answered here.
-func pastDay(old, cur Rule, marks []mark, today Date) (Date, bool) {
-	// Further than this it is not the same occurrence as a day already past.
-	ahead := old.Days(today, addDays(today, max(31, cur.interval()/2)))
-	if len(ahead) == 0 || len(between(marks, ahead[0], ahead[0])) > 0 {
-		return "", false
-	}
-	next := ahead[0]
-	month := cur.Unit == "month" && cur.Every == 1
-	for _, day := range cur.Days(addDays(today, -cur.interval()/2), addDays(today, -1)) {
-		// Of a single month the calendar says which it is, or a few days across its end.
-		same := daysApart(day, next)*2 < cur.interval()
-		if month {
-			same = day[:7] == next[:7] || daysApart(day, next) <= 7
-		}
-		paid := month && slices.ContainsFunc(marks, func(m mark) bool { return m.Day[:7] == day[:7] })
-		if same && !paid && !covered(cur, marks, day) {
-			return day, true
-		}
-	}
-	return "", false
-}
-
 // writeDue writes the occurrences of se that are due within the horizon and not yet written.
 func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.UUID, se *series, today Date) (added []mark, err error) {
 	if se.Stopped != nil {
@@ -507,10 +357,7 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 	if err != nil {
 		return nil, err
 	}
-	for _, day := range se.Rule.Days(se.WriteFrom, addDays(today, horizon)) {
-		if se.covers(marks, day) {
-			continue
-		}
+	for _, day := range se.unheld(marks, se.WriteFrom, addDays(today, horizon)) {
 		ops, err := wanted(ctx, tx, who, se, day)
 		if err != nil {
 			return nil, err
@@ -554,30 +401,7 @@ func (s *Service) occurrences(ctx context.Context, tx pgx.Tx, marks []mark) (day
 	if err != nil {
 		return nil, err
 	}
-	at := map[uuid.UUID]*Operation{}
-	for i := range list {
-		at[list[i].ID] = &list[i]
-	}
-	// marks come ordered by day.
-	for _, m := range marks {
-		if n := len(days); n == 0 || days[n-1].day != m.Day {
-			days = append(days, occurrence{day: m.Day})
-		}
-		d := &days[len(days)-1]
-		d.marks, d.ops = append(d.marks, m), append(d.ops, at[m.Operation])
-	}
-	return days, nil
-}
-
-// asWritten reports that op still says what the series wrote: nobody changed it apart.
-func asWritten(op, want *Operation) bool {
-	return op.Account == want.Account && sameMoney(&op.Amount, &want.Amount) && same(op.OperatedOn, want.OperatedOn) &&
-		op.BookedOn == nil && op.ValueOn == nil && op.Note == want.Note && same(op.PayeeID, want.PayeeID) &&
-		slices.EqualFunc(op.Splits, want.Splits, func(x, y Split) bool {
-			return x.Kind == y.Kind && same(x.Category, y.Category) && sameMoney(&x.Amount, &y.Amount) &&
-				x.Refund == y.Refund && x.Note == y.Note &&
-				x.Excluded == y.Excluded && x.BudgetShift == y.BudgetShift
-		})
+	return byDay(marks, list), nil
 }
 
 // revise brings the occurrences still planned and not changed apart from what old wrote to what cur
@@ -600,19 +424,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 		if err != nil {
 			return nil, err
 		}
-		side := func(list []*Operation, account uuid.UUID) *Operation {
-			i := slices.IndexFunc(list, func(o *Operation) bool { return o.Account == account })
-			if i < 0 {
-				return nil
-			}
-			return list[i]
-		}
-		changed := false
-		for i, op := range d.ops {
-			w := side(was, d.marks[i].Account)
-			changed = changed || w == nil || !asWritten(op, w)
-		}
-		if changed {
+		if d.changedApart(was) {
 			continue
 		}
 		if len(cur.Rule.Days(d.day, d.day)) == 0 {
@@ -632,16 +444,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 			return nil, err
 		}
 		for _, op := range d.ops {
-			w := side(becomes, op.Account)
-			next := *op
-			next.Version++
-			next.Amount, next.Note, next.Payee, next.PayeeID = w.Amount, w.Note, w.Payee, w.PayeeID
-			next.Splits = slices.Clone(w.Splits)
-			// The transfer stays the one it is.
-			if line := op.transferLine(); line != nil {
-				now := next.transferLine()
-				now.ID, now.Transfer = line.ID, line.Transfer
-			}
+			next := rewritten(op, sideOn(becomes, op.Account))
 			if unchanged(op, &next) {
 				continue
 			}
@@ -659,34 +462,10 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in ScheduleInput, had *Template) error {
 	se.Template, se.Rule, se.Auto, se.Remind = in.Template, in.Rule, in.AutoConfirm, in.Remind
 	se.Template.PayeeID = nil
-	if slices.ContainsFunc(in.Splits, func(l SplitInput) bool { return l.Kind == "adjustment" }) {
-		return &ErrRule{Code: "adjustment_repeated"}
-	}
-	r := se.Rule
-	switch {
-	case r.Every < 1 || r.Every > 1000:
-		return invalid("every")
-	case r.Unit != "day" && r.Unit != "week" && r.Unit != "month" && r.Unit != "year":
-		return invalid("unit")
-	case r.Count < 0 || r.Count > 1000:
-		return invalid("count")
-	case se.Template.FeeShift < -1 || se.Template.FeeShift > 1:
-		return invalid("fee_budget_shift")
-	case se.Remind < 0 || se.Remind > 14:
-		return invalid("remind_days")
-	}
-	if err := checkDate(string(r.Start), "start"); err != nil {
+	if err := checkRepeat(se.Template, se.Rule, se.Remind); err != nil {
 		return err
 	}
-	if r.Until != nil {
-		if err := checkDate(string(*r.Until), "until"); err != nil {
-			return err
-		}
-		if *r.Until < r.Start {
-			return invalid("until")
-		}
-	}
-	ops, err := drafts(se, r.Start)
+	ops, err := drafts(se, se.Rule.Start)
 	if err != nil {
 		return err
 	}
@@ -748,20 +527,7 @@ func keep(ctx context.Context, tx pgx.Tx, se *series, had *Template, payee strin
 		if err != nil {
 			return err
 		}
-		if t.FeeCategory != nil && same(t.FeeCategory, now.FeeCategory) {
-			t.FeeCategory = had.FeeCategory
-		}
-		for i := range t.Splits {
-			if i < len(had.Splits) && t.Splits[i].Category != nil && same(t.Splits[i].Category, now.Splits[i].Category) {
-				t.Splits[i].Category = had.Splits[i].Category
-			}
-		}
-		if payee != "" && payee == now.Payee {
-			t.PayeeID = had.PayeeID
-			if t.PayeeID == nil {
-				t.PayeeID = now.PayeeID
-			}
-		}
+		*t = t.withIDs(*had, now)
 	}
 	if payee != "" && t.PayeeID == nil {
 		var err error
@@ -879,32 +645,11 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 	}
 	out := ops[0]
 	se.Account, se.To = out.Account, nil
-	in.Template = Template{Amount: out.Amount, Payee: out.Payee, PayeeID: out.PayeeID, Note: out.Note}
-	for _, l := range out.Splits {
-		switch l.Kind {
-		case "adjustment":
-			return nil, &ErrRule{Code: "adjustment_repeated"}
-		case "category":
-			in.Splits = append(in.Splits, SplitInput{Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note,
-				Excluded: l.Excluded, BudgetShift: l.BudgetShift})
-		}
+	if in.Template, err = templateFrom(ops); err != nil {
+		return nil, err
 	}
 	if len(ops) == 2 {
-		arrival := ops[1]
-		se.To = &arrival.Account
-		// The fee is the category line of the departure; what arrives is the transfer line of the arrival.
-		t := Template{Amount: out.Amount.Neg(), Note: out.Note, ReceivedNote: arrival.Note}
-		received := arrival.transferLine().Amount
-		t.Received = &received
-		if len(in.Splits) > 1 || len(arrival.Splits) != 1 {
-			return nil, &ErrRule{Code: "transfer_lines"}
-		}
-		if len(in.Splits) == 1 {
-			fee := in.Splits[0].Amount.Neg()
-			t.Fee, t.FeeCategory = &fee, in.Splits[0].Category
-			t.FeeExcluded, t.FeeShift = in.Splits[0].Excluded, in.Splits[0].BudgetShift
-		}
-		in.Template = t
+		se.To = &ops[1].Account
 	}
 	in.Start = op.effective()
 	marks := make([]mark, len(ops))
@@ -955,11 +700,7 @@ func (s *Service) answers(ctx context.Context, tx pgx.Tx, list []series, until D
 		if err != nil {
 			return nil, err
 		}
-		for _, d := range se.Rule.Days(max(se.WriteFrom, addDays(today, horizon+1)), until) {
-			if !se.covers(marks, d) {
-				out[i].Later = append(out[i].Later, d)
-			}
-		}
+		out[i].Later = append(out[i].Later, se.unheld(marks, addDays(today, horizon+1), until)...)
 	}
 	return out, nil
 }
@@ -1006,21 +747,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		if err := s.describe(ctx, tx, &cur, in, &old.Template); err != nil {
 			return err
 		}
-		cur.Author, cur.Version, cur.Stopped = who.User, old.Version+1, nil
-		// What was missed while it was stopped is not made up.
-		if old.Stopped != nil {
-			cur.WriteFrom, cur.AutoFrom = max(cur.WriteFrom, today), today
-		}
-		if cur.Auto && !old.Auto {
-			cur.AutoFrom = today
-		}
-		// Nor the months since it ended.
-		if old.Rule.ended(today) {
-			cur.WriteFrom = max(cur.WriteFrom, today)
-		}
-		if cur.Rule.Every != old.Rule.Every || cur.Rule.Unit != old.Rule.Unit || cur.Rule.Start != old.Rule.Start {
-			cur.WriteFrom = max(cur.Rule.Start, today)
-		}
+		cur = cur.takenUp(old, who.User, today)
 		removed, err := s.revise(ctx, tx, seq, "update", 0, who.User, old, &cur, today)
 		if err != nil {
 			return err
@@ -1046,13 +773,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 			if err != nil {
 				return err
 			}
-			from := today
-			for _, m := range left {
-				if m.Day >= today && !cur.Rule.takesOver(m.Day, old.Rule) {
-					from = addDays(m.Day, 1)
-				}
-			}
-			cur.StepFrom = &from
+			cur.StepFrom = new(stepFrom(cur.Rule, old.Rule, left, today))
 		}
 		if err := saveSeries(ctx, tx, &cur, false); err != nil {
 			return err
@@ -1114,22 +835,12 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 		if err := removeMarks(ctx, tx, id, removed); err != nil {
 			return err
 		}
-		cur := *old
-		until := addDays(from, -1)
-		if cur.Rule.Until == nil || until < *cur.Rule.Until {
-			cur.Rule.Until = &until
-		}
-		cur.Author, cur.Version = who.User, old.Version+1
+		cur, until := old.endedBefore(from, who.User)
 		if until < cur.Rule.Start && len(removed) == len(marks) {
 			if err := dropSeries(ctx, tx, id); err != nil {
 				return err
 			}
 			return recordSeries(ctx, tx, seq, old, "delete", seriesState{Series: old, Marks: removed}, seriesState{}, 0)
-		}
-		// An end before the start says that none is left.
-		if until < addDays(cur.Rule.Start, -1) {
-			before := addDays(cur.Rule.Start, -1)
-			cur.Rule.Until = &before
 		}
 		if err := saveSeries(ctx, tx, &cur, false); err != nil {
 			return err
@@ -1167,35 +878,8 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 		}
 		written = len(added)
 		if se.Auto {
-			marks, err := marksOf(ctx, tx, id)
-			if err != nil {
+			if confirmed, err = s.confirmDue(ctx, tx, seq, se, added, today); err != nil {
 				return err
-			}
-			// Those written just now wait for the next run: one action writes an operation once.
-			marks = slices.DeleteFunc(marks, func(m mark) bool { return m.Day < se.AutoFrom || slices.Contains(added, m) })
-			days, err := s.occurrences(ctx, tx, marks)
-			if err != nil {
-				return err
-			}
-			for _, d := range days {
-				for _, op := range d.ops {
-					// One given a day of the bank is a person's to confirm.
-					if op == nil || op.State != "planned" || op.BookedOn != nil || op.effective() > today || op.effective() < se.AutoFrom {
-						continue
-					}
-					// Moved to where the author may no longer write: a person confirms it, the series goes on.
-					if ok, err := s.canEdit(ctx, tx, op.Account); err != nil {
-						return err
-					} else if !ok {
-						continue
-					}
-					next := *op
-					next.Version, next.State = next.Version+1, "posted"
-					if err := s.apply(ctx, tx, seq, "confirm", op, &next, 0); err != nil {
-						return err
-					}
-					confirmed++
-				}
 			}
 		}
 		if written+confirmed == 0 {
@@ -1211,6 +895,40 @@ func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) 
 		return 0, 0, err
 	}
 	return written, confirmed, nil
+}
+
+// confirmDue confirms what of se confirms itself by today, save the marks of added.
+func (s *Service) confirmDue(ctx context.Context, tx pgx.Tx, seq int64, se *series, added []mark, today Date) (confirmed int, err error) {
+	marks, err := marksOf(ctx, tx, se.ID)
+	if err != nil {
+		return confirmed, err
+	}
+	// Those written just now wait for the next run: one action writes an operation once.
+	marks = slices.DeleteFunc(marks, func(m mark) bool { return m.Day < se.AutoFrom || slices.Contains(added, m) })
+	days, err := s.occurrences(ctx, tx, marks)
+	if err != nil {
+		return confirmed, err
+	}
+	for _, d := range days {
+		for _, op := range d.ops {
+			if !confirmsItself(op, se.AutoFrom, today) {
+				continue
+			}
+			// Moved to where the author may no longer write: a person confirms it, the series goes on.
+			if ok, err := s.canEdit(ctx, tx, op.Account); err != nil {
+				return confirmed, err
+			} else if !ok {
+				continue
+			}
+			next := *op
+			next.Version, next.State = next.Version+1, "posted"
+			if err := s.apply(ctx, tx, seq, "confirm", op, &next, 0); err != nil {
+				return confirmed, err
+			}
+			confirmed++
+		}
+	}
+	return confirmed, nil
 }
 
 // RunSchedules goes through every series that signer lists, each in its own transaction: one that
@@ -1274,13 +992,7 @@ func (s *Service) decorateSeries(ctx context.Context, tx pgx.Tx, ops []*Operatio
 				}
 				writes[r.ID] = want
 			}
-			if i := slices.IndexFunc(want, func(w *Operation) bool { return w.Account == o.Account }); i >= 0 {
-				w := *want[i]
-				w.OperatedOn = &r.Day
-				r.Apart = !asWritten(o, &w)
-			} else {
-				r.Apart = want != nil
-			}
+			r.Apart = setApart(o, want, r.Day)
 		}
 		o.Schedule = &r
 	}

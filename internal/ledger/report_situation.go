@@ -182,6 +182,19 @@ type movement struct {
 	swap  string
 }
 
+// situationSince is the same day of the month before today, or first, the day the first account was open,
+// when that is later, and today at most.
+func situationSince(today, first time.Time) time.Time {
+	since := addMonths(today, -1)
+	if first.After(since) {
+		since = first
+	}
+	if since.After(today) {
+		since = today
+	}
+	return since
+}
+
 // paid reads, by movement, the money that the buys and sales of these accounts moved within what the
 // change compares, after since or all of it in an account opened since, and the swaps. Dividends and the
 // tax withheld stay: they are money whatever the price.
@@ -216,6 +229,53 @@ func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]str
 	return out, err
 }
 
+// holdingParts gives what each holding is worth on the two days, now and then; currencies are those of
+// the accounts, in which their buys and sales were paid. An account closed by the first day, or opened
+// after upTo, has none.
+func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*held, currencies map[uuid.UUID]string,
+	paid map[string]movement, days []string, upTo string) (now, then []part) {
+	for account, holdings := range of {
+		// The positions of an account closed since are empty today.
+		if opened, closed := open[account][0], open[account][1]; closed != "" && closed <= days[0] || opened > upTo {
+			continue
+		}
+		for i, h := range holdings {
+			values, known := h.worth(days)
+			if !known[1] {
+				continue
+			}
+			// The part of a value that is unknown is in the currency of the holding.
+			value := func(v *money.Money) part {
+				p := part{of: partKey{account, i + 1}, currency: h.currency}
+				if v != nil {
+					p.currency, p.amount = v.Currency, &v.Amount
+				}
+				return p
+			}
+			p := value(values[1])
+			p.entered = h.entered(days[0], upTo)
+			p.paidIn = currencies[account]
+			for _, t := range h.trades {
+				m := paid[t.ID]
+				if m.swap != "" && t.Day > days[0] && t.Day <= upTo {
+					p.swaps = append(p.swaps, m.swap)
+				}
+				if m.money != nil {
+					if p.money == nil {
+						p.money = new(apd.Decimal)
+					}
+					_, _ = sum.Add(p.money, p.money, m.money)
+				}
+			}
+			now = append(now, p)
+			if known[0] {
+				then = append(then, value(values[0]))
+			}
+		}
+	}
+	return now, then
+}
+
 // Situation gives, per currency, the change of the total since the same day of the month before, or
 // since the first day any account was open when that is later. The accounts and their values are those
 // of the net worth; an account closed before is on neither side.
@@ -233,13 +293,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 		if err != nil {
 			return err
 		}
-		since := addMonths(today, -1)
-		if first.After(since) {
-			since = first
-		}
-		if since.After(today) {
-			since = today
-		}
+		since := situationSince(today, first)
 		out.Since = Date(since.Format(time.DateOnly))
 		if out.LeftOut, err = leftOut(ctx, tx, since, NetWorthQuery{}); err != nil {
 			return err
@@ -289,45 +343,8 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 		if err != nil {
 			return err
 		}
-		for account, holdings := range of {
-			// The positions of an account closed since are empty today.
-			if opened, closed := open[account][0], open[account][1]; closed != "" && closed <= days[0] || opened > upTo {
-				continue
-			}
-			for i, h := range holdings {
-				values, known := h.worth(days)
-				if !known[1] {
-					continue
-				}
-				// The part of a value that is unknown is in the currency of the holding.
-				value := func(v *money.Money) part {
-					p := part{of: partKey{account, i + 1}, currency: h.currency}
-					if v != nil {
-						p.currency, p.amount = v.Currency, &v.Amount
-					}
-					return p
-				}
-				p := value(values[1])
-				p.entered = h.entered(days[0], upTo)
-				p.paidIn = currencies[account]
-				for _, t := range h.trades {
-					m := paid[t.ID]
-					if m.swap != "" && t.Day > days[0] && t.Day <= upTo {
-						p.swaps = append(p.swaps, m.swap)
-					}
-					if m.money != nil {
-						if p.money == nil {
-							p.money = new(apd.Decimal)
-						}
-						_, _ = sum.Add(p.money, p.money, m.money)
-					}
-				}
-				now = append(now, p)
-				if known[0] {
-					then = append(then, value(values[0]))
-				}
-			}
-		}
+		held, before := holdingParts(open, of, currencies, paid, days, upTo)
+		then, now = append(then, before...), append(now, held...)
 		if lines := changes(then, now); lines != nil {
 			out.Currencies = lines
 		}

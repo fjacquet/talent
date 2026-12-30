@@ -268,81 +268,14 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if d.editable, err = s.editableAccounts(ctx, tx); err != nil {
 		return nil, err
 	}
-	chosen, err := s.lastChosen(ctx, tx, d.format, d.source)
-	if err != nil {
+	if err := s.loadAccounts(ctx, tx, d); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT key, currency, account_id, coalesce(opening::text, ''), coalesce(closing::text, ''),
-		coalesce(from_on::text, ''), coalesce(to_on::text, '') FROM import_account
-		WHERE space_id = `+curSpace+` AND import_id = $1 ORDER BY key, currency`, d.id)
-	if err != nil {
-		return nil, err
-	}
-	var a importAccount
-	var opening, closing string
-	used := map[string]bool{}
-	if _, err := pgx.ForEachRow(rows, []any{&a.key, &a.currency, &a.account, &opening, &closing, &a.from, &a.to}, func() error {
-		x := a
-		x.masked = maskKey(d.shownAs(), x.key, used, x.currency)
-		if m, err := money.Parse(opening, x.currency); err == nil {
-			x.opening = &m
-		}
-		if m, err := money.Parse(closing, x.currency); err == nil {
-			x.closing = &m
-		}
-		if x.account != nil {
-			if e, ok := d.editable[*x.account]; !ok || e.currency != x.currency || securitiesFormats[d.format] != "" && !e.invest {
-				x.account = nil
-			}
-		}
-		if x.account == nil {
-			x.account = matchAccount(d.editable, d.format, x.key, x.currency, chosen[[2]string{x.key, x.currency}])
-		}
-		d.accounts = append(d.accounts, &x)
-		a = importAccount{}
-		return nil
-	}); err != nil {
+	if err := d.loadRows(ctx, tx); err != nil {
 		return nil, err
 	}
 
-	rows, err = tx.Query(ctx, "SELECT position, data, choice FROM import_row WHERE space_id = "+curSpace+
-		" AND import_id = $1 ORDER BY position", d.id)
-	if err != nil {
-		return nil, err
-	}
-	var position int
-	var data, choice []byte
-	if _, err := pgx.ForEachRow(rows, []any{&position, &data, &choice}, func() error {
-		r := &importRow{position: position}
-		if err := json.Unmarshal(data, &r.data); err != nil {
-			return err
-		}
-		if choice != nil {
-			if err := json.Unmarshal(choice, &r.given); err != nil {
-				return err
-			}
-		}
-		for _, x := range d.accounts {
-			if r.data.Row != nil && x.key == r.data.Key && x.currency == r.data.Currency {
-				r.acct = x
-				if x.account != nil {
-					r.account = *x.account
-				}
-				if r.data.Name != "" && x.name == "" {
-					x.name = r.data.Name
-				}
-			}
-		}
-		if r.data.Row != nil && r.acct == nil {
-			r.data.Rejected = "currency"
-		}
-		d.rows = append(d.rows, r)
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-
-	rows, err = tx.Query(ctx, selectCategories+" ORDER BY id")
+	rows, err := tx.Query(ctx, selectCategories+" ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -351,13 +284,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	s.translate(list)
-	d.ordered = list
-	for _, c := range list {
-		d.categories[c.ID] = c
-		if c.Icon == "receipt" && d.fees == uuid.Nil() {
-			d.fees = c.ID
-		}
-	}
+	d.setCategories(list)
 	if s.Suggests {
 		if d.members, err = memberWords(ctx, tx); err != nil {
 			return nil, err
@@ -368,6 +295,105 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	}
 	d.names, err = loadKnown(ctx, tx)
 	return d, err
+}
+
+// loadAccounts reads the keys of the preview, each with the account it goes to.
+func (s *Service) loadAccounts(ctx context.Context, tx pgx.Tx, d *importDraft) error {
+	chosen, err := s.lastChosen(ctx, tx, d.format, d.source)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT key, currency, account_id, coalesce(opening::text, ''), coalesce(closing::text, ''),
+		coalesce(from_on::text, ''), coalesce(to_on::text, '') FROM import_account
+		WHERE space_id = `+curSpace+` AND import_id = $1 ORDER BY key, currency`, d.id)
+	if err != nil {
+		return err
+	}
+	var a importAccount
+	var opening, closing string
+	used := map[string]bool{}
+	_, err = pgx.ForEachRow(rows, []any{&a.key, &a.currency, &a.account, &opening, &closing, &a.from, &a.to}, func() error {
+		d.addAccount(a, opening, closing, used, chosen)
+		a = importAccount{}
+		return nil
+	})
+	return err
+}
+
+// addAccount completes a key as stored: its mask, its balances, and its account. The one stored stays
+// while it still takes the file; else it is matched again.
+func (d *importDraft) addAccount(x importAccount, opening, closing string, used map[string]bool, chosen map[[2]string]uuid.UUID) {
+	x.masked = maskKey(d.shownAs(), x.key, used, x.currency)
+	if m, err := money.Parse(opening, x.currency); err == nil {
+		x.opening = &m
+	}
+	if m, err := money.Parse(closing, x.currency); err == nil {
+		x.closing = &m
+	}
+	if x.account != nil {
+		if e, ok := d.editable[*x.account]; !ok || e.currency != x.currency || securitiesFormats[d.format] != "" && !e.invest {
+			x.account = nil
+		}
+	}
+	if x.account == nil {
+		x.account = matchAccount(d.editable, d.format, x.key, x.currency, chosen[[2]string{x.key, x.currency}])
+	}
+	d.accounts = append(d.accounts, &x)
+}
+
+func (d *importDraft) loadRows(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, "SELECT position, data, choice FROM import_row WHERE space_id = "+curSpace+
+		" AND import_id = $1 ORDER BY position", d.id)
+	if err != nil {
+		return err
+	}
+	var position int
+	var data, choice []byte
+	_, err = pgx.ForEachRow(rows, []any{&position, &data, &choice}, func() error {
+		r := &importRow{position: position}
+		if err := json.Unmarshal(data, &r.data); err != nil {
+			return err
+		}
+		if choice != nil {
+			if err := json.Unmarshal(choice, &r.given); err != nil {
+				return err
+			}
+		}
+		d.addRow(r)
+		return nil
+	})
+	return err
+}
+
+// addRow gives a row the account of its key. A row whose key has none is of a currency the books do
+// not know.
+func (d *importDraft) addRow(r *importRow) {
+	for _, x := range d.accounts {
+		if r.data.Row != nil && x.key == r.data.Key && x.currency == r.data.Currency {
+			r.acct = x
+			if x.account != nil {
+				r.account = *x.account
+			}
+			if r.data.Name != "" && x.name == "" {
+				x.name = r.data.Name
+			}
+		}
+	}
+	if r.data.Row != nil && r.acct == nil {
+		r.data.Rejected = "currency"
+	}
+	d.rows = append(d.rows, r)
+}
+
+// setCategories takes the categories of the family, by id. That of fees is the first with its icon.
+func (d *importDraft) setCategories(list []Category) {
+	d.ordered = list
+	for _, c := range list {
+		d.categories[c.ID] = c
+		if c.Icon == "receipt" && d.fees == uuid.Nil() {
+			d.fees = c.ID
+		}
+	}
 }
 
 // read sets the figures of a row, or rejects it.
@@ -416,17 +442,26 @@ func (r *importRow) read() {
 	}
 }
 
-// fingerprints finds the rows that the books hold already, and gives the others theirs. Among rows
-// that nothing tells apart, those beyond the number held are new. It returns the fingerprints of this
-// file that the books hold.
-func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (held map[uuid.UUID]map[string]bool, err error) {
+// heldLine is what the books hold of a movement of a file: a line of the bank or, of a history, an
+// entry it made.
+type heldLine struct {
+	account             uuid.UUID
+	fingerprint, source string
+	amount              money.Money
+	date                string
+	linked              bool
+	operation           *uuid.UUID // of an entry of a history
+}
+
+// heldLines reads them, of the accounts of the rows. A history is told apart by the entries it made and
+// that are still there, a bank file by its lines.
+func (s *Service) heldLines(ctx context.Context, tx pgx.Tx, d *importDraft) ([]heldLine, error) {
 	var accounts []uuid.UUID
 	for _, r := range d.rows {
 		if r.account != uuid.Nil() && !slices.Contains(accounts, r.account) {
 			accounts = append(accounts, r.account)
 		}
 	}
-	// A history is told apart by the entries it made and that are still there, a bank file by its lines.
 	query := `SELECT l.account_id, l.fingerprint, l.amount::text, l.currency,
 		  coalesce(l.booked_on, l.operated_on, l.value_on)::text, EXISTS (SELECT FROM allocation a
 		  WHERE a.space_id = l.space_id AND a.line_id = l.id), l.source, NULL::uuid
@@ -440,185 +475,257 @@ func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (
 	if err != nil {
 		return nil, err
 	}
-	type print struct {
-		account uuid.UUID
-		text    string
-	}
-	linked := map[print]bool{}
-	ranks := map[print][]string{} // by fingerprint without rank
-	amounts := map[print]money.Money{}
-	dates := map[print]string{}
-	var p print
-	var amount, currency, date, source string
-	var has bool
-	var made *uuid.UUID
-	ops := map[print]uuid.UUID{}
-	d.claimed = map[uuid.UUID]bool{}
-	base := func(f string) string {
-		if strings.HasPrefix(f, "row:") && strings.Count(f, ":") == 3 {
-			return f[:strings.LastIndexByte(f, ':')]
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (l heldLine, err error) {
+		var amount, currency string
+		if err = row.Scan(&l.account, &l.fingerprint, &amount, &currency, &l.date, &l.linked, &l.source, &l.operation); err != nil {
+			return l, err
 		}
-		return f
-	}
-	if _, err := pgx.ForEachRow(rows, []any{&p.account, &p.text, &amount, &currency, &date, &has, &source, &made}, func() error {
-		m, err := money.Parse(amount, currency)
-		if err != nil {
-			return err
-		}
-		linked[p], amounts[p], dates[p] = has, m, date
-		if made != nil {
-			ops[p] = *made
-		}
-		if !has {
-			d.loose = append(d.loose, looseLine{p.account, m.String(), dayNumber(date), source, p.text})
-		}
-		k := print{p.account, base(p.text)}
-		ranks[k] = append(ranks[k], p.text)
-		return nil
-	}); err != nil {
+		l.amount, err = money.Parse(amount, currency)
+		return l, err
+	})
+}
+
+// fingerprints finds the rows that the books hold already, and gives the others theirs. It returns the
+// fingerprints of this file that the books hold.
+func (s *Service) fingerprints(ctx context.Context, tx pgx.Tx, d *importDraft) (held map[uuid.UUID]map[string]bool, err error) {
+	lines, err := s.heldLines(ctx, tx, d)
+	if err != nil {
 		return nil, err
 	}
+	return d.identify(lines)
+}
 
-	held = map[uuid.UUID]map[string]bool{}
-	groups := map[print][]*importRow{}
-	var order []print
+type printKey struct {
+	account uuid.UUID
+	text    string
+}
+
+// bookPrints is what the books hold, by fingerprint.
+type bookPrints struct {
+	linked     map[printKey]bool     // every one that is held is there, linked or not
+	ranks      map[printKey][]string // by fingerprint without rank
+	amounts    map[printKey]money.Money
+	dates      map[printKey]string
+	operations map[printKey]uuid.UUID // of a history
+}
+
+// withoutRank is the fingerprint of a row told by its figures, less the rank that tells identical ones
+// apart.
+func withoutRank(f string) string {
+	if strings.HasPrefix(f, "row:") && strings.Count(f, ":") == 3 {
+		return f[:strings.LastIndexByte(f, ':')]
+	}
+	return f
+}
+
+// printsOf indexes the held lines.
+func printsOf(lines []heldLine) bookPrints {
+	b := bookPrints{map[printKey]bool{}, map[printKey][]string{}, map[printKey]money.Money{}, map[printKey]string{}, map[printKey]uuid.UUID{}}
+	for _, l := range lines {
+		p := printKey{l.account, l.fingerprint}
+		b.linked[p], b.amounts[p], b.dates[p] = l.linked, l.amount, l.date
+		if l.operation != nil {
+			b.operations[p] = *l.operation
+		}
+		k := printKey{l.account, withoutRank(l.fingerprint)}
+		b.ranks[k] = append(b.ranks[k], l.fingerprint)
+	}
+	return b
+}
+
+// free reports that no line holds the fingerprint.
+func (b bookPrints) free(account uuid.UUID, f string) bool {
+	_, held := b.linked[printKey{account, f}]
+	return !held
+}
+
+// rowPrint is the fingerprint of a row, without rank.
+func rowPrint(format string, row *statement.Row, amount money.Money) string {
+	switch {
+	// The reference of a mapped CSV may repeat from one month to the next: only a bank's is stable.
+	case row.Ref != "" && format != "csv":
+		return "ref:1:" + row.Ref
+	case row.Key != "" && format != "csv":
+		return "row:1:" + row.Key
+	}
+	sum := sha256.Sum256([]byte(rowDate(row) + "\x1f" + amount.String() + "\x1f" + labelKey(row.Text)))
+	return "row:1:" + hex.EncodeToString(sum[:])
+}
+
+// ranked is the nth of the rows of the fingerprint b.
+func ranked(format, b string, n int) string {
+	if n == 1 && !(format == "csv") {
+		return b
+	}
+	return b + ":" + strconv.Itoa(n)
+}
+
+// printGroup is the rows of the file that nothing tells apart: one fingerprint on one account.
+type printGroup struct {
+	account uuid.UUID
+	print   string
+	rows    []*importRow
+}
+
+// printGroups puts the new rows in their groups, in the order of the first row of each.
+func (d *importDraft) printGroups() []*printGroup {
+	groups := map[printKey]*printGroup{}
+	var order []*printGroup
 	for _, r := range d.rows {
 		if r.decision != "new" || r.acct == nil {
 			continue
 		}
-		row := r.data.Row
-		var b string
-		switch {
-		// The reference of a mapped CSV may repeat from one month to the next: only a bank's is stable.
-		case row.Ref != "" && d.format != "csv":
-			b = "ref:1:" + row.Ref
-		case row.Key != "" && d.format != "csv":
-			b = "row:1:" + row.Key
-		default:
-			sum := sha256.Sum256([]byte(rowDate(row) + "\x1f" + r.amount.String() + "\x1f" + labelKey(row.Text)))
-			b = "row:1:" + hex.EncodeToString(sum[:])
-		}
+		b := rowPrint(d.format, r.data.Row, *r.amount)
 		// An unknown account is told apart by its key, so that ranks stay apart.
-		k := print{r.account, b}
+		k := printKey{r.account, b}
 		if r.account == uuid.Nil() {
 			k.text = r.data.Key + "\x00" + r.data.Currency + "\x00" + b
 		}
-		if _, ok := groups[k]; !ok {
-			order = append(order, k)
+		g := groups[k]
+		if g == nil {
+			g = &printGroup{account: k.account, print: k.text[strings.LastIndexByte(k.text, 0)+1:]}
+			groups[k], order = g, append(order, g)
 		}
-		groups[k] = append(groups[k], r)
+		g.rows = append(g.rows, r)
 	}
-	for _, k := range order {
-		list := groups[k]
-		b := k.text[strings.LastIndexByte(k.text, 0)+1:]
-		ranked := func(n int) string {
-			if n == 1 && !(d.format == "csv") {
-				return b
-			}
-			return b + ":" + strconv.Itoa(n)
+	return order
+}
+
+// identify is fingerprints without the database. Among rows that nothing tells apart, those beyond the
+// number held are new.
+func (d *importDraft) identify(lines []heldLine) (held map[uuid.UUID]map[string]bool, err error) {
+	books := printsOf(lines)
+	for _, l := range lines {
+		if !l.linked {
+			d.loose = append(d.loose, looseLine{l.account, l.amount.String(), dayNumber(l.date), l.source, l.fingerprint})
 		}
-		mark := func(r *importRow, f string) {
-			r.fingerprint, r.decision = f, "known"
-			if id, ok := ops[print{k.account, f}]; ok {
-				d.claimed[id] = true
-			}
-			switch day := bookDate(r.data.Row); {
-			case !linked[print{k.account, f}]:
-				r.reason = "unlinked"
-			// Two files may cut a day in two, and identical rows of each then pass for one.
-			case d.format == "csv" && (day == r.acct.from || day == r.acct.to):
-				r.reason = "edge_day"
-			}
-			if held[k.account] == nil {
-				held[k.account] = map[string]bool{}
-			}
-			held[k.account][f] = true
-		}
-		// A row held on a doubt gets a fingerprint of its own, should it be added all the same.
-		spares := func() {
-			used := map[string]bool{}
-			for _, r := range list {
-				used[r.fingerprint] = true
-			}
-			n := 0
-			for _, r := range list {
-				if r.decision != "known" || r.reason == "" {
-					continue
-				}
-				for {
-					n++
-					if _, ok := linked[print{k.account, ranked(n)}]; !ok && !used[ranked(n)] {
-						break
-					}
-				}
-				r.spare = ranked(n)
-			}
-		}
+	}
+	d.claimed = map[uuid.UUID]bool{}
+	held = map[uuid.UUID]map[string]bool{}
+	for _, g := range d.printGroups() {
 		var fresh []*importRow
-		have := slices.Sorted(slices.Values(ranks[print{k.account, b}]))
-		if strings.HasPrefix(b, "ref:") {
-			// A reference may hold colons, so a fingerprint does not say whether its end is a rank, and no
-			// line keeps its reference: the ranks of this one are read up from the first, past as many
-			// free ones as the file has rows, for an undo leaves gaps.
-			// shortcut: a rank beyond that many free ones is not found and its row is written twice, and
-			// with two rows of "A" a held "A:2" of their amount and day passes for one of them; to end
-			// both, bank lines need their reference in a column.
-			have = nil
-			for n, free := 1, 0; free < len(list); n++ {
-				if _, ok := linked[print{k.account, ranked(n)}]; ok {
-					have = append(have, ranked(n))
-				} else {
-					free++
-				}
-			}
-			// The rows held already first, each under a rank of its own amount and day: a reference
-			// held with another amount or day names another movement, which is not lost.
-			for _, r := range list {
-				i := slices.IndexFunc(have, func(f string) bool {
-					amount := amounts[print{k.account, f}]
-					return sameMoney(&amount, r.amount) && dates[print{k.account, f}] == bookDate(r.data.Row)
-				})
-				if i < 0 {
-					fresh = append(fresh, r)
-					continue
-				}
-				mark(r, have[i])
-				have = slices.Delete(have, i, i+1)
-			}
+		if strings.HasPrefix(g.print, "ref:") {
+			fresh = d.pairByRef(g, books)
 		} else {
-			if securitiesFormats[d.format] != "" {
-				// Rows that only their fee tells apart pair with the line of their own amount first.
-				have = pairByAmount(list, have, func(f string) money.Money { return amounts[print{k.account, f}] })
-			}
-			for i, r := range list {
-				if i < len(have) {
-					mark(r, have[i])
-				} else {
-					fresh = append(fresh, r)
+			fresh = d.pairByCount(g, books)
+		}
+		for _, r := range g.rows {
+			if r.decision == "known" {
+				if held[g.account] == nil {
+					held[g.account] = map[string]bool{}
 				}
+				held[g.account][r.fingerprint] = true
 			}
 		}
-		// The others take the next ranks that nothing holds.
-		n := 1
-		for _, r := range fresh {
-			for {
-				if _, ok := linked[print{k.account, ranked(n)}]; !ok {
-					break
-				}
-				n++
-			}
-			r.fingerprint = ranked(n)
-			n++
-		}
-		spares()
+		d.rankFresh(g, fresh, books)
+		d.spares(g, books)
 	}
 	if securitiesFormats[d.format] != "" {
-		if err := d.reconcile(func(account uuid.UUID, f string) money.Money { return amounts[print{account, f}] },
-			func(account uuid.UUID, b string) []string { return ranks[print{account, b}] }); err != nil {
+		if err := d.reconcile(func(account uuid.UUID, f string) money.Money { return books.amounts[printKey{account, f}] },
+			func(account uuid.UUID, b string) []string { return books.ranks[printKey{account, b}] }); err != nil {
 			return nil, err
 		}
 	}
 	return held, nil
+}
+
+// known says that the books hold r under f, and why that may be doubted.
+func (d *importDraft) known(r *importRow, f string, books bookPrints) {
+	p := printKey{r.account, f}
+	r.fingerprint, r.decision = f, "known"
+	if id, ok := books.operations[p]; ok {
+		d.claimed[id] = true
+	}
+	switch day := bookDate(r.data.Row); {
+	case !books.linked[p]:
+		r.reason = "unlinked"
+	// Two files may cut a day in two, and identical rows of each then pass for one.
+	case d.format == "csv" && (day == r.acct.from || day == r.acct.to):
+		r.reason = "edge_day"
+	}
+}
+
+// pairByRef pairs the rows of a reference with what is held of it, and gives the others.
+func (d *importDraft) pairByRef(g *printGroup, books bookPrints) (fresh []*importRow) {
+	// A reference may hold colons, so a fingerprint does not say whether its end is a rank, and no
+	// line keeps its reference: the ranks of this one are read up from the first, past as many
+	// free ones as the file has rows, for an undo leaves gaps.
+	// shortcut: a rank beyond that many free ones is not found and its row is written twice, and
+	// with two rows of "A" a held "A:2" of their amount and day passes for one of them; to end
+	// both, bank lines need their reference in a column.
+	var have []string
+	for n, free := 1, 0; free < len(g.rows); n++ {
+		if f := ranked(d.format, g.print, n); !books.free(g.account, f) {
+			have = append(have, f)
+		} else {
+			free++
+		}
+	}
+	// The rows held already first, each under a rank of its own amount and day: a reference
+	// held with another amount or day names another movement, which is not lost.
+	for _, r := range g.rows {
+		i := slices.IndexFunc(have, func(f string) bool {
+			amount := books.amounts[printKey{g.account, f}]
+			return sameMoney(&amount, r.amount) && books.dates[printKey{g.account, f}] == bookDate(r.data.Row)
+		})
+		if i < 0 {
+			fresh = append(fresh, r)
+			continue
+		}
+		d.known(r, have[i], books)
+		have = slices.Delete(have, i, i+1)
+	}
+	return fresh
+}
+
+// pairByCount takes as many rows as are held for known, and gives the others.
+func (d *importDraft) pairByCount(g *printGroup, books bookPrints) (fresh []*importRow) {
+	have := slices.Sorted(slices.Values(books.ranks[printKey{g.account, g.print}]))
+	if securitiesFormats[d.format] != "" {
+		// Rows that only their fee tells apart pair with the line of their own amount first.
+		have = pairByAmount(g.rows, have, func(f string) money.Money { return books.amounts[printKey{g.account, f}] })
+	}
+	for i, r := range g.rows {
+		if i < len(have) {
+			d.known(r, have[i], books)
+		} else {
+			fresh = append(fresh, r)
+		}
+	}
+	return fresh
+}
+
+// rankFresh gives the rows that are not held the next ranks that nothing holds.
+func (d *importDraft) rankFresh(g *printGroup, fresh []*importRow, books bookPrints) {
+	n := 1
+	for _, r := range fresh {
+		for !books.free(g.account, ranked(d.format, g.print, n)) {
+			n++
+		}
+		r.fingerprint = ranked(d.format, g.print, n)
+		n++
+	}
+}
+
+// spares gives a row held on a doubt a fingerprint of its own, should it be added all the same.
+func (d *importDraft) spares(g *printGroup, books bookPrints) {
+	used := map[string]bool{}
+	for _, r := range g.rows {
+		used[r.fingerprint] = true
+	}
+	n := 0
+	for _, r := range g.rows {
+		if r.decision != "known" || r.reason == "" {
+			continue
+		}
+		for {
+			n++
+			if f := ranked(d.format, g.print, n); books.free(g.account, f) && !used[f] {
+				break
+			}
+		}
+		r.spare = ranked(d.format, g.print, n)
+	}
 }
 
 // shownAs is the format under which the accounts of the file are shown: a history and a Revolut pocket
@@ -866,16 +973,10 @@ type looseLine struct {
 	source, fingerprint string
 }
 
-// link is step 4: an operation of the same account and amount, not linked, three days apart at most.
-func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool) (claimed map[uuid.UUID]bool) {
-	same := map[amountKey][]*candidate{}
-	for _, c := range list {
-		k := amountKey{account: c.account, amount: c.amount.String()}
-		same[k] = append(same[k], c)
-	}
-	claimed = map[uuid.UUID]bool{}
-	// The accounts and amounts that a history made entries of, still unlinked: linked in lots.
-	entries, rows := map[amountKey][]*candidate{}, map[amountKey][]*importRow{}
+// inLots gives the accounts and amounts that a history made entries of, still unlinked, each with all
+// its free operations: they are linked in lots.
+func inLots(same map[amountKey][]*candidate) map[amountKey][]*candidate {
+	entries := map[amountKey][]*candidate{}
 	for k, all := range same {
 		var free []*candidate
 		for _, c := range all {
@@ -887,6 +988,45 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 			entries[k] = free
 		}
 	}
+	return entries
+}
+
+// near reports an operation of the amount of r that may be its movement by its day.
+func (d *importDraft) near(r *importRow, c *candidate) bool {
+	// The money of a movement is not a deposit or a fee.
+	return apart(c.day, r.day) <= 3 && !(c.trade && securitiesFormats[d.format] != "")
+}
+
+// otherSource reports that the books hold a line for the amount and day of r, from another kind of
+// file, that this one does not name: it may be the same movement, which no fingerprint can tell. same
+// are the operations of its amount, held the fingerprints of this file that the books hold.
+func (d *importDraft) otherSource(r *importRow, same []*candidate, held map[string]bool) bool {
+	for _, c := range same {
+		if !d.near(r, c) {
+			continue
+		}
+		for i, f := range c.fingerprints {
+			if !held[f] && c.sources[i] != d.source {
+				return true
+			}
+		}
+	}
+	// A line that was detached is the same question: its operation is free again.
+	return slices.ContainsFunc(d.loose, func(l looseLine) bool {
+		return l.account == r.account && l.amount == r.amount.String() && apart(l.day, r.day) <= 3 &&
+			!held[l.fingerprint] && l.source != d.source
+	})
+}
+
+// link is step 4: an operation of the same account and amount, not linked, three days apart at most.
+func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool) (claimed map[uuid.UUID]bool) {
+	same := map[amountKey][]*candidate{}
+	for _, c := range list {
+		k := amountKey{account: c.account, amount: c.amount.String()}
+		same[k] = append(same[k], c)
+	}
+	claimed = map[uuid.UUID]bool{}
+	entries, rows := inLots(same), map[amountKey][]*importRow{}
 	var keys []amountKey
 	elsewhere := map[*importRow]bool{}
 	for _, r := range d.rows {
@@ -896,30 +1036,15 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 		k := amountKey{account: r.account, amount: r.amount.String()}
 		// One of the entries may be this row: decided with the others of its amount.
 		lot := slices.ContainsFunc(entries[k], func(c *candidate) bool { return apart(c.day, r.day) <= 3 })
-		other := false
-		for _, c := range same[k] {
-			// The money of a movement is not a deposit or a fee.
-			if apart(c.day, r.day) > 3 || c.trade && securitiesFormats[d.format] != "" {
-				continue
-			}
-			if len(c.fingerprints) == 0 {
-				if !c.locked && !lot {
+		if !lot {
+			for _, c := range same[k] {
+				if d.near(r, c) && len(c.fingerprints) == 0 && !c.locked {
 					r.targets = append(r.targets, c.target("link"))
 					claimed[c.id] = true
 				}
-				continue
-			}
-			// The books hold a line for this amount and day, from another kind of file, that this one
-			// does not name: it may be the same movement, which no fingerprint can tell.
-			for i, f := range c.fingerprints {
-				other = other || !held[r.account][f] && c.sources[i] != d.source
 			}
 		}
-		// A line that was detached is the same question: its operation is free again.
-		for _, l := range d.loose {
-			other = other || l.account == r.account && l.amount == r.amount.String() && apart(l.day, r.day) <= 3 &&
-				!held[r.account][l.fingerprint] && l.source != d.source
-		}
+		other := d.otherSource(r, same[k], held[r.account])
 		switch {
 		case lot:
 			if rows[k] == nil {
@@ -1030,6 +1155,12 @@ func nearHistory(d *importDraft, list []*candidate) {
 
 // halves is step 5: the other side of a transfer or of an exchange, on another account.
 func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
+	shared(halvesInBooks(d, list, claimed), "transfer")
+	halvesInFile(d)
+}
+
+// halvesInBooks offers each row the operations that may be its other side, and returns the rows asked.
+func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) (asked []*importRow) {
 	// Incomplete transfers by what their line moves, plain operations by their amount, and the
 	// incomplete ones again by the second of their bank line, for exchanges.
 	moving, plain, at := map[amountKey][]*candidate{}, map[amountKey][]*candidate{}, map[string][]*candidate{}
@@ -1048,7 +1179,6 @@ func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 			plain[k] = append(plain[k], c)
 		}
 	}
-	var asked []*importRow
 	for _, r := range d.rows {
 		row := r.data.Row
 		if r.decision != "new" || r.account == uuid.Nil() || r.movement() != nil || len(row.Parts) > 0 || r.moved.Amount.IsZero() {
@@ -1093,9 +1223,12 @@ func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 		}
 		asked = append(asked, r)
 	}
-	shared(asked, "transfer")
+	return asked
+}
 
-	// Both halves in the file: rows that the bank marks, one and only one for each other.
+// halvesInFile pairs the rows of the file that are both halves: rows that the bank marks, one and only
+// one for each other.
+func halvesInFile(d *importDraft) {
 	type half struct{ kind, at, currency, amount string }
 	var free []*importRow
 	groups := map[half][]*importRow{}
@@ -1279,42 +1412,12 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if err != nil {
 		return nil, err
 	}
-	var payees []string
-	for _, r := range d.rows {
-		r.read()
-		if r.amount == nil || r.decision == "rejected" {
-			continue
-		}
-		r.payee = plainText(r.data.Row.Payee, 100)
-		if r.given != nil && r.given.Payee != nil {
-			r.payee = *r.given.Payee
-		}
-		r.known = d.guess(r.data.Row.Text, r.data.Row.Payee, *r.amount)
-		d.ruleFor(r)
-		if r.rule != nil && r.rule.Payee != "" && (r.given == nil || r.given.Payee == nil) {
-			r.payee = r.rule.Payee
-		}
-		if r.payee != "" {
-			payees = append(payees, strings.ToLower(r.payee), strings.ToLower(statement.Alike(r.payee)))
-		}
-	}
+	payees := d.readRows()
 	held, err := s.fingerprints(ctx, tx, d)
 	if err != nil {
 		return nil, err
 	}
-	// A closed account takes nothing.
-	for _, r := range d.rows {
-		if r.account == uuid.Nil() || !d.editable[r.account].closed {
-			continue
-		}
-		switch r.decision {
-		case "new":
-			r.decision, r.reason = "rejected", "account_closed"
-		case "known":
-			// Nothing to offer: it could not be added.
-			r.reason, r.spare = "", ""
-		}
-	}
+	d.closedTakeNothing()
 	list, err := s.candidates(ctx, tx, d)
 	if err != nil {
 		return nil, err
@@ -1334,35 +1437,12 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 			return nil, err
 		}
 	}
-	// Held on a doubt, and added all the same.
-	for _, r := range d.rows {
-		if r.spare != "" && r.given != nil && r.given.New {
-			r.decision, r.fingerprint = "new", r.spare
-		}
-	}
+	d.addSpares()
 	used, err := s.usedFor(ctx, tx, payees)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range d.rows {
-		r.fits()
-		if r.open() {
-			d.propose(r, used)
-			if sec := r.data.Row.Security; sec != nil {
-				if sec.Kind != "" {
-					r.category = nil
-				} else if _, chosen := d.chosenCategory(r.given); !chosen && sec.Charge != "" {
-					r.category = s.chargeCategory(d, sec.Charge)
-				}
-			}
-		}
-	}
-	// Halves of the file, one of which is said to be no transfer, are not a pair.
-	for _, r := range d.rows {
-		if p := r.pair; p != nil && (r.refuses() || p.refuses()) {
-			unpair(r)
-		}
-	}
+	s.applyChoices(d, used)
 	d.validated()
 	// Last: whether an opening moves depends on the answers.
 	d.openings()
@@ -1378,15 +1458,94 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		d.planCategories()
 	}
 	if s.Suggests {
-		var merchants []string
-		for _, x := range s.askable(d) {
-			if !slices.Contains(merchants, x.merchant) {
-				merchants = append(merchants, x.merchant)
-			}
-		}
-		d.suggestable = len(merchants)
+		d.suggestable = countMerchants(s.askable(d))
 	}
 	return d, nil
+}
+
+// readRows reads each row, and gives it its payee, what is known of it and its rule. It returns the
+// names whose last category is to be looked up.
+func (d *importDraft) readRows() (payees []string) {
+	for _, r := range d.rows {
+		r.read()
+		if r.amount == nil || r.decision == "rejected" {
+			continue
+		}
+		r.payee = plainText(r.data.Row.Payee, 100)
+		if r.given != nil && r.given.Payee != nil {
+			r.payee = *r.given.Payee
+		}
+		r.known = d.guess(r.data.Row.Text, r.data.Row.Payee, *r.amount)
+		d.ruleFor(r)
+		if r.rule != nil && r.rule.Payee != "" && (r.given == nil || r.given.Payee == nil) {
+			r.payee = r.rule.Payee
+		}
+		if r.payee != "" {
+			payees = append(payees, strings.ToLower(r.payee), strings.ToLower(statement.Alike(r.payee)))
+		}
+	}
+	return payees
+}
+
+// closedTakeNothing rejects what a closed account would get.
+func (d *importDraft) closedTakeNothing() {
+	for _, r := range d.rows {
+		if r.account == uuid.Nil() || !d.editable[r.account].closed {
+			continue
+		}
+		switch r.decision {
+		case "new":
+			r.decision, r.reason = "rejected", "account_closed"
+		case "known":
+			// Nothing to offer: it could not be added.
+			r.reason, r.spare = "", ""
+		}
+	}
+}
+
+// addSpares makes new again the rows held on a doubt that are added all the same.
+func (d *importDraft) addSpares() {
+	for _, r := range d.rows {
+		if r.spare != "" && r.given != nil && r.given.New {
+			r.decision, r.fingerprint = "new", r.spare
+		}
+	}
+}
+
+// applyChoices applies the choices to the rows and proposes what they leave open. used is the last category
+// of each payee.
+func (s *Service) applyChoices(d *importDraft, used map[string]uuid.UUID) {
+	for _, r := range d.rows {
+		r.fits()
+		if !r.open() {
+			continue
+		}
+		d.propose(r, used)
+		if sec := r.data.Row.Security; sec != nil {
+			if sec.Kind != "" {
+				r.category = nil
+			} else if _, chosen := d.chosenCategory(r.given); !chosen && sec.Charge != "" {
+				r.category = s.chargeCategory(d, sec.Charge)
+			}
+		}
+	}
+	// Halves of the file, one of which is said to be no transfer, are not a pair.
+	for _, r := range d.rows {
+		if p := r.pair; p != nil && (r.refuses() || p.refuses()) {
+			unpair(r)
+		}
+	}
+}
+
+// countMerchants counts the merchants of list, each once.
+func countMerchants(list []asked) int {
+	var names []string
+	for _, x := range list {
+		if !slices.Contains(names, x.merchant) {
+			names = append(names, x.merchant)
+		}
+	}
+	return len(names)
 }
 
 // namedByFile says that the file itself names an account the caller edits: none is made in its place.

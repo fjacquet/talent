@@ -81,6 +81,71 @@ func order(trades []Trade) []Trade {
 	return sorted
 }
 
+// Oversold gives the sales of asked, by their index, that would take at some date more than what is
+// held. held is what the books have; what else asked brings or takes counts too. The sales of asked are
+// served in the order of their days, then in the order given. One walk back gives the room that each
+// moment leaves, one walk forward takes the sales: computing the history again for each sale does not
+// end in time on a long holding.
+func Oversold(held, asked []Trade) (over []int) {
+	type step struct {
+		Trade
+		sale int // index in asked, -1 for what is not a sale of it
+	}
+	var steps []step
+	for _, t := range held {
+		steps = append(steps, step{t, -1})
+	}
+	for i, t := range asked {
+		if t.Kind != "sell" {
+			i = -1
+		}
+		steps = append(steps, step{t, i})
+	}
+	slices.SortStableFunc(steps, func(a, b step) int {
+		return cmp.Or(cmp.Compare(a.Day, b.Day), rank(a.Kind)-rank(b.Kind))
+	})
+	// left is what is held after each step without the sales asked.
+	left, q := make([]*big.Rat, len(steps)), new(big.Rat)
+	for i, m := range steps {
+		switch {
+		case m.sale >= 0:
+		case m.Kind == "split":
+			q.Mul(q, m.Quantity).Quo(q, m.Per)
+		case rank(m.Kind) == 2:
+			q.Sub(q, m.Quantity)
+		case m.Kind != "dividend":
+			q.Add(q, m.Quantity)
+		}
+		left[i] = new(big.Rat).Set(q)
+	}
+	// room is what may be taken at a step: the least held from there on, in the units of that step.
+	room := make([]*big.Rat, len(steps))
+	var least *big.Rat
+	for i := len(steps) - 1; i >= 0; i-- {
+		if least == nil || left[i].Cmp(least) < 0 {
+			least = left[i]
+		}
+		room[i] = least
+		if m := steps[i]; m.Kind == "split" {
+			least = new(big.Rat).Quo(new(big.Rat).Mul(least, m.Per), m.Quantity)
+		}
+	}
+	taken := new(big.Rat)
+	for i, m := range steps {
+		switch {
+		case m.Kind == "split":
+			taken.Mul(taken, m.Quantity).Quo(taken, m.Per)
+		case m.sale < 0:
+		case new(big.Rat).Add(taken, m.Quantity).Cmp(room[i]) > 0:
+			over = append(over, m.sale)
+		default:
+			taken.Add(taken, m.Quantity)
+		}
+	}
+	slices.Sort(over)
+	return over
+}
+
 // cut keeps the decimals a quantity may have, toward zero.
 func cut(r *big.Rat) *big.Rat {
 	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(QuantityDecimals), nil)

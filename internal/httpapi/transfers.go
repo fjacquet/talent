@@ -29,9 +29,12 @@ func (a *api) updateTransfer(w http.ResponseWriter, r *http.Request) {
 	if !ok || !decode(w, r, &body) {
 		return
 	}
-	for field, v := range map[string]int{"out_version": body.OutVersion, "in_version": body.InVersion} {
-		if v < 1 {
-			WriteProblem(w, http.StatusBadRequest, "invalid_request", field)
+	for _, given := range []struct {
+		field   string
+		version int
+	}{{"out_version", body.OutVersion}, {"in_version", body.InVersion}} {
+		if given.version < 1 {
+			WriteProblem(w, http.StatusBadRequest, "invalid_request", given.field)
 			return
 		}
 	}

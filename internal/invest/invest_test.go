@@ -417,3 +417,49 @@ func TestGain(t *testing.T) {
 		}
 	}
 }
+
+func TestOversold(t *testing.T) {
+	move := func(day, kind, quantity string) Trade { return trade(day, kind, quantity, "0", "0") }
+	split := func(day, quantity, per string) Trade {
+		s := move(day, "split", quantity)
+		s.Per = rat(per)
+		return s
+	}
+	for _, c := range []struct {
+		name        string
+		held, asked []Trade
+		want        []int
+	}{
+		{"nothing held", nil, []Trade{move("2026-01-02", "sell", "1")}, []int{0}},
+		{"bought the same day in the file", nil, []Trade{move("2026-01-02", "sell", "1"), move("2026-01-02", "buy", "1")}, nil},
+		{"bought later", nil, []Trade{move("2026-01-02", "sell", "1"), move("2026-01-03", "buy", "1")}, []int{0}},
+		{"needed by a later sale of the books", []Trade{move("2026-01-01", "buy", "2"), move("2026-03-01", "sell", "2")},
+			[]Trade{move("2026-02-01", "sell", "1")}, []int{0}},
+		{"the first sales of the file are served", []Trade{move("2026-01-01", "buy", "2")},
+			[]Trade{move("2026-02-02", "sell", "2"), move("2026-02-01", "sell", "1")}, []int{0}},
+		{"a split makes room", []Trade{move("2026-01-01", "buy", "1"), split("2026-02-01", "2", "1")},
+			[]Trade{move("2026-02-01", "sell", "2")}, nil},
+		{"a sale before a split, in its units", []Trade{move("2026-01-01", "buy", "1"), split("2026-02-01", "2", "1")},
+			[]Trade{move("2026-01-15", "sell", "1"), move("2026-03-01", "sell", "1")}, []int{1}},
+	} {
+		if got := Oversold(c.held, c.asked); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A long holding: one walk back and one forward, not the history again for each sale.
+func TestOversoldLongHolding(t *testing.T) {
+	asked := []Trade{trade("2020-01-01", "sell", "1", "0", "0")}
+	for i := range 4998 {
+		day := time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC).AddDate(0, 0, i/3).Format(time.DateOnly)
+		asked = append(asked, trade(day, []string{"buy", "sell"}[i%2], strconv.Itoa(i+2), "0", "0"))
+	}
+	start := time.Now()
+	if got := Oversold(nil, asked); len(got) == 0 || got[0] != 0 {
+		t.Fatalf("over = %v", got)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("took %s", d)
+	}
+}

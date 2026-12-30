@@ -78,9 +78,12 @@ func (r *ImportRule) check() error {
 	if r.Sense != "expense" && r.Sense != "income" {
 		return invalid("sense")
 	}
-	for field, m := range map[string]*money.Money{"min": r.Min, "max": r.Max} {
-		if m != nil && m.Amount.Sign() < 0 {
-			return invalid(field)
+	for _, bound := range []struct {
+		field string
+		m     *money.Money
+	}{{"min", r.Min}, {"max", r.Max}} {
+		if bound.m != nil && bound.m.Amount.Sign() < 0 {
+			return invalid(bound.field)
 		}
 	}
 	if r.Min != nil && r.Max != nil && (r.Min.Currency != r.Max.Currency || r.Min.Amount.Cmp(&r.Max.Amount) > 0) {
@@ -211,6 +214,32 @@ func (s *Service) allowed(ctx context.Context, tx pgx.Tx, r ImportRule) (categor
 	return category, err
 }
 
+// filable are the accounts whose operations a rule may file: open, and only the one of the rule when
+// it names one.
+func filable(editable map[uuid.UUID]editableAccount, only *uuid.UUID) (accounts []uuid.UUID) {
+	for account, a := range editable {
+		if !a.closed && (only == nil || *only == account) {
+			accounts = append(accounts, account)
+		}
+	}
+	return accounts
+}
+
+// refile is what r makes of the filing of c, and whether that changes anything. name is the payee that
+// the rule gives, "" for none; refund is what the line of the operation says now.
+func (r ImportRule) refile(c RuleChange, name string, category Category, refund bool) (RuleChange, bool) {
+	c.After = c.Before
+	if r.Category != nil {
+		c.After.Category = r.Category
+	}
+	c.After.Excluded = c.After.Excluded || r.Excluded
+	if name != "" && !strings.EqualFold(name, c.Before.Payee) {
+		c.After.Payee = name
+	}
+	return c, c.After.Payee != c.Before.Payee || c.After.Excluded != c.Before.Excluded || !same(c.After.Category, c.Before.Category) ||
+		r.Category != nil && refund != (r.Sense == "income" && category.Sense == "expense")
+}
+
 // filed are the operations that r would change, as they are and as they would be, the latest first. Those
 // are plain ones, with one category line, on an open account the caller edits, and not locked. Of a rule
 // there already, id, those a person filed by hand after it was made are left as they are. All that is
@@ -220,12 +249,7 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 	if err != nil {
 		return nil, err
 	}
-	var accounts []uuid.UUID
-	for account, a := range editable {
-		if !a.closed && (r.Account == nil || *r.Account == account) {
-			accounts = append(accounts, account)
-		}
-	}
+	accounts := filable(editable, r.Account)
 	// The payee that the name leads to: one merged since is its target.
 	name := r.Payee
 	if name != "" {
@@ -312,16 +336,8 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 			return err
 		}
 		x := c
-		x.Amount, x.Date, x.After = m, Date(day), c.Before
-		if r.Category != nil {
-			x.After.Category = r.Category
-		}
-		x.After.Excluded = x.After.Excluded || r.Excluded
-		if name != "" && !strings.EqualFold(name, c.Before.Payee) {
-			x.After.Payee = name
-		}
-		if x.After.Payee != c.Before.Payee || x.After.Excluded != c.Before.Excluded || !same(x.After.Category, c.Before.Category) ||
-			r.Category != nil && refund != (r.Sense == "income" && category.Sense == "expense") {
+		x.Amount, x.Date = m, Date(day)
+		if x, changes := r.refile(x, name, category, refund); changes {
 			out = append(out, x)
 		}
 		return nil

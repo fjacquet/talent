@@ -463,6 +463,144 @@ func (s *Service) setPayer(ctx context.Context, tx pgx.Tx, account uuid.UUID, pa
 	return err
 }
 
+// instalment is what an input records: what it spends, the arrival on the loan it names, and its expense.
+type instalment struct {
+	spent   money.Money
+	arrival uuid.UUID
+	expense *uuid.UUID
+}
+
+// instalmentOf checks in against the terms of the loan, in currency and opened on that day.
+func instalmentOf(t LoanTerms, currency string, opened Date, in InstalmentInput) (out instalment, err error) {
+	if err := checkDate(string(in.Day), "day"); err != nil {
+		return out, err
+	}
+	if !slices.Contains(loanDays(t.FirstOn, t.Every, t.Count, opened, nil), string(in.Day)) {
+		return out, invalid("day")
+	}
+	if err := checkDate(string(in.Date), "date"); err != nil {
+		return out, err
+	}
+	for _, part := range []struct {
+		field string
+		m     money.Money
+	}{{"interest", in.Interest}, {"insurance", in.Insurance}} {
+		if err := checkAmount(part.m, currency); err != nil {
+			return out, &ErrRule{Code: "invalid_request", Field: part.field}
+		}
+	}
+	if out.spent, err = in.Interest.Add(in.Insurance); err != nil {
+		return out, &ErrRule{Code: "amount_range"}
+	}
+	if (in.ExpenseID == uuid.Nil()) != out.spent.IsZero() {
+		return out, invalid("expense_id")
+	}
+	out.arrival = cmp.Or(in.Existing, in.InID)
+	if !out.spent.IsZero() {
+		out.expense = &in.ExpenseID
+	}
+	return out, nil
+}
+
+// priorRecords says what the records hold of the instalment of day: the operations it wrote, when it is
+// recorded already, else the records to drop, whose operations are gone.
+func priorRecords(records []loanRecord, day Date, x instalment) (written []uuid.UUID, stale []loanRecord, err error) {
+	for _, r := range records {
+		switch {
+		case r.Day[:7] != day[:7] && !(r.Stands && r.Arrival == x.arrival):
+		case r.Stands && r.Day[:7] == day[:7] && r.Arrival == x.arrival && same(r.Expense, x.expense):
+			written = []uuid.UUID{r.Arrival}
+			if x.expense != nil {
+				written = append(written, *x.expense)
+			}
+			return written, nil, nil
+		case r.Stands:
+			return nil, nil, conflict("loan_recorded")
+		default:
+			stale = append(stale, r)
+		}
+	}
+	return nil, stale, nil
+}
+
+// checkPaid checks all that was paid into a loan in currency, of which spent is spent.
+func checkPaid(currency string, paid, spent money.Money) error {
+	if err := positive("paid", paid); err != nil {
+		return err
+	}
+	if paid.Currency != currency {
+		return &ErrRule{Code: "currency_mismatch"}
+	}
+	if rest, err := minus(paid, spent); err != nil || rest.Amount.Sign() < 0 {
+		return &ErrRule{Code: "loan_parts"}
+	}
+	return nil
+}
+
+// dropRecords removes the records, with what their instalments had spent: it is replaced, not spent twice.
+func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account uuid.UUID, stale []loanRecord) error {
+	for _, r := range stale {
+		if r.Expense != nil {
+			old, err := s.operation(ctx, tx, *r.Expense)
+			if err != nil {
+				return err
+			}
+			if old != nil && old.Account == account {
+				if err := s.apply(ctx, tx, seq, "delete", old, nil, 0); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM loan_record WHERE space_id = "+curSpace+
+			" AND account_id = $1 AND day = $2::text::date", account, string(r.Day)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// existingArrival is the transfer that is there already, named by its arrival on the loan.
+func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uuid.UUID) (*Operation, error) {
+	o, err := s.visible(ctx, tx, id, LevelEdit)
+	if err != nil {
+		return nil, err
+	}
+	if o.Account != account || o.State != "posted" || o.transferLine() == nil || departs(o) {
+		return nil, &ErrRule{Code: "loan_transfer"}
+	}
+	// Both accounts, as for a new one; a transfer whose other side is awaited has none yet.
+	if o.Transfer.State == "complete" {
+		both, err := s.editsBoth(ctx, tx, o)
+		if err != nil {
+			return nil, err
+		}
+		if !both {
+			return nil, ErrForbidden
+		}
+	}
+	return o, nil
+}
+
+// enterArrival writes the new transfer of an instalment and gives its operations.
+func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, account uuid.UUID,
+	in InstalmentInput) ([]Operation, error) {
+	transfer := TransferInput{ID: in.ID, OutID: in.OutID, InID: in.InID, From: in.From, To: account,
+		Sent: in.Paid, Received: in.Paid, Date: in.Date}
+	leaving, arriving, err := transfer.drafts()
+	if err != nil {
+		return nil, err
+	}
+	made, err := s.enterTransfer(ctx, tx, seq, who, in.ID, &leaving, &arriving)
+	if err != nil {
+		return nil, err
+	}
+	// Ids that a transfer used already record nothing new.
+	if made.replayed {
+		return nil, conflict("id_reused")
+	}
+	return made.Operations, nil
+}
+
 // RecordInstalment writes one instalment in one write, so that one undo takes back both operations.
 // Sent again it answers what it wrote.
 func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account uuid.UUID, in InstalmentInput) (out Recorded, err error) {
@@ -478,53 +616,22 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 		if t == nil {
 			return &ErrRule{Code: "loan_terms"}
 		}
-		if err := checkDate(string(in.Day), "day"); err != nil {
-			return err
-		}
-		if !slices.Contains(loanDays(t.FirstOn, t.Every, t.Count, Date(a.OpeningDate), nil), string(in.Day)) {
-			return invalid("day")
-		}
-		if err := checkDate(string(in.Date), "date"); err != nil {
-			return err
-		}
-		for field, m := range map[string]money.Money{"interest": in.Interest, "insurance": in.Insurance} {
-			if err := checkAmount(m, a.Currency); err != nil {
-				return &ErrRule{Code: "invalid_request", Field: field}
-			}
-		}
-		spent, err := in.Interest.Add(in.Insurance)
+		x, err := instalmentOf(*t, a.Currency, Date(a.OpeningDate), in)
 		if err != nil {
-			return &ErrRule{Code: "amount_range"}
-		}
-		if (in.ExpenseID == uuid.Nil()) != spent.IsZero() {
-			return invalid("expense_id")
-		}
-		arrival := cmp.Or(in.Existing, in.InID)
-		var expense *uuid.UUID
-		if !spent.IsZero() {
-			expense = &in.ExpenseID
+			return err
 		}
 		records, err := loanRecords(ctx, tx, account)
 		if err != nil {
 			return err
 		}
-		var stale []loanRecord
-		for _, r := range records {
-			switch {
-			case r.Day[:7] != in.Day[:7] && !(r.Stands && r.Arrival == arrival):
-			case r.Stands && r.Day[:7] == in.Day[:7] && r.Arrival == arrival && same(r.Expense, expense):
-				out.replayed = true
-				ids := []uuid.UUID{r.Arrival}
-				if expense != nil {
-					ids = append(ids, *expense)
-				}
-				out.Operations, err = s.operations(ctx, tx, ids)
-				return err
-			case r.Stands:
-				return conflict("loan_recorded")
-			default:
-				stale = append(stale, r)
-			}
+		written, stale, err := priorRecords(records, in.Day, x)
+		if err != nil {
+			return err
+		}
+		if written != nil {
+			out.replayed = true
+			out.Operations, err = s.operations(ctx, tx, written)
+			return err
 		}
 		latest, err := s.latest(ctx, tx)
 		if err != nil {
@@ -533,82 +640,34 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 		if in.Date > latest {
 			return &ErrRule{Code: "date_in_future"}
 		}
-		// What an instalment whose transfer is gone had spent is replaced, not spent twice.
-		for _, r := range stale {
-			if r.Expense != nil {
-				old, err := s.operation(ctx, tx, *r.Expense)
-				if err != nil {
-					return err
-				}
-				if old != nil && old.Account == account {
-					if err := s.apply(ctx, tx, seq, "delete", old, nil, 0); err != nil {
-						return err
-					}
-				}
-			}
-			if _, err := tx.Exec(ctx, "DELETE FROM loan_record WHERE space_id = "+curSpace+
-				" AND account_id = $1 AND day = $2::text::date", account, string(r.Day)); err != nil {
-				return err
-			}
+		if err := s.dropRecords(ctx, tx, seq, account, stale); err != nil {
+			return err
 		}
 		paid, date := in.Paid, in.Date
 		var existing *Operation
 		if in.Existing != uuid.Nil() {
-			if existing, err = s.visible(ctx, tx, in.Existing, LevelEdit); err != nil {
+			if existing, err = s.existingArrival(ctx, tx, account, in.Existing); err != nil {
 				return err
-			}
-			if existing.Account != account || existing.State != "posted" || existing.transferLine() == nil || departs(existing) {
-				return &ErrRule{Code: "loan_transfer"}
-			}
-			// Both accounts, as for a new one; a transfer whose other side is awaited has none yet.
-			if existing.Transfer.State == "complete" {
-				both, err := s.editsBoth(ctx, tx, existing)
-				if err != nil {
-					return err
-				}
-				if !both {
-					return ErrForbidden
-				}
 			}
 			paid, date = existing.transferLine().Amount, existing.effective()
 		}
-		if err := positive("paid", paid); err != nil {
+		if err := checkPaid(a.Currency, paid, x.spent); err != nil {
 			return err
-		}
-		if paid.Currency != a.Currency {
-			return &ErrRule{Code: "currency_mismatch"}
-		}
-		if rest, err := minus(paid, spent); err != nil || rest.Amount.Sign() < 0 {
-			return &ErrRule{Code: "loan_parts"}
 		}
 		if existing != nil {
 			out.Operations = []Operation{*existing}
-		} else {
-			transfer := TransferInput{ID: in.ID, OutID: in.OutID, InID: in.InID, From: in.From, To: account,
-				Sent: paid, Received: paid, Date: date}
-			leaving, arriving, err := transfer.drafts()
-			if err != nil {
-				return err
-			}
-			made, err := s.enterTransfer(ctx, tx, seq, who, in.ID, &leaving, &arriving)
-			if err != nil {
-				return err
-			}
-			// Ids that a transfer used already record nothing new.
-			if made.replayed {
-				return conflict("id_reused")
-			}
-			out.Operations = made.Operations
+		} else if out.Operations, err = s.enterArrival(ctx, tx, seq, who, account, in); err != nil {
+			return err
 		}
-		if expense != nil {
-			o, err := s.enterSpent(ctx, tx, seq, who, a, t, *expense, date, in)
+		if x.expense != nil {
+			o, err := s.enterSpent(ctx, tx, seq, who, a, t, *x.expense, date, in)
 			if err != nil {
 				return err
 			}
 			out.Operations = append(out.Operations, o)
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO loan_record (space_id, account_id, day, arrival_id, expense_id)
-			VALUES (`+curSpace+`, $1, $2::text::date, $3, $4)`, account, string(in.Day), arrival, expense)
+			VALUES (`+curSpace+`, $1, $2::text::date, $3, $4)`, account, string(in.Day), x.arrival, x.expense)
 		return err
 	})
 	return out, err

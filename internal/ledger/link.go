@@ -285,6 +285,50 @@ func correct(next *Operation, c Correction) error {
 	return checkCurrency(next, c.Amount.Currency)
 }
 
+// addedTo is the links of an operation with amount more of a line, and what they add up to.
+func addedTo(links []opLink, line uuid.UUID, amount money.Money, currency string) ([]opLink, money.Money, error) {
+	total := money.Money{Currency: currency}
+	links = slices.Clone(links)
+	i := slices.IndexFunc(links, func(x opLink) bool { return x.Line == line })
+	if i < 0 {
+		links, i = append(links, opLink{Line: line, Amount: "0", Method: "manual"}), len(links)
+	}
+	for j, x := range links {
+		m, err := money.Parse(x.Amount, total.Currency)
+		if err != nil {
+			return nil, total, err
+		}
+		if j == i {
+			if m, err = m.Add(amount); err != nil {
+				return nil, total, &ErrRule{Code: "amount_range"}
+			}
+			links[j].Amount = m.String()
+		}
+		if total, err = total.Add(m); err != nil {
+			return nil, total, &ErrRule{Code: "amount_range"}
+		}
+	}
+	return links, total, nil
+}
+
+// recleared is next cleared once the bank accounts for all of it, and no longer when it stops doing so:
+// total is what its links add up to now, added what this linking put on them, was the amount before it.
+func recleared(next Operation, was, total, added money.Money, by uuid.UUID, at time.Time) (Operation, error) {
+	before, err := minus(total, added)
+	if err != nil {
+		return next, err
+	}
+	switch {
+	case sameMoney(&total, &next.Amount):
+		if next.ClearedBy == nil {
+			next.ClearedBy, next.ClearedAt = &by, &at
+		}
+	case !before.IsZero() && sameMoney(&before, &was):
+		next.ClearedBy, next.ClearedAt = nil, nil
+	}
+	return next, nil
+}
+
 // Match links a line to operations. What it does not take is left on the line.
 func (s *Service) Match(ctx context.Context, who store.Who, id uuid.UUID, in []LineLink) (out MatchResult, err error) {
 	if len(in) == 0 || len(in) > maxSplits {
@@ -337,38 +381,12 @@ func (s *Service) Match(ctx context.Context, who store.Who, id uuid.UUID, in []L
 			if err != nil {
 				return err
 			}
-			total := money.Money{Currency: next.Amount.Currency}
-			i := slices.IndexFunc(links, func(x opLink) bool { return x.Line == id })
-			if i < 0 {
-				links, i = append(links, opLink{Line: id, Amount: "0", Method: "manual"}), len(links)
-			}
-			for j, x := range links {
-				m, err := money.Parse(x.Amount, total.Currency)
-				if err != nil {
-					return err
-				}
-				if j == i {
-					if m, err = m.Add(l.Amount); err != nil {
-						return &ErrRule{Code: "amount_range"}
-					}
-					links[j].Amount = m.String()
-				}
-				if total, err = total.Add(m); err != nil {
-					return &ErrRule{Code: "amount_range"}
-				}
-			}
-			before, err := minus(total, l.Amount)
+			links, total, err := addedTo(links, id, l.Amount, next.Amount.Currency)
 			if err != nil {
 				return err
 			}
-			// Cleared once the bank accounts for all of it, and no longer when it stops doing so.
-			switch {
-			case sameMoney(&total, &next.Amount):
-				if next.ClearedBy == nil {
-					next.ClearedBy, next.ClearedAt = &who.User, &at
-				}
-			case !before.IsZero() && sameMoney(&before, &cur.Amount):
-				next.ClearedBy, next.ClearedAt = nil, nil
+			if next, err = recleared(next, cur.Amount, total, l.Amount, who.User, at); err != nil {
+				return err
 			}
 			// Both sides of a planned transfer happened, for who may say so of both.
 			var other *Operation
@@ -504,25 +522,9 @@ func (s *Service) SplitOperation(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		var kept, moved []opLink
-		zero := money.Money{Currency: cur.Amount.Currency}
-		part, linked := zero, zero
-		for _, l := range links {
-			m, err := money.Parse(l.Amount, zero.Currency)
-			if err != nil {
-				return err
-			}
-			if linked, err = linked.Add(m); err != nil {
-				return &ErrRule{Code: "amount_range"}
-			}
-			if slices.Contains(move, l.Line) {
-				moved = append(moved, l)
-				if part, err = part.Add(m); err != nil {
-					return &ErrRule{Code: "amount_range"}
-				}
-			} else {
-				kept = append(kept, l)
-			}
+		kept, moved, part, linked, err := shareLinks(links, move, cur.Amount.Currency)
+		if err != nil {
+			return err
 		}
 		rest, err := cur.Amount.Add(part.Neg())
 		if err != nil {
@@ -569,6 +571,31 @@ func (s *Service) SplitOperation(ctx context.Context, who store.Who, id uuid.UUI
 		return s.decorate(ctx, tx, &out[0], &out[1])
 	})
 	return out, err
+}
+
+// shareLinks parts the links of an operation between those that stay and those on the lines move; part
+// is the amount of the latter, linked that of all of them.
+func shareLinks(links []opLink, move []uuid.UUID, currency string) (kept, moved []opLink, part, linked money.Money, err error) {
+	zero := money.Money{Currency: currency}
+	part, linked = zero, zero
+	for _, l := range links {
+		m, err := money.Parse(l.Amount, zero.Currency)
+		if err != nil {
+			return nil, nil, part, linked, err
+		}
+		if linked, err = linked.Add(m); err != nil {
+			return nil, nil, part, linked, &ErrRule{Code: "amount_range"}
+		}
+		if slices.Contains(move, l.Line) {
+			moved = append(moved, l)
+			if part, err = part.Add(m); err != nil {
+				return nil, nil, part, linked, &ErrRule{Code: "amount_range"}
+			}
+		} else {
+			kept = append(kept, l)
+		}
+	}
+	return kept, moved, part, linked, nil
 }
 
 // bankDates gives an operation the latest dates of its lines.

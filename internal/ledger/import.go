@@ -352,23 +352,66 @@ func balances(rows []statement.Row, currency string) (opening, closing *money.Mo
 	return opening, closing
 }
 
+// nameCard gives the card of a Viseca file to the settlement rows, which name none: they are those
+// of the card of the file, when there is one.
+func nameCard(statements []statement.Statement) {
+	cards := map[string]bool{}
+	for _, st := range statements {
+		if st.Account != "" {
+			cards[st.Account] = true
+		}
+	}
+	if len(cards) != 1 {
+		return
+	}
+	for i := range statements {
+		for card := range cards {
+			statements[i].Account = card
+		}
+	}
+}
+
+// take widens the account by a statement of it: several statements of one account in a file are one
+// period.
+func (a *fileAccount) take(st statement.Statement) {
+	first := st.From != "" && (a.from == "" || st.From < a.from)
+	if st.Opening != nil && (a.opening == nil || first) {
+		a.opening = amountOf(st.Opening, st.Currency)
+	}
+	if st.Closing != nil && (a.closing == nil || st.To >= a.to) {
+		a.closing = amountOf(st.Closing, st.Currency)
+	}
+	if first {
+		a.from = st.From
+	}
+	a.to = max(a.to, st.To)
+}
+
+// fromRows completes the account with what its rows say: the days of those booked and, for Revolut,
+// the balances.
+func (a *fileAccount) fromRows(format string, rows []statement.Row) {
+	for _, r := range rows {
+		if d := bookDate(&r); r.Pending == "" && d != "" {
+			if a.from == "" || d < a.from {
+				a.from = d
+			}
+			a.to = max(a.to, d)
+		}
+	}
+	if format == "revolut" {
+		a.opening, a.closing = balances(rows, a.currency)
+	}
+	for _, d := range []*string{&a.from, &a.to} {
+		if *d != "" && checkDate(*d, "date") != nil {
+			*d = ""
+		}
+	}
+}
+
 // read turns the parsed file into accounts and rows in file order.
 func readImport(res statement.Result) (accounts []*fileAccount, rows []storedRow) {
-	// Viseca settlement rows name no card: they are those of the card of the file, when there is one.
 	if res.Format == "viseca" {
-		cards := map[string]bool{}
-		for _, st := range res.Statements {
-			if st.Account != "" {
-				cards[st.Account] = true
-			}
-		}
-		if len(cards) == 1 {
-			for i := range res.Statements {
-				for card := range cards {
-					res.Statements[i].Account = card
-				}
-			}
-		}
+		nameCard(res.Statements)
 	}
 	at := map[[2]string]*fileAccount{}
 	perAccount := map[*fileAccount][]statement.Row{}
@@ -385,41 +428,14 @@ func readImport(res statement.Result) (accounts []*fileAccount, rows []storedRow
 			at[key] = a
 			accounts = append(accounts, a)
 		}
-		// Several statements of one account in a file are one period.
-		first := st.From != "" && (a.from == "" || st.From < a.from)
-		if st.Opening != nil && (a.opening == nil || first) {
-			a.opening = amountOf(st.Opening, st.Currency)
-		}
-		if st.Closing != nil && (a.closing == nil || st.To >= a.to) {
-			a.closing = amountOf(st.Closing, st.Currency)
-		}
-		if first {
-			a.from = st.From
-		}
-		a.to = max(a.to, st.To)
+		a.take(st)
 		for _, r := range st.Rows {
 			perAccount[a] = append(perAccount[a], r)
 			all = append(all, placed{r.Line, storedRow{Key: st.Account, Currency: st.Currency, Name: a.name, Row: &r}})
 		}
 	}
 	for _, a := range accounts {
-		list := perAccount[a]
-		for _, r := range list {
-			if d := bookDate(&r); r.Pending == "" && d != "" {
-				if a.from == "" || d < a.from {
-					a.from = d
-				}
-				a.to = max(a.to, d)
-			}
-		}
-		if res.Format == "revolut" {
-			a.opening, a.closing = balances(list, a.currency)
-		}
-		for _, d := range []*string{&a.from, &a.to} {
-			if *d != "" && checkDate(*d, "date") != nil {
-				*d = ""
-			}
-		}
+		a.fromRows(res.Format, perAccount[a])
 	}
 	for _, r := range res.Rejected {
 		row := storedRow{Rejected: r.Reason, Raw: plainText(r.Raw, 2000)}
@@ -488,6 +504,24 @@ func waitingAccounts(ctx context.Context, tx pgx.Tx, hash string, chosen map[[2]
 	return err
 }
 
+// layoutFor is the columns of a known layout; where they start and how they are written are those
+// guessed of this file.
+func layoutFor(known, guessed statement.Mapping) *statement.Mapping {
+	known.Skip, known.Encoding, known.Separator = guessed.Skip, guessed.Encoding, guessed.Separator
+	return &known
+}
+
+// period is the first and the last day of the accounts of a file, "" for none.
+func period(accounts []*fileAccount) (from, to string) {
+	for _, a := range accounts {
+		if a.from != "" && (from == "" || a.from < from) {
+			from = a.from
+		}
+		to = max(to, a.to)
+	}
+	return from, to
+}
+
 // peek is the period of a file, so that several are imported oldest first. An unknown CSV is read
 // with the guessed columns; a file that cannot be read has no period, and its preview says why.
 func (s *Service) peek(ctx context.Context, who store.Who, format string, file ImportFile) (out Preview, err error) {
@@ -502,8 +536,7 @@ func (s *Service) peek(ctx context.Context, who store.Who, format string, file I
 			return out, err
 		}
 		if mapping = &guessed; known != nil {
-			known.Skip, known.Encoding, known.Separator = guessed.Skip, guessed.Encoding, guessed.Separator
-			mapping = known
+			mapping = layoutFor(*known, guessed)
 		}
 		// Any currency: only the days are read here.
 		if mapping.Currency == 0 && mapping.Money == "" {
@@ -515,13 +548,97 @@ func (s *Service) peek(ctx context.Context, who store.Who, format string, file I
 		return out, nil
 	}
 	accounts, _ := readImport(res)
-	for _, a := range accounts {
-		if a.from != "" && (out.From == "" || a.from < out.From) {
-			out.From = a.from
-		}
-		out.To = max(out.To, a.to)
-	}
+	out.From, out.To = period(accounts)
 	return out, nil
+}
+
+// csvLayout is how the columns of a CSV are to be read.
+type csvLayout struct {
+	mapping *statement.Mapping
+	header  []string
+	// Where the header of this very file is, to check that no line under it is passed over; -1 for unknown.
+	skip int
+	// ask is set alone, when the columns are to be said first.
+	ask *NeedsMapping
+}
+
+// csvColumns takes the columns given, else those of the known layout of this header.
+func (s *Service) csvColumns(ctx context.Context, who store.Who, file ImportFile) (out csvLayout, err error) {
+	out = csvLayout{mapping: file.Mapping, skip: -1}
+	guessed, header, sample, err := statement.Guess(file.Data)
+	// Too large is so with the columns given too: the check of DataLines needs what was guessed.
+	if err != nil && (out.mapping == nil || errors.Is(err, statement.ErrTooLarge)) {
+		return out, importError(err)
+	}
+	out.header = header
+	if err == nil {
+		out.skip = guessed.Skip
+	}
+	if out.mapping != nil && !file.Remap {
+		return out, nil
+	}
+	known, ask, err := s.knownMapping(ctx, who, header, file.Remap)
+	if err != nil {
+		return out, err
+	}
+	filled := &guessed
+	if known != nil {
+		filled = layoutFor(*known, guessed)
+	}
+	if known == nil || ask || file.Remap {
+		out.ask = &NeedsMapping{*filled, header, sample}
+		return out, nil
+	}
+	out.mapping = filled
+	return out, nil
+}
+
+// refusedFile is the error of a file that does not read: of the columns, when the caller gave them.
+func refusedFile(file ImportFile, err error) error {
+	if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) {
+		return &ErrRule{Code: "unreadable_file", Field: "mapping"}
+	}
+	return importError(err)
+}
+
+// linesRead counts the lines of the file that res accounts for, as rows or as rejections.
+func linesRead(res statement.Result) int {
+	read := len(res.Rejected)
+	for _, st := range res.Statements {
+		for _, r := range st.Rows {
+			// The row of a split stands for as many lines of the file.
+			read += max(1, len(r.Parts))
+		}
+	}
+	return read
+}
+
+// rowData writes the rows as import_row.data holds them.
+func rowData(rows []storedRow) ([]string, error) {
+	data := make([]string, len(rows))
+	for i, r := range rows {
+		b, err := json.Marshal(r)
+		if err != nil {
+			return nil, err
+		}
+		// jsonb takes no NUL. An escaped backslash comes first: what follows it is only text.
+		data[i] = escapes.ReplaceAllStringFunc(string(b), func(e string) string {
+			if e == `\u0000` {
+				return ""
+			}
+			return e
+		})
+	}
+	return data, nil
+}
+
+// figure is an amount as it is stored, nil for none.
+func figure(m *money.Money) *string {
+	if m == nil {
+		return nil
+	}
+	v := m.String()
+	return &v
 }
 
 // PreviewImport reads the file and stores the preview of the caller, in the place of the one there
@@ -535,68 +652,23 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 	if !ok {
 		return out, &ErrRule{Code: "import_format", Field: "file"}
 	}
-	mapping, saved := file.Mapping, savedMapping{}
 	if file.Peek {
 		return s.peek(ctx, who, format, file)
 	}
-	// Where the header of this very file is, to check that no line under it is passed over.
-	skip := -1
+	layout := csvLayout{mapping: file.Mapping, skip: -1}
+	var stored any
 	if format == "csv" {
-		guessed, header, sample, err := statement.Guess(file.Data)
-		// Too large is so with the columns given too: the check of DataLines needs what was guessed.
-		if err != nil && (mapping == nil || errors.Is(err, statement.ErrTooLarge)) {
-			return out, importError(err)
+		if layout, err = s.csvColumns(ctx, who, file); err != nil {
+			return out, err
 		}
-		saved.Header = header
-		if err == nil {
-			skip = guessed.Skip
+		if layout.ask != nil {
+			return Preview{NeedsMapping: layout.ask}, nil
 		}
-		if mapping == nil || file.Remap {
-			known, ask, err := s.knownMapping(ctx, who, header, file.Remap)
-			if err != nil {
-				return out, err
-			}
-			filled := guessed
-			if known != nil {
-				// The columns are those of the layout; where they start and how they are written, of this file.
-				filled = *known
-				filled.Skip, filled.Encoding, filled.Separator = guessed.Skip, guessed.Encoding, guessed.Separator
-			}
-			if known == nil || ask || file.Remap {
-				return Preview{NeedsMapping: &NeedsMapping{filled, header, sample}}, nil
-			}
-			mapping = &filled
-		}
-		saved.Mapping = mapping
+		stored = savedMapping{Mapping: layout.mapping, Header: layout.header}
 	}
-	refused := func(err error) error {
-		if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) {
-			return &ErrRule{Code: "unreadable_file", Field: "mapping"}
-		}
-		return importError(err)
-	}
-	res, err := statement.Parse(ctx, format, bytes.NewReader(file.Data), mapping)
+	res, err := parseImport(ctx, format, file, layout)
 	if err != nil {
-		return out, refused(err)
-	}
-	if format == "csv" && skip >= 0 {
-		lines, above, err := statement.DataLines(file.Data, mapping, skip)
-		if err != nil {
-			return out, refused(err)
-		}
-		read := len(res.Rejected)
-		for _, st := range res.Statements {
-			for _, r := range st.Rows {
-				// The row of a split stands for as many lines of the file.
-				read += max(1, len(r.Parts))
-			}
-		}
-		// A row left out without a word is worse than a file refused.
-		if read != lines {
-			return out, &ErrRule{Code: "unreadable_file", Field: "file"}
-		}
-		// Shown with their text, beside the rows: they neither vanish nor keep the file out.
-		res.Rejected = append(res.Rejected, above...)
+		return out, err
 	}
 	accounts, rows := readImport(res)
 	name := plainText(file.Name, 255)
@@ -604,71 +676,18 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		name = format
 	}
 	sum := sha256.Sum256(file.Data)
-	var stored any
-	if format == "csv" {
-		stored = saved
-	}
 
 	err = s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		id := uuid.NewV7()
-		// What the preview being replaced had chosen is kept: an account made for it is not made twice.
-		raw, err := json.Marshal(stored)
+		id, chosen, err := s.replacePreview(ctx, tx, format, name, hex.EncodeToString(sum[:]), stored)
 		if err != nil {
 			return err
 		}
-		chosen, err := s.lastChosen(ctx, tx, format, sourceOf(format, raw))
+		if err := s.addPreviewAccounts(ctx, tx, id, format, accounts, chosen); err != nil {
+			return err
+		}
+		data, err := rowData(rows)
 		if err != nil {
 			return err
-		}
-		// The preview of this very file, its columns corrected: the account it was given stays.
-		if err := waitingAccounts(ctx, tx, hex.EncodeToString(sum[:]), chosen); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+curSpace+" AND author = "+curUser+
-			" AND state = 'preview'"); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO import (space_id, id, author, state, format, file_name, file_hash, mapping)
-			VALUES (`+curSpace+`, $1, `+curUser+`, 'preview', $2, $3, $4, $5)`,
-			id, format, name, hex.EncodeToString(sum[:]), stored); err != nil {
-			return err
-		}
-		editable, err := s.editableAccounts(ctx, tx)
-		if err != nil {
-			return err
-		}
-		for _, a := range accounts {
-			account := matchAccount(editable, format, a.key, a.currency, chosen[[2]string{a.key, a.currency}])
-			var opening, closing *string
-			if a.opening != nil {
-				v := a.opening.String()
-				opening = &v
-			}
-			if a.closing != nil {
-				v := a.closing.String()
-				closing = &v
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO import_account
-				(space_id, import_id, key, account_id, currency, opening, closing, from_on, to_on)
-				SELECT `+curSpace+`, $1, $2, $3, code, $5::text::numeric, $6::text::numeric,
-				  nullif($7, '')::date, nullif($8, '')::date FROM currency WHERE code = $4`,
-				id, a.key, account, a.currency, opening, closing, a.from, a.to); err != nil {
-				return err
-			}
-		}
-		data := make([]string, len(rows))
-		for i, r := range rows {
-			b, err := json.Marshal(r)
-			if err != nil {
-				return err
-			}
-			// jsonb takes no NUL. An escaped backslash comes first: what follows it is only text.
-			data[i] = escapes.ReplaceAllStringFunc(string(b), func(e string) string {
-				if e == `\u0000` {
-					return ""
-				}
-				return e
-			})
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO import_row (space_id, import_id, position, data, decision, reason)
 			SELECT `+curSpace+`, $1, n, d::jsonb, 'new', '' FROM unnest($2::text[]) WITH ORDINALITY x(d, n)`, id, data); err != nil {
@@ -685,6 +704,71 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		return d.save(ctx, tx, nil)
 	})
 	return out, err
+}
+
+// parseImport reads the file, and refuses one of which a line of a CSV would be lost.
+func parseImport(ctx context.Context, format string, file ImportFile, layout csvLayout) (statement.Result, error) {
+	res, err := statement.Parse(ctx, format, bytes.NewReader(file.Data), layout.mapping)
+	if err != nil {
+		return res, refusedFile(file, err)
+	}
+	if format == "csv" && layout.skip >= 0 {
+		lines, above, err := statement.DataLines(file.Data, layout.mapping, layout.skip)
+		if err != nil {
+			return res, refusedFile(file, err)
+		}
+		// A row left out without a word is worse than a file refused.
+		if linesRead(res) != lines {
+			return res, &ErrRule{Code: "unreadable_file", Field: "file"}
+		}
+		// Shown with their text, beside the rows: they neither vanish nor keep the file out.
+		res.Rejected = append(res.Rejected, above...)
+	}
+	return res, nil
+}
+
+// replacePreview puts an empty preview in the place of the one there was, and gives the accounts that
+// its keys are to take.
+func (s *Service) replacePreview(ctx context.Context, tx pgx.Tx, format, name, hash string, stored any) (id uuid.UUID, chosen map[[2]string]uuid.UUID, err error) {
+	id = uuid.NewV7()
+	// What the preview being replaced had chosen is kept: an account made for it is not made twice.
+	raw, err := json.Marshal(stored)
+	if err != nil {
+		return id, nil, err
+	}
+	if chosen, err = s.lastChosen(ctx, tx, format, sourceOf(format, raw)); err != nil {
+		return id, nil, err
+	}
+	// The preview of this very file, its columns corrected: the account it was given stays.
+	if err := waitingAccounts(ctx, tx, hash, chosen); err != nil {
+		return id, nil, err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+curSpace+" AND author = "+curUser+
+		" AND state = 'preview'"); err != nil {
+		return id, nil, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO import (space_id, id, author, state, format, file_name, file_hash, mapping)
+		VALUES (`+curSpace+`, $1, `+curUser+`, 'preview', $2, $3, $4, $5)`, id, format, name, hash, stored)
+	return id, chosen, err
+}
+
+func (s *Service) addPreviewAccounts(ctx context.Context, tx pgx.Tx, id uuid.UUID, format string, accounts []*fileAccount,
+	chosen map[[2]string]uuid.UUID) error {
+	editable, err := s.editableAccounts(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, a := range accounts {
+		account := matchAccount(editable, format, a.key, a.currency, chosen[[2]string{a.key, a.currency}])
+		if _, err := tx.Exec(ctx, `INSERT INTO import_account
+			(space_id, import_id, key, account_id, currency, opening, closing, from_on, to_on)
+			SELECT `+curSpace+`, $1, $2, $3, code, $5::text::numeric, $6::text::numeric,
+			  nullif($7, '')::date, nullif($8, '')::date FROM currency WHERE code = $4`,
+			id, a.key, account, a.currency, figure(a.opening), figure(a.closing), a.from, a.to); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CurrentPreview is the preview of the caller, decided anew.
@@ -708,43 +792,8 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 			return err
 		}
 		before := d.preview().Rows
-		made := map[[2]string]bool{} // the keys given a new account by this request
-		for _, c := range in.Accounts {
-			i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
-			if i < 0 || (c.Account == nil) == (c.Create == nil) {
-				return invalid("accounts")
-			}
-			a := d.accounts[i]
-			var id uuid.UUID
-			if c.Account != nil {
-				id = *c.Account
-				to, ok := d.editable[id]
-				if !ok {
-					return ErrNotFound
-				}
-				if securitiesFormats[d.format] != "" && !to.invest {
-					return &ErrRule{Code: "not_invest", Field: "accounts"}
-				}
-				if to.currency != a.currency {
-					return &ErrRule{Code: "currency_mismatch", Field: "accounts"}
-				}
-			} else {
-				// What the file itself names is not made again, nor a key sent twice.
-				if d.namedByFile(a) || made[[2]string{a.key, a.currency}] {
-					return invalid("accounts")
-				}
-				if securitiesFormats[d.format] != "" && c.Create.Type != "invest" {
-					return &ErrRule{Code: "not_invest", Field: "accounts"}
-				}
-				if id, err = s.accountFor(ctx, tx, seq, d, a, *c.Create); err != nil {
-					return err
-				}
-				made[[2]string{a.key, a.currency}] = true
-			}
-			if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+curSpace+
-				" AND import_id = $2 AND key = $3 AND currency = $4", id, d.id, a.key, a.currency); err != nil {
-				return err
-			}
+		if err := s.chooseAccounts(ctx, tx, seq, d, in.Accounts); err != nil {
+			return err
 		}
 		if len(in.Accounts) > 0 {
 			if d, err = s.decide(ctx, tx); err != nil {
@@ -767,48 +816,15 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 				return err
 			}
 		}
-		given := map[int]bool{}
-		for _, c := range in.Rows {
-			if c.Position < 1 || c.Position > len(d.rows) || given[c.Position] {
-				return invalid("rows")
-			}
-			if p := c.Choice.Payee; p != nil {
-				clean, err := cleanPayee(*p)
-				if err != nil {
-					return err
-				}
-				c.Choice.Payee = &clean
-			}
-			if id := c.Choice.Category.Value; id != nil {
-				if _, err := category(ctx, tx, *id); err != nil {
-					return invalid("category_id")
-				}
-			}
-			given[c.Position] = true
-			if _, err := tx.Exec(ctx, "UPDATE import_row SET choice = $1 WHERE space_id = "+curSpace+
-				" AND import_id = $2 AND position = $3", c.Choice, d.id, c.Position); err != nil {
-				return err
-			}
+		given, err := d.answerRows(ctx, tx, in.Rows)
+		if err != nil {
+			return err
 		}
 		if d, err = s.decide(ctx, tx); err != nil {
 			return err
 		}
-		// Two rows never take one operation.
-		taken := map[uuid.UUID]bool{}
-		for _, r := range d.rows {
-			if given[r.position] && r.refused {
-				return invalid("rows")
-			}
-			if c := r.choice; c != nil {
-				for _, id := range []*uuid.UUID{c.Link, c.Transfer} {
-					if id != nil {
-						if taken[*id] {
-							return invalid("rows")
-						}
-						taken[*id] = true
-					}
-				}
-			}
+		if d.refusesAnswers(given) {
+			return invalid("rows")
 		}
 		out = d.preview()
 		if err := s.previewLogos(ctx, tx, &out); err != nil {
@@ -818,21 +834,141 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 		if len(in.Accounts)+len(in.Categories)+len(in.Openings) > 0 {
 			return d.save(ctx, tx, nil)
 		}
-		changed := map[int]bool{}
-		for i, row := range out.Rows {
-			was, now := before[i], row
-			was.Logo, now.Logo = nil, nil
-			if !given[row.Position] && reflect.DeepEqual(was, now) {
-				continue
-			}
-			changed[row.Position] = true
-			out.Changed = append(out.Changed, row)
-			// A list of one decision, or of the doubts, gains or loses this row.
-			out.Moved = out.Moved || was.Decision != now.Decision || now.Decision == "known" && was.Reason != now.Reason
-		}
+		var changed map[int]bool
+		out.Changed, changed, out.Moved = changedRows(before, out.Rows, given)
 		return d.save(ctx, tx, changed)
 	})
 	return out, err
+}
+
+// chooseAccounts gives each key of the choices its account, chosen or made.
+func (s *Service) chooseAccounts(ctx context.Context, tx pgx.Tx, seq int64, d *importDraft, choices []AccountChoice) error {
+	made := map[[2]string]bool{} // the keys given a new account by this request
+	for _, c := range choices {
+		i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
+		if i < 0 || (c.Account == nil) == (c.Create == nil) {
+			return invalid("accounts")
+		}
+		a := d.accounts[i]
+		var id uuid.UUID
+		if c.Account != nil {
+			id = *c.Account
+			if err := d.canTake(a, id); err != nil {
+				return err
+			}
+		} else {
+			if err := d.canMake(a, made[[2]string{a.key, a.currency}], c.Create.Type); err != nil {
+				return err
+			}
+			var err error
+			if id, err = s.accountFor(ctx, tx, seq, d, a, *c.Create); err != nil {
+				return err
+			}
+			made[[2]string{a.key, a.currency}] = true
+		}
+		if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+curSpace+
+			" AND import_id = $2 AND key = $3 AND currency = $4", id, d.id, a.key, a.currency); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// canTake says why the account id cannot take the rows of a, or nil.
+func (d *importDraft) canTake(a *importAccount, id uuid.UUID) error {
+	to, ok := d.editable[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if securitiesFormats[d.format] != "" && !to.invest {
+		return &ErrRule{Code: "not_invest", Field: "accounts"}
+	}
+	if to.currency != a.currency {
+		return &ErrRule{Code: "currency_mismatch", Field: "accounts"}
+	}
+	return nil
+}
+
+// canMake says why no account of this type is made for a, or nil. made reports that this request has
+// made one already.
+func (d *importDraft) canMake(a *importAccount, made bool, accountType string) error {
+	// What the file itself names is not made again, nor a key sent twice.
+	if d.namedByFile(a) || made {
+		return invalid("accounts")
+	}
+	if securitiesFormats[d.format] != "" && accountType != "invest" {
+		return &ErrRule{Code: "not_invest", Field: "accounts"}
+	}
+	return nil
+}
+
+// answerRows stores the choices of rows, and gives the positions answered.
+func (d *importDraft) answerRows(ctx context.Context, tx pgx.Tx, choices []RowChoice) (map[int]bool, error) {
+	given := map[int]bool{}
+	for _, c := range choices {
+		if c.Position < 1 || c.Position > len(d.rows) || given[c.Position] {
+			return nil, invalid("rows")
+		}
+		if p := c.Choice.Payee; p != nil {
+			clean, err := cleanPayee(*p)
+			if err != nil {
+				return nil, err
+			}
+			c.Choice.Payee = &clean
+		}
+		if id := c.Choice.Category.Value; id != nil {
+			if _, err := category(ctx, tx, *id); err != nil {
+				return nil, invalid("category_id")
+			}
+		}
+		given[c.Position] = true
+		if _, err := tx.Exec(ctx, "UPDATE import_row SET choice = $1 WHERE space_id = "+curSpace+
+			" AND import_id = $2 AND position = $3", c.Choice, d.id, c.Position); err != nil {
+			return nil, err
+		}
+	}
+	return given, nil
+}
+
+// refusesAnswers reports that an answer just given does not fit its row, or that two rows take one
+// operation.
+func (d *importDraft) refusesAnswers(given map[int]bool) bool {
+	taken := map[uuid.UUID]bool{}
+	for _, r := range d.rows {
+		if given[r.position] && r.refused {
+			return true
+		}
+		if c := r.choice; c != nil {
+			for _, id := range []*uuid.UUID{c.Link, c.Transfer} {
+				if id != nil {
+					if taken[*id] {
+						return true
+					}
+					taken[*id] = true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// changedRows are the rows that an answer of rows alone changed: those answered and those that read
+// otherwise, their logo aside. at holds their positions; moved reports that one of them left its
+// decision.
+func changedRows(before, after []PreviewRow, given map[int]bool) (rows []PreviewRow, at map[int]bool, moved bool) {
+	at = map[int]bool{}
+	for i, row := range after {
+		was, now := before[i], row
+		was.Logo, now.Logo = nil, nil
+		if !given[row.Position] && reflect.DeepEqual(was, now) {
+			continue
+		}
+		at[row.Position] = true
+		rows = append(rows, row)
+		// A list of one decision, or of the doubts, gains or loses this row.
+		moved = moved || was.Decision != now.Decision || now.Decision == "known" && was.Reason != now.Reason
+	}
+	return rows, at, moved
 }
 
 // accountFor makes the account of a key of the file, with what the file says of it.

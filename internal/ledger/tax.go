@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/csv"
 	"errors"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -246,23 +245,20 @@ func (s *Service) taxContributions(ctx context.Context, tx pgx.Tx, year int) ([]
 
 // taxExpected is what is still to be paid back of the expenses of these categories between from and to,
 // one amount per currency. Of an expense split over several categories, no more than their part counts.
-func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, out *TaxReport, from, to Date, accounts, categories []uuid.UUID) ([]money.Money, error) {
+func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, from, to Date, accounts, categories []uuid.UUID) (
+	expected []money.Money, outOfRange []string, err error) {
 	list, err := s.claims(ctx, tx, uuid.Nil())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	spent := map[uuid.UUID]money.Money{}
-	if err := s.taxLines(ctx, tx, out, "o.id", "", accounts, categories, from, to,
-		func(id uuid.UUID, m money.Money) { spent[id] = m.Neg() }); err != nil {
-		return nil, err
+	read, err := s.taxLines(ctx, tx, "o.id", "", accounts, categories, from, to,
+		func(id uuid.UUID, m money.Money) { spent[id] = m.Neg() })
+	if err != nil {
+		return nil, nil, err
 	}
-	var sums taxSums
-	for _, c := range list {
-		if part, ok := spent[c.Operation]; ok && c.open() && part.Amount.Sign() > 0 {
-			sums.add(less(c.Left, part))
-		}
-	}
-	return sums.totals(&out.Missing.OutOfRange), nil
+	expected, over := expectedBack(list, spent)
+	return expected, append(read, over...), nil
 }
 
 // taxSums adds up per currency; spoilt currencies get no total, being incomplete.
@@ -288,17 +284,17 @@ func (t *taxSums) spoil(currency string) {
 	t.spoilt[currency] = true
 }
 
-// totals are in the order of the currencies; one that no amount holds is added to out.
-func (t *taxSums) totals(out *[]string) []money.Money {
-	list := []money.Money{}
+// totals are in the order of the currencies; outOfRange are those that no amount holds.
+func (t *taxSums) totals() (list []money.Money, outOfRange []string) {
+	list = []money.Money{}
 	for _, currency := range sortedKeys(t.sums) {
 		if m, ok := t.sums[currency].money(currency); !ok {
-			*out = append(*out, currency)
+			outOfRange = append(outOfRange, currency)
 		} else if !t.spoilt[currency] {
 			list = append(list, m)
 		}
 	}
-	return list
+	return list, outOfRange
 }
 
 type taxAccountRow struct {
@@ -330,29 +326,8 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		if err != nil {
 			return err
 		}
-		reads := func(a taxAccountRow) bool { return a.Private && (s.SkipAccessChecks || a.Level >= LevelRead) }
-
-		first := today.Year()
-		for _, a := range accounts {
-			if reads(a) {
-				opened, err := time.Parse(time.DateOnly, a.Opened)
-				if err != nil {
-					return err
-				}
-				first = min(first, opened.Year())
-			}
-		}
-		for y := first; y <= today.Year(); y++ {
-			out.Years = append(out.Years, y)
-		}
-		if year == 0 {
-			year = today.Year()
-			if today.Month() <= time.February && year > first {
-				year--
-			}
-		}
-		if year < first || year > today.Year() {
-			return invalid("year")
+		if out.Years, year, err = taxYears(accounts, s.SkipAccessChecks, today, year); err != nil {
+			return err
 		}
 		out.Year, out.Provisional = year, year == today.Year()
 		start := Date(strconv.Itoa(year) + "-01-01")
@@ -370,128 +345,64 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		if err != nil {
 			return err
 		}
-		// ids are all that the caller reads; open those that were there during the year.
-		ids, open := []uuid.UUID{}, []taxAccountRow{}
-		for _, a := range accounts {
-			there := a.Closed == "" || a.Closed >= string(start)
-			switch {
-			case a.Level == LevelBalance && there:
-				out.Missing.BalanceOnly = append(out.Missing.BalanceOnly, TaxNamed{ID: a.ID, Name: a.Name})
-			case !reads(a):
-			default:
-				ids = append(ids, a.ID)
-				if !there {
-					continue
-				}
-				if a.Opened > string(start) {
-					out.Missing.Late = append(out.Missing.Late, TaxNamed{ID: a.ID, Name: a.Name, Day: Date(a.Opened)})
-				}
-				if a.Opened <= string(upTo) {
-					open = append(open, a)
-				}
-			}
-		}
+		ids, open, lacks := taxScope(accounts, s.SkipAccessChecks, start, upTo)
+		out.Missing = out.Missing.plus(lacks)
 
 		categories, err := s.taxCategories(ctx, tx)
 		if err != nil {
 			return err
 		}
-		interest, err := s.taxInterest(ctx, tx, &out, ids, categories["interest"], start, upTo)
+		interest, over, err := s.taxInterest(ctx, tx, ids, categories["interest"], start, upTo)
 		if err != nil {
 			return err
 		}
-		balances, err := s.taxBalances(ctx, tx, &out, ids, day, upTo)
+		out.Missing.OutOfRange = append(out.Missing.OutOfRange, over...)
+		balances, over, err := s.taxBalances(ctx, tx, ids, day, upTo)
 		if err != nil {
 			return err
 		}
-		values, err := s.taxHoldings(ctx, tx, &out, open, marked, start, day, upTo)
+		out.Missing.OutOfRange = append(out.Missing.OutOfRange, over...)
+		holdings, values, lacks, err := s.taxHoldings(ctx, tx, open, marked, start, day, upTo)
 		if err != nil {
 			return err
 		}
+		out.Holdings, out.Missing = holdings, out.Missing.plus(lacks)
 
-		// What each code adds up to.
-		sums := map[string]*taxSums{}
-		for _, key := range []string{"securities", "cash", "other", "debts"} {
-			sums[taxCode(key)] = &taxSums{}
-		}
-		debts := sums[taxCode("debts")]
-		for _, a := range open {
-			closed := a.Closed != "" && a.Closed <= string(upTo)
-			number := strings.ReplaceAll(a.IBAN, " ", "")
-			line := TaxAccount{Code: taxCode("securities"), ID: a.ID, Name: a.Name, Number: number[max(0, len(number)-8):],
-				Interest: interest[a.ID], Closed: closed}
-			switch a.Type {
-			case "cash":
-				line.Code = taxCode("cash")
-			case "asset":
-				line.Code = taxCode("other")
-			}
-			balance, known := balances[a.ID]
-			if !known && closed {
-				// A closed account has no balance left.
-				if balance, err = money.Parse("0", a.Currency); err != nil {
-					return err
-				}
-				known = true
-			}
-			switch {
-			case marked[a.ID]:
-				line.Code, line.Interest, line.Values = "", nil, values[a.ID]
-				if known {
-					line.Balance = &balance
-				}
-				out.Pension = append(out.Pension, line)
-			case !known: // no amount holds it: said in OutOfRange
-				sums[line.Code].spoil(a.Currency)
-				debts.spoil(a.Currency)
-			case a.Type == "loan":
-				if err := s.taxLoan(ctx, tx, &out, a, balance, start, upTo, debts); err != nil {
-					return err
-				}
-			case balance.Amount.Sign() < 0:
-				out.Debts = append(out.Debts, TaxDebt{ID: a.ID, Name: a.Name, Due: balance.Neg()})
-				debts.add(balance.Neg())
-				if line.Interest != nil {
-					out.Accounts = append(out.Accounts, line)
-				}
-			default:
-				line.Balance = &balance
-				sums[line.Code].add(balance)
-				out.Accounts = append(out.Accounts, line)
-			}
-		}
-
-		if err := s.taxDeductions(ctx, tx, &out, ids, categories, start, upTo); err != nil {
+		if balances, err = closedAtZero(open, balances, upTo); err != nil {
 			return err
 		}
+		loans, over, err := s.taxLoans(ctx, tx, open, marked, balances, start, upTo)
+		if err != nil {
+			return err
+		}
+		out.Missing.OutOfRange = append(out.Missing.OutOfRange, over...)
+		if out.Deductions, over, err = s.taxDeductions(ctx, tx, ids, categories, start, upTo); err != nil {
+			return err
+		}
+		out.Missing.OutOfRange = append(out.Missing.OutOfRange, over...)
 		if out.Contributions, err = s.taxContributions(ctx, tx, year); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT o.id) FROM operation o
-			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND s.category_id IS NULL
-			WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
-			AND o.op_date BETWEEN $2::text::date AND $3::text::date`, ids, string(start), string(upTo)).
-			Scan(&out.Missing.Uncategorized); err != nil {
+		if out.Missing.Uncategorized, err = taxUncategorized(ctx, tx, ids, start, upTo); err != nil {
 			return err
 		}
-		for _, h := range out.Holdings {
-			if h.Value != nil {
-				sums[h.Code].add(*h.Value)
-			} else {
-				// A total without one of its holdings would look complete.
-				sums[h.Code].spoil(h.Dividends.Currency)
-			}
-		}
-		for _, code := range sortedKeys(sums) {
-			for _, m := range sums[code].totals(&out.Missing.OutOfRange) {
-				out.Totals = append(out.Totals, TaxTotal{code, m})
-			}
-		}
+		wealth := wealthOf(open, marked, interest, balances, values, loans, out.Holdings, upTo)
+		out.Accounts, out.Debts, out.Totals, out.Pension = wealth.accounts, wealth.debts, wealth.totals, wealth.pension
+		out.Missing = out.Missing.plus(wealth.lacks)
 		slices.Sort(out.Missing.OutOfRange)
 		out.Missing.OutOfRange = slices.Compact(out.Missing.OutOfRange)
 		return nil
 	})
 	return out, err
+}
+
+// taxUncategorized counts the operations of the accounts that have a line without category.
+func taxUncategorized(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, start, upTo Date) (n int, err error) {
+	err = tx.QueryRow(ctx, `SELECT count(DISTINCT o.id) FROM operation o
+		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND s.category_id IS NULL
+		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
+		AND o.op_date BETWEEN $2::text::date AND $3::text::date`, accounts, string(start), string(upTo)).Scan(&n)
+	return n, err
 }
 
 // taxCategories are the categories of each heading.
@@ -511,79 +422,83 @@ func (s *Service) taxCategories(ctx context.Context, tx pgx.Tx) (map[string][]uu
 	return out, nil
 }
 
-// taxParse reads a sum of the database; one that no amount holds is said in the report.
-func taxParse(out *TaxReport, text, currency string) (money.Money, bool, error) {
-	m, err := money.Parse(text, currency)
+// taxParse reads a sum of the database; ok is false, without error, for one that no amount holds.
+func taxParse(text, currency string) (m money.Money, ok bool, err error) {
+	m, err = money.Parse(text, currency)
 	if errors.Is(err, money.ErrAmount) {
-		out.Missing.OutOfRange = append(out.Missing.OutOfRange, currency)
 		return m, false, nil
 	}
 	return m, err == nil, err
 }
 
 // taxLines is the sum of the posted lines of these categories, grouped by of, which is an id.
-func (s *Service) taxLines(ctx context.Context, tx pgx.Tx, out *TaxReport, of, condition string, accounts, categories []uuid.UUID,
-	start, upTo Date, to func(uuid.UUID, money.Money)) error {
+func (s *Service) taxLines(ctx context.Context, tx pgx.Tx, of, condition string, accounts, categories []uuid.UUID,
+	start, upTo Date, to func(uuid.UUID, money.Money)) (outOfRange []string, err error) {
 	rows, err := tx.Query(ctx, `SELECT `+of+`, o.currency, sum(s.amount)::text FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND s.category_id = ANY($2)
 		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state = 'posted'
 		AND o.op_date BETWEEN $3::text::date AND $4::text::date`+condition+` GROUP BY 1, 2`,
 		accounts, categories, string(start), string(upTo))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var id uuid.UUID
 	var currency, sum string
 	_, err = pgx.ForEachRow(rows, []any{&id, &currency, &sum}, func() error {
-		m, ok, err := taxParse(out, sum, currency)
+		m, ok, err := taxParse(sum, currency)
 		if ok {
 			to(id, m)
+		} else if err == nil {
+			outOfRange = append(outOfRange, currency)
 		}
 		return err
 	})
-	return err
+	return outOfRange, err
 }
 
 // taxInterest is the interest each account received. A dividend is filed under the same categories
 // and is of its holding: the money of a movement of securities is left out. A line kept out of the
 // spending reports counts here: it was received all the same.
-func (s *Service) taxInterest(ctx context.Context, tx pgx.Tx, out *TaxReport, accounts, categories []uuid.UUID,
-	start, upTo Date) (map[uuid.UUID]*money.Money, error) {
+func (s *Service) taxInterest(ctx context.Context, tx pgx.Tx, accounts, categories []uuid.UUID,
+	start, upTo Date) (map[uuid.UUID]*money.Money, []string, error) {
 	of := map[uuid.UUID]*money.Money{}
-	err := s.taxLines(ctx, tx, out, "o.account_id",
+	over, err := s.taxLines(ctx, tx, "o.account_id",
 		" AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id)",
 		accounts, categories, start, upTo, func(id uuid.UUID, m money.Money) { of[id] = &m })
-	return of, err
+	return of, over, err
 }
 
 // taxBalances are the balances at the end of day of the accounts that were open then.
-func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, out *TaxReport, accounts []uuid.UUID, day, upTo Date) (map[uuid.UUID]money.Money, error) {
+func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, day, upTo Date) (
+	of map[uuid.UUID]money.Money, outOfRange []string, err error) {
 	at, err := time.Parse(time.DateOnly, string(day))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rows, err := tx.Query(ctx, s.balancesOf(" WHERE a.space_id = "+curSpace+" AND a.id = ANY($3)")+
 		"SELECT id, currency, balance::text FROM o", []time.Time{at}, string(upTo), accounts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	of := map[uuid.UUID]money.Money{}
+	of = map[uuid.UUID]money.Money{}
 	var id uuid.UUID
 	var currency, sum string
 	_, err = pgx.ForEachRow(rows, []any{&id, &currency, &sum}, func() error {
-		m, ok, err := taxParse(out, sum, currency)
+		m, ok, err := taxParse(sum, currency)
 		if ok {
 			of[id] = m
+		} else if err == nil {
+			outOfRange = append(outOfRange, currency)
 		}
 		return err
 	})
-	return of, err
+	return of, outOfRange, err
 }
 
-// taxHoldings fills the securities held at the end of day, or that brought something in since start,
-// and gives the values of those of the pension accounts, which are not among the holdings.
-func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, out *TaxReport, open []taxAccountRow, marked map[uuid.UUID]bool,
-	start, day, upTo Date) (map[uuid.UUID][]money.Money, error) {
+// taxHoldings reads the securities of the accounts among open: those held at the end of day, or that
+// brought something in since start, and the values of those of the pension accounts.
+func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, open []taxAccountRow, marked map[uuid.UUID]bool,
+	start, day, upTo Date) ([]TaxHolding, map[uuid.UUID][]money.Money, TaxMissing, error) {
 	names, ids := map[uuid.UUID]string{}, []uuid.UUID{}
 	for _, a := range open {
 		if a.Type == "invest" {
@@ -592,147 +507,76 @@ func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, out *TaxReport, op
 	}
 	list, err := s.holdings(ctx, tx, "h.account_id = ANY($1)", ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, TaxMissing{}, err
 	}
 	trades, err := s.trades(ctx, tx, "t.account_id = ANY($1)", ids)
 	if err != nil {
-		return nil, err
-	}
-	// position computes from every movement given to it: those after the day are kept from it.
-	during, before := map[uuid.UUID][]Trade{}, map[uuid.UUID][]Trade{}
-	for _, t := range trades {
-		if t.Day <= upTo {
-			during[t.Holding] = append(during[t.Holding], t)
-		}
-		if t.Day < start {
-			before[t.Holding] = append(before[t.Holding], t)
-		}
+		return nil, nil, TaxMissing{}, err
 	}
 	prices, err := s.storedPrices(ctx, tx, "p.account_id = ANY($1)", ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, TaxMissing{}, err
 	}
 	splits, err := s.splitFacts(ctx, tx, "p.account_id = ANY($1)", ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, TaxMissing{}, err
 	}
-	values := map[uuid.UUID]*taxSums{}
-	for _, h := range list {
-		now, err := position(h, during[h.ID], prices[h.ID], splits[h.ID], upTo, day)
-		if err != nil {
-			return nil, err
-		}
-		// Dividends add up from the first movement: those of the year are what they grew by.
-		past, err := position(h, before[h.ID], prices[h.ID], nil, start, start)
-		if err != nil {
-			return nil, err
-		}
-		year := func(at, then *money.Money) (money.Money, bool) {
-			if at == nil || then == nil {
-				out.Missing.OutOfRange = append(out.Missing.OutOfRange, h.Currency)
-				return money.Money{}, false
-			}
-			m, err := at.Add(then.Neg())
-			return m, err == nil
-		}
-		dividends, ok1 := year(now.Dividends, past.Dividends)
-		withheld, ok2 := year(now.Withheld, past.Withheld)
-		if !ok1 || !ok2 {
-			continue
-		}
-		held := now.Quantity != "0"
-		// The form asks for what was sold during the year too, whether it brought anything or not.
-		moved := slices.ContainsFunc(during[h.ID], func(t Trade) bool { return t.Day >= start && !t.Cancelled })
-		if !held && !moved && dividends.IsZero() && withheld.IsZero() {
-			continue
-		}
-		named := TaxNamed{ID: h.ID, Name: h.Name, Account: &h.Account, Day: now.PriceDay}
-		if held && now.Value == nil {
-			out.Missing.Unpriced = append(out.Missing.Unpriced, named)
-		}
-		if held && now.Old {
-			out.Missing.OldPrices = append(out.Missing.OldPrices, named)
-		}
-		if held && now.Announced != nil {
-			out.Missing.Splits = append(out.Missing.Splits, named)
-		}
-		if marked[h.Account] {
-			if now.Value != nil {
-				if values[h.Account] == nil {
-					values[h.Account] = &taxSums{}
-				}
-				values[h.Account].add(*now.Value)
-			}
-			continue
-		}
-		line := TaxHolding{Code: taxCode("securities"), ID: h.ID, Account: h.Account, AccountName: names[h.Account], Name: h.Name,
-			ISIN: h.ISIN, Quantity: now.Quantity, Price: now.Price, PriceDay: now.PriceDay, Value: now.Value,
-			Dividends: dividends, Withheld: withheld, Moves: []TaxMove{}}
-		if h.Nature == "crypto" {
-			line.Code = taxCode("cash")
-		}
-		if rewards, ok := year(now.Rewards, past.Rewards); ok && !rewards.IsZero() {
-			line.Rewards = &rewards
-		}
-		for _, t := range during[h.ID] {
-			if t.Day >= start && !t.Cancelled && slices.Contains([]string{"buy", "sell", "in", "out"}, t.Kind) {
-				line.Moves = append(line.Moves, TaxMove{t.Day, t.Kind, t.Quantity})
-			}
-		}
-		out.Holdings = append(out.Holdings, line)
-	}
-	of := map[uuid.UUID][]money.Money{}
-	for _, id := range slices.SortedFunc(maps.Keys(values), func(a, b uuid.UUID) int { return a.Compare(b) }) {
-		of[id] = values[id].totals(&out.Missing.OutOfRange)
-	}
-	return of, nil
+	return taxSecurities(list, trades, prices, splits, names, marked, start, day, upTo)
 }
 
-// taxLoan adds a loan: what is due, and the interest of the year, which is what was spent on the loan
+// taxLoans reads what the file says of each loan among open: those of the pension, and those whose
+// balance no amount holds, are not debts of it.
+func (s *Service) taxLoans(ctx context.Context, tx pgx.Tx, open []taxAccountRow, marked map[uuid.UUID]bool,
+	balances map[uuid.UUID]money.Money, start, upTo Date) (loans map[uuid.UUID]taxLoan, outOfRange []string, err error) {
+	loans = map[uuid.UUID]taxLoan{}
+	for _, a := range open {
+		balance, known := balances[a.ID]
+		if a.Type != "loan" || marked[a.ID] || !known {
+			continue
+		}
+		loan, over, err := s.taxLoan(ctx, tx, a, balance, start, upTo)
+		if err != nil {
+			return nil, nil, err
+		}
+		loans[a.ID], outOfRange = loan, append(outOfRange, over...)
+	}
+	return loans, outOfRange, nil
+}
+
+// taxLoan reads a loan: what is due, and the interest of the year, which is what was spent on the loan
 // account under the category of its interest.
-func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, out *TaxReport, a taxAccountRow, balance money.Money, start, upTo Date,
-	sums *taxSums) error {
-	due, err := dueOf(Account{Currency: a.Currency, Balance: &balance})
-	if err != nil {
-		return err
+func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balance money.Money,
+	start, upTo Date) (loan taxLoan, outOfRange []string, err error) {
+	if loan.due, err = dueOf(Account{Currency: a.Currency, Balance: &balance}); err != nil {
+		return loan, nil, err
 	}
 	terms, err := s.loanTerms(ctx, tx, a.ID, a.Currency)
 	if err != nil {
-		return err
+		return loan, nil, err
 	}
-	var interest *money.Money
 	// An insurance filed with the interest cannot be told from it.
 	if t := terms; t != nil && t.InterestCategory != nil && (t.Insurance.IsZero() || !same(t.InterestCategory, t.InsuranceCategory)) {
-		if err := s.taxLines(ctx, tx, out, "o.account_id", "", []uuid.UUID{a.ID}, []uuid.UUID{*t.InterestCategory}, start, upTo,
+		if outOfRange, err = s.taxLines(ctx, tx, "o.account_id", "", []uuid.UUID{a.ID}, []uuid.UUID{*t.InterestCategory}, start, upTo,
 			func(_ uuid.UUID, m money.Money) {
 				if paid := m.Neg(); !paid.IsZero() {
-					interest = &paid
+					loan.interest = &paid
 				}
 			}); err != nil {
-			return err
+			return loan, nil, err
 		}
 	}
-	if interest == nil {
-		if due.IsZero() {
-			// Repaid before the year, it has nothing to say; repaid during it, its interest is missing.
-			var moved bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM operation WHERE space_id = `+curSpace+` AND account_id = $1
-				AND state = 'posted' AND op_date BETWEEN $2::text::date AND $3::text::date)`, a.ID, string(start), string(upTo)).
-				Scan(&moved); err != nil || !moved {
-				return err
-			}
-		}
-		out.Missing.InterestUnknown = append(out.Missing.InterestUnknown, TaxNamed{ID: a.ID, Name: a.Name})
+	if loan.interest == nil && loan.due.IsZero() {
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM operation WHERE space_id = `+curSpace+` AND account_id = $1
+			AND state = 'posted' AND op_date BETWEEN $2::text::date AND $3::text::date)`, a.ID, string(start), string(upTo)).
+			Scan(&loan.moved)
 	}
-	out.Debts = append(out.Debts, TaxDebt{ID: a.ID, Name: a.Name, Loan: true, Due: due, Interest: interest})
-	sums.add(due)
-	return nil
+	return loan, outOfRange, err
 }
 
 // taxDeductions adds up each heading per currency, in the order of the codes; what was paid back during
 // the year counts against it.
-func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, out *TaxReport, accounts []uuid.UUID,
-	categories map[string][]uuid.UUID, start, upTo Date) error {
+func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID,
+	categories map[string][]uuid.UUID, start, upTo Date) (deductions []TaxDeduction, outOfRange []string, err error) {
 	ids, headings := []uuid.UUID{}, []string{}
 	for _, c := range taxCodes {
 		for _, id := range categories[c.Key] {
@@ -746,35 +590,27 @@ func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, out *TaxReport, 
 		AND o.op_date BETWEEN $4::text::date AND $5::text::date GROUP BY 1, 2 ORDER BY 2`,
 		accounts, ids, headings, string(start), string(upTo))
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
+	deductions = []TaxDeduction{}
 	var heading, currency, sum string
 	if _, err := pgx.ForEachRow(rows, []any{&heading, &currency, &sum}, func() error {
-		m, ok, err := taxParse(out, sum, currency)
+		m, ok, err := taxParse(sum, currency)
 		if ok {
-			out.Deductions = append(out.Deductions, TaxDeduction{Code: taxCode(heading), Heading: heading, Total: m})
+			deductions = append(deductions, TaxDeduction{Code: taxCode(heading), Heading: heading, Total: m})
+		} else if err == nil {
+			outOfRange = append(outOfRange, currency)
 		}
 		return err
 	}); err != nil {
-		return err
+		return nil, nil, err
 	}
-	expected, err := s.taxExpected(ctx, tx, out, start, upTo, accounts, categories["health"])
+	expected, over, err := s.taxExpected(ctx, tx, start, upTo, accounts, categories["health"])
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	for _, m := range expected {
-		i := slices.IndexFunc(out.Deductions, func(d TaxDeduction) bool { return d.Heading == "health" && d.Total.Currency == m.Currency })
-		if i < 0 {
-			zero, err := money.Parse("0", m.Currency)
-			if err != nil {
-				return err
-			}
-			i = len(out.Deductions)
-			out.Deductions = append(out.Deductions, TaxDeduction{Code: taxCode("health"), Heading: "health", Total: zero})
-		}
-		out.Deductions[i].Expected = &m
+	if deductions, err = withExpected(deductions, expected); err != nil {
+		return nil, nil, err
 	}
-	// The codes are numbers of three digits: their text sorts like them.
-	slices.SortStableFunc(out.Deductions, func(a, b TaxDeduction) int { return cmp.Compare(a.Code, b.Code) })
-	return nil
+	return deductions, append(outOfRange, over...), nil
 }

@@ -55,6 +55,72 @@ type YearReport struct {
 	BeforeStarted []YearAccount `json:"before_started"`
 }
 
+// yearAccount is an account that the caller reads, as the year sorts it: in the total of the net worth,
+// for retirement, both or neither.
+type yearAccount struct {
+	YearAccount
+	total, retirement bool
+}
+
+// chooseYear gives the year to report, asked 0 being none, and the years there are: from that of the
+// first account opened to that of today.
+func chooseYear(accounts []yearAccount, asked int, today time.Time) (year int, years []int, err error) {
+	first := today.Year()
+	for _, a := range accounts {
+		opened, err := time.Parse(time.DateOnly, string(a.Opened))
+		if err != nil {
+			return 0, nil, err
+		}
+		first = min(first, opened.Year())
+	}
+	year = asked
+	if year == 0 {
+		year = today.Year()
+		if today.Month() <= time.February && year > first {
+			year--
+		}
+	}
+	if year < first || year > today.Year() {
+		return 0, nil, invalid("year")
+	}
+	for y := first; y <= today.Year(); y++ {
+		years = append(years, y)
+	}
+	return year, years, nil
+}
+
+// named gives the accounts that the report names: those opened in the year, those opened the year before
+// when that one is whole, and the pensions left out of the total. None is an empty list.
+func named(accounts []yearAccount, year int, today time.Time, complete bool) (started, before []YearAccount, pensions []YearPension) {
+	started, before, pensions = []YearAccount{}, []YearAccount{}, []YearPension{}
+	prefix, firstDay := strconv.Itoa(year), Date(strconv.Itoa(year-1)+"-01-01")
+	for _, a := range accounts {
+		if (a.total || a.retirement) && string(a.Opened)[:4] == prefix && string(a.Opened) <= today.Format(time.DateOnly) {
+			started = append(started, a.YearAccount)
+		}
+		if complete && a.Opened > firstDay && string(a.Opened) < prefix {
+			before = append(before, a.YearAccount)
+		}
+		if a.retirement && !a.total {
+			pensions = append(pensions, YearPension{ID: a.ID, Name: a.Name})
+		}
+	}
+	return started, before, pensions
+}
+
+// topPayees is r with, in each currency, the n payees spent most with alone: no row without a payee,
+// nothing received.
+func topPayees(r SpendingReport, n int) SpendingReport {
+	r.Currencies = slices.Clone(r.Currencies)
+	for i := range r.Currencies {
+		c := &r.Currencies[i]
+		rows := slices.DeleteFunc(slices.Clone(c.Spent.Rows), func(r ReportRow) bool { return r.ID == nil || r.Total.Amount.Sign() <= 0 })
+		c.Spent.Rows = rows[:min(n, len(rows))]
+		c.Received.Rows = []ReportRow{}
+	}
+	return r
+}
+
 // Year reports the year asked for, 0 being the current one, in January and February the one before.
 func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearReport, err error) {
 	var today time.Time
@@ -71,39 +137,16 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 		if err != nil {
 			return err
 		}
-		var accounts, all []YearAccount
-		var pension []uuid.UUID
-		var a YearAccount
-		var total, retirement bool
-		first := today.Year()
-		if _, err := pgx.ForEachRow(rows, []any{&a.ID, &a.Name, &a.Opened, &total, &retirement}, func() error {
-			opened, err := time.Parse(time.DateOnly, string(a.Opened))
-			if err != nil {
-				return err
-			}
-			first = min(first, opened.Year())
-			all = append(all, a)
-			if total || retirement {
-				accounts = append(accounts, a)
-			}
-			if retirement && !total {
-				pension = append(pension, a.ID)
-			}
+		var accounts []yearAccount
+		var a yearAccount
+		if _, err := pgx.ForEachRow(rows, []any{&a.ID, &a.Name, &a.Opened, &a.total, &a.retirement}, func() error {
+			accounts = append(accounts, a)
 			return nil
 		}); err != nil {
 			return err
 		}
-		if year == 0 {
-			year = today.Year()
-			if today.Month() <= time.February && year > first {
-				year--
-			}
-		}
-		if year < first || year > today.Year() {
-			return invalid("year")
-		}
-		for y := first; y <= today.Year(); y++ {
-			out.Years = append(out.Years, y)
+		if year, out.Years, err = chooseYear(accounts, year, today); err != nil {
+			return err
 		}
 		// The year before is whole when an account was open on its first day.
 		firstDay := Date(strconv.Itoa(year-1) + "-01-01")
@@ -116,21 +159,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 		if complete, err = pgx.CollectExactlyOneRow(rows, pgx.RowTo[bool]); err != nil {
 			return err
 		}
-		prefix := strconv.Itoa(year)
-		for _, a := range accounts {
-			if string(a.Opened)[:4] == prefix && string(a.Opened) <= today.Format(time.DateOnly) {
-				out.Started = append(out.Started, a)
-			}
-		}
-		for _, a := range all {
-			if complete && a.Opened > firstDay && string(a.Opened) < prefix {
-				out.BeforeStarted = append(out.BeforeStarted, a)
-			}
-		}
-		for _, id := range pension {
-			i := slices.IndexFunc(accounts, func(a YearAccount) bool { return a.ID == id })
-			out.Pension = append(out.Pension, YearPension{ID: id, Name: accounts[i].Name})
-		}
+		out.Started, out.BeforeStarted, out.Pension = named(accounts, year, today, complete)
 		return nil
 	})
 	if err != nil {
@@ -167,12 +196,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 	if out.Payees, err = s.Spending(ctx, who, SpendingQuery{From: from, To: to, By: "payee"}); err != nil {
 		return out, err
 	}
-	for i := range out.Payees.Currencies {
-		c := &out.Payees.Currencies[i]
-		rows := slices.DeleteFunc(c.Spent.Rows, func(r ReportRow) bool { return r.ID == nil || r.Total.Amount.Sign() <= 0 })
-		c.Spent.Rows = rows[:min(yearPayees, len(rows))]
-		c.Received.Rows = []ReportRow{}
-	}
+	out.Payees = topPayees(out.Payees, yearPayees)
 	start := NetWorthQuery{From: eve, To: eve, Step: "day"}
 	if out.WorthStart, err = s.NetWorth(ctx, who, start); err != nil {
 		return out, err

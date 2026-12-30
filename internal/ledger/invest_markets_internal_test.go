@@ -10,7 +10,7 @@ import (
 	"github.com/fjacquet/talent/internal/quotes"
 )
 
-// What needs no database. markets_test.go has the rest.
+// What needs no database. invest_markets_test.go has the rest.
 
 type indexSource struct {
 	quotes.Source

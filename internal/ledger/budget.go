@@ -409,19 +409,26 @@ func (s *Service) countedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	shown := make([]LineStatus, len(b.lines))
-	for i, l := range b.lines {
+	return splitsCounted(b.lines, parents, entries, splits, want, asOf), nil
+}
+
+// splitsCounted are those of splits, one per entry, that the line want counts in the period of asOf;
+// with want -1, those spent that no line takes.
+func splitsCounted(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, splits []uuid.UUID, want int,
+	asOf time.Time) []uuid.UUID {
+	shown := make([]LineStatus, len(lines))
+	for i, l := range lines {
 		shown[i] = l.status(asOf)
 	}
 	first, last := outsideDays(shown, asOf)
 	out := []uuid.UUID{}
 	for n, e := range entries {
-		i, k := assign(b.lines, parents, e)
-		if want >= 0 && i == want && k == b.lines[want].shown(asOf) || want < 0 && isOutside(b.lines, parents, e, first, last) {
+		i, k := assign(lines, parents, e)
+		if want >= 0 && i == want && k == lines[want].shown(asOf) || want < 0 && isOutside(lines, parents, e, first, last) {
 			out = append(out, splits[n])
 		}
 	}
-	return out, nil
+	return out
 }
 
 // status computes the lines of b on the day asOf.
@@ -438,38 +445,54 @@ func (s *Service) status(ctx context.Context, tx pgx.Tx, b *budgetRow, parents m
 	if err != nil {
 		return out, err
 	}
-	spent, planned := spread(b.lines, parents, entries), spread(b.lines, parents, coming)
-	for i, l := range b.lines {
-		k := l.shown(asOf)
-		amount := l.amountAt(k)
-		m := asMoney(&amount, b.Currency)
-		if m == nil {
-			return out, errors.New("budget amount out of range")
+	return out.withFigures(b.lines, parents, entries, coming, asOf)
+}
+
+// withFigures is the budget with what its lines have on asOf, from the entries posted and those still to
+// come.
+func (b Budget) withFigures(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, entries, coming []budgetEntry,
+	asOf time.Time) (Budget, error) {
+	spent, planned := spread(lines, parents, entries), spread(lines, parents, coming)
+	b.Lines = []LineStatus{}
+	for i, l := range lines {
+		v, err := lineFigures(l, spent[i], planned[i], b.Currency, asOf)
+		if err != nil {
+			return b, err
 		}
-		v := l.status(asOf)
-		v.Amount = *m
-		carried := l.carried(k, spent[i])
-		used, toCome := valueOf(spent[i], k), valueOf(planned[i], k)
-		var left apd.Decimal
-		if _, err := sum.Add(&left, &amount, &carried); err != nil {
-			return out, err
-		}
-		if _, err := sum.Sub(&left, &left, &used); err != nil {
-			return out, err
-		}
-		v.Carried, v.Spent, v.Left = asMoney(&carried, b.Currency), asMoney(&used, b.Currency), asMoney(&left, b.Currency)
-		v.Planned = asMoney(&toCome, b.Currency)
-		after := slices.DeleteFunc(slices.Clone(l.amounts), func(a budgetAmount) bool { return !a.from.After(l.periodStart(k)) })
-		if v.Later, err = amountList(after, b.Currency); err != nil {
-			return out, err
-		}
-		out.Lines = append(out.Lines, v)
+		b.Lines = append(b.Lines, v)
 	}
-	first, last := outsideDays(out.Lines, asOf)
-	outside, outsidePlanned := outsideBetween(b.lines, parents, entries, first, last), outsideBetween(b.lines, parents, coming, first, last)
-	out.Outside, out.OutsidePlanned = asMoney(&outside, b.Currency), asMoney(&outsidePlanned, b.Currency)
-	out.Month = budgetMonth(b.Currency, out.Lines)
-	return out, nil
+	first, last := outsideDays(b.Lines, asOf)
+	outside, outsidePlanned := outsideBetween(lines, parents, entries, first, last), outsideBetween(lines, parents, coming, first, last)
+	b.Outside, b.OutsidePlanned = asMoney(&outside, b.Currency), asMoney(&outsidePlanned, b.Currency)
+	b.Month = budgetMonth(b.Currency, b.Lines)
+	return b, nil
+}
+
+// lineFigures is a line in its period of asOf, with what was spent and planned in each period.
+func lineFigures(l budgetLine, spent, planned map[int]*apd.Decimal, currency string, asOf time.Time) (LineStatus, error) {
+	k := l.shown(asOf)
+	amount := l.amountAt(k)
+	m := asMoney(&amount, currency)
+	if m == nil {
+		return LineStatus{}, errors.New("budget amount out of range")
+	}
+	v := l.status(asOf)
+	v.Amount = *m
+	carried := l.carried(k, spent)
+	used, toCome := valueOf(spent, k), valueOf(planned, k)
+	var left apd.Decimal
+	if _, err := sum.Add(&left, &amount, &carried); err != nil {
+		return v, err
+	}
+	if _, err := sum.Sub(&left, &left, &used); err != nil {
+		return v, err
+	}
+	v.Carried, v.Spent, v.Left = asMoney(&carried, currency), asMoney(&used, currency), asMoney(&left, currency)
+	v.Planned = asMoney(&toCome, currency)
+	after := slices.DeleteFunc(slices.Clone(l.amounts), func(a budgetAmount) bool { return !a.from.After(l.periodStart(k)) })
+	var err error
+	v.Later, err = amountList(after, currency)
+	return v, err
 }
 
 // asOf is the day given, or today in the space.
@@ -648,24 +671,30 @@ func checkEnds(ends *Date, starts time.Time) (*time.Time, error) {
 	return &end, err
 }
 
-func addBudgetLine(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency string, in LineInput) error {
+// check refuses what a new line of a budget in currency may not hold, its category aside, and gives its
+// first day and its end.
+func (in LineInput) check(currency string) (starts time.Time, ends *time.Time, err error) {
 	if in.Side != "spent" && in.Side != "received" {
-		return invalid("side")
+		return starts, nil, invalid("side")
 	}
 	if in.Every < 1 || in.Every > 120 {
-		return invalid("every")
+		return starts, nil, invalid("every")
 	}
 	if in.Unit != "week" && in.Unit != "month" && in.Unit != "year" {
-		return invalid("unit")
+		return starts, nil, invalid("unit")
 	}
 	if err := checkAmount(in.Amount, currency); err != nil {
-		return err
+		return starts, nil, err
 	}
-	starts, err := dayOfDate(in.Starts, "starts_on")
-	if err != nil {
-		return err
+	if starts, err = dayOfDate(in.Starts, "starts_on"); err != nil {
+		return starts, nil, err
 	}
-	ends, err := checkEnds(in.Ends, starts)
+	ends, err = checkEnds(in.Ends, starts)
+	return starts, ends, err
+}
+
+func addBudgetLine(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency string, in LineInput) error {
+	starts, ends, err := in.check(currency)
 	if err != nil {
 		return err
 	}
@@ -794,6 +823,38 @@ func (b *budgetRow) line(id uuid.UUID) (budgetLine, error) {
 	return b.lines[i], nil
 }
 
+// amountsAfter gives the amounts of l once p, seen in period k, has changed them; nil when p leaves them.
+// A change that says what it saw, with Was, is told the amounts before and after it.
+func amountsAfter(l budgetLine, k int, p LinePatch, currency string) (amounts []budgetAmount, changed *LineAmounts, err error) {
+	switch {
+	case p.Amounts != nil:
+		held, err := amountList(l.amounts, currency)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !sameAmounts(held, p.Replacing) {
+			return nil, nil, conflict("version_conflict")
+		}
+		amounts, err = givenBack(l, p.Amounts, currency)
+		return amounts, nil, err
+	case p.Amount != nil:
+		if err := checkAmount(*p.Amount, currency); err != nil {
+			return nil, nil, err
+		}
+		amounts = setAmount(l, k, p.Amount.Amount, p.Scope)
+		if p.Was != nil {
+			changed = &LineAmounts{}
+			if changed.Previous, err = amountList(l.amounts, currency); err != nil {
+				return nil, changed, err
+			}
+			if changed.Amounts, err = amountList(amounts, currency); err != nil {
+				return nil, changed, err
+			}
+		}
+	}
+	return amounts, changed, nil
+}
+
 // UpdateBudgetLine changes the amount of a line, its carry-over or its end. A change that says what it
 // saw, with Was, is told the amounts before and after it, to give the former ones back.
 func (s *Service) UpdateBudgetLine(ctx context.Context, who store.Who, id, line uuid.UUID, p LinePatch) (changed *LineAmounts, err error) {
@@ -833,34 +894,8 @@ func (s *Service) UpdateBudgetLine(ctx context.Context, who store.Who, id, line 
 			return err
 		}
 		var amounts []budgetAmount
-		switch {
-		case p.Amounts != nil:
-			held, err := amountList(l.amounts, b.Currency)
-			if err != nil {
-				return err
-			}
-			if !sameAmounts(held, p.Replacing) {
-				return conflict("version_conflict")
-			}
-			if amounts, err = givenBack(l, p.Amounts, b.Currency); err != nil {
-				return err
-			}
-		case p.Amount != nil:
-			if err := checkAmount(*p.Amount, b.Currency); err != nil {
-				return err
-			}
-			amounts = setAmount(l, k, p.Amount.Amount, p.Scope)
-			if p.Was != nil {
-				changed = &LineAmounts{}
-				if changed.Previous, err = amountList(l.amounts, b.Currency); err != nil {
-					return err
-				}
-				if changed.Amounts, err = amountList(amounts, b.Currency); err != nil {
-					return err
-				}
-			}
-		default:
-			return nil
+		if amounts, changed, err = amountsAfter(l, k, p, b.Currency); err != nil || amounts == nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM budget_amount WHERE space_id = "+curSpace+" AND line_id = $1", line); err != nil {
 			return err
@@ -919,6 +954,25 @@ type ProposedLine struct {
 	Amount   money.Money `json:"amount"`
 }
 
+// wholeMonths counts the months before month that hold all their days since first, 12 at most. A month
+// entered part of the way would lower every average: the count starts at the first whole one.
+func wholeMonths(first, month time.Time) int {
+	start := monthNumber(first)
+	if first.Day() > 1 {
+		start++
+	}
+	return max(min(monthNumber(month)-start, 12), 0)
+}
+
+// monthlyAverage is total over months, rounded to the currency.
+func monthlyAverage(total apd.Decimal, months int, currency string) (money.Money, error) {
+	var average apd.Decimal
+	if _, err := sum.Quo(&average, &total, apd.New(int64(months), 0)); err != nil {
+		return money.Money{}, err
+	}
+	return money.Round(average, currency)
+}
+
 // ProposeBudget averages what the accounts spent, over 12 months at most.
 func (s *Service) ProposeBudget(ctx context.Context, who store.Who, currency string, accounts []uuid.UUID) (out BudgetProposal, err error) {
 	out.Lines = []ProposedLine{}
@@ -951,12 +1005,7 @@ func (s *Service) ProposeBudget(ctx context.Context, who store.Who, currency str
 		if first == nil {
 			return nil
 		}
-		// A month entered part of the way would lower every average: the count starts at the first whole one.
-		start := monthNumber(*first)
-		if first.Day() > 1 {
-			start++
-		}
-		out.Months = max(min(monthNumber(month)-start, 12), 0)
+		out.Months = wholeMonths(*first, month)
 		if out.Months < 3 {
 			return nil
 		}
@@ -973,11 +1022,7 @@ func (s *Service) ProposeBudget(ctx context.Context, who store.Who, currency str
 			if err != nil {
 				return err
 			}
-			var average apd.Decimal
-			if _, err := sum.Quo(&average, d, apd.New(int64(out.Months), 0)); err != nil {
-				return err
-			}
-			m, err := money.Round(average, currency)
+			m, err := monthlyAverage(*d, out.Months, currency)
 			if errors.Is(err, money.ErrAmount) || err == nil && m.Amount.Sign() <= 0 {
 				return nil
 			}

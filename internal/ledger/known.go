@@ -62,115 +62,125 @@ func labelKey(text string) string {
 
 type knownKey struct{ kind, sense, label string }
 
-// ImportKnown takes in what camt-csv has learnt. The categories the family lacks are made. A label
-// already known takes the category of the file.
-func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFiles) (out KnownResult, err error) {
-	out.Unknown = []UnknownLabel{}
-	var listed []startingCategory
+// learnt is what the files of camt-csv and sites.yaml say.
+type learnt struct {
+	categories      []startingCategory
+	names           map[string]map[string]string // by sense, then by name: the category
+	labelled, sites []string
+}
+
+func readKnown(files KnownFiles) (in learnt, err error) {
 	if files.Categories != "" {
-		if listed, err = completeCategories([]byte(files.Categories)); err != nil {
-			return out, invalid("categories")
+		if in.categories, err = completeCategories([]byte(files.Categories)); err != nil {
+			return in, invalid("categories")
 		}
 	}
-	names := map[string]map[string]string{}
+	in.names = map[string]map[string]string{}
 	for _, f := range []struct{ field, sense, text string }{
 		{"creditors", "income", files.Creditors}, {"debtors", "expense", files.Debtors}} {
 		m := map[string]string{}
 		if yaml.Unmarshal([]byte(f.text), &m) != nil {
-			return out, invalid(f.field)
+			return in, invalid(f.field)
 		}
-		names[f.sense] = m
+		in.names[f.sense] = m
 	}
-	labelled, sites, err := readSites(files.Sites)
+	if in.labelled, in.sites, err = readSites(files.Sites); err != nil {
+		return in, err
+	}
+	if len(in.categories) == 0 && len(in.names["income"]) == 0 && len(in.names["expense"]) == 0 && len(in.labelled) == 0 {
+		return in, invalid("")
+	}
+	return in, nil
+}
+
+// categoryNames finds a category of the family by a name, written for comparison. The first of a name
+// keeps it.
+type categoryNames map[string]uuid.UUID
+
+func (ids categoryNames) know(name string, id uuid.UUID) {
+	if _, there := ids[labelKey(name)]; !there {
+		ids[labelKey(name)] = id
+	}
+}
+
+// translate adds the names of list under which the family knows none yet, where it has the category
+// under another language: a family created in another language has the same categories under other names.
+func (ids categoryNames) translate(list []startingCategory) {
+	for _, c := range list {
+		for _, l := range Languages {
+			if id, there := ids[labelKey(c.in(l))]; there {
+				ids.know(c.Name, id)
+			}
+		}
+	}
+}
+
+// knownColumns are the labels to store, one column each.
+type knownColumns struct {
+	kinds, senses, labels, written []string
+	categories                     []uuid.UUID
+}
+
+// knownLabels makes the labels of the words of the categories, then of the names, and counts both.
+// ids holds every category of listed; a name of another is given back as unknown.
+func knownLabels(listed []startingCategory, names map[string]map[string]string, ids categoryNames) (
+	out knownColumns, words, named int, unknown []UnknownLabel) {
+	seen := map[knownKey]bool{}
+	add := func(kind, sense, text string, category uuid.UUID) bool {
+		key := knownKey{kind, sense, labelKey(text)}
+		// The first of two wins, as in camt-csv.
+		if n := utf8.RuneCountInString(key.label); n == 0 || n > maxLabel || utf8.RuneCountInString(text) > maxWritten || seen[key] {
+			return false
+		}
+		seen[key] = true
+		out.kinds, out.senses, out.labels = append(out.kinds, kind), append(out.senses, sense), append(out.labels, key.label)
+		out.written, out.categories = append(out.written, text), append(out.categories, category)
+		return true
+	}
+	for _, c := range listed {
+		for _, word := range c.Keywords {
+			if add("word", "both", word, ids[labelKey(c.Name)]) {
+				words++
+			}
+		}
+	}
+	for _, sense := range []string{"expense", "income"} {
+		for _, name := range slices.Sorted(maps.Keys(names[sense])) {
+			category := names[sense][name]
+			if category == uncategorized {
+				continue
+			}
+			id, there := ids[labelKey(category)]
+			if !there {
+				unknown = append(unknown, UnknownLabel{name, category})
+			} else if add("name", sense, name, id) {
+				named++
+			}
+		}
+	}
+	return out, words, named, unknown
+}
+
+// ImportKnown takes in what camt-csv has learnt. The categories the family lacks are made. A label
+// already known takes the category of the file.
+func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFiles) (out KnownResult, err error) {
+	out.Unknown = []UnknownLabel{}
+	in, err := readKnown(files)
 	if err != nil {
 		return out, err
 	}
-	if len(listed) == 0 && len(names["income"]) == 0 && len(names["expense"]) == 0 && len(labelled) == 0 {
-		return out, invalid("")
-	}
-
 	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		rows, err := tx.Query(ctx, selectCategories+" ORDER BY id")
+		ids, err := s.categoryNames(ctx, tx, in.categories)
 		if err != nil {
 			return err
 		}
-		have, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
-		if err != nil {
+		if out.Categories, err = addListed(ctx, tx, seq, in.categories, ids); err != nil {
 			return err
 		}
-		ids := map[string]uuid.UUID{}
-		know := func(name string, id uuid.UUID) {
-			if _, there := ids[labelKey(name)]; !there {
-				ids[labelKey(name)] = id
-			}
-		}
-		for _, c := range have {
-			know(c.Name, c.ID)
-		}
-		// A family created in another language has the same categories under other names.
-		translate := func(list []startingCategory) {
-			for _, c := range list {
-				for _, l := range Languages {
-					if id, there := ids[labelKey(c.in(l))]; there {
-						know(c.Name, id)
-					}
-				}
-			}
-		}
-		translate(s.starting)
-		translate(listed)
-		for _, x := range listed {
-			if _, there := ids[labelKey(x.Name)]; there {
-				continue
-			}
-			c := Category{ID: uuid.NewV7(), Name: x.Name, Sense: x.Sense, Icon: x.Icon, Color: x.Color}
-			if err := addCategory(ctx, tx, seq, c); err != nil {
-				return err
-			}
-			if err := markCategory(ctx, tx, c.ID, x); err != nil {
-				return err
-			}
-			know(c.Name, c.ID)
-			out.Categories++
-		}
-
-		var kinds, sides, labels, written []string
-		var categories []uuid.UUID
-		seen := map[knownKey]bool{}
-		add := func(kind, sense, text string, category uuid.UUID) bool {
-			key := knownKey{kind, sense, labelKey(text)}
-			// The first of two wins, as in camt-csv.
-			if n := utf8.RuneCountInString(key.label); n == 0 || n > maxLabel || utf8.RuneCountInString(text) > maxWritten || seen[key] {
-				return false
-			}
-			seen[key] = true
-			kinds, sides, labels = append(kinds, kind), append(sides, sense), append(labels, key.label)
-			written, categories = append(written, text), append(categories, category)
-			return true
-		}
-		for _, c := range listed {
-			for _, word := range c.Keywords {
-				if add("word", "both", word, ids[labelKey(c.Name)]) {
-					out.Words++
-				}
-			}
-		}
-		for _, sense := range []string{"expense", "income"} {
-			for _, name := range slices.Sorted(maps.Keys(names[sense])) {
-				category := names[sense][name]
-				if category == uncategorized {
-					continue
-				}
-				id, there := ids[labelKey(category)]
-				if !there {
-					out.Unknown = append(out.Unknown, UnknownLabel{name, category})
-				} else if add("name", sense, name, id) {
-					out.Names++
-				}
-			}
-		}
-		out.Sites = len(labelled)
-		if err := importSites(ctx, tx, labelled, sites); err != nil {
+		rows, words, named, unknown := knownLabels(in.categories, in.names, ids)
+		out.Words, out.Names, out.Unknown = words, named, append(out.Unknown, unknown...)
+		out.Sites = len(in.labelled)
+		if err := importSites(ctx, tx, in.labelled, in.sites); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
@@ -178,10 +188,49 @@ func (s *Service) ImportKnown(ctx context.Context, who store.Who, files KnownFil
 			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::uuid[]) WITH ORDINALITY AS x(k, s, l, w, c, n)
 			ON CONFLICT (space_id, kind, sense, label) DO UPDATE
 			SET written = excluded.written, category_id = excluded.category_id, position = excluded.position`,
-			kinds, sides, labels, written, categories)
+			rows.kinds, rows.senses, rows.labels, rows.written, rows.categories)
 		return err
 	})
 	return out, err
+}
+
+// categoryNames are the categories of the family under their names, and under those of the starting
+// categories and of listed.
+func (s *Service) categoryNames(ctx context.Context, tx pgx.Tx, listed []startingCategory) (categoryNames, error) {
+	rows, err := tx.Query(ctx, selectCategories+" ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	have, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+	if err != nil {
+		return nil, err
+	}
+	ids := categoryNames{}
+	for _, c := range have {
+		ids.know(c.Name, c.ID)
+	}
+	ids.translate(s.starting)
+	ids.translate(listed)
+	return ids, nil
+}
+
+// addListed makes the categories of listed that the family lacks, adds them to ids and counts them.
+func addListed(ctx context.Context, tx pgx.Tx, seq int64, listed []startingCategory, ids categoryNames) (made int, err error) {
+	for _, x := range listed {
+		if _, there := ids[labelKey(x.Name)]; there {
+			continue
+		}
+		c := Category{ID: uuid.NewV7(), Name: x.Name, Sense: x.Sense, Icon: x.Icon, Color: x.Color}
+		if err := addCategory(ctx, tx, seq, c); err != nil {
+			return made, err
+		}
+		if err := markCategory(ctx, tx, c.ID, x); err != nil {
+			return made, err
+		}
+		ids.know(c.Name, c.ID)
+		made++
+	}
+	return made, nil
 }
 
 // KnownLabel is a whole name in one direction, or a word, for which Sense is "both".
@@ -282,32 +331,10 @@ func (s *Service) ExportKnown(ctx context.Context, who store.Who, file string) (
 		if err != nil {
 			return err
 		}
-		names, words := map[uuid.UUID]string{}, map[uuid.UUID][]string{}
-		for _, c := range categories {
-			names[c.ID] = c.Name
-		}
-		mapping := map[string]string{}
-		for _, l := range labels {
-			words[l.Category] = append(words[l.Category], l.Label)
-			mapping[l.Label] = names[l.Category]
-		}
-		out = mapping
 		if file == "categories.yaml" {
-			type entry struct {
-				Name, Sense, Icon, Color string
-				Keywords                 []string
-			}
-			list := struct{ Categories []entry }{[]entry{}}
-			for _, c := range categories {
-				list.Categories = append(list.Categories, entry{c.Name, c.Sense, c.Icon, c.Color, words[c.ID]})
-			}
-			// The first word found counts: the categories keep the order of their words.
-			first := map[string]int{}
-			for i, l := range slices.Backward(labels) {
-				first[names[l.Category]] = i - len(labels)
-			}
-			slices.SortStableFunc(list.Categories, func(a, b entry) int { return first[a.Name] - first[b.Name] })
-			out = list
+			out = wordsFile(categories, labels)
+		} else {
+			out = namesFile(categories, labels)
 		}
 		return nil
 	})
@@ -315,4 +342,46 @@ func (s *Service) ExportKnown(ctx context.Context, who store.Who, file string) (
 		return nil, err
 	}
 	return yaml.Marshal(out)
+}
+
+// namesFile is creditors.yaml or debtors.yaml: the category of each name.
+func namesFile(categories []Category, labels []KnownLabel) map[string]string {
+	names := map[uuid.UUID]string{}
+	for _, c := range categories {
+		names[c.ID] = c.Name
+	}
+	out := map[string]string{}
+	for _, l := range labels {
+		out[l.Label] = names[l.Category]
+	}
+	return out
+}
+
+type wordsEntry struct {
+	Name, Sense, Icon, Color string
+	Keywords                 []string
+}
+
+type wordsList struct{ Categories []wordsEntry }
+
+// wordsFile is categories.yaml: every category with its words. labels are in the order of the words.
+func wordsFile(categories []Category, labels []KnownLabel) wordsList {
+	names, words := map[uuid.UUID]string{}, map[uuid.UUID][]string{}
+	for _, c := range categories {
+		names[c.ID] = c.Name
+	}
+	for _, l := range labels {
+		words[l.Category] = append(words[l.Category], l.Label)
+	}
+	list := wordsList{[]wordsEntry{}}
+	for _, c := range categories {
+		list.Categories = append(list.Categories, wordsEntry{c.Name, c.Sense, c.Icon, c.Color, words[c.ID]})
+	}
+	// The first word found counts: the categories keep the order of their words.
+	first := map[string]int{}
+	for i, l := range slices.Backward(labels) {
+		first[names[l.Category]] = i - len(labels)
+	}
+	slices.SortStableFunc(list.Categories, func(a, b wordsEntry) int { return first[a.Name] - first[b.Name] })
+	return list
 }

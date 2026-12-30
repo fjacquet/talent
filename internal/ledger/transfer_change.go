@@ -171,9 +171,12 @@ type TransferPatch struct {
 }
 
 func (p TransferPatch) check() error {
-	for field, m := range map[string]*money.Money{"sent": p.Sent, "received": p.Received, "fee": p.Fee.Value} {
-		if m != nil {
-			if err := positive(field, *m); err != nil {
+	for _, amount := range []struct {
+		field string
+		m     *money.Money
+	}{{"sent", p.Sent}, {"received", p.Received}, {"fee", p.Fee.Value}} {
+		if amount.m != nil {
+			if err := positive(amount.field, *amount.m); err != nil {
 				return err
 			}
 		}
