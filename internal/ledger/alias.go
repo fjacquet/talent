@@ -340,3 +340,6 @@ func proposeAliases(names []namedCategory, have aliases, refused []string, brand
 	slices.SortFunc(out, func(a, b AliasProposal) int { return cmp.Or(b.Count-a.Count, cmp.Compare(a.Start, b.Start)) })
 	return out[:min(maxProposals, len(out))]
 }
+
+// Words that say money went to or came from somebody rather than a shop.
+var moves = set("virement virt vir twint paypal transfer transfert ueberweisung überweisung uberweisung bonifico revolut to from")

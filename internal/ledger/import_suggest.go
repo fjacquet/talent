@@ -22,7 +22,7 @@ const (
 	maxMerchant = 60
 )
 
-// The same in the text of the bank, which the name of the payee may have lost.
+// movesInText are the words of moves in the text of the bank, which the name of the payee may have lost.
 var movesInText = set("virement virt vir twint transfer transfert ueberweisung uberweisung bonifico")
 
 // merchantName is the name of a shop as it may leave the server, or "" for one that may not. shop is
