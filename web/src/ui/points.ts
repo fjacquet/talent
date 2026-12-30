@@ -42,8 +42,22 @@ export function carried(points: Point[], from: string, to: string): Point[] {
 export const knownDays = (points: Point[]) =>
   new Set(points.flatMap((p) => (p.value === undefined ? [] : [p.known ?? p.day]))).size
 
-/** Daily points down to most, by the finest of week, month and quarter that fits; the ends stay. */
-export function thinned<P extends { day: string }>(points: P[], most = 400): P[] {
+/** The first highest and the first lowest point; none when all are equal or unknown. */
+export function peaks(points: Point[]): { high: Point; low: Point } | undefined {
+  const known = points.filter((p) => p.value !== undefined)
+  // Sorting is stable: among equals the first stays first.
+  const high = known.toSorted((a, b) => Number(b.value) - Number(a.value))[0]
+  const low = known.toSorted((a, b) => Number(a.value) - Number(b.value))[0]
+  return high && Number(high.value) > Number(low.value) ? { high, low } : undefined
+}
+
+/** Daily points down to most, by the finest of week, month and quarter that fits; the ends and the days of keep stay. */
+export function thinned<P extends { day: string }>(points: P[], most = 400, keep: string[] = []): P[] {
+  const fit = new Set(fitted(points, most))
+  return points.filter((p) => fit.has(p) || keep.includes(p.day))
+}
+
+function fitted<P extends { day: string }>(points: P[], most: number): P[] {
   if (points.length <= most) return points
   const last = points.length - 1
   const weekly = points.filter((_, i) => i === 0 || (last - i) % 7 === 0)

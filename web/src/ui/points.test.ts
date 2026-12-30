@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { carried, drawn, during, knownDays, monthWithin, nearest, pointOn, thinned } from './points'
+import { carried, drawn, during, knownDays, monthWithin, nearest, peaks, pointOn, thinned } from './points'
 
 const points = ['2025-03-01', '2025-04-15', '2026-03-14', '2026-03-15', '2026-04-10'].map((day) => ({ day, value: '1' }))
 const days = (list: { day: string }[]) => list.map((p) => p.day)
@@ -39,8 +39,9 @@ it('carries the last price on, one point a day, over the change to summer time',
   expect(knownDays(carried(prices, '2026-03-28', '2026-03-29'))).toBe(1)
 })
 
+const daily = (n: number) => carried([{ day: '2000-01-01', value: '1' }], '2000-01-01', new Date(Date.UTC(2000, 0, n)).toISOString().slice(0, 10))
+
 it('keeps 400 points at most, the first and the last among them', () => {
-  const daily = (n: number) => carried([{ day: '2000-01-01', value: '1' }], '2000-01-01', new Date(Date.UTC(2000, 0, n)).toISOString().slice(0, 10))
   expect(thinned(daily(400))).toHaveLength(400)
   const weekly = thinned(daily(401))
   expect(weekly).toHaveLength(59)
@@ -80,4 +81,21 @@ it('says which days of a month a period holds, and how it is cut', () => {
   expect(monthWithin('2026-02', '2026-02-03', '2026-02-14', today)).toEqual({ from: '2026-02-03', to: '2026-02-14', since: '2026-02-03', until: '2026-02-14', underWay: false })
   expect(monthWithin('2026-04', '', today, today)).toEqual({ from: '2026-04-01', to: today, underWay: true })
   expect(monthWithin('2026-03', '2026-03-01', '2026-03-31', today)).toEqual({ from: '2026-03-01', to: '2026-03-31', underWay: false })
+})
+
+it('always keeps the days asked for, in their order and once', () => {
+  const all = daily(2000)
+  const without = days(thinned(all))
+  const asked = [all[1500].day, all[3].day, all[0].day, '1999-01-01']
+  expect(without).not.toContain(all[3].day)
+  expect(days(thinned(all, 400, asked))).toEqual([...new Set([...without, all[3].day, all[1500].day])].sort())
+  expect(thinned(daily(10), 400, [all[3].day])).toHaveLength(10)
+})
+
+it('names the first highest and the first lowest point, if they differ', () => {
+  const some = line('2', undefined, '10', '-1', '10.00', '-1')
+  expect(peaks(some)).toEqual({ high: some[2], low: some[3] })
+  expect(peaks([{ day: 'a', value: '1' }, { day: 'b' }, { day: 'c', value: '1' }])).toBeUndefined()
+  expect(peaks([{ day: 'a' }])).toBeUndefined()
+  expect(peaks([])).toBeUndefined()
 })
