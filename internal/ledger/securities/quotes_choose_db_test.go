@@ -1,4 +1,4 @@
-package ledger_test
+package securities_test
 
 import (
 	"slices"

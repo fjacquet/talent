@@ -9,6 +9,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 )
 
 func TestGrouped(t *testing.T) {
@@ -30,8 +31,8 @@ func TestGrouped(t *testing.T) {
 
 func TestValuationsAndPoints(t *testing.T) {
 	account := uuid.NewV7()
-	h := &Held{Name: "ACME", Currency: "CHF", Trades: []invest.Trade{{Day: "2026-01-02", Kind: "in", Quantity: big.NewRat(2, 1), Amount: new(big.Rat), Fee: new(big.Rat)}}}
-	points := netPointsOf(nil, valuations(map[uuid.UUID][]*Held{account: {h}},
+	h := &securities.Held{Name: "ACME", Currency: "CHF", Trades: []invest.Trade{{Day: "2026-01-02", Kind: "in", Quantity: big.NewRat(2, 1), Amount: new(big.Rat), Fee: new(big.Rat)}}}
+	points := netPointsOf(nil, valuations(map[uuid.UUID][]*securities.Held{account: {h}},
 		map[uuid.UUID][2]string{account: {"2026-01-01", "2026-01-04"}},
 		[]string{"2026-01-01", "2026-01-03", "2026-01-04"}, "2026-01-04"), false)
 	// Not held yet on the first day, without a price on the second, the account closed on the third.
