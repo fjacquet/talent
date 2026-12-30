@@ -69,7 +69,7 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		// next_seq has locked the space: nothing else writes these accounts until the end. Thousands of
 		// rows run their deferred checks in the COMMIT alone.
-		if err := patient(ctx, tx); err != nil {
+		if err := PatientTx(ctx, tx); err != nil {
 			return err
 		}
 		d, err := s.decide(ctx, tx)
@@ -639,9 +639,10 @@ func importBalances(ctx context.Context, tx pgx.Tx, d *importDraft) ([]ImportBal
 	return out, nil
 }
 
-// importOf is the standing import that made the action seq, with the openings it moved; nil when the
-// action is not an import. An import is seen by its author only, as is their undo.
-func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []accounts.MovedOpening, err error) {
+// ImportOfTx is the standing import that made the action seq, with the openings it moved; nil when the action
+// is not an import. An import is seen by its author only, as is their undo. It checks no right on accounts:
+// CheckImportTx does.
+func ImportOfTx(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []accounts.MovedOpening, err error) {
 	var found uuid.UUID
 	err = tx.QueryRow(ctx, "SELECT id FROM import WHERE space_id = "+base.CurSpace+" AND seq = $1 AND state = 'done'", seq).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -292,7 +292,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 			return nil, err
 		}
 	}
-	if d.own, err = rules(ctx, tx); err != nil {
+	if d.own, err = RulesTx(ctx, tx); err != nil {
 		return nil, err
 	}
 	d.names, err = names.LoadKnownTx(ctx, tx)

@@ -195,15 +195,15 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 	}
 	// An import is taken back in sets: it also leaves bank lines, may have moved an opening, and may
 	// have written movements.
-	id, moved, err := importOf(ctx, tx, seq)
+	id, moved, err := ImportOfTx(ctx, tx, seq)
 	if err != nil {
 		return err
 	}
 	if id != nil {
-		if err := patient(ctx, tx); err != nil {
+		if err := PatientTx(ctx, tx); err != nil {
 			return err
 		}
-		return s.takeBackImport(ctx, tx, next, seq, *id, moved, steps)
+		return s.TakeBackImportTx(ctx, tx, next, seq, *id, moved, steps)
 	}
 	if yes, err := IsTradeActionTx(ctx, tx, seq); err != nil {
 		return err
@@ -358,10 +358,10 @@ func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other b
 		}
 		return true, p, nil, err
 	}
-	if id, _, err := importOf(ctx, tx, seq); err != nil {
+	if id, _, err := ImportOfTx(ctx, tx, seq); err != nil {
 		return false, p, nil, err
 	} else if id != nil {
-		p, steps, err = s.checkImport(ctx, tx, seq, *id)
+		p, steps, err = s.CheckImportTx(ctx, tx, seq, *id)
 		return true, p, steps, err
 	}
 	if yes, err := IsTradeActionTx(ctx, tx, seq); err != nil {
@@ -562,7 +562,7 @@ var errDiscard = errors.New("discard")
 // NextUndo describes what Undo would take back. It writes nothing.
 func (s *Service) NextUndo(ctx context.Context, who store.Who) (p UndoPreview, err error) {
 	// For an import, without the lock of the space.
-	if found, err := s.nextImport(ctx, who); err != nil || found != nil {
+	if found, err := s.NextImport(ctx, who); err != nil || found != nil {
 		if found == nil {
 			return p, err
 		}

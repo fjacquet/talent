@@ -17,14 +17,14 @@ import (
 // Taking a whole import back, in sets: thousands of operations one by one take too long, and so does
 // a dry run of them.
 
-// writtenPrefix starts the keys under which a done import keeps every account it wrote on. The history
+// WrittenPrefix starts the keys under which a done import keeps every account it wrote on. The history
 // of an account out of the author's reach is hidden from them, and a delete there removes nothing:
 // only this list tells that something would stay.
-const writtenPrefix = "written:"
+const WrittenPrefix = "written:"
 
 func recordWritten(ctx context.Context, tx pgx.Tx, id uuid.UUID, accounts []uuid.UUID) error {
 	_, err := tx.Exec(ctx, `INSERT INTO import_account (space_id, import_id, key, account_id, currency)
-		SELECT `+base.CurSpace+`, $1, '`+writtenPrefix+`' || id, id, currency FROM account WHERE space_id = `+base.CurSpace+` AND id = ANY($2)`,
+		SELECT `+base.CurSpace+`, $1, '`+WrittenPrefix+`' || id, id, currency FROM account WHERE space_id = `+base.CurSpace+` AND id = ANY($2)`,
 		id, accounts)
 	return err
 }
@@ -36,7 +36,7 @@ func (s *Service) writable(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, 
 		return false, err
 	}
 	rows, err := tx.Query(ctx, "SELECT account_id FROM import_account WHERE space_id = "+base.CurSpace+
-		" AND import_id = $1 AND starts_with(key, $2)", id, writtenPrefix)
+		" AND import_id = $1 AND starts_with(key, $2)", id, WrittenPrefix)
 	if err != nil {
 		return false, err
 	}
@@ -53,9 +53,10 @@ func (s *Service) writable(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, 
 	}), nil
 }
 
-// checkImport is check for an import, without reading its operations one by one and without writing:
-// p holds what the preview says, steps what there is to take back.
-func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID) (p UndoPreview, steps []Reversal, err error) {
+// CheckImportTx is check for an import, without reading its operations one by one and without writing: p holds
+// what the preview says, steps what there is to take back. It checks itself that the caller may still edit
+// what the import wrote on; id must come from ImportOfTx or be an import of the caller.
+func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID) (p UndoPreview, steps []Reversal, err error) {
 	p.Import = &UndoneImport{ID: id}
 	if err := tx.QueryRow(ctx, "SELECT file_name FROM import WHERE space_id = "+base.CurSpace+" AND id = $1", id).
 		Scan(&p.Import.FileName); err != nil {
@@ -95,7 +96,7 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 		o := after[ids[0]]
 		p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.Effective()}
 	}
-	_, opened, err := importOf(ctx, tx, seq)
+	_, opened, err := ImportOfTx(ctx, tx, seq)
 	if err != nil {
 		return p, nil, err
 	}
@@ -162,7 +163,7 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 			return block("locked")
 		}
 	}
-	if _, moved, err := importOf(ctx, tx, seq); err != nil {
+	if _, moved, err := ImportOfTx(ctx, tx, seq); err != nil {
 		return p, nil, err
 	} else if ok, err := s.startStands(ctx, tx, seq, moved); err != nil {
 		return p, nil, err
@@ -186,9 +187,10 @@ func orEmpty(list []*Operation) []*Operation {
 	return list
 }
 
-// takeBackImport writes the undo of an import under the number next: its lines and links go, the
-// operations it made are removed together, those it changed come back one by one.
-func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64, id uuid.UUID, moved []accounts.MovedOpening, steps []Reversal) error {
+// TakeBackImportTx writes the undo of an import under the number next: its lines and links go, the operations
+// it made are removed together, those it changed come back one by one. It checks no right: moved and steps
+// must come from ImportOfTx and from a CheckImportTx that found the undo possible.
+func (s *Service) TakeBackImportTx(ctx context.Context, tx pgx.Tx, next, seq int64, id uuid.UUID, moved []accounts.MovedOpening, steps []Reversal) error {
 	for _, sql := range []string{
 		"DELETE FROM allocation WHERE space_id = " + base.CurSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +
 			base.CurSpace + " AND import_id = $1)",
@@ -239,26 +241,26 @@ func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64
 	return err
 }
 
-// patient gives the statements of this transaction the time that thousands of rows need: their
-// deferred checks run in one of them.
-func patient(ctx context.Context, tx pgx.Tx) error {
+// PatientTx gives the statements of this transaction the time that thousands of rows need: their deferred
+// checks run in one of them. It touches no data.
+func PatientTx(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '30s'")
 	return err
 }
 
-// nextImport is what « Défaire » would do when the next action is an import: read only, so that it
+// NextImport is what « Défaire » would do when the next action is an import: read only, so that it
 // holds nothing while it looks. Nil for any other action.
-func (s *Service) nextImport(ctx context.Context, who store.Who) (out *UndoPreview, err error) {
+func (s *Service) NextImport(ctx context.Context, who store.Who) (out *UndoPreview, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		seq, err := s.NextUndoableTx(ctx, tx, nil)
 		if err != nil || seq == nil {
 			return err
 		}
-		id, _, err := importOf(ctx, tx, *seq)
+		id, _, err := ImportOfTx(ctx, tx, *seq)
 		if id == nil || err != nil {
 			return err
 		}
-		p, _, err := s.checkImport(ctx, tx, *seq, *id)
+		p, _, err := s.CheckImportTx(ctx, tx, *seq, *id)
 		if err == nil && !p.Possible && p.Reason == "changed" {
 			// One that nothing brings back is passed over, which is for plan to do.
 			if stuck, err := ClearedForGoodTx(ctx, tx, *seq); err != nil || stuck {
@@ -275,7 +277,7 @@ func (s *Service) nextImport(ctx context.Context, who store.Who) (out *UndoPrevi
 // changed in those it linked. An account it made stays. All of it, or nothing.
 func (s *Service) UndoImport(ctx context.Context, who store.Who, id uuid.UUID) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, next int64) error {
-		if err := patient(ctx, tx); err != nil {
+		if err := PatientTx(ctx, tx); err != nil {
 			return err
 		}
 		var seq int64
@@ -293,18 +295,18 @@ func (s *Service) UndoImport(ctx context.Context, who store.Who, id uuid.UUID) e
 		} else if !ok {
 			return base.Conflict("undo_blocked")
 		}
-		p, steps, err := s.checkImport(ctx, tx, seq, id)
+		p, steps, err := s.CheckImportTx(ctx, tx, seq, id)
 		if err != nil {
 			return err
 		}
 		if !p.Possible {
 			return base.Conflict("undo_" + strings.ReplaceAll(p.Reason, "account_changed", "changed"))
 		}
-		_, moved, err := importOf(ctx, tx, seq)
+		_, moved, err := ImportOfTx(ctx, tx, seq)
 		if err != nil {
 			return err
 		}
-		err = base.Translate(s.takeBackImport(ctx, tx, next, seq, id, moved, steps))
+		err = base.Translate(s.TakeBackImportTx(ctx, tx, next, seq, id, moved, steps))
 		var rule *terms.ErrRule
 		if errors.As(err, &rule) {
 			return base.Conflict("undo_changed")

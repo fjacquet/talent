@@ -369,7 +369,7 @@ func (s *Service) exportChoices(ctx context.Context, tx pgx.Tx, doc *Document) (
 		doc.Reports, err = s.SavedReportsTx(ctx, tx)
 	}
 	if err == nil {
-		doc.Rules, err = rules(ctx, tx)
+		doc.Rules, err = RulesTx(ctx, tx)
 		// A rule may name an account that its author reads no longer: it is not in the export, and a
 		// family could not be made again with it.
 		doc.Rules = slices.DeleteFunc(doc.Rules, func(r ImportRule) bool {

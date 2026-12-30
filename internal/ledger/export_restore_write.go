@@ -337,7 +337,7 @@ func (r *restoring) imports() {
 		}
 		// An account that no one can name: this import is never taken back, its trace being elsewhere.
 		exec("INSERT INTO import_account (space_id, import_id, key, currency) VALUES ("+base.CurSpace+
-			", $1, '"+writtenPrefix+"restored', 'CHF')", x.ID)
+			", $1, '"+WrittenPrefix+"restored', 'CHF')", x.ID)
 	}
 }
 
@@ -607,10 +607,10 @@ func (r *restoring) rules() error {
 	// The first wins: the others are written before it, so that it stays the newest. Nothing of what was
 	// filed by hand is known again: since 0 leaves every change by hand as it is.
 	for _, x := range slices.Backward(d.Rules) {
-		if err := x.check(); err != nil {
+		if err := x.Check(); err != nil {
 			return fmt.Errorf("rule %s: %w", x.ID, err)
 		}
-		low, high, currency := x.bounds()
+		low, high, currency := x.Bounds()
 		exec(`INSERT INTO import_rule (space_id, id, owner_id, text, sense, min_amount, max_amount, currency, account_id,
 			payee, category_id, excluded, since) VALUES (`+base.CurSpace+`, $1, `+base.CurUser+`, $2, $3, $4::text::numeric,
 			$5::text::numeric, $6, $7, $8, $9, $10, 0)`, x.ID, x.Text, x.Sense, low, high, currency, x.Account, x.Payee, x.Category, x.Excluded)
