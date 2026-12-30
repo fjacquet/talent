@@ -1,4 +1,4 @@
-package ledger
+package entries
 
 import (
 	"context"
@@ -31,7 +31,8 @@ func (s *Service) SidesTx(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([
 	return s.OperationsTx(ctx, tx, ids)
 }
 
-// CanEditTx checks itself that the caller may edit account: out of sight and read only answer alike.
+// CanEditTx reports whether the caller may edit account; out of sight and read only answer alike. A false is
+// no error: the caller must refuse on it.
 func (s *Service) CanEditTx(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
 	err := s.db.Require(ctx, tx, account, terms.LevelEdit)
 	if errors.Is(err, terms.ErrNotFound) || errors.Is(err, terms.ErrForbidden) {
@@ -40,9 +41,9 @@ func (s *Service) CanEditTx(ctx context.Context, tx pgx.Tx, account uuid.UUID) (
 	return err == nil, err
 }
 
-// EditsBothTx reports that the caller may edit another side of the transfer of o, cancelled or not; it checks
-// that right itself. It answers no alike when that side is out of sight and when there is none. The caller
-// must have seen o.
+// EditsBothTx reports that the caller may edit another side of the transfer of o, cancelled or not; a false is
+// no error: the caller must act on it. It answers no alike when that side is out of sight and when there is
+// none. The caller must have seen o, which must have a transfer line.
 func (s *Service) EditsBothTx(ctx context.Context, tx pgx.Tx, o *Operation) (bool, error) {
 	list, err := s.SidesTx(ctx, tx, *o.TransferLine().Transfer)
 	if err != nil {
@@ -59,9 +60,10 @@ func (s *Service) EditsBothTx(ctx context.Context, tx pgx.Tx, o *Operation) (boo
 	return false, nil
 }
 
-// PartnerTx is the other live side of the transfer of o that the caller may change too, which it checks
-// itself: nil when there is none, or when it is out of sight, out of reach, cleared, locked or on a closed
-// account. The caller must have checked its right on o.
+// PartnerTx is the other live side of the transfer of o that the caller may change too; it answers nil, and
+// no error, for a side that the caller may not change: when there is none, or when it is out of sight, out of
+// reach, cleared, on a statement or on a closed account. The caller must have required edit on the account of
+// o; it does not ask BookingLockedTx about the other side.
 func (s *Service) PartnerTx(ctx context.Context, tx pgx.Tx, o *Operation) (*Operation, error) {
 	l := o.TransferLine()
 	if l == nil || o.State == "cancelled" {
@@ -182,7 +184,7 @@ func (p TransferPatch) check() error {
 		m     *money.Money
 	}{{"sent", p.Sent}, {"received", p.Received}, {"fee", p.Fee.Value}} {
 		if amount.m != nil {
-			if err := Positive(amount.field, *amount.m); err != nil {
+			if err := RequirePositive(amount.field, *amount.m); err != nil {
 				return err
 			}
 		}

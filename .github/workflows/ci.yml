@@ -43,12 +43,14 @@ jobs:
       fail-fast: false
       matrix:
         # The two packages with most tests are cut over several machines: shard is from 0 to shards-1.
+        # The domains of the ledger, one package each, share a machine.
         include:
           - { part: httpapi, shard: 0, shards: 3 }
           - { part: httpapi, shard: 1, shards: 3 }
           - { part: httpapi, shard: 2, shards: 3 }
           - { part: ledger, shard: 0, shards: 2 }
           - { part: ledger, shard: 1, shards: 2 }
+          - { part: domains }
           - { part: rest }
     runs-on: ubuntu-latest
     steps:
@@ -58,11 +60,13 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - if: matrix.part != 'rest'
+      - if: matrix.shards
         run: make go PKG=./internal/${{ matrix.part }} SHARD=${{ matrix.shard }} SHARDS=${{ matrix.shards }} RACE=${{ github.event_name == 'push' && '-race' || '' }}
-      # A new package comes here by itself.
+      # A new package comes to one of these two by itself.
+      - if: matrix.part == 'domains'
+        run: make go PKG="$(go list ./internal/ledger/... | grep -v '/internal/ledger$' | tr '\n' ' ')" RACE=${{ github.event_name == 'push' && '-race' || '' }}
       - if: matrix.part == 'rest'
-        run: make go PKG="$(go list ./... | grep -vE '/internal/(httpapi|ledger)$' | tr '\n' ' ')" RACE=${{ github.event_name == 'push' && '-race' || '' }}
+        run: make go PKG="$(go list ./... | grep -vE '/internal/(httpapi$|ledger($|/))' | tr '\n' ' ')" RACE=${{ github.event_name == 'push' && '-race' || '' }}
 
   lint:
     needs: tested

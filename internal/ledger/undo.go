@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -21,10 +22,10 @@ type Entry struct {
 	At     time.Time `json:"at"`
 	Author string    `json:"author"`
 	// Former: the author is no longer a member.
-	Former bool       `json:"former,omitempty"`
-	Action string     `json:"action"`
-	Before *Operation `json:"before,omitempty"`
-	After  *Operation `json:"after,omitempty"`
+	Former bool               `json:"former,omitempty"`
+	Action string             `json:"action"`
+	Before *entries.Operation `json:"before,omitempty"`
+	After  *entries.Operation `json:"after,omitempty"`
 }
 
 // History lists what happened to an operation, newest first.
@@ -60,9 +61,9 @@ func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (lis
 		if err != nil {
 			return err
 		}
-		var ops []*Operation
+		var ops []*entries.Operation
 		for _, e := range list {
-			for _, o := range []*Operation{e.Before, e.After} {
+			for _, o := range []*entries.Operation{e.Before, e.After} {
 				if o != nil {
 					ops = append(ops, o)
 				}
@@ -79,8 +80,8 @@ func (s *Service) History(ctx context.Context, who store.Who, id uuid.UUID) (lis
 
 // UndoResult is what an undo left; an operation that it removed is not in it.
 type UndoResult struct {
-	ActionRef  uuid.UUID   `json:"action_ref"`
-	Operations []Operation `json:"operations"`
+	ActionRef  uuid.UUID           `json:"action_ref"`
+	Operations []entries.Operation `json:"operations"`
 }
 
 // plan finds the next action to undo, under the number seq. next is the number that write gave: the
@@ -91,8 +92,8 @@ type UndoResult struct {
 // one; "changed" stays next only when somebody could still make it possible again. last_undoable passes
 // over the former. A refusal of the books is for now only, as whoever changed the other side can change
 // it back: with nothing older to offer, that action is shown, as "changed".
-func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPreview, seq int64, steps []Reversal, err error) {
-	var refused *UndoPreview
+func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p entries.UndoPreview, seq int64, steps []entries.Reversal, err error) {
+	var refused *entries.UndoPreview
 	var refusedSeq int64
 	var before *int64
 	for {
@@ -117,7 +118,7 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 				return p, 0, nil, err
 			}
 			if !stuck {
-				if stuck, err = ClearedForGoodTx(ctx, tx, *found); err != nil {
+				if stuck, err = entries.ClearedForGoodTx(ctx, tx, *found); err != nil {
 					return p, 0, nil, err
 				}
 			}
@@ -170,7 +171,7 @@ func (s *Service) plan(ctx context.Context, tx pgx.Tx, next int64) (p UndoPrevie
 	if refused != nil {
 		return *refused, refusedSeq, nil, nil
 	}
-	return UndoPreview{Reason: "nothing"}, 0, nil, nil
+	return entries.UndoPreview{Reason: "nothing"}, 0, nil, nil
 }
 
 // confirmedByServer reports that the daily task has confirmed an operation of the action seq since:
@@ -187,7 +188,7 @@ func confirmedByServer(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err
 
 // takeBack writes the undo of the action seq under the number next, and runs at once the checks that
 // otherwise wait for the commit.
-func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, steps []Reversal) error {
+func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, steps []entries.Reversal) error {
 	if merge, err := mergeOf(ctx, tx, seq); err != nil {
 		return err
 	} else if merge != nil {
@@ -220,7 +221,7 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 		ids[i] = l.Operation
 	}
 	if len(ids) > 0 {
-		if err := UnlinkAllTx(ctx, tx, ids); err != nil {
+		if err := entries.UnlinkAllTx(ctx, tx, ids); err != nil {
 			return err
 		}
 	}
@@ -237,11 +238,11 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 		}
 	}
 	for _, l := range links {
-		i := slices.IndexFunc(steps, func(step Reversal) bool { return step.Target != nil && step.Target.ID == l.Operation })
+		i := slices.IndexFunc(steps, func(step entries.Reversal) bool { return step.Target != nil && step.Target.ID == l.Operation })
 		if i < 0 {
 			continue
 		}
-		if err := AddLinksTx(ctx, tx, steps[i].Target, l.Lines); err != nil {
+		if err := entries.AddLinksTx(ctx, tx, steps[i].Target, l.Lines); err != nil {
 			return err
 		}
 		if err := base.Record(ctx, tx, next, base.Change{Object: "allocation", ID: uuid.NewV7(), Account: steps[i].Target.Account,
@@ -254,17 +255,17 @@ func (s *Service) takeBack(ctx context.Context, tx pgx.Tx, next, seq int64, step
 }
 
 // linkedBy are the links that the operations of the action seq had before it.
-func linkedBy(ctx context.Context, tx pgx.Tx, seq int64) ([]OpLinks, error) {
+func linkedBy(ctx context.Context, tx pgx.Tx, seq int64) ([]entries.OpLinks, error) {
 	rows, err := tx.Query(ctx, "SELECT before FROM change_log WHERE space_id = "+base.CurSpace+
 		" AND seq = $1 AND author = "+base.CurUser+" AND object = 'allocation' AND before IS NOT NULL ORDER BY object_id", seq)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[OpLinks])
+	return pgx.CollectRows(rows, pgx.RowTo[entries.OpLinks])
 }
 
 // check reads the action seq and checks all of it: one failure blocks the whole.
-func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, steps []Reversal, err error) {
+func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p entries.UndoPreview, steps []entries.Reversal, err error) {
 	if other, p, steps, err := s.checkWhole(ctx, tx, seq); other || err != nil {
 		return p, steps, err
 	}
@@ -278,7 +279,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		return p, nil, err
 	}
 	if change != nil {
-		p.Schedule = &UndoneSchedule{ID: change.ID, Action: change.Action, Payee: change.Series().Template.Payee,
+		p.Schedule = &entries.UndoneSchedule{ID: change.ID, Action: change.Action, Payee: change.Series().Template.Payee,
 			Amount: change.Series().Template.Amount}
 		if len(done.ids) == 0 {
 			p.Action = change.Action
@@ -289,7 +290,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		}
 	}
 
-	block := func(reason string) (UndoPreview, []Reversal, error) {
+	block := func(reason string) (entries.UndoPreview, []entries.Reversal, error) {
 		p.Reason = reason
 		return p, nil, nil
 	}
@@ -298,7 +299,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 		if o == nil {
 			o = done.before[done.ids[0]]
 		}
-		p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.Effective()}
+		p.Operation = &entries.UndoOperation{ID: o.ID, Account: o.Account, Amount: o.Amount, Payee: o.Payee, Date: o.Effective()}
 	}
 	accounts := done.accounts
 	if change != nil {
@@ -348,7 +349,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPrevie
 
 // checkWhole checks a merge, an import or a movement of securities, which are not taken back operation
 // by operation. other is false when the action seq is none of them.
-func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other bool, p UndoPreview, steps []Reversal, err error) {
+func (s *Service) checkWhole(ctx context.Context, tx pgx.Tx, seq int64) (other bool, p entries.UndoPreview, steps []entries.Reversal, err error) {
 	if merge, err := mergeOf(ctx, tx, seq); err != nil {
 		return false, p, nil, err
 	} else if merge != nil {
@@ -378,7 +379,7 @@ type actionDone struct {
 	action        string
 	ref           uuid.UUID
 	ids, accounts []uuid.UUID
-	before, after map[uuid.UUID]*Operation
+	before, after map[uuid.UUID]*entries.Operation
 	versions      map[uuid.UUID]int
 }
 
@@ -390,10 +391,10 @@ func readAction(ctx context.Context, tx pgx.Tx, seq int64) (done actionDone, err
 	if err != nil {
 		return done, err
 	}
-	done.before, done.after, done.versions = map[uuid.UUID]*Operation{}, map[uuid.UUID]*Operation{}, map[uuid.UUID]int{}
+	done.before, done.after, done.versions = map[uuid.UUID]*entries.Operation{}, map[uuid.UUID]*entries.Operation{}, map[uuid.UUID]int{}
 	var id uuid.UUID
 	var version int
-	var b, a *Operation
+	var b, a *entries.Operation
 	_, err = pgx.ForEachRow(rows, []any{&id, &done.action, &version, &b, &a, &done.ref}, func() error {
 		if _, ok := done.versions[id]; !ok {
 			done.ids = append(done.ids, id)
@@ -430,7 +431,7 @@ func (s *Service) checkSeries(ctx context.Context, tx pgx.Tx, seq int64, change 
 
 // checkCurrent checks one operation of the action against what it is now. It gives the step that starts
 // from there and the version to go on from, or why the operation cannot be taken back.
-func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, done actionDone) (step Reversal, now int, reason string, err error) {
+func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, done actionDone) (step entries.Reversal, now int, reason string, err error) {
 	if step.Current, err = s.OperationTx(ctx, tx, id); err != nil {
 		return step, 0, "", err
 	}
@@ -444,7 +445,7 @@ func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, don
 	if err != nil {
 		return step, 0, "", err
 	}
-	if same, err := UnchangedSinceTx(ctx, tx, "operation", id, now, done.versions[id]); err != nil {
+	if same, err := entries.UnchangedSinceTx(ctx, tx, "operation", id, now, done.versions[id]); err != nil {
 		return step, 0, "", err
 	} else if !same {
 		return step, 0, "changed", nil
@@ -453,7 +454,7 @@ func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, don
 		if c.StatementID != nil {
 			return step, 0, "locked", nil
 		}
-		if ClearedSince(c, done.after[id]) {
+		if entries.ClearedSince(c, done.after[id]) {
 			return step, 0, "changed", nil
 		}
 		// The rules of a change: another account of a side of a transfer, or another amount of one
@@ -478,7 +479,7 @@ func (s *Service) checkCurrent(ctx context.Context, tx pgx.Tx, id uuid.UUID, don
 
 // checkBooks checks what the operations would come back to: accounts, bank lines and dates. It gives
 // why they cannot, or "". steps are those of done.ids, in the same order.
-func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, accounts []uuid.UUID, steps []Reversal) (string, error) {
+func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, accounts []uuid.UUID, steps []entries.Reversal) (string, error) {
 	var closed bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+base.CurSpace+
 		" AND id = ANY($1) AND closed_at IS NOT NULL)", accounts).Scan(&closed); err != nil {
@@ -523,7 +524,7 @@ func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, acco
 		}
 	}
 	for i, id := range done.ids {
-		if locked, err := BookingLockedTx(ctx, tx, steps[i].Current, done.before[id]); err != nil {
+		if locked, err := entries.BookingLockedTx(ctx, tx, steps[i].Current, done.before[id]); err != nil {
 			return "", err
 		} else if locked {
 			return "locked", nil
@@ -535,14 +536,14 @@ func checkBooks(ctx context.Context, tx pgx.Tx, seq int64, done actionDone, acco
 // restoring completes the steps of done.ids with what each operation goes back to, and adds the removal
 // of what a new series has written since. restores is what will be there.
 func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *ScheduleChange, done actionDone,
-	latest map[uuid.UUID]int, steps []Reversal) (all []Reversal, restores []Operation, err error) {
+	latest map[uuid.UUID]int, steps []entries.Reversal) (all []entries.Reversal, restores []entries.Operation, err error) {
 	if change != nil && change.Before.Series == nil {
 		later, err := s.WrittenSinceTx(ctx, tx, change, done.ids)
 		if err != nil {
 			return nil, nil, err
 		}
 		for _, o := range later {
-			steps = append(steps, Reversal{Current: o})
+			steps = append(steps, entries.Reversal{Current: o})
 		}
 	}
 	for i, id := range done.ids {
@@ -560,7 +561,7 @@ func (s *Service) restoring(ctx context.Context, tx pgx.Tx, change *ScheduleChan
 var errDiscard = errors.New("discard")
 
 // NextUndo describes what Undo would take back. It writes nothing.
-func (s *Service) NextUndo(ctx context.Context, who store.Who) (p UndoPreview, err error) {
+func (s *Service) NextUndo(ctx context.Context, who store.Who) (p entries.UndoPreview, err error) {
 	// For an import, without the lock of the space.
 	if found, err := s.NextImport(ctx, who); err != nil || found != nil {
 		if found == nil {
@@ -586,7 +587,7 @@ func (s *Service) Undo(ctx context.Context, who store.Who, ref uuid.UUID) (out U
 	if ref == uuid.Nil() {
 		return out, base.Invalid("action_ref")
 	}
-	out = UndoResult{ActionRef: ref, Operations: []Operation{}}
+	out = UndoResult{ActionRef: ref, Operations: []entries.Operation{}}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, next int64) error {
 		rows, err := tx.Query(ctx, `SELECT DISTINCT object_id FROM change_log WHERE space_id = `+base.CurSpace+`
 			AND author = `+base.CurUser+` AND undoes = (SELECT seq FROM change_log WHERE space_id = `+base.CurSpace+`
@@ -619,7 +620,7 @@ func (s *Service) Undo(ctx context.Context, who store.Who, ref uuid.UUID) (out U
 				out.Operations = append(out.Operations, *step.Target)
 			}
 		}
-		ops := make([]*Operation, len(out.Operations))
+		ops := make([]*entries.Operation, len(out.Operations))
 		for i := range out.Operations {
 			ops[i] = &out.Operations[i]
 		}

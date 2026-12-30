@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -242,7 +243,7 @@ func (r *restoring) operations(ctx context.Context) error {
 	d, exec := r.d, r.exec
 	analysed := false
 	for _, o := range d.Operations {
-		if err := CheckDates(o.OperatedOn, o.BookedOn, o.ValueOn); err != nil {
+		if err := entries.CheckDates(o.OperatedOn, o.BookedOn, o.ValueOn); err != nil {
 			return fmt.Errorf("operation %s: %w", o.ID, err)
 		}
 		original, originalCurrency := amountText(o.Original)
@@ -482,14 +483,14 @@ func (r *restoring) budgets() error {
 			}
 		}
 		for _, l := range x.Lines {
-			if err := CheckDates(&l.Starts, l.Ends, nil); err != nil {
+			if err := entries.CheckDates(&l.Starts, l.Ends, nil); err != nil {
 				return fmt.Errorf("budget %s: %w", x.ID, err)
 			}
 			exec(`INSERT INTO budget_line (space_id, id, budget_id, category_id, side, every, unit, starts, ends, carry)
 				VALUES (`+base.CurSpace+`, $1, $2, $3, $4, $5, $6, $7::text::date, nullif($8, '')::date, $9)`,
 				l.ID, x.ID, l.Category, l.Side, l.Every, l.Unit, string(l.Starts), l.Ends.Text(), l.Carry)
 			for _, a := range l.Amounts {
-				if err := CheckDates(&a.From); err != nil {
+				if err := entries.CheckDates(&a.From); err != nil {
 					return fmt.Errorf("budget %s: %w", x.ID, err)
 				}
 				exec("INSERT INTO budget_amount (space_id, line_id, from_on, amount) VALUES ("+base.CurSpace+
@@ -522,7 +523,7 @@ func (r *restoring) goals() error {
 			}
 			raised = new(g.Raised.String())
 		}
-		if err := CheckDates(g.Anchor, g.SetOn, g.RaisedOn); err != nil {
+		if err := entries.CheckDates(g.Anchor, g.SetOn, g.RaisedOn); err != nil {
 			return fmt.Errorf("goal %s: %w", g.ID, err)
 		}
 		exec(`INSERT INTO goal (space_id, id, owner_id, account_id, currency, name, target, due, set_aside, every_months, due_anchor, set_on,

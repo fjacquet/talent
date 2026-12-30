@@ -1,12 +1,15 @@
-package ledger_test
+package entries_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
+
+var ctx = context.Background()
 
 func TestOperationsByIDKeepTheirOrder(t *testing.T) {
 	b := ledgertest.New(t)

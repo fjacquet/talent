@@ -1,4 +1,4 @@
-package ledger
+package entries
 
 import (
 	"context"
@@ -94,7 +94,9 @@ func (w *where) Add(condition string, v any) {
 	w.SQL.WriteString(" AND " + strings.ReplaceAll(condition, "?", "$"+strconv.Itoa(len(w.Args))))
 }
 
-// Selection is the SQL that keeps what a filter of these days selects.
+// Selection starts the condition of a query on operation o: the space, the accounts the caller reads, and these
+// days. It gives no refusal: operations of other accounts are left out. Append with Add only; SQL and Args go
+// to the database as they are.
 func (s *Service) Selection(from, to terms.Date) (*where, error) {
 	w := &where{}
 	w.SQL.WriteString("o.space_id = " + base.CurSpace + s.db.Readable("o"))
@@ -293,7 +295,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 			}
 		}
 		if f.Budget != nil {
-			if f.splits, err = s.CountedSplitsTx(ctx, tx, *f.Budget, f.Line, f.Date, q.counted); err != nil {
+			if f.splits, err = s.budgets.CountedSplits(ctx, tx, *f.Budget, f.Line, f.Date, q.counted); err != nil {
 				return err
 			}
 			w.Args[q.splitsAt] = f.splits
@@ -352,7 +354,9 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 }
 
 // Lines adds up, per operation, the category lines the filter selects; category is the placeholder
-// of Category, and among that of the lines of Budget.
+// of Category, and among that of the lines of Budget. It filters no account itself (only row-level security
+// does): join it to operation o under Selection. category and among are placeholders such as $3, pasted into
+// the SQL: never a value.
 func (f *ListFilter) Lines(category, among string) string {
 	q := "SELECT s.operation_id, sum(s.amount) AS amount FROM split s"
 	// The category itself is needed for its parent and its sense only.

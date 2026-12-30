@@ -7,6 +7,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -236,11 +237,11 @@ func (s *Service) Claims(ctx context.Context, who store.Who, all bool) (out Clai
 	return out, err
 }
 
-func expense(o *Operation) bool {
+func expense(o *entries.Operation) bool {
 	return o.State == "posted" && o.Amount.Amount.Sign() < 0 && o.TransferLine() == nil
 }
 
-func moneyEntry(o *Operation) bool {
+func moneyEntry(o *entries.Operation) bool {
 	return o.State == "posted" && o.Amount.Amount.Sign() > 0 && o.TransferLine() == nil
 }
 
@@ -449,7 +450,7 @@ func (s *Service) SetRefund(ctx context.Context, who store.Who, id uuid.UUID, li
 
 // fileRefund gives a money entry without category that of the expenses it pays back, as a refund of it,
 // when they have only one. A validated operation keeps what it has.
-func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *Operation, expenses []uuid.UUID) error {
+func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *entries.Operation, expenses []uuid.UUID) error {
 	if len(expenses) == 0 || o.StatementID != nil || o.Trade != nil ||
 		len(o.Splits) != 1 || o.Splits[0].Kind != "category" || o.Splits[0].Category != nil {
 		return nil

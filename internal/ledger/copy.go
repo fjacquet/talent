@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -30,7 +31,7 @@ type Copy struct {
 	accounts.Accounts
 	Categories []names.Category        `json:"categories"`
 	Payees     []names.PayeeSuggestion `json:"payees"`
-	Operations []Operation             `json:"operations"`
+	Operations []entries.Operation     `json:"operations"`
 	// From is the day from which every operation is there.
 	From terms.Date `json:"from"`
 }
@@ -41,7 +42,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 	if limit == 0 {
 		limit = copyLimit
 	}
-	out = Copy{User: who.User, Operations: []Operation{},
+	out = Copy{User: who.User, Operations: []entries.Operation{},
 		From: terms.Date(s.db.Now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if out.Accounts.Accounts, err = s.AccountsTx(ctx, tx, uuid.Nil()); err != nil {

@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -160,7 +161,7 @@ func (r *importRow) saysNew() bool { return r.choice != nil && r.choice.New && !
 
 // parted is the number of lines of a grouped entry that is booked line by line.
 func (r *importRow) parted() int {
-	if n := len(r.data.Row.Parts); n > 1 && n <= MaxSplits {
+	if n := len(r.data.Row.Parts); n > 1 && n <= entries.MaxSplits {
 		return n
 	}
 	return 0
@@ -1091,7 +1092,7 @@ func about(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 				c.amount.Currency != r.amount.Currency || c.amount.Amount.Sign() != r.amount.Amount.Sign() || base.Apart(c.day, r.day) > 3 {
 				continue
 			}
-			gap, err := Minus(*r.amount, c.amount)
+			gap, err := entries.Minus(*r.amount, c.amount)
 			if err != nil {
 				continue
 			}
@@ -1599,7 +1600,7 @@ func (d *importDraft) digest(shown Preview) string {
 	shown.Suggest = 0
 	_ = w.Encode(shown)
 	for _, r := range d.rows {
-		var splits []Split
+		var splits []entries.Split
 		if r.open() {
 			splits = d.splits(r, nil)
 			for i := range splits {

@@ -1,4 +1,4 @@
-package ledger_test
+package entries_test
 
 import (
 	"encoding/json"
@@ -7,14 +7,15 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
 
 // ref is how who sees the transfer of an operation.
-func ref(b ledgertest.Book, who store.Who, id uuid.UUID) ledger.TransferRef {
+func ref(b ledgertest.Book, who store.Who, id uuid.UUID) entries.TransferRef {
 	b.T.Helper()
 	op := b.Get(who, id)
 	if op.Transfer == nil {
@@ -26,7 +27,7 @@ func ref(b ledgertest.Book, who store.Who, id uuid.UUID) ledger.TransferRef {
 // Test 4: 1000.00 EUR of which 5.00 of fees, 1080.00 USD received.
 func TestReferenceExchange(t *testing.T) {
 	b := ledgertest.New(t)
-	in := ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: b.Euros, To: b.Dollars,
+	in := entries.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: b.Euros, To: b.Dollars,
 		Sent: ledgertest.Amount("EUR", "1000.00"), Received: ledgertest.Amount("USD", "1080.00"), Fee: ledgertest.Money2("EUR", "5.00"),
 		FeeCategory: &b.Fees, Date: "2026-02-01"}
 	tr := b.Transfer(b.Alice, in)
@@ -63,19 +64,19 @@ func TestReferenceExchange(t *testing.T) {
 func TestTransferInput(t *testing.T) {
 	b := ledgertest.New(t)
 	for name, c := range map[string]struct {
-		change func(*ledger.TransferInput)
+		change func(*entries.TransferInput)
 		want   string
 	}{
-		"same account":       {func(in *ledger.TransferInput) { in.To = in.From }, "transfer_accounts"},
-		"same ids":           {func(in *ledger.TransferInput) { in.InID = in.OutID }, "invalid_request"},
-		"negative":           {func(in *ledger.TransferInput) { in.Sent = ledgertest.Amount("CHF", "-1") }, "invalid_request"},
-		"fee above":          {func(in *ledger.TransferInput) { in.Fee = ledgertest.Money2("CHF", "10") }, "invalid_request"},
-		"category alone":     {func(in *ledger.TransferInput) { in.FeeCategory = &b.Fees }, "invalid_request"},
-		"received not sent":  {func(in *ledger.TransferInput) { in.Received = ledgertest.Amount("CHF", "9") }, "transfer_amounts"},
-		"currency":           {func(in *ledger.TransferInput) { in.Received = ledgertest.Amount("EUR", "10") }, "currency_mismatch"},
-		"hidden to nobody":   {func(in *ledger.TransferInput) { in.To = uuid.NewV7() }, "not_found"},
-		"no date":            {func(in *ledger.TransferInput) { in.Date = "" }, "invalid_request"},
-		"two currencies ok?": {func(in *ledger.TransferInput) { in.Received = money.Money{} }, "invalid_request"},
+		"same account":       {func(in *entries.TransferInput) { in.To = in.From }, "transfer_accounts"},
+		"same ids":           {func(in *entries.TransferInput) { in.InID = in.OutID }, "invalid_request"},
+		"negative":           {func(in *entries.TransferInput) { in.Sent = ledgertest.Amount("CHF", "-1") }, "invalid_request"},
+		"fee above":          {func(in *entries.TransferInput) { in.Fee = ledgertest.Money2("CHF", "10") }, "invalid_request"},
+		"category alone":     {func(in *entries.TransferInput) { in.FeeCategory = &b.Fees }, "invalid_request"},
+		"received not sent":  {func(in *entries.TransferInput) { in.Received = ledgertest.Amount("CHF", "9") }, "transfer_amounts"},
+		"currency":           {func(in *entries.TransferInput) { in.Received = ledgertest.Amount("EUR", "10") }, "currency_mismatch"},
+		"hidden to nobody":   {func(in *entries.TransferInput) { in.To = uuid.NewV7() }, "not_found"},
+		"no date":            {func(in *entries.TransferInput) { in.Date = "" }, "invalid_request"},
+		"two currencies ok?": {func(in *entries.TransferInput) { in.Received = money.Money{} }, "invalid_request"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := ledgertest.Chf(b.Private, b.Joint, "10.00")
@@ -99,17 +100,17 @@ func TestTransferInput(t *testing.T) {
 // Test 16: Alice moves money from her private account; Bruno sees the arrival only.
 func TestPrivateToShared(t *testing.T) {
 	b := ledgertest.New(t)
-	in := ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: b.Euros, To: b.Joint,
+	in := entries.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: b.Euros, To: b.Joint,
 		Sent: ledgertest.Amount("EUR", "61.77"), Received: ledgertest.Amount("CHF", "58.19"), Fee: ledgertest.Money2("EUR", "1.33"), Date: "2026-02-01"}
 	b.Transfer(b.Alice, in)
 	note, payee := "secret-note", "secret-payee"
-	b.Patch(b.Alice, in.OutID, 1, ledger.OperationPatch{Note: &note, Payee: &payee})
+	b.Patch(b.Alice, in.OutID, 1, entries.OperationPatch{Note: &note, Payee: &payee})
 
 	r := ref(b, b.Bruno, in.InID)
 	if r.Counterpart != "not_shared" || r.State != "complete" || r.Rate != "" || r.CounterpartAmount != nil || r.ID != in.ID {
 		t.Fatalf("ref = %+v", r)
 	}
-	page, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{})
+	page, err := b.ListOperations(ctx, b.Bruno, entries.ListFilter{})
 	b.Must(err)
 	history, err := b.History(ctx, b.Bruno, in.InID)
 	b.Must(err)
@@ -136,11 +137,11 @@ func TestSameCurrencyAligned(t *testing.T) {
 	b := ledgertest.New(t)
 	in := ledgertest.Chf(b.Private, b.Joint, "100.00")
 	b.Transfer(b.Alice, in)
-	_, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, ledger.TransferPatch{Sent: ledgertest.Money2("CHF", "150.00")})
+	_, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, entries.TransferPatch{Sent: ledgertest.Money2("CHF", "150.00")})
 	ledgertest.Code(t, err, "transfer_amounts")
-	day := ledger.Date("2026-02-03")
-	tr, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, ledger.TransferPatch{Sent: ledgertest.Money2("CHF", "150.00"),
-		Received: ledgertest.Money2("CHF", "148.00"), Fee: ledger.Set(ledgertest.Money2("CHF", "2.00")), FeeCategory: ledger.Set(&b.Fees), Date: &day})
+	day := terms.Date("2026-02-03")
+	tr, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 1}, entries.TransferPatch{Sent: ledgertest.Money2("CHF", "150.00"),
+		Received: ledgertest.Money2("CHF", "148.00"), Fee: entries.Set(ledgertest.Money2("CHF", "2.00")), FeeCategory: entries.Set(&b.Fees), Date: &day})
 	b.Must(err)
 	out, arrival := tr.Operations[0], tr.Operations[1]
 	if b.Shape(out) != "transfer -148.00, category -2.00 fees" || b.Shape(arrival) != "transfer 148.00" ||
@@ -148,7 +149,7 @@ func TestSameCurrencyAligned(t *testing.T) {
 		b.Balance(b.Alice, b.Joint) != "648.00" || b.Balance(b.Alice, b.Private) != "850.00" {
 		t.Fatalf("after = %q, %q", b.Shape(out), b.Shape(arrival))
 	}
-	_, err = b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{2, 1}, ledger.TransferPatch{})
+	_, err = b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{2, 1}, entries.TransferPatch{})
 	ledgertest.Code(t, err, "version_conflict")
 	// One action, undone as a whole.
 	if got := b.MustUndo(b.Alice); len(got.Operations) != 2 || b.Balance(b.Alice, b.Joint) != "600.00" {
@@ -156,14 +157,14 @@ func TestSameCurrencyAligned(t *testing.T) {
 	}
 	// Refused as a whole when one side is cleared.
 	b.Move(b.Alice, b.Get(b.Alice, in.InID), "clear")
-	_, err = b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{3, 4}, ledger.TransferPatch{Sent: ledgertest.Money2("CHF", "1.00"), Received: ledgertest.Money2("CHF", "1.00")})
+	_, err = b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{3, 4}, entries.TransferPatch{Sent: ledgertest.Money2("CHF", "1.00"), Received: ledgertest.Money2("CHF", "1.00")})
 	ledgertest.Code(t, err, "transfer_side_locked")
 	// Who does not edit both, whether the other side exists or not.
-	_, err = b.UpdateTransfer(ctx, b.Bruno, in.ID, [2]int{1, 1}, ledger.TransferPatch{})
+	_, err = b.UpdateTransfer(ctx, b.Bruno, in.ID, [2]int{1, 1}, entries.TransferPatch{})
 	ledgertest.Code(t, err, "transfer_other_side")
-	_, err = b.UpdateTransfer(ctx, b.Chloe, in.ID, [2]int{1, 1}, ledger.TransferPatch{})
+	_, err = b.UpdateTransfer(ctx, b.Chloe, in.ID, [2]int{1, 1}, entries.TransferPatch{})
 	ledgertest.Code(t, err, "forbidden")
-	_, err = b.UpdateTransfer(ctx, b.Bruno, uuid.NewV7(), [2]int{1, 1}, ledger.TransferPatch{})
+	_, err = b.UpdateTransfer(ctx, b.Bruno, uuid.NewV7(), [2]int{1, 1}, entries.TransferPatch{})
 	ledgertest.Code(t, err, "not_found")
 }
 
@@ -171,18 +172,18 @@ func TestNoEditOnOtherSide(t *testing.T) {
 	b := ledgertest.New(t)
 	in := ledgertest.Chf(b.Private, b.Joint, "500.00")
 	b.Transfer(b.Alice, in)
-	_, err := b.UpdateOperation(ctx, b.Bruno, in.InID, 1, ledger.OperationPatch{Amount: ledgertest.Money2("CHF", "400.00")})
+	_, err := b.UpdateOperation(ctx, b.Bruno, in.InID, 1, entries.OperationPatch{Amount: ledgertest.Money2("CHF", "400.00")})
 	ledgertest.Code(t, err, "transfer_other_side")
 	_, err = b.UpdateOperation(ctx, b.Bruno, in.InID, 1,
-		ledger.OperationPatch{Splits: []ledger.SplitInput{{Amount: ledgertest.Amount("CHF", "500.00")}}})
+		entries.OperationPatch{Splits: []entries.SplitInput{{Amount: ledgertest.Amount("CHF", "500.00")}}})
 	ledgertest.Code(t, err, "transfer_other_side")
 	// The side cannot move to another account either.
 	b.Exec(b.Alice, `INSERT INTO account_access (space_id, account_id, user_id, level) VALUES ($1, $2, $3, 3)
 		ON CONFLICT (space_id, account_id, user_id) DO UPDATE SET level = 3`, b.Alice.Space, b.Savings, b.Bruno.User)
-	_, err = b.UpdateOperation(ctx, b.Bruno, in.InID, 1, ledger.OperationPatch{Account: &b.Savings})
+	_, err = b.UpdateOperation(ctx, b.Bruno, in.InID, 1, entries.OperationPatch{Account: &b.Savings})
 	ledgertest.Code(t, err, "transfer_other_side")
 	// Alice, who edits both, uses the route of transfers for the amount.
-	_, err = b.UpdateOperation(ctx, b.Alice, in.InID, 1, ledger.OperationPatch{Amount: ledgertest.Money2("CHF", "400.00")})
+	_, err = b.UpdateOperation(ctx, b.Alice, in.InID, 1, entries.OperationPatch{Amount: ledgertest.Money2("CHF", "400.00")})
 	ledgertest.Code(t, err, "transfer_other_side")
 }
 
@@ -192,18 +193,18 @@ func TestFeeOnArrival(t *testing.T) {
 	b.Transfer(b.Alice, in)
 	before := ledgertest.Facts(t, b.Get(b.Alice, in.OutID))
 	payee := "Bank"
-	op := b.Patch(b.Bruno, in.InID, 1, ledger.OperationPatch{Amount: ledgertest.Money2("CHF", "495.00"), Payee: &payee,
-		Splits: []ledger.SplitInput{{Kind: "transfer", Amount: ledgertest.Amount("CHF", "500.00")},
+	op := b.Patch(b.Bruno, in.InID, 1, entries.OperationPatch{Amount: ledgertest.Money2("CHF", "495.00"), Payee: &payee,
+		Splits: []entries.SplitInput{{Kind: "transfer", Amount: ledgertest.Amount("CHF", "500.00")},
 			{Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-5.00")}}})
 	if b.Shape(op) != "transfer 500.00, category -5.00 fees" || op.Transfer.State != "complete" ||
 		b.Balance(b.Alice, b.Joint) != "995.00" || ledgertest.Facts(t, b.Get(b.Alice, in.OutID)) != before {
 		t.Fatalf("op = %+v", op)
 	}
 	// And again, on the fee alone.
-	b.Patch(b.Bruno, in.InID, 2, ledger.OperationPatch{Splits: []ledger.SplitInput{{Kind: "transfer", Amount: ledgertest.Amount("CHF", "500.00")},
+	b.Patch(b.Bruno, in.InID, 2, entries.OperationPatch{Splits: []entries.SplitInput{{Kind: "transfer", Amount: ledgertest.Amount("CHF", "500.00")},
 		{Amount: ledgertest.Amount("CHF", "-5.00")}}})
 	// The route of transfers keeps the lines of the arrival.
-	tr, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 3}, ledger.TransferPatch{Sent: ledgertest.Money2("CHF", "600.00"),
+	tr, err := b.UpdateTransfer(ctx, b.Alice, in.ID, [2]int{1, 3}, entries.TransferPatch{Sent: ledgertest.Money2("CHF", "600.00"),
 		Received: ledgertest.Money2("CHF", "600.00")})
 	b.Must(err)
 	if b.Shape(tr.Operations[1]) != "transfer 600.00, category -5.00" || tr.Operations[1].Amount.String() != "595.00" {
@@ -249,7 +250,7 @@ func TestAwaitingBackToOrdinary(t *testing.T) {
 	b.Transfer(b.Alice, in)
 	_, err := b.UnlinkTransfer(ctx, b.Bruno, in.InID, 1)
 	b.Must(err)
-	op := b.Patch(b.Bruno, in.InID, 2, ledger.OperationPatch{Splits: []ledger.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "100.00")}}})
+	op := b.Patch(b.Bruno, in.InID, 2, entries.OperationPatch{Splits: []entries.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "100.00")}}})
 	if op.Transfer != nil || b.Shape(op) != "category 100.00 food" {
 		t.Fatalf("op = %+v", op)
 	}
@@ -296,7 +297,7 @@ func TestCancelOneSide(t *testing.T) {
 		t.Fatalf("op = %+v", op.Transfer)
 	}
 	// The amount of a cancelled side stays: it could come back into the transfer.
-	_, err := b.UpdateOperation(ctx, b.Bruno, op.ID, op.Version, ledger.OperationPatch{Amount: ledgertest.Money2("CHF", "1.00")})
+	_, err := b.UpdateOperation(ctx, b.Bruno, op.ID, op.Version, entries.OperationPatch{Amount: ledgertest.Money2("CHF", "1.00")})
 	ledgertest.Code(t, err, "transfer_other_side")
 	op = b.Move(b.Bruno, op, "restore")
 	if op.Transfer.State != "complete" {
@@ -309,7 +310,7 @@ func TestCancelOneSide(t *testing.T) {
 	}
 	// Meanwhile Alice changes her side: Bruno can no longer come back, and is told nothing more.
 	op = b.Move(b.Bruno, b.Get(b.Bruno, in.InID), "cancel")
-	b.Patch(b.Alice, in.OutID, 1, ledger.OperationPatch{Splits: []ledger.SplitInput{
+	b.Patch(b.Alice, in.OutID, 1, entries.OperationPatch{Splits: []entries.SplitInput{
 		{Kind: "transfer", Amount: ledgertest.Amount("CHF", "-90.00")}, {Amount: ledgertest.Amount("CHF", "-10.00")}}})
 	_, err = b.Transition(ctx, b.Bruno, op.ID, op.Version, "restore")
 	ledgertest.Code(t, err, "transfer_other_side")
@@ -317,12 +318,12 @@ func TestCancelOneSide(t *testing.T) {
 
 func TestConfirmBothSides(t *testing.T) {
 	b := ledgertest.New(t)
-	planned := func() ledger.TransferInput {
+	planned := func() entries.TransferInput {
 		in := ledgertest.Chf(b.Private, b.Joint, "1.00")
 		in.Date = "2150-01-01"
 		b.Transfer(b.Alice, in)
 		for _, id := range []uuid.UUID{in.OutID, in.InID} {
-			b.Patch(b.Alice, id, 1, ledger.OperationPatch{OperatedOn: ledger.Set(ledgertest.Date("2026-02-01"))})
+			b.Patch(b.Alice, id, 1, entries.OperationPatch{OperatedOn: entries.Set(ledgertest.Date("2026-02-01"))})
 		}
 		return in
 	}
@@ -439,24 +440,24 @@ func TestNoteOfTransferWithCheckedSide(t *testing.T) {
 			b.DB.Lock(t, out.ID)
 		}
 		note := "x"
-		got, err := b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, 1}, ledger.TransferPatch{ReceivedNote: &note})
+		got, err := b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, 1}, entries.TransferPatch{ReceivedNote: &note})
 		b.Must(err)
 		if got.Operations[1].Note != "x" || got.Operations[0].Version != out.Version {
 			t.Fatalf("locked %v: %+v", locked, got.Operations)
 		}
-		got, err = b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, 2}, ledger.TransferPatch{Note: &note})
+		got, err = b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, 2}, entries.TransferPatch{Note: &note})
 		b.Must(err)
 		if got.Operations[0].Note != "x" {
 			t.Fatalf("locked %v: %+v", locked, got.Operations[0])
 		}
-		day := ledger.Date("2026-02-02")
-		for _, p := range []ledger.TransferPatch{{Sent: ledgertest.Money2("CHF", "31.00")}, {Received: ledgertest.Money2("CHF", "31.00")},
-			{Fee: ledger.Set(ledgertest.Money2("CHF", "1.00"))}, {Date: &day}} {
+		day := terms.Date("2026-02-02")
+		for _, p := range []entries.TransferPatch{{Sent: ledgertest.Money2("CHF", "31.00")}, {Received: ledgertest.Money2("CHF", "31.00")},
+			{Fee: entries.Set(ledgertest.Money2("CHF", "1.00"))}, {Date: &day}} {
 			_, err = b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version + 1, 2}, p)
 			ledgertest.Code(t, err, "transfer_side_locked")
 		}
 		// Bruno does not see the checked side: the answer of any side out of his reach.
-		_, err = b.UpdateTransfer(ctx, b.Bruno, move.ID, [2]int{out.Version + 1, 2}, ledger.TransferPatch{ReceivedNote: &note})
+		_, err = b.UpdateTransfer(ctx, b.Bruno, move.ID, [2]int{out.Version + 1, 2}, entries.TransferPatch{ReceivedNote: &note})
 		ledgertest.Code(t, err, "transfer_other_side")
 	}
 }
@@ -471,7 +472,7 @@ func TestNoteOfTransferWithLinkedSide(t *testing.T) {
 	match(b, lines[0].ID, on(b.Get(b.Alice, move.OutID), "-30.00"))
 	out, in := b.Get(b.Alice, move.OutID), b.Get(b.Alice, move.InID)
 	note := "x"
-	_, err := b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, in.Version}, ledger.TransferPatch{Note: &note})
+	_, err := b.UpdateTransfer(ctx, b.Alice, move.ID, [2]int{out.Version, in.Version}, entries.TransferPatch{Note: &note})
 	b.Must(err)
 	if got := b.Get(b.Alice, out.ID); got.Note != "x" || got.Status != "cleared" || got.Bank == nil {
 		t.Fatalf("got = %+v", got)
@@ -487,8 +488,8 @@ func TestConfirmAwaitingSideWithAmount(t *testing.T) {
 	out := b.Get(b.Alice, move.OutID)
 	out, err := b.UnlinkTransfer(ctx, b.Alice, out.ID, out.Version)
 	b.Must(err)
-	day := ledger.Date("2026-02-01")
-	out = b.Patch(b.Alice, out.ID, out.Version, ledger.OperationPatch{OperatedOn: ledger.Set(&day)})
+	day := terms.Date("2026-02-01")
+	out = b.Patch(b.Alice, out.ID, out.Version, entries.OperationPatch{OperatedOn: entries.Set(&day)})
 	got, err := b.Confirm(ctx, b.Alice, out.ID, out.Version, ledgertest.Money2("CHF", "-310.00"))
 	b.Must(err)
 	if got.State != "posted" || b.Shape(got) != "transfer -310.00" || got.Transfer.State != "awaiting" {
@@ -502,8 +503,8 @@ func TestConfirmWithAmountAndHiddenSide(t *testing.T) {
 	move := ledgertest.Chf(b.Private, b.Joint, "300.00")
 	move.Date = "2150-01-01"
 	b.Transfer(b.Alice, move)
-	day := ledger.Date("2026-02-01")
-	in := b.Patch(b.Bruno, move.InID, 1, ledger.OperationPatch{OperatedOn: ledger.Set(&day)})
+	day := terms.Date("2026-02-01")
+	in := b.Patch(b.Bruno, move.InID, 1, entries.OperationPatch{OperatedOn: entries.Set(&day)})
 	_, err := b.Confirm(ctx, b.Bruno, in.ID, in.Version, ledgertest.Money2("CHF", "310.00"))
 	ledgertest.Code(t, err, "transfer_other_side")
 }

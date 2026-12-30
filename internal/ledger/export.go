@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -51,23 +52,23 @@ type Document struct {
 	Statements []ExportStatement  `json:"statements"`
 	Schedules  []ExportSchedule   `json:"schedules"`
 	// Budgets are those the person sees, and Goals their own.
-	Budgets    []ExportBudget     `json:"budgets"`
-	Goals      []ExportGoal       `json:"goals"`
-	Loans      []ExportLoan       `json:"loans,omitempty"`
-	Claims     []ExportClaim      `json:"claims,omitempty"`
-	Ignored    []ExportIgnored    `json:"ignored_regulars,omitempty"`
-	Reports    []SavedReport      `json:"saved_reports"`
-	Rules      []ImportRule       `json:"import_rules"`
-	Holdings   []Holding          `json:"holdings,omitempty"`
-	Trades     []Trade            `json:"trades,omitempty"`
-	Prices     []ExportPrice      `json:"prices,omitempty"`
-	Quotes     []ExportQuote      `json:"quotes,omitempty"`
-	Splits     []ExportSplit      `json:"quote_splits,omitempty"`
-	Operations []Operation        `json:"operations,omitempty"`
-	BankLines  []ExportBankLine   `json:"bank_lines,omitempty"`
-	Links      []ExportAllocation `json:"allocations,omitempty"`
-	Entries    []ExportEntry      `json:"history_entries,omitempty"`
-	History    []ExportChange     `json:"history,omitempty"`
+	Budgets    []ExportBudget      `json:"budgets"`
+	Goals      []ExportGoal        `json:"goals"`
+	Loans      []ExportLoan        `json:"loans,omitempty"`
+	Claims     []ExportClaim       `json:"claims,omitempty"`
+	Ignored    []ExportIgnored     `json:"ignored_regulars,omitempty"`
+	Reports    []SavedReport       `json:"saved_reports"`
+	Rules      []ImportRule        `json:"import_rules"`
+	Holdings   []Holding           `json:"holdings,omitempty"`
+	Trades     []Trade             `json:"trades,omitempty"`
+	Prices     []ExportPrice       `json:"prices,omitempty"`
+	Quotes     []ExportQuote       `json:"quotes,omitempty"`
+	Splits     []ExportSplit       `json:"quote_splits,omitempty"`
+	Operations []entries.Operation `json:"operations,omitempty"`
+	BankLines  []ExportBankLine    `json:"bank_lines,omitempty"`
+	Links      []ExportAllocation  `json:"allocations,omitempty"`
+	Entries    []ExportEntry       `json:"history_entries,omitempty"`
+	History    []ExportChange      `json:"history,omitempty"`
 }
 
 type ExportPerson struct {
@@ -663,7 +664,7 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 	}
 
 	err = list("operations", func() error {
-		return s.eachOperation(ctx, tx, doc.Accounts, func(_ ExportAccount, o *Operation) error {
+		return s.eachOperation(ctx, tx, doc.Accounts, func(_ ExportAccount, o *entries.Operation) error {
 			o.Logo, o.Schedule = nil, nil
 			return item(o)
 		})
@@ -786,7 +787,7 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 }
 
 // eachOperation gives the operations of the accounts that are read, by account then by date.
-func (s *Service) eachOperation(ctx context.Context, tx pgx.Tx, accounts []ExportAccount, fn func(ExportAccount, *Operation) error) error {
+func (s *Service) eachOperation(ctx context.Context, tx pgx.Tx, accounts []ExportAccount, fn func(ExportAccount, *entries.Operation) error) error {
 	for _, a := range accounts {
 		if a.Level == terms.LevelNames[terms.LevelBalance] {
 			continue
@@ -871,7 +872,7 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 		if err := out.Write(strings.Split(words["header"], ";")); err != nil {
 			return err
 		}
-		err = s.eachOperation(ctx, tx, []ExportAccount{a}, func(_ ExportAccount, o *Operation) error {
+		err = s.eachOperation(ctx, tx, []ExportAccount{a}, func(_ ExportAccount, o *entries.Operation) error {
 			day := o.OperatedOn
 			if day == nil {
 				day = o.BookedOn

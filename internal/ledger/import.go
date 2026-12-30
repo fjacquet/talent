@@ -17,6 +17,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -86,8 +87,8 @@ type PreviewCategory struct {
 
 // CategoryChoice says what a category of the file is: an absent one is made, null is none.
 type CategoryChoice struct {
-	Name     string              `json:"name"`
-	Category Nullable[uuid.UUID] `json:"category_id,omitzero"`
+	Name     string                      `json:"name"`
+	Category entries.Nullable[uuid.UUID] `json:"category_id,omitzero"`
 }
 
 // NeedsMapping proposes columns for a CSV that is not known yet.
@@ -180,12 +181,12 @@ type ImportTarget struct {
 // Choice answers one row. At most one of New, Ignore, Link and Transfer; an absent category is the
 // proposed one, null is none.
 type Choice struct {
-	New      bool                `json:"new,omitempty"`
-	Ignore   bool                `json:"ignore,omitempty"`
-	Link     *uuid.UUID          `json:"link,omitempty"`
-	Transfer *uuid.UUID          `json:"transfer,omitempty"`
-	Category Nullable[uuid.UUID] `json:"category_id,omitzero"`
-	Payee    *string             `json:"payee,omitempty"`
+	New      bool                        `json:"new,omitempty"`
+	Ignore   bool                        `json:"ignore,omitempty"`
+	Link     *uuid.UUID                  `json:"link,omitempty"`
+	Transfer *uuid.UUID                  `json:"transfer,omitempty"`
+	Category entries.Nullable[uuid.UUID] `json:"category_id,omitzero"`
+	Payee    *string                     `json:"payee,omitempty"`
 }
 
 // ImportChoices answers a preview.

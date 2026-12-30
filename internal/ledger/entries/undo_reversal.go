@@ -1,4 +1,4 @@
-package ledger
+package entries
 
 import (
 	"context"
@@ -20,7 +20,8 @@ type Reversal struct {
 // still standing, so that the action can never be undone. A statement marks without a new version: the mark
 // shows between what one standing action left and what the next one found, or what is there now. No undo goes
 // back across that gap, and unmarking by hand is undone to the mark again. It looks only at the operations of
-// an action that the caller wrote: there is nothing to check first.
+// an action that the caller wrote: there is nothing to check first. It answers false for an action the caller
+// did not write, so it is no check of who may undo.
 func ClearedForGoodTx(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM (
 		  SELECT c.after, lead(c.seq) OVER w AS later, lead(c.before->>'cleared_by') OVER w AS found, o.cleared_by

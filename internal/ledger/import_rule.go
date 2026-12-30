@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -242,7 +243,7 @@ func (r ImportRule) refile(c RuleChange, name string, category names.Category, r
 	if name != "" && !strings.EqualFold(name, c.Before.Payee) {
 		c.After.Payee = name
 	}
-	return c, c.After.Payee != c.Before.Payee || c.After.Excluded != c.Before.Excluded || !Same(c.After.Category, c.Before.Category) ||
+	return c, c.After.Payee != c.Before.Payee || c.After.Excluded != c.Before.Excluded || !entries.Same(c.After.Category, c.Before.Category) ||
 		r.Category != nil && refund != (r.Sense == "income" && category.Sense == "expense")
 }
 
@@ -468,7 +469,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		next := make([]Operation, len(old))
+		next := make([]entries.Operation, len(old))
 		named := map[string]*uuid.UUID{}
 		stored := map[string]string{}
 		for i, o := range old {
@@ -505,10 +506,10 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 
 // writeFiled writes what a rule changes on plain operations, their payee and their one line, with their
 // history, as ApplyTx would one by one: thousands of them answer in the time of a few statements.
-func writeFiled(ctx context.Context, tx pgx.Tx, seq int64, old, next []Operation) error {
+func writeFiled(ctx context.Context, tx pgx.Tx, seq int64, old, next []entries.Operation) error {
 	type change struct {
-		Before Operation `json:"before"`
-		After  Operation `json:"after"`
+		Before entries.Operation `json:"before"`
+		After  entries.Operation `json:"after"`
 	}
 	changes := make([]change, len(old))
 	for i := range old {

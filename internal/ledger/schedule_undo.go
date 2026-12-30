@@ -10,6 +10,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
@@ -155,7 +156,7 @@ func NamesGoneTx(ctx context.Context, tx pgx.Tx, seq int64, side string) (yes bo
 // WrittenSinceTx are the occurrences still planned of a series that the change c made and that are not in ids,
 // its own operations: the daily task wrote them later, and they go with the series. It checks no right: c must
 // come from ScheduleChangeOfTx.
-func (s *Service) WrittenSinceTx(ctx context.Context, tx pgx.Tx, c *ScheduleChange, ids []uuid.UUID) (ops []*Operation, err error) {
+func (s *Service) WrittenSinceTx(ctx context.Context, tx pgx.Tx, c *ScheduleChange, ids []uuid.UUID) (ops []*entries.Operation, err error) {
 	marks, err := MarksOfTx(ctx, tx, c.ID)
 	if err != nil {
 		return nil, err

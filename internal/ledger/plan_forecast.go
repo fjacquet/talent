@@ -8,6 +8,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -311,7 +312,7 @@ func (s *Service) habits(ctx context.Context, tx pgx.Tx, accounts []*flow, list 
 		FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-		CROSS JOIN LATERAL (SELECT `+SpentSide+` AS spent) x
+		CROSS JOIN LATERAL (SELECT `+entries.SpentSide+` AS spent) x
 		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.state = 'posted'
 		AND o.account_id = ANY($1) AND o.op_date >= $2::date AND o.op_date < $3::date AND o.project_id IS NULL
 		AND NOT EXISTS (SELECT FROM trade t WHERE t.space_id = o.space_id AND t.operation_id = o.id)

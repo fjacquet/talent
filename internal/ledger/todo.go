@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -24,7 +25,7 @@ type Todo struct {
 	Statements    []StatementDue `json:"statements"`
 	Lines         []LinesDue     `json:"lines"`
 	// Late are the planned operations whose day is past, oldest first; a transfer once.
-	Late []Operation `json:"late"`
+	Late []entries.Operation `json:"late"`
 	// Loans have an instalment past and not recorded.
 	Loans []LoanDue `json:"loans"`
 	// Claims are open and old, oldest first.
@@ -87,14 +88,14 @@ func accountTasks(today terms.Date, accounts []todoAccount) (imports []ImportDue
 }
 
 // oneByTransfer leaves of a transfer late on both sides the one that leaves: confirming it confirms both.
-func oneByTransfer(late []Operation) []Operation {
+func oneByTransfer(late []entries.Operation) []entries.Operation {
 	leaving := map[uuid.UUID]bool{}
 	for _, o := range late {
 		if o.Transfer != nil && o.Amount.Amount.Sign() < 0 {
 			leaving[o.Transfer.ID] = true
 		}
 	}
-	return slices.DeleteFunc(late, func(o Operation) bool {
+	return slices.DeleteFunc(late, func(o entries.Operation) bool {
 		return o.Transfer != nil && o.Amount.Amount.Sign() > 0 && leaving[o.Transfer.ID]
 	})
 }
@@ -119,7 +120,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 			JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
 			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+base.CurUser+`
 			LEFT JOIN (SELECT b.account_id, max(coalesce(b.booked_on, b.operated_on, b.value_on)) AS last,
-				count(*) FILTER (WHERE true`+OpenOnly+`) AS open
+				count(*) FILTER (WHERE true`+entries.OpenOnly+`) AS open
 				FROM bank_line b WHERE b.space_id = `+base.CurSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
 			LEFT JOIN (SELECT t.account_id, max(t.day) AS day FROM trade t
 				JOIN change_log c ON c.space_id = t.space_id AND c.object_id = t.id AND c.object = 'trade' AND c.action = 'create'
@@ -162,7 +163,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		return out, err
 	}
 	out.Uncategorised = Uncategorised{From: terms.Date(t.AddDate(-1, 0, 0).Format(time.DateOnly)), Accounts: []uuid.UUID{}}
-	out.Late = []Operation{}
+	out.Late = []entries.Operation{}
 	for _, a := range accounts {
 		out.Uncategorised.Accounts = append(out.Uncategorised.Accounts, a.id)
 	}
@@ -172,14 +173,14 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 	}
 	// Both are the very lists that the page opens.
 	among := out.Uncategorised.Accounts
-	page, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "posted", Only: "uncategorised",
+	page, err := s.ListOperations(ctx, who, entries.ListFilter{Among: among, State: "posted", Only: "uncategorised",
 		From: out.Uncategorised.From, Limit: 1})
 	if err != nil {
 		return out, err
 	}
 	out.Uncategorised.Count = page.Count
 	// shortcut: the 500 latest; page them if a family ever leaves more unconfirmed.
-	late, err := s.ListOperations(ctx, who, ListFilter{Among: among, State: "planned", To: base.AddDays(today, -1), Limit: MaxLimit})
+	late, err := s.ListOperations(ctx, who, entries.ListFilter{Among: among, State: "planned", To: base.AddDays(today, -1), Limit: entries.MaxLimit})
 	if err != nil {
 		return out, err
 	}

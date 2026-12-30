@@ -25,8 +25,14 @@ func (s *DB) Readable(alias string) string {
 		" AND user_id = " + CurUser + " AND level >= 2)"
 }
 
-// AtRead keeps those of Counted that the caller reads: its x is the one of Counted, in list_sql.go of
-// the ledger.
+// Counted is a FROM clause (account a, access x, view v). It keeps the accounts at level 1 (balance only) too:
+// follow it with WHERE a.space_id = CurSpace, and add AtRead() wherever operations are counted.
+const Counted = ` FROM account a
+	JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + CurUser + `
+	LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + CurUser
+
+// AtRead keeps those of Counted that the caller reads: its x is the one of Counted. It is an AND condition, to
+// append after that WHERE.
 func (s *DB) AtRead() string {
 	if s.set.SkipAccessChecks {
 		return ""

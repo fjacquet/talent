@@ -10,6 +10,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/loan"
@@ -48,15 +49,15 @@ type LoanTerms struct {
 
 // LoanInput replaces the terms. A paying account that is absent stays, null removes it.
 type LoanInput struct {
-	Kind              string              `json:"kind"`
-	Every             int                 `json:"every_months"`
-	FirstOn           terms.Date          `json:"first_on"`
-	Count             int                 `json:"instalments"`
-	Insurance         money.Money         `json:"insurance"`
-	Rates             []LoanRate          `json:"rates"`
-	InterestCategory  *uuid.UUID          `json:"interest_category_id"`
-	InsuranceCategory *uuid.UUID          `json:"insurance_category_id"`
-	Paying            Nullable[uuid.UUID] `json:"paying_account_id"`
+	Kind              string                      `json:"kind"`
+	Every             int                         `json:"every_months"`
+	FirstOn           terms.Date                  `json:"first_on"`
+	Count             int                         `json:"instalments"`
+	Insurance         money.Money                 `json:"insurance"`
+	Rates             []LoanRate                  `json:"rates"`
+	InterestCategory  *uuid.UUID                  `json:"interest_category_id"`
+	InsuranceCategory *uuid.UUID                  `json:"insurance_category_id"`
+	Paying            entries.Nullable[uuid.UUID] `json:"paying_account_id"`
 }
 
 // LoanTransfer is money that already came to the loan and records no instalment yet.
@@ -99,7 +100,7 @@ type InstalmentInput struct {
 
 // Recorded is what an instalment wrote, or found written.
 type Recorded struct {
-	Operations []Operation `json:"operations"`
+	Operations []entries.Operation `json:"operations"`
 	replayed   bool
 }
 
@@ -438,7 +439,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 }
 
 // setPayer replaces the paying accounts that the caller sees; the others are not theirs to touch.
-func (s *Service) setPayer(ctx context.Context, tx pgx.Tx, account uuid.UUID, payer Nullable[uuid.UUID]) error {
+func (s *Service) setPayer(ctx context.Context, tx pgx.Tx, account uuid.UUID, payer entries.Nullable[uuid.UUID]) error {
 	if !payer.Present {
 		return nil
 	}
@@ -514,7 +515,7 @@ func priorRecords(records []loanRecord, day terms.Date, x instalment) (written [
 	for _, r := range records {
 		switch {
 		case r.Day[:7] != day[:7] && !(r.Stands && r.Arrival == x.arrival):
-		case r.Stands && r.Day[:7] == day[:7] && r.Arrival == x.arrival && Same(r.Expense, x.expense):
+		case r.Stands && r.Day[:7] == day[:7] && r.Arrival == x.arrival && entries.Same(r.Expense, x.expense):
 			written = []uuid.UUID{r.Arrival}
 			if x.expense != nil {
 				written = append(written, *x.expense)
@@ -531,13 +532,13 @@ func priorRecords(records []loanRecord, day terms.Date, x instalment) (written [
 
 // checkPaid checks all that was paid into a loan in currency, of which spent is spent.
 func checkPaid(currency string, paid, spent money.Money) error {
-	if err := Positive("paid", paid); err != nil {
+	if err := entries.RequirePositive("paid", paid); err != nil {
 		return err
 	}
 	if paid.Currency != currency {
 		return &terms.ErrRule{Code: "currency_mismatch"}
 	}
-	if rest, err := Minus(paid, spent); err != nil || rest.Amount.Sign() < 0 {
+	if rest, err := entries.Minus(paid, spent); err != nil || rest.Amount.Sign() < 0 {
 		return &terms.ErrRule{Code: "loan_parts"}
 	}
 	return nil
@@ -566,12 +567,12 @@ func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account
 }
 
 // existingArrival is the transfer that is there already, named by its arrival on the loan.
-func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uuid.UUID) (*Operation, error) {
+func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uuid.UUID) (*entries.Operation, error) {
 	o, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
-	if o.Account != account || o.State != "posted" || o.TransferLine() == nil || Departs(o) {
+	if o.Account != account || o.State != "posted" || o.TransferLine() == nil || entries.Departs(o) {
 		return nil, &terms.ErrRule{Code: "loan_transfer"}
 	}
 	// Both accounts, as for a new one; a transfer whose other side is awaited has none yet.
@@ -589,8 +590,8 @@ func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uu
 
 // enterArrival writes the new transfer of an instalment and gives its operations.
 func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, account uuid.UUID,
-	in InstalmentInput) ([]Operation, error) {
-	transfer := TransferInput{ID: in.ID, OutID: in.OutID, InID: in.InID, From: in.From, To: account,
+	in InstalmentInput) ([]entries.Operation, error) {
+	transfer := entries.TransferInput{ID: in.ID, OutID: in.OutID, InID: in.InID, From: in.From, To: account,
 		Sent: in.Paid, Received: in.Paid, Date: in.Date}
 	leaving, arriving, err := transfer.Drafts()
 	if err != nil {
@@ -650,7 +651,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 			return err
 		}
 		paid, date := in.Paid, in.Date
-		var existing *Operation
+		var existing *entries.Operation
 		if in.Existing != uuid.Nil() {
 			if existing, err = s.existingArrival(ctx, tx, account, in.Existing); err != nil {
 				return err
@@ -661,7 +662,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 			return err
 		}
 		if existing != nil {
-			out.Operations = []Operation{*existing}
+			out.Operations = []entries.Operation{*existing}
 		} else if out.Operations, err = s.enterArrival(ctx, tx, seq, who, account, in); err != nil {
 			return err
 		}
@@ -682,13 +683,13 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 // enterSpent writes the expense of an instalment on the loan: one line for the interest, one for the
 // insurance.
 func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, a accounts.Account, t *LoanTerms,
-	id uuid.UUID, date terms.Date, in InstalmentInput) (o Operation, err error) {
+	id uuid.UUID, date terms.Date, in InstalmentInput) (o entries.Operation, err error) {
 	total, err := in.Interest.Add(in.Insurance)
 	if err != nil {
 		return o, &terms.ErrRule{Code: "amount_range"}
 	}
-	input := OperationInput{ID: id, Account: a.ID, Amount: total.Neg(), OperatedOn: &date}
-	for _, l := range []SplitInput{{Category: t.InterestCategory, Amount: in.Interest.Neg()},
+	input := entries.OperationInput{ID: id, Account: a.ID, Amount: total.Neg(), OperatedOn: &date}
+	for _, l := range []entries.SplitInput{{Category: t.InterestCategory, Amount: in.Interest.Neg()},
 		{Category: t.InsuranceCategory, Amount: in.Insurance.Neg()}} {
 		if !l.Amount.IsZero() {
 			input.Splits = append(input.Splits, l)

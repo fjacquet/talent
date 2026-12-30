@@ -6,6 +6,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -260,8 +261,8 @@ func mergeOf(ctx context.Context, tx pgx.Tx, seq int64) (*merged, error) {
 	return &m, err
 }
 
-func checkMerge(ctx context.Context, tx pgx.Tx, seq int64, m merged) (p UndoPreview, err error) {
-	p = UndoPreview{ActionRef: m.ref, Action: "merge", Merge: &UndoneMerge{Kind: m.Kind, From: m.From, Into: m.Into}}
+func checkMerge(ctx context.Context, tx pgx.Tx, seq int64, m merged) (p entries.UndoPreview, err error) {
+	p = entries.UndoPreview{ActionRef: m.ref, Action: "merge", Merge: &entries.UndoneMerge{Kind: m.Kind, From: m.From, Into: m.Into}}
 	if err := tx.QueryRow(ctx, "SELECT unmerge($1, false)", seq).Scan(&p.Possible); err != nil {
 		return p, err
 	}

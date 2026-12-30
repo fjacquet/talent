@@ -1,4 +1,4 @@
-package ledger
+package entries
 
 import (
 	"context"
@@ -81,7 +81,8 @@ const selectLines = `SELECT b.id, b.account_id, coalesce(b.booked_on, b.operated
 	coalesce(b.value_on::text, '')
 	FROM bank_line b WHERE b.space_id = ` + base.CurSpace
 
-// OpenOnly keeps the bank lines b that are not used up by the operations linked to them.
+// OpenOnly keeps the bank lines b that are not used up by the operations linked to them. It filters no
+// account: the query must.
 const OpenOnly = ` AND b.amount <> coalesce((SELECT sum(x.amount) FROM allocation x
 	WHERE x.space_id = b.space_id AND x.line_id = b.id), 0)`
 
@@ -205,14 +206,16 @@ func LinksOfTx(ctx context.Context, tx pgx.Tx, operation uuid.UUID) ([]opLink, e
 }
 
 // UnlinkAllTx removes the bank links of the operations. It does not check rights: the caller must have
-// required edit on their accounts.
+// required edit on their accounts. It writes no history: the caller records the `allocation` change, as relink
+// and takeBack do.
 func UnlinkAllTx(ctx context.Context, tx pgx.Tx, operations []uuid.UUID) error {
 	_, err := tx.Exec(ctx, "DELETE FROM allocation WHERE space_id = "+base.CurSpace+" AND operation_id = ANY($1)", operations)
 	return err
 }
 
 // AddLinksTx links o to the bank lines of links. It does not check rights: the caller must have required edit
-// on the account of o.
+// on the account of o. It writes no history: the caller records the `allocation` change, as relink and
+// takeBack do.
 func AddLinksTx(ctx context.Context, tx pgx.Tx, o *Operation, links []opLink) error {
 	for _, l := range links {
 		if _, err := tx.Exec(ctx, `INSERT INTO allocation (space_id, line_id, operation_id, account_id, currency, amount, method, author)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -56,11 +57,11 @@ type BudgetPatch struct {
 type LinePatch struct {
 	Amount *money.Money `json:"amount"`
 	// Was, when given, is what the caller saw allowed in the period of Date: another amount refuses all.
-	Was   *money.Money         `json:"was,omitempty"`
-	Scope string               `json:"scope"`
-	Date  terms.Date           `json:"date"`
-	Carry *bool                `json:"carry"`
-	Ends  Nullable[terms.Date] `json:"ends_on"`
+	Was   *money.Money                 `json:"was,omitempty"`
+	Scope string                       `json:"scope"`
+	Date  terms.Date                   `json:"date"`
+	Carry *bool                        `json:"carry"`
+	Ends  entries.Nullable[terms.Date] `json:"ends_on"`
 	// Amounts puts back the whole list that an earlier change answered, in place of Replacing, which the
 	// line must still hold.
 	Amounts   []LineAmount `json:"amounts,omitempty"`
@@ -339,7 +340,7 @@ func (s *Service) budgetEntries(ctx context.Context, tx pgx.Tx, b *budgetRow, as
 		FROM operation o
 		JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-		CROSS JOIN LATERAL (SELECT `+SpentSide+` AS spent) x
+		CROSS JOIN LATERAL (SELECT `+entries.SpentSide+` AS spent) x
 		WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.currency = $2 AND o.state = $5
 		AND o.project_id IS NULL
 		AND o.op_date >= $3::date AND o.op_date < $4::date
@@ -988,7 +989,7 @@ func (s *Service) ProposeBudget(ctx context.Context, who store.Who, currency str
 		const from = ` FROM operation o
 			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-			CROSS JOIN LATERAL (SELECT ` + SpentSide + ` AS spent) x
+			CROSS JOIN LATERAL (SELECT ` + entries.SpentSide + ` AS spent) x
 			WHERE o.state = 'posted' AND o.space_id = ` + base.CurSpace + " AND o.account_id = ANY($1) AND o.currency = $2 AND o.op_date < $3::date AND o.project_id IS NULL"
 		var first *time.Time
 		if err := tx.QueryRow(ctx, "SELECT min(o.op_date)"+from+s.db.Readable("o"), accounts, currency, month).Scan(&first); err != nil {

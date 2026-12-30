@@ -14,6 +14,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -459,12 +460,12 @@ func RecordTradeTx(ctx context.Context, tx pgx.Tx, seq int64, action string, old
 // dividendLines are the lines of the money of a dividend: the gross as income and the tax withheld as
 // an expense. With no tax, or with money in another currency than the holding's, where neither would be
 // known without converting, one line of what was received. was are the lines to keep the categories of.
-func (s *Service) dividendLines(ctx context.Context, tx pgx.Tx, d DraftTrade, was []Split) (out []Split, err error) {
+func (s *Service) dividendLines(ctx context.Context, tx pgx.Tx, d DraftTrade, was []entries.Split) (out []entries.Split, err error) {
 	dividend := s.Marked(func(c names.StartingCategory) *bool { return c.Dividends })
 	tax := s.Marked(func(c names.StartingCategory) *bool { return c.Withholding })
 	line := func(amount money.Money, names []string, never string) error {
-		l := Split{ID: uuid.NewV7(), Kind: "category", Amount: amount}
-		i := slices.IndexFunc(was, func(x Split) bool { return x.Amount.Amount.Sign() == amount.Amount.Sign() })
+		l := entries.Split{ID: uuid.NewV7(), Kind: "category", Amount: amount}
+		i := slices.IndexFunc(was, func(x entries.Split) bool { return x.Amount.Amount.Sign() == amount.Amount.Sign() })
 		if i >= 0 {
 			l.Category, l.Excluded, l.BudgetShift = was[i].Category, was[i].Excluded, was[i].BudgetShift
 		} else {
@@ -502,21 +503,21 @@ func (s *Service) dividendLines(ctx context.Context, tx pgx.Tx, d DraftTrade, wa
 
 // MoneyLinesTx are those of the operation of a movement. It checks no right: the caller must have required
 // edit on the account of d.
-func (s *Service) MoneyLinesTx(ctx context.Context, tx pgx.Tx, d DraftTrade, was []Split) ([]Split, error) {
+func (s *Service) MoneyLinesTx(ctx context.Context, tx pgx.Tx, d DraftTrade, was []entries.Split) ([]entries.Split, error) {
 	if d.Rows[0].Kind == "dividend" {
 		return s.dividendLines(ctx, tx, d, was)
 	}
-	l := Split{ID: uuid.NewV7(), Kind: "trade", Amount: *d.Paid}
+	l := entries.Split{ID: uuid.NewV7(), Kind: "trade", Amount: *d.Paid}
 	if len(was) == 1 {
 		l.ID = was[0].ID
 	}
-	return []Split{l}, nil
+	return []entries.Split{l}, nil
 }
 
 // tradeOperation is the money of a movement that has some.
-func (s *Service) tradeOperation(ctx context.Context, tx pgx.Tx, who store.Who, d DraftTrade) (o Operation, err error) {
+func (s *Service) tradeOperation(ctx context.Context, tx pgx.Tx, who store.Who, d DraftTrade) (o entries.Operation, err error) {
 	day := d.Rows[0].Day
-	o = Operation{ID: uuid.NewV7(), Account: d.Account, Amount: *d.Paid, OperatedOn: &day, Original: d.original,
+	o = entries.Operation{ID: uuid.NewV7(), Account: d.Account, Amount: *d.Paid, OperatedOn: &day, Original: d.original,
 		State: "posted", CreatedBy: who.User, Version: 1}
 	o.Splits, err = s.MoneyLinesTx(ctx, tx, d, nil)
 	return o, err
@@ -589,7 +590,7 @@ func (s *Service) CreateTrade(ctx context.Context, who store.Who, in TradeInput)
 			if err != nil {
 				return err
 			}
-			if locked, err := BookingLockedTx(ctx, tx, nil, &o); err != nil {
+			if locked, err := entries.BookingLockedTx(ctx, tx, nil, &o); err != nil {
 				return err
 			} else if locked {
 				return base.Conflict("operation_locked")
@@ -683,7 +684,7 @@ func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 					return err
 				}
 			}
-			if !Unchanged(was, &next) {
+			if !entries.Unchanged(was, &next) {
 				if err := s.ApplyOwnedTx(ctx, tx, seq, "update", was, &next, 0); err != nil {
 					return err
 				}
@@ -739,7 +740,7 @@ func (s *Service) DeleteTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 			if was == nil {
 				return terms.ErrNotFound
 			}
-			links, err := LinksOfTx(ctx, tx, *op)
+			links, err := entries.LinksOfTx(ctx, tx, *op)
 			if err != nil {
 				return err
 			}
@@ -791,7 +792,7 @@ func (s *Service) TransitionTrade(ctx context.Context, who store.Who, id uuid.UU
 			if next.State = "posted"; cancel {
 				next.State = "cancelled"
 			}
-			if locked, err := BookingLockedTx(ctx, tx, was, &next); err != nil {
+			if locked, err := entries.BookingLockedTx(ctx, tx, was, &next); err != nil {
 				return err
 			} else if locked {
 				return base.Conflict("operation_locked")
