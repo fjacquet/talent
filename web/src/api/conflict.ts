@@ -8,7 +8,7 @@ type Patch = paths['/spaces/{space}/operations/{id}']['patch']['requestBody']['c
 /** A change of the fields, or what an action asks for: cancel, restore, clear. */
 export type Wanted = Omit<Patch, 'version'> & { state?: Operation['state']; cleared?: boolean }
 
-export type Difference = { field: keyof Wanted; mine: unknown; theirs: unknown }
+type Difference = { field: keyof Wanted; mine: unknown; theirs: unknown }
 export type Resolution = { done: true } | { done: false; differences: Difference[] }
 
 type Money = Operation['amount']

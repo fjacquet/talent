@@ -8,8 +8,8 @@ export type Preview = components['schemas']['Preview']
 export type PreviewAccount = components['schemas']['PreviewAccount']
 export type Row = components['schemas']['PreviewRow']
 export type Choice = components['schemas']['Choice']
-export type Result = components['schemas']['ImportResult']
-export type Taken = { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number }
+type Result = components['schemas']['ImportResult']
+type Taken = { id: string; file_name: string; added: number; linked: number; known: number; ignored: number; rejected: number }
 /** What the screen after an import says: of one file, or of several imported in one press. */
 export type Outcome = { result?: Result; taken: Taken; files?: number; gaps?: number; lacking?: boolean; reasons?: Partial<Record<Reason, number>> }
 export type Reason = components['schemas']['ImportReason']

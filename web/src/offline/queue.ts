@@ -38,7 +38,7 @@ const unsent = (id: string) => update(id, (e) => (e && !e.sent ? null : undefine
 // Not the server being away, nor the session: these would come back the same.
 const permanent = [400, 403, 404, 409, 410, 413, 415, 422]
 const passing = ['passkey_required', 'reauth_required', 'cross_origin', 'other_user', 'bad_answer']
-export const refusal = (error: ApiError) => permanent.includes(error.status) && !passing.includes(error.code)
+const refusal = (error: ApiError) => permanent.includes(error.status) && !passing.includes(error.code)
 
 // Three failures of the server on one entry let the others pass, until the next opening.
 const failures = new Map<string, number>()

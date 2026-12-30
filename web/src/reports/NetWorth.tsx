@@ -25,7 +25,7 @@ type Line = components['schemas']['NetWorthReport']['currencies'][number]
 
 type Level = { value: string; label: string }
 
-export const netWorthQuery = (space: string, query: { account?: string; step: 'day' | 'auto'; from?: string }) => ({
+const netWorthQuery = (space: string, query: { account?: string; step: 'day' | 'auto'; from?: string }) => ({
   queryKey: ['net-worth', space, query],
   queryFn: async () => (await api.GET('/spaces/{space}/reports/net-worth', { params: { path: { space }, query } })).data!,
 })

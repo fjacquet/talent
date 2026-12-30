@@ -25,7 +25,7 @@ import { elapsed, otherDays, progress, rest, some, tightest, warning } from './m
 import { budgetsQuery, goalsQuery, type Budget, type BudgetLine, type Goal } from './queries'
 
 /** The day looked at: today in this month, else the last day of the month. */
-export function dayShown(asked: string | null, now = today()) {
+function dayShown(asked: string | null, now = today()) {
   if (!asked || monthOf(asked).from === monthOf(now).from) return now
   return monthOf(asked).to
 }

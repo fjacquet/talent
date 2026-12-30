@@ -6,7 +6,7 @@ import type { Budget, BudgetLine } from './queries'
 const zero = new D(0)
 
 /** The amount of a line for a month, whatever its period. */
-export function monthly({ amount, every, unit }: Pick<BudgetLine, 'amount' | 'every' | 'unit'>) {
+function monthly({ amount, every, unit }: Pick<BudgetLine, 'amount' | 'every' | 'unit'>) {
   const value = new D(amount.amount).div(every)
   return unit === 'week' ? value.times(52).div(12) : unit === 'year' ? value.div(12) : value
 }
