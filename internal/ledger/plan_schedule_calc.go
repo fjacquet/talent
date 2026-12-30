@@ -10,14 +10,6 @@ import (
 // The days and the operations of a series: nothing here reads the database. Only drafts is not pure, for the
 // new ids it gives.
 
-func addDays(d Date, n int) Date {
-	t, err := time.Parse(time.DateOnly, string(d))
-	if err != nil {
-		return d
-	}
-	return Date(t.AddDate(0, 0, n).Format(time.DateOnly))
-}
-
 func daysApart(a, b Date) int {
 	x, _ := time.Parse(time.DateOnly, string(a))
 	y, _ := time.Parse(time.DateOnly, string(b))

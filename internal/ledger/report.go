@@ -11,9 +11,10 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 // The reports: what was spent and received, by what, and what the accounts were worth over time.
@@ -229,15 +230,6 @@ func spendingSections(parents map[spendingKey]ReportRow, children map[spendingKe
 	return currencies, slices.Sorted(maps.Keys(bad))
 }
 
-// clone keeps an id that the next row would overwrite.
-func clone(id *uuid.UUID) *uuid.UUID {
-	if id == nil {
-		return nil
-	}
-	c := *id
-	return &c
-}
-
 // bySize puts the largest first, then by name.
 func bySize(a, b ReportRow) int {
 	return cmp.Or(b.Total.Amount.Cmp(&a.Total.Amount), cmp.Compare(a.Name, b.Name),
@@ -266,67 +258,6 @@ type NetWorthReport struct {
 	Currencies []NetWorthLine `json:"currencies"`
 	OutOfRange []string       `json:"out_of_range,omitempty"`
 	LeftOut    int            `json:"left_out"`
-}
-
-// today is the day it is in the time zone of the space.
-func (s *Service) today(ctx context.Context, tx pgx.Tx) (time.Time, error) {
-	var zone string
-	if err := tx.QueryRow(ctx, "SELECT timezone FROM space WHERE id = "+curSpace).Scan(&zone); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) { // not a member
-			err = ErrNotFound
-		}
-		return time.Time{}, err
-	}
-	loc, err := time.LoadLocation(zone)
-	if err != nil {
-		return time.Time{}, err
-	}
-	y, m, d := s.now().In(loc).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC), nil
-}
-
-var stepMonths = map[string]int{"month": 1, "quarter": 3, "year": 12}
-
-// stepDays are the short steps, counted back from the last day, and how many of them reach a month or a
-// year back when nobody says from when.
-var stepDays = map[string]struct{ days, back int }{"day": {1, 30}, "week": {7, 52}}
-
-// maxShort keeps a daily history from being asked over a century.
-const maxShort = 400
-
-// backTo are the days from to back to from, days apart, oldest first.
-func backTo(from, to time.Time, days int) (out []time.Time) {
-	for d := to; !d.Before(from); d = d.AddDate(0, 0, -days) {
-		out = append(out, d)
-	}
-	slices.Reverse(out)
-	return out
-}
-
-// finest is the shortest step whose points from first to last fit in maxShort, quarters at worst.
-func finest(first, last time.Time) string {
-	switch {
-	case last.Sub(first) < maxShort*24*time.Hour:
-		return "day"
-	case last.Sub(first) < maxShort*7*24*time.Hour:
-		return "week"
-	case len(ends(first, last, 1)) <= maxShort:
-		return "month"
-	}
-	return "quarter"
-}
-
-// ends are the last days of the steps from the one that holds from, the last being to itself.
-func ends(from, to time.Time, months int) (days []time.Time) {
-	first := time.Date(from.Year(), from.Month()-time.Month((int(from.Month())-1)%months), 1, 0, 0, 0, 0, time.UTC)
-	for {
-		first = first.AddDate(0, months, 0)
-		end := first.AddDate(0, 0, -1)
-		if !end.Before(to) {
-			return append(days, to)
-		}
-		days = append(days, end)
-	}
 }
 
 // NetWorthQuery asks the history from From to To by Step: of the accounts counted in the total, or of
@@ -361,14 +292,6 @@ func (q NetWorthQuery) scope(n int) string {
 		return " WHERE a.space_id = " + curSpace + " AND a.type = 'invest' AND $" + strconv.Itoa(n) + "::uuid IS NULL"
 	}
 	return scope(n)
-}
-
-// atRead keeps those of counted that the caller reads.
-func (s *Service) atRead() string {
-	if s.SkipAccessChecks {
-		return ""
-	}
-	return " AND x.level >= 2"
 }
 
 // leftOut counts the accounts of the line seen at the balance level only, and open after day.

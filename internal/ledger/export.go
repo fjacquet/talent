@@ -13,9 +13,10 @@ import (
 	"unicode"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 // Everything one person sees of a space, as a ZIP. docs/export.md describes every field.
@@ -817,14 +818,6 @@ var exportWords = map[string]map[string]string{
 		"cancelled": "storniert", "not_shared": "nicht freigegebenes Konto", "awaited": "zweite Hälfte ausstehend"},
 	"it": {"header": "data;beneficiario;categoria;nota;importo;valuta;stato;trasferimento a", "planned": "prevista", "posted": "registrata",
 		"cancelled": "annullata", "not_shared": "conto non condiviso", "awaited": "altra metà in attesa"},
-}
-
-// spreadsheetSafe keeps a spreadsheet from taking a text for a formula.
-func spreadsheetSafe(text string) string {
-	if text != "" && strings.ContainsRune("=+-@\t\r\n＝＋－＠", []rune(text)[0]) {
-		return "'" + text
-	}
-	return text
 }
 
 // fileName is the name of an account as every system accepts it, distinct from those in used.

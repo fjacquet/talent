@@ -8,9 +8,10 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 // Budgets. A budget is seen by its owner and those it is shared with while they read all its accounts,
@@ -604,15 +605,6 @@ func (s *Service) ownBudget(ctx context.Context, tx pgx.Tx, who store.Who, id uu
 	return b, err
 }
 
-// one runs a statement that must touch a row: one that row-level security leaves untouched is a refusal.
-func one(ctx context.Context, tx pgx.Tx, sql string, args ...any) error {
-	tag, err := tx.Exec(ctx, sql, args...)
-	if err == nil && tag.RowsAffected() != 1 {
-		return ErrNotFound
-	}
-	return err
-}
-
 // setBudgetAccounts replaces the accounts of a budget: of its currency, and read by the caller.
 func (s *Service) setBudgetAccounts(ctx context.Context, tx pgx.Tx, budget uuid.UUID, currency string, accounts []uuid.UUID) error {
 	slices.SortFunc(accounts, uuid.UUID.Compare)
@@ -638,16 +630,6 @@ func (s *Service) setBudgetAccounts(ctx context.Context, tx pgx.Tx, budget uuid.
 			budget, account); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-func checkAmount(m money.Money, currency string) error {
-	if m.Currency != currency {
-		return &ErrRule{Code: "currency_mismatch"}
-	}
-	if m.Amount.Sign() < 0 {
-		return invalid("amount")
 	}
 	return nil
 }

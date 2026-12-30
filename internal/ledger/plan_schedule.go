@@ -11,10 +11,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -133,12 +134,6 @@ type seriesState struct {
 	To     *uuid.UUID `json:"to_account_id,omitempty"`
 	Series *series    `json:"schedule"`
 	Marks  []mark     `json:"marks,omitempty"`
-}
-
-// day is today as a Date.
-func (s *Service) day(ctx context.Context, tx pgx.Tx) (Date, error) {
-	t, err := s.today(ctx, tx)
-	return Date(t.Format(time.DateOnly)), err
 }
 
 // readableSeries says again in SQL which series row-level security shows.

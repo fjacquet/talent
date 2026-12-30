@@ -13,9 +13,10 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
-	"github.com/jackc/pgx/v5"
 )
 
 // What becomes of each row of a preview, in the order of allocations.md: rejected, ignored, known,
@@ -208,8 +209,6 @@ func dayNumber(date string) int {
 	t, _ := time.Parse(time.DateOnly, date)
 	return int(t.Unix() / 86400)
 }
-
-func apart(a, b int) int { return max(a-b, b-a) }
 
 // amountKey tells amounts apart: an account or a currency, and the figure.
 type amountKey struct {
