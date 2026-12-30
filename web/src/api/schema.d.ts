@@ -4052,7 +4052,7 @@ export interface paths {
         put?: never;
         /**
          * Look for the sites and logos of the names without one, in the background
-         * @description The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned into an address. No name is sent anywhere: only the sites found are visited, 300 at most a run, four at once. One run an hour and space (429). It is kept in memory, for its starter alone.
+         * @description The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned into an address. No name is sent anywhere: only the sites found are visited, four at once. While one's own run goes on, it is the answer. It is kept in memory, for its starter alone.
          */
         post: {
             parameters: {
@@ -4069,7 +4069,6 @@ export interface paths {
                 401: components["responses"]["Unauthenticated"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
-                429: components["responses"]["RateLimited"];
             };
         };
         /** Stop one's own search; what it found stays */
@@ -10407,8 +10406,6 @@ export interface components {
                     /** @description The names to look up */
                     total: number;
                     done: number;
-                    /** @description Names left for another run by the limit of sites */
-                    skipped: number;
                     items: components["schemas"]["LogoProposal"][];
                 };
             };

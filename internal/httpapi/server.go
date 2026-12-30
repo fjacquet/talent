@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"uuid"
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
@@ -58,7 +57,7 @@ func New(d Deps) http.Handler {
 		WriteProblem(w, http.StatusNotFound, "not_found", "")
 	})
 	if d.Auth != nil {
-		a := &api{runs: logoRuns{now: d.Auth.Now, of: map[uuid.UUID]*logoRun{}}, visit: d.visit,
+		a := &api{runs: logoRuns{of: map[store.Who]*logoRun{}}, visit: d.visit,
 			auth: d.Auth, app: d.App, ledger: d.Ledger, log: d.Log, find: d.find,
 			limiter:   newLimiter(attempts, attemptWindow),
 			searches:  newLimiter(searches, searchWindow),

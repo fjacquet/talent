@@ -1731,15 +1731,14 @@ paths:
       description: >
         The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of
         a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned
-        into an address. No name is sent anywhere: only the sites found are visited, 300 at most a run, four
-        at once. One run an hour and space (429). It is kept in memory, for its starter alone.
+        into an address. No name is sent anywhere: only the sites found are visited, four at
+        once. While one's own run goes on, it is the answer. It is kept in memory, for its starter alone.
       parameters: [{ $ref: "#/components/parameters/Space" }]
       responses:
         "202": { $ref: "#/components/responses/LogoSearch" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
     get:
       summary: How far one's own search is, and what it proposes
       parameters: [{ $ref: "#/components/parameters/Space" }]
@@ -3551,12 +3550,11 @@ components:
           schema:
             type: object
             additionalProperties: false
-            required: [state, total, done, skipped, items]
+            required: [state, total, done, items]
             properties:
               state: { type: string, enum: [none, running, done, stopped] }
               total: { type: integer, description: The names to look up }
               done: { type: integer }
-              skipped: { type: integer, description: Names left for another run by the limit of sites }
               items: { type: array, items: { $ref: "#/components/schemas/LogoProposal" } }
     LogoRefused:
       description: "`site_invalid`, `logo_not_found` or `image_invalid`"

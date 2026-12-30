@@ -26,7 +26,7 @@ test('sites and logos', async ({ page, server, authenticator: _ }) => {
     sure: i < 2,
     operations: 130 - i,
   }))
-  let view = { state: 'running', total: 140, done: 20, skipped: 0, items: items.slice(0, 1) }
+  let view = { state: 'running', total: 140, done: 20, items: items.slice(0, 1) }
   const sent: unknown[] = []
   const picture = drawnPng(64, 64, [40, 110, 200])
   await page.route('**/logos/search**', async (route) => {
