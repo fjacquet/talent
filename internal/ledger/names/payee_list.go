@@ -23,7 +23,8 @@ type PayeeSummary struct {
 	Alias    *uuid.UUID `json:"alias_id,omitempty"`
 }
 
-// PayeeList gives, by name, the payees that the caller made or meets in an operation they read.
+// PayeeList gives, by name, the payees that the caller meets in what they read: an operation, a claim or a
+// series. One that nothing uses any more is left out, not removed: an undo or its name typed again needs it.
 func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSummary, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		seen := ""
@@ -31,8 +32,9 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			seen = " AND p.id IN (" + SeenPayee + ")"
 		}
 		// As the suggestions: the name of a common payee used out of sight alone is not listed.
-		seen += " AND (p.owner_id = " + base.CurUser + " OR EXISTS (SELECT FROM operation o WHERE o.space_id = p.space_id" +
-			" AND o.payee_id = p.id" + s.db.Readable("o") + "))"
+		seen += " AND (EXISTS (SELECT FROM operation o WHERE o.space_id = p.space_id AND o.payee_id = p.id" + s.db.Readable("o") + ")" +
+			" OR EXISTS (SELECT FROM claim c WHERE c.space_id = p.space_id AND c.from_payee_id = p.id" + s.db.Readable("c") + ")" +
+			" OR EXISTS (SELECT FROM schedule c WHERE c.space_id = p.space_id AND c.template->>'payee_id' = p.id::text" + s.db.Readable("c") + "))"
 		// shortcut: all of them at once; page them when a family has thousands.
 		rows, err := tx.Query(ctx, `SELECT p.id, p.name, p.shared,
 			(SELECT count(*) FROM operation o WHERE o.space_id = p.space_id AND o.payee_id = p.id`+s.db.Readable("o")+`),

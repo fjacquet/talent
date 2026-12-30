@@ -19,7 +19,7 @@ calculée à la lecture, sur les tiers que la personne voit, et n'est écrite nu
 Le nom d'un tiers garde donc désormais le numéro court et le lieu du magasin. Un numéro en fin de texte, ou long, part
 encore : c'est souvent la référence du paiement, et chaque paiement ferait un tiers.
 
-Talent propose des alias d'après les noms en vue. Il n'en crée aucun seul. Un refus reste à la personne qui refuse.
+Talent propose un alias quand il prendrait au moins trois tiers en vue. Il n'en crée aucun seul. Un refus reste à la personne qui refuse.
 
 L'appareil peut ne pas montrer les groupes. Ce choix ne touche ni aux alias ni à la catégorie proposée : le serveur la propose
 à toute la famille, et deux appareils ne doivent pas classer autrement le même import.

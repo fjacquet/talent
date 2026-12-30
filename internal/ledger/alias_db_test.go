@@ -97,3 +97,37 @@ func TestAliasProposalsAreOfOnePerson(t *testing.T) {
 		t.Error(n)
 	}
 }
+
+// A payee is shown while something in sight uses it, and is back with what used it. The names known for
+// their category are no payees: they make no proposal.
+func TestPayeesThatNothingUsesAreLeftOut(t *testing.T) {
+	b := ledgertest.New(t)
+	want := func(want ...string) {
+		t.Helper()
+		list, err := b.Names.PayeeList(ctx, b.Alice)
+		b.Must(err)
+		var got []string
+		for _, p := range list {
+			got = append(got, p.Name)
+		}
+		ledgertest.Want(t, got, want...)
+	}
+	op := b.Paid(b.Alice, b.Private, "-5.00", "Modele Nord")
+	want("Modele Nord")
+	b.Remove(b.Alice, op.ID, op.Version)
+	want()
+	b.MustUndo(b.Alice)
+	want("Modele Nord")
+
+	b.ClaimExpense("20.00", "20.00")
+	b.Series(b.Alice, b.Rent(b.Joint, "2026-06-01"))
+	want("Insurer", "Landlord", "Modele Nord")
+
+	known, err := b.Names.ImportKnown(ctx, b.Alice, names.KnownFiles{Debtors: "exemplix: Food\nexemplix sub: Food\n\"exemplix* sub, nord 4\": Food"})
+	b.Must(err)
+	_, list, err := b.Names.Aliases(ctx, b.Alice)
+	b.Must(err)
+	if known.Names != 3 || len(list) != 0 {
+		t.Errorf("%d known names, proposed %+v", known.Names, list)
+	}
+}

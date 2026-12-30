@@ -32,7 +32,8 @@ proposée d'un [alias](#les-alias) ne revient pas : remettez-la dans l'alias.
 ## Les tiers
 
 **Réglages > Tiers** les liste : recherche, nombre d'opérations, catégorie habituelle, nom, logo. Les
-noms semblables sont rapprochés en tête de liste.
+noms semblables sont rapprochés en tête de liste. Un tiers que plus rien n'utilise, par exemple après la suppression de sa
+seule opération, n'y est plus montré ; il revient avec son logo dès que son nom ressert.
 
 **Fusionner avec…** fait passer les opérations d'un tiers dans un autre, qui garde son logo, sinon
 prend celui du premier. L'ancien nom reste reconnu : un prochain import le range dans le bon tiers. Si
@@ -46,7 +47,7 @@ Montreux », « Coop Pronto Sion » et toute succursale à venir.
 
 - **Le créer** : dans **Réglages > Tiers**, ouvrez les alias proposés, ou le menu de la page, **Nouvel alias**. Donnez un
   nom et un ou plusieurs débuts, séparés par une virgule : `mcdonald's, mcdonalds`. L'écran montre les tiers pris avant
-  d'enregistrer.
+  d'enregistrer. Talent n'en propose un que s'il prend au moins trois de vos tiers.
 - **Les mots sont entiers** : « Coop » ne prend pas « Coopérative ». Si deux alias conviennent, le début le plus long
   gagne : avec un alias « Coop Vitality », ces pharmacies quittent « Coop ».
 - **Dans les rapports par tiers**, une ligne donne le total de l'alias ; ouvrez-la pour voir chaque tiers. Un tiers seul
