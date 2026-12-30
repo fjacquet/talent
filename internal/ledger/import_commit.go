@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -112,7 +113,7 @@ type commitRun struct {
 	written []uuid.UUID // every account written on, which undoing the import needs the right to
 	moved   []uuid.UUID // the holdings that movements changed
 	paired  map[*importRow]uuid.UUID
-	ops     []*Operation
+	ops     []*entries.Operation
 	entries []entry
 }
 
@@ -289,17 +290,17 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 		}
 		row, next := r.data.Row, *cur
 		next.Version++
-		TakeBank(&next, row.OperatedOn, row.BookedOn, row.ValueOn, terms.Date(rowDate(row)), c.latest)
+		entries.TakeBank(&next, row.OperatedOn, row.BookedOn, row.ValueOn, terms.Date(rowDate(row)), c.latest)
 		// Only an occurrence asked about within its tolerance differs: the bank's amount is what was paid.
 		if !base.SameMoney(&next.Amount, r.amount) && len(next.Splits) == 1 && next.TransferLine() == nil {
-			Reamount(&next, *r.amount)
+			entries.Reamount(&next, *r.amount)
 		}
 		if next.ClearedBy == nil {
 			next.ClearedBy, next.ClearedAt = &c.who.User, &c.at
 		}
 		// Both sides of a planned transfer happened, for who may say so of both. A side that a row of this
 		// file links is left to its row.
-		var other *Operation
+		var other *entries.Operation
 		if cur.State == "planned" {
 			if other, err = s.PartnerTx(ctx, tx, cur); err != nil {
 				return err
@@ -352,7 +353,7 @@ func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creat
 				return err
 			}
 		}
-		if slices.ContainsFunc(o.Splits, func(l Split) bool { return l.Kind == "category" && l.Category == nil && !l.Excluded }) {
+		if slices.ContainsFunc(o.Splits, func(l entries.Split) bool { return l.Kind == "category" && l.Category == nil && !l.Excluded }) {
 			c.out.Uncategorised++
 		}
 		o.Status = o.Label()
@@ -369,7 +370,7 @@ func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creat
 }
 
 // moveRow writes the movement of a row of securities, for its operation if it has one.
-func (s *Service) moveRow(ctx context.Context, tx pgx.Tx, c *commitRun, r *importRow, o *Operation) error {
+func (s *Service) moveRow(ctx context.Context, tx pgx.Tx, c *commitRun, r *importRow, o *entries.Operation) error {
 	// Rows of one day keep the order of the file.
 	h, err := s.writeMovement(ctx, tx, c.seq, r, o, c.at.Add(time.Duration(r.position)*time.Microsecond))
 	c.moved = append(c.moved, h)
@@ -377,9 +378,9 @@ func (s *Service) moveRow(ctx context.Context, tx pgx.Tx, c *commitRun, r *impor
 }
 
 // newOperation is the posted operation that a row makes, without its splits.
-func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importRow]names.PayeeSuggestion) *Operation {
+func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importRow]names.PayeeSuggestion) *entries.Operation {
 	row := r.data.Row
-	o := &Operation{ID: uuid.NewV7(), Account: r.account, Amount: *r.amount, State: "posted", CreatedBy: who.User,
+	o := &entries.Operation{ID: uuid.NewV7(), Account: r.account, Amount: *r.amount, State: "posted", CreatedBy: who.User,
 		Version: 1, ClearedBy: &who.User, ClearedAt: &at, Original: r.original()}
 	for _, x := range []struct {
 		dst **terms.Date
@@ -459,11 +460,11 @@ func (r *importRow) original() *money.Money {
 
 // splits are the lines of the new operation of a row: its parts or its category, or the line of its
 // transfer, and the fee apart.
-func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []Split) {
+func (d *importDraft) splits(r *importRow, transfer *uuid.UUID) (out []entries.Split) {
 	row := r.data.Row
 	add := func(kind string, category *uuid.UUID, amount money.Money, note string) {
 		sense := senseOf(amount)
-		out = append(out, Split{ID: uuid.NewV7(), Kind: kind, Category: category, Amount: amount, Note: note,
+		out = append(out, entries.Split{ID: uuid.NewV7(), Kind: kind, Category: category, Amount: amount, Note: note,
 			Refund: category != nil && sense == "income" && d.categories[*category].Sense == "expense"})
 	}
 	if r.movement() != nil {
@@ -531,7 +532,7 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 	next.Version++
 	l := cur.Splits[0]
 	l.Kind, l.Category, l.Transfer, l.Refund, l.Excluded, l.BudgetShift = "transfer", nil, &transfer, false, false, 0
-	next.Splits = []Split{l}
+	next.Splits = []entries.Split{l}
 	wrote(cur.Account)
 	return &transfer, s.ApplyTx(ctx, tx, seq, "link", cur, &next, 0)
 }
@@ -585,7 +586,7 @@ func resolvePayees(ctx context.Context, tx pgx.Tx, rows []*importRow) (map[*impo
 }
 
 // insertOperations is apply for the creation of many operations at once.
-func insertOperations(ctx context.Context, tx pgx.Tx, seq int64, ops []*Operation) error {
+func insertOperations(ctx context.Context, tx pgx.Tx, seq int64, ops []*entries.Operation) error {
 	if len(ops) == 0 {
 		return nil
 	}

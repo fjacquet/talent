@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -38,10 +39,10 @@ type YearPension struct {
 type YearReport struct {
 	Year int `json:"year"`
 	// Provisional: the year is not over, and Day is today.
-	Provisional bool       `json:"provisional"`
-	Day         terms.Date `json:"day"`
-	Years       []int      `json:"years"`
-	Flows       Summary    `json:"flows"`
+	Provisional bool            `json:"provisional"`
+	Day         terms.Date      `json:"day"`
+	Years       []int           `json:"years"`
+	Flows       entries.Summary `json:"flows"`
 	// Categories is the year by category; Before, the year before, absent when the books do not hold the
 	// whole of it.
 	Categories SpendingReport  `json:"categories"`

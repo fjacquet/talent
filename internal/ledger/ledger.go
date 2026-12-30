@@ -10,8 +10,10 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -21,6 +23,7 @@ import (
 type (
 	accountsService = accounts.Service
 	namesService    = names.Service
+	entriesService  = entries.Service
 )
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
@@ -28,6 +31,7 @@ type Service struct {
 	*base.Settings
 	*accountsService
 	*namesService
+	*entriesService
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
 	// Quotes is where the closes of what is held come from; nil asks nothing outside. Log gets what fails
@@ -58,6 +62,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 	if s.namesService, err = names.New(books); err != nil {
 		panic(err) // the files are part of the program, and a test reads them
 	}
+	s.entriesService = entries.New(books, s.accountsService, s.namesService, budgetLines{s}, occurrences{s})
 	if s.indices, err = ReadIndices(DefaultIndices); err != nil {
 		panic(err) // the same
 	}
@@ -73,4 +78,20 @@ func (p positions) AddValues(ctx context.Context, tx pgx.Tx, list []accounts.Acc
 
 func (p positions) HoldsPositions(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
 	return p.s.HoldsPositions(ctx, tx, account)
+}
+
+// budgetLines gives the entries what the budgets count, until those have a package of their own.
+type budgetLines struct{ s *Service }
+
+func (b budgetLines) CountedSplits(ctx context.Context, tx pgx.Tx, budget uuid.UUID, line *uuid.UUID, date terms.Date,
+	state string,
+) ([]uuid.UUID, error) {
+	return b.s.CountedSplitsTx(ctx, tx, budget, line, date, state)
+}
+
+// occurrences gives the entries what the series know, until those have a package of their own.
+type occurrences struct{ s *Service }
+
+func (o occurrences) DecorateSeries(ctx context.Context, tx pgx.Tx, ops []*entries.Operation) error {
+	return o.s.DecorateSeriesTx(ctx, tx, ops)
 }

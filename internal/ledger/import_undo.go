@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -56,13 +57,13 @@ func (s *Service) writable(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, 
 // CheckImportTx is check for an import, without reading its operations one by one and without writing: p holds
 // what the preview says, steps what there is to take back. It checks itself that the caller may still edit
 // what the import wrote on; id must come from ImportOfTx or be an import of the caller.
-func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID) (p UndoPreview, steps []Reversal, err error) {
-	p.Import = &UndoneImport{ID: id}
+func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID) (p entries.UndoPreview, steps []entries.Reversal, err error) {
+	p.Import = &entries.UndoneImport{ID: id}
 	if err := tx.QueryRow(ctx, "SELECT file_name FROM import WHERE space_id = "+base.CurSpace+" AND id = $1", id).
 		Scan(&p.Import.FileName); err != nil {
 		return p, nil, err
 	}
-	block := func(reason string) (UndoPreview, []Reversal, error) {
+	block := func(reason string) (entries.UndoPreview, []entries.Reversal, error) {
 		p.Reason = reason
 		return p, nil, nil
 	}
@@ -79,10 +80,10 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		return p, nil, err
 	}
 	var ids []uuid.UUID
-	before, after, versions := map[uuid.UUID]*Operation{}, map[uuid.UUID]*Operation{}, map[uuid.UUID]int{}
+	before, after, versions := map[uuid.UUID]*entries.Operation{}, map[uuid.UUID]*entries.Operation{}, map[uuid.UUID]int{}
 	var op uuid.UUID
 	var version int
-	var b, a *Operation
+	var b, a *entries.Operation
 	_, err = pgx.ForEachRow(rows, []any{&op, &p.Action, &version, &b, &a, &p.ActionRef}, func() error {
 		ids, versions[op], before[op], after[op] = append(ids, op), version, b, a
 		b, a = nil, nil
@@ -94,7 +95,7 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	p.Import.Operations = len(ids)
 	if len(ids) > 0 {
 		o := after[ids[0]]
-		p.Operation = &UndoOperation{o.ID, o.Account, o.Amount, o.Payee, o.Effective()}
+		p.Operation = &entries.UndoOperation{ID: o.ID, Account: o.Account, Amount: o.Amount, Payee: o.Payee, Date: o.Effective()}
 	}
 	_, opened, err := ImportOfTx(ctx, tx, seq)
 	if err != nil {
@@ -114,10 +115,10 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		return block("changed")
 	}
 	var accounts []uuid.UUID
-	var restoredTo []*Operation
+	var restoredTo []*entries.Operation
 	for i := range current {
 		c := &current[i]
-		if same, err := UnchangedSinceTx(ctx, tx, "operation", c.ID, c.Version, versions[c.ID]); err != nil {
+		if same, err := entries.UnchangedSinceTx(ctx, tx, "operation", c.ID, c.Version, versions[c.ID]); err != nil {
 			return p, nil, err
 		} else if !same {
 			return block("changed")
@@ -125,11 +126,11 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		if c.StatementID != nil {
 			return block("locked")
 		}
-		if ClearedSince(c, after[c.ID]) {
+		if entries.ClearedSince(c, after[c.ID]) {
 			return block("changed")
 		}
 		accounts = append(accounts, c.Account)
-		step := Reversal{Current: c}
+		step := entries.Reversal{Current: c}
 		if was := before[c.ID]; was != nil {
 			o := *was
 			o.Version = c.Version + 1
@@ -157,7 +158,7 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		return block("account_changed")
 	}
 	for _, step := range steps {
-		if locked, err := BookingLockedTx(ctx, tx, step.Current, step.Target); err != nil {
+		if locked, err := entries.BookingLockedTx(ctx, tx, step.Current, step.Target); err != nil {
 			return p, nil, err
 		} else if locked {
 			return block("locked")
@@ -180,9 +181,9 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 }
 
 // orEmpty keeps a nil list from reaching the database as null.
-func orEmpty(list []*Operation) []*Operation {
+func orEmpty(list []*entries.Operation) []*entries.Operation {
 	if list == nil {
-		return []*Operation{}
+		return []*entries.Operation{}
 	}
 	return list
 }
@@ -190,7 +191,7 @@ func orEmpty(list []*Operation) []*Operation {
 // TakeBackImportTx writes the undo of an import under the number next: its lines and links go, the operations
 // it made are removed together, those it changed come back one by one. It checks no right: moved and steps
 // must come from ImportOfTx and from a CheckImportTx that found the undo possible.
-func (s *Service) TakeBackImportTx(ctx context.Context, tx pgx.Tx, next, seq int64, id uuid.UUID, moved []accounts.MovedOpening, steps []Reversal) error {
+func (s *Service) TakeBackImportTx(ctx context.Context, tx pgx.Tx, next, seq int64, id uuid.UUID, moved []accounts.MovedOpening, steps []entries.Reversal) error {
 	for _, sql := range []string{
 		"DELETE FROM allocation WHERE space_id = " + base.CurSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +
 			base.CurSpace + " AND import_id = $1)",
@@ -201,7 +202,7 @@ func (s *Service) TakeBackImportTx(ctx context.Context, tx pgx.Tx, next, seq int
 			return err
 		}
 	}
-	var made []*Operation
+	var made []*entries.Operation
 	var ids []uuid.UUID
 	for _, step := range steps {
 		if step.Target == nil {
@@ -250,7 +251,7 @@ func PatientTx(ctx context.Context, tx pgx.Tx) error {
 
 // NextImport is what « Défaire » would do when the next action is an import: read only, so that it
 // holds nothing while it looks. Nil for any other action.
-func (s *Service) NextImport(ctx context.Context, who store.Who) (out *UndoPreview, err error) {
+func (s *Service) NextImport(ctx context.Context, who store.Who) (out *entries.UndoPreview, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		seq, err := s.NextUndoableTx(ctx, tx, nil)
 		if err != nil || seq == nil {
@@ -263,7 +264,7 @@ func (s *Service) NextImport(ctx context.Context, who store.Who) (out *UndoPrevi
 		p, _, err := s.CheckImportTx(ctx, tx, *seq, *id)
 		if err == nil && !p.Possible && p.Reason == "changed" {
 			// One that nothing brings back is passed over, which is for plan to do.
-			if stuck, err := ClearedForGoodTx(ctx, tx, *seq); err != nil || stuck {
+			if stuck, err := entries.ClearedForGoodTx(ctx, tx, *seq); err != nil || stuck {
 				return err
 			}
 		}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -108,7 +109,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 			FROM operation o
 			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 			LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-			CROSS JOIN LATERAL (SELECT `+SpentSide+` AS spent) x
+			CROSS JOIN LATERAL (SELECT `+entries.SpentSide+` AS spent) x
 			WHERE o.state = 'posted' AND `+w.SQL.String()+`),
 			g AS (SELECT currency, spent, top, `+map[bool]string{true: "NULL::uuid", false: "sub"}[sub == ""]+` AS sub, `+whole+` = 1 AS whole,
 			  count(DISTINCT id) AS n, CASE WHEN spent THEN -sum(amount) ELSE sum(amount) END AS total

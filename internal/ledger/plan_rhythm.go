@@ -7,6 +7,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/money"
@@ -123,7 +124,7 @@ func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (fi
 		SELECT o.currency, o.month, s.category_id, false, (-sum(s.amount))::text
 		FROM o JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-		WHERE o.project_id IS NULL AND `+SpentSide+` GROUP BY 1, 2, 3
+		WHERE o.project_id IS NULL AND `+entries.SpentSide+` GROUP BY 1, 2, 3
 		UNION ALL
 		SELECT o.currency, o.month, NULL, true, (-sum(s.amount))::text
 		FROM o JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'transfer'

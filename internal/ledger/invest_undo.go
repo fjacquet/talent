@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,7 @@ type tradeStep struct {
 type tradeUndo struct {
 	trades []tradeStep
 	// Operations are those of the movements, as they will be taken back.
-	Operations []Reversal
+	Operations []entries.Reversal
 	// openings are those that came with the movement: they go back with it.
 	openings []accounts.MovedOpening
 }
@@ -75,16 +76,16 @@ func readLogged(ctx context.Context, tx pgx.Tx, seq int64, object string) (out l
 
 // shownTrade is the movement an action is about, as it left it, else as it found it, and what the
 // preview says of it; the name of its holding is read apart.
-func shownTrade(before, after []byte) (Trade, UndoneTrade, error) {
+func shownTrade(before, after []byte) (Trade, entries.UndoneTrade, error) {
 	var shown Trade
 	for _, raw := range [][]byte{before, after} {
 		if raw != nil {
 			if err := json.Unmarshal(raw, &shown); err != nil {
-				return Trade{}, UndoneTrade{}, err
+				return Trade{}, entries.UndoneTrade{}, err
 			}
 		}
 	}
-	short := UndoneTrade{Kind: shown.Kind, Day: shown.Day, Quantity: shown.Quantity}
+	short := entries.UndoneTrade{Kind: shown.Kind, Day: shown.Day, Quantity: shown.Quantity}
 	if shown.Swap != nil {
 		short.Kind = "swap"
 	}
@@ -105,14 +106,14 @@ func stillLeft(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, curr
 	if err != nil {
 		return 0, false, err
 	}
-	same, err = UnchangedSinceTx(ctx, tx, object, id, current, version)
+	same, err = entries.UnchangedSinceTx(ctx, tx, object, id, current, version)
 	return current, same, err
 }
 
 // checkTradeStep checks that the movement id can go back to what it was; a reason says why not. With
 // describe, it gives what the preview says of it, a reason or not.
 func (s *Service) checkTradeStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, done loggedObjects, describe bool) (
-	step tradeStep, undone *UndoneTrade, reason string, err error) {
+	step tradeStep, undone *entries.UndoneTrade, reason string, err error) {
 	list, err := s.TradesTx(ctx, tx, "t.id = $1", id)
 	if err != nil {
 		return step, nil, "", err
@@ -162,7 +163,7 @@ func (s *Service) checkTradeStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 
 // checkMoneyStep is checkTradeStep for the operation id of a movement.
 func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, done loggedObjects) (
-	step Reversal, reason string, err error) {
+	step entries.Reversal, reason string, err error) {
 	if step.Current, err = s.OperationTx(ctx, tx, id); err != nil {
 		return step, "", err
 	}
@@ -182,23 +183,23 @@ func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 	}
 	if step.Current != nil {
 		// stillLeft has refused an operation that is there although the action left none.
-		left := &Operation{}
+		left := &entries.Operation{}
 		if err := json.Unmarshal(done.after[id], left); err != nil {
 			return step, "", err
 		}
-		if ClearedSince(step.Current, left) {
+		if entries.ClearedSince(step.Current, left) {
 			return step, "changed", nil
 		}
 	}
 	if raw := done.before[id]; raw != nil {
-		o := &Operation{}
+		o := &entries.Operation{}
 		if err := json.Unmarshal(raw, o); err != nil {
 			return step, "", err
 		}
 		o.Version, o.Status = latest+1, o.Label()
 		step.Target = o
 	}
-	if locked, err := BookingLockedTx(ctx, tx, step.Current, step.Target); err != nil {
+	if locked, err := entries.BookingLockedTx(ctx, tx, step.Current, step.Target); err != nil {
 		return step, "", err
 	} else if locked {
 		return step, "locked", nil
@@ -208,8 +209,8 @@ func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 
 // CheckTradeTx reads an action on movements and checks all of it, as check does for operations; it requires
 // edit on every account itself.
-func (s *Service) CheckTradeTx(ctx context.Context, tx pgx.Tx, seq int64) (p UndoPreview, u tradeUndo, err error) {
-	block := func(reason string) (UndoPreview, tradeUndo, error) {
+func (s *Service) CheckTradeTx(ctx context.Context, tx pgx.Tx, seq int64) (p entries.UndoPreview, u tradeUndo, err error) {
+	block := func(reason string) (entries.UndoPreview, tradeUndo, error) {
 		p.Possible, p.Reason, p.Restores = false, reason, nil
 		return p, tradeUndo{}, nil
 	}

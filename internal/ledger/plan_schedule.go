@@ -13,6 +13,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -42,10 +43,10 @@ type Template struct {
 	Payee       string `json:"payee,omitempty"`
 	// PayeeID is the server's: a rename or a merge keeps the series on the same payee. The name serves
 	// without it.
-	PayeeID      *uuid.UUID   `json:"payee_id,omitempty"`
-	Note         string       `json:"note,omitempty"`
-	ReceivedNote string       `json:"received_note,omitempty"`
-	Splits       []SplitInput `json:"splits,omitempty"`
+	PayeeID      *uuid.UUID           `json:"payee_id,omitempty"`
+	Note         string               `json:"note,omitempty"`
+	ReceivedNote string               `json:"received_note,omitempty"`
+	Splits       []entries.SplitInput `json:"splits,omitempty"`
 }
 
 // ScheduleInput creates a series, or says all of what one becomes. From takes the accounts, the
@@ -309,7 +310,7 @@ func currentAll(ctx context.Context, tx pgx.Tx, list []Template) ([]Template, er
 }
 
 // expected are those drafts as the books would hold them now. It writes nothing.
-func expected(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *Series, day terms.Date) ([]*Operation, error) {
+func expected(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *Series, day terms.Date) ([]*entries.Operation, error) {
 	now := *se
 	var err error
 	if now.Template, err = CurrentTx(ctx, tx, se.Template); err != nil {
@@ -326,7 +327,7 @@ func expected(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *Series, day ter
 }
 
 // wanted is expected with the payee made when there is none of that name yet.
-func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *Series, day terms.Date) ([]*Operation, error) {
+func wanted(ctx context.Context, tx pgx.Tx, who uuid.UUID, se *Series, day terms.Date) ([]*entries.Operation, error) {
 	ops, err := expected(ctx, tx, who, se, day)
 	if err != nil {
 		return nil, err
@@ -360,7 +361,7 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 			if err != nil {
 				return nil, err
 			}
-			if err := CheckCurrency(o, currency); err != nil {
+			if err := entries.CheckCurrency(o, currency); err != nil {
 				return nil, err
 			}
 			if err := s.ApplyTx(ctx, tx, seq, "create", nil, o, 0); err != nil {
@@ -377,12 +378,12 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 type occurrence struct {
 	day   terms.Date
 	marks []Mark
-	ops   []*Operation
+	ops   []*entries.Operation
 }
 
 // planned reports that all of the day is still to come: a side that happened keeps the other.
 func (o occurrence) planned() bool {
-	return !slices.ContainsFunc(o.ops, func(x *Operation) bool { return x == nil || x.State != "planned" })
+	return !slices.ContainsFunc(o.ops, func(x *entries.Operation) bool { return x == nil || x.State != "planned" })
 }
 
 func (s *Service) occurrences(ctx context.Context, tx pgx.Tx, marks []Mark) (days []occurrence, err error) {
@@ -438,7 +439,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 		}
 		for _, op := range d.ops {
 			next := rewritten(op, sideOn(becomes, op.Account))
-			if Unchanged(op, &next) {
+			if entries.Unchanged(op, &next) {
 				continue
 			}
 			if err := s.ApplyTx(ctx, tx, seq, action, op, &next, undoes); err != nil {
@@ -476,7 +477,7 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *Series, in Schedu
 		if err != nil {
 			return err
 		}
-		if err := CheckCurrency(o, currency); err != nil {
+		if err := entries.CheckCurrency(o, currency); err != nil {
 			return err
 		}
 		sum := money.Money{Currency: currency}
@@ -598,18 +599,18 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *Series, in *
 	if err != nil {
 		return nil, err
 	}
-	ops := []*Operation{op}
+	ops := []*entries.Operation{op}
 	if line := op.TransferLine(); line != nil {
 		sides, err := s.SidesTx(ctx, tx, *line.Transfer)
 		if err != nil {
 			return nil, err
 		}
-		sides = slices.DeleteFunc(sides, func(x Operation) bool { return x.State == "cancelled" })
+		sides = slices.DeleteFunc(sides, func(x entries.Operation) bool { return x.State == "cancelled" })
 		if len(sides) != 2 {
 			return nil, base.Conflict("transfer_other_side")
 		}
-		ops = []*Operation{&sides[0], &sides[1]}
-		if !Departs(ops[0]) {
+		ops = []*entries.Operation{&sides[0], &sides[1]}
+		if !entries.Departs(ops[0]) {
 			ops[0], ops[1] = ops[1], ops[0]
 		}
 		if err := s.db.Require(ctx, tx, ops[0].Account, terms.LevelEdit); err != nil {
@@ -945,7 +946,7 @@ func (s *Service) RunSchedules(ctx context.Context, signer *auth.Service) (writt
 
 // DecorateSeriesTx sets which occurrence each operation is, for who sees the series; it filters by that right
 // itself.
-func (s *Service) DecorateSeriesTx(ctx context.Context, tx pgx.Tx, ops []*Operation) error {
+func (s *Service) DecorateSeriesTx(ctx context.Context, tx pgx.Tx, ops []*entries.Operation) error {
 	ids := make([]uuid.UUID, len(ops))
 	for i, o := range ops {
 		o.Schedule, ids[i] = nil, o.ID
@@ -956,9 +957,9 @@ func (s *Service) DecorateSeriesTx(ctx context.Context, tx pgx.Tx, ops []*Operat
 	if err != nil {
 		return err
 	}
-	refs := map[uuid.UUID]ScheduleRef{}
+	refs := map[uuid.UUID]entries.ScheduleRef{}
 	var op uuid.UUID
-	var r ScheduleRef
+	var r entries.ScheduleRef
 	if _, err := pgx.ForEachRow(rows, []any{&op, &r.ID, &r.Day, &r.Remind}, func() error {
 		refs[op] = r
 		return nil
@@ -966,7 +967,7 @@ func (s *Service) DecorateSeriesTx(ctx context.Context, tx pgx.Tx, ops []*Operat
 		return err
 	}
 	// What each series writes, asked once however many of its occurrences are listed.
-	writes := map[uuid.UUID][]*Operation{}
+	writes := map[uuid.UUID][]*entries.Operation{}
 	for _, o := range ops {
 		r, ok := refs[o.ID]
 		if !ok {

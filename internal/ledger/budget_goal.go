@@ -7,6 +7,7 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -25,9 +26,9 @@ type GoalInput struct {
 	Target  money.Money `json:"target"`
 	Due     *terms.Date `json:"due_on"`
 	// SetAside is left as it is when absent, and emptied by null or by another account.
-	SetAside Nullable[money.Money] `json:"set_aside,omitzero"`
+	SetAside entries.Nullable[money.Money] `json:"set_aside,omitzero"`
 	// Every makes it a provision that comes back every so many months. Left as it is when absent.
-	Every Nullable[int] `json:"every_months,omitzero"`
+	Every entries.Nullable[int] `json:"every_months,omitzero"`
 }
 
 // Goal is a goal and where it stands. Monthly is what is needed each month to be there by Due, over Months;

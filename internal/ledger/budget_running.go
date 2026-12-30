@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -80,7 +81,7 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 		w.Add("o.account_id = ANY(?)", q.Among)
 	}
 	// The lines of the operation list, so that the two cannot differ.
-	f := ListFilter{Category: q.Category, Subcategories: q.Subcategories, Uncategorized: q.Uncategorized, Side: q.Side}
+	f := entries.ListFilter{Category: q.Category, Subcategories: q.Subcategories, Uncategorized: q.Uncategorized, Side: q.Side}
 	category := ""
 	if q.Category != nil {
 		w.Args = append(w.Args, *q.Category)

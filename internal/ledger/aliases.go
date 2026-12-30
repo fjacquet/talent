@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
@@ -30,7 +31,38 @@ type (
 	PayeeSuggestion = names.PayeeSuggestion
 	PayeeSummary    = names.PayeeSummary
 	Wanted          = names.Wanted
+
+	Candidate       = entries.Candidate
+	Correction      = entries.Correction
+	Filings         = entries.Filings
+	FromLineInput   = entries.FromLineInput
+	LineLink        = entries.LineLink
+	ListFilter      = entries.ListFilter
+	LogoOf          = entries.LogoOf
+	MatchResult     = entries.MatchResult
+	OpenLine        = entries.OpenLine
+	Operation       = entries.Operation
+	OperationInput  = entries.OperationInput
+	OperationPatch  = entries.OperationPatch
+	Page            = entries.Page
+	Project         = entries.Project
+	ProjectInput    = entries.ProjectInput
+	ProjectPatch    = entries.ProjectPatch
+	Split           = entries.Split
+	SplitInput      = entries.SplitInput
+	StatementInput  = entries.StatementInput
+	StatementView   = entries.StatementView
+	Summary         = entries.Summary
+	Transfer        = entries.Transfer
+	TransferInput   = entries.TransferInput
+	TransferPatch   = entries.TransferPatch
+	TransferRef     = entries.TransferRef
+	UndoPreview     = entries.UndoPreview
+	Nullable[T any] = entries.Nullable[T]
 )
+
+// Set gives a field of a patch a value; nil clears it.
+func Set[T any](v *T) Nullable[T] { return entries.Set(v) }
 
 const (
 	LevelNone    = terms.LevelNone
@@ -38,6 +70,10 @@ const (
 	LevelRead    = terms.LevelRead
 	LevelEdit    = terms.LevelEdit
 	LevelHolder  = terms.LevelHolder
+
+	AccountLogo = entries.AccountLogo
+	PayeeLogo   = entries.PayeeLogo
+	IDsInOrder  = entries.IDsInOrder
 )
 
 // The same values, for errors.Is.

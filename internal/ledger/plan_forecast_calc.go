@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -71,7 +72,7 @@ func forecastLines(accounts []*flow, today, until time.Time) (out []ForecastLine
 // unwritten are the operations that the series has still to write from day to until, day by day. Their
 // amounts and accounts alone are sure: no name is looked up.
 func (se *Series) unwritten(marks []Mark, day, until terms.Date) (out []toWrite, err error) {
-	var ops []*Operation
+	var ops []*entries.Operation
 	for _, d := range se.unheld(marks, day, until) {
 		if ops == nil {
 			if ops, err = drafts(se, d); err != nil {
@@ -242,7 +243,7 @@ func renamed(list []payment, now map[uuid.UUID]uuid.UUID) []payment {
 // is reports that p is on the account of x, to its payee (without one, in its categories) and of
 // about its amount.
 func (p past) is(x payment) bool {
-	if p.account != x.account || !Same(p.payee, x.payee) {
+	if p.account != x.account || !entries.Same(p.payee, x.payee) {
 		return false
 	}
 	if p.payee == nil && (len(x.categories) != len(p.categories) || slices.ContainsFunc(x.categories, func(c uuid.UUID) bool {

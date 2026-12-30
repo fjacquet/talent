@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
@@ -22,7 +23,7 @@ func daysApart(a, b terms.Date) int {
 
 // drafts are the operations of an occurrence of day, checked as far as they can be without the books:
 // one, or the two sides of a transfer.
-func drafts(se *Series, day terms.Date) ([]*Operation, error) {
+func drafts(se *Series, day terms.Date) ([]*entries.Operation, error) {
 	t := se.Template
 	if se.To != nil {
 		if t.Received == nil {
@@ -34,20 +35,20 @@ func drafts(se *Series, day terms.Date) ([]*Operation, error) {
 		if t.Splits != nil {
 			return nil, base.Invalid("splits")
 		}
-		out, in, err := TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: se.Account, To: *se.To,
+		out, in, err := entries.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: se.Account, To: *se.To,
 			Sent: t.Amount, Received: *t.Received, Fee: t.Fee, FeeCategory: t.FeeCategory, Date: day, Note: t.Note,
 			ReceivedNote: t.ReceivedNote}.Drafts()
 		if err == nil && t.Fee != nil {
 			out.Splits[1].Excluded, out.Splits[1].BudgetShift = t.FeeExcluded, t.FeeShift
 		}
-		return []*Operation{&out, &in}, err
+		return []*entries.Operation{&out, &in}, err
 	}
 	if t.Received != nil || t.Fee != nil || t.FeeCategory != nil || t.ReceivedNote != "" || t.FeeExcluded || t.FeeShift != 0 {
 		return nil, base.Invalid("received")
 	}
-	o, err := OperationInput{ID: uuid.NewV7(), Account: se.Account, Amount: t.Amount, OperatedOn: &day, Payee: t.Payee,
+	o, err := entries.OperationInput{ID: uuid.NewV7(), Account: se.Account, Amount: t.Amount, OperatedOn: &day, Payee: t.Payee,
 		Note: t.Note, Splits: slices.Clone(t.Splits)}.Draft()
-	return []*Operation{&o}, err
+	return []*entries.Operation{&o}, err
 }
 
 // namedBy are the categories and payees that the templates name by id.
@@ -96,11 +97,11 @@ func followed(t Template, now map[uuid.UUID]*uuid.UUID, names map[uuid.UUID]stri
 // withIDs is t with the ids that had held, where t says what had is called now.
 func (t Template) withIDs(had, now Template) Template {
 	t.Splits = slices.Clone(t.Splits)
-	if t.FeeCategory != nil && Same(t.FeeCategory, now.FeeCategory) {
+	if t.FeeCategory != nil && entries.Same(t.FeeCategory, now.FeeCategory) {
 		t.FeeCategory = had.FeeCategory
 	}
 	for i := range t.Splits {
-		if i < len(had.Splits) && t.Splits[i].Category != nil && Same(t.Splits[i].Category, now.Splits[i].Category) {
+		if i < len(had.Splits) && t.Splits[i].Category != nil && entries.Same(t.Splits[i].Category, now.Splits[i].Category) {
 			t.Splits[i].Category = had.Splits[i].Category
 		}
 	}
@@ -115,7 +116,7 @@ func (t Template) withIDs(had, now Template) Template {
 
 // checkRepeat checks what needs no book of a series that repeats t by r.
 func checkRepeat(t Template, r Rule, remind int) error {
-	if slices.ContainsFunc(t.Splits, func(l SplitInput) bool { return l.Kind == "adjustment" }) {
+	if slices.ContainsFunc(t.Splits, func(l entries.SplitInput) bool { return l.Kind == "adjustment" }) {
 		return &terms.ErrRule{Code: "adjustment_repeated"}
 	}
 	switch {
@@ -146,7 +147,7 @@ func checkRepeat(t Template, r Rule, remind int) error {
 
 // templateFrom is what a series repeats of an operation, or of the two sides of a transfer, the departure
 // first.
-func templateFrom(ops []*Operation) (Template, error) {
+func templateFrom(ops []*entries.Operation) (Template, error) {
 	out := ops[0]
 	t := Template{Amount: out.Amount, Payee: out.Payee, PayeeID: out.PayeeID, Note: out.Note}
 	for _, l := range out.Splits {
@@ -154,7 +155,7 @@ func templateFrom(ops []*Operation) (Template, error) {
 		case "adjustment":
 			return Template{}, &terms.ErrRule{Code: "adjustment_repeated"}
 		case "category":
-			t.Splits = append(t.Splits, SplitInput{Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note,
+			t.Splits = append(t.Splits, entries.SplitInput{Category: l.Category, Amount: l.Amount, Refund: l.Refund, Note: l.Note,
 				Excluded: l.Excluded, BudgetShift: l.BudgetShift})
 		}
 	}
@@ -306,8 +307,8 @@ func (se Series) endedBefore(from terms.Date, author uuid.UUID) (Series, terms.D
 }
 
 // byDay groups marks, ordered by day, into the occurrences, each with its operations of list.
-func byDay(marks []Mark, list []Operation) (days []occurrence) {
-	at := map[uuid.UUID]*Operation{}
+func byDay(marks []Mark, list []entries.Operation) (days []occurrence) {
+	at := map[uuid.UUID]*entries.Operation{}
 	for i := range list {
 		at[list[i].ID] = &list[i]
 	}
@@ -323,19 +324,19 @@ func byDay(marks []Mark, list []Operation) (days []occurrence) {
 }
 
 // asWritten reports that op still says what the series wrote: nobody changed it apart.
-func asWritten(op, want *Operation) bool {
-	return op.Account == want.Account && base.SameMoney(&op.Amount, &want.Amount) && Same(op.OperatedOn, want.OperatedOn) &&
-		op.BookedOn == nil && op.ValueOn == nil && op.Note == want.Note && Same(op.PayeeID, want.PayeeID) &&
-		slices.EqualFunc(op.Splits, want.Splits, func(x, y Split) bool {
-			return x.Kind == y.Kind && Same(x.Category, y.Category) && base.SameMoney(&x.Amount, &y.Amount) &&
+func asWritten(op, want *entries.Operation) bool {
+	return op.Account == want.Account && base.SameMoney(&op.Amount, &want.Amount) && entries.Same(op.OperatedOn, want.OperatedOn) &&
+		op.BookedOn == nil && op.ValueOn == nil && op.Note == want.Note && entries.Same(op.PayeeID, want.PayeeID) &&
+		slices.EqualFunc(op.Splits, want.Splits, func(x, y entries.Split) bool {
+			return x.Kind == y.Kind && entries.Same(x.Category, y.Category) && base.SameMoney(&x.Amount, &y.Amount) &&
 				x.Refund == y.Refund && x.Note == y.Note &&
 				x.Excluded == y.Excluded && x.BudgetShift == y.BudgetShift
 		})
 }
 
 // sideOn is the operation of list on account; nil without one.
-func sideOn(list []*Operation, account uuid.UUID) *Operation {
-	i := slices.IndexFunc(list, func(o *Operation) bool { return o.Account == account })
+func sideOn(list []*entries.Operation, account uuid.UUID) *entries.Operation {
+	i := slices.IndexFunc(list, func(o *entries.Operation) bool { return o.Account == account })
 	if i < 0 {
 		return nil
 	}
@@ -343,7 +344,7 @@ func sideOn(list []*Operation, account uuid.UUID) *Operation {
 }
 
 // changedApart reports that a side of the day no longer says what was, the series then, wrote.
-func (o occurrence) changedApart(was []*Operation) bool {
+func (o occurrence) changedApart(was []*entries.Operation) bool {
 	for i, op := range o.ops {
 		w := sideOn(was, o.marks[i].Account)
 		if w == nil || !asWritten(op, w) {
@@ -354,7 +355,7 @@ func (o occurrence) changedApart(was []*Operation) bool {
 }
 
 // rewritten is the next version of op, saying what w does.
-func rewritten(op, w *Operation) Operation {
+func rewritten(op, w *entries.Operation) entries.Operation {
 	next := *op
 	next.Version++
 	next.Amount, next.Note, next.Payee, next.PayeeID = w.Amount, w.Note, w.Payee, w.PayeeID
@@ -369,7 +370,7 @@ func rewritten(op, w *Operation) Operation {
 
 // setApart reports that o, the occurrence of day, is no longer what its series writes, want. A series that
 // writes nothing sets none apart.
-func setApart(o *Operation, want []*Operation, day terms.Date) bool {
+func setApart(o *entries.Operation, want []*entries.Operation, day terms.Date) bool {
 	w := sideOn(want, o.Account)
 	if w == nil {
 		return want != nil
@@ -381,6 +382,6 @@ func setApart(o *Operation, want []*Operation, day terms.Date) bool {
 
 // confirmsItself reports that op, of a series that confirms from from on, is to confirm by today. One given
 // a day of the bank is a person's to confirm.
-func confirmsItself(op *Operation, from, today terms.Date) bool {
+func confirmsItself(op *entries.Operation, from, today terms.Date) bool {
 	return op != nil && op.State == "planned" && op.BookedOn == nil && op.Effective() <= today && op.Effective() >= from
 }

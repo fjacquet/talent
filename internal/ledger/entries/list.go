@@ -1,4 +1,4 @@
-package ledger
+package entries
 
 import (
 	"context"
@@ -292,7 +292,7 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 			}
 		}
 		if f.Budget != nil {
-			if f.splits, err = s.CountedSplitsTx(ctx, tx, *f.Budget, f.Line, f.Date, q.counted); err != nil {
+			if f.splits, err = s.budgets.CountedSplits(ctx, tx, *f.Budget, f.Line, f.Date, q.counted); err != nil {
 				return err
 			}
 			w.Args[q.splitsAt] = f.splits

@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
@@ -151,7 +152,7 @@ func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) 
 	side := sideName(e.spent)
 	for _, category := range wanted {
 		for i, l := range lines {
-			if l.Side != side || !Same(l.Category, category) {
+			if l.Side != side || !entries.Same(l.Category, category) {
 				continue
 			}
 			k := l.periodAt(e.day) + e.shift

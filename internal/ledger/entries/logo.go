@@ -1,4 +1,4 @@
-package ledger
+package entries
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 // LogoOf names what carries a logo.
 type LogoOf string
 
-// The two things that have a logo.
+// AccountLogo and PayeeLogo are the two things that have a logo.
 const (
 	AccountLogo LogoOf = "account_id"
 	PayeeLogo   LogoOf = "payee_id"
