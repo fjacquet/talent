@@ -83,17 +83,6 @@ type Schedule struct {
 // Replayed reports that a creation was already done and nothing was written.
 func (s Schedule) Replayed() bool { return s.replayed }
 
-// ScheduleRef says which occurrence of which series an operation is. It is computed for who asks and
-// never kept in the history.
-type ScheduleRef struct {
-	ID uuid.UUID `json:"id"`
-	// Day is the day of the rule, which the operation may have left.
-	Day    Date `json:"day"`
-	Remind int  `json:"remind_days"`
-	// Apart: still planned, and no longer what the series writes.
-	Apart bool `json:"apart,omitempty"`
-}
-
 // series is a row of schedule, as the history and the export keep it.
 type series struct {
 	ID        uuid.UUID  `json:"id"`

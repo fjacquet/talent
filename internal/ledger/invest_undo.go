@@ -11,14 +11,6 @@ import (
 
 // Undoing an action on movements: they and their operation go back together.
 
-// UndoneTrade is the movement an undo acts on, in short.
-type UndoneTrade struct {
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Day      Date   `json:"day"`
-	Quantity string `json:"quantity"`
-}
-
 type tradeStep struct {
 	id              uuid.UUID
 	current, target *Trade

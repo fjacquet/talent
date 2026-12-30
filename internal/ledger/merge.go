@@ -42,16 +42,6 @@ type merged struct {
 	owner uuid.UUID
 }
 
-// UndoneMerge is the merge an undo would take back.
-type UndoneMerge struct {
-	Kind string `json:"kind"`
-	From string `json:"from"`
-	Into string `json:"into"`
-	// The names of a starting category in each language, as Category has them.
-	FromNames map[string]string `json:"from_names,omitempty"`
-	IntoNames map[string]string `json:"into_names,omitempty"`
-}
-
 func payeeName(ctx context.Context, tx pgx.Tx, id uuid.UUID) (name string, shared bool, err error) {
 	err = tx.QueryRow(ctx, "SELECT name, shared FROM payee WHERE space_id = "+curSpace+" AND id = $1 AND merged_into IS NULL"+
 		" AND (shared OR owner_id = "+curUser+")", id).Scan(&name, &shared)

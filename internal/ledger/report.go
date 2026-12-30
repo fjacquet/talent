@@ -19,11 +19,6 @@ import (
 
 // The reports: what was spent and received, by what, and what the accounts were worth over time.
 
-// spentSide says on which side a category line s is, c being its category (grand-livre.md). A category
-// of one sense keeps its lines on its side; for "both" and no category the sign decides, and refund
-// reverses it.
-const spentSide = "CASE c.sense WHEN 'expense' THEN true WHEN 'income' THEN false ELSE (s.amount < 0) <> s.refund END"
-
 // SpendingQuery selects the posted lines of a report and says how to group them.
 type SpendingQuery struct {
 	From, To Date
@@ -272,11 +267,6 @@ type NetWorthQuery struct {
 
 // The day an account was closed, in the space's time zone.
 const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + curSpace + "))::date"
-
-// counted are the accounts the caller sees, with their level x and their view v of each.
-const counted = ` FROM account a
-	JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = ` + curUser + `
-	LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = ` + curUser
 
 // scope keeps the accounts of a line of the net worth: the one asked for, whose id is then the
 // parameter n, else those in the total.
