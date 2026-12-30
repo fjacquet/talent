@@ -1805,6 +1805,8 @@
   "marketCurvePeriod": "Période de la bourse en {{currency}}",
   "marketCurveLabel": "Courbe de la valeur des titres en {{currency}}, du {{from}} au {{to}}.",
   "marketCurveNote": "Cette courbe dit une valeur : elle monte aussi quand vous achetez.",
+  "marketsTitle": "Les marchés",
+  "marketsClose": "Dernière clôture",
   "marketTitle": "Ma bourse",
   "marketValue": "Valeur",
   "marketGain": "Gain",

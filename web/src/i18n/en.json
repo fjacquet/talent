@@ -1805,6 +1805,8 @@
   "marketCurvePeriod": "Period of the investments in {{currency}}",
   "marketCurveLabel": "Curve of the value of the securities in {{currency}}, from {{from}} to {{to}}.",
   "marketCurveNote": "This curve shows a value: it also goes up when you buy.",
+  "marketsTitle": "The markets",
+  "marketsClose": "Last close",
   "marketTitle": "My investments",
   "marketValue": "Value",
   "marketGain": "Gain",

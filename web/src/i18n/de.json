@@ -1805,6 +1805,8 @@
   "marketCurvePeriod": "Zeitraum der Anlagen in {{currency}}",
   "marketCurveLabel": "Kurve des Werts der Wertschriften in {{currency}}, vom {{from}} bis {{to}}.",
   "marketCurveNote": "Diese Kurve zeigt einen Wert: Sie steigt auch, wenn Sie kaufen.",
+  "marketsTitle": "Die Märkte",
+  "marketsClose": "Letzter Schlusskurs",
   "marketTitle": "Meine Anlagen",
   "marketValue": "Wert",
   "marketGain": "Gewinn",

@@ -1211,13 +1211,22 @@ h4 {
   stroke: currentColor;
 }
 
-.mover {
+.mover,
+.index {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
   min-height: 44px;
   overflow-wrap: anywhere;
+}
+
+.index {
+  grid-template-columns: minmax(0, 1fr) 5.5rem minmax(5.5rem, auto);
+}
+
+.index .spark {
+  margin: 0;
 }
 
 .change {

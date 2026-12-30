@@ -207,3 +207,33 @@ test('the securities block is on the phone with securities, says the value of it
   await expect(situation(page)).toBeVisible()
   await expect(market(page)).toHaveCount(0)
 })
+
+test('the markets appear once the server has them, and are absent when it has none or fails', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  await account(page, await spaceId(page), 'Courant', 'CHF', '100')
+  const index = (symbol: string, name: string, ratio: string) => ({
+    symbol, name, ratio, day: day(-1), closes: [{ day: day(-2), price: '100' }, { day: day(-1), price: '101' }],
+  })
+  const markets = [index('^A', 'Indice un', '0.004000'), index('^B', 'Indice deux', '-0.002000'), index('C-USD', 'Indice trois', '0.021000')]
+  let asked = 0
+  await page.route('**/markets', (route) => route.fulfill({ json: asked++ ? { pending: false, markets } : { pending: true, markets: [] } }))
+  await page.goto('/')
+  const card = page.getByRole('region', { name: 'Les marchés' })
+  await expect(card).toContainText('Dernière clôture', { timeout: 15_000 })
+  await expect(card).toContainText(day(-1).split('-').reverse().join('.'))
+  await expect(card.getByRole('listitem')).toHaveText([/Indice un.*Hausse \+0,4\s%/, /Indice deux.*Baisse .0,2\s%/, /Indice trois.*\+2,1\s%/])
+  await expect(card.getByRole('link', { name: 'Cours fournis par Yahoo Finance' })).toBeVisible()
+  await accessible(page, 'home with the markets')
+
+  const problem = (status: number, code: string) => ({ status, contentType: 'application/problem+json', body: JSON.stringify({ type: 'about:blank', title: '', status, code }) })
+  for (const answer of [{ json: { pending: false, markets: [] } }, problem(500, 'internal'), problem(404, 'not_found')]) {
+    await page.unroute('**/markets')
+    await page.route('**/markets', (route) => route.fulfill(answer))
+    const read = page.waitForResponse('**/markets')
+    await page.reload()
+    await read
+    await expect(situation(page)).toBeVisible()
+    await expect(card).toHaveCount(0)
+    await expect(page.getByText('ne sont peut-être plus à jour')).toHaveCount(0)
+  }
+})
