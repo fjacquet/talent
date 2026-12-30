@@ -43,7 +43,8 @@ type Claim struct {
 	Parts    []ClaimPart `json:"parts"`
 }
 
-func (c Claim) open() bool { return !c.Closed && c.Left.Amount.Sign() > 0 }
+// Open reports a claim that still waits for money.
+func (c Claim) Open() bool { return !c.Closed && c.Left.Amount.Sign() > 0 }
 
 // ClaimPart is what one money entry paid back of one claim.
 type ClaimPart struct {
@@ -85,7 +86,8 @@ type paidPart struct {
 	entry money.Money
 }
 
-func less(a, b money.Money) money.Money {
+// Less is the smaller of two amounts in one currency.
+func Less(a, b money.Money) money.Money {
 	if a.Amount.Cmp(&b.Amount) <= 0 {
 		return a
 	}
@@ -114,7 +116,7 @@ func settle(claims []Claim, parts []paidPart) error {
 		if err != nil {
 			return err
 		}
-		p.Amount = less(p.Amount, less(rest, left))
+		p.Amount = Less(p.Amount, Less(rest, left))
 		if p.Amount.Amount.Sign() <= 0 {
 			continue
 		}
@@ -136,16 +138,16 @@ func settle(claims []Claim, parts []paidPart) error {
 	return nil
 }
 
-// noTransfer says that the operation alias is not a side of a transfer.
-func noTransfer(alias string) string {
+// NoTransfer says that the operation alias is not a side of a transfer.
+func NoTransfer(alias string) string {
 	return " AND NOT EXISTS (SELECT FROM split x WHERE x.space_id = " + alias + ".space_id AND x.operation_id = " +
 		alias + ".id AND x.kind = 'transfer')"
 }
 
-// claims is the one reading of what is expected: the claims of the expenses that the caller reads,
-// oldest first, with the parts of the money entries that they read too. The entry without, if any, is
-// left out, as if it had paid nothing.
-func (s *Service) claims(ctx context.Context, tx pgx.Tx, without uuid.UUID) (out []Claim, err error) {
+// ClaimsTx is the one reading of what is expected: the claims of the expenses that the caller reads, oldest
+// first, with the parts of the money entries that they read too. The entry without, if any, is left out, as if
+// it had paid nothing. It filters by what the caller reads itself.
+func (s *Service) ClaimsTx(ctx context.Context, tx pgx.Tx, without uuid.UUID) (out []Claim, err error) {
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, coalesce(e.name, ''), t.id, coalesce(t.name, ''),
 		o.currency, least(c.amount, -o.amount)::text, c.closed_at IS NOT NULL
 		FROM claim c
@@ -153,7 +155,7 @@ func (s *Service) claims(ctx context.Context, tx pgx.Tx, without uuid.UUID) (out
 		LEFT JOIN payee e ON e.space_id = o.space_id AND e.id = o.payee_id
 		LEFT JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
 		LEFT JOIN payee t ON t.space_id = f.space_id AND t.id = coalesce(f.merged_into, f.id)
-		WHERE c.space_id = `+base.CurSpace+` AND o.state = 'posted' AND o.amount < 0`+noTransfer("o")+s.db.Readable("o")+`
+		WHERE c.space_id = `+base.CurSpace+` AND o.state = 'posted' AND o.amount < 0`+NoTransfer("o")+s.db.Readable("o")+`
 		ORDER BY o.op_date, o.id`)
 	if err != nil {
 		return nil, err
@@ -179,7 +181,7 @@ func (s *Service) claims(ctx context.Context, tx pgx.Tx, without uuid.UUID) (out
 		FROM claim_part p
 		JOIN operation r ON r.space_id = p.space_id AND r.id = p.refund_id AND r.account_id = p.refund_account_id
 		WHERE p.space_id = `+base.CurSpace+` AND p.refund_id <> $1 AND r.state = 'posted' AND r.amount > 0`+
-		noTransfer("r")+s.db.Readable("r")+s.db.Readable("p")+`
+		NoTransfer("r")+s.db.Readable("r")+s.db.Readable("p")+`
 		ORDER BY p.operation_id, r.op_date, r.id`, without)
 	if err != nil {
 		return nil, err
@@ -206,13 +208,13 @@ func (s *Service) claims(ctx context.Context, tx pgx.Tx, without uuid.UUID) (out
 func (s *Service) Claims(ctx context.Context, who store.Who, all bool) (out ClaimBook, err error) {
 	out = ClaimBook{Claims: []Claim{}, Totals: []money.Money{}}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		list, err := s.claims(ctx, tx, uuid.Nil())
+		list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
 		if err != nil {
 			return err
 		}
 		totals := map[string]money.Money{}
 		for _, c := range list {
-			if c.open() {
+			if c.Open() {
 				sum, ok := totals[c.Left.Currency]
 				if !ok {
 					sum = c.Left
@@ -221,7 +223,7 @@ func (s *Service) Claims(ctx context.Context, who store.Who, all bool) (out Clai
 				}
 				totals[c.Left.Currency] = sum
 			}
-			if all || c.open() {
+			if all || c.Open() {
 				out.Claims = append(out.Claims, c)
 			}
 		}
@@ -265,7 +267,7 @@ func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UU
 		if err != nil {
 			return err
 		}
-		list, err := s.claims(ctx, tx, uuid.Nil())
+		list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
 		if err != nil {
 			return err
 		}
@@ -285,7 +287,7 @@ func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UU
 			return nil
 		}
 		// What is left is told without this entry, which its new links replace.
-		others, err := s.claims(ctx, tx, id)
+		others, err := s.ClaimsTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -294,7 +296,7 @@ func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UU
 			return err
 		}
 		for _, c := range others {
-			if c.Amount.Currency == o.Amount.Currency && mine(c.Account) && (c.open() || linked[c.Operation]) {
+			if c.Amount.Currency == o.Amount.Currency && mine(c.Account) && (c.Open() || linked[c.Operation]) {
 				out.Candidates = append(out.Candidates, c)
 			}
 		}
@@ -381,7 +383,7 @@ func (s *Service) SetRefund(ctx context.Context, who store.Who, id uuid.UUID, li
 		if !moneyEntry(o) {
 			return base.Conflict("invalid_state")
 		}
-		list, err := s.claims(ctx, tx, id)
+		list, err := s.ClaimsTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -472,14 +474,15 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *Opera
 	return s.ApplyTx(ctx, tx, seq, "update", o, &next, 0)
 }
 
-// lateClaims are the open claims of the accounts ids that have waited long.
-func (s *Service) lateClaims(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
-	list, err := s.claims(ctx, tx, uuid.Nil())
+// LateClaimsTx are the open claims of the accounts ids that have waited long, among those that the caller
+// reads.
+func (s *Service) LateClaimsTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
+	list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err
 	}
 	since := base.AddDays(today, -claimLate)
 	return slices.DeleteFunc(list, func(c Claim) bool {
-		return !c.open() || c.On >= since || !slices.Contains(ids, c.Account)
+		return !c.Open() || c.On >= since || !slices.Contains(ids, c.Account)
 	}), nil
 }

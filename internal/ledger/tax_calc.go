@@ -339,8 +339,8 @@ func taxMoves(trades []Trade, start terms.Date) []TaxMove {
 func expectedBack(claims []Claim, spent map[uuid.UUID]money.Money) (expected []money.Money, outOfRange []string) {
 	var sums taxSums
 	for _, c := range claims {
-		if part, ok := spent[c.Operation]; ok && c.open() && part.Amount.Sign() > 0 {
-			sums.add(less(c.Left, part))
+		if part, ok := spent[c.Operation]; ok && c.Open() && part.Amount.Sign() > 0 {
+			sums.add(Less(c.Left, part))
 		}
 	}
 	return sums.totals()

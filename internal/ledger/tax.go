@@ -214,7 +214,7 @@ func (s *Service) taxContributions(ctx context.Context, tx pgx.Tx, year int) ([]
 // one amount per currency. Of an expense split over several categories, no more than their part counts.
 func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, from, to terms.Date, accounts, categories []uuid.UUID) (
 	expected []money.Money, outOfRange []string, err error) {
-	list, err := s.claims(ctx, tx, uuid.Nil())
+	list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, nil, err
 	}
