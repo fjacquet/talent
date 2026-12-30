@@ -1,6 +1,6 @@
 // The market indices shipped with the program: their change at the last close and about a month of them.
 // A level of an index is not an amount and is not shown.
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { components } from '../api/schema'
@@ -12,14 +12,24 @@ import { Spark } from '../ui/Spark'
 /** How often and how many times a card that is being asked for is read again. */
 const again = { every: 5000, times: 12 }
 
+type Read = components['schemas']['Markets'] & { reads: number }
+
+/** What is kept after a reading, answer being absent when it failed; reads counts those of this pending spell. */
+export function reading(last: Read | undefined, answer?: components['schemas']['Markets']): Read {
+  const kept = answer ?? last ?? { pending: false, markets: [] }
+  return { ...kept, reads: kept.pending ? (last?.pending ? last.reads : 0) + 1 : 0 }
+}
+
 const marketsQuery = (space: string) => ({
   queryKey: ['markets', space],
-  // A card that cannot be read is absent: it never says that the figures on screen may be old.
-  queryFn: async (): Promise<components['schemas']['Markets']> => {
+  // A card that cannot be read is absent, or stays as shown: it never says that the figures on screen may be old.
+  queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: readonly unknown[] }) => {
+    const last = () => client.getQueryData<Read>(queryKey)
     try {
-      return (await api.GET('/spaces/{space}/markets', { params: { path: { space } } })).data!
+      const { data } = await api.GET('/spaces/{space}/markets', { params: { path: { space } } })
+      return reading(last(), data)
     } catch {
-      return { pending: false, markets: [] }
+      return reading(last())
     }
   },
 })
@@ -29,7 +39,7 @@ export function Markets() {
   const { space } = useSession()
   const { data } = useQuery({
     ...marketsQuery(space.id),
-    refetchInterval: (query) => (query.state.data?.pending && query.state.dataUpdateCount <= again.times ? again.every : false),
+    refetchInterval: (query) => (query.state.data?.pending && query.state.data.reads <= again.times ? again.every : false),
   })
   if (!data?.markets.length) return null
   const latest = data.markets.map((m) => m.day).sort().at(-1)!

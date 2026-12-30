@@ -9982,6 +9982,19 @@ export interface components {
                 /** Format: uuid */
                 trade_id?: string;
             };
+            /** @description What the quantity held today moved between the last two prices; absent when not known */
+            move?: {
+                change: components["schemas"]["Money"];
+                /** @description Value at the price before */
+                before: components["schemas"]["Money"];
+                /** @description Last price over the one before, minus one, six decimals */
+                ratio: string;
+                /**
+                 * Format: date
+                 * @description Day of the last price
+                 */
+                day: string;
+            };
             trades: components["schemas"]["Trade"][];
             prices: {
                 /** Format: date */

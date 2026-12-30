@@ -12,6 +12,7 @@ import { markets } from '../invest/sums'
 import { yearBefore } from '../reports/NetWorth'
 import { Change } from '../ui/Change'
 import { Pending } from '../ui/Pending'
+import { knownDays } from '../ui/points'
 import { Spark } from '../ui/Spark'
 
 export function MarketBlock({ accounts }: { accounts: Account[] }) {
@@ -27,6 +28,9 @@ export function MarketBlock({ accounts }: { accounts: Account[] }) {
   const notes = [unpriced && t('marketUnpriced', { count: unpriced }), left && t('withoutBalanceOnly', { count: left })]
     .filter(Boolean)
     .join(' · ')
+  const pointsOf = (currency: string) =>
+    history.data?.currencies.find((l) => l.currency === currency)?.points.map((p) => ({ day: p.date, value: p.balance?.amount })) ?? []
+  const drawn = list.some((m) => knownDays(pointsOf(m.currency)) > 1)
   return (
     <section className="home-market" aria-labelledby="home-market">
       <div className="section-head">
@@ -47,9 +51,7 @@ export function MarketBlock({ accounts }: { accounts: Account[] }) {
                   <Change ratio={m.moved} /> <span className="hint">{t('marketSincePrice')}</span>
                 </p>
               )}
-              <Spark
-                points={history.data?.currencies.find((l) => l.currency === m.currency)?.points.map((p) => ({ day: p.date, value: p.balance?.amount })) ?? []}
-              />
+              <Spark points={pointsOf(m.currency)} />
               {m.movers.length > 0 && (
                 <ul className="list">
                   {m.movers.map((p) => (
@@ -62,6 +64,7 @@ export function MarketBlock({ accounts }: { accounts: Account[] }) {
               )}
             </div>
           ))}
+          {drawn && <p className="hint">{t('marketCurveNote')}</p>}
           {notes && <p className="hint">{notes}</p>}
         </div>
       )}

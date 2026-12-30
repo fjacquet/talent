@@ -20,10 +20,11 @@ async function books(page: Page, server: Parameters<typeof start>[1]) {
   return { space, courant, c: await categories(page, space) }
 }
 
+// Bought yesterday: the history starts at the first movement, and one day is no curve.
 async function securities(page: Page, space: string) {
   const broker = (await account(page, space, 'Courtage', 'CHF', '5000', 'invest')).id
   const holding = (await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id: broker, name: 'Fonds Exemple', symbol: 'FEX', nature: 'security', currency: 'CHF' })).id
-  await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day: day(), kind: 'buy', quantity: '10', amount: { amount: '1000', currency: 'CHF' } })
+  await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day: day(-1), kind: 'buy', quantity: '10', amount: { amount: '1000', currency: 'CHF' } })
   await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: day(-1), price: '125' })
   await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: day(), price: '130' })
   return holding
@@ -198,6 +199,7 @@ test('the securities block is on the phone with securities, says the value of it
   await page.reload()
   await expect(market(page)).toContainText(amount('1 300,00 CHF'))
   await expect(market(page).locator('.spark polyline')).not.toHaveCount(0)
+  await expect(market(page)).toContainText('elle monte aussi quand vous achetez')
   await page.goto('/portfolio')
   await expect(page.locator('.history-card')).toContainText(amount('1 300,00 CHF'))
   await expect(page.locator('.market')).not.toContainText(amount('1 300,00 CHF'))

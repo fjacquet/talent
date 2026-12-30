@@ -4835,13 +4835,13 @@ label.position.pick {
 }
 
 .breakdown .name {
+  line-height: 44px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .breakdown a.name {
-  line-height: 44px;
   color: var(--link);
 }
 

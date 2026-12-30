@@ -192,7 +192,8 @@ test('a currency at zero has no curve and keeps its figures', async ({ page, ser
   const space = await spaceId(page)
   await account(page, space, 'Courant', 'CHF', '1000')
   await account(page, space, 'Vacances', 'EUR', '0')
-  await toScreen(page, '/')
+  // Made by the API under the page already open on "/": only a reload reads them.
+  await page.reload()
   const rows = page.locator('.sit-rows li')
   await expect(rows).toHaveCount(2)
   const euros = rows.filter({ hasText: 'EUR' })

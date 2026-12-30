@@ -35,9 +35,10 @@ export function MarketCurve({ currency, children }: { currency: string; children
         <Pending queries={[report]} />
       </>
     )
-  const points = report.data.currencies.find((l) => l.currency === currency)?.points.map((p) => ({ day: p.date, value: p.balance?.amount }))
+  const line = report.data.currencies.find((l) => l.currency === currency)
+  const points = line?.points.map((p) => ({ day: p.date, value: p.balance?.amount }))
   // A year of less than two days is no curve; a shorter period keeps the card, to get back from it.
-  if (!points?.some((p) => p.value !== undefined) || (period === 'year' && knownDays(points) < 2)) return children(false)
+  if (!line || !points?.some((p) => p.value !== undefined) || (period === 'year' && knownDays(points) < 2)) return children(false)
   const day = (date: string) => dateText(date, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' })
   return (
     <>
@@ -61,7 +62,13 @@ export function MarketCurve({ currency, children }: { currency: string; children
           say={(value) => <Money value={value} currency={currency} emphasis />}
           text={(value) => formatMoney({ amount: value, currency }, i18n.language)}
           tick={moneyTick(i18n.language)}
-        />
+        >
+          {(_, to) => {
+            // A day's figure leaves out the holdings without a price then: they are named.
+            const names = line.points.find((p) => p.date === to)?.unpriced
+            return names && <p className="hint">{t('unpriced', { what: names.join(', ') })}</p>
+          }}
+        </Curve>
         <p className="hint">{t('marketCurveNote')}</p>
       </Card>
     </>

@@ -547,7 +547,7 @@ func TestNetWorthTellsSecuritiesApart(t *testing.T) {
 	broker, err := b.CreateAccount(ctx, b.David, in)
 	b.must(err)
 	h := b.holding(b.David, broker.ID, "Sample Fund", "SMPL", "CHF")
-	b.trade(b.David, deal(h, "2026-02-02", "in", "3", "", ""))
+	b.trade(b.David, deal(h, "2026-02-02", "in", "3", "1.00", ""))
 	b.must(b.SetPrice(ctx, b.David, h.ID, "2026-03-02", "100"))
 	b.trade(b.David, deal(h, "2026-04-02", "out", "3", "", ""))
 
@@ -564,7 +564,7 @@ func TestNetWorthTellsSecuritiesApart(t *testing.T) {
 func TestNetWorthOfSecuritiesAlone(t *testing.T) {
 	b, h := investBook(t) // the clock says 2026-04-15; Bruno edits the joint account
 	held := func(h ledger.Holding, price string) {
-		b.trade(b.Alice, deal(h, "2026-02-02", "in", "1", "", ""))
+		b.trade(b.Alice, deal(h, "2026-02-02", "in", "1", "1.00", ""))
 		b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-01", price))
 	}
 	held(h, "10")

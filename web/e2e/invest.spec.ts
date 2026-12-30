@@ -174,7 +174,7 @@ test('securities: every account on one page, as rows on a phone and as a sorted 
   const holding = async (account_id: string, name: string, symbol: string, currency: string) =>
     (await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id, name, symbol, nature: 'security', currency })).id
   const buy = async (holding_id: string, quantity: string, amount: string, currency: string) =>
-    call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id, day: day(), kind: 'buy', quantity, amount: { amount, currency } })
+    call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id, day: day(-1), kind: 'buy', quantity, amount: { amount, currency } })
   const broker = (await account(page, space, 'Courtage', 'CHF', '5000', 'invest')).id
   const savings = (await account(page, space, 'Placements', 'CHF', '5000', 'invest')).id
   const fund = await holding(broker, 'Fonds Exemple', 'FEX', 'CHF')

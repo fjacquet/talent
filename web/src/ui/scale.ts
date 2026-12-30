@@ -38,7 +38,15 @@ export function monthMarks(days: string[], most: number): { day: string; label: 
   let step = to > shiftMonth(from, 24) ? 12 : 1
   for (;;) {
     const marks = firsts.filter((day) => month(day) % step === 0)
-    if (marks.length <= most) return marks.map((day) => ({ day, label: step < 12 ? 'month' : 'year' }))
+    // A drawing narrower than its scale asks less than none.
+    if (marks.length <= Math.max(0, most)) return marks.map((day) => ({ day, label: step < 12 ? 'month' : 'year' }))
     step = step < 4 ? step + 1 : step === 4 ? 6 : step === 6 ? 12 : step + 12
   }
 }
+
+/**
+ * The middle of words of that width said about at: moved inwards so that they stay between from and to, and
+ * never off the drawing on the left when they are wider than that.
+ */
+export const centred = (at: number, width: number, from: number, to: number) =>
+  Math.max(width / 2, Math.min(to - width / 2, Math.max(from + width / 2, at)))

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { carried } from './points'
-import { moneyTick, monthMarks, ticks } from './scale'
+import { centred, moneyTick, monthMarks, ticks } from './scale'
 
 const days = (from: string, to: string) => carried([{ day: from, value: '1' }], from, to).map((p) => p.day)
 const marked = (from: string, to: string, most: number) => monthMarks(days(from, to), most).map((m) => m.day)
@@ -60,4 +60,16 @@ it('writes the scale of amounts, and none while they are hidden', () => {
   vi.stubGlobal('document', { documentElement: { dataset: { amounts: 'hidden' } } })
   expect(moneyTick('en')).toBeUndefined()
   vi.unstubAllGlobals()
+})
+
+it('keeps the words of a peak inside the drawing, however wide', () => {
+  expect(centred(150, 200, 60, 340)).toBe(160)
+  expect(centred(330, 100, 60, 340)).toBe(290)
+  expect(centred(200, 100, 60, 340)).toBe(200)
+  // Wider than the room beside the scale: over it rather than off the drawing.
+  expect(centred(200, 320, 60, 340)).toBe(180)
+})
+
+it('marks nothing on a drawing narrower than its scale', () => {
+  expect(marked('2025-01-01', '2026-01-01', -1)).toEqual([])
 })

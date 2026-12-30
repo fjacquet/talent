@@ -147,10 +147,38 @@ func TestReadingPositionsChoosesListings(t *testing.T) {
 			ledger.HoldingPatch{ISIN: &isin}); err != nil {
 			t.Fatal(err)
 		}
+		// A listing is judged by a price of the books: without one nothing is searched.
+		if err := s.ledger.SetPrice(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]), "2026-02-02", "2"); err != nil {
+			t.Fatal(err)
+		}
 		res := s.clients[holder].do("GET", s.fill(path, holder), "")
 		s.ledger.WaitQuotes()
 		if res.Code != http.StatusOK || source.searched.Load() != want {
 			t.Errorf("%s: %d, searched %d times", path, res.Code, source.searched.Load())
 		}
 	}
+}
+
+// A holding with two recent prices says its move, which the description of the API must allow.
+func TestHoldingSaysItsMove(t *testing.T) {
+	s := newStage(t, false)
+	c := s.clients[holder]
+	var alice store.Who
+	if err := s.db.Super.QueryRow(context.Background(), "SELECT space_id, user_id FROM talent.account_access WHERE account_id = $1",
+		s.values["private"]).Scan(&alice.Space, &alice.User); err != nil {
+		t.Fatal(err)
+	}
+	// Yesterday and today, whatever the real day: an old price has no move.
+	now := time.Now().UTC()
+	for i, price := range []string{"2", "3"} {
+		day := ledger.Date(now.AddDate(0, 0, i-1).Format(time.DateOnly))
+		if err := s.ledger.SetPrice(context.Background(), alice, uuid.MustParse(s.values["jointHolding"]), day, price); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := c.want(c.do("GET", s.fill("/spaces/{space}/holdings/{jointHolding}", holder), ""), http.StatusOK)
+	if got["move"] == nil {
+		t.Errorf("no move: %v", got)
+	}
+	s.ledger.WaitQuotes()
 }

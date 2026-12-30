@@ -6,7 +6,7 @@ import { dateText, shiftDate } from '../lib/dateInput'
 import { D } from '../money/money'
 import { Layers } from './Layers'
 import { drawn, knownDays, nearest, peaks, pointOn, type Point } from './points'
-import { monthMarks, ticks } from './scale'
+import { centred, monthMarks, ticks } from './scale'
 import { useWidth } from './useWidth'
 
 const margin = 6
@@ -116,11 +116,6 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
   // A bar stands for its month, so its mark does too, whatever the day of its point.
   const months = bars ? points.map((p) => `${p.day.slice(0, 7)}-01`) : points.map((p) => p.day)
   const monthX = (date: string) => (bars ? left + (months.indexOf(date) + 0.5) * slot : x(date))
-  // Words go inwards near the edges, so that none leaves the drawing.
-  const anchor = (at: number, words: string) => {
-    const half = (words.length * letter) / 2
-    return at - half < left ? 'start' : at + half > width ? 'end' : 'middle'
-  }
   // The minus sign of the amounts, as Money writes it.
   const signed = (words: string) => words.replace('-', '−')
   // Above its point for the highest, below for the lowest: the two never meet.
@@ -131,7 +126,7 @@ export function Curve({ label, points, say, text, when, percent, approximate, ma
     return (
       <>
         <circle className="top" cx={cx} cy={cy} r={4} />
-        <text className="peak" x={cx} y={cy + dy} textAnchor={anchor(cx, words)}>{words}</text>
+        <text className="peak" x={centred(cx, words.length * letter, left, width)} y={cy + dy} textAnchor="middle">{words}</text>
       </>
     )
   }
