@@ -516,12 +516,12 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 		return nil, err
 	}
 	for i := range list {
-		t, err := s.loanTerms(ctx, tx, list[i].Account, currencies[i])
+		t, err := s.LoanTermsTx(ctx, tx, list[i].Account, currencies[i])
 		if err != nil {
 			return nil, err
 		}
 		list[i].LoanTerms = *t
-		records, err := loanRecords(ctx, tx, list[i].Account)
+		records, err := LoanRecordsTx(ctx, tx, list[i].Account)
 		if err != nil {
 			return nil, err
 		}

@@ -147,7 +147,7 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		for i, a := range accounts {
 			ids[i] = a.id
 		}
-		if out.Loans, err = s.loansDue(ctx, tx, ids, today); err != nil {
+		if out.Loans, err = s.LoansDueTx(ctx, tx, ids, today); err != nil {
 			return err
 		}
 		out.Claims, err = s.LateClaimsTx(ctx, tx, ids, today)

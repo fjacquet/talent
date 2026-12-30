@@ -134,7 +134,9 @@ type loanRecord struct {
 	Stands  bool
 }
 
-func loanRecords(ctx context.Context, tx pgx.Tx, account uuid.UUID) ([]loanRecord, error) {
+// LoanRecordsTx reads what was recorded of the instalments of a loan account. It does not check rights: the
+// account must be one that the caller reads.
+func LoanRecordsTx(ctx context.Context, tx pgx.Tx, account uuid.UUID) ([]loanRecord, error) {
 	there := func(id string) string {
 		return `EXISTS (SELECT FROM operation o WHERE o.space_id = r.space_id AND o.id = ` + id +
 			` AND o.account_id = r.account_id AND o.state <> 'cancelled')`
@@ -159,8 +161,9 @@ func recordedMonths(records []loanRecord) map[string]bool {
 	return done
 }
 
-// loanTerms reads the terms of the loan account, nil when none are set.
-func (s *Service) loanTerms(ctx context.Context, tx pgx.Tx, account uuid.UUID, currency string) (*LoanTerms, error) {
+// LoanTermsTx reads the terms of the loan account, nil when none are set. It does not check rights: the
+// account must be one that the caller reads.
+func (s *Service) LoanTermsTx(ctx context.Context, tx pgx.Tx, account uuid.UUID, currency string) (*LoanTerms, error) {
 	t := &LoanTerms{}
 	var insurance string
 	err := tx.QueryRow(ctx, `SELECT kind, every_months, first_on::text, coalesce(instalments, 0), insurance::text,
@@ -238,8 +241,8 @@ func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min 
 	return a, s.db.Require(ctx, tx, id, min)
 }
 
-// dueOf is the capital still due on the loan account a, never less than nothing.
-func dueOf(a accounts.Account) (money.Money, error) {
+// DueOf is the capital still due on the loan account a, never less than nothing.
+func DueOf(a accounts.Account) (money.Money, error) {
 	if a.Balance == nil {
 		return money.Money{}, &terms.ErrRule{Code: "amount_range"}
 	}
@@ -258,13 +261,13 @@ func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (o
 		if err != nil {
 			return err
 		}
-		if out.Capital, err = dueOf(a); err != nil {
+		if out.Capital, err = DueOf(a); err != nil {
 			return err
 		}
-		if out.Terms, err = s.loanTerms(ctx, tx, account, a.Currency); err != nil || out.Terms == nil {
+		if out.Terms, err = s.LoanTermsTx(ctx, tx, account, a.Currency); err != nil || out.Terms == nil {
 			return err
 		}
-		records, err := loanRecords(ctx, tx, account)
+		records, err := LoanRecordsTx(ctx, tx, account)
 		if err != nil {
 			return err
 		}
@@ -322,8 +325,8 @@ func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a accounts.Accou
 	return list, err
 }
 
-// check verifies the terms of a loan in currency.
-func (in *LoanInput) check(currency string) error {
+// Check verifies the terms of a loan in currency.
+func (in *LoanInput) Check(currency string) error {
 	switch {
 	case in.Kind != "fixed" && in.Kind != "interest":
 		return base.Invalid("kind")
@@ -373,7 +376,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 		if err != nil {
 			return err
 		}
-		if err := in.check(a.Currency); err != nil {
+		if err := in.Check(a.Currency); err != nil {
 			return err
 		}
 		for _, c := range []*uuid.UUID{in.InterestCategory, in.InsuranceCategory} {
@@ -389,7 +392,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 				return base.Invalid("category_id")
 			}
 		}
-		before, err := s.loanTerms(ctx, tx, account, a.Currency)
+		before, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -419,7 +422,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 		if err := s.setPayer(ctx, tx, account, in.Paying); err != nil {
 			return err
 		}
-		after, err := s.loanTerms(ctx, tx, account, a.Currency)
+		after, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -612,7 +615,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 		if err != nil {
 			return err
 		}
-		t, err := s.loanTerms(ctx, tx, account, a.Currency)
+		t, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -623,7 +626,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 		if err != nil {
 			return err
 		}
-		records, err := loanRecords(ctx, tx, account)
+		records, err := LoanRecordsTx(ctx, tx, account)
 		if err != nil {
 			return err
 		}
@@ -710,8 +713,9 @@ type LoanDue struct {
 	Day     terms.Date `json:"day"`
 }
 
-// loansDue says it of the open loans among accounts.
-func (s *Service) loansDue(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today terms.Date) ([]LoanDue, error) {
+// LoansDueTx says it of the open loans among accounts. It asks for no level: Todo passes it the accounts that
+// the caller may edit, and one out of sight is not found.
+func (s *Service) LoansDueTx(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today terms.Date) ([]LoanDue, error) {
 	out := []LoanDue{}
 	rows, err := tx.Query(ctx, `SELECT a.id FROM account a JOIN loan l ON l.space_id = a.space_id AND l.account_id = a.id
 		WHERE a.space_id = `+base.CurSpace+` AND a.type = 'loan' AND a.id = ANY($1) ORDER BY a.name, a.id`, accounts)
@@ -731,11 +735,11 @@ func (s *Service) loansDue(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID,
 		if a.Balance == nil || a.Balance.Amount.Sign() >= 0 {
 			continue
 		}
-		t, err := s.loanTerms(ctx, tx, id, a.Currency)
+		t, err := s.LoanTermsTx(ctx, tx, id, a.Currency)
 		if err != nil {
 			return nil, err
 		}
-		records, err := loanRecords(ctx, tx, id)
+		records, err := LoanRecordsTx(ctx, tx, id)
 		if err != nil {
 			return nil, err
 		}

@@ -514,10 +514,10 @@ func (s *Service) taxLoans(ctx context.Context, tx pgx.Tx, open []taxAccountRow,
 // account under the category of its interest.
 func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balance money.Money,
 	start, upTo terms.Date) (loan taxLoan, outOfRange []string, err error) {
-	if loan.due, err = dueOf(accounts.Account{Currency: a.Currency, Balance: &balance}); err != nil {
+	if loan.due, err = DueOf(accounts.Account{Currency: a.Currency, Balance: &balance}); err != nil {
 		return loan, nil, err
 	}
-	terms, err := s.loanTerms(ctx, tx, a.ID, a.Currency)
+	terms, err := s.LoanTermsTx(ctx, tx, a.ID, a.Currency)
 	if err != nil {
 		return loan, nil, err
 	}

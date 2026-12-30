@@ -96,7 +96,7 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 	}
 	for _, x := range d.Loans {
 		in := LoanInput{Kind: x.Kind, Every: x.Every, FirstOn: x.FirstOn, Count: x.Count, Insurance: x.Insurance, Rates: x.Rates}
-		if err := in.check(x.Insurance.Currency); err != nil {
+		if err := in.Check(x.Insurance.Currency); err != nil {
 			return nil, unreadable("loan %s: %w", x.Account, err)
 		}
 	}
