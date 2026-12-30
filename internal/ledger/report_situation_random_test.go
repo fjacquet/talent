@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -22,15 +23,15 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 	for seed := range uint64(6) {
 		t.Run(strconv.FormatUint(seed, 10), func(t *testing.T) {
 			r := rand.New(rand.NewPCG(seed, 7))
-			b := newBook(t).at(first + "T10:00:00Z")
+			b := ledgertest.New(t).At(first + "T10:00:00Z")
 			currencies := map[uuid.UUID]string{}
 			var open []uuid.UUID
 			for _, a := range []struct{ kind, currency string }{{"current", "CHF"}, {"current", "CHF"}, {"current", "CHF"},
 				{"current", "EUR"}, {"current", "EUR"}, {"invest", "CHF"}, {"invest", "CHF"}} {
-				in := cash(a.currency, "1000.00")
+				in := ledgertest.Cash(a.currency, "1000.00")
 				in.Type = a.kind
 				account, err := b.CreateAccount(ctx, b.Alice, in)
-				b.must(err)
+				b.Must(err)
 				currencies[account.ID] = a.currency
 				open = append(open, account.ID)
 			}
@@ -39,7 +40,7 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 			for i, account := range []uuid.UUID{invest[0], invest[0], invest[0], invest[1], invest[1]} {
 				h, err := b.CreateHolding(ctx, b.Alice, ledger.Holding{ID: uuid.NewV7(), Account: account, Name: "Coin " + strconv.Itoa(i),
 					Symbol: "C" + strconv.Itoa(i), Nature: "crypto", Currency: "CHF"})
-				b.must(err)
+				b.Must(err)
 				holdings = append(holdings, h)
 			}
 			units := map[uuid.UUID]int{}
@@ -56,8 +57,8 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 			}
 			send := func(from, to uuid.UUID, a string) {
 				c := currencies[from]
-				b.transfer(b.Alice, ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: from, To: to,
-					Sent: amount(c, a), Received: amount(c, a), Date: ledger.Date(day)})
+				b.Transfer(b.Alice, ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: from, To: to,
+					Sent: ledgertest.Amount(c, a), Received: ledgertest.Amount(c, a), Date: ledger.Date(day)})
 			}
 			closeOne := func(a uuid.UUID) {
 				to := others(a)
@@ -66,17 +67,17 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 				}
 				for _, h := range holdings {
 					if h.Account == a && units[h.ID] > 0 {
-						b.trade(b.Alice, deal(h, day, "sell", strconv.Itoa(units[h.ID]), cents(), ""))
+						b.Trade(b.Alice, ledgertest.Deal(h, day, "sell", strconv.Itoa(units[h.ID]), cents(), ""))
 						units[h.ID] = 0
 					}
 				}
 				target := to[r.IntN(len(to))]
-				if rest, negative := strings.CutPrefix(b.balance(b.Alice, a), "-"); negative {
+				if rest, negative := strings.CutPrefix(b.Balance(b.Alice, a), "-"); negative {
 					send(target, a, rest)
 				} else if rest != "0.00" {
 					send(a, target, rest)
 				}
-				b.must(b.CloseAccount(ctx, b.Alice, a))
+				b.Must(b.CloseAccount(ctx, b.Alice, a))
 				open = slices.DeleteFunc(open, func(x uuid.UUID) bool { return x == a })
 			}
 
@@ -90,7 +91,7 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 			done := map[string]int{}
 			for _, offset := range offsets {
 				day = start.AddDate(0, 0, offset).Format(time.DateOnly)
-				b = b.at(day + "T10:00:00Z")
+				b = b.At(day + "T10:00:00Z")
 				account := open[r.IntN(len(open))]
 				h := holdings[r.IntN(len(holdings))]
 				alive := slices.Contains(open, h.Account)
@@ -100,9 +101,9 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 					if r.IntN(2) == 0 {
 						a = "-" + a
 					}
-					in := b.spend(account, "1.00")
-					in.Amount, in.OperatedOn, in.Splits = amount(c, a), date(day), []ledger.SplitInput{{Amount: amount(c, a)}}
-					b.create(b.Alice, in)
+					in := b.Spend(account, "1.00")
+					in.Amount, in.OperatedOn, in.Splits = ledgertest.Amount(c, a), ledgertest.Date(day), []ledger.SplitInput{{Amount: ledgertest.Amount(c, a)}}
+					b.Create(b.Alice, in)
 					done[kind]++
 				case "transfer":
 					if to := others(account); len(to) > 0 {
@@ -112,14 +113,14 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 				case "buy":
 					if alive {
 						n := 1 + r.IntN(5)
-						b.trade(b.Alice, deal(h, day, "buy", strconv.Itoa(n), cents(), "1.00"))
+						b.Trade(b.Alice, ledgertest.Deal(h, day, "buy", strconv.Itoa(n), cents(), "1.00"))
 						units[h.ID] += n
 						done[kind]++
 					}
 				case "sell":
 					if alive && units[h.ID] > 0 {
 						n := 1 + r.IntN(units[h.ID])
-						b.trade(b.Alice, deal(h, day, "sell", strconv.Itoa(n), strconv.Itoa(2+r.IntN(500)), "1.00"))
+						b.Trade(b.Alice, ledgertest.Deal(h, day, "sell", strconv.Itoa(n), strconv.Itoa(2+r.IntN(500)), "1.00"))
 						units[h.ID] -= n
 						done[kind]++
 					}
@@ -127,22 +128,22 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 					to := holdings[r.IntN(len(holdings))]
 					if alive && units[h.ID] > 0 && to.ID != h.ID && to.Account == h.Account {
 						n, got := 1+r.IntN(units[h.ID]), 1+r.IntN(5)
-						in := deal(h, day, "swap", strconv.Itoa(n), cents(), "")
+						in := ledgertest.Deal(h, day, "swap", strconv.Itoa(n), cents(), "")
 						in.To, in.ToQuantity = &to.ID, strconv.Itoa(got)
-						b.trade(b.Alice, in)
+						b.Trade(b.Alice, in)
 						units[h.ID] -= n
 						units[to.ID] += got
 						done[kind]++
 					}
 				case "split":
 					if alive && units[h.ID] > 0 {
-						b.trade(b.Alice, deal(h, day, "split", "2", "", ""))
+						b.Trade(b.Alice, ledgertest.Deal(h, day, "split", "2", "", ""))
 						units[h.ID] *= 2
 						done[kind]++
 					}
 				case "price":
 					if alive {
-						b.must(b.SetPrice(ctx, b.Alice, h.ID, ledger.Date(day), strconv.Itoa(1+r.IntN(400))))
+						b.Must(b.SetPrice(ctx, b.Alice, h.ID, ledger.Date(day), strconv.Itoa(1+r.IntN(400))))
 					}
 				case "close":
 					if r.IntN(2) == 0 {
@@ -153,14 +154,14 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 			}
 			t.Log(done)
 
-			b = b.at(last + "T18:00:00Z")
-			got := b.situation(b.Alice)
+			b = b.At(last + "T18:00:00Z")
+			got := b.SituationOf(b.Alice)
 			report, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: got.Since, Step: "day"})
-			b.must(err)
+			b.Must(err)
 			want := map[string]string{}
 			for _, line := range report.Currencies {
 				zero, err := money.Parse("0", line.Currency)
-				b.must(err)
+				b.Must(err)
 				then, now := zero, zero
 				for _, p := range line.Points {
 					if p.Date == got.Since && p.Balance != nil {
@@ -174,13 +175,13 @@ func TestSituationIsTheDifferenceOfTheNetWorth(t *testing.T) {
 					}
 				}
 				d, err := now.Add(then.Neg())
-				b.must(err)
+				b.Must(err)
 				want[line.Currency] = d.String()
 			}
 			changes := map[string]string{}
 			for _, l := range got.Currencies {
 				zero, err := money.Parse("0", l.Currency)
-				b.must(err)
+				b.Must(err)
 				if l.Change != nil {
 					zero = *l.Change
 				}

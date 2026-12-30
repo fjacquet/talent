@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
 func aYearAgo() ledger.Date {
@@ -20,11 +21,11 @@ func aYearAgo() ledger.Date {
 // 5 000 movements on 200 holdings, each with its money, and a price per holding per week: the page of
 // the account asks for the accounts and for the positions.
 func TestVolumeSecurities(t *testing.T) {
-	b, _ := investBook(t)
+	b, _ := ledgertest.InvestBook(t)
 	super := func(sql string, args ...any) {
 		t.Helper()
-		_, err := b.db.Super.Exec(ctx, sql, args...)
-		b.must(err)
+		_, err := b.DB.Super.Exec(ctx, sql, args...)
+		b.Must(err)
 	}
 	space, account := b.Alice.Space, b.Joint
 	for i := range 200 {
@@ -46,7 +47,7 @@ func TestVolumeSecurities(t *testing.T) {
 		var max time.Duration
 		for range 8 {
 			start := time.Now()
-			b.must(fn())
+			b.Must(fn())
 			if d := time.Since(start); d > max {
 				max = d
 			}
@@ -82,19 +83,19 @@ func TestVolumeSecurities(t *testing.T) {
 // 5 000 movements on one holding, buys and sales in turn: the page, the totals and one more movement,
 // which checks the whole history under the lock of the family. And a file of 20 000 prices.
 func TestVolumeSecuritiesOneHolding(t *testing.T) {
-	b, h := investBook(t)
-	_, err := b.db.Super.Exec(ctx, `INSERT INTO talent.trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, amount, fee)
+	b, h := ledgertest.InvestBook(t)
+	_, err := b.DB.Super.Exec(ctx, `INSERT INTO talent.trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, amount, fee)
 		SELECT $1, gen_random_uuid(), $2, $3, 'CHF', date '2012-01-01' + i, CASE WHEN i % 2 = 0 THEN 'buy' ELSE 'sell' END,
 		CASE WHEN i % 2 = 0 THEN 7.3 ELSE 3.1 END, CASE WHEN i % 2 = 0 THEN 1013.17 ELSE 517.01 END, 0.07
 		FROM generate_series(0, 4999) i`, b.Alice.Space, h.ID, b.Joint)
-	b.must(err)
-	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2012-01-01' WHERE account_id = $1", b.Joint)
-	b.must(err)
-	_, err = b.db.Super.Exec(ctx, "ANALYZE")
-	b.must(err)
+	b.Must(err)
+	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2012-01-01' WHERE account_id = $1", b.Joint)
+	b.Must(err)
+	_, err = b.DB.Super.Exec(ctx, "ANALYZE")
+	b.Must(err)
 	timed := func(name string, limit time.Duration, fn func() error) {
 		start := time.Now()
-		b.must(fn())
+		b.Must(fn())
 		d := time.Since(start)
 		t.Logf("%s: %v", name, d)
 		if d > limit {
@@ -115,10 +116,10 @@ func TestVolumeSecuritiesOneHolding(t *testing.T) {
 	})
 	timed("net worth, all", budget, func() error { _, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "auto"}); return err })
 	timed("one more movement", budget, func() error {
-		_, err := b.CreateTrade(ctx, b.Alice, deal(h, "2026-04-01", "in", "1", "1.00", ""))
+		_, err := b.CreateTrade(ctx, b.Alice, ledgertest.Deal(h, "2026-04-01", "in", "1", "1.00", ""))
 		return err
 	})
-	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 1))
+	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, 1))
 	timed("accounts at the balance level", budget, func() error { _, err := b.ListAccounts(ctx, b.Bruno); return err })
 	var file strings.Builder
 	file.WriteString("symbol;day;price;currency\n")

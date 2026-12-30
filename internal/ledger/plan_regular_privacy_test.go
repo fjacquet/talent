@@ -11,6 +11,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/internal/testdb"
 )
@@ -18,16 +19,16 @@ import (
 func TestRegularsPrivacy(t *testing.T) {
 	for _, skip := range []bool{false, true} {
 		t.Run(fmt.Sprint("without Go checks ", skip), func(t *testing.T) {
-			b := newBook(t).at("2026-03-20T12:00:00Z")
+			b := ledgertest.New(t).At("2026-03-20T12:00:00Z")
 			b.SkipAccessChecks = skip
 			for _, day := range []string{"2026-01-05", "2026-02-05", "2026-03-05"} {
-				b.spent(b.Joint, day, "-12.00", "Stream")
-				b.spent(b.Private, day, "-777.00", "Secret club")
+				spent(b, b.Joint, day, "-12.00", "Stream")
+				spent(b, b.Private, day, "-777.00", "Secret club")
 			}
 			at := func(who store.Who) ledger.RegularBook {
 				t.Helper()
 				out, err := b.Regulars(ctx, who)
-				b.must(err)
+				b.Must(err)
 				return out
 			}
 			said := func(book ledger.RegularBook) (s string) {
@@ -48,7 +49,7 @@ func TestRegularsPrivacy(t *testing.T) {
 			wants(b.Alice, "Secret club 777.00; Stream 12.00; 9468.00 CHF")
 			wants(b.Bruno, "Stream 12.00; 144.00 CHF")
 			raw, err := json.Marshal(at(b.Bruno))
-			b.must(err)
+			b.Must(err)
 			for _, hidden := range []string{"Secret", "777.00", "9324.00", b.Private.String()} {
 				if strings.Contains(string(raw), hidden) {
 					t.Fatalf("leaks %s: %s", hidden, raw)
@@ -58,38 +59,38 @@ func TestRegularsPrivacy(t *testing.T) {
 			all := at(b.Alice).Regulars
 			secret, stream := all[0], all[1]
 			// A hidden pair and a missing one answer the same.
-			code(t, b.IgnoreRegular(ctx, b.Bruno, secret.Account, secret.Payee, true), "not_found")
-			code(t, b.IgnoreRegular(ctx, b.Bruno, b.Joint, secret.Payee, true), "not_found")
-			code(t, b.IgnoreRegular(ctx, b.Bruno, b.Joint, uuid.NewV7(), true), "not_found")
+			ledgertest.Code(t, b.IgnoreRegular(ctx, b.Bruno, secret.Account, secret.Payee, true), "not_found")
+			ledgertest.Code(t, b.IgnoreRegular(ctx, b.Bruno, b.Joint, secret.Payee, true), "not_found")
+			ledgertest.Code(t, b.IgnoreRegular(ctx, b.Bruno, b.Joint, uuid.NewV7(), true), "not_found")
 			// Set aside by one, it is still proposed to the other; twice is the same as once.
 			for range 2 {
-				b.must(b.IgnoreRegular(ctx, b.Alice, stream.Account, stream.Payee, true))
+				b.Must(b.IgnoreRegular(ctx, b.Alice, stream.Account, stream.Payee, true))
 			}
 			wants(b.Alice, "Secret club 777.00; 9324.00 CHF")
 			wants(b.Bruno, "Stream 12.00; 144.00 CHF")
 
 			// An export brings back what was set aside.
 			var file bytes.Buffer
-			b.must(b.Export(ctx, b.Alice, "en", &file))
+			b.Must(b.Export(ctx, b.Alice, "en", &file))
 			db := testdb.New(t)
 			signer, err := auth.New(db.Auth, "http://localhost:8080", time.Now)
-			b.must(err)
+			b.Must(err)
 			books := ledger.New(db.App, time.Now)
 			_, err = ledger.ImportExport(ctx, signer, books, bytes.NewReader(file.Bytes()), int64(file.Len()))
-			b.must(err)
-			restored, err := book{t, db, books, b.Family}.at("2026-03-20T12:00:00Z").Regulars(ctx, b.Alice)
-			b.must(err)
+			b.Must(err)
+			restored, err := ledgertest.Book{T: t, DB: db, Service: books, Family: b.Family}.At("2026-03-20T12:00:00Z").Regulars(ctx, b.Alice)
+			b.Must(err)
 			if got := said(restored); got != "Secret club 777.00; 9324.00 CHF" {
 				t.Fatalf("restored = %q", got)
 			}
 
-			b.must(b.IgnoreRegular(ctx, b.Alice, stream.Account, stream.Payee, false))
+			b.Must(b.IgnoreRegular(ctx, b.Alice, stream.Account, stream.Payee, false))
 			wants(b.Alice, "Secret club 777.00; Stream 12.00; 9468.00 CHF")
 
 			// Repeated, it is in the schedules and not proposed; a year of the series counts instead.
 			_, err = b.CreateSchedule(ctx, b.Alice, ledger.ScheduleInput{ID: uuid.NewV7(), From: &stream.Operation,
 				Rule: ledger.Rule{Every: 1, Unit: "month"}})
-			b.must(err)
+			b.Must(err)
 			wants(b.Alice, "Secret club 777.00; 9468.00 CHF")
 			wants(b.Bruno, "144.00 CHF")
 		})
@@ -99,11 +100,11 @@ func TestRegularsPrivacy(t *testing.T) {
 // The row-level conditions make the planner expect one row, with fresh statistics or not. It then crossed
 // every payment with every payee, and the time limit of the statements cut the reading.
 func TestRegularsWithManyPayees(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	super := func(sql string, args ...any) {
 		t.Helper()
-		_, err := b.db.Super.Exec(ctx, sql, args...)
-		b.must(err)
+		_, err := b.DB.Super.Exec(ctx, sql, args...)
+		b.Must(err)
 	}
 	super("SET session_replication_role = replica")
 	super(`INSERT INTO talent.payee (space_id, id, name, owner_id, shared)
@@ -114,8 +115,8 @@ func TestRegularsWithManyPayees(t *testing.T) {
 		b.Alice.Space, b.Joint, b.Alice.User)
 	super("SET session_replication_role = origin")
 	_, err := b.Regulars(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	super("ANALYZE")
 	_, err = b.Regulars(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 }

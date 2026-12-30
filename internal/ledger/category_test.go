@@ -11,56 +11,57 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/jackc/pgx/v5"
 )
 
 func TestNamesAndNotes(t *testing.T) {
-	b := newBook(t)
-	in := cash("CHF", "0")
+	b := ledgertest.New(t)
+	in := ledgertest.Cash("CHF", "0")
 	in.Note = strings.Repeat("é", 2000)
 	_, err := b.CreateAccount(ctx, b.Alice, in)
-	b.must(err)
+	b.Must(err)
 	in.Note += "é"
 	_, err = b.CreateAccount(ctx, b.Alice, in)
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 	long := in.Note
 	_, err = b.UpdateAccount(ctx, b.Alice, b.Joint, ledger.AccountPatch{Note: &long})
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 	// A name that reads otherwise than it is written, or that looks like another one.
 	for _, name := range []string{"a\u202eb", "a\u2066b", "a\u200bb", "Food\ufeff", "a\u200fb"} {
 		_, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: "expense"})
-		code(t, err, "invalid_request")
+		ledgertest.Code(t, err, "invalid_request")
 	}
 }
 
 func TestDeleteUsedCategory(t *testing.T) {
-	b := newBook(t)
-	op := b.operation(b.Private, "CHF", "-5.00", "posted", false, nil, b.Food)
+	b := ledgertest.New(t)
+	op := b.Operation(b.Private, "CHF", "-5.00", "posted", false, nil, b.Food)
 	// A locked line, on the same hidden account, is reclassified like the others.
-	b.db.Lock(t, op)
+	b.DB.Lock(t, op)
 	child, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Snacks", Sense: "expense", Parent: &b.Food})
-	b.must(err)
-	code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees), "category_has_children")
-	b.must(b.DeleteCategory(ctx, b.Bruno, child.ID, nil))
+	b.Must(err)
+	ledgertest.Code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees), "category_has_children")
+	b.Must(b.DeleteCategory(ctx, b.Bruno, child.ID, nil))
 
 	income, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Pay", Sense: "income"})
-	b.must(err)
+	b.Must(err)
 	alias, err := b.CreateAlias(ctx, b.Bruno, ledger.AliasInput{Name: "Shop", Starts: []string{"shop"}, Category: &b.Food})
-	b.must(err)
+	b.Must(err)
 	unknown := uuid.NewV7()
 	for _, r := range []uuid.UUID{b.Food, income.ID, unknown} {
-		code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &r), "category_replacement")
+		ledgertest.Code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &r), "category_replacement")
 	}
-	b.must(b.DeleteAlias(ctx, b.Bruno, alias))
+	b.Must(b.DeleteAlias(ctx, b.Bruno, alias))
 	// Bruno reclassifies what he does not see, and learns nothing: not even whether there was any.
-	b.must(b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees))
+	b.Must(b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees))
 	var category uuid.UUID
-	b.must(b.db.Super.QueryRow(ctx, "SELECT category_id FROM talent.split").Scan(&category))
+	b.Must(b.DB.Super.QueryRow(ctx, "SELECT category_id FROM talent.split").Scan(&category))
 	if category != b.Fees {
 		t.Fatalf("category = %s", category)
 	}
 	var seen string
-	b.must(b.db.App.Read(ctx, b.Bruno, func(tx pgx.Tx) error {
+	b.Must(b.DB.App.Read(ctx, b.Bruno, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, "SELECT coalesce(string_agg(c::text, ' '), '') FROM change_log c").Scan(&seen)
 	}))
 	if strings.Contains(seen, b.Private.String()) || !strings.Contains(seen, b.Food.String()) {
@@ -69,20 +70,20 @@ func TestDeleteUsedCategory(t *testing.T) {
 }
 
 func TestSeedCategories(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	// Something exists already: no effect.
-	b.must(b.SeedCategories(ctx, b.Alice, "fr"))
+	b.Must(b.SeedCategories(ctx, b.Alice, "fr"))
 	list, err := b.Categories(ctx, b.Alice)
-	b.must(err)
+	b.Must(err)
 	if len(list) != 2 {
 		t.Fatalf("%d categories", len(list))
 	}
 	for language, word := range map[string]string{"fr": "Alimentation", "en": "Food", "de": "Lebensmittel", "it": "Alimentari"} {
-		_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
-		b.must(err)
-		b.must(b.SeedCategories(ctx, b.David, language))
+		_, err := b.DB.Super.Exec(ctx, "DELETE FROM talent.category")
+		b.Must(err)
+		b.Must(b.SeedCategories(ctx, b.David, language))
 		list, err := b.Categories(ctx, b.David)
-		b.must(err)
+		b.Must(err)
 		names := []string{}
 		for _, c := range list {
 			names = append(names, c.Name)
@@ -94,21 +95,21 @@ func TestSeedCategories(t *testing.T) {
 			t.Fatalf("%s: %d categories, %q", language, len(list), names)
 		}
 	}
-	code(t, b.SeedCategories(ctx, b.David, "es"), "invalid_request")
+	ledgertest.Code(t, b.SeedCategories(ctx, b.David, "es"), "invalid_request")
 }
 
 // A family made in one language and read in the other, whatever its interface was on the first day.
 func TestStartingCategoriesHaveBothNames(t *testing.T) {
-	b := newBook(t)
-	_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
-	b.must(err)
-	b.must(b.SeedCategories(ctx, b.Alice, "en"))
+	b := ledgertest.New(t)
+	_, err := b.DB.Super.Exec(ctx, "DELETE FROM talent.category")
+	b.Must(err)
+	b.Must(b.SeedCategories(ctx, b.Alice, "en"))
 	find := func(name string) ledger.Category {
 		t.Helper()
 		list, err := b.Categories(ctx, b.Alice)
-		b.must(err)
+		b.Must(err)
 		copied, err := b.Copy(ctx, b.Alice)
-		b.must(err)
+		b.Must(err)
 		if len(copied.Categories) != len(list) {
 			t.Fatalf("%d categories in the copy, want %d", len(copied.Categories), len(list))
 		}
@@ -127,30 +128,30 @@ func TestStartingCategoriesHaveBothNames(t *testing.T) {
 	}
 	mine := "Salary of Alice"
 	_, err = b.UpdateCategory(ctx, b.Alice, salary.ID, ledger.CategoryPatch{Name: &mine})
-	b.must(err)
+	b.Must(err)
 	if c := find(mine); c.Names != nil {
 		t.Fatalf("a renamed category still has %v", c.Names)
 	}
 }
 
 func TestExportNamesStartingCategoriesInItsLanguage(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	day := ledger.Date("2026-02-01")
 	_, err := b.CreateOperation(ctx, b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Private, OperatedOn: &day,
-		Amount: amount("CHF", "-5.00"), Splits: []ledger.SplitInput{{Category: &b.Food, Amount: amount("CHF", "-5.00")}}})
-	b.must(err)
+		Amount: ledgertest.Amount("CHF", "-5.00"), Splits: []ledger.SplitInput{{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-5.00")}}})
+	b.Must(err)
 	for language, want := range map[string]string{"fr": ";Alimentation;", "en": ";Food;", "de": ";Lebensmittel;", "it": ";Alimentari;"} {
 		var out bytes.Buffer
-		b.must(b.Export(ctx, b.Alice, language, &out))
+		b.Must(b.Export(ctx, b.Alice, language, &out))
 		files, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-		b.must(err)
+		b.Must(err)
 		var text strings.Builder
 		for _, f := range files.File {
 			if strings.HasSuffix(f.Name, ".csv") {
 				r, err := f.Open()
-				b.must(err)
+				b.Must(err)
 				_, err = io.Copy(&text, r)
-				b.must(err)
+				b.Must(err)
 			}
 		}
 		if !strings.Contains(text.String(), want) {
@@ -160,14 +161,14 @@ func TestExportNamesStartingCategoriesInItsLanguage(t *testing.T) {
 }
 
 func TestUseCategories(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	// The file of camt-csv as it is: names, keywords, and one entry that means no category.
-	b.must(b.UseCategories([]byte("categories:\n  - name: Courses\n    keywords: [coop]\n  - name: Non Classé\n  - name: Jardin\n")))
-	_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
-	b.must(err)
-	b.must(b.SeedCategories(ctx, b.David, "en"))
+	b.Must(b.UseCategories([]byte("categories:\n  - name: Courses\n    keywords: [coop]\n  - name: Non Classé\n  - name: Jardin\n")))
+	_, err := b.DB.Super.Exec(ctx, "DELETE FROM talent.category")
+	b.Must(err)
+	b.Must(b.SeedCategories(ctx, b.David, "en"))
 	list, err := b.Categories(ctx, b.David)
-	b.must(err)
+	b.Must(err)
 	if len(list) != 2 || list[0].Name != "Groceries" || list[0].Icon != "shopping-basket" ||
 		list[1].Name != "Jardin" || list[1].Icon != "tag" || list[1].Sense != "expense" {
 		t.Fatalf("%+v", list)
@@ -181,24 +182,24 @@ func TestUseCategories(t *testing.T) {
 }
 
 func TestCategoryIconAndColor(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	c, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Pets", Sense: "expense"})
-	b.must(err)
+	b.Must(err)
 	if c.Icon != "tag" || c.Color != "slate" {
 		t.Fatalf("defaults: %+v", c)
 	}
 	icon, color := "paw-print", "teal"
 	c, err = b.UpdateCategory(ctx, b.Bruno, c.ID, ledger.CategoryPatch{Icon: &icon, Color: &color})
-	b.must(err)
+	b.Must(err)
 	name := "Animals"
 	c, err = b.UpdateCategory(ctx, b.Bruno, c.ID, ledger.CategoryPatch{Name: &name})
-	b.must(err)
+	b.Must(err)
 	if c.Icon != icon || c.Color != color {
 		t.Fatalf("after a rename: %+v", c)
 	}
 	bad := "rocket"
 	_, err = b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "x", Sense: "expense", Icon: bad})
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 	_, err = b.UpdateCategory(ctx, b.Bruno, c.ID, ledger.CategoryPatch{Color: &bad})
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 }

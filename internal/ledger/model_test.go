@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -18,7 +19,7 @@ import (
 const minUndone, minUndoneTransfers, minUndoneStates, minTransfers = 20, 7, 2, 12
 
 // The accounts of the family and what they open with, in cents.
-func openings(b book) map[uuid.UUID]int64 {
+func openings(b ledgertest.Book) map[uuid.UUID]int64 {
 	return map[uuid.UUID]int64{b.Private: 100000, b.Joint: 50000, b.Savings: 200000, b.Euros: 300000, b.Dollars: 0}
 }
 
@@ -45,7 +46,7 @@ type entry struct {
 
 type model struct {
 	t        *testing.T
-	b        book
+	b        ledgertest.Book
 	accounts [][]uuid.UUID // that each of the two people edits and reads
 	ops      map[uuid.UUID]entry
 	// knows is the state that a restore by each person gives back to a cancelled operation.
@@ -65,7 +66,7 @@ type step struct {
 	facts   map[uuid.UUID]string
 }
 
-func newModel(t *testing.T, b book, accounts [][]uuid.UUID) *model {
+func newModel(t *testing.T, b ledgertest.Book, accounts [][]uuid.UUID) *model {
 	return &model{t: t, b: b, accounts: accounts, ops: map[uuid.UUID]entry{}, before: map[uuid.UUID]entry{},
 		beforeFacts: map[uuid.UUID]string{}, knows: [2]map[uuid.UUID]string{{}, {}}}
 }
@@ -285,7 +286,7 @@ func (m *model) check(at, p int, undid bool) {
 	}
 
 	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Limit: 500})
-	b.must(err)
+	b.Must(err)
 	if page.NextCursor != "" {
 		t.Fatalf("step %d: more operations than one page", at)
 	}
@@ -296,7 +297,7 @@ func (m *model) check(at, p int, undid bool) {
 	for _, op := range page.Operations {
 		e, ok := m.ops[op.ID]
 		if !ok {
-			t.Fatalf("step %d: the books hold %s, the test does not", at, facts(t, op))
+			t.Fatalf("step %d: the books hold %s, the test does not", at, ledgertest.Facts(t, op))
 		}
 		got := entry{account: op.Account, cents: cents(op.Amount), state: op.State, cleared: op.ClearedBy != nil,
 			day: *op.OperatedOn, payee: strings.ToLower(op.Payee), transfer: e.transfer}
@@ -321,12 +322,12 @@ func (m *model) check(at, p int, undid bool) {
 		}
 		// What the other side says of the transfer is computed, and may change on its own.
 		op.Transfer = nil
-		now[op.ID] = facts(t, op) + " " + strconv.Itoa(op.Version)
+		now[op.ID] = ledgertest.Facts(t, op) + " " + strconv.Itoa(op.Version)
 	}
 	if len(now) != len(m.ops) {
 		t.Fatalf("step %d: %d operations, want %d", at, len(now), len(m.ops))
 	}
-	for _, a := range b.accounts(b.Alice).Accounts {
+	for _, a := range b.Accounts(b.Alice).Accounts {
 		if cents(*a.Balance) != balances[a.ID] {
 			t.Fatalf("step %d: balance of %s is %s, want %d cents", at, a.Name, a.Balance, balances[a.ID])
 		}

@@ -9,70 +9,71 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
 // What the second review found, each case with invented data.
 
 func TestAKnownLayoutReadsEveryLineOfTheNextFile(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	head := "Date;Libellé;Montant;Devise"
 	first := []byte("Export;x\nPériode;janvier\n\n" + head + "\n02.01.2026;Coffee;-4.50;CHF\n")
-	b.commit(b.Alice, b.onto(b.Alice, b.previewCSV(b.Alice, first), b.Joint))
+	b.Commit(b.Alice, b.Onto(b.Alice, b.PreviewCSV(b.Alice, first), b.Joint))
 	// No title lines this time, and another encoding.
 	second := []byte("Date;Libell\xe9;Montant;Devise\n03.01.2026;Caf\xe9;-1.00;CHF\n04.01.2026;Bread;-2.00;CHF\n05.01.2026;Milk;-3.00;CHF\n")
-	p := b.preview(b.Alice, second)
-	want(t, decisions(p), "new", "new", "new")
+	p := b.PreviewFile(b.Alice, second)
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "new")
 	if p.Rows[0].Text != "Café" {
 		t.Fatalf("text = %q", p.Rows[0].Text)
 	}
 }
 
 func TestAMappingThatPassesOverRowsIsRefused(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	file := []byte("Date;Libellé;Montant;Devise\n02.01.2026;One;-1.00;CHF\n03.01.2026;Two;-2.00;CHF\n04.01.2026;Three;-3.00;CHF\n")
-	m := b.preview(b.Alice, file).NeedsMapping.Mapping
+	m := b.PreviewFile(b.Alice, file).NeedsMapping.Mapping
 	m.Skip += 2
 	_, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: file, Mapping: &m})
-	code(t, err, "unreadable_file")
+	ledgertest.Code(t, err, "unreadable_file")
 }
 
 func TestTheCurrencyOfAFileWithoutOneIsAskedWhenThereAreSeveral(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	file := []byte("Date;Libellé;Montant\n02.01.2026;One;-1.00\n")
-	m := b.preview(b.Alice, file).NeedsMapping.Mapping
+	m := b.PreviewFile(b.Alice, file).NeedsMapping.Mapping
 	m.Money = "CHF"
 	p, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: file, Mapping: &m})
-	b.must(err)
-	b.commit(b.Alice, b.onto(b.Alice, p, b.Joint))
+	b.Must(err)
+	b.Commit(b.Alice, b.Onto(b.Alice, p, b.Joint))
 	// Alice has accounts in three currencies: asked again, filled in.
-	p = b.preview(b.Alice, file)
+	p = b.PreviewFile(b.Alice, file)
 	if p.NeedsMapping == nil || p.NeedsMapping.Mapping.Money != "CHF" || p.NeedsMapping.Mapping.Text != m.Text {
 		t.Fatalf("preview = %+v", p.NeedsMapping)
 	}
 	// Who edits accounts of one currency is not asked.
-	only := b.newAccount(b.Bruno, "Mine", "", "0")
-	b.revoke(b.Joint, b.Bruno)
+	only := b.NewAccount(b.Bruno, "Mine", "", "0")
+	revoke(b, b.Joint, b.Bruno)
 	p, err = b.PreviewImport(ctx, b.Bruno, ledger.ImportFile{Name: "f.csv", Data: file, Mapping: &m})
-	b.must(err)
-	b.commit(b.Bruno, b.onto(b.Bruno, p, only))
-	if p = b.preview(b.Bruno, file); p.NeedsMapping != nil {
+	b.Must(err)
+	b.Commit(b.Bruno, b.Onto(b.Bruno, p, only))
+	if p = b.PreviewFile(b.Bruno, file); p.NeedsMapping != nil {
 		t.Fatal("asked again with one currency")
 	}
 }
 
 func TestAWrongMappingCanBeCorrected(t *testing.T) {
-	b := newBook(t)
-	file := bankCSV("02.01.2026;Coffee;-4.50;CHF")
-	wrong := b.preview(b.Alice, file).NeedsMapping.Mapping
+	b := ledgertest.New(t)
+	file := ledgertest.BankCSV("02.01.2026;Coffee;-4.50;CHF")
+	wrong := b.PreviewFile(b.Alice, file).NeedsMapping.Mapping
 	wrong.Text, wrong.Payee = 4, 0
 	p, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: file, Mapping: &wrong})
-	b.must(err)
+	b.Must(err)
 	// Not validated, it is not remembered.
-	if again := b.preview(b.Alice, file); again.NeedsMapping == nil {
+	if again := b.PreviewFile(b.Alice, file); again.NeedsMapping == nil {
 		t.Fatal("a mapping that nothing validated was remembered")
 	}
 	asked, err := b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: file, Remap: true})
-	b.must(err)
+	b.Must(err)
 	if asked.NeedsMapping == nil || asked.NeedsMapping.Mapping.Text != 4 {
 		t.Fatalf("the columns of the preview, filled in: %+v", asked.NeedsMapping)
 	}
@@ -81,72 +82,72 @@ func TestAWrongMappingCanBeCorrected(t *testing.T) {
 		t.Fatal(now, err)
 	}
 	// Validated, then corrected: an undone import is forgotten, and the columns can still be asked for.
-	r := b.commit(b.Alice, b.onto(b.Alice, p, b.Joint))
+	r := b.Commit(b.Alice, b.Onto(b.Alice, p, b.Joint))
 	asked, err = b.PreviewImport(ctx, b.Alice, ledger.ImportFile{Name: "f.csv", Data: file, Remap: true})
-	b.must(err)
+	b.Must(err)
 	if asked.NeedsMapping == nil || asked.NeedsMapping.Mapping.Text != 4 {
 		t.Fatalf("the columns of the last import: %+v", asked.NeedsMapping)
 	}
-	b.must(b.UndoImport(ctx, b.Alice, r.ID))
-	if again := b.preview(b.Alice, file); again.NeedsMapping == nil {
+	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	if again := b.PreviewFile(b.Alice, file); again.NeedsMapping == nil {
 		t.Fatal("the mapping of an undone import was remembered")
 	}
 }
 
 func TestARowSaidNotToBeATransferIsBookedInACategory(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	file := revolut("Transfer,Savings,2026-01-05 10:00:00,2026-01-05 10:00:00,From CHF,20.00,0.00,CHF,COMPLETED,20.00",
 		"Transfer,Current,2026-01-05 10:00:00,2026-01-05 10:00:00,To CHF Vault,-20.00,0.00,CHF,COMPLETED,80.00")
-	p := b.makeAccounts(b.Alice, b.preview(b.Alice, file))
-	want(t, decisions(p), "new:other_half", "new:other_half")
-	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{New: true, Category: ledger.Set(&b.Food)}})
+	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, file))
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half", "new:other_half")
+	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{New: true, Category: ledger.Set(&b.Food)}})
 	// The other side awaits its half again, and is shown so.
 	if len(p.Rows[0].Targets) != 0 || len(p.Rows[1].Targets) != 0 || p.Rows[1].Kind != "transfer" {
 		t.Fatalf("rows = %+v", p.Rows)
 	}
-	r := b.commit(b.Alice, p)
+	r := b.Commit(b.Alice, p)
 	page, err := b.ListOperations(ctx, b.Alice, ledger.ListFilter{Category: &b.Food})
-	b.must(err)
+	b.Must(err)
 	if r.Awaiting != 1 || page.Count != 1 || page.Operations[0].Transfer != nil {
 		t.Fatalf("result = %+v, operations = %+v", r, page.Operations)
 	}
 }
 
 func TestACSVWithoutAccountTakesTheLastOfItsOwnLayoutOnly(t *testing.T) {
-	b := newBook(t)
-	b.commit(b.Alice, b.onto(b.Alice, b.previewCSV(b.Alice, bankCSV("02.01.2026;Coffee;-4.50;CHF")), b.Joint))
-	other := b.previewCSV(b.Alice, []byte("Datum;Buchung;Betrag;Währung\n03.01.2026;Bread;-2.00;CHF\n"))
+	b := ledgertest.New(t)
+	b.Commit(b.Alice, b.Onto(b.Alice, b.PreviewCSV(b.Alice, ledgertest.BankCSV("02.01.2026;Coffee;-4.50;CHF")), b.Joint))
+	other := b.PreviewCSV(b.Alice, []byte("Datum;Buchung;Betrag;Währung\n03.01.2026;Bread;-2.00;CHF\n"))
 	if other.Accounts[0].Account != nil {
 		t.Fatalf("another layout took %v", *other.Accounts[0].Account)
 	}
-	same := b.preview(b.Alice, []byte("preamble;x\n\nDate;Libellé;Montant;Devise\n03.01.2026;Bread;-2.00;CHF\n"))
+	same := b.PreviewFile(b.Alice, []byte("preamble;x\n\nDate;Libellé;Montant;Devise\n03.01.2026;Bread;-2.00;CHF\n"))
 	if same.Accounts[0].Account == nil || *same.Accounts[0].Account != b.Joint {
 		t.Fatalf("accounts = %+v", same.Accounts)
 	}
 }
 
 func TestADoubtfulRowAlreadyImportedCanBeAddedAllTheSame(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	row := "02.01.2026;Coffee;-4.50;CHF"
-	first := bankCSV(row, "03.01.2026;Bread;-3.00;CHF", "04.01.2026;Milk;-2.00;CHF")
-	b.commit(b.Alice, b.onto(b.Alice, b.previewCSV(b.Alice, first), b.Joint))
-	p := b.preview(b.Alice, bankCSV(row))
-	want(t, decisions(p), "known:edge_day")
+	first := ledgertest.BankCSV(row, "03.01.2026;Bread;-3.00;CHF", "04.01.2026;Milk;-2.00;CHF")
+	b.Commit(b.Alice, b.Onto(b.Alice, b.PreviewCSV(b.Alice, first), b.Joint))
+	p := b.PreviewFile(b.Alice, ledgertest.BankCSV(row))
+	ledgertest.Want(t, ledgertest.Decisions(p), "known:edge_day")
 	if p.EdgeDay != 1 {
 		t.Fatalf("edge days = %d", p.EdgeDay)
 	}
-	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{New: true}})
-	want(t, decisions(p), "new:edge_day")
-	if r := b.commit(b.Alice, p); r.Added != 1 || b.count(b.Alice, b.Joint) != 4 {
+	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{New: true}})
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:edge_day")
+	if r := b.Commit(b.Alice, p); r.Added != 1 || count(b, b.Alice, b.Joint) != 4 {
 		t.Fatalf("result = %+v", r)
 	}
 	// Both are held now.
-	p = b.preview(b.Alice, bankCSV(row, row))
-	want(t, decisions(p), "known:edge_day", "known:edge_day")
+	p = b.PreviewFile(b.Alice, ledgertest.BankCSV(row, row))
+	ledgertest.Want(t, ledgertest.Decisions(p), "known:edge_day", "known:edge_day")
 	// And taken back before the commit, it stays out.
-	p = b.choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{New: true}})
-	p = b.choose(b.Alice, ledger.RowChoice{Position: 1})
-	want(t, decisions(p), "known:edge_day", "known:edge_day")
+	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1, Choice: ledger.Choice{New: true}})
+	p = b.Choose(b.Alice, ledger.RowChoice{Position: 1})
+	ledgertest.Want(t, ledgertest.Decisions(p), "known:edge_day", "known:edge_day")
 }
 
 // Every decision and reason the server gives is one the contract names: the screens have a sentence
@@ -231,14 +232,14 @@ func TestTheBooksHoldWhatThePreviewSays(t *testing.T) {
 		"Exchange,Current,2026-01-06 10:00:00,2026-01-06 10:00:00,Exchanged to EUR,-10.00,0.50,CHF,COMPLETED,69.50",
 		"Card Payment,Current,2026-01-07 10:00:00,2026-01-07 10:00:00,Coffee,-4.50,0.00,CHF,COMPLETED,65.00",
 		"Card Payment,Current,2026-01-08 10:00:00,,Later,-1.00,0.00,CHF,PENDING,")
-	answers := map[string]func(b book, r ledger.PreviewRow) *ledger.Choice{
-		"none":   func(book, ledger.PreviewRow) *ledger.Choice { return nil },
-		"new":    func(b book, _ ledger.PreviewRow) *ledger.Choice { return &ledger.Choice{New: true} },
-		"ignore": func(book, ledger.PreviewRow) *ledger.Choice { return &ledger.Choice{Ignore: true} },
-		"category": func(b book, _ ledger.PreviewRow) *ledger.Choice {
+	answers := map[string]func(b ledgertest.Book, r ledger.PreviewRow) *ledger.Choice{
+		"none":   func(ledgertest.Book, ledger.PreviewRow) *ledger.Choice { return nil },
+		"new":    func(b ledgertest.Book, _ ledger.PreviewRow) *ledger.Choice { return &ledger.Choice{New: true} },
+		"ignore": func(ledgertest.Book, ledger.PreviewRow) *ledger.Choice { return &ledger.Choice{Ignore: true} },
+		"category": func(b ledgertest.Book, _ ledger.PreviewRow) *ledger.Choice {
 			return &ledger.Choice{Category: ledger.Set(&b.Fees)}
 		},
-		"first target": func(b book, r ledger.PreviewRow) *ledger.Choice {
+		"first target": func(b ledgertest.Book, r ledger.PreviewRow) *ledger.Choice {
 			for _, t := range r.Targets {
 				if t.Operation != nil && t.Kind == "link" {
 					return &ledger.Choice{Link: t.Operation}
@@ -253,19 +254,19 @@ func TestTheBooksHoldWhatThePreviewSays(t *testing.T) {
 	for name, give := range answers {
 		for file, data := range map[string][]byte{"camt": camtTest, "viseca": visecaTest, "revolut": pockets} {
 			t.Run(name+" "+file, func(t *testing.T) {
-				b := newBook(t)
+				b := ledgertest.New(t)
 				// Typed before: one to link, two alike, one that may be the other side of a transfer.
 				for _, x := range []struct {
 					account    uuid.UUID
 					amount, on string
 				}{{b.Joint, "-12.50", "2026-01-02"}, {b.Joint, "-50.00", "2026-01-02"}, {b.Joint, "-50.00", "2026-01-03"}, {b.Joint, "4.50", "2026-01-07"}} {
-					in := b.spend(x.account, x.amount)
-					in.OperatedOn = date(x.on)
-					b.create(b.Alice, in)
+					in := b.Spend(x.account, x.amount)
+					in.OperatedOn = ledgertest.Date(x.on)
+					b.Create(b.Alice, in)
 				}
-				p := b.makeAccounts(b.Alice, b.preview(b.Alice, data))
+				p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, data))
 				if file == "camt" {
-					p = b.onto(b.Alice, b.preview(b.Alice, data), b.Joint)
+					p = b.Onto(b.Alice, b.PreviewFile(b.Alice, data), b.Joint)
 				}
 				taken := map[uuid.UUID]bool{}
 				var rows []ledger.RowChoice
@@ -286,17 +287,17 @@ func TestTheBooksHoldWhatThePreviewSays(t *testing.T) {
 					rows = append(rows, ledger.RowChoice{Position: r.Position, Choice: *c})
 				}
 				if len(rows) > 0 {
-					p = b.choose(b.Alice, rows...)
+					p = b.Choose(b.Alice, rows...)
 				}
-				b.commit(b.Alice, p)
+				b.Commit(b.Alice, p)
 				for _, r := range p.Rows {
 					// The row of the books, found again by its line of the bank.
 					var id *uuid.UUID
-					err := b.db.Super.QueryRow(ctx, `SELECT max(a.operation_id::text)::uuid FROM talent.bank_line l
+					err := b.DB.Super.QueryRow(ctx, `SELECT max(a.operation_id::text)::uuid FROM talent.bank_line l
 						JOIN talent.allocation a ON a.line_id = l.id
 						WHERE l.import_id = $1 AND l.text = $2 AND l.amount = $3::text::numeric`,
 						p.ID, r.Text, amountText(r)).Scan(&id)
-					b.must(err)
+					b.Must(err)
 					said := outcome(r)
 					if (said == "none") != (id == nil) {
 						t.Fatalf("row %d: said %s, linked %v (%+v)", r.Position, said, id != nil, r)
@@ -304,7 +305,7 @@ func TestTheBooksHoldWhatThePreviewSays(t *testing.T) {
 					if said == "none" {
 						continue
 					}
-					got := b.get(b.Alice, *id)
+					got := b.Get(b.Alice, *id)
 					transfer := slices.ContainsFunc(got.Splits, func(l ledger.Split) bool { return l.Kind == "transfer" })
 					if transfer != (said == "transfer") && said != "link" {
 						t.Fatalf("row %d: said %s, the books hold %+v (%+v)", r.Position, said, got.Splits, r)

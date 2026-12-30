@@ -11,20 +11,21 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
 // The largest history a file may hold, 10,000 rows: each request stays within the 60 s of the server,
 // and what the process holds stays well within its 256 MiB.
 func TestHistoryVolume(t *testing.T) {
-	b := newBook(t)
-	account := b.bankAccount("Joint", ibanJoint, 100_000_000, "2015-12-01")
+	b := ledgertest.New(t)
+	account := b.BankAccount("Joint", ledgertest.IbanJoint, 100_000_000, "2015-12-01")
 	ids := map[string]uuid.UUID{"Courant": account}
-	list := make([]past, 10_000)
+	list := make([]ledgertest.Past, 10_000)
 	for i := range list {
 		day := time.Date(2016, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, i/6)
-		list[i] = past{date: day.Format(time.DateOnly), cents: -100 - i%90, label: fmt.Sprintf("Shop %d", i%300), category: fmt.Sprintf("Kind %d", i%40)}
+		list[i] = ledgertest.Past{Date: day.Format(time.DateOnly), Cents: -100 - i%90, Label: fmt.Sprintf("Shop %d", i%300), Category: fmt.Sprintf("Kind %d", i%40)}
 	}
-	file := history(list)
+	file := ledgertest.HistoryFile(list)
 	var peak uint64
 	done := make(chan struct{})
 	go func() {
@@ -50,40 +51,42 @@ func TestHistoryVolume(t *testing.T) {
 		}
 	}
 	var p ledger.Preview
-	timed("preview", func() { p = b.historyPreview(b.Alice, file) })
-	timed("account", func() { p = b.into(b.Alice, p, ids) })
-	timed("one look (a page of rows)", func() { _, err := b.CurrentPreview(ctx, b.Alice); b.must(err) })
+	timed("preview", func() { p = b.HistoryPreview(b.Alice, file) })
+	timed("account", func() { p = b.Into(b.Alice, p, ids) })
+	timed("one look (a page of rows)", func() { _, err := b.CurrentPreview(ctx, b.Alice); b.Must(err) })
 	var r ledger.ImportResult
-	timed("commit", func() { r = b.commit(b.Alice, p) })
+	timed("commit", func() { r = b.Commit(b.Alice, p) })
 	var q ledger.Preview
-	timed("a statement month over it: preview", func() { q = b.preview(b.Alice, monthly(ibanJoint, "2016-03", 100_000_000, list)) })
+	timed("a statement month over it: preview", func() {
+		q = b.PreviewFile(b.Alice, ledgertest.Monthly(ledgertest.IbanJoint, "2016-03", 100_000_000, list))
+	})
 	if q.Counts["link"] == 0 || q.Counts["new"] != 0 {
 		t.Fatalf("counts = %v", q.Counts)
 	}
-	timed("a statement month over it: commit", func() { b.commit(b.Alice, q) })
-	timed("control", func() { _, err := b.HistoryCheck(ctx, b.Alice); b.must(err) })
-	timed("same file again", func() { p = b.historyPreview(b.Alice, file) })
-	p = b.into(b.Alice, p, ids)
+	timed("a statement month over it: commit", func() { b.Commit(b.Alice, q) })
+	timed("control", func() { _, err := b.HistoryCheck(ctx, b.Alice); b.Must(err) })
+	timed("same file again", func() { p = b.HistoryPreview(b.Alice, file) })
+	p = b.Into(b.Alice, p, ids)
 	if p.Counts["known"] != 10_000 {
 		t.Fatalf("counts = %v", p.Counts)
 	}
-	b.must(b.DropPreview(ctx, b.Alice))
+	b.Must(b.DropPreview(ctx, b.Alice))
 	timed("undo", func() {
 		imports, err := b.Imports(ctx, b.Alice)
-		b.must(err)
+		b.Must(err)
 		for _, x := range imports {
 			if x.ID == r.ID {
 				// The statement linked some entries: taking the history back is refused.
 				err = b.UndoImport(ctx, b.Alice, x.ID)
-				code(t, err, "undo_changed")
+				ledgertest.Code(t, err, "undo_changed")
 			}
 		}
 		for _, x := range imports {
 			if x.ID != r.ID && x.Added+x.Linked > 0 {
-				b.must(b.UndoImport(ctx, b.Alice, x.ID))
+				b.Must(b.UndoImport(ctx, b.Alice, x.ID))
 			}
 		}
-		b.must(b.UndoImport(ctx, b.Alice, r.ID))
+		b.Must(b.UndoImport(ctx, b.Alice, r.ID))
 	})
 	done <- struct{}{}
 	<-done

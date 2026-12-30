@@ -11,38 +11,39 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
 
 // report is a family with a parent category, refunds, a fee, an exchange, no category, a closed
 // account, one that Bruno does not see and one of which he sees the balance alone.
-func report(t *testing.T) (b book, veg, market uuid.UUID) {
-	b = newBook(t).at("2026-04-15T10:00:00Z")
+func report(t *testing.T) (b ledgertest.Book, veg, market uuid.UUID) {
+	b = ledgertest.New(t).At("2026-04-15T10:00:00Z")
 	cat, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Vegetables", Sense: "expense", Parent: &b.Food})
-	b.must(err)
+	b.Must(err)
 	veg = cat.ID
 	add := func(account uuid.UUID, day, total, payee string, lines ...ledger.SplitInput) ledger.Operation {
-		in := b.spend(account, total)
-		in.OperatedOn, in.Payee, in.Splits = date(day), payee, lines
-		return b.create(b.Alice, in)
+		in := b.Spend(account, total)
+		in.OperatedOn, in.Payee, in.Splits = ledgertest.Date(day), payee, lines
+		return b.Create(b.Alice, in)
 	}
 	line := func(category *uuid.UUID, a string) ledger.SplitInput {
-		return ledger.SplitInput{Category: category, Amount: amount("CHF", a)}
+		return ledger.SplitInput{Category: category, Amount: ledgertest.Amount("CHF", a)}
 	}
 	first := add(b.Joint, "2026-02-03", "-100.00", "Market", line(&b.Food, "-60.00"), line(&veg, "-40.00"))
 	market = *first.PayeeID
 	add(b.Joint, "2026-02-10", "10.00", "Market", line(&veg, "10.00")) // refund
 	add(b.Joint, "2026-02-11", "-7.00", "")                            // no category, spent
 	add(b.Joint, "2026-02-12", "20.00", "")                            // no category, received
-	add(b.Joint, "2026-03-05", "-5.00", "", ledger.SplitInput{Kind: "adjustment", Amount: amount("CHF", "-5.00")})
-	b.move(b.Alice, add(b.Joint, "2026-03-06", "-999.00", "Market", line(&b.Food, "-999.00")), "cancel")
+	add(b.Joint, "2026-03-05", "-5.00", "", ledger.SplitInput{Kind: "adjustment", Amount: ledgertest.Amount("CHF", "-5.00")})
+	b.Move(b.Alice, add(b.Joint, "2026-03-06", "-999.00", "Market", line(&b.Food, "-999.00")), "cancel")
 	add(b.Joint, "2150-01-01", "-888.00", "Market", line(&b.Food, "-888.00")) // planned
 	add(b.Private, "2026-03-07", "-300.00", "Secret", line(&b.Food, "-300.00"))
-	fee := amount("CHF", "2.00")
-	in := chf(b.Joint, b.Euros, "50.00")
-	in.Received, in.Fee, in.FeeCategory, in.Date = amount("EUR", "53.00"), &fee, &b.Fees, "2026-03-09"
-	b.transfer(b.Alice, in)
+	fee := ledgertest.Amount("CHF", "2.00")
+	in := ledgertest.Chf(b.Joint, b.Euros, "50.00")
+	in.Received, in.Fee, in.FeeCategory, in.Date = ledgertest.Amount("EUR", "53.00"), &fee, &b.Fees, "2026-03-09"
+	b.Transfer(b.Alice, in)
 	return b, veg, market
 }
 
@@ -58,13 +59,6 @@ func rows(list []ledger.ReportRow) (s []string) {
 		}
 	}
 	return s
-}
-
-func (b book) spending(who store.Who, q ledger.SpendingQuery) ledger.SpendingReport {
-	b.t.Helper()
-	out, err := b.Spending(ctx, who, q)
-	b.must(err)
-	return out
 }
 
 func TestSpendingReport(t *testing.T) {
@@ -89,7 +83,7 @@ func TestSpendingReport(t *testing.T) {
 			[]string{"Food 90.00 2", "  Food (direct) 60.00 1", "  Vegetables 30.00 2"}, nil, "90.00"},
 		{"an account out of sight", b.Bruno, ledger.SpendingQuery{By: "category", Account: &b.Private}, nil, nil, ""},
 	} {
-		out := b.spending(test.who, test.query)
+		out := b.SpendingOf(test.who, test.query)
 		var spent, received []string
 		total := ""
 		for _, c := range out.Currencies {
@@ -103,12 +97,12 @@ func TestSpendingReport(t *testing.T) {
 		}
 	}
 	// The totals are those of the summary.
-	sum := b.summary(b.Bruno)
+	sum := b.SummaryLines(b.Bruno)
 	if !slices.Equal(sum, []string{"CHF 99.00 20.00"}) {
 		t.Fatalf("summary = %v", sum)
 	}
 	_, err := b.Spending(ctx, b.Bruno, ledger.SpendingQuery{By: "color"})
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 
 	// Each row opens the list, whose count and total are those of the row.
 	none, spent := true, "spent"
@@ -129,7 +123,7 @@ func TestSpendingReport(t *testing.T) {
 	} {
 		test.filter.State, test.filter.Currency = "posted", "CHF"
 		page, err := b.ListOperations(ctx, b.Bruno, test.filter)
-		b.must(err)
+		b.Must(err)
 		var got []string
 		for _, m := range page.Totals {
 			if m.Currency == "CHF" {
@@ -144,7 +138,7 @@ func TestSpendingReport(t *testing.T) {
 		}
 	}
 	_, err = b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Side: "lost"})
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 }
 
 func worth(out ledger.NetWorthReport) (s []string) {
@@ -159,7 +153,7 @@ func worth(out ledger.NetWorthReport) (s []string) {
 func TestNetWorth(t *testing.T) {
 	b, _, _ := report(t)
 	out, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: "2025-12-01", Step: "month"})
-	b.must(err)
+	b.Must(err)
 	// Joint alone, from its opening; today's balance last. Savings is a balance only: left out.
 	want := []string{"CHF 2026-01-31 500.00", "CHF 2026-02-28 423.00", "CHF 2026-03-31 368.00", "CHF 2026-04-15 368.00"}
 	if got := worth(out); !slices.Equal(got, want) || out.LeftOut != 1 {
@@ -171,14 +165,14 @@ func TestNetWorth(t *testing.T) {
 		t.Fatalf("Chloe = %v %d %v", worth(chloe), chloe.LeftOut, err)
 	}
 	// A closed account counts while it was open; one that is out of the total does not.
-	old, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "40.00"))
-	b.must(err)
-	in := chf(old.ID, b.Private, "40.00")
+	old, err := b.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "40.00"))
+	b.Must(err)
+	in := ledgertest.Chf(old.ID, b.Private, "40.00")
 	in.Date = "2026-03-20"
-	b.transfer(b.Alice, in)
-	b.must(b.CloseAccount(ctx, b.Alice, old.ID))
+	b.Transfer(b.Alice, in)
+	b.Must(b.CloseAccount(ctx, b.Alice, old.ID))
 	out, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-02-01", To: "2026-03-31", Step: "month"})
-	b.must(err)
+	b.Must(err)
 	var francs []string
 	for _, p := range worth(out) {
 		if p[:3] == "CHF" {
@@ -191,16 +185,16 @@ func TestNetWorth(t *testing.T) {
 		t.Fatalf("Alice = %v %d", francs, out.LeftOut)
 	}
 	no := false
-	b.must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Private, InTotal: &no}, {Account: b.Savings, InTotal: &no}}))
+	b.Must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Private, InTotal: &no}, {Account: b.Savings, InTotal: &no}}))
 	out, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-03-01", To: "2026-03-31", Step: "quarter"})
-	b.must(err)
+	b.Must(err)
 	if got := worth(out); !slices.Equal(got, []string{"CHF 2026-03-31 368.00", "EUR 2026-03-31 3053.00", "USD 2026-03-31 0.00"}) {
 		t.Fatalf("quarter = %v", got)
 	}
 	_, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "decade"})
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 	_, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-03-02", To: "2026-03-01", Step: "month"})
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 }
 
 // By day and by week the points are counted back from today, a month or a year of them unless told.
@@ -208,7 +202,7 @@ func TestNetWorthByDayAndWeek(t *testing.T) {
 	b, _, _ := report(t)
 	joint := func(from, to ledger.Date, step string) (points []string) {
 		out, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: from, To: to, Step: step})
-		b.must(err)
+		b.Must(err)
 		return worth(out)
 	}
 	if got := joint("", "", "day"); len(got) != 31 || got[0] != "CHF 2026-03-16 368.00" || got[30] != "CHF 2026-04-15 368.00" {
@@ -223,7 +217,7 @@ func TestNetWorthByDayAndWeek(t *testing.T) {
 		t.Fatalf("two days = %v", got)
 	}
 	_, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: "2020-01-01", Step: "day"})
-	code(t, err, "invalid_request")
+	ledgertest.Code(t, err, "invalid_request")
 }
 
 // grand-livre.md: the change of net worth is the category, adjustment and transfer lines of the
@@ -232,7 +226,7 @@ func TestNetWorthCrossCheck(t *testing.T) {
 	seed := rand.Uint64()
 	t.Logf("seed %d", seed)
 	r := rand.New(rand.NewPCG(seed, 0))
-	b := newBook(t).at("2026-12-20T10:00:00Z")
+	b := ledgertest.New(t).At("2026-12-20T10:00:00Z")
 	accounts := []uuid.UUID{b.Joint, b.Private, b.Savings, b.Euros, b.Dollars}
 	currency := []string{"CHF", "CHF", "CHF", "EUR", "USD"}
 	money := func(c string) string { return strconv.Itoa(2+r.IntN(500)) + "." + strconv.Itoa(10+r.IntN(90)) }
@@ -245,47 +239,47 @@ func TestNetWorthCrossCheck(t *testing.T) {
 		sign := []string{"", "-"}[r.IntN(2)]
 		switch kind := r.IntN(4); {
 		case kind == 0 && from != to:
-			in := chf(accounts[from], accounts[to], a)
-			in.Sent, in.Received, in.Date = amount(currency[from], a), amount(currency[to], money(currency[to])), ledger.Date(d)
+			in := ledgertest.Chf(accounts[from], accounts[to], a)
+			in.Sent, in.Received, in.Date = ledgertest.Amount(currency[from], a), ledgertest.Amount(currency[to], money(currency[to])), ledger.Date(d)
 			if currency[from] == currency[to] {
 				in.Received = in.Sent
 			}
 			if r.IntN(2) == 0 {
-				fee := amount(currency[from], "1.25")
+				fee := ledgertest.Amount(currency[from], "1.25")
 				in.Fee, in.FeeCategory = &fee, &b.Fees
 				if currency[from] == currency[to] {
 					var err error
 					in.Received, err = in.Sent.Add(fee.Neg())
-					b.must(err)
+					b.Must(err)
 				}
 			}
-			b.transfer(b.Alice, in)
+			b.Transfer(b.Alice, in)
 		default:
-			in := b.spend(accounts[from], "1")
-			in.Amount, in.OperatedOn = amount(currency[from], sign+a), date(d)
+			in := b.Spend(accounts[from], "1")
+			in.Amount, in.OperatedOn = ledgertest.Amount(currency[from], sign+a), ledgertest.Date(d)
 			in.Splits = []ledger.SplitInput{{Amount: in.Amount}}
 			if kind == 1 {
 				in.Splits[0].Kind = "adjustment"
 			}
-			op := b.create(b.Alice, in)
+			op := b.Create(b.Alice, in)
 			if r.IntN(8) == 0 {
-				b.move(b.Alice, op, "cancel")
+				b.Move(b.Alice, op, "cancel")
 			}
 		}
 	}
 	for _, who := range []store.Who{b.Alice, b.Bruno, b.Chloe} {
 		out, err := b.NetWorth(ctx, who, ledger.NetWorthQuery{From: "2026-01-01", To: "2026-12-20", Step: "month"})
-		b.must(err)
+		b.Must(err)
 		for _, c := range out.Currencies {
 			for i := 1; i < len(c.Points); i++ {
 				var lines string
-				b.must(b.db.Super.QueryRow(ctx, `SELECT coalesce(sum(s.amount), 0)::numeric(38,2)::text FROM talent.split s
+				b.Must(b.DB.Super.QueryRow(ctx, `SELECT coalesce(sum(s.amount), 0)::numeric(38,2)::text FROM talent.split s
 					JOIN talent.operation o ON o.id = s.operation_id
 					JOIN talent.account_access x ON x.account_id = o.account_id AND x.user_id = $1 AND x.level >= 2
 					WHERE o.state = 'posted' AND o.currency = $2 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`,
 					who.User, c.Currency, string(c.Points[i-1].Date), string(c.Points[i].Date)).Scan(&lines))
 				change, err := c.Points[i].Balance.Add(c.Points[i-1].Balance.Neg())
-				b.must(err)
+				b.Must(err)
 				if change.String() != lines {
 					t.Fatalf("%s %s: net worth moved by %s, lines add up to %s", c.Currency, c.Points[i].Date, change, lines)
 				}
@@ -298,12 +292,12 @@ func TestNetWorthCrossCheck(t *testing.T) {
 func TestNetWorthAutoStep(t *testing.T) {
 	b, _, _ := report(t)
 	opened := func(day string) {
-		_, err := b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = $1::text::date", day)
-		b.must(err)
+		_, err := b.DB.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = $1::text::date", day)
+		b.Must(err)
 	}
 	francs := func(from, to ledger.Date) (days []ledger.Date) {
 		out, err := b.NetWorth(ctx, b.Bruno, ledger.NetWorthQuery{From: from, To: to, Step: "auto"})
-		b.must(err)
+		b.Must(err)
 		for _, p := range out.Currencies[0].Points {
 			days = append(days, p.Date)
 		}
@@ -333,8 +327,8 @@ func TestNetWorthAutoStep(t *testing.T) {
 	}
 	// Without from, only the accounts Bruno counts say where it starts: not Alice's private one, nor the one
 	// whose balance alone he sees, both opened in 1960.
-	_, err := b.db.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2026-03-01' WHERE account_id = $1", b.Joint)
-	b.must(err)
+	_, err := b.DB.Super.Exec(ctx, "UPDATE talent.account_private SET opening_date = '2026-03-01' WHERE account_id = $1", b.Joint)
+	b.Must(err)
 	if got := francs("", ""); len(got) != 46 || got[0] != "2026-03-01" {
 		t.Fatalf("no from = %d %v", len(got), got)
 	}
@@ -343,14 +337,14 @@ func TestNetWorthAutoStep(t *testing.T) {
 // Days on which no account of a currency was open are points without a figure, not joined over.
 func TestNetWorthGap(t *testing.T) {
 	b, _, _ := report(t)
-	later := cash("USD", "7.00")
+	later := ledgertest.Cash("USD", "7.00")
 	later.OpeningDate = "2026-04-10"
 	_, err := b.CreateAccount(ctx, b.Alice, later)
-	b.must(err)
-	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-05T10:00:00Z' WHERE id = $1", b.Dollars)
-	b.must(err)
+	b.Must(err)
+	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-05T10:00:00Z' WHERE id = $1", b.Dollars)
+	b.Must(err)
 	out, err := b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{From: "2026-04-01", Step: "day"})
-	b.must(err)
+	b.Must(err)
 	for _, c := range out.Currencies {
 		if c.Currency != "USD" {
 			continue
@@ -373,11 +367,11 @@ func TestNetWorthGap(t *testing.T) {
 
 // The line of one account: money and values as on its page, in the total or not, for who reads it.
 func TestNetWorthOfOneAccount(t *testing.T) {
-	b, h := investBook(t) // the clock says 2026-04-15
-	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
-	coin := b.holding(b.Alice, b.Joint, "Sample Coin", "COIN", "USD")
-	b.trade(b.Alice, deal(coin, "2026-03-02", "in", "0.5", "10.00", ""))
-	b.must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-04-01", "30"))
+	b, h := ledgertest.InvestBook(t) // the clock says 2026-04-15
+	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
+	coin := b.Holding(b.Alice, b.Joint, "Sample Coin", "COIN", "USD")
+	b.Trade(b.Alice, ledgertest.Deal(coin, "2026-03-02", "in", "0.5", "10.00", ""))
+	b.Must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-04-01", "30"))
 	of := func(who store.Who, account uuid.UUID) (ledger.NetWorthReport, error) {
 		return b.NetWorth(ctx, who, ledger.NetWorthQuery{Step: "auto", Account: &account})
 	}
@@ -389,33 +383,33 @@ func TestNetWorthOfOneAccount(t *testing.T) {
 		return s
 	}
 
-	joint := find(t, b.accounts(b.Alice), b.Joint)
+	joint := ledgertest.Find(t, b.Accounts(b.Alice), b.Joint)
 	if joint.Balance.String() != "395.00" || len(joint.Values) != 2 || joint.Values[0].String() != "100.00" || joint.Values[1].String() != "15.00" {
 		t.Fatalf("joint = %+v", joint)
 	}
 	want := []string{"2026-04-15 495.00 CHF", "2026-04-15 15.00 USD"}
 	// Out of the total it answers all the same, and Alice's other accounts are not in its line.
 	for _, inTotal := range []bool{true, false} {
-		b.must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Joint, InTotal: &inTotal}}))
+		b.Must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Joint, InTotal: &inTotal}}))
 		out, err := of(b.Alice, b.Joint)
-		b.must(err)
+		b.Must(err)
 		if got := ends(out); !slices.Equal(got, want) || out.LeftOut != 0 || out.Currencies[0].Points[0].Date != "2026-01-01" {
 			t.Fatalf("in total %v = %v %+v", inTotal, got, out)
 		}
 	}
 
 	// Closed, it stops the day before.
-	_, err := b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-05T10:00:00Z' WHERE id = $1", b.Euros)
-	b.must(err)
+	_, err := b.DB.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-05T10:00:00Z' WHERE id = $1", b.Euros)
+	b.Must(err)
 	out, err := of(b.Alice, b.Euros)
-	b.must(err)
+	b.Must(err)
 	if got := ends(out); len(got) != 1 || got[0][:10] != "2026-04-04" {
 		t.Fatalf("closed = %v", got)
 	}
 
 	// Bruno sees the balance alone of the joint account, and nothing of Alice's private one: both are
 	// missing, with the Go checks and without.
-	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
+	b.Must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))
 	for _, skip := range []bool{false, true} {
 		b.SkipAccessChecks = skip
 		for _, account := range []uuid.UUID{b.Joint, b.Private, uuid.NewV7()} {
@@ -429,25 +423,25 @@ func TestNetWorthOfOneAccount(t *testing.T) {
 // A posted operation may be dated tomorrow, a price too: the account and the net worth count them on
 // their last point, dated today, as the accounts page does. A day asked for stays that day.
 func TestNetWorthTakesTomorrowAsTheAccountsPageDoes(t *testing.T) {
-	b, h := investBook(t) // the clock says 2026-04-15
-	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
-	ahead := b.spend(b.Joint, "-20.00")
-	ahead.OperatedOn = date("2026-04-16")
-	b.create(b.Alice, ahead)
-	b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-16", "13"))
-	opening := cash("CHF", "7.00")
+	b, h := ledgertest.InvestBook(t) // the clock says 2026-04-15
+	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "100.00", "5.00"))
+	ahead := b.Spend(b.Joint, "-20.00")
+	ahead.OperatedOn = ledgertest.Date("2026-04-16")
+	b.Create(b.Alice, ahead)
+	b.Must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-16", "13"))
+	opening := ledgertest.Cash("CHF", "7.00")
 	opening.OpeningDate = "2026-04-16"
 	next, err := b.CreateAccount(ctx, b.Alice, opening)
-	b.must(err)
+	b.Must(err)
 
-	list := b.accounts(b.Alice)
-	joint := find(t, list, b.Joint)
+	list := b.Accounts(b.Alice)
+	joint := ledgertest.Find(t, list, b.Joint)
 	if joint.Balance.String() != "375.00" || joint.Values[0].String() != "130.00" {
 		t.Fatalf("joint = %+v", joint)
 	}
 	ends := func(q ledger.NetWorthQuery) (s []string) {
 		out, err := b.NetWorth(ctx, b.Alice, q)
-		b.must(err)
+		b.Must(err)
 		for _, c := range out.Currencies {
 			p := c.Points[len(c.Points)-1]
 			if p.Date != "2026-04-15" {
@@ -464,7 +458,7 @@ func TestNetWorthTakesTomorrowAsTheAccountsPageDoes(t *testing.T) {
 		if got := ends(ledger.NetWorthQuery{Step: step, Account: &next.ID}); !slices.Equal(got, []string{"7.00 CHF"}) {
 			t.Fatalf("%s, opening tomorrow = %v", step, got)
 		}
-		if got, want := ends(ledger.NetWorthQuery{Step: step}), totals(list); !slices.Equal(got, want) {
+		if got, want := ends(ledger.NetWorthQuery{Step: step}), ledgertest.Totals(list); !slices.Equal(got, want) {
 			t.Fatalf("%s, whole = %v, the accounts page says %v", step, got, want)
 		}
 	}
@@ -477,19 +471,19 @@ func TestNetWorthTakesTomorrowAsTheAccountsPageDoes(t *testing.T) {
 // A closed account ends the day before its closing, whatever the step, and the steps are counted from there.
 func TestNetWorthOfAClosedAccount(t *testing.T) {
 	b, _, _ := report(t) // the clock says 2026-04-15
-	in := cash("CHF", "40.00")
+	in := ledgertest.Cash("CHF", "40.00")
 	in.OpeningDate = "2024-01-01"
 	old, err := b.CreateAccount(ctx, b.Alice, in)
-	b.must(err)
-	spend := b.spend(old.ID, "-15.00")
-	spend.OperatedOn = date("2026-04-06")
-	b.create(b.Alice, spend)
-	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-08T10:00:00Z' WHERE id = $1", old.ID)
-	b.must(err)
+	b.Must(err)
+	spend := b.Spend(old.ID, "-15.00")
+	spend.OperatedOn = ledgertest.Date("2026-04-06")
+	b.Create(b.Alice, spend)
+	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-08T10:00:00Z' WHERE id = $1", old.ID)
+	b.Must(err)
 	line := func(q ledger.NetWorthQuery) (s []string) {
 		q.Account = &old.ID
 		out, err := b.NetWorth(ctx, b.Alice, q)
-		b.must(err)
+		b.Must(err)
 		for _, c := range out.Currencies {
 			for _, p := range c.Points {
 				s = append(s, string(p.Date)+" "+p.Balance.String())
@@ -539,20 +533,20 @@ func parts(out ledger.NetWorthReport) (s []string) {
 }
 
 func TestNetWorthTellsSecuritiesApart(t *testing.T) {
-	b := newBook(t).at("2026-04-15T10:00:00Z")
-	_, err := b.CreateAccount(ctx, b.David, cash("CHF", "1000.00"))
-	b.must(err)
-	in := cash("CHF", "0")
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	_, err := b.CreateAccount(ctx, b.David, ledgertest.Cash("CHF", "1000.00"))
+	b.Must(err)
+	in := ledgertest.Cash("CHF", "0")
 	in.Type = "invest"
 	broker, err := b.CreateAccount(ctx, b.David, in)
-	b.must(err)
-	h := b.holding(b.David, broker.ID, "Sample Fund", "SMPL", "CHF")
-	b.trade(b.David, deal(h, "2026-02-02", "in", "3", "1.00", ""))
-	b.must(b.SetPrice(ctx, b.David, h.ID, "2026-03-02", "100"))
-	b.trade(b.David, deal(h, "2026-04-02", "out", "3", "", ""))
+	b.Must(err)
+	h := b.Holding(b.David, broker.ID, "Sample Fund", "SMPL", "CHF")
+	b.Trade(b.David, ledgertest.Deal(h, "2026-02-02", "in", "3", "1.00", ""))
+	b.Must(b.SetPrice(ctx, b.David, h.ID, "2026-03-02", "100"))
+	b.Trade(b.David, ledgertest.Deal(h, "2026-04-02", "out", "3", "", ""))
 
 	out, err := b.NetWorth(ctx, b.David, ledger.NetWorthQuery{From: "2026-01-31", Step: "month"})
-	b.must(err)
+	b.Must(err)
 	// Before the movement, without a price, valued, all sold.
 	want := []string{"CHF 2026-01-31 1000.00 -", "CHF 2026-02-28 1000.00 - Sample Fund",
 		"CHF 2026-03-31 1300.00 300.00", "CHF 2026-04-15 1000.00 0.00"}
@@ -562,25 +556,25 @@ func TestNetWorthTellsSecuritiesApart(t *testing.T) {
 }
 
 func TestNetWorthOfSecuritiesAlone(t *testing.T) {
-	b, h := investBook(t) // the clock says 2026-04-15; Bruno edits the joint account
+	b, h := ledgertest.InvestBook(t) // the clock says 2026-04-15; Bruno edits the joint account
 	held := func(h ledger.Holding, price string) {
-		b.trade(b.Alice, deal(h, "2026-02-02", "in", "1", "1.00", ""))
-		b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-01", price))
+		b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "in", "1", "1.00", ""))
+		b.Must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-01", price))
 	}
 	held(h, "10")
-	held(b.holding(b.Alice, b.invest(b.Private), "Sample Coin", "COIN", "CHF"), "200")
-	held(b.holding(b.Alice, b.invest(b.Savings), "Sample Bond", "BOND", "CHF"), "3000")
-	old, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))
-	b.must(err)
-	held(b.holding(b.Alice, b.invest(old.ID), "Old Fund", "OLD", "CHF"), "40000")
-	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-08T10:00:00Z' WHERE id = $1", old.ID)
-	b.must(err)
+	held(b.Holding(b.Alice, b.Invest(b.Private), "Sample Coin", "COIN", "CHF"), "200")
+	held(b.Holding(b.Alice, b.Invest(b.Savings), "Sample Bond", "BOND", "CHF"), "3000")
+	old, err := b.CreateAccount(ctx, b.Alice, ledgertest.Cash("CHF", "0"))
+	b.Must(err)
+	held(b.Holding(b.Alice, b.Invest(old.ID), "Old Fund", "OLD", "CHF"), "40000")
+	_, err = b.DB.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-08T10:00:00Z' WHERE id = $1", old.ID)
+	b.Must(err)
 	no := false
-	b.must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Joint, InTotal: &no}}))
+	b.Must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Joint, InTotal: &no}}))
 
 	alone := func(who store.Who, from ledger.Date) ledger.NetWorthReport {
 		out, err := b.NetWorth(ctx, who, ledger.NetWorthQuery{From: from, Step: "day", Securities: true})
-		b.must(err)
+		b.Must(err)
 		return out
 	}
 	// Out of the total or not; the closed one until the day before its closing. No money.
@@ -590,11 +584,11 @@ func TestNetWorthOfSecuritiesAlone(t *testing.T) {
 		t.Fatalf("Alice = %q, %d", got, all.LeftOut)
 	}
 	portfolio, err := b.Portfolio(ctx, b.Alice, nil)
-	b.must(err)
-	total := amount("CHF", "0")
+	b.Must(err)
+	total := ledgertest.Amount("CHF", "0")
 	for _, p := range portfolio.Positions {
 		total, err = total.Add(*p.Value)
-		b.must(err)
+		b.Must(err)
 	}
 	if last := all.Currencies[0].Points[8].Balance; last.String() != total.String() {
 		t.Fatalf("last point %s, portfolio %s", last, total)
@@ -605,5 +599,5 @@ func TestNetWorthOfSecuritiesAlone(t *testing.T) {
 		t.Fatalf("Bruno = %q, %d", got, seen.LeftOut)
 	}
 	_, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "day", Securities: true, Account: &b.Joint})
-	invalidField(t, err, "securities")
+	ledgertest.InvalidField(t, err, "securities")
 }

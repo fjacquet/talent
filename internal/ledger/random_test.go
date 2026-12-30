@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -28,9 +29,9 @@ func TestRandomActions(t *testing.T) {
 	}
 	t.Logf("TALENT_SEED=%d", seed)
 	r := rand.New(rand.NewPCG(seed, 0))
-	b := newBook(t)
+	b := ledgertest.New(t)
 	people := []store.Who{b.Alice, b.Bruno}
-	b.exec(b.Alice, "UPDATE account_access SET level = 3 WHERE account_id = $1 AND user_id = $2", b.Savings, b.Bruno.User)
+	b.Exec(b.Alice, "UPDATE account_access SET level = 3 WHERE account_id = $1 AND user_id = $2", b.Savings, b.Bruno.User)
 	accounts := [][]uuid.UUID{{b.Joint, b.Private, b.Savings, b.Euros}, {b.Joint, b.Savings}}
 	currency := map[uuid.UUID]string{b.Joint: "CHF", b.Private: "CHF", b.Savings: "CHF", b.Euros: "EUR"}
 	payees := []string{"", "Alpha", "Beta", "alpha "}
@@ -41,7 +42,7 @@ func TestRandomActions(t *testing.T) {
 	done := map[string]int{}
 	// hidden is what sits on the accounts that Bruno does not read.
 	hidden := func() (rows string) {
-		b.must(b.db.Super.QueryRow(ctx, `SELECT coalesce((SELECT string_agg(o::text, ';' ORDER BY o.id) FROM talent.operation o
+		b.Must(b.DB.Super.QueryRow(ctx, `SELECT coalesce((SELECT string_agg(o::text, ';' ORDER BY o.id) FROM talent.operation o
 			WHERE o.account_id = ANY($1)), '') || coalesce((SELECT string_agg(s::text, ';' ORDER BY s.id) FROM talent.split s
 			WHERE s.account_id = ANY($1)), '')`, []uuid.UUID{b.Private, b.Euros}).Scan(&rows))
 		return rows
@@ -101,7 +102,7 @@ func TestRandomActions(t *testing.T) {
 		switch kind {
 		case 0:
 			account := accounts[p][r.IntN(len(accounts[p]))]
-			a := amount(currency[account], strconv.Itoa(r.IntN(200)-100)+".25")
+			a := ledgertest.Amount(currency[account], strconv.Itoa(r.IntN(200)-100)+".25")
 			in := ledger.OperationInput{ID: uuid.NewV7(), Account: account, Amount: a, OperatedOn: &days[r.IntN(len(days))],
 				Payee: payees[r.IntN(len(payees))]}
 			ids = append(ids, in.ID)
@@ -123,7 +124,7 @@ func TestRandomActions(t *testing.T) {
 				patch.Account = &account
 			}
 			if r.IntN(2) == 0 {
-				m := amount(op.Amount.Currency, strconv.Itoa(r.IntN(200)-100)+".50")
+				m := ledgertest.Amount(op.Amount.Currency, strconv.Itoa(r.IntN(200)-100)+".50")
 				patch.Amount = &m
 			}
 			if r.IntN(3) == 0 {
@@ -164,7 +165,7 @@ func TestRandomActions(t *testing.T) {
 				}
 			}
 		case 4:
-			preview := b.next(who)
+			preview := b.Next(who)
 			if !preview.Possible {
 				// Nothing is left to undo for who has done nothing that stands.
 				if len(m.done[p]) == 0 && preview.ActionRef != uuid.Nil() {
@@ -179,18 +180,18 @@ func TestRandomActions(t *testing.T) {
 				told(undone)
 			}
 			// What the preview allowed works.
-			b.must(err)
+			b.Must(err)
 		case 5:
 			from, to := accounts[p][r.IntN(len(accounts[p]))], accounts[p][r.IntN(len(accounts[p]))]
 			value := strconv.Itoa(r.IntN(50)+2) + ".00"
 			in := ledger.TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: from, To: to,
-				Sent: amount(currency[from], value), Received: amount(currency[to], value), Date: days[r.IntN(len(days))]}
+				Sent: ledgertest.Amount(currency[from], value), Received: ledgertest.Amount(currency[to], value), Date: days[r.IntN(len(days))]}
 			if r.IntN(2) == 0 {
-				in.Fee = money2(currency[from], "1.00")
-				in.Received = amount(currency[to], strconv.Itoa(r.IntN(50)+1)+".00")
+				in.Fee = ledgertest.Money2(currency[from], "1.00")
+				in.Received = ledgertest.Amount(currency[to], strconv.Itoa(r.IntN(50)+1)+".00")
 				if currency[from] == currency[to] {
 					n, _ := strconv.Atoi(value[:len(value)-3])
-					in.Received = amount(currency[to], strconv.Itoa(n-1)+".00")
+					in.Received = ledgertest.Amount(currency[to], strconv.Itoa(n-1)+".00")
 				}
 			}
 			// Either side may have the smaller id.
@@ -237,9 +238,9 @@ func TestRandomActions(t *testing.T) {
 				}
 			}
 			fee := max(line, -line) + int64(r.IntN(50)+1)*100
-			total := amount(op.Amount.Currency, decimal(line-fee))
+			total := ledgertest.Amount(op.Amount.Currency, decimal(line-fee))
 			patch := ledger.OperationPatch{Amount: &total, Splits: []ledger.SplitInput{{Kind: "transfer", Amount: given},
-				{Amount: amount(op.Amount.Currency, decimal(-fee))}}}
+				{Amount: ledgertest.Amount(op.Amount.Currency, decimal(-fee))}}}
 			var changed ledger.Operation
 			if changed, err = b.UpdateOperation(ctx, who, op.ID, op.Version, patch); err == nil {
 				told(changed)
@@ -291,13 +292,13 @@ func TestRandomActions(t *testing.T) {
 			}
 			value := strconv.Itoa(r.IntN(50)+2) + ".00"
 			patch := []ledger.TransferPatch{
-				{Sent: money2(op.Amount.Currency, value), Received: money2(op.Amount.Currency, value)},
+				{Sent: ledgertest.Money2(op.Amount.Currency, value), Received: ledgertest.Money2(op.Amount.Currency, value)},
 				{Date: &days[r.IntN(2)]},
-				{Fee: ledger.Set(money2(op.Amount.Currency, "1.00"))},
+				{Fee: ledger.Set(ledgertest.Money2(op.Amount.Currency, "1.00"))},
 				{Fee: ledger.Set[money.Money](nil)},
 			}[r.IntN(4)]
 			if aimed { // amounts, which show a swap
-				patch = ledger.TransferPatch{Sent: money2(op.Amount.Currency, value), Received: money2(op.Amount.Currency, value)}
+				patch = ledger.TransferPatch{Sent: ledgertest.Money2(op.Amount.Currency, value), Received: ledgertest.Money2(op.Amount.Currency, value)}
 			}
 			var made ledger.Transfer
 			made, err = b.UpdateTransfer(ctx, who, op.Transfer.ID, versions, patch)
@@ -332,17 +333,17 @@ func TestRandomActions(t *testing.T) {
 			t.Fatalf("step %d: Bruno changed what he does not see (kind %d, err %v)", step, kind, err)
 		}
 		var crowded int
-		b.must(b.db.Super.QueryRow(ctx, `SELECT count(*) FROM (SELECT s.transfer_id FROM talent.split s
+		b.Must(b.DB.Super.QueryRow(ctx, `SELECT count(*) FROM (SELECT s.transfer_id FROM talent.split s
 			JOIN talent.operation o ON o.id = s.operation_id WHERE s.transfer_id IS NOT NULL AND o.state <> 'cancelled'
 			GROUP BY s.transfer_id HAVING count(*) > 2) x`).Scan(&crowded))
 		if crowded != 0 {
 			t.Fatalf("step %d: %d transfers with more than two sides", step, crowded)
 		}
-		answers = append(answers, b.next(b.Bruno))
+		answers = append(answers, b.Next(b.Bruno))
 		brunoSees(t, b, step, step%5 == 4, ids, shared, answers)
 
 		var bad int
-		b.must(b.db.Super.QueryRow(ctx, `SELECT count(*) FROM talent.account a JOIN talent.account_private p
+		b.Must(b.DB.Super.QueryRow(ctx, `SELECT count(*) FROM talent.account a JOIN talent.account_private p
 			ON (p.space_id, p.account_id) = (a.space_id, a.id)
 			WHERE p.opening_balance + coalesce((SELECT sum(o.amount) FROM talent.operation o
 			  WHERE o.space_id = a.space_id AND o.account_id = a.id AND o.state = 'posted'), 0)
@@ -351,21 +352,21 @@ func TestRandomActions(t *testing.T) {
 		if bad != 0 {
 			t.Fatalf("step %d: %d accounts do not balance", step, bad)
 		}
-		rows, err := b.db.Super.Query(ctx, `SELECT seq, object_id, after FROM talent.change_log
+		rows, err := b.DB.Super.Query(ctx, `SELECT seq, object_id, after FROM talent.change_log
 			WHERE object = 'operation' AND seq > $1 ORDER BY seq, after IS NOT NULL`, seen)
-		b.must(err)
+		b.Must(err)
 		for rows.Next() {
 			var id uuid.UUID
 			var after *ledger.Operation
-			b.must(rows.Scan(&seen, &id, &after))
+			b.Must(rows.Scan(&seen, &id, &after))
 			// The rows of a move come together: the side that holds a state is read last.
 			if after == nil {
 				delete(state, id)
 			} else {
-				state[id] = facts(t, *after)
+				state[id] = ledgertest.Facts(t, *after)
 			}
 		}
-		b.must(rows.Err())
+		b.Must(rows.Err())
 		if step%20 != 19 && step != 249 {
 			continue
 		}
@@ -379,10 +380,10 @@ func TestRandomActions(t *testing.T) {
 				continue
 			}
 			present++
-			got := facts(t, op)
+			got := ledgertest.Facts(t, op)
 			var replayed ledger.Operation
-			b.must(json.Unmarshal([]byte(state[id]), &replayed))
-			if facts(t, replayed) != got {
+			b.Must(json.Unmarshal([]byte(state[id]), &replayed))
+			if ledgertest.Facts(t, replayed) != got {
 				t.Fatalf("step %d: history gives %s, the books %s", step, state[id], got)
 			}
 		}
@@ -401,9 +402,9 @@ func TestRandomActions(t *testing.T) {
 }
 
 // partnerOf is the other live side of the transfer of op, seen or not.
-func partnerOf(t *testing.T, b book, op ledger.Operation) (id uuid.UUID) {
+func partnerOf(t *testing.T, b ledgertest.Book, op ledger.Operation) (id uuid.UUID) {
 	t.Helper()
-	b.must(b.db.Super.QueryRow(ctx, `SELECT coalesce((SELECT s.operation_id FROM talent.split s JOIN talent.operation o
+	b.Must(b.DB.Super.QueryRow(ctx, `SELECT coalesce((SELECT s.operation_id FROM talent.split s JOIN talent.operation o
 		ON o.id = s.operation_id WHERE s.transfer_id = $1 AND s.operation_id <> $2 AND o.state <> 'cancelled' LIMIT 1),
 		$3)`, op.Transfer.ID, op.ID, uuid.Nil()).Scan(&id))
 	return id
@@ -445,13 +446,13 @@ func noHiddenSide(t *testing.T, step int, v any, out map[string]bool) {
 
 // brunoSees checks what Bruno is answered against what he may not hold: the list, the answers of
 // this step, and the histories when full.
-func brunoSees(t *testing.T, b book, step int, full bool, ids []uuid.UUID, shared map[uuid.UUID]bool, answers []any) {
+func brunoSees(t *testing.T, b ledgertest.Book, step int, full bool, ids []uuid.UUID, shared map[uuid.UUID]bool, answers []any) {
 	t.Helper()
 	var now []uuid.UUID
 	var out map[string]bool // the transfers with a live side out of his sight
-	b.must(b.db.Super.QueryRow(ctx, `SELECT coalesce(array_agg(id), '{}') FROM talent.operation WHERE account_id = ANY($1)`,
+	b.Must(b.DB.Super.QueryRow(ctx, `SELECT coalesce(array_agg(id), '{}') FROM talent.operation WHERE account_id = ANY($1)`,
 		[]uuid.UUID{b.Joint, b.Savings}).Scan(&now))
-	b.must(b.db.Super.QueryRow(ctx, `SELECT coalesce(jsonb_object_agg(s.transfer_id, true), '{}') FROM talent.split s
+	b.Must(b.DB.Super.QueryRow(ctx, `SELECT coalesce(jsonb_object_agg(s.transfer_id, true), '{}') FROM talent.split s
 		JOIN talent.operation o ON o.id = s.operation_id
 		WHERE s.transfer_id IS NOT NULL AND o.state <> 'cancelled' AND s.account_id = ANY($1)`,
 		[]uuid.UUID{b.Private, b.Euros}).Scan(&out))
@@ -459,19 +460,19 @@ func brunoSees(t *testing.T, b book, step int, full bool, ids []uuid.UUID, share
 		shared[id] = true
 	}
 	page, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Limit: 500})
-	b.must(err)
+	b.Must(err)
 	answers = append(answers, page)
 	for _, op := range page.Operations {
 		if full {
 			history, err := b.History(ctx, b.Bruno, op.ID)
-			b.must(err)
+			b.Must(err)
 			answers = append(answers, history)
 		}
 	}
 	raw, err := json.Marshal(answers)
-	b.must(err)
+	b.Must(err)
 	var walked any
-	b.must(json.Unmarshal(raw, &walked))
+	b.Must(json.Unmarshal(raw, &walked))
 	noHiddenSide(t, step, walked, out)
 	text := string(raw)
 	hidden := []string{b.Private.String(), b.Euros.String(), "EUR"}

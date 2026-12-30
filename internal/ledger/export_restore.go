@@ -81,7 +81,7 @@ func ReadExport(r io.ReaderAt, size int64) (*Archive, error) {
 		return nil, unreadable("%w", err)
 	}
 	d := &a.Document
-	if d.Format != exportFormat || d.Version != exportVersion {
+	if d.Format != ExportFormat || d.Version != ExportVersion {
 		return nil, unreadable("format %q version %d", d.Format, d.Version)
 	}
 	for _, x := range d.Imports {

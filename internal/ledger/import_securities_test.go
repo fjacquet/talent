@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
 // Invented data only.
@@ -32,10 +33,10 @@ var quarter = []string{
 }
 
 // held is the quantity of each position of an account, by name.
-func (b book) held(account uuid.UUID) map[string]string {
-	b.t.Helper()
+func held(b ledgertest.Book, account uuid.UUID) map[string]string {
+	b.T.Helper()
 	p, err := b.Portfolio(ctx, b.Alice, &account)
-	b.must(err)
+	b.Must(err)
 	out := map[string]string{}
 	for _, x := range p.Positions {
 		out[x.Name] = x.Quantity
@@ -55,78 +56,78 @@ func wantHeld(t *testing.T, got map[string]string, pairs ...string) {
 }
 
 func TestImportSecurities(t *testing.T) {
-	b := newBook(t).at("2026-04-15T10:00:00Z")
-	_, err := b.db.Super.Exec(ctx, "DELETE FROM talent.category")
-	b.must(err)
-	b.must(b.SeedCategories(ctx, b.Alice, "fr"))
-	p := b.preview(b.Alice, selma(quarter...))
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	_, err := b.DB.Super.Exec(ctx, "DELETE FROM talent.category")
+	b.Must(err)
+	b.Must(b.SeedCategories(ctx, b.Alice, "fr"))
+	p := b.PreviewFile(b.Alice, selma(quarter...))
 	if len(p.Accounts) != 1 || p.Accounts[0].Suggested.Type != "invest" || !p.Securities {
 		t.Fatalf("accounts = %+v", p.Accounts)
 	}
-	p = b.makeAccounts(b.Alice, p)
-	want(t, decisions(p), "new", "new", "new", "new", "new", "new")
+	p = b.MakeAccounts(b.Alice, p)
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "new", "new", "new", "new")
 	// The positions to create are shown before anything is written.
 	if len(p.Positions) != 2 || p.Positions[0].Name != fundA || p.Rows[1].Trade == nil || p.Rows[1].Trade.Kind != "buy" ||
 		p.Rows[1].Trade.Quantity != "4" || p.Rows[1].Amount.String() != "-401.00" {
 		t.Fatalf("positions = %+v, row = %+v", p.Positions, p.Rows[1])
 	}
 	account := *p.Accounts[0].Account
-	r := b.commit(b.Alice, p)
+	r := b.Commit(b.Alice, p)
 	if r.Added != 6 || r.Awaiting != 1 {
 		t.Fatalf("result = %+v", r)
 	}
-	if got := b.balance(b.Alice, account); got != "623.50" {
+	if got := b.Balance(b.Alice, account); got != "623.50" {
 		t.Fatalf("balance = %s", got)
 	}
-	wantHeld(t, b.held(account), fundA, "4", fundB, "0")
-	if n := b.rowCount("SELECT count(*) FROM talent.split WHERE account_id = $1 AND kind = 'category' AND category_id IS NULL", account); n != 0 {
+	wantHeld(t, held(b, account), fundA, "4", fundB, "0")
+	if n := b.RowCount("SELECT count(*) FROM talent.split WHERE account_id = $1 AND kind = 'category' AND category_id IS NULL", account); n != 0 {
 		t.Fatalf("%d lines without category", n)
 	}
-	if n := b.rowCount("SELECT count(*) FROM talent.trade WHERE kind = 'buy' AND fee = 1 AND amount = 400"); n != 1 {
+	if n := b.RowCount("SELECT count(*) FROM talent.trade WHERE kind = 'buy' AND fee = 1 AND amount = 400"); n != 1 {
 		t.Fatal("the duty is not the fee of its trade")
 	}
-	if n := b.rowCount("SELECT count(*) FROM talent.trade WHERE kind = 'dividend' AND amount = 10 AND fee = 3.5"); n != 1 {
+	if n := b.RowCount("SELECT count(*) FROM talent.trade WHERE kind = 'dividend' AND amount = 10 AND fee = 3.5"); n != 1 {
 		t.Fatal("the tax is not that of its dividend")
 	}
 
 	// The same file, then an overlapping one: nothing twice.
-	again := b.preview(b.Alice, selma(quarter...))
-	want(t, decisions(again), "known", "known", "known", "known", "known", "known")
-	b.commit(b.Alice, again)
+	again := b.PreviewFile(b.Alice, selma(quarter...))
+	ledgertest.Want(t, ledgertest.Decisions(again), "known", "known", "known", "known", "known", "known")
+	b.Commit(b.Alice, again)
 	more := append(quarter[3:len(quarter):len(quarter)], "2026-04-01,trade,9,"+fundA+",-50,CHF,0.5")
-	p, _ = b.load(b.Alice, selma(more...))
-	want(t, decisions(p), "known", "known", "known", "known", "new")
+	p, _ = b.Load(b.Alice, selma(more...))
+	ledgertest.Want(t, ledgertest.Decisions(p), "known", "known", "known", "known", "new")
 	// Then the same movements in French: known, and the position takes its name.
 	french := []byte(frHead + "2026-01-06,trade,900,Fonds Inventé," + fundA + ",-400,CHF,4\n" +
 		"2026-01-06,stamp_duty,901,Fonds Inventé," + fundA + ",-1,CHF,4\n")
-	p, _ = b.load(b.Alice, french)
-	want(t, decisions(p), "known")
-	wantHeld(t, b.held(account), "Fonds Inventé", "4.5", fundB, "0")
+	p, _ = b.Load(b.Alice, french)
+	ledgertest.Want(t, ledgertest.Decisions(p), "known")
+	wantHeld(t, held(b, account), "Fonds Inventé", "4.5", fundB, "0")
 }
 
 // A file that starts midway sells what is not held: said, and never a negative position.
 func TestImportSaleOfMoreThanHeld(t *testing.T) {
-	b := newBook(t).at("2026-04-15T10:00:00Z")
-	p, _ := b.load(b.Alice, selma(
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	p, _ := b.Load(b.Alice, selma(
 		"2026-01-05,trade,1,"+fundA+",30,CHF,3",
 		"2026-01-06,trade,2,"+fundA+",-10,CHF,1",
 		"2026-01-07,trade,3,"+fundA+",20,CHF,2",
 		"2026-01-07,trade,4,"+fundA+",-10,CHF,1",
 		"2026-01-08,trade,5,"+fundA+",10,CHF,1"))
-	want(t, decisions(p), "rejected:oversold", "new", "new", "new", "rejected:oversold")
-	wantHeld(t, b.held(*p.Accounts[0].Account), fundA, "0")
+	ledgertest.Want(t, ledgertest.Decisions(p), "rejected:oversold", "new", "new", "new", "rejected:oversold")
+	wantHeld(t, held(b, *p.Accounts[0].Account), fundA, "0")
 }
 
 // What was entered by hand is not entered again: joined when certain, asked when in doubt.
 func TestImportOfWhatWasEnteredByHand(t *testing.T) {
-	b, h := investBook(t)
-	b.must(b.SeedCategories(ctx, b.Alice, "fr"))
+	b, h := ledgertest.InvestBook(t)
+	b.Must(b.SeedCategories(ctx, b.Alice, "fr"))
 	isin := fundA
 	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: &isin})
-	b.must(err)
-	sure := b.trade(b.Alice, deal(h, "2026-02-02", "buy", "2", "20.00", "1.00"))
-	b.trade(b.Alice, deal(h, "2026-02-10", "buy", "1", "10.00", ""))
-	p := b.preview(b.Alice, selma(
+	b.Must(err)
+	sure := b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "2", "20.00", "1.00"))
+	b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-10", "buy", "1", "10.00", ""))
+	p := b.PreviewFile(b.Alice, selma(
 		"2026-02-02,trade,1,"+fundA+",-20,CHF,2",
 		"2026-02-02,stamp_duty,2,"+fundA+",-1,CHF,2",
 		"2026-02-11,trade,3,"+fundA+",-10,CHF,1",
@@ -134,29 +135,29 @@ func TestImportOfWhatWasEnteredByHand(t *testing.T) {
 	if p.Accounts[0].Account == nil {
 		p, err = b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
 			{Key: p.Accounts[0].Key, Currency: "CHF", Account: &b.Joint}}})
-		b.must(err)
+		b.Must(err)
 	}
-	want(t, decisions(p), "link:match", "check:in_books", "new")
+	ledgertest.Want(t, ledgertest.Decisions(p), "link:match", "check:in_books", "new")
 	// The position is found by its ISIN and keeps the name typed.
 	if len(p.Positions) != 0 || p.Rows[0].Trade.Name != "Sample Fund" {
 		t.Fatalf("positions = %+v, row = %+v", p.Positions, p.Rows[0].Trade)
 	}
-	p = b.choose(b.Alice, ledger.RowChoice{Position: p.Rows[1].Position, Choice: ledger.Choice{Link: p.Rows[1].Targets[0].Operation}})
-	b.commit(b.Alice, p)
-	wantHeld(t, b.held(b.Joint), "Sample Fund", "6")
-	if b.tradeOf(sure.ID).Version != 1 {
+	p = b.Choose(b.Alice, ledger.RowChoice{Position: p.Rows[1].Position, Choice: ledger.Choice{Link: p.Rows[1].Targets[0].Operation}})
+	b.Commit(b.Alice, p)
+	wantHeld(t, held(b, b.Joint), "Sample Fund", "6")
+	if b.TradeOf(sure.ID).Version != 1 {
 		t.Fatal("the movement entered by hand changed")
 	}
 	// Taking the import back leaves what was entered by hand.
 	list, err := b.Imports(ctx, b.Alice)
-	b.must(err)
-	b.must(b.UndoImport(ctx, b.Alice, list[0].ID))
-	wantHeld(t, b.held(b.Joint), "Sample Fund", "3")
+	b.Must(err)
+	b.Must(b.UndoImport(ctx, b.Alice, list[0].ID))
+	wantHeld(t, held(b, b.Joint), "Sample Fund", "3")
 }
 
 func TestImportNeedsAnAccountOfSecurities(t *testing.T) {
-	b := newBook(t)
-	p := b.preview(b.Alice, selma(quarter[1]))
+	b := ledgertest.New(t)
+	p := b.PreviewFile(b.Alice, selma(quarter[1]))
 	_, err := b.ChooseImport(ctx, b.Alice, ledger.ImportChoices{Accounts: []ledger.AccountChoice{
 		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &b.Joint}}})
 	var rule *ledger.ErrRule
@@ -171,68 +172,66 @@ func TestImportNeedsAnAccountOfSecurities(t *testing.T) {
 }
 
 func TestImportSecuritiesUndone(t *testing.T) {
-	b := newBook(t).at("2026-04-15T10:00:00Z")
-	p, r := b.load(b.Alice, selma(quarter...))
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	p, r := b.Load(b.Alice, selma(quarter...))
 	account := *p.Accounts[0].Account
-	b.must(b.UndoImport(ctx, b.Alice, r.ID))
-	if b.count(b.Alice, account) != 0 || len(b.held(account)) != 0 || b.balance(b.Alice, account) != "0.00" {
-		t.Fatalf("left: %v, %d operations", b.held(account), b.count(b.Alice, account))
+	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	if count(b, b.Alice, account) != 0 || len(held(b, account)) != 0 || b.Balance(b.Alice, account) != "0.00" {
+		t.Fatalf("left: %v, %d operations", held(b, account), count(b, b.Alice, account))
 	}
 
 	// An import taken back no longer says which account the file is of: it is chosen again.
 	again := func() (ledger.Preview, ledger.ImportResult) {
-		p := b.onto(b.Alice, b.preview(b.Alice, selma(quarter...)), account)
-		return p, b.commit(b.Alice, p)
+		p := b.Onto(b.Alice, b.PreviewFile(b.Alice, selma(quarter...)), account)
+		return p, b.Commit(b.Alice, p)
 	}
 
 	// « Défaire » takes back the import too.
 	p, _ = again()
-	want(t, decisions(p), "new", "new", "new", "new", "new", "new")
-	if u := b.takeBack(b.Alice); u.Import == nil {
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "new", "new", "new", "new")
+	if u := b.TakeBack(b.Alice); u.Import == nil {
 		t.Fatalf("undo = %+v", u)
 	}
-	if len(b.held(account)) != 0 {
-		t.Fatalf("left: %v", b.held(account))
+	if len(held(b, account)) != 0 {
+		t.Fatalf("left: %v", held(b, account))
 	}
 
 	// A position that a later movement uses stays; a sale that rests on the import keeps it whole.
 	_, r = again()
 	portfolio, err := b.Portfolio(ctx, b.Alice, &account)
-	b.must(err)
+	b.Must(err)
 	var a ledger.Holding
 	for _, x := range portfolio.Positions {
 		if x.Name == fundA {
 			a = x.Holding
 		}
 	}
-	sale := b.trade(b.Alice, deal(a, "2026-04-02", "sell", "1", "110.00", ""))
+	sale := b.Trade(b.Alice, ledgertest.Deal(a, "2026-04-02", "sell", "1", "110.00", ""))
 	var refused *ledger.ErrConflict
 	if err := b.UndoImport(ctx, b.Alice, r.ID); !errors.As(err, &refused) || refused.Code != "undo_changed" {
 		t.Fatalf("error = %v", err)
 	}
-	b.must(b.DeleteTrade(ctx, b.Alice, sale.ID, sale.Version))
-	b.trade(b.Alice, deal(a, "2026-04-02", "buy", "1", "110.00", ""))
-	b.must(b.UndoImport(ctx, b.Alice, r.ID))
-	wantHeld(t, b.held(account), fundA, "1")
+	b.Must(b.DeleteTrade(ctx, b.Alice, sale.ID, sale.Version))
+	b.Trade(b.Alice, ledgertest.Deal(a, "2026-04-02", "buy", "1", "110.00", ""))
+	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	wantHeld(t, held(b, account), fundA, "1")
 }
 
-const coinHead = "Symbol,Type,Quantity,Price,Value,Fees,Date\n"
-
 func TestImportCrypto(t *testing.T) {
-	b := newBook(t).at("2026-04-15T10:00:00Z")
-	file := []byte(coinHead +
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	file := []byte(ledgertest.CoinHead +
 		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"` + "\n" +
 		`BTC,Récompense de staking,"0,000000000000000001",,,,"6 janv. 2026, 10:00:00"` + "\n")
-	p, r := b.load(b.Alice, file)
+	p, r := b.Load(b.Alice, file)
 	account := *p.Accounts[0].Account
-	want(t, decisions(p), "new", "new")
-	if r.Added != 2 || b.count(b.Alice, account) != 1 {
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new")
+	if r.Added != 2 || count(b, b.Alice, account) != 1 {
 		t.Fatalf("result = %+v", r)
 	}
-	wantHeld(t, b.held(account), "BTC", "0.002000000000000001")
-	want(t, decisions(b.preview(b.Alice, file)), "known", "known")
-	b.must(b.UndoImport(ctx, b.Alice, r.ID))
-	if len(b.held(account)) != 0 {
-		t.Fatalf("left: %v", b.held(account))
+	wantHeld(t, held(b, account), "BTC", "0.002000000000000001")
+	ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, file)), "known", "known")
+	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
+	if len(held(b, account)) != 0 {
+		t.Fatalf("left: %v", held(b, account))
 	}
 }

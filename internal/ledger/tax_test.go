@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -72,19 +73,19 @@ func taxLines(r ledger.TaxReport) (out []string) {
 	return out
 }
 
-func (b book) tax(who store.Who, year int) ledger.TaxReport {
-	b.t.Helper()
+func tax(b ledgertest.Book, who store.Who, year int) ledger.TaxReport {
+	b.T.Helper()
 	out, err := b.Tax(ctx, who, year)
-	b.must(err)
+	b.Must(err)
 	return out
 }
 
 // One invented year, every figure computed by hand.
 func TestTaxYear(t *testing.T) {
-	b := newBook(t).at("2027-02-10T10:00:00Z")
+	b := ledgertest.New(t).At("2027-02-10T10:00:00Z")
 	category := func(name, sense string, parent *uuid.UUID) *uuid.UUID {
 		c, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: name, Sense: sense, Parent: parent})
-		b.must(err)
+		b.Must(err)
 		return &c.ID
 	}
 	health := category("Santé", "expense", nil)
@@ -94,13 +95,13 @@ func TestTaxYear(t *testing.T) {
 	category("Impôts", "expense", nil)
 	account := func(name, kind, opening, day string) uuid.UUID {
 		a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: name, Type: kind, Currency: "CHF",
-			OpeningBalance: amount("CHF", opening), OpeningDate: day})
-		b.must(err)
+			OpeningBalance: ledgertest.Amount("CHF", opening), OpeningDate: day})
+		b.Must(err)
 		return a.ID
 	}
 	add := func(who uuid.UUID, currency, total, day string, c *uuid.UUID) {
-		b.create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: who, Amount: amount(currency, total), OperatedOn: date(day),
-			Splits: []ledger.SplitInput{{Category: c, Amount: amount(currency, total)}}})
+		b.Create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: who, Amount: ledgertest.Amount(currency, total), OperatedOn: ledgertest.Date(day),
+			Splits: []ledger.SplitInput{{Category: c, Amount: ledgertest.Amount(currency, total)}}})
 	}
 	add(b.Private, "CHF", "12.50", "2026-12-31", income)
 	add(b.Private, "CHF", "-300.00", "2026-03-01", health)
@@ -112,42 +113,42 @@ func TestTaxYear(t *testing.T) {
 	add(b.Euros, "EUR", "-80.00", "2026-06-01", health)
 	account("Late", "current", "10.00", "2026-03-01")
 	account("Card", "card", "-120.00", "2026-01-01")
-	b.must(b.at("2026-08-15T10:00:00Z").CloseAccount(ctx, b.Alice, b.Dollars))
+	b.Must(b.At("2026-08-15T10:00:00Z").CloseAccount(ctx, b.Alice, b.Dollars))
 
 	shares := account("Shares", "invest", "5000.00", "2026-01-01")
-	named := b.holding(b.Alice, shares, "=1+1", "ONE", "CHF")
-	sold := b.holding(b.Alice, shares, "Sold Fund", "SOLD", "CHF")
-	stale := b.holding(b.Alice, shares, "Stale Fund", "STAL", "CHF")
-	given := b.holding(b.Alice, shares, "Unpriced Fund", "NONE", "CHF")
-	b.trade(b.Alice, deal(named, "2026-01-10", "buy", "10", "1000.00", ""))
-	b.trade(b.Alice, deal(named, "2026-03-01", "dividend", "", "20.00", "7.00"))
-	b.trade(b.Alice, deal(named, "2026-09-01", "dividend", "", "10.00", "3.50"))
-	b.trade(b.Alice, deal(named, "2027-01-15", "dividend", "", "99.00", ""))
-	b.trade(b.Alice, deal(named, "2027-01-15", "buy", "1", "200.00", ""))
-	b.trade(b.Alice, deal(sold, "2026-02-01", "buy", "5", "500.00", ""))
-	b.trade(b.Alice, deal(sold, "2026-05-01", "dividend", "", "8.00", ""))
-	b.trade(b.Alice, deal(sold, "2026-06-15", "sell", "5", "550.00", ""))
-	b.trade(b.Alice, deal(stale, "2026-03-02", "buy", "1", "100.00", ""))
-	b.trade(b.Alice, deal(given, "2026-03-02", "in", "3", "0.00", ""))
+	named := b.Holding(b.Alice, shares, "=1+1", "ONE", "CHF")
+	sold := b.Holding(b.Alice, shares, "Sold Fund", "SOLD", "CHF")
+	stale := b.Holding(b.Alice, shares, "Stale Fund", "STAL", "CHF")
+	given := b.Holding(b.Alice, shares, "Unpriced Fund", "NONE", "CHF")
+	b.Trade(b.Alice, ledgertest.Deal(named, "2026-01-10", "buy", "10", "1000.00", ""))
+	b.Trade(b.Alice, ledgertest.Deal(named, "2026-03-01", "dividend", "", "20.00", "7.00"))
+	b.Trade(b.Alice, ledgertest.Deal(named, "2026-09-01", "dividend", "", "10.00", "3.50"))
+	b.Trade(b.Alice, ledgertest.Deal(named, "2027-01-15", "dividend", "", "99.00", ""))
+	b.Trade(b.Alice, ledgertest.Deal(named, "2027-01-15", "buy", "1", "200.00", ""))
+	b.Trade(b.Alice, ledgertest.Deal(sold, "2026-02-01", "buy", "5", "500.00", ""))
+	b.Trade(b.Alice, ledgertest.Deal(sold, "2026-05-01", "dividend", "", "8.00", ""))
+	b.Trade(b.Alice, ledgertest.Deal(sold, "2026-06-15", "sell", "5", "550.00", ""))
+	b.Trade(b.Alice, ledgertest.Deal(stale, "2026-03-02", "buy", "1", "100.00", ""))
+	b.Trade(b.Alice, ledgertest.Deal(given, "2026-03-02", "in", "3", "0.00", ""))
 	coin, err := b.CreateHolding(ctx, b.Alice, ledger.Holding{ID: uuid.NewV7(), Account: shares, Name: "Sample Coin",
 		Symbol: "COIN", Nature: "crypto", Currency: "CHF"})
-	b.must(err)
-	b.trade(b.Alice, deal(coin, "2026-06-01", "buy", "2", "50.00", ""))
-	b.must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-12-31", "30"))
+	b.Must(err)
+	b.Trade(b.Alice, ledgertest.Deal(coin, "2026-06-01", "buy", "2", "50.00", ""))
+	b.Must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-12-31", "30"))
 	account("Purse", "cash", "200.00", "2026-01-01")
-	b.must(b.SetPrice(ctx, b.Alice, named.ID, "2026-12-30", "120"))
+	b.Must(b.SetPrice(ctx, b.Alice, named.ID, "2026-12-30", "120"))
 
 	paying := account("Paying", "current", "5000.00", "2026-01-01")
 	loan := account("Loan", "loan", "-10000.00", "2026-01-01")
-	b.must(b.SetLoan(ctx, b.Alice, loan, ledger.LoanInput{Kind: "fixed", Every: 1, FirstOn: "2026-02-01", Count: 10,
-		Insurance: amount("CHF", "0.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "12"}},
+	b.Must(b.SetLoan(ctx, b.Alice, loan, ledger.LoanInput{Kind: "fixed", Every: 1, FirstOn: "2026-02-01", Count: 10,
+		Insurance: ledgertest.Amount("CHF", "0.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "12"}},
 		InterestCategory: &b.Fees, Paying: ledger.Set(&paying)}))
 	for range 2 {
-		_, err := b.RecordInstalment(ctx, b.Alice, loan, instalment(paying, b.loanView(b.Alice, loan)))
-		b.must(err)
+		_, err := b.RecordInstalment(ctx, b.Alice, loan, ledgertest.Instalment(paying, b.LoanView(b.Alice, loan)))
+		b.Must(err)
 	}
 
-	got := b.tax(b.Alice, 2026)
+	got := tax(b, b.Alice, 2026)
 	want := []string{
 		"missing late Late 2026-03-01",
 		"missing category 1",
@@ -186,15 +187,15 @@ func TestTaxYear(t *testing.T) {
 		t.Errorf("year = %v %v %v", got.Provisional, got.Day, got.Years)
 	}
 	// In January and February the year asked by default is the past one.
-	if d := b.tax(b.Alice, 0); d.Year != 2026 {
+	if d := tax(b, b.Alice, 0); d.Year != 2026 {
 		t.Errorf("default year = %d", d.Year)
 	}
-	if d := b.tax(b.Alice, 2027); !d.Provisional || d.Day != "2027-02-10" {
+	if d := tax(b, b.Alice, 2027); !d.Provisional || d.Day != "2027-02-10" {
 		t.Errorf("2027 = %v %v", d.Provisional, d.Day)
 	}
 	for _, year := range []int{2025, 2028} {
 		_, err := b.Tax(ctx, b.Alice, year)
-		code(t, err, "invalid_request")
+		ledgertest.Code(t, err, "invalid_request")
 	}
 
 	file := string(got.CSV("fr"))
@@ -211,63 +212,63 @@ func TestTaxYear(t *testing.T) {
 
 func TestTaxOfWhoSeesLess(t *testing.T) {
 	for _, skip := range []bool{false, true} {
-		b := newBook(t).at("2027-02-10T10:00:00Z")
+		b := ledgertest.New(t).At("2027-02-10T10:00:00Z")
 		b.SkipAccessChecks = skip
 		old, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "Old Secret", Type: "invest", Currency: "CHF",
-			OpeningBalance: amount("CHF", "777.00"), OpeningDate: "2024-01-01"})
-		b.must(err)
-		h := b.holding(b.Alice, old.ID, "Hidden Fund", "HIDE", "CHF")
-		b.trade(b.Alice, deal(h, "2026-01-10", "in", "3", "0.00", ""))
+			OpeningBalance: ledgertest.Amount("CHF", "777.00"), OpeningDate: "2024-01-01"})
+		b.Must(err)
+		h := b.Holding(b.Alice, old.ID, "Hidden Fund", "HIDE", "CHF")
+		b.Trade(b.Alice, ledgertest.Deal(h, "2026-01-10", "in", "3", "0.00", ""))
 		health, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Santé", Sense: "expense"})
-		b.must(err)
+		b.Must(err)
 		for _, c := range []*uuid.UUID{&health.ID, nil} {
-			in := b.spend(b.Private, "-333.00")
-			in.OperatedOn, in.Splits[0].Category = date("2026-03-01"), c
-			b.create(b.Alice, in)
+			in := b.Spend(b.Private, "-333.00")
+			in.OperatedOn, in.Splits[0].Category = ledgertest.Date("2026-03-01"), c
+			b.Create(b.Alice, in)
 		}
 
-		got := b.tax(b.Bruno, 2026)
+		got := tax(b, b.Bruno, 2026)
 		want := []string{"missing balance only Savings", "410 Joint (AN-Joint) 500.00 CHF", "total 410 500.00 CHF"}
 		if lines := taxLines(got); !slices.Equal(lines, want) || !slices.Equal(got.Years, []int{2026, 2027}) {
 			t.Errorf("skip %v: %v\n%s", skip, got.Years, strings.Join(lines, "\n"))
 		}
 		data, err := json.Marshal(got)
-		b.must(err)
+		b.Must(err)
 		for _, hidden := range []string{"Private", "Secret", "Hidden", "Euros", "Dollars", "333.00", "777.00"} {
 			if strings.Contains(string(data), hidden) {
 				t.Errorf("skip %v: %q in %s", skip, hidden, data)
 			}
 		}
 		_, err = b.Tax(ctx, b.Bruno, 2025)
-		code(t, err, "invalid_request")
+		ledgertest.Code(t, err, "invalid_request")
 	}
 }
 
 // Pension accounts are apart from the wealth, what was paid into them stands under 310, a refund
 // still awaited beside the health costs, and a good under its own code.
 func TestTaxPensionAndExpectedRefunds(t *testing.T) {
-	b := newBook(t).at("2027-02-10T10:00:00Z")
+	b := ledgertest.New(t).At("2027-02-10T10:00:00Z")
 	open := func(name, kind, pension, opening string) uuid.UUID {
 		a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: name, Type: kind, Currency: "CHF", Pension: pension,
-			OpeningBalance: amount("CHF", opening), OpeningDate: "2026-01-01"})
-		b.must(err)
+			OpeningBalance: ledgertest.Amount("CHF", opening), OpeningDate: "2026-01-01"})
+		b.Must(err)
 		return a.ID
 	}
 	pillar := open("Pillar", "savings", "3a", "100.00")
 	open("Car", "asset", "", "9000.00")
-	in := chf(b.Private, pillar, "200.00")
+	in := ledgertest.Chf(b.Private, pillar, "200.00")
 	in.Date = "2026-03-01"
-	b.transfer(b.Alice, in)
+	b.Transfer(b.Alice, in)
 
 	health, err := b.CreateCategory(ctx, b.Alice, ledger.CategoryInput{Name: "Santé", Sense: "expense"})
-	b.must(err)
+	b.Must(err)
 	// 100 of health and 50 of something else, 140 asked, 30 back on an account that Bruno does not see.
-	bill := b.create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Joint, Amount: amount("CHF", "-150.00"), OperatedOn: date("2026-02-01"),
-		Splits: []ledger.SplitInput{{Category: &health.ID, Amount: amount("CHF", "-100.00")}, {Category: &b.Fees, Amount: amount("CHF", "-50.00")}}})
-	b.must(b.SetClaim(ctx, b.Alice, bill.ID, ledger.ClaimInput{Amount: amount("CHF", "140.00")}))
+	bill := b.Create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Joint, Amount: ledgertest.Amount("CHF", "-150.00"), OperatedOn: ledgertest.Date("2026-02-01"),
+		Splits: []ledger.SplitInput{{Category: &health.ID, Amount: ledgertest.Amount("CHF", "-100.00")}, {Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-50.00")}}})
+	b.Must(b.SetClaim(ctx, b.Alice, bill.ID, ledger.ClaimInput{Amount: ledgertest.Amount("CHF", "140.00")}))
 	expected := func(who store.Who) string {
 		t.Helper()
-		for _, d := range b.tax(who, 2026).Deductions {
+		for _, d := range tax(b, who, 2026).Deductions {
 			if d.Heading == "health" && d.Expected != nil {
 				return d.Total.String() + " " + d.Expected.String()
 			}
@@ -277,10 +278,10 @@ func TestTaxPensionAndExpectedRefunds(t *testing.T) {
 	if got := expected(b.Alice); got != "100.00 100.00" { // no more than the health part
 		t.Errorf("health = %q", got)
 	}
-	back := b.repaid(b.Private, "90.00")
-	b.must(b.SetRefund(ctx, b.Alice, back.ID, []ledger.ClaimLink{link(bill, "90.00")}))
+	back := b.Repaid(b.Private, "90.00")
+	b.Must(b.SetRefund(ctx, b.Alice, back.ID, []ledger.ClaimLink{ledgertest.Link(bill, "90.00")}))
 
-	got := b.tax(b.Alice, 2026)
+	got := tax(b, b.Alice, 2026)
 	if len(got.Pension) != 1 || got.Pension[0].Name != "Pillar" || got.Pension[0].Balance.String() != "300.00" {
 		t.Errorf("pension = %+v", got.Pension)
 	}
@@ -299,37 +300,37 @@ func TestTaxPensionAndExpectedRefunds(t *testing.T) {
 	if got := expected(b.Bruno); got != "100.00 100.00" {
 		t.Errorf("health of Bruno = %q", got)
 	}
-	if other := b.tax(b.Bruno, 2026); len(other.Pension) != 0 || len(other.Contributions) != 0 {
+	if other := tax(b, b.Bruno, 2026); len(other.Pension) != 0 || len(other.Contributions) != 0 {
 		t.Errorf("Bruno: %+v %+v", other.Pension, other.Contributions)
 	}
 }
 
 // Rewards of the year before are not of this one, and a loan repaid in the year says that its interest is missing.
 func TestTaxRewardsAndRepaidLoan(t *testing.T) {
-	b := newBook(t).at("2027-02-10T10:00:00Z")
+	b := ledgertest.New(t).At("2027-02-10T10:00:00Z")
 	open := func(name, kind, opening string) uuid.UUID {
 		a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: name, Type: kind, Currency: "CHF",
-			OpeningBalance: amount("CHF", opening), OpeningDate: "2025-01-01"})
-		b.must(err)
+			OpeningBalance: ledgertest.Amount("CHF", opening), OpeningDate: "2025-01-01"})
+		b.Must(err)
 		return a.ID
 	}
 	coin, err := b.CreateHolding(ctx, b.Alice, ledger.Holding{ID: uuid.NewV7(), Account: open("Coins", "invest", "0.00"),
 		Name: "Sample Coin", Symbol: "COIN", Nature: "crypto", Currency: "CHF"})
-	b.must(err)
-	b.trade(b.Alice, deal(coin, "2025-06-01", "reward", "2", "", ""))
-	b.must(b.SetPrice(ctx, b.Alice, coin.ID, "2025-06-01", "50"))
-	b.trade(b.Alice, deal(coin, "2026-06-01", "reward", "1", "", ""))
-	b.must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-06-01", "60"))
+	b.Must(err)
+	b.Trade(b.Alice, ledgertest.Deal(coin, "2025-06-01", "reward", "2", "", ""))
+	b.Must(b.SetPrice(ctx, b.Alice, coin.ID, "2025-06-01", "50"))
+	b.Trade(b.Alice, ledgertest.Deal(coin, "2026-06-01", "reward", "1", "", ""))
+	b.Must(b.SetPrice(ctx, b.Alice, coin.ID, "2026-06-01", "60"))
 	loan := open("Loan", "loan", "-300.00")
-	in := chf(b.Private, loan, "300.00")
+	in := ledgertest.Chf(b.Private, loan, "300.00")
 	in.Date = "2026-09-01"
-	b.transfer(b.Alice, in)
+	b.Transfer(b.Alice, in)
 
 	for year, want := range map[int]struct {
 		rewards string
 		unknown int
 	}{2025: {"100.00", 1}, 2026: {"60.00", 1}, 2027: {"", 0}} {
-		got := b.tax(b.Alice, year)
+		got := tax(b, b.Alice, year)
 		rewards := ""
 		if r := got.Holdings[0].Rewards; r != nil {
 			rewards = r.String()

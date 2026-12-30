@@ -6,25 +6,26 @@ import (
 	"testing"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/store"
 	"go.yaml.in/yaml/v3"
 )
 
 func TestKnownLabels(t *testing.T) {
-	b := newBook(t)
+	b := ledgertest.New(t)
 	result, err := b.ImportKnown(ctx, b.Alice, ledger.KnownFiles{
 		Categories: "categories:\n  - name: Restaurants\n    keywords: [bar, pizza]\n  - name: Courses\n    keywords: [pizza, coop]\n  - name: Salaire\n    keywords: [salaire]\n",
 		Debtors:    "coop-2231 montreux: Courses\ncafé du bar: Food\nlibrairie: Livres\nx: Non Classé\n",
 		Creditors:  "coop-2231 montreux: Restaurants\n",
 	})
-	b.must(err)
+	b.Must(err)
 	if result.Categories != 3 || result.Words != 4 || result.Names != 3 ||
 		len(result.Unknown) != 1 || result.Unknown[0] != (ledger.UnknownLabel{Label: "librairie", Category: "Livres"}) {
 		t.Fatalf("%+v", result)
 	}
 	names := func(who store.Who) map[string]string {
 		list, err := b.Categories(ctx, who)
-		b.must(err)
+		b.Must(err)
 		m := map[string]string{}
 		for _, c := range list {
 			m[c.ID.String()] = c.Name
@@ -34,7 +35,7 @@ func TestKnownLabels(t *testing.T) {
 	check := func(who store.Who, text, expense, income string) {
 		t.Helper()
 		g, err := b.GuessCategory(ctx, who, text)
-		b.must(err)
+		b.Must(err)
 		got := [2]string{}
 		if g.Expense != nil {
 			got[0] = names(b.Alice)[g.Expense.String()]
@@ -60,7 +61,7 @@ func TestKnownLabels(t *testing.T) {
 
 	// Again: nothing twice, and the file decides.
 	result, err = b.ImportKnown(ctx, b.Bruno, ledger.KnownFiles{Debtors: "Coop-2231 Montreux: Food"})
-	b.must(err)
+	b.Must(err)
 	if result.Categories != 0 || result.Names != 1 {
 		t.Fatalf("%+v", result)
 	}
@@ -68,7 +69,7 @@ func TestKnownLabels(t *testing.T) {
 
 	id := func(name string) (c ledger.Category) {
 		list, err := b.Categories(ctx, b.Alice)
-		b.must(err)
+		b.Must(err)
 		for _, c = range list {
 			if c.Name == name {
 				return c
@@ -79,16 +80,16 @@ func TestKnownLabels(t *testing.T) {
 	}
 	// One by one, and out again as camt-csv wrote it.
 	food := id("Food").ID
-	b.must(b.SetKnownLabel(ctx, b.Bruno, ledger.KnownLabel{Kind: "name", Sense: "expense", Label: " Kiosque-7 Gare ", Category: food}))
-	b.must(b.SetKnownLabel(ctx, b.Bruno, ledger.KnownLabel{Kind: "word", Sense: "both", Label: "b&b", Category: food}))
+	b.Must(b.SetKnownLabel(ctx, b.Bruno, ledger.KnownLabel{Kind: "name", Sense: "expense", Label: " Kiosque-7 Gare ", Category: food}))
+	b.Must(b.SetKnownLabel(ctx, b.Bruno, ledger.KnownLabel{Kind: "word", Sense: "both", Label: "b&b", Category: food}))
 	list, count, err := b.KnownLabels(ctx, b.Alice, "KIOSQUE 7")
-	b.must(err)
+	b.Must(err)
 	if count != 1 || len(list) != 1 || list[0].Label != "Kiosque-7 Gare" || list[0].Category != food {
 		t.Fatalf("%d %+v", count, list)
 	}
 	export := func(who store.Who, file string) string {
 		text, err := b.ExportKnown(ctx, who, file)
-		b.must(err)
+		b.Must(err)
 		return string(text)
 	}
 	if got := export(b.Alice, "debtors.yaml"); got != "Coop-2231 Montreux: Food\nKiosque-7 Gare: Food\ncafé du bar: Food\n" {
@@ -100,30 +101,30 @@ func TestKnownLabels(t *testing.T) {
 	before := export(b.Alice, "categories.yaml")
 	files := ledger.KnownFiles{Categories: before, Creditors: export(b.Alice, "creditors.yaml"), Debtors: export(b.Alice, "debtors.yaml")}
 	_, err = b.ImportKnown(ctx, b.Alice, files)
-	b.must(err)
+	b.Must(err)
 	if after := export(b.Alice, "categories.yaml"); after != before {
 		t.Errorf("not the same after a round trip:\n%s\n%s", before, after)
 	}
 	check(b.Alice, "coop pizza", "Restaurants", "")
-	b.must(b.DeleteKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "name", Sense: "expense", Label: "kiosque 7 gare"}))
+	b.Must(b.DeleteKnownLabel(ctx, b.Alice, ledger.KnownLabel{Kind: "name", Sense: "expense", Label: "kiosque 7 gare"}))
 	check(b.Alice, "Kiosque-7 Gare", "", "")
 	for _, wrong := range []ledger.KnownLabel{{Kind: "name", Sense: "both", Label: "a"}, {Kind: "word", Sense: "expense", Label: "a"},
 		{Kind: "name", Sense: "income", Label: " - "}, {Kind: "nope", Sense: "both", Label: "a"}} {
-		code(t, b.SetKnownLabel(ctx, b.Alice, wrong), "invalid_request")
+		ledgertest.Code(t, b.SetKnownLabel(ctx, b.Alice, wrong), "invalid_request")
 	}
 	_, err = b.ExportKnown(ctx, b.Alice, "other.yaml")
-	code(t, err, "not_found")
+	ledgertest.Code(t, err, "not_found")
 
 	// The names follow a deleted category to its replacement, or go with it.
 	courses, restaurants := id("Courses").ID, id("Restaurants").ID
-	b.must(b.DeleteCategory(ctx, b.Alice, restaurants, &courses))
+	b.Must(b.DeleteCategory(ctx, b.Alice, restaurants, &courses))
 	check(b.Alice, "le bar", "Courses", "")
-	b.must(b.DeleteCategory(ctx, b.Alice, courses, nil))
+	b.Must(b.DeleteCategory(ctx, b.Alice, courses, nil))
 	check(b.Alice, "le bar", "", "")
 
 	for _, wrong := range []ledger.KnownFiles{{}, {Debtors: "- a"}, {Creditors: "a: [b]"}, {Categories: "a: b"}} {
 		_, err := b.ImportKnown(ctx, b.Alice, wrong)
-		code(t, err, "invalid_request")
+		ledgertest.Code(t, err, "invalid_request")
 	}
 }
 
@@ -133,25 +134,25 @@ func TestKnownLabelsOfCamtCSV(t *testing.T) {
 	if dir == "" {
 		t.Skip("TALENT_CAMT_CSV is not set")
 	}
-	b := newBook(t)
+	b := ledgertest.New(t)
 	read := func(name string) string {
 		text, err := os.ReadFile(filepath.Join(dir, name))
-		b.must(err)
+		b.Must(err)
 		return string(text)
 	}
 	result, err := b.ImportKnown(ctx, b.Alice, ledger.KnownFiles{
 		Categories: read("categories.yaml"), Creditors: read("creditors.yaml"), Debtors: read("debtors.yaml")})
-	b.must(err)
+	b.Must(err)
 	t.Logf("%d categories, %d names, %d words, %d unknown", result.Categories, result.Names, result.Words, len(result.Unknown))
 	if len(result.Unknown) > 10 {
 		t.Error("too many names without a category")
 	}
 	// Out again: the texts of the file, but those left out and those written twice.
 	var in, out map[string]string
-	b.must(yaml.Unmarshal([]byte(read("debtors.yaml")), &in))
+	b.Must(yaml.Unmarshal([]byte(read("debtors.yaml")), &in))
 	text, err := b.ExportKnown(ctx, b.Alice, "debtors.yaml")
-	b.must(err)
-	b.must(yaml.Unmarshal(text, &out))
+	b.Must(err)
+	b.Must(yaml.Unmarshal(text, &out))
 	changed := 0
 	for label, category := range out {
 		// This family calls it Food.
