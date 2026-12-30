@@ -334,6 +334,8 @@
   "categories": "Kategorien",
   "iconLicence": "Lucide-Icons, ISC-Lizenz",
   "documentation": "Anleitung (auf Französisch)",
+  "version": "Version {{version}}",
+  "buildReference": "Build {{commit}} vom {{date}}",
   "thirdPartyLicences": "Lizenzen der Drittsoftware",
   "logos": "Websites und Logos",
   "logosHint": "Der Server besucht die gefundenen Websites. Kein Name wird anderswohin gesendet.",

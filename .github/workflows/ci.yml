@@ -143,6 +143,14 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The settings show this number: raised in web/package.json (npm version) before a release takes it.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v$(node -p 'require("./web/package.json").version')
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::$tag is released already: raise the version in web/package.json"; exit 1
+          fi
       - run: make lint
       - run: go vet -tags volume ./...
       - run: make security
@@ -175,4 +183,5 @@ jobs:
           # The default builder cannot make an image for two platforms.
           docker buildx create --use
           docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --build-arg "COMMIT=$GITHUB_SHA" --build-arg "COMMITTED=$(git show -s --format=%cs)" \
             --label "org.opencontainers.image.source=$SOURCE" -t "$IMAGE:$GITHUB_SHA" .

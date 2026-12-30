@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 // The notice that the licence wants with every copy, taken from the package itself.
 import iconLicence from '../../node_modules/lucide-react/LICENSE?raw'
+import { version } from '../../package.json'
 import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { addPasskey, signalKeys } from '../auth/passkey'
@@ -155,6 +156,7 @@ export function Settings() {
             <a href="/third-party-licences.txt" target="_blank" rel="noopener">
               {t('thirdPartyLicences')}
             </a>
+            <Version />
           </Card>
           <SignOutButton>
             <LogOut aria-hidden="true" />
@@ -163,6 +165,28 @@ export function Settings() {
         </div>
       </div>
     </Page>
+  )
+}
+
+/** What this screen is made of: an installed app may keep it for a while after an update of the server. */
+function Version() {
+  const { t, i18n } = useTranslation()
+  const { VITE_COMMIT: commit, VITE_COMMITTED: day } = import.meta.env
+  const source = 'https://github.com/fjacquet/talent'
+  return (
+    <p>
+      <a href={`${source}/releases/tag/v${version}`} target="_blank" rel="noopener">
+        {t('version', { version })}
+      </a>
+      {commit && day && (
+        <small className="hint">
+          {' '}
+          <a href={`${source}/commit/${commit}`} target="_blank" rel="noopener">
+            {t('buildReference', { commit: commit.slice(0, 7), date: dateText(day, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) })}
+          </a>
+        </small>
+      )}
+    </p>
   )
 }
 
