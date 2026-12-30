@@ -17,7 +17,7 @@ linters:
         linters: [errcheck, gocyclo]
       # Longer than new code may be. Split one, take its name out; never add a name.
       - linters: [gocyclo]
-        text: "of func .(\\(.*\\)\\.)?(ListOperations|LogoWanted|Match|RecordInstalment|\
+        text: "of func .(\\(.*\\)\\.)?(ListOperations|Match|RecordInstalment|\
           Tax|UpdateOperation|UpdateTransfer|Year|apartFromTrades|build|byContent|checkTrade|decide|describe|\
           load|openings|parseCamt|parseCamtCSV|parseSelma|plan|projection|reconcile|taxHoldings|\
           transition). is high"

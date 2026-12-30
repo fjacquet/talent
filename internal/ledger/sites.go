@@ -117,7 +117,7 @@ type lookup struct {
 	guess []SiteGuess
 }
 
-func (s *Service) lookup(name string, seen []seenIn, transfer bool) (l lookup) {
+func sitesFor(merchants []merchant, name string, seen []seenIn, transfer bool) (l lookup) {
 	if transfer || slices.ContainsFunc(seen, func(c seenIn) bool { return c.people }) {
 		return l
 	}
@@ -132,7 +132,7 @@ func (s *Service) lookup(name string, seen []seenIn, transfer bool) (l lookup) {
 		add(strings.TrimRight(m[2], "."))
 	}
 	key := labelKey(name)
-	for _, m := range s.merchants {
+	for _, m := range merchants {
 		if strings.Contains(" "+key+" ", " "+m.name+" ") {
 			add(m.site)
 			break
@@ -184,25 +184,135 @@ type Wanted struct {
 	Guess      []SiteGuess
 }
 
+// markedCategory is what LogoWanted reads of a category.
+type markedCategory struct {
+	parent        *uuid.UUID
+	shops, people bool
+}
+
+// payeeUse is a payee that the caller sees, and what its operations say.
+type payeeUse struct {
+	id                      uuid.UUID
+	name                    string
+	shared, refused, logo   bool
+	operations              int
+	categories              []uuid.UUID
+	transfer, uncategorized bool
+}
+
+// knownName is a known label that is a whole name.
+type knownName struct {
+	key, written, sense string
+	category            uuid.UUID
+}
+
+type keptSite struct {
+	site  string
+	image bool
+}
+
+// logoName is what the books and the known names say of one cleaned name.
+type logoName struct {
+	w                                  Wanted
+	seen                               []seenIn
+	transfer, known, income, lacksLogo bool
+}
+
+// seenAs says what the marks of the category id say; false for one that is not there.
+func seenAs(categories map[uuid.UUID]markedCategory, id uuid.UUID) (seenIn, bool) {
+	c, there := categories[id]
+	// A subcategory is of persons if its mother is.
+	if there && c.parent != nil {
+		c.people = c.people || categories[*c.parent].people
+	}
+	return seenIn{c.shops, c.people}, there
+}
+
+// merchantNames groups the payees, then the known names, by cleaned name.
+func merchantNames(categories map[uuid.UUID]markedCategory, payees []payeeUse, known []knownName) map[string]logoName {
+	names := map[string]logoName{}
+	for _, p := range payees {
+		key := labelKey(p.name)
+		n, there := names[key]
+		if !there {
+			n.w = Wanted{Key: key, Name: p.name}
+		}
+		n.transfer = n.transfer || p.transfer
+		if p.uncategorized {
+			n.seen = append(n.seen, seenIn{})
+		}
+		for _, id := range p.categories {
+			if c, ok := seenAs(categories, id); ok {
+				n.seen = append(n.seen, c)
+			}
+		}
+		n.w.Family = n.w.Family || p.shared
+		if !p.logo && !p.refused {
+			n.w.Payees = append(n.w.Payees, p.id)
+			n.w.Operations += p.operations
+			n.lacksLogo = true
+		}
+		names[key] = n
+	}
+	for _, k := range known {
+		n, there := names[k.key]
+		if !there {
+			n.w = Wanted{Key: k.key, Name: k.written}
+		}
+		n.known, n.w.Family = true, true
+		n.income = n.income || k.sense == "income"
+		if c, ok := seenAs(categories, k.category); ok {
+			n.seen = append(n.seen, c)
+		}
+		names[k.key] = n
+	}
+	return names
+}
+
+// logoSearches keeps the names that a search would look up, each with where it may be found. kept are the
+// sites that the family has, by label.
+func logoSearches(merchants []merchant, names map[string]logoName, kept map[string]keptSite) (out []Wanted) {
+	for _, key := range slices.Sorted(maps.Keys(names)) {
+		n := names[key]
+		k, there := kept[key]
+		if !there {
+			// What is kept for the chain holds for a shop without a site of its own.
+			k, there = kept[cleanKey(n.w.Name)]
+		}
+		refused := there && k.site == ""
+		// A known name that has its logo asks nothing more.
+		if key == "" || refused || !n.lacksLogo && !(n.known && !k.image) {
+			continue
+		}
+		// Who pays the family may well be a person: no guess.
+		seen := n.seen
+		if n.income {
+			seen = append(slices.Clip(seen), seenIn{})
+		}
+		l := sitesFor(merchants, n.w.Name, seen, n.transfer)
+		if k.site != "" && !n.transfer && !slices.ContainsFunc(seen, func(c seenIn) bool { return c.people }) {
+			l.sure = []string{k.site}
+		}
+		w := n.w
+		w.Sure, w.Guess = l.sure, l.guess
+		if len(w.Sure) > 0 || len(w.Guess) > 0 {
+			out = append(out, w)
+		}
+	}
+	// The sure ones first, the most used first: they are the first to get the visits of a run.
+	slices.SortStableFunc(out, func(a, b Wanted) int {
+		return cmp.Or(cmp.Compare(min(len(b.Sure), 1), min(len(a.Sure), 1)), cmp.Compare(b.Operations, a.Operations))
+	})
+	return out
+}
+
 // LogoWanted lists the names that a search would look up: the payees the caller sees that are used and
 // have no logo, and the known names, grouped by cleaned name. It asks nothing of the network.
 func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, err error) {
-	type name struct {
-		w                Wanted
-		seen             []seenIn
-		transfer, known  bool
-		income, refused  bool
-		stored           string
-		image, lacksLogo bool
-	}
-	names := map[string]*name{}
-	at := func(text string) *name {
-		key := labelKey(text)
-		if names[key] == nil {
-			names[key] = &name{w: Wanted{Key: key, Name: text}}
-		}
-		return names[key]
-	}
+	var categories map[uuid.UUID]markedCategory
+	var payees []payeeUse
+	var known []knownName
+	var kept map[string]keptSite
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
 		var member bool
 		if err := tx.QueryRow(ctx, "SELECT is_member()").Scan(&member); err != nil {
@@ -211,152 +321,88 @@ func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, 
 		if !member {
 			return ErrNotFound
 		}
-		rows, err := tx.Query(ctx, "SELECT id, parent_id, shops, people FROM category WHERE space_id = "+curSpace)
-		if err != nil {
+		var err error
+		if categories, err = markedCategories(ctx, tx); err != nil {
 			return err
 		}
-		type marked struct {
-			parent        *uuid.UUID
-			shops, people bool
-		}
-		categories := map[uuid.UUID]marked{}
-		var cid uuid.UUID
-		var c marked
-		if _, err := pgx.ForEachRow(rows, []any{&cid, &c.parent, &c.shops, &c.people}, func() error {
-			categories[cid] = c
-			return nil
-		}); err != nil {
+		if payees, err = s.payeeUses(ctx, tx); err != nil {
 			return err
 		}
-		see := func(n *name, id uuid.UUID) {
-			c, there := categories[id]
-			// A subcategory is of persons if its mother is.
-			if there && c.parent != nil {
-				c.people = c.people || categories[*c.parent].people
-			}
-			if there {
-				n.seen = append(n.seen, seenIn{c.shops, c.people})
-			}
-		}
-
-		// Every payee that the caller sees counts for the exclusions, with a logo or not.
-		rows, err = tx.Query(ctx, `SELECT p.id, p.name, p.shared, p.site_refused,
-			  EXISTS (SELECT FROM logo g WHERE g.space_id = p.space_id AND g.payee_id = p.id),
-			  count(DISTINCT o.id),
-			  coalesce(array_agg(DISTINCT l.category_id) FILTER (WHERE l.category_id IS NOT NULL), '{}'),
-			  coalesce(bool_or(l.kind = 'transfer'), false),
-			  coalesce(bool_or(l.kind = 'category' AND l.category_id IS NULL), false)
-			FROM payee p
-			JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id AND o.state <> 'cancelled' `+s.readable("o")+`
-			LEFT JOIN split l ON l.space_id = o.space_id AND l.operation_id = o.id
-			WHERE p.space_id = `+curSpace+` AND (p.shared OR p.owner_id = `+curUser+`)
-			GROUP BY p.space_id, p.id ORDER BY count(DISTINCT o.id) DESC, p.name, p.id`)
-		if err != nil {
+		if known, err = knownNamesOf(ctx, tx); err != nil {
 			return err
 		}
-		var id uuid.UUID
-		var text string
-		var shared, refused, has, transfer, unfiled bool
-		var count int
-		var used []uuid.UUID
-		if _, err := pgx.ForEachRow(rows, []any{&id, &text, &shared, &refused, &has, &count, &used, &transfer, &unfiled}, func() error {
-			n := at(text)
-			n.transfer = n.transfer || transfer
-			if unfiled {
-				n.seen = append(n.seen, seenIn{})
-			}
-			for _, c := range used {
-				see(n, c)
-			}
-			n.w.Family = n.w.Family || shared
-			if !has && !refused {
-				n.w.Payees = append(n.w.Payees, id)
-				n.w.Operations += count
-				n.lacksLogo = true
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-
-		rows, err = tx.Query(ctx, "SELECT label, written, sense, category_id FROM known_label WHERE space_id = "+curSpace+
-			" AND kind = 'name' ORDER BY position, label")
-		if err != nil {
-			return err
-		}
-		var key, written, sense string
-		var category uuid.UUID
-		if _, err := pgx.ForEachRow(rows, []any{&key, &written, &sense, &category}, func() error {
-			n := names[key]
-			if n == nil {
-				n = &name{w: Wanted{Key: key, Name: written}}
-				names[key] = n
-			}
-			n.known, n.w.Family = true, true
-			n.income = n.income || sense == "income"
-			see(n, category)
-			return nil
-		}); err != nil {
-			return err
-		}
-
-		rows, err = tx.Query(ctx, "SELECT label, coalesce(site, ''), image IS NOT NULL FROM known_site WHERE space_id = "+curSpace)
-		if err != nil {
-			return err
-		}
-		type keptSite struct {
-			site  string
-			image bool
-		}
-		sites := map[string]keptSite{}
-		var k keptSite
-		if _, err := pgx.ForEachRow(rows, []any{&key, &k.site, &k.image}, func() error {
-			sites[key] = k
-			return nil
-		}); err != nil {
-			return err
-		}
-		for key, n := range names {
-			k, there := sites[key]
-			if !there {
-				// What is kept for the chain holds for a shop without a site of its own.
-				k, there = sites[cleanKey(n.w.Name)]
-			}
-			if there {
-				n.stored, n.image, n.refused = k.site, k.image, k.site == ""
-			}
-		}
-		return nil
+		kept, err = keptSites(ctx, tx)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	for _, key := range slices.Sorted(maps.Keys(names)) {
-		n := names[key]
-		// A known name that has its logo asks nothing more.
-		if key == "" || n.refused || !n.lacksLogo && !(n.known && !n.image) {
-			continue
-		}
-		// Who pays the family may well be a person: no guess.
-		seen := n.seen
-		if n.income {
-			seen = append(seen, seenIn{})
-		}
-		l := s.lookup(n.w.Name, seen, n.transfer)
-		if n.stored != "" && !n.transfer && !slices.ContainsFunc(seen, func(c seenIn) bool { return c.people }) {
-			l.sure = []string{n.stored}
-		}
-		n.w.Sure = l.sure
-		n.w.Guess = l.guess
-		if len(n.w.Sure) > 0 || len(n.w.Guess) > 0 {
-			out = append(out, n.w)
-		}
+	return logoSearches(s.merchants, merchantNames(categories, payees, known), kept), nil
+}
+
+func markedCategories(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]markedCategory, error) {
+	rows, err := tx.Query(ctx, "SELECT id, parent_id, shops, people FROM category WHERE space_id = "+curSpace)
+	if err != nil {
+		return nil, err
 	}
-	// The sure ones first, the most used first: they are the first to get the visits of a run.
-	slices.SortStableFunc(out, func(a, b Wanted) int {
-		return cmp.Or(cmp.Compare(min(len(b.Sure), 1), min(len(a.Sure), 1)), cmp.Compare(b.Operations, a.Operations))
+	out := map[uuid.UUID]markedCategory{}
+	var id uuid.UUID
+	var c markedCategory
+	_, err = pgx.ForEachRow(rows, []any{&id, &c.parent, &c.shops, &c.people}, func() error {
+		out[id] = c
+		return nil
 	})
-	return out, nil
+	return out, err
+}
+
+// payeeUses are the used payees that the caller sees, the most used first. Every one counts for the
+// exclusions, with a logo or not.
+func (s *Service) payeeUses(ctx context.Context, tx pgx.Tx) ([]payeeUse, error) {
+	rows, err := tx.Query(ctx, `SELECT p.id, p.name, p.shared, p.site_refused,
+		  EXISTS (SELECT FROM logo g WHERE g.space_id = p.space_id AND g.payee_id = p.id),
+		  count(DISTINCT o.id),
+		  coalesce(array_agg(DISTINCT l.category_id) FILTER (WHERE l.category_id IS NOT NULL), '{}'),
+		  coalesce(bool_or(l.kind = 'transfer'), false),
+		  coalesce(bool_or(l.kind = 'category' AND l.category_id IS NULL), false)
+		FROM payee p
+		JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id AND o.state <> 'cancelled' `+s.readable("o")+`
+		LEFT JOIN split l ON l.space_id = o.space_id AND l.operation_id = o.id
+		WHERE p.space_id = `+curSpace+` AND (p.shared OR p.owner_id = `+curUser+`)
+		GROUP BY p.space_id, p.id ORDER BY count(DISTINCT o.id) DESC, p.name, p.id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (p payeeUse, err error) {
+		err = row.Scan(&p.id, &p.name, &p.shared, &p.refused, &p.logo, &p.operations, &p.categories, &p.transfer, &p.uncategorized)
+		return p, err
+	})
+}
+
+func knownNamesOf(ctx context.Context, tx pgx.Tx) ([]knownName, error) {
+	rows, err := tx.Query(ctx, "SELECT label, written, sense, category_id FROM known_label WHERE space_id = "+curSpace+
+		" AND kind = 'name' ORDER BY position, label")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (k knownName, err error) {
+		err = row.Scan(&k.key, &k.written, &k.sense, &k.category)
+		return k, err
+	})
+}
+
+func keptSites(ctx context.Context, tx pgx.Tx) (map[string]keptSite, error) {
+	rows, err := tx.Query(ctx, "SELECT label, coalesce(site, ''), image IS NOT NULL FROM known_site WHERE space_id = "+curSpace)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]keptSite{}
+	var key string
+	var k keptSite
+	_, err = pgx.ForEachRow(rows, []any{&key, &k.site, &k.image}, func() error {
+		out[key] = k
+		return nil
+	})
+	return out, err
 }
 
 // LogoChoice is what a person decided about a name: its site and picture, or, without a site, never again.

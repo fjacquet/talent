@@ -43,9 +43,9 @@ func TestWhatANameMayBeTurnedInto(t *testing.T) {
 		"Zorblat 24":           {"zorblat.ch", "zorblat.com", "zorblat.fr"},
 		"Zorblat":              {"zorblat.ch", "zorblat.com", "zorblat.fr"},
 	} {
-		got := sites(s.lookup(name, shop, false))
+		got := sites(sitesFor(s.merchants, name, shop, false))
 		if name == "jean.zorblat@example.com" {
-			got = s.lookup(name, shop, false).sure
+			got = sitesFor(s.merchants, name, shop, false).sure
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%q: %v, want %v", name, got, want)
@@ -54,20 +54,20 @@ func TestWhatANameMayBeTurnedInto(t *testing.T) {
 
 	// In a category of persons: nothing at all, not even what the text or the list say.
 	for _, name := range []string{"Zorblat", "zorblat.ch", "Migros"} {
-		if got := sites(s.lookup(name, []seenIn{{shops: true}, {people: true}}, false)); got != nil {
+		if got := sites(sitesFor(s.merchants, name, []seenIn{{shops: true}, {people: true}}, false)); got != nil {
 			t.Errorf("%q: %v", name, got)
 		}
 	}
 	// A transfer between accounts carries no category: nothing either.
-	if got := sites(s.lookup("Zorblat", nil, true)); got != nil {
+	if got := sites(sitesFor(s.merchants, "Zorblat", nil, true)); got != nil {
 		t.Errorf("a transfer: %v", got)
 	}
 	// No guess without a category, or with one that does not say shops.
 	for _, seen := range [][]seenIn{nil, {{}}, {{shops: true}, {}}} {
-		if l := s.lookup("Zorblat", seen, false); len(l.guess) != 0 {
+		if l := sitesFor(s.merchants, "Zorblat", seen, false); len(l.guess) != 0 {
 			t.Errorf("seen in %v: %v", seen, l.guess)
 		}
-		if got := s.lookup("Migros", seen, false).sure; len(got) != 1 {
+		if got := sitesFor(s.merchants, "Migros", seen, false).sure; len(got) != 1 {
 			t.Errorf("a brand seen in %v: %v", seen, got)
 		}
 	}
