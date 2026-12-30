@@ -19,7 +19,7 @@ which has one public field per domain, and keeps what crosses them: undo, merge,
 | `tax` | Tax file of a year under the codes of the canton of Vaud, what was paid into the pillar 3a |
 | `imports` | Bank and securities files, history of another application, preview, commit and undo of an import, rules of filing, merchant suggestions |
 | `export` | Export of a family as a ZIP, its restore, and the copy a device reads without network |
-| `ledgertest` | What the tests with a database share, one file per domain |
+| `ledgertest` | What the tests with a database share |
 
 **Layers.** A package imports only what `mayImport` in `layers_test.go` puts below it, and nothing under
 it imports the root but `ledgertest`. A domain that needs something from above declares a small interface, that its
@@ -27,7 +27,7 @@ it imports the root but `ledgertest`. A domain that needs something from above d
 
 **A function** goes in the lowest domain that has all it reads, as a method of its `Service`. It reads
 through `db.Read` and writes through `db.Write`. One that takes a transaction and is called by another
-domain ends in `Tx`. What two domains use and belongs to neither goes in `internal/base`.
+domain ends in `Tx` (`AddValues` and `HoldsPositions`, which `accounts` calls through its interface, do not). What two domains use and belongs to neither goes in `internal/base`.
 
 **A domain** is a folder with a `Service` and a `New(db *base.DB, ...)` that keeps what it depends on in
 private fields, never embedded. Add it to `mayImport`, to `ledger.Service` and `New`, to the list of
