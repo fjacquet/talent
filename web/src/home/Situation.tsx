@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Balance } from '../accounts/Balance'
+import { heldTotals } from '../accounts/total'
 import { api } from '../api/client'
 import type { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
@@ -59,7 +60,7 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
       ? t('sinceMonth')
       : since && t('curveSince', { day: dateText(since, i18n.language, { day: 'numeric', month: 'long' }) })
   const totals: { currency: string; amount?: string }[] = [
-    ...accounts.totals,
+    ...heldTotals(accounts),
     ...(accounts.totals_out_of_range ?? []).map((currency) => ({ currency })),
   ]
   const failed = !offline && (situation.error ?? history.error)

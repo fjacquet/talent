@@ -3,6 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { heldCurrencies } from '../accounts/total'
 import { api } from '../api/client'
 import { accountsQuery, type Account } from '../api/queries'
 import type { components } from '../api/schema'
@@ -49,6 +50,9 @@ export function NetWorth({ account, level }: { account?: Account; level?: Level 
     : { ...month, step: 'auto' as const }
   const id = account ? 'account-curve' : 'net-worth'
   const report = useQuery({ ...netWorthQuery(space.id, query), enabled: !back || !!closing.data, placeholderData: keepPreviousData })
+  const accounts = useQuery(accountsQuery(space.id)).data?.accounts
+  // Among all the accounts only: the page of one keeps its curve. With none counted, the past is all there is.
+  const held = !account && accounts ? heldCurrencies(accounts) : undefined
   return (
     // Alone on its page, the title of the page names it.
     <section aria-labelledby={account && id} className={account ? 'no-print' : 'worth no-print'}>
@@ -68,7 +72,7 @@ export function NetWorth({ account, level }: { account?: Account; level?: Level 
       ) : (
         <>
           <div className="columns wide">
-            {report.data.currencies.map((line) => (
+            {report.data.currencies.filter((line) => !held?.size || held.has(line.currency)).map((line) => (
               <History key={line.currency} line={line} period={period} stale={report.isPlaceholderData} account={account} level={level} />
             ))}
           </div>

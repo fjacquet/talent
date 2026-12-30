@@ -43,4 +43,8 @@ describe('markets', () => {
       ['USD', '3.00'],
     ])
   })
+  it('has no market of what is worth nothing, unless a price is missing', () => {
+    expect(figures([position('a', { value: chf('0.00') }), position('b', { currency: 'USD', value: usd('0.00') }), position('c', { currency: 'USD' })]).map((m) => m.currency)).toEqual(['USD'])
+    expect(markets([position('a', { value: chf('0.00') })])).toEqual([])
+  })
 })

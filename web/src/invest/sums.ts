@@ -42,5 +42,8 @@ function market(currency: string, list: Position[]): Market {
 export function markets(positions: Position[]): Market[] {
   const of = new Map<string, Position[]>()
   for (const p of positions) of.set(currencyOf(p), [...(of.get(currencyOf(p)) ?? []), p])
-  return [...of].sort(([a], [b]) => a.localeCompare(b)).map(([currency, list]) => market(currency, list))
+  return [...of]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, list]) => market(currency, list))
+    .filter((m) => m.unpriced || !new D(m.value).isZero())
 }

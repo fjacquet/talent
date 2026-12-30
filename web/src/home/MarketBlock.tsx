@@ -19,9 +19,9 @@ export function MarketBlock({ accounts }: { accounts: Account[] }) {
   const { space } = useSession()
   const wide = useWide()
   const query = useQuery(allPositionsQuery(space.id))
-  // Without an account of securities there is nothing to keep a place for.
-  if (query.data ? !query.data.positions.length : !accounts.some((a) => a.type === 'invest' && !a.closed)) return null
   const list = query.data ? markets(query.data.positions) : []
+  // Without an account of securities there is nothing to keep a place for.
+  if (query.data ? !list.length : !accounts.some((a) => a.type === 'invest' && !a.closed)) return null
   const names = new Map(accounts.map((a) => [a.id, a.name]))
   const left = query.data?.left_out ?? 0
   const notes = [

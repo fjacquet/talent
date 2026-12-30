@@ -1,7 +1,7 @@
 // Reading a curve: any day of it by mouse, finger or keyboard, without getting in the way of the page.
 import type { Page } from '@playwright/test'
 import { accessible, account, call, day, operation, spaceId, start } from './app'
-import { expect, test, title } from './fixtures'
+import { expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
 
@@ -154,6 +154,26 @@ test('a clear curve: a thin line at any width, a scale, and its highest and lowe
     expect(said).toEqual({ outside: 0, over: 0 })
     await accessible(page, `a clear curve at ${width}`)
   }
+})
+
+test('a currency at zero takes no place', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  await account(page, space, 'Vacances', 'EUR', '0')
+  await toScreen(page, '/')
+  await expect(page.locator('.sit-rows li')).toHaveCount(1)
+  await expect(page.locator('.sit-rows')).not.toContainText('EUR')
+  // The account keeps its place among the accounts: one enters there.
+  await toScreen(page, '/check')
+  await expect(page.locator('.totals')).toContainText('CHF')
+  await expect(page.locator('.totals')).not.toContainText('EUR')
+  await toScreen(page, '/reports/net-worth')
+  await expect(page.locator('.history-card')).toHaveCount(1)
+  await expect(page.locator('.history-card')).toContainText('CHF')
+  await toScreen(page, '/accounts')
+  await expect(page.locator('.account-link').filter({ hasText: 'Vacances' })).toContainText(/0,00\sEUR/)
+  await expect(page.locator('.totals')).not.toContainText('EUR')
 })
 
 test('no curve under two known days', async ({ page, server, authenticator: _ }) => {

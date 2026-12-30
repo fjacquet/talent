@@ -149,6 +149,7 @@ export function AllPositions() {
     setParams({ sort: next.key, dir: descending ? 'desc' : 'asc' }, { replace: true })
   }
   const list = query.data?.positions
+  const shown = markets(list ?? [])
   const context: Context = {
     language: i18n.language,
     accounts: new Map(accounts.data?.accounts.map((a) => [a.id, a.name])),
@@ -168,8 +169,8 @@ export function AllPositions() {
         <Pending queries={[query, accounts]} />
       ) : (
         <>
-          {!list.length && <p className="card">{t('noMarket')}</p>}
-          {markets(list).map((m) => (
+          {!shown.length && <p className="card">{t('noMarket')}</p>}
+          {shown.map((m) => (
             <section key={m.currency} aria-labelledby={`market-${m.currency}`}>
               <h2 id={`market-${m.currency}`}>{m.currency}</h2>
               <Card>
